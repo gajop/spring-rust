@@ -1777,7 +1777,8 @@ pub mod profiling {
         GetFrameTimerQuery, GetFrameTimerResult, GetLuaMemUsageQuery,
         GetLuaMemUsageResult, GetLuaMemUsageValue, GetProfilerRecordNamesQuery,
         GetProfilerRecordNamesResult, GetProfilerTimeRecordQuery,
-        GetProfilerTimeRecordResult, GetProfilerTimeRecordValue, GetSyncedGCInfoQuery,
+        GetProfilerTimeRecordResult, GetProfilerTimeRecordValue,
+        GetRenderProfileFrameQuery, GetRenderProfileFrameResult, GetSyncedGCInfoQuery,
         GetSyncedGCInfoResult, GetTimerMicrosQuery, GetTimerMicrosResult, GetTimerQuery,
         GetTimerResult, GetVidMemUsageQuery, GetVidMemUsageResult, GetVidMemUsageValue,
         GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult,
@@ -1786,9 +1787,10 @@ pub mod profiling {
         Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand,
         NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult,
         NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool,
-        ProjectileTargetRef, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult,
-        SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array,
-        UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
+        ProjectileTargetRef, ResourcePack, RgbColor, SetRenderProfileEnabledQuery,
+        SetRenderProfileEnabledResult, SetSeedQuery, SetSeedResult, SoundEffectParams,
+        StringArray, StringResult, SunLightingParams, UInt32Array, UInt32Result,
+        UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
     };
 }
 pub mod rml_ui {

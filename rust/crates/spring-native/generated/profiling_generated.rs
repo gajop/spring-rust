@@ -210,4 +210,41 @@ impl<'a> Profiling<'a> {
         }
     }
 
+    pub fn set_render_profile_enabled(&self, enabled: bool) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::SetRenderProfileEnabledQuery {
+                enabled,
+            };
+            let mut result = MaybeUninit::<sys::SetRenderProfileEnabledResult>::zeroed();
+            let func = self.api.SetRenderProfileEnabled.expect("SetRenderProfileEnabled function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.enabled
+            })
+        }
+    }
+
+    pub fn get_render_profile_frame(&self, after_sequence: u32) -> Result<Vec<u8>, Error> {
+        unsafe {
+            let query = sys::GetRenderProfileFrameQuery {
+                afterSequence: after_sequence,
+            };
+            let mut result = MaybeUninit::<sys::GetRenderProfileFrameResult>::zeroed();
+            let func = self.api.GetRenderProfileFrame.expect("GetRenderProfileFrame function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                {
+                    let slice = if result.size == 0 || result.data.is_null() {
+                        &[]
+                    } else {
+                        slice::from_raw_parts(result.data, result.size as usize)
+                    };
+                    slice.to_vec()
+                }
+            })
+        }
+    }
+
 }

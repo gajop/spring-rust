@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1449
+- callouts: 1452
 
 ## Modules
 
@@ -47,7 +47,7 @@
 | `markers` | 6 |
 | `ground_decals` | 31 |
 | `system_control` | 22 |
-| `profiling` | 10 |
+| `profiling` | 12 |
 | `rml_ui` | 184 |
 | `vfs` | 60 |
 | `unsynced_read` | 20 |
@@ -55,7 +55,7 @@
 | `unit_control` | 92 |
 | `feature_control` | 32 |
 | `terrain_control` | 25 |
-| `projectile_control` | 17 |
+| `projectile_control` | 18 |
 | `effects_control` | 3 |
 | `game_config` | 6 |
 | `cob_script` | 2 |
@@ -1208,10 +1208,12 @@
 | `GetLuaMemUsage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GetProfilerRecordNames` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GetProfilerTimeRecord` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
+| `GetRenderProfileFrame` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetSyncedGCInfo` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetTimer` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GetTimerMicros` | i32,i32->i32 | x | x | x | x | x | synced-visible | handwritten-reviewed |
 | `GetVidMemUsage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
+| `SetRenderProfileEnabled` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 
 ## `rml_ui`
 
@@ -1687,6 +1689,7 @@
 | `SetProjectileCollision` | i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetProjectileDamages` | i32,i32,f32,i32->i64 | x |  | x |  |  | synced-visible | variable-input-borrowed |
 | `SetProjectileGravity` | i32,f32->i64 | x |  | x |  |  | synced-visible | fixed |
+| `SetProjectileGuidance` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetProjectileIgnoreTrackingError` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetProjectileIsIntercepted` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetProjectileMoveControl` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |

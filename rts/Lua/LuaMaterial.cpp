@@ -3,6 +3,8 @@
 
 #include "LuaMaterial.h"
 
+#include "Rendering/RenderProfile.h"
+
 #include "LuaHandle.h"
 #include "LuaOpenGL.h"
 
@@ -349,10 +351,14 @@ void LuaMaterial::Finalize()
 void LuaMaterial::Execute(const LuaMaterial& prev, bool deferredPass) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (prev.postList != 0)
+	if (prev.postList != 0) {
+		RenderProfile::AddDisplayList(prev.postList);
 		glCallList(prev.postList);
-	if (preList != 0)
+	}
+	if (preList != 0) {
+		RenderProfile::AddDisplayList(preList);
 		glCallList(preList);
+	}
 
 	shaders[deferredPass].Execute(prev.shaders[deferredPass], deferredPass);
 	uniforms[deferredPass].Execute();

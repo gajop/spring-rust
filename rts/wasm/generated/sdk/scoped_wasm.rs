@@ -3107,6 +3107,44 @@ pub mod profiling {
             );
         }
     }
+    pub fn get_render_profile_frame(after_sequence: u32) -> Result<Vec<u8>> {
+        #[link(wasm_import_module = "spring:profiling")]
+        unsafe extern "C" {
+            #[link_name = "get-render-profile-frame"]
+            fn raw(p0: i32, p1: i32) -> i32;
+        }
+        let mut out0 = Vec::<u8>::new();
+        let mut descriptor = [0u8; 12];
+        loop {
+            descriptor[0..4].copy_from_slice(&(out0.as_mut_ptr() as u32).to_le_bytes());
+            descriptor[4..8].copy_from_slice(&((out0.len()) as u32).to_le_bytes());
+            let status = unsafe {
+                raw(after_sequence as _, descriptor.as_mut_ptr() as i32)
+            };
+            if status == 0 {
+                let required = (u32::from_le_bytes(descriptor[8..12].try_into().unwrap())
+                    as usize)
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?;
+                if required > out0.len() {
+                    return Err(ApiError::new(ErrorCode::InvalidState as i32));
+                }
+                out0.truncate(required);
+                return Ok(out0);
+            }
+            if status != ErrorCode::BufferOverflow as i32 {
+                return Err(ApiError::new(status));
+            }
+            let required = u32::from_le_bytes(descriptor[8..12].try_into().unwrap())
+                as usize;
+            out0.resize(
+                required
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
+                0,
+            );
+        }
+    }
 }
 pub mod rml_ui {
     use crate::types::rml_ui::{

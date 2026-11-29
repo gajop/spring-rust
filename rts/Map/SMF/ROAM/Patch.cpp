@@ -12,6 +12,8 @@
 //
 
 #include "Patch.h"
+
+#include "Rendering/RenderProfile.h"
 #include "RoamMeshDrawer.h"
 #include "Map/ReadMap.h"
 #include "Map/SMF/SMFGroundDrawer.h"
@@ -651,6 +653,7 @@ void Patch::Draw() const
 		return;
 
 	mainVAO.Bind();
+	RenderProfile::AddDraw(GL_TRIANGLES, indices.size());
 	glDrawElements(GL_TRIANGLES, static_cast<GLsizei>(indices.size()), GL_UNSIGNED_INT, nullptr);
 	mainVAO.Unbind();
 }
@@ -663,6 +666,7 @@ void Patch::DrawBorder() const
 		return;
 
 	borderVAO.Bind();
+	RenderProfile::AddDraw(GL_TRIANGLES, borderVertices.size());
 	glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(borderVertices.size()));
 	borderVAO.Unbind();
 }

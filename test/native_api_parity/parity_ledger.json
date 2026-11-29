@@ -20323,6 +20323,46 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "profiling.GetRenderProfileFrame": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: opt-in frame-tagged render capture. Native and Wasm share the same render-thread profiler.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "profiling.SetRenderProfileEnabled": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: opt-in frame-tagged render capture. Native and Wasm share the same render-thread profiler.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "profiling.GetDrawSeconds": {
       "level": "untested",
       "grandfathered": true,

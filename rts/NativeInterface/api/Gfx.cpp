@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Gfx.h"
+
+#include "Rendering/RenderProfile.h"
 #include "NativeInterface/GfxLifecycle.h"
 
 #include <algorithm>
@@ -3809,6 +3811,7 @@ static void DrawArraysVAO(const GfxVAODrawArraysQuery* query, GfxEmptyResult* re
 	}
 
 	vao->vao->Bind();
+	RenderProfile::AddDraw(query->mode, drawCount, std::max(instanceCount, 1));
 	if (instanceCount == 0)
 		glDrawArrays(query->mode, baseIndex, drawCount);
 	else if (baseInstance > 0)
@@ -3854,6 +3857,7 @@ static void DrawElementsVAO(const GfxVAODrawElementsQuery* query, GfxEmptyResult
 	glEnable(GL_PRIMITIVE_RESTART);
 	glPrimitiveRestartIndex(index->primitiveRestartIndex);
 	vao->vao->Bind();
+	RenderProfile::AddDraw(query->mode, drawCount, std::max(instanceCount, 1));
 	if (instanceCount == 0) {
 		if (baseVertex == 0)
 			glDrawElements(query->mode, drawCount, indexType, reinterpret_cast<const void*>(indexOffset));
@@ -4197,7 +4201,9 @@ static void CreateList(const GfxCallbackQuery* query, GfxUIntResult* result)
 	}
 
 	glNewList(list, GL_COMPILE);
+	RenderProfile::BeginDisplayList(list);
 	query->callback(query->userData);
+	RenderProfile::EndDisplayList();
 	glEndList();
 
 	result->value = ++nativeDisplayListCounter;
@@ -4214,6 +4220,7 @@ static void CallList(const GfxUIntQuery* query, GfxEmptyResult* result)
 		return;
 	}
 
+	RenderProfile::AddDisplayList(it->second);
 	glCallList(it->second);
 }
 
@@ -4225,6 +4232,7 @@ static void DeleteList(const GfxUIntQuery* query, GfxEmptyResult* result)
 	if (it == nativeDisplayLists.end())
 		return;
 
+	RenderProfile::DeleteDisplayList(it->second);
 	glDeleteLists(it->second, 1);
 	nativeDisplayLists.erase(it);
 }
@@ -4928,6 +4936,8 @@ static void FontBindTexture(const GfxFontQuery* query, GfxEmptyResult* result)
 	glEnable(GL_TEXTURE_2D);
 }
 
+static thread_local uint32_t* profiledVertexCount = nullptr;
+
 static void BeginEnd(const GfxBeginEndQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
@@ -4937,9 +4947,17 @@ static void BeginEnd(const GfxBeginEndQuery* query, GfxEmptyResult* result)
 		return;
 	}
 
+	const bool track = RenderProfile::currentWork != nullptr && profiledVertexCount == nullptr;
+	uint32_t vertexCount = 0;
+	if (track)
+		profiledVertexCount = &vertexCount;
 	glBegin(query->primitive);
 	query->callback(query->userData);
 	glEnd();
+	if (track) {
+		profiledVertexCount = nullptr;
+		RenderProfile::AddDraw(query->primitive, vertexCount);
+	}
 }
 
 static void PushPopMatrix(const GfxCallbackQuery* query, GfxEmptyResult* result)
@@ -5540,6 +5558,7 @@ static void DrawListAtUnit(const GfxDrawListAtUnitQuery* query, GfxEmptyResult* 
 	glTranslatef(drawPos.x, drawPos.y, drawPos.z);
 	glRotatef(query->degrees, query->rot.x, query->rot.y, query->rot.z);
 	glScalef(query->scale.x, query->scale.y, query->scale.z);
+	RenderProfile::AddDisplayList(listIt->second);
 	glCallList(listIt->second);
 	glPopMatrix();
 }
@@ -5605,6 +5624,8 @@ static void GetMatrixData(const GfxGetMatrixDataQuery* query, GfxGetMatrixDataRe
 static void Vertex(const GfxVertexQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (profiledVertexCount != nullptr)
+		++*profiledVertexCount;
 	switch (query->count) {
 		case 2: glVertex2f(query->x, query->y); return;
 		case 4: glVertex4f(query->x, query->y, query->z, query->w); return;
@@ -5680,6 +5701,7 @@ static void Rect(const GfxRectQuery* query, GfxEmptyResult* result)
 static void TexRect(const GfxTexRectQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	RenderProfile::AddDraw(GL_QUADS, 4);
 	glBegin(GL_QUADS);
 	glTexCoord2f(query->s1, query->t1); glVertex2f(query->x1, query->y1);
 	glTexCoord2f(query->s2, query->t1); glVertex2f(query->x2, query->y1);
@@ -5697,6 +5719,7 @@ static void Shape(const GfxShapeQuery* query, GfxEmptyResult* result)
 		return;
 	}
 
+	uint32_t vertexCount = 0;
 	glBegin(query->primitive);
 	for (uint32_t i = 0; i < query->vertexCount; ++i) {
 		const GfxVertexData& vertex = query->vertices[i];
@@ -5706,10 +5729,13 @@ static void Shape(const GfxShapeQuery* query, GfxEmptyResult* result)
 			glTexCoord2fv(vertex.texCoord);
 		if (vertex.hasNormal)
 			glNormal3fv(vertex.normal);
-		if (vertex.hasVertex)
+		if (vertex.hasVertex) {
 			glVertex3fv(vertex.vertex);
+			++vertexCount;
+		}
 	}
 	glEnd();
+	RenderProfile::AddDraw(query->primitive, vertexCount);
 }
 
 static void Billboard(const GfxEmptyQuery*, GfxEmptyResult* result)
@@ -5748,8 +5774,10 @@ void CleanupNativeGfxResources()
 	for (auto& [id, object]: nativeFBOs)
 		glDeleteFramebuffersEXT(1, &object.id);
 	nativeFBOs.clear();
-	for (auto& [id, list]: nativeDisplayLists)
+	for (auto& [id, list]: nativeDisplayLists) {
+		RenderProfile::DeleteDisplayList(list);
 		glDeleteLists(list, 1);
+	}
 	nativeDisplayLists.clear();
 	for (auto& [id, query]: nativeQueries)
 		glDeleteQueries(1, &query.id);

@@ -28,6 +28,8 @@ pub mod allegiance;
 /// independent of the transport used by the host.
 #[cfg(feature = "alloc")]
 pub mod cus;
+#[cfg(feature = "alloc")]
+pub mod render_profile;
 pub mod rules_param_los;
 
 // Keep the exported Core-CUS ABI macro type-checked in the same target build

@@ -30094,6 +30094,31 @@ pub(crate) mod profiling {
                 .to_vec(),
         })
     }
+    pub(crate) fn get_render_profile_frame(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ProfilingApi>,
+        after_sequence: u32,
+    ) -> Result<Vec<u8>> {
+        let native_after_sequence = (after_sequence) as _;
+        let query = sys::GetRenderProfileFrameQuery {
+            afterSequence: native_after_sequence,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetRenderProfileFrame
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetRenderProfileFrameResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(unsafe { read_slice(result.data, result.size as usize)? }.to_vec())
+    }
     pub(crate) fn get_synced_gc_info(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::ProfilingApi>,
@@ -30183,6 +30208,31 @@ pub(crate) mod profiling {
             used_mb: (result.usedMB) as _,
             available_mb: (result.availableMB) as _,
         })
+    }
+    pub(crate) fn set_render_profile_enabled(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ProfilingApi>,
+        enabled: bool,
+    ) -> Result<bool> {
+        let native_enabled = (enabled) as _;
+        let query = sys::SetRenderProfileEnabledQuery {
+            enabled: native_enabled,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetRenderProfileEnabled
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::SetRenderProfileEnabledResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.enabled) as _)
     }
     fn to_diff_timers_options(
         value: &DiffTimersOptions,

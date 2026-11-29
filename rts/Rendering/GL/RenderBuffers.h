@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Rendering/RenderProfile.h"
+
 #include "RenderBuffers.inl"
 #include "StreamBuffer.h"
 #include "VertexArrayTypes.h"
@@ -885,6 +887,7 @@ inline void TypedRenderBuffer<T>::DrawArrays(uint32_t mode, bool rewind)
 	assert(vao.GetIdRaw() > 0);
 #endif
 	vao.Bind();
+	RenderProfile::AddDraw(mode, vertsCount);
 	glDrawArrays(mode, static_cast<GLint>(vbo->BufferElemOffset() + vboStartIndex), static_cast<GLsizei>(vertsCount));
 	vao.Unbind();
 
@@ -913,6 +916,7 @@ inline void TypedRenderBuffer<T>::DrawElements(uint32_t mode, bool rewind)
 	assert(vao.GetIdRaw() > 0);
 #endif
 	vao.Bind();
+	RenderProfile::AddDraw(mode, indcsCount);
 	glDrawElements(mode, static_cast<GLsizei>(indcsCount), GL_UNSIGNED_INT, BUFFER_OFFSET(uint32_t, ebo->BufferElemOffset() + eboStartIndex));
 	vao.Unbind();
 	#undef BUFFER_OFFSET
@@ -944,6 +948,7 @@ inline void TypedRenderBuffer<T>::DrawElementsRange(uint32_t mode, size_t eboRan
 	assert(vao.GetIdRaw() > 0);
 #endif
 	vao.Bind();
+	RenderProfile::AddDraw(mode, eboRangeCount);
 	glDrawElements(mode, static_cast<GLsizei>(eboRangeCount), GL_UNSIGNED_INT, reinterpret_cast<void*>(sizeof(uint32_t) * (ebo->BufferElemOffset() + eboRangeStart)));
 	vao.Unbind();
 

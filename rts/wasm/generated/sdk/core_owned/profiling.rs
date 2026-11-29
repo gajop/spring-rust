@@ -83,6 +83,16 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetRenderProfileFrameQuery {
+            pub after_sequence: u32,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct GetRenderProfileFrameResult {
+            pub data: Vec<u8>,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetSyncedGCInfoQuery {
             pub collect: bool,
         }
@@ -121,6 +131,16 @@
         pub struct GetVidMemUsageResult {
             pub used_mb: f32,
             pub available_mb: f32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetRenderProfileEnabledQuery {
+            pub enabled: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetRenderProfileEnabledResult {
+            pub enabled: bool,
         }
 
         pub use super::types::{AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef, Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4, Float4Result, FloatArray, FloatResult, GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult, GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery, GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2, Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand, NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult, NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool, ProjectileTargetRef, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult, SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array, UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams};
@@ -228,6 +248,22 @@
             __core_owned_get_profiler_time_record::call(p0, p1, p2)
         }
 
+        #[cfg(target_arch = "wasm32")]
+        mod __core_owned_get_render_profile_frame {
+            #[link(wasm_import_module = "spring:profiling")]
+            unsafe extern "C" {
+                #[link_name = "get-render-profile-frame"]
+                pub safe fn call(p0: i32, p1: i32) -> i32;
+            }
+        }
+
+        #[doc = "Exact Core ABI forwarding entry for spring:profiling.get-render-profile-frame."]
+        #[doc(hidden)]
+        #[inline]
+        pub fn get_render_profile_frame(p0: i32, p1: i32) -> i32 {
+            __core_owned_get_render_profile_frame::call(p0, p1)
+        }
+
         #[inline]
         pub fn get_synced_gc_info(collect: bool) -> Result<f32> {
             let value = crate::generated::profiling::get_synced_gc_info(collect)?;
@@ -253,6 +289,12 @@
                 used_mb: value.0,
                 available_mb: value.1
             })
+        }
+
+        #[inline]
+        pub fn set_render_profile_enabled(enabled: bool) -> Result<bool> {
+            let value = crate::generated::profiling::set_render_profile_enabled(enabled)?;
+            Ok(value)
         }
 
     }

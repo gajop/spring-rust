@@ -2,6 +2,8 @@
 
 #include "Profiling.h"
 
+#include "Rendering/RenderProfile.h"
+
 #include <string>
 #include <vector>
 
@@ -249,6 +251,20 @@ static void NativeGetSyncedGCInfo(const GetSyncedGCInfoQuery* query, GetSyncedGC
 
 } // namespace
 
+static void NativeSetRenderProfileEnabled(const SetRenderProfileEnabledQuery* query, SetRenderProfileEnabledResult* result)
+{
+	result->error = nullptr;
+	result->enabled = RenderProfile::SetEnabled(query->enabled);
+}
+
+static void NativeGetRenderProfileFrame(const GetRenderProfileFrameQuery* query, GetRenderProfileFrameResult* result)
+{
+	const auto bytes = RenderProfile::Read(query->afterSequence);
+	result->error = nullptr;
+	result->data = bytes.data();
+	result->size = bytes.size();
+}
+
 const ProfilingApi PROFILING_API = {
 	.GetTimer = NativeGetTimer,
 	.GetTimerMicros = NativeGetTimerMicros,
@@ -260,4 +276,6 @@ const ProfilingApi PROFILING_API = {
 	.GetLuaMemUsage = NativeGetLuaMemUsage,
 	.GetVidMemUsage = NativeGetVidMemUsage,
 	.GetSyncedGCInfo = NativeGetSyncedGCInfo,
+	.SetRenderProfileEnabled = NativeSetRenderProfileEnabled,
+	.GetRenderProfileFrame = NativeGetRenderProfileFrame,
 };

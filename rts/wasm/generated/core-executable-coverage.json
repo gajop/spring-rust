@@ -1,11 +1,11 @@
 {
-  "total": 1450,
-  "executable_total": 1450,
+  "total": 1452,
+  "executable_total": 1452,
   "verified_total": 0,
   "production_import_total": 1146,
   "by_class": {
     "dynamic-output-caller-owned": 90,
-    "fixed": 872,
+    "fixed": 873,
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
@@ -13,7 +13,7 @@
     "variable-input-borrowed-mixed-fixed": 17,
     "variable-input-nested-adapted": 28,
     "variable-io-borrowed-input-caller-owned-output": 56,
-    "variable-output-caller-owned": 92
+    "variable-output-caller-owned": 93
   },
   "executable": [
     {
@@ -15122,6 +15122,22 @@
     },
     {
       "module": "profiling",
+      "function": "GetRenderProfileFrame",
+      "import_module": "spring:profiling",
+      "import_name": "get-render-profile-frame",
+      "class": "variable-output-caller-owned",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 122,
+      "production_visibility_environment_mask": 122,
+      "production_environment_mask": 122,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "profiling",
       "function": "GetSyncedGCInfo",
       "import_module": "spring:profiling",
       "import_name": "get-synced-gc-info",
@@ -15182,6 +15198,22 @@
       "production_sync_environment_mask": 26,
       "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "profiling",
+      "function": "SetRenderProfileEnabled",
+      "import_module": "spring:profiling",
+      "import_name": "set-render-profile-enabled",
+      "class": "fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 122,
+      "production_visibility_environment_mask": 122,
+      "production_environment_mask": 122,
       "reason": "withheld from production Core import registry by capability policy"
     },
     {

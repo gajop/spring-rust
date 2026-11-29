@@ -388,6 +388,7 @@ void S3DModelVAO::UnbindLegacyVertexAttribsAndVBOs() const
 void S3DModelVAO::DrawElements(GLenum prim, uint32_t vboIndxStart, uint32_t vboIndxCount) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	RenderProfile::AddDraw(prim, vboIndxCount);
 	glDrawElements(prim, vboIndxCount, GL_UNSIGNED_INT, indxVBO.GetPtr(vboIndxStart * sizeof(uint32_t)));
 }
 
@@ -397,7 +398,7 @@ bool S3DModelVAO::EmplaceInstance(uint32_t indexStart, uint32_t indexCount, uint
 	if (traIndex == TransformsMemStorage::INVALID_INDEX || bposeIndex == TransformsMemStorage::INVALID_INDEX)
 		return false;
 
-	modelDataToInstance[SIndexAndCount{ indexStart, indexCount }].emplace_back(SInstanceData(
+	modelDataToInstance[SIndexAndCount{ indexStart, indexCount }].instances.emplace_back(SInstanceData(
 		traIndex,
 		paletteIndex,
 		numPieces,
@@ -426,7 +427,7 @@ bool S3DModelVAO::AddToSubmissionImpl(const TObj* obj, uint32_t indexStart, uint
 		bposeIndex = transformsUploader.GetElemOffset(obj->model);
 	}
 
-	return EmplaceInstance(
+	const bool queued = EmplaceInstance(
 		indexStart, indexCount,
 		static_cast<uint32_t>(traIndex),
 		paletteIndex,
@@ -434,6 +435,13 @@ bool S3DModelVAO::AddToSubmissionImpl(const TObj* obj, uint32_t indexStart, uint
 		static_cast<uint32_t>(uniIndex),
 		static_cast<uint32_t>(bposeIndex)
 	);
+	if constexpr (std::is_same_v<TObj, CUnit> || std::is_same_v<TObj, CFeature>) {
+		if (queued && RenderProfile::currentWork != nullptr) {
+			constexpr auto kind = std::is_same_v<TObj, CUnit> ? RenderProfile::ModelKind::Unit : RenderProfile::ModelKind::Feature;
+			modelDataToInstance.at(SIndexAndCount{indexStart, indexCount}).profiledModels.push_back({obj->id, kind});
+		}
+	}
+	return queued;
 }
 
 bool S3DModelVAO::AddToSubmission(const S3DModel* model, uint16_t paletteIndex)
@@ -506,7 +514,9 @@ void S3DModelVAO::Submit(GLenum mode, bool bindUnbind)
 	allRenderModelData.reserve(INSTANCE_BUFFER_NUM_BATCHED);
 	allRenderModelData.clear();
 
-	for (const auto& [indxCount, renderModelData] : modelDataToInstance) {
+	auto* work = RenderProfile::currentWork;
+	for (const auto& [indxCount, batch] : modelDataToInstance) {
+		const auto& renderModelData = batch.instances;
 		if (allRenderModelData.size() + renderModelData.size() >= INSTANCE_BUFFER_NUM_BATCHED)
 			continue;
 
@@ -519,6 +529,13 @@ void S3DModelVAO::Submit(GLenum mode, bool bindUnbind)
 		};
 
 		submitCmds.emplace_back(scmd);
+		if (work != nullptr) {
+			work->triangles += RenderProfile::Triangles(mode, indxCount.count) * scmd.instanceCount;
+			if (indxCount.count != 0) {
+				for (const auto& model : batch.profiledModels)
+					RenderProfile::AddModel(model.kind, model.id, 0);
+			}
+		}
 
 		allRenderModelData.insert(allRenderModelData.end(), renderModelData.cbegin(), renderModelData.cend());
 		batchedBaseInstance += renderModelData.size();
@@ -534,6 +551,10 @@ void S3DModelVAO::Submit(GLenum mode, bool bindUnbind)
 	if (bindUnbind)
 		Bind();
 
+	if (work != nullptr) {
+		++work->drawCalls;
+		work->drawCommands += submitCmds.size();
+	}
 	glMultiDrawElementsIndirect(mode, GL_UNSIGNED_INT, submitCmds.data(), submitCmds.size(), sizeof(SDrawElementsIndirectCommand));
 
 	if (bindUnbind)
@@ -590,6 +611,14 @@ bool S3DModelVAO::SubmitImmediatelyImpl(const TObj* obj, uint32_t indexStart, ui
 	// can't use it either
 	// Revert to glMultiDrawElementsIndirect as it works reliably
 
+	if (RenderProfile::currentWork != nullptr) {
+		RenderProfile::AddDraw(mode, indexCount);
+		if constexpr (std::is_same_v<TObj, CUnit> || std::is_same_v<TObj, CFeature>) {
+			constexpr auto kind = std::is_same_v<TObj, CUnit> ? RenderProfile::ModelKind::Unit : RenderProfile::ModelKind::Feature;
+			if (indexCount != 0)
+				RenderProfile::AddModel(kind, obj->id, 0);
+		}
+	}
 	glMultiDrawElementsIndirect(mode, GL_UNSIGNED_INT, &scmd, 1u, sizeof(SDrawElementsIndirectCommand));
 
 	if (bindUnbind)

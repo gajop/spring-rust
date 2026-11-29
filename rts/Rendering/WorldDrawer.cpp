@@ -6,6 +6,8 @@
 #include "Rendering/GL/FBO.h"
 
 #include "WorldDrawer.h"
+
+#include "Rendering/RenderProfile.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
@@ -272,12 +274,14 @@ void CWorldDrawer::GenerateIBLTextures() const
 	if (shadowHandler.ShadowsLoaded()) {
 		SCOPED_TIMER("Draw::World::CreateShadows");
 		SCOPED_GL_DEBUGGROUP("Draw::World::CreateShadows");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::Shadows);
 
 		game->SetDrawMode(CGame::gameShadowDraw);
 		shadowHandler.CreateShadows();
 		game->SetDrawMode(CGame::gameNormalDraw);
 	}
 
+	RenderProfile::Scope renderProfile(RenderProfile::Pass::Environment);
 	{
 		SCOPED_TIMER("Draw::World::UpdateReflTex");
 		SCOPED_GL_DEBUGGROUP("Draw::World::UpdateReflTex");
@@ -323,6 +327,7 @@ void CWorldDrawer::Draw(unsigned int worldFBO) const
 {
 	SCOPED_TIMER("Draw::World");
 	SCOPED_GL_DEBUGGROUP("Draw::World");
+	RenderProfile::Scope renderProfile(RenderProfile::Pass::World);
 
 	const GLuint previousWorldFBO = FBO::SetWorldDrawTarget(worldFBO);
 	FBO::Unbind();
@@ -343,6 +348,7 @@ void CWorldDrawer::Draw(unsigned int worldFBO) const
 	{
 		SCOPED_TIMER("Draw::World::DrawWorld");
 		SCOPED_GL_DEBUGGROUP("Draw::World::DrawWorld");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::WorldCallin);
 		eventHandler.DrawWorld();
 	}
 
@@ -365,6 +371,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		{
 			SCOPED_TIMER("Draw::World::Terrain");
 			SCOPED_GL_DEBUGGROUP("Draw::World::Terrain");
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::Terrain);
 			gd->Draw(DrawPass::Normal);
 			depthBufferCopy->MakeDepthBufferCopy();
 		}
@@ -372,12 +379,14 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			eventHandler.DrawPreDecals();
 			SCOPED_TIMER("Draw::World::Decals");
 			SCOPED_GL_DEBUGGROUP("Draw::World::Decals");
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::Decals);
 			groundDecals->Draw();
 			projectileDrawer->DrawGroundFlashes();
 		}
 		{
 			SCOPED_TIMER("Draw::World::Foliage");
 			SCOPED_GL_DEBUGGROUP("Draw::World::Foliage");
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::Foliage);
 			grassDrawer->Draw();
 		}
 		smoothHeightMeshDrawer->Draw(1.0f);
@@ -390,6 +399,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 	// not an opaque rendering, but makes sense to run after the terrain was rendered
 	{
 		const auto& sky = ISky::GetSky();
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::Sky);
 		sky->Draw();
 	}
 
@@ -399,6 +409,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 	{
 		SCOPED_TIMER("Draw::World::Models::Opaque");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Models::Opaque");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueModels);
 		// `SPRING_MODEL_OVERDRAW=1`: fragments the opaque models write, per screen pixel, logged
 		// every 120 drawn frames (a diagnostic: how many times a pixel is shaded over).
 		static const bool overdraw = [] {
@@ -412,8 +423,14 @@ void CWorldDrawer::DrawOpaqueObjects() const
 				glGenQueries(2, queries);
 			glBeginQuery(GL_SAMPLES_PASSED, queries[frame & 1]);
 		}
-		unitDrawer->Draw(false);
-		featureDrawer->Draw(false);
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
+			unitDrawer->Draw(false);
+		}
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueFeatures);
+			featureDrawer->Draw(false);
+		}
 		if (overdraw) {
 			glEndQuery(GL_SAMPLES_PASSED);
 			// Last frame's count, read a frame late so the GPU is not waited on.
@@ -428,6 +445,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 	{
 		SCOPED_TIMER("Draw::World::Models::Projectiles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Models::Projectiles");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueProjectiles);
 		projectileDrawer->DrawOpaque(false);
 	}
 	{
@@ -452,6 +470,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 
 	{
 		SCOPED_TIMER("Draw::World::Models::Alpha");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaModels);
 		SCOPED_GL_DEBUGGROUP("Draw::World::Models::Alpha");
 		// clip in model-space
 		if (hasWaterRendering) {
@@ -463,12 +482,19 @@ void CWorldDrawer::DrawAlphaObjects() const
 		}
 
 		// draw alpha-objects below water surface (farthest)
-		unitDrawer->DrawAlphaPass(false);
-		featureDrawer->DrawAlphaPass(false);
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+			unitDrawer->DrawAlphaPass(false);
+		}
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+			featureDrawer->DrawAlphaPass(false);
+		}
 	}
 	{
 		SCOPED_TIMER("Draw::World::Particles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Particles");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::Particles);
 		projectileDrawer->DrawAlpha(!hasWaterRendering, true, false, false);
 		NanoParticles::Draw(!hasWaterRendering, true, false, false);
 
@@ -484,6 +510,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 		SCOPED_TIMER("Draw::World::Water");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Water");
 
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::Water);
 		const auto& water = IWater::GetWater();
 		{
 			ZoneScopedN("Draw::World::Water::UpdateWater");
@@ -495,6 +522,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 
 	{
 		SCOPED_TIMER("Draw::World::Models::Alpha");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaModels);
 		SCOPED_GL_DEBUGGROUP("Draw::World::Alpha");
 		glPushMatrix();
 		glLoadIdentity();
@@ -503,12 +531,19 @@ void CWorldDrawer::DrawAlphaObjects() const
 		glEnable(GL_CLIP_PLANE3);
 
 		// draw alpha-objects above water surface (closest)
-		unitDrawer->DrawAlphaPass(false);
-		featureDrawer->DrawAlphaPass(false);
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+			unitDrawer->DrawAlphaPass(false);
+		}
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+			featureDrawer->DrawAlphaPass(false);
+		}
 	}
 	{
 		SCOPED_TIMER("Draw::World::Particles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Particles");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::Particles);
 		projectileDrawer->DrawAlpha(true, false, false, false);
 		NanoParticles::Draw(true, false, false, false);
 
@@ -532,8 +567,10 @@ void CWorldDrawer::DrawMiscObjects() const
 	// either draw from here, or make {Dyn,Bump}Water use blending
 	// pro: icons are drawn only once per frame, not every pass
 	// con: looks somewhat worse for underwater / obscured icons
-	if (!CUnitDrawer::UseScreenIcons())
+	if (!CUnitDrawer::UseScreenIcons()) {
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::WorldIcons);
 		unitDrawer->DrawUnitIcons();
+	}
 
 	lineDrawer.DrawAll();
 	cursorIcons.Draw();

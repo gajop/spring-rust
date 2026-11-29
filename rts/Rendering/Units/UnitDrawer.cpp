@@ -3,6 +3,8 @@
 #include "System/GamePerformanceLog.h"
 #include "UnitDrawer.h"
 
+#include "Rendering/RenderProfile.h"
+
 #include <algorithm>
 #include <cassert>
 #include <cstring>
@@ -313,7 +315,12 @@ void CUnitDrawerGLSL::DrawUnitModel(const CUnit* unit, bool noLuaCall) const
 	if (!noLuaCall && unit->luaDraw && eventHandler.DrawUnit(unit))
 		return;
 
+	const auto before = RenderProfile::ModelCommands();
 	unit->localModel.Draw();
+	if (RenderProfile::ModelCommands() != before) {
+		const auto* material = unit->GetLuaMaterialData();
+		RenderProfile::AddModel(RenderProfile::ModelKind::Unit, unit->id, material->Enabled() ? material->GetCurrentLOD() : 0);
+	}
 }
 
 void CUnitDrawerGLSL::DrawUnitNoTrans(const CUnit* unit, uint32_t preList, uint32_t postList, bool lodCall, bool noLuaCall) const
@@ -323,6 +330,7 @@ void CUnitDrawerGLSL::DrawUnitNoTrans(const CUnit* unit, uint32_t preList, uint3
 	const bool shadowPass = shadowHandler.InShadowPass();
 
 	if (preList != 0) {
+		RenderProfile::AddDisplayList(preList);
 		glCallList(preList);
 	}
 
@@ -347,6 +355,7 @@ void CUnitDrawerGLSL::DrawUnitNoTrans(const CUnit* unit, uint32_t preList, uint3
 
 
 	if (postList != 0) {
+		RenderProfile::AddDisplayList(postList);
 		glCallList(postList);
 	}
 }

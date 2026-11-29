@@ -2,6 +2,8 @@
 
 #include "LocalModelPiece.hpp"
 
+#include "Rendering/RenderProfile.h"
+
 #include "3DModelPiece.hpp"
 #include "LocalModel.hpp"
 #include "Rendering/GL/myGL.h"
@@ -368,6 +370,7 @@ void LocalModelPiece::DrawLOD(uint32_t lod, bool& vboBound) const
 			S3DModelHelpers::UnbindLegacyAttrVBOs();
 			vboBound = false;
 		}
+		RenderProfile::AddDisplayList(ldl);
 		glCallList(ldl);
 	}
 	glPopMatrix();

@@ -5,6 +5,8 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+
+#include "Rendering/RenderProfile.h"
 #include "System/GamePerformanceLog.h"
 #include "Sim/Misc/QuadFieldStorage.h"
 #include "Camera.h"
@@ -317,6 +319,7 @@ CGame::~CGame()
 	KillLua(true);
 	KillMisc();
 	KillRendering();
+	RenderProfile::Reset();
 	KillInterface();
 	KillSimulation();
 
@@ -1599,6 +1602,7 @@ bool CGame::Draw() {
 
 	SCOPED_SPECIAL_TIMER("Draw");
 	SCOPED_GL_DEBUGGROUP("Draw");
+	RenderProfile::Frame renderProfile(globalRendering->drawFrame, gs->frameNum);
 	globalRendering->SetGLTimeStamp(CGlobalRendering::FRAME_REF_TIME_QUERY_IDX);
 
 	SetDrawMode(gameNormalDraw);
@@ -1608,6 +1612,7 @@ bool CGame::Draw() {
 
 	{
 		SCOPED_TIMER("Draw::DrawGenesis");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::Genesis);
 		eventHandler.DrawGenesis();
 	}
 
@@ -1678,22 +1683,36 @@ bool CGame::Draw() {
 
 	{
 		SCOPED_TIMER("Draw::Screen");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::Screen);
 		SCOPED_GL_DEBUGGROUP("Draw::Screen");
-		if (CUnitDrawer::UseScreenIcons() && CUnitDrawer::DrawScreenIcons())
+		if (CUnitDrawer::UseScreenIcons() && CUnitDrawer::DrawScreenIcons()) {
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::ScreenIcons);
 			unitDrawer->DrawUnitIconsScreen();
+		}
 
-		eventHandler.DrawScreenEffects();
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::ScreenEffects);
+			eventHandler.DrawScreenEffects();
+		}
 
-		hudDrawer->Draw((gu->GetMyPlayer())->fpsController.GetControllee());
-		debugDrawerAI->Draw();
-
-		DrawInputReceivers();
-		DrawInterfaceWidgets();
-		RmlGui::RenderFrame();
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::Interface);
+			hudDrawer->Draw((gu->GetMyPlayer())->fpsController.GetControllee());
+			debugDrawerAI->Draw();
+			DrawInputReceivers();
+			DrawInterfaceWidgets();
+		}
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::RmlUi);
+			RmlGui::RenderFrame();
+		}
 		DrawInputText();
 		mouse->DrawCursor();
 
-		eventHandler.DrawScreenPost();
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::ScreenPost);
+			eventHandler.DrawScreenPost();
+		}
 	}
 
 	glEnable(GL_DEPTH_TEST);
@@ -1714,6 +1733,7 @@ bool CGame::Draw() {
 
 	eventHandler.DbgTimingInfo(TIMING_VIDEO, currentTimePreDraw, currentTimePostDraw);
 	globalRendering->SetGLTimeStamp(CGlobalRendering::FRAME_END_TIME_QUERY_IDX);
+	renderProfile.Finish();
 
 	lastDrawFrameTime = currentTimePostDraw;
 

@@ -4,6 +4,8 @@
 #include <algorithm>
 
 #include "SkyBox.h"
+
+#include "Rendering/RenderProfile.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/FBO.h"
@@ -137,6 +139,7 @@ void CSkyBox::Init(uint32_t textureID, uint32_t xsize, uint32_t ysize, bool conv
 
 				glDrawBuffer(GL_COLOR_ATTACHMENT0);
 
+				RenderProfile::AddDraw(GL_TRIANGLES, 6);
 				glDrawArrays(GL_TRIANGLES, side * 6, 6);
 			}
 			ercShader->Disable();
@@ -264,6 +267,7 @@ void CSkyBox::Draw()
 		static_cast<float>(waterRendering->hasWaterPlane && !globalRendering->drawDebugCubeMap)
 	);
 
+	RenderProfile::AddDraw(GL_TRIANGLES, 36);
 	glDrawArrays(GL_TRIANGLES, 0, 36);
 
 	shader->Disable();

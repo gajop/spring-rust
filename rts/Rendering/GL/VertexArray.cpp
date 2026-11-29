@@ -4,6 +4,8 @@
 
 #include "VertexArray.h"
 
+#include "Rendering/RenderProfile.h"
+
 #include "System/Misc/TracyDefs.h"
 
 //////////////////////////////////////////////////////////////////////
@@ -130,6 +132,7 @@ void CVertexArray::DrawArrays(const GLenum mode, const unsigned int stride)
 		while (stripArrayPtr < stripArrayPos) {
 			newIndex = (*stripArrayPtr++) / stride;
 			length = newIndex - oldIndex;
+			RenderProfile::AddDraw(mode, length);
 			glDrawArrays(mode, oldIndex, length);
 			oldIndex = newIndex;
 		}
@@ -145,13 +148,17 @@ void CVertexArray::DrawArrays(const GLenum mode, const unsigned int stride)
 			if (length > 1.5f * optVertCount) {
 				int spliti = length / optVertCount;
 				do {
+					RenderProfile::AddDraw(mode, optVertCount);
 					glDrawArrays(mode, oldIndex, optVertCount);
 					oldIndex += optVertCount - stripOffset;
 				} while (--spliti > 0);
 
-				if (newIndex > oldIndex)
+				if (newIndex > oldIndex) {
+					RenderProfile::AddDraw(mode, newIndex - oldIndex);
 					glDrawArrays(mode, oldIndex, newIndex - oldIndex);
+				}
 			} else {
+				RenderProfile::AddDraw(mode, length);
 				glDrawArrays(mode, oldIndex, length);
 			}
 			oldIndex = newIndex;
@@ -173,6 +180,7 @@ void CVertexArray::DrawArraysCallback(const GLenum mode, const unsigned int stri
 			callback(data);
 			newIndex = (*stripArrayPtr++)/stride;
 			length = newIndex - oldIndex;
+			RenderProfile::AddDraw(mode, length);
 			glDrawArrays(mode, oldIndex, length);
 			oldIndex = newIndex;
 		}
@@ -189,13 +197,17 @@ void CVertexArray::DrawArraysCallback(const GLenum mode, const unsigned int stri
 			if (length > 1.25f * optVertCount) {
 				int spliti = length / optVertCount;
 				do {
+					RenderProfile::AddDraw(mode, optVertCount);
 					glDrawArrays(mode, oldIndex, optVertCount);
 					oldIndex += optVertCount - stripOffset;
 				} while(--spliti>0);
 
-				if (newIndex > oldIndex)
+				if (newIndex > oldIndex) {
+					RenderProfile::AddDraw(mode, newIndex - oldIndex);
 					glDrawArrays(mode, oldIndex, newIndex - oldIndex);
+				}
 			} else {
+				RenderProfile::AddDraw(mode, length);
 				glDrawArrays(mode, oldIndex, length);
 			}
 			oldIndex=newIndex;

@@ -18018,6 +18018,11 @@ pub mod profiling {
         }
         #[link(wasm_import_module = "spring:profiling")]
         unsafe extern "C" {
+            #[link_name = "get-render-profile-frame"]
+            pub safe fn core_get_render_profile_frame(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:profiling")]
+        unsafe extern "C" {
             #[link_name = "get-synced-gc-info"]
             pub safe fn core_get_synced_gc_info(p0: i32) -> i64;
         }
@@ -18035,6 +18040,11 @@ pub mod profiling {
         unsafe extern "C" {
             #[link_name = "get-vid-mem-usage"]
             pub safe fn core_get_vid_mem_usage(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:profiling")]
+        unsafe extern "C" {
+            #[link_name = "set-render-profile-enabled"]
+            pub safe fn core_set_render_profile_enabled(p0: i32) -> i64;
         }
     }
 
@@ -18217,6 +18227,28 @@ pub mod profiling {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn set_render_profile_enabled(enabled: bool) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_set_render_profile_enabled(if enabled { 1 } else { 0 }) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (enabled,);
             Err(unreachable!())
         }
     }

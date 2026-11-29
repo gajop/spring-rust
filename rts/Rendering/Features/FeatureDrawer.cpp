@@ -2,6 +2,8 @@
 
 #include "FeatureDrawer.h"
 
+#include "Rendering/RenderProfile.h"
+
 #include "Game/Camera.h"
 #include "Game/WorldDrawBounds.h"
 #include "Game/CameraHandler.h"
@@ -168,12 +170,14 @@ void CFeatureDrawerLegacy::DrawFeatureNoTrans(const CFeature* feature, unsigned 
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (preList != 0) {
+		RenderProfile::AddDisplayList(preList);
 		glCallList(preList);
 	}
 
 	DrawFeatureModel(feature, noLuaCall);
 
 	if (postList != 0) {
+		RenderProfile::AddDisplayList(postList);
 		glCallList(postList);
 	}
 }
@@ -314,7 +318,12 @@ void CFeatureDrawerLegacy::DrawFeatureModel(const CFeature* feature, bool noLuaC
 	if (!noLuaCall && feature->luaDraw && eventHandler.DrawFeature(feature))
 		return;
 
+	const auto before = RenderProfile::ModelCommands();
 	feature->localModel.Draw();
+	if (RenderProfile::ModelCommands() != before) {
+		const auto* material = feature->GetLuaMaterialData();
+		RenderProfile::AddModel(RenderProfile::ModelKind::Feature, feature->id, material->Enabled() ? material->GetCurrentLOD() : 0);
+	}
 }
 
 void CFeatureDrawerGL4::DrawObjectsShadow(int modelType) const

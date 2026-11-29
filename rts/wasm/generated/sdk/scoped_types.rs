@@ -14242,6 +14242,14 @@ pub mod profiling {
         pub frame_data: Vec<f32>,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetRenderProfileFrameQuery {
+        pub after_sequence: u32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetRenderProfileFrameResult {
+        pub data: Vec<u8>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetSyncedGCInfoQuery {
         pub collect: bool,
     }
@@ -14273,6 +14281,14 @@ pub mod profiling {
     pub struct GetVidMemUsageResult {
         pub used_mb: f32,
         pub available_mb: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetRenderProfileEnabledQuery {
+        pub enabled: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetRenderProfileEnabledResult {
+        pub enabled: bool,
     }
     pub use super::shared::{
         AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,

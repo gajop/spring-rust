@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 #pragma once
 
+#include "Rendering/RenderProfile.h"
+
 #include <memory>
 
 #include "Rendering/Models/VertexData.hpp"
@@ -140,5 +142,13 @@ private:
 	VBO instVBO;
 	VAO vao;
 
-	std::unordered_map<SIndexAndCount, std::vector<SInstanceData>, SIndexAndCount> modelDataToInstance;
+	struct ProfileInstance {
+		int32_t id;
+		RenderProfile::ModelKind kind;
+	};
+	struct InstanceBatch {
+		std::vector<SInstanceData> instances;
+		std::vector<ProfileInstance> profiledModels;
+	};
+	std::unordered_map<SIndexAndCount, InstanceBatch, SIndexAndCount> modelDataToInstance;
 };

@@ -560,7 +560,7 @@ include!(concat!(
     "/../../../rts/wasm/generated/sdk/scoped_api.rs"
 ));
 
-pub use spring_sdk_internal::{cmd, consts, gl, los_state, mouse};
+pub use spring_sdk_internal::{cmd, consts, gl, los_state, mouse, render_profile};
 #[path = "../../spring-sdk-internal/src/gfx_params.rs"]
 mod gfx_params;
 pub use gfx_params::*;

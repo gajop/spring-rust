@@ -4377,6 +4377,59 @@ wasm_trap_t* CoreVariableOutput_system_control_get_window_display_mode(void* env
     return nullptr;
 }
 
+wasm_trap_t* CoreVariableOutput_profiling_get_render_profile_frame(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->profiling == nullptr ||
+        state->native->profiling->GetRenderProfileFrame == nullptr)
+        return Trap("GetRenderProfileFrame generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 2)
+        return Trap("GetRenderProfileFrame generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t outputDescriptor = static_cast<std::uint32_t>(slots[1].i32);
+    std::span<std::uint8_t> outputWire;
+    if (!state->memory.MutableView(outputDescriptor, 12u, outputWire)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    WireReader dataControl(std::span<const std::uint8_t>(outputWire.data() + 0u, 12));
+    std::uint32_t dataPointer = 0;
+    std::uint32_t dataCapacity = 0;
+    std::uint32_t dataIgnoredLength = 0;
+    if (!dataControl.U32(dataPointer) || !dataControl.U32(dataCapacity) ||
+        !dataControl.U32(dataIgnoredLength) || !dataControl.Finish(4)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    if (!state->memory.Contains(dataPointer, dataCapacity)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+
+    GetRenderProfileFrameQuery query{};
+    query.afterSequence = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.afterSequence)>>>(slots[0].i32);
+    GetRenderProfileFrameResult result{};
+    state->native->profiling->GetRenderProfileFrame(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    bool outputTooSmall = false;
+    std::uint32_t dataRequired = 0;
+    if (!NormalizeCoreCount(result.size, dataRequired)) { slots[0].i32 = static_cast<std::int32_t>(Status::OperationFailed); return nullptr; }
+    if (dataRequired != 0 && result.data == nullptr) { slots[0].i32 = static_cast<std::int32_t>(Status::OperationFailed); return nullptr; }
+    if (!WriteCoreU32(outputWire, 8u, dataRequired)) return Trap("generated Core output descriptor changed unexpectedly");
+    outputTooSmall = outputTooSmall || dataCapacity < dataRequired;
+    if (outputTooSmall) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    if (dataRequired != 0 && !state->memory.Write(dataPointer, result.data, dataRequired)) return Trap("generated Core variable output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* CoreVariableOutput_rml_ui_context_get_name(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -6265,6 +6318,13 @@ bool RegisterGeneratedVariableOutputImports(wasmtime_linker_t* linker, HostState
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGeneratedVariableOutput(linker, "spring:profiling", "get-render-profile-frame",
+                MakeFuncType(params, 2, results, 1), CoreVariableOutput_profiling_get_render_profile_frame, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I64, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGeneratedVariableOutput(linker, "spring:rml-ui", "context-get-name",
@@ -6436,6 +6496,6 @@ bool RegisterGeneratedVariableOutputImports(wasmtime_linker_t* linker, HostState
     return true;
 }
 
-static_assert(92 >= 0, "generated variable-output Core callback count");
+static_assert(93 >= 0, "generated variable-output Core callback count");
 
 } // namespace recoil::wasm::core::generated

@@ -30,6 +30,8 @@
 
 #include "RmlUi_Renderer_GL3_Recoil.h"
 
+#include "Rendering/RenderProfile.h"
+
 #include <algorithm>
 #include <cmath>
 #include "RmlUi_Backend.h"
@@ -1037,6 +1039,7 @@ void RenderInterface_GL3_Recoil::RenderGeometry(Rml::CompiledGeometryHandle hand
 		MarkDamage(geometry->lo, geometry->hi, translation);
 
 	geometry->vao->Bind();
+	RenderProfile::AddDraw(GL_TRIANGLES, geometry->num_indices);
 	glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
 	geometry->vao->Unbind();
 
@@ -1688,6 +1691,7 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 
 			SubmitTransformUniform(translation);
 			geometry->vao->Bind();
+			RenderProfile::AddDraw(GL_TRIANGLES, geometry->num_indices);
 			glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
 			geometry->vao->Unbind();
 		}
@@ -1701,6 +1705,7 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 
 			SubmitTransformUniform(translation);
 			geometry->vao->Bind();
+			RenderProfile::AddDraw(GL_TRIANGLES, geometry->num_indices);
 			glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
 			geometry->vao->Unbind();
 		}

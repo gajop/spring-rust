@@ -2,6 +2,8 @@
 
 #include "LuaObjectDrawer.h"
 
+#include "Rendering/RenderProfile.h"
+
 #include "Features/FeatureDrawer.h"
 #include "Common/ModelDrawerHelpers.h"
 #include "Units/UnitDrawer.h"
@@ -430,6 +432,8 @@ void LuaObjectDrawer::DrawMaterialBins(LuaObjType objType, LuaMatType matType, b
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
 
 	if (matType == LUAMAT_OPAQUE && !deferredPass && configHandler->GetBool("ModelDepthPrepass")) {
+		RenderProfile::Scope renderProfile(objType == LUAOBJ_UNIT ? RenderProfile::Pass::UnitDepth : RenderProfile::Pass::FeatureDepth,
+			objType == LUAOBJ_UNIT ? RenderProfile::Pass::OpaqueUnits : RenderProfile::Pass::OpaqueFeatures);
 		prevMat = DrawDepthPrepass(bins, prevMat, objType, matType);
 	}
 
@@ -655,6 +659,9 @@ void LuaObjectDrawer::DrawDeferredPass(LuaObjType objType)
 	// to be ARB instead (saves an FBO bind)
 	if (!(CUnitDrawer::CanDrawDeferred()))
 		return;
+
+	RenderProfile::Scope renderProfile(objType == LUAOBJ_UNIT ? RenderProfile::Pass::DeferredUnits : RenderProfile::Pass::DeferredFeatures,
+		objType == LUAOBJ_UNIT ? RenderProfile::Pass::OpaqueUnits : RenderProfile::Pass::OpaqueFeatures);
 
 	// note: should also set this during the map pass (in SMFGD)
 	game->SetDrawMode(CGame::gameDeferredDraw);

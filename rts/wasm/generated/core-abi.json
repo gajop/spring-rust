@@ -13773,6 +13773,29 @@
     },
     {
       "module": "profiling",
+      "function": "GetRenderProfileFrame",
+      "import_module": "spring:profiling",
+      "import_name": "get-render-profile-frame",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "annotated",
+      "input_strategy": "direct",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "render-thread timings and submissions are local to this client"
+      ]
+    },
+    {
+      "module": "profiling",
       "function": "GetSyncedGCInfo",
       "import_module": "spring:profiling",
       "import_name": "get-synced-gc-info",
@@ -13868,6 +13891,28 @@
       ],
       "signature": "i32,i32->i32",
       "notes": []
+    },
+    {
+      "module": "profiling",
+      "function": "SetRenderProfileEnabled",
+      "import_module": "spring:profiling",
+      "import_name": "set-render-profile-enabled",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": [
+        "render-thread capture is local to this client"
+      ]
     },
     {
       "module": "projectile_control",
@@ -32259,7 +32304,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1224,
-  "manual_count": 209,
+  "automatic_count": 1225,
+  "manual_count": 210,
   "unsupported_count": 17
 }

@@ -3,6 +3,8 @@
 #include <cmath>
 
 #include "ShadowHandler.h"
+
+#include "Rendering/RenderProfile.h"
 #include "ShadowCasters.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
@@ -486,8 +488,14 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 	if ((shadowGenBits & SHADOWGEN_BIT_MODEL) != 0) {
 		if (!castersReady)
 			ShadowCasters::Begin();
-		unitDrawer->DrawShadowPass();
-		featureDrawer->DrawShadowPass();
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::UnitShadows);
+			unitDrawer->DrawShadowPass();
+		}
+		{
+			RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
+			featureDrawer->DrawShadowPass();
+		}
 		ShadowCasters::End();
 	}
 
@@ -507,6 +515,7 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 	glCullFace(GL_BACK);
 	if ((shadowGenBits & SHADOWGEN_BIT_MAP) != 0){
 		ZoneScopedN("Draw::World::CreateShadows::Terrain");
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::TerrainShadows);
 		readMap->GetGroundDrawer()->DrawShadowPass();
 	}
 

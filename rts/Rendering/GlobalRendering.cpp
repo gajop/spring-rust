@@ -7,6 +7,8 @@
 #include <SDL.h>
 
 #include "GlobalRendering.h"
+
+#include "Rendering/RenderProfile.h"
 #include "NativeInterface/GfxLifecycle.h"
 #include "Rendering/GL/glDebugGroup.hpp"
 #include "GlobalRenderingInfo.h"
@@ -636,6 +638,7 @@ void CGlobalRendering::DestroyWindowAndContext() {
 	WindowManagerHelper::SetIconSurface(sdlWindow, nullptr);
 	SetWindowInputGrabbing(false);
 
+	RenderProfile::Reset();
 	SDL_GL_MakeCurrent(sdlWindow, nullptr);
 	SDL_DestroyWindow(sdlWindow);
 

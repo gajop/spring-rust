@@ -40,6 +40,18 @@ struct GetVidMemUsageResult { const Error* error; float usedMB; float availableM
 struct GetSyncedGCInfoQuery { bool collect; };
 struct GetSyncedGCInfoResult { const Error* error; float gcKB; };
 
+// Unsynced draw-thread capture. Takes effect at the next draw boundary. Unsupported
+// renderers report enabled=false. Disabling lets outstanding samples finish.
+struct SetRenderProfileEnabledQuery { bool enabled; };
+struct SetRenderProfileEnabledResult { const Error* error; bool enabled; };
+
+// Read the oldest retained completed record with sequence > afterSequence.
+// Start at zero and advance to each returned sequence. An empty result means no
+// record is ready; gaps mark lost samples. The buffer is borrowed until the next
+// call. Version 1 uses little-endian integers, independently of native layout.
+struct GetRenderProfileFrameQuery { uint32_t afterSequence; };
+struct GetRenderProfileFrameResult { const Error* error; RECOIL_WASM_BYTES const uint8_t* data; uint32_t size; };
+
 struct ProfilingApi {
 	void (*GetTimer)(const GetTimerQuery* query, GetTimerResult* result);
 	void (*GetTimerMicros)(const GetTimerMicrosQuery* query, GetTimerMicrosResult* result);
@@ -51,6 +63,8 @@ struct ProfilingApi {
 	void (*GetLuaMemUsage)(const GetLuaMemUsageQuery* query, GetLuaMemUsageResult* result);
 	void (*GetVidMemUsage)(const GetVidMemUsageQuery* query, GetVidMemUsageResult* result);
 	void (*GetSyncedGCInfo)(const GetSyncedGCInfoQuery* query, GetSyncedGCInfoResult* result);
+	void (*SetRenderProfileEnabled)(const SetRenderProfileEnabledQuery* query, SetRenderProfileEnabledResult* result);
+	void (*GetRenderProfileFrame)(const GetRenderProfileFrameQuery* query, GetRenderProfileFrameResult* result);
 };
 
 extern const ProfilingApi PROFILING_API;
