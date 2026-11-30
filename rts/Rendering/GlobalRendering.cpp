@@ -1780,10 +1780,10 @@ void CGlobalRendering::InitGLState()
 
 void CGlobalRendering::ToggleMultisampling() const
 {
-	if (msaaLevel > 0)
-		glEnable(GL_MULTISAMPLE);
-	else
-		glDisable(GL_MULTISAMPLE);
+	// GL_MULTISAMPLE is on by default and has no effect on single-sample
+	// buffers, so it stays on without window MSAA: multisampled FBOs a game
+	// draws into still rasterize with all their samples.
+	glEnable(GL_MULTISAMPLE);
 }
 
 bool CGlobalRendering::CheckShaderGL4() const
