@@ -87,6 +87,7 @@ public:
 
 	uint32_t GetShadowTextureID() const { return shadowDepthTexture; }
 	uint32_t GetColorTextureID() const { return shadowColorTexture; }
+	uint32_t GetComparisonSampler();
 
 	static bool ShadowsInitialized() { return firstInit; }
 	static bool ShadowsSupported() { return shadowsSupported; }
@@ -154,6 +155,7 @@ private:
 
 	uint32_t shadowDepthTexture;
 	uint32_t shadowColorTexture;
+	uint32_t shadowComparisonSampler = 0;
 
 	FBO smOpaqFBO{true};
 
