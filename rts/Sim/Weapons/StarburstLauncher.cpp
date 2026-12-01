@@ -51,7 +51,10 @@ void CStarburstLauncher::FireImpl(const bool scriptCall)
 bool CStarburstLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return (!TraceRay::TestCone(srcPos, weaponDef->fixedLauncher? weaponDir: UpVector, 100.0f, 0.0f, owner->allyteam, avoidFlags, owner));
+	const float3 dir = weaponDef->fixedLauncher ? weaponDir : UpVector;
+	if (ChecksCover() && TraceRay::BlockedByCover(srcPos, srcPos + dir * 100.0f, true))
+		return false;
+	return (!TraceRay::TestCone(srcPos, dir, 100.0f, 0.0f, owner->allyteam, avoidFlags, owner));
 }
 
 float CStarburstLauncher::GetRange2D(float boost, float ydiff) const

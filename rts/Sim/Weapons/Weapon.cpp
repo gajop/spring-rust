@@ -10,6 +10,7 @@
 #include "Lua/LuaConfig.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -1129,11 +1130,19 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 }
 
 
+bool CWeapon::ChecksCover() const
+{
+	return weaponDef->avoidCover && (collisionFlags & (Collision::NOFEATURES | Collision::NONONTARGETS)) == 0 &&
+		!featureHandler.GetLosOccluders().empty();
+}
+
 bool CWeapon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// Match the pre-fire muzzle check before considering the ground-hit AoE exception.
 	if ((avoidFlags & Collision::NOGROUND) == 0 && srcPos.y < CGround::GetHeightReal(srcPos))
+		return false;
+	if (ChecksCover() && TraceRay::BlockedByCover(srcPos, tgtPos, true))
 		return false;
 
 	float3 tgtDir = tgtPos - srcPos;

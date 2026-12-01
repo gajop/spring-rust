@@ -48,6 +48,7 @@ WEAPONDUMMYTAG(table, customParams).description("A table of arbitrary string key
 // Collision & Avoidance
 WEAPONTAG(bool, avoidFriendly).defaultValue(true).description("Does the weapon avoid shooting if there's allies in the way? Note that an ally can run into the projectile and it will still explode - use `collideFriendly` to avoid that");
 WEAPONTAG(bool, avoidFeature).defaultValue(true).description("Does the weapon avoid shooting if there's features in the way? See remarks at `avoidFriendly`");
+WEAPONTAG(bool, avoidCover).defaultValue(false).description("Check the projectile path against collidable features marked occludesLos before firing, independently of avoidFeature");
 WEAPONTAG(bool, avoidNeutral).defaultValue(false).description("Does the weapon avoid shooting if there's neutrals in the way? Note this does not mean Gaia! See also remarks at `avoidFriendly`");
 WEAPONTAG(bool, avoidGround).defaultValue(true).description("Does the weapon avoid shooting if terrain would block it? See remarks at `avoidFriendly`");
 WEAPONTAG(bool, avoidCloaked).defaultValue(false).description("Does the weapon avoid shooting if there's cloaked (incl. revealed, but not decloaked) units in the way? See remarks at `avoidFriendly`");

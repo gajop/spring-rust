@@ -188,6 +188,7 @@ public:
 
 	bool avoidFriendly;     // if true, try to avoid friendly units while aiming
 	bool avoidFeature;      // if true, try to avoid features while aiming
+	bool avoidCover;        // if true, check explicitly marked cover on the nominal flight path
 	bool avoidNeutral;      // if true, try to avoid neutral units while aiming
 	bool avoidGround;       // if true, try to avoid ground while aiming
 	bool avoidCloaked;      // if true, try to avoid cloaked units while aiming

@@ -7,6 +7,7 @@
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GeometricObjects.h"
@@ -189,6 +190,47 @@ inline static bool TestTrajectoryConeHelper(
 //////////////////////////////////////////////////////////////////////
 
 namespace TraceRay {
+
+bool BlockedByCover(const float3& from, const float3& to, bool weapon)
+{
+	const float3 segment = to - from;
+	const float lengthSquared = segment.SqLength();
+	if (lengthSquared == 0.0f)
+		return false;
+
+	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
+		if (weapon && !feature->HasCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS))
+			continue;
+
+		const CollisionVolume& volume = feature->collisionVolume;
+		if (!volume.DefaultToPieceTree()) {
+			const float3 offset = volume.GetWorldSpacePos(feature) - from;
+			const float t = std::clamp(offset.dot(segment) / lengthSquared, 0.0f, 1.0f);
+			if ((offset - segment * t).SqLength() > volume.GetBoundingRadiusSq())
+				continue;
+		}
+
+		if (CCollisionHandler::DetectHit(feature, feature->GetTransformMatrix(true), from, to, nullptr, true))
+			return true;
+	}
+
+	return false;
+}
+
+bool MayHaveCover(const float3& pos, float distance)
+{
+	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
+		const CollisionVolume& volume = feature->collisionVolume;
+		if (volume.DefaultToPieceTree())
+			return true;
+
+		const float reach = distance + volume.GetBoundingRadius();
+		if (pos.SqDistance2D(volume.GetWorldSpacePos(feature)) <= reach * reach)
+			return true;
+	}
+
+	return false;
+}
 
 // called by {CRifle, CBeamLaser, CLightningCannon}::Fire(), CWeapon::HaveFreeLineOfFire(), and Skirmish AIs
 float TraceRay(const float3& p, const float3& d, float l, int f, const CUnit* o, CUnit*& hu, CFeature*& hf, CollisionQuery* cq)

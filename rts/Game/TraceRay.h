@@ -28,6 +28,10 @@ namespace Collision {
 }
 
 namespace TraceRay {
+	// Optical cover uses only explicitly marked features and their continuous collision shape.
+	bool BlockedByCover(const float3& from, const float3& to, bool weapon = false);
+	bool MayHaveCover(const float3& pos, float distance);
+
 	struct SShieldDist {
 		CPlasmaRepulser* rep;
 		float dist;

@@ -77,7 +77,7 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	if (launchDir.SqLength() == 0.0f)
 		return false;
 	if (targetVec.SqLength2D() == 0.0f)
-		return true;
+		return !(ChecksCover() && TraceRay::BlockedByCover(srcPos, tgtPos, true));
 
 	const float xzTargetDist = targetVec.LengthNormalize();
 
@@ -103,6 +103,19 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	// above rejects sources that are actually underground.
 	if (groundDist > 0.0f)
 		return false;
+
+	if (ChecksCover() && TraceRay::MayHaveCover(srcPos, xzTargetDist)) {
+		// One elmo or less between the parabola and each chord at ordinary ranges.
+		const int chords = int(std::clamp(std::ceil(xzTargetDist * std::sqrt(std::abs(qdrCoeff) * 0.25f)), 1.0f, 128.0f));
+		float3 from = srcPos;
+		for (int chord = 1; chord <= chords; ++chord) {
+			const float distance = xzTargetDist * (float(chord) / chords);
+			const float3 to = srcPos + targetVec * distance + UpVector * ((linCoeff + qdrCoeff * distance) * distance);
+			if (TraceRay::BlockedByCover(from, to, true))
+				return false;
+			from = to;
+		}
+	}
 
 	// TODO: add a forcedUserTarget mode (enabled with meta key e.g.) and skip this test accordingly
 	return (!TraceRay::TestTrajectoryCone(srcPos, targetVec, xzTargetDist, linCoeff, qdrCoeff, angleSpread, owner->allyteam, avoidFlags, owner));

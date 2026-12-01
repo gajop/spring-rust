@@ -70,6 +70,7 @@ public:
 	void TerrainChanged(int x1, int y1, int x2, int y2);
 
 	const spring::unordered_set<int>& GetActiveFeatureIDs() const { return activeFeatureIDs; }
+	const std::vector<CFeature*>& GetLosOccluders() const { return losOccluders; }
 
 private:
 	bool CanAddFeature(int id) const {
@@ -92,6 +93,7 @@ private:
 	std::vector<int> deletedFeatureIDs;
 	std::vector<CFeature*> features;
 	std::vector<CFeature*> updateFeatures;
+	std::vector<CFeature*> losOccluders;
 	/// Features whose transform changed since the last previous-frame save (by ID; not saved).
 	std::vector<int> restlessIDs;
 };

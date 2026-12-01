@@ -2,6 +2,8 @@
 
 #include "LosHandler.h"
 
+#include "Game/TraceRay.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -33,6 +35,8 @@ CR_REG_METADATA(CLosHandler,(
 	CR_IGNORED(synced_),
 
 	CR_MEMBER(globalLOS),
+	CR_IGNORED(opticalObservers),
+	CR_IGNORED(opticalReach),
 	CR_IGNORED(los),
 	CR_IGNORED(airLos),
 	CR_IGNORED(radar),
@@ -45,6 +49,23 @@ CR_REG_METADATA(CLosHandler,(
 	CR_MEMBER(radarErrorSizes),
 	CR_IGNORED(losTypes)
 ))
+
+bool ILosType::InstanceCovers(const SLosInstance& instance, const float3& pos) const
+{
+	int2 square = PosToSquare(pos);
+	square.x = std::clamp(square.x, 0, size.x - 1);
+	square.y = std::clamp(square.y, 0, size.y - 1);
+	if (algoType == LOS_ALGO_CIRCLE)
+		return CLosMap::CircleContains(instance.radius, square - instance.basePos);
+
+	const int index = square.y * size.x + square.x;
+	const auto end = std::upper_bound(instance.squares.begin(), instance.squares.end(), index,
+		[](int idx, const SLosInstance::RLE& run) { return idx < run.start; });
+	if (end == instance.squares.begin())
+		return false;
+	const auto& run = *std::prev(end);
+	return index < run.start + int(run.length);
+}
 
 
 
@@ -714,6 +735,9 @@ void CLosHandler::Init()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	globalLOS.fill(false);
+	opticalReach.fill(0.0f);
+	for (auto& observers: opticalObservers)
+		observers.clear();
 
 	baseRadarErrorSize = defBaseRadarErrorSize;
 	baseRadarErrorMult = defBaseRadarErrorMult;
@@ -856,8 +880,71 @@ void CLosHandler::Update()
 
 		lt->Update();
 	});
+
+	if (featureHandler.GetLosOccluders().empty())
+		return;
+
+	opticalReach.fill(0.0f);
+	for (auto& observers: opticalObservers)
+		observers.clear();
+
+	for (const CUnit* unit: activeUnits) {
+		if (unit->isDead || unit->beingBuilt)
+			continue;
+		const SLosInstance* ground = unit->los[ILosType::LOS_TYPE_LOS];
+		const SLosInstance* air = unit->los[ILosType::LOS_TYPE_AIRLOS];
+		if (ground == nullptr && air == nullptr)
+			continue;
+
+		const float3 eye = unit->midPos + UpVector * unit->unitDef->losHeight;
+		opticalObservers[unit->allyteam].push_back({unit->id, eye});
+		float& reach = opticalReach[unit->allyteam];
+		// Account for both square edges and the rasterised circle's outer fringe.
+		if (ground != nullptr)
+			reach = std::max(reach, float((ground->radius + 3) * los.mipDiv));
+		if (air != nullptr)
+			reach = std::max(reach, float((air->radius + 3) * airLos.mipDiv));
+	}
 }
 
+bool CLosHandler::OpticalSight(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const
+{
+	if (unit->allyteam == allyTeam || featureHandler.GetLosOccluders().empty())
+		return sight.InSight(unit->pos, allyTeam) || (testNext && sight.InSight(unit->pos + unit->speed, allyTeam));
+
+	const float3 next = unit->pos + unit->speed;
+	const bool currentCovered = sight.InSight(unit->pos, allyTeam);
+	const bool nextCovered = testNext && unit->speed.SqLength() != 0.0f && sight.InSight(next, allyTeam);
+	if (!currentCovered && !nextCovered)
+		return false;
+
+	const auto& observers = opticalObservers[allyTeam];
+	const float3 target = unit->midPos;
+	const float3 targetNext = target + unit->speed;
+	const float reach = opticalReach[allyTeam] + (target - unit->pos).Length2D();
+	// Common case: every sightline that could reach the target misses the cover.
+	if ((currentCovered && !TraceRay::MayHaveCover(target, reach)) ||
+	    (nextCovered && !TraceRay::MayHaveCover(targetNext, reach)))
+		return true;
+
+	for (const auto& [id, eye]: observers) {
+		const CUnit* observer = unitHandler.GetUnit(id);
+		if (observer == nullptr || observer->allyteam != allyTeam || observer->isDead || observer->beingBuilt)
+			continue;
+		const SLosInstance* instance = observer->los[sight.type];
+		if (instance == nullptr)
+			continue;
+
+		if (currentCovered && sight.InstanceCovers(*instance, unit->pos) &&
+		    !TraceRay::BlockedByCover(eye, target))
+			return true;
+		if (nextCovered && sight.InstanceCovers(*instance, next) &&
+		    !TraceRay::BlockedByCover(eye, targetNext))
+			return true;
+	}
+
+	return false;
+}
 
 void CLosHandler::UpdateHeightMapSynced(SRectangle rect)
 {
@@ -895,7 +982,7 @@ bool CLosHandler::InLos(const CUnit* unit, int allyTeam) const
 		return true;
 
 	if (unit->useAirLos)
-		return (InAirLos(unit->pos, allyTeam) || InAirLos(unit->pos + unit->speed, allyTeam));
+		return OpticalSight(unit, allyTeam, airLos, true);
 
 	if (modInfo.requireSonarUnderWater) {
 		if (unit->IsUnderWater() && !InRadar(unit, allyTeam)) {
@@ -903,7 +990,7 @@ bool CLosHandler::InLos(const CUnit* unit, int allyTeam) const
 		}
 	}
 
-	return (InLos(unit->pos, allyTeam) || InLos(unit->pos + unit->speed, allyTeam));
+	return OpticalSight(unit, allyTeam, los, true);
 }
 
 
@@ -937,7 +1024,7 @@ bool CLosHandler::InAirLos(const CUnit* unit, int allyTeam) const
 			return false;
 	}
 
-	return airLos.InSight(unit->pos, allyTeam);
+	return OpticalSight(unit, allyTeam, airLos, false);
 }
 
 
