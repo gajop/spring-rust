@@ -345,6 +345,14 @@ CReadMap::~CReadMap()
 
 
 namespace {
+	float MapBoundingRadius()
+	{
+		// A square 64x64 SMF map already overflows a signed integer in the squared diagonal.
+		const float width = static_cast<float>(mapDims.mapx) * SQUARE_SIZE;
+		const float height = static_cast<float>(mapDims.mapy) * SQUARE_SIZE;
+		return math::sqrt(Square(width) + Square(height)) * 0.5f;
+	}
+
 	std::mutex nullGridMutex;
 	std::array<std::atomic<bool>, CReadMap::NULL_NORMALS_COUNT> nullNormalsBuilt;
 	std::atomic<bool> nullTypeMapBuilt = false;
@@ -363,7 +371,7 @@ void CReadMap::InitializeNull()
 	float3::maxxpos = mapDims.mapx * SQUARE_SIZE - 1;
 	float3::maxzpos = mapDims.mapy * SQUARE_SIZE - 1;
 
-	boundingRadius = math::sqrt(Square(mapDims.mapx * SQUARE_SIZE * 1.0f) + Square(mapDims.mapy * SQUARE_SIZE * 1.0f)) * 0.5f;
+	boundingRadius = MapBoundingRadius();
 
 	nullMap = true;
 
@@ -533,7 +541,7 @@ void CReadMap::Initialize()
 	float3::maxxpos = mapDims.mapx * SQUARE_SIZE - 1;
 	float3::maxzpos = mapDims.mapy * SQUARE_SIZE - 1;
 
-	boundingRadius = math::sqrt(Square(mapDims.mapx * SQUARE_SIZE) + Square(mapDims.mapy * SQUARE_SIZE)) * 0.5f;
+	boundingRadius = MapBoundingRadius();
 
 	{
 		char loadMsg[512];
