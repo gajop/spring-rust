@@ -242,6 +242,7 @@ void CFeature::Initialize(const FeatureLoadParams& params)
 	UpdateTransformAndPhysState();
 
 	collisionVolume = def->collisionVolume;
+	collisionVolume.SetMesh(def->GetCollisionMesh());
 	selectionVolume = def->selectionVolume;
 
 	collisionVolume.InitDefault(float4(radius, height,  xsize * SQUARE_SIZE, zsize * SQUARE_SIZE));

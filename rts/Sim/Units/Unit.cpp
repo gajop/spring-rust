@@ -237,6 +237,7 @@ void CUnit::PreInit(const UnitLoadParams& params)
 	localModel.SetModel(model = unitDef->LoadModel());
 
 	collisionVolume = unitDef->collisionVolume;
+	collisionVolume.SetMesh(unitDef->GetCollisionMesh());
 	selectionVolume = unitDef->selectionVolume;
 
 	// specialize defaults if non-custom sphere or footprint-box

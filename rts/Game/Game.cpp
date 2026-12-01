@@ -81,6 +81,7 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Features/FeatureMemPool.h"
 #include "Sim/Misc/CategoryHandler.h"
+#include "Sim/Misc/CollisionMesh.h"
 #include "Sim/Misc/DamageArrayHandler.h"
 #include "Sim/Misc/YardmapStatusEffectsMap.h"
 #include "Sim/Misc/GeometricObjects.h"
@@ -1185,6 +1186,7 @@ void CGame::KillSimulation()
 	moveDefHandler.Kill();
 	unitDefHandler->Kill();
 	featureDefHandler->Kill();
+	CollisionMesh::ClearCache();
 	weaponDefHandler->Kill();
 	damageArrayHandler.Kill();
 	explGenHandler.Kill();

@@ -122,8 +122,18 @@ void SolidObjectDef::ParseCollisionVolume(const LuaTable& odTable)
 	collisionVolume.SetDefaultToFootPrint(odTable.GetBool("useFootPrintCollisionVolume", false));
 	collisionVolume.SetIgnoreHits(collisionVolume.DefaultToPieceTree());
 
-	// an exact hull in model space that refines the volume's hits
-	collisionVolume.SetMesh(CollisionMesh::Load(odTable.GetString("collisionMesh", "")));
+	// Keep the definition cheap: the first object using it resolves the exact hull.
+	collisionMeshPath = odTable.GetString("collisionMesh", "");
+	collisionMesh.reset();
+}
+
+const CollisionMesh* SolidObjectDef::GetCollisionMesh() const
+{
+	if (collisionMeshPath.empty())
+		return nullptr;
+	if (!collisionMesh.has_value())
+		collisionMesh = CollisionMesh::Load(collisionMeshPath);
+	return *collisionMesh;
 }
 
 void SolidObjectDef::ParseSelectionVolume(const LuaTable& odTable)

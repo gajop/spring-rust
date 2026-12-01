@@ -29,6 +29,8 @@ public:
 	};
 
 	static const CollisionMesh* Load(const std::string& path);
+	/// Releases meshes after the match's objects and definitions are destroyed.
+	static void ClearCache();
 	/// Builds from vertices and indices; empty if the input holds no triangles.
 	static CollisionMesh Build(const std::vector<float3>& vertices, const std::vector<uint32_t>& indices);
 

@@ -9,10 +9,17 @@
 #include "System/FileSystem/FileHandler.h"
 #include "System/Log/ILog.h"
 
+namespace {
+	std::unordered_map<std::string, std::unique_ptr<CollisionMesh>> cache;
+}
+
+void CollisionMesh::ClearCache()
+{
+	cache.clear();
+}
+
 const CollisionMesh* CollisionMesh::Load(const std::string& path)
 {
-	static std::unordered_map<std::string, std::unique_ptr<CollisionMesh>> cache;
-
 	if (path.empty())
 		return nullptr;
 
