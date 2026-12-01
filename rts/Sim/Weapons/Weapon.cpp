@@ -1132,7 +1132,7 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 
 bool CWeapon::ChecksCover() const
 {
-	return weaponDef->avoidCover && (collisionFlags & (Collision::NOFEATURES | Collision::NONONTARGETS)) == 0 &&
+	return weaponDef->avoidCover && (collisionFlags & Collision::NOFEATURES) == 0 &&
 		!featureHandler.GetLosOccluders().empty();
 }
 
