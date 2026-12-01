@@ -213,6 +213,11 @@ struct GetUnitDefCustomParamResult { const Error* error; const char* value; };
 struct GetUnitDefCustomParamKeysQuery { int32_t unitDefID; };
 struct GetUnitDefCustomParamKeysResult { const Error* error; const char** keys; uint32_t count; };
 
+// Prepare the collision mesh used by this definition. A unit with no mesh is a no-op.
+// Games can use this during loading to prepare the types their match may create.
+struct PreloadUnitDefCollisionMeshQuery { int32_t unitDefID; };
+struct PreloadUnitDefCollisionMeshResult { const Error* error; bool success; };
+
 // API structure
 struct UnitDefsApi {
 	void (*GetUnitDefIDs)(const GetUnitDefIDsQuery* query, GetUnitDefIDsResult* result);
@@ -235,6 +240,7 @@ struct UnitDefsApi {
 	void (*GetUnitDefParamFloat)(const GetUnitDefParamFloatQuery* query, GetUnitDefParamFloatResult* result);
 	void (*GetUnitDefParamString)(const GetUnitDefParamStringQuery* query, GetUnitDefParamStringResult* result);
 	void (*GetUnitDefWeaponMounts)(const GetUnitDefWeaponMountsQuery* query, GetUnitDefWeaponMountsResult* result);
+	void (*PreloadUnitDefCollisionMesh)(const PreloadUnitDefCollisionMeshQuery* query, PreloadUnitDefCollisionMeshResult* result);
 };
 
 extern const UnitDefsApi UNIT_DEFS_API;
