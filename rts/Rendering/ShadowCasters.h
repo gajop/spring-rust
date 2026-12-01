@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <span>
+
 class CSolidObject;
 
 // Which models cast in the shadow pass, and at which level of detail. Each part is a config key,
@@ -21,6 +23,11 @@ class CSolidObject;
 // SPRING_SHADOW_CASTER_STATS=1 logs, every 300 shadow passes, how many casters were left out
 // and at which level the rest were drawn.
 namespace ShadowCasters {
+	// Restrict the stock feature pass to the cached set, or omit that set from the live pass.
+	void FilterStaticFeatures(std::span<const int> ids, bool staticPass = false);
+	bool StaticFeaturePass();
+	bool AcceptFeature(int id);
+
 	// At the start of the shadow pass, before the model drawers: reads the keys and, with
 	// ShadowCasterReceivers, gathers the units and features in the player's view.
 	void Begin();

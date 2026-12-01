@@ -12,6 +12,7 @@
 #include "System/Log/ILog.h"
 #include "System/TypeToStr.h"
 #include "Rendering/LuaObjectDrawer.h"
+#include "Rendering/ShadowCasters.h"
 #include "Rendering/GL/LightHandler.h"
 #include "Rendering/Env/ISky.h"
 #include "Rendering/Shaders/ShaderHandler.h"
@@ -469,12 +470,18 @@ inline void CModelDrawerBase<TDrawerData, TDrawer>::DrawShadowPassImpl() const
 		po->Disable();
 	}
 
-	DrawShadowObjectsLua();
+	// A cache fill contains only stock feature draws. Custom draws run in the live pass.
+	const bool staticFeatures = lot == LUAOBJ_FEATURE && ShadowCasters::StaticFeaturePass();
+	if (!staticFeatures)
+		DrawShadowObjectsLua();
 
 	if constexpr (legacy) {
 		glDisable(GL_ALPHA_TEST);
 		glDisable(GL_POLYGON_OFFSET_FILL);
 	}
+
+	if (staticFeatures)
+		return;
 
 	ScopedModelDrawerImpl<CModelDrawerBase<TDrawerData, TDrawer>> smdi(true, false, false);
 	DrawLuaDrawObjectsLegacy(LUADRAW_PASS_SHADOW, /*deferredPass*/false);

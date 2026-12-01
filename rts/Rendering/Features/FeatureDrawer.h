@@ -37,10 +37,11 @@ public:
 	static void UpdatePosesStatic() { if (modelDrawerData != nullptr) modelDrawerData->UpdatePoses(); }
 public:
 	virtual void DrawFeatureModel(const CFeature* feature, bool noLuaCall) const = 0;
+	// Checks the stock shadow draw and enqueues an active custom shadow material instead.
+	static bool ShouldDrawFeatureShadow(CFeature* f);
 protected:
 	static bool ShouldDrawOpaqueFeature(CFeature* f, uint8_t thisPassMask);
 	static bool ShouldDrawAlphaFeature(CFeature* f, uint8_t thisPassMask);
-	static bool ShouldDrawFeatureShadow(CFeature* f);
 
 	void PushIndividualState(const CFeature* feature, bool deferredPass) const;
 	void PopIndividualState(const CFeature* feature, bool deferredPass) const;

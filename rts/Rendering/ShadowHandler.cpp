@@ -1,6 +1,9 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdlib>
+#include <vector>
 
 #include "ShadowHandler.h"
 
@@ -26,6 +29,7 @@
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -40,7 +44,129 @@
 
 CONFIG(int, Shadows).defaultValue(2).headlessValue(-1).minimumValue(-1).safemodeValue(-1).description("Sets whether shadows are rendered.\n-1:=forceoff, 0:=off, 1:=full, 2:=fast (skip terrain)"); //FIXME document bitmask
 CONFIG(int, ShadowMapSize).defaultValue(CShadowHandler::DEF_SHADOWMAP_SIZE).minimumValue(32).description("Sets the resolution of shadows. Higher numbers increase quality at the cost of performance.");
+CONFIG(bool, ShadowStaticFeatureCache).defaultValue(false).description("Cache depth for features opting in with the static_shadow custom parameter and using the stock shadow shader. Reuse requires an unchanged light projection and caster geometry.");
 CONFIG(int, ShadowProjectionMode).defaultValue(CShadowHandler::SHADOWPROMODE_CAM_CENTER).minimumValue(CShadowHandler::SHADOWPROMODE_MAP_CENTER).maximumValue(CShadowHandler::SHADOWPROMODE_RECEIVERS_STABLE).description("How the shadow map is fitted.\n0:=whole map, 1:=camera frustum, 2:=whichever is smaller, 3:=camera frustum with axes fixed to the light, center snapped to whole texels and size in steps (edges do not crawl as the camera moves), 4:=visible 3D receivers with light-fixed axes, texel-snapped center and stepped size (tightest fit for space/non-terrain maps). Applies live.");
+
+namespace {
+
+// Keep only the inputs to stock feature shadow draws. In particular, a moving
+// receiver can change either the projection or the set of requested casters.
+struct FeatureDepthKey {
+	std::vector<int> ids;
+	std::vector<const S3DModel*> models;
+	std::vector<size_t> pieces;
+	std::vector<float> transforms;
+	const CFeatureDrawer* drawer = nullptr;
+	bool operator==(const FeatureDepthKey&) const = default;
+};
+
+struct FeatureDepthCache {
+	GLuint texture = 0;
+	FeatureDepthKey saved;
+	FeatureDepthKey current;
+	std::vector<int> filteredIDs;
+	unsigned hits = 0;
+	unsigned misses = 0;
+
+	void Reset() {
+		if (texture != 0)
+			glDeleteTextures(1, &texture);
+		texture = 0;
+		saved.ids.clear();
+		current.ids.clear();
+	}
+
+	std::span<const int> Draw(const CShadowHandler& shadow) {
+		ZoneScopedN("Draw::World::StaticFeatureShadows");
+		current.ids.clear();
+		current.models.clear();
+		current.pieces.clear();
+		current.transforms.clear();
+		current.drawer = featureDrawer;
+		const auto append = [this](const CMatrix44f& matrix) {
+			current.transforms.insert(current.transforms.end(), std::begin(matrix.m), std::end(matrix.m));
+		};
+		append(shadow.GetShadowViewMatrix());
+		append(shadow.GetShadowProjMatrix());
+		LuaObjectDrawer::SetDrawPassGlobalLODFactor(LUAOBJ_FEATURE);
+
+		for (int id: featureHandler.GetActiveFeatureIDs()) {
+			CFeature* f = featureHandler.GetFeature(id);
+			if (f == nullptr || f->model == nullptr || f->luaDraw || !f->drawPosSettled)
+				continue;
+			const auto& params = f->def->customParams;
+			const auto opt = params.find("static_shadow");
+			if (opt == params.end() || opt->second != "1")
+				continue;
+			const auto* mat = f->GetLuaMaterialData()->GetLuaMaterial(LUAMAT_SHADOW);
+			bool stock = true;
+			for (unsigned lod = 0; lod < mat->GetLODCount(); ++lod)
+				stock &= !mat->IsActive(lod);
+			if (!stock || !CFeatureDrawer::ShouldDrawFeatureShadow(f))
+				continue;
+			current.ids.push_back(id);
+			current.models.push_back(f->model);
+			current.pieces.push_back(f->GetLuaMaterialData()->GetCurrentLOD());
+			current.pieces.push_back(f->localModel.pieces.size());
+			append(f->GetTransformMatrixRef());
+			for (const auto& piece: f->localModel.pieces) {
+				current.pieces.push_back(piece.GetScriptVisible());
+				append(piece.GetModelSpaceMatrix());
+			}
+		}
+		if (current.ids.empty())
+			return {};
+
+		// Both depth textures use the shadow map's format and dimensions.
+		const int size = shadow.shadowMapSize;
+		if (texture == 0) {
+			const GLint format = CGlobalRendering::DepthBitsToFormat(
+				std::min(globalRendering->supportDepthBufferBitDepth, 24));
+			GLint previous = 0;
+			glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+			glGenTextures(1, &texture);
+			glBindTexture(GL_TEXTURE_2D, texture);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glTexImage2D(GL_TEXTURE_2D, 0, format, size, size, 0, GL_DEPTH_COMPONENT, GL_FLOAT, nullptr);
+			GLint width = 0;
+			glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+			glBindTexture(GL_TEXTURE_2D, previous);
+			if (width != size) {
+				Reset();
+				return {};
+			}
+		}
+		const auto copy = [size](GLuint from, GLuint to) {
+			glCopyImageSubData(from, GL_TEXTURE_2D, 0, 0, 0, 0,
+			                  to, GL_TEXTURE_2D, 0, 0, 0, 0, size, size, 1);
+		};
+		const GLuint depth = shadow.GetShadowTextureID();
+		const bool hit = current == saved;
+		filteredIDs.assign(current.ids.begin(), current.ids.end());
+		std::ranges::sort(filteredIDs);
+		if (hit) {
+			copy(texture, depth);
+			++hits;
+		} else {
+			GLboolean mask[4];
+			glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+			ShadowCasters::FilterStaticFeatures(filteredIDs, true);
+			featureDrawer->DrawShadowPass();
+			ShadowCasters::FilterStaticFeatures({});
+			glColorMask(mask[0], mask[1], mask[2], mask[3]);
+			copy(depth, texture);
+			++misses;
+			saved = current;
+		}
+		static const bool log = std::getenv("SPRING_SHADOW_CACHE_STATS") != nullptr;
+		if (log && (hits + misses == 1 || (hits + misses) % 120 == 0))
+			LOG("[static-shadow] hits=%u misses=%u casters=%zu size=%d", hits, misses, filteredIDs.size(), size);
+		return filteredIDs;
+	}
+} staticFeatureDepth;
+
+} // namespace
 CONFIG(bool, ShadowColorMode).defaultValue(true).description("Whether the colorbuffer of shadowmap FBO is RGB vs greyscale(to conserve some VRAM)");
 
 CShadowHandler shadowHandler;
@@ -82,7 +208,8 @@ void CShadowHandler::Init()
 	//shadowProMode = SHADOWPROMODE_CAM_CENTER;
 	stableProjDiameter = 0.0f;
 	// the fit is only matrices, so a game can change it live
-	configHandler->NotifyOnChange(this, {"ShadowProjectionMode"});
+	configHandler->NotifyOnChange(this, {"ShadowProjectionMode", "ShadowStaticFeatureCache"});
+	cacheStaticFeatures = configHandler->GetBool("ShadowStaticFeatureCache");
 	shadowColorMode = configHandler->GetInt("ShadowColorMode");
 	shadowGenBits = SHADOWGEN_BIT_NONE;
 
@@ -142,6 +269,12 @@ void CShadowHandler::Kill()
 
 void CShadowHandler::ConfigNotify(const std::string& key, const std::string& value)
 {
+	if (key == "ShadowStaticFeatureCache") {
+		cacheStaticFeatures = configHandler->GetBool(key);
+		if (!cacheStaticFeatures)
+			staticFeatureDepth.Reset();
+		return;
+	}
 	const int nextShadowProMode = std::clamp(configHandler->GetInt("ShadowProjectionMode"), int(SHADOWPROMODE_MAP_CENTER), int(SHADOWPROMODE_RECEIVERS_STABLE));
 
 	if (nextShadowProMode != shadowProMode)
@@ -205,6 +338,7 @@ void CShadowHandler::DrawFrustumDebug() const
 }
 
 void CShadowHandler::FreeFBOAndTextures() {
+	staticFeatureDepth.Reset();
 	if (smOpaqFBO.IsValid()) {
 		smOpaqFBO.Bind();
 		smOpaqFBO.DetachAll();
@@ -471,6 +605,23 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 	glEnable(GL_CULL_FACE);
 	glCullFace(GL_BACK);
 
+	std::span<const int> cachedFeatures;
+	const bool cache = (shadowGenBits & SHADOWGEN_BIT_MODEL) != 0
+		&& cacheStaticFeatures
+		// The copy seeds the live map before its draws. Custom world hooks own their depth.
+		&& !eventHandler.HasWorldShadowClients()
+		&& glCopyImageSubData != nullptr;
+	if (cache) {
+		if (!castersReady) {
+			ShadowCasters::Begin();
+			castersReady = true;
+		}
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
+		cachedFeatures = staticFeatureDepth.Draw(*this);
+	} else if (staticFeatureDepth.texture != 0) {
+		staticFeatureDepth.Reset();
+	}
+
 	eventHandler.DrawWorldShadow();
 
 	EnableColorOutput(true);
@@ -494,7 +645,9 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 		}
 		{
 			RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
+			ShadowCasters::FilterStaticFeatures(cachedFeatures);
 			featureDrawer->DrawShadowPass();
+			ShadowCasters::FilterStaticFeatures({});
 		}
 		ShadowCasters::End();
 	}

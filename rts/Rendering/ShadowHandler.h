@@ -131,6 +131,7 @@ private:
 	bool inShadowPass = false;
 	bool debugFrustum = false;
 	bool emptyShadowMapCleared = false;
+	bool cacheStaticFeatures = false;
 
 	inline static bool firstInit = true;
 	inline static bool shadowsSupported = false;

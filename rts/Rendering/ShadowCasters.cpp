@@ -167,6 +167,28 @@ bool Shadows(float x, float y, float z, float r) {
 
 } // namespace
 
+namespace {
+std::span<const int> staticFeatures;
+bool staticFeaturePass = false;
+}
+
+void ShadowCasters::FilterStaticFeatures(std::span<const int> ids, bool staticPass)
+{
+	staticFeatures = ids;
+	staticFeaturePass = staticPass;
+}
+
+bool ShadowCasters::StaticFeaturePass()
+{
+	return staticFeaturePass;
+}
+
+bool ShadowCasters::AcceptFeature(int id)
+{
+	return staticFeatures.empty()
+		|| std::binary_search(staticFeatures.begin(), staticFeatures.end(), id) == staticFeaturePass;
+}
+
 
 void ShadowCasters::Begin()
 {

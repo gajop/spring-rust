@@ -125,6 +125,9 @@ bool CFeatureDrawer::ShouldDrawFeatureShadow(CFeature* f)
 	assert(f);
 	assert(f->model);
 
+	if (!ShadowCasters::AcceptFeature(f->id))
+		return false;
+
 	if (!worldDrawBounds::Contains(f->drawPos))
 		return false;
 
