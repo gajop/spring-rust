@@ -459,6 +459,11 @@ bool WasmInterfaceSystem::HasCoreModules(WasmEnvironment environment) const
 		});
 }
 
+bool WasmInterfaceSystem::HasCoreCallinSubscribers(WasmCoreCallin callin)
+{
+	return Subscribers().Route(callin).environmentMask != 0;
+}
+
 bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 	std::span<const CoreCallinInvocation> invocations,
 	void* nativeResult, bool& handled,

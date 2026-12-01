@@ -44,7 +44,7 @@ public:
 
 	static void DrawOpaqueMaterialObjects(LuaObjType objType, bool deferredPass);
 	static void DrawAlphaMaterialObjects(LuaObjType objType, bool deferredPass);
-	static void DrawShadowMaterialObjects(LuaObjType objType, bool deferredPass);
+	static void DrawShadowMaterialObjects(LuaObjType objType, bool deferredPass, bool nonemptyOnly = false);
 
 public:
 	static void ReadLODScales(LuaObjType objType);
@@ -72,7 +72,7 @@ public:
 	static GL::GeometryBuffer* GetGeometryBuffer() { return geomBuffer; }
 
 private:
-	static void DrawMaterialBins(LuaObjType objType, LuaMatType matType, bool deferredPass);
+	static void DrawMaterialBins(LuaObjType objType, LuaMatType matType, bool deferredPass, bool nonemptyOnly = false);
 	static const LuaMaterial* DrawDepthPrepass(const std::vector<LuaMatBin*>& bins, const LuaMaterial* prevMat,
 		LuaObjType objType, LuaMatType matType);
 	static void DrawMaterialBin(

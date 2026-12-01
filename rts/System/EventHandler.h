@@ -288,7 +288,7 @@ class CEventHandler
 		void DrawWorldPreParticles(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction);
 		void DrawWaterPost();
 		void DrawWorldShadow();
-		bool HasWorldShadowClients() const { return !listDrawWorldShadow.empty(); }
+		bool HasWorldShadowClients() const;
 		void DrawShadowPassTransparent();
 		void DrawWorldReflection();
 		void DrawWorldRefraction();

@@ -38,7 +38,7 @@ public:
 public:
 	virtual void DrawFeatureModel(const CFeature* feature, bool noLuaCall) const = 0;
 	// Checks the stock shadow draw and enqueues an active custom shadow material instead.
-	static bool ShouldDrawFeatureShadow(CFeature* f);
+	static bool ShouldDrawFeatureShadow(CFeature* f, bool queueMaterial = true);
 protected:
 	static bool ShouldDrawOpaqueFeature(CFeature* f, uint8_t thisPassMask);
 	static bool ShouldDrawAlphaFeature(CFeature* f, uint8_t thisPassMask);

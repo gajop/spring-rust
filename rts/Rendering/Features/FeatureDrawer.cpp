@@ -119,7 +119,7 @@ bool CFeatureDrawer::ShouldDrawAlphaFeature(CFeature* f, uint8_t thisPassMask)
 	return true;
 }
 
-bool CFeatureDrawer::ShouldDrawFeatureShadow(CFeature* f)
+bool CFeatureDrawer::ShouldDrawFeatureShadow(CFeature* f, bool queueMaterial)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(f);
@@ -139,7 +139,7 @@ bool CFeatureDrawer::ShouldDrawFeatureShadow(CFeature* f)
 	if (!ShadowCasters::Wanted(f))
 		return false;
 
-	if (LuaObjectDrawer::AddShadowMaterialObject(f, LUAOBJ_FEATURE))
+	if (queueMaterial && LuaObjectDrawer::AddShadowMaterialObject(f, LUAOBJ_FEATURE))
 		return false;
 
 	if ((f->engineDrawMask & thisPassMask) != thisPassMask)

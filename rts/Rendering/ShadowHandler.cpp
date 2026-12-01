@@ -13,6 +13,7 @@
 #include "Game/CameraHandler.h"
 #include "Game/GameVersion.h"
 #include "Game/GlobalUnsynced.h"
+#include "Lua/LuaMaterial.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
@@ -44,16 +45,17 @@
 
 CONFIG(int, Shadows).defaultValue(2).headlessValue(-1).minimumValue(-1).safemodeValue(-1).description("Sets whether shadows are rendered.\n-1:=forceoff, 0:=off, 1:=full, 2:=fast (skip terrain)"); //FIXME document bitmask
 CONFIG(int, ShadowMapSize).defaultValue(CShadowHandler::DEF_SHADOWMAP_SIZE).minimumValue(32).description("Sets the resolution of shadows. Higher numbers increase quality at the cost of performance.");
-CONFIG(bool, ShadowStaticFeatureCache).defaultValue(false).description("Cache depth for features opting in with the static_shadow custom parameter and using the stock shadow shader. Reuse requires an unchanged light projection and caster geometry.");
+CONFIG(bool, ShadowStaticFeatureCache).defaultValue(false).description("Cache depth for features opting in with the static_shadow custom parameter and using engine shadow shaders. Reuse requires an unchanged light projection and caster geometry.");
 CONFIG(int, ShadowProjectionMode).defaultValue(CShadowHandler::SHADOWPROMODE_CAM_CENTER).minimumValue(CShadowHandler::SHADOWPROMODE_MAP_CENTER).maximumValue(CShadowHandler::SHADOWPROMODE_RECEIVERS_STABLE).description("How the shadow map is fitted.\n0:=whole map, 1:=camera frustum, 2:=whichever is smaller, 3:=camera frustum with axes fixed to the light, center snapped to whole texels and size in steps (edges do not crawl as the camera moves), 4:=visible 3D receivers with light-fixed axes, texel-snapped center and stepped size (tightest fit for space/non-terrain maps). Applies live.");
 
 namespace {
 
-// Keep only the inputs to stock feature shadow draws. In particular, a moving
+// Keep only the inputs to engine feature shadow draws. In particular, a moving
 // receiver can change either the projection or the set of requested casters.
 struct FeatureDepthKey {
 	std::vector<int> ids;
 	std::vector<const S3DModel*> models;
+	std::vector<LuaMatShader::Type> shaders;
 	std::vector<size_t> pieces;
 	std::vector<float> transforms;
 	const CFeatureDrawer* drawer = nullptr;
@@ -68,6 +70,28 @@ struct FeatureDepthCache {
 	unsigned hits = 0;
 	unsigned misses = 0;
 
+	// The material set by a game may select an engine shader. A single level
+	// without textures, draw hooks or lists has the same stable inputs as a
+	// built-in draw, plus the engine shader type. Leave other materials live.
+	static bool CacheableMaterial(const CFeature& feature, LuaMatShader::Type& shader) {
+		const auto* material = feature.GetLuaMaterialData()->GetLuaMaterial(LUAMAT_SHADOW);
+		if (material->GetLODCount() > 1)
+			return false;
+
+		const auto* lod = material->GetMaterial(0);
+		const auto* bin = lod == nullptr ? nullptr : lod->matref.GetBin();
+		if (bin == nullptr)
+			return feature.drawPosSettled; // GL4 stock draws interpolate synced poses
+
+		shader = bin->shaders[LuaMatShader::LUASHADER_PASS_FWD].type;
+		return shader == LuaMatShader::LUASHADER_S3O && bin->useCamera && bin->cullingMode == GL_BACK
+			&& !bin->HasDrawCall() && bin->texCount == 0 && bin->preList == 0 && bin->postList == 0
+			&& lod->preDisplayList == 0 && lod->postDisplayList == 0
+			&& std::ranges::none_of(feature.localModel.pieces, [](const auto& piece) {
+				return !piece.lodDispLists.empty() && piece.lodDispLists.front() != 0;
+			});
+	}
+
 	void Reset() {
 		if (texture != 0)
 			glDeleteTextures(1, &texture);
@@ -80,6 +104,7 @@ struct FeatureDepthCache {
 		ZoneScopedN("Draw::World::StaticFeatureShadows");
 		current.ids.clear();
 		current.models.clear();
+		current.shaders.clear();
 		current.pieces.clear();
 		current.transforms.clear();
 		current.drawer = featureDrawer;
@@ -89,24 +114,28 @@ struct FeatureDepthCache {
 		append(shadow.GetShadowViewMatrix());
 		append(shadow.GetShadowProjMatrix());
 		LuaObjectDrawer::SetDrawPassGlobalLODFactor(LUAOBJ_FEATURE);
+		static const bool log = std::getenv("SPRING_SHADOW_CACHE_STATS") != nullptr;
+		unsigned marked = 0;
+		unsigned cacheable = 0;
 
 		for (int id: featureHandler.GetActiveFeatureIDs()) {
 			CFeature* f = featureHandler.GetFeature(id);
-			if (f == nullptr || f->model == nullptr || f->luaDraw || !f->drawPosSettled)
+			if (f == nullptr || f->model == nullptr || f->luaDraw)
 				continue;
 			const auto& params = f->def->customParams;
 			const auto opt = params.find("static_shadow");
 			if (opt == params.end() || opt->second != "1")
 				continue;
-			const auto* mat = f->GetLuaMaterialData()->GetLuaMaterial(LUAMAT_SHADOW);
-			bool stock = true;
-			for (unsigned lod = 0; lod < mat->GetLODCount(); ++lod)
-				stock &= !mat->IsActive(lod);
-			if (!stock || !CFeatureDrawer::ShouldDrawFeatureShadow(f))
+			++marked;
+			auto shader = LuaMatShader::LUASHADER_NONE;
+			if (!CacheableMaterial(*f, shader))
+				continue;
+			++cacheable;
+			if (!CFeatureDrawer::ShouldDrawFeatureShadow(f, false))
 				continue;
 			current.ids.push_back(id);
 			current.models.push_back(f->model);
-			current.pieces.push_back(f->GetLuaMaterialData()->GetCurrentLOD());
+			current.shaders.push_back(shader);
 			current.pieces.push_back(f->localModel.pieces.size());
 			append(f->GetTransformMatrixRef());
 			for (const auto& piece: f->localModel.pieces) {
@@ -114,6 +143,9 @@ struct FeatureDepthCache {
 				append(piece.GetModelSpaceMatrix());
 			}
 		}
+		if (log && globalRendering->drawFrame % 120 == 0)
+			LOG("[static-shadow-selection] marked=%u cacheable=%u eligible=%zu",
+				marked, cacheable, current.ids.size());
 		if (current.ids.empty())
 			return {};
 
@@ -159,7 +191,6 @@ struct FeatureDepthCache {
 			++misses;
 			saved = current;
 		}
-		static const bool log = std::getenv("SPRING_SHADOW_CACHE_STATS") != nullptr;
 		if (log && (hits + misses == 1 || (hits + misses) % 120 == 0))
 			LOG("[static-shadow] hits=%u misses=%u casters=%zu size=%d", hits, misses, filteredIDs.size(), size);
 		return filteredIDs;

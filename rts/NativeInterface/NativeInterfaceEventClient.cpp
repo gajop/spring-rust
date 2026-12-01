@@ -791,6 +791,12 @@ DISPATCH_SIMPLE_CALLIN(DrawShadowFeaturesLua)
 
 #undef DISPATCH_SIMPLE_CALLIN
 
+bool NativeInterfaceEventClient::HasWorldShadowCallback() const
+{
+	return m_DrawWorldShadowFuncPtr != nullptr
+		|| (m_wasmSystem != nullptr && m_wasmSystem->HasCoreCallinSubscribers(CoreCallinOf("DrawWorldShadow")));
+}
+
 #define DISPATCH_SCREEN_CALLIN(EventName)                                      \
 	void NativeInterfaceEventClient::EventName() {                               \
 		DrawScreenQuery query = {                                                  \

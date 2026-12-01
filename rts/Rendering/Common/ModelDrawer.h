@@ -470,7 +470,7 @@ inline void CModelDrawerBase<TDrawerData, TDrawer>::DrawShadowPassImpl() const
 		po->Disable();
 	}
 
-	// A cache fill contains only stock feature draws. Custom draws run in the live pass.
+	// A cache fill contains selected feature geometry. Callbacks run in the live pass.
 	const bool staticFeatures = lot == LUAOBJ_FEATURE && ShadowCasters::StaticFeaturePass();
 	if (!staticFeatures)
 		DrawShadowObjectsLua();
@@ -480,14 +480,12 @@ inline void CModelDrawerBase<TDrawerData, TDrawer>::DrawShadowPassImpl() const
 		glDisable(GL_POLYGON_OFFSET_FILL);
 	}
 
-	if (staticFeatures)
-		return;
-
 	ScopedModelDrawerImpl<CModelDrawerBase<TDrawerData, TDrawer>> smdi(true, false, false);
-	DrawLuaDrawObjectsLegacy(LUADRAW_PASS_SHADOW, /*deferredPass*/false);
+	if (!staticFeatures)
+		DrawLuaDrawObjectsLegacy(LUADRAW_PASS_SHADOW, /*deferredPass*/false);
 	// draw all custom'ed units that were bypassed in the loop above
 	LuaObjectDrawer::SetDrawPassGlobalLODFactor(lot);
-	LuaObjectDrawer::DrawShadowMaterialObjects(lot, /*deferredPass*/false);
+	LuaObjectDrawer::DrawShadowMaterialObjects(lot, /*deferredPass*/false, staticFeatures);
 }
 
 template<typename TDrawerData, typename TDrawer>

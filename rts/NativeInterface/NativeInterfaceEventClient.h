@@ -240,6 +240,7 @@ public:
 	void* Initialize();
 	bool IsInitialized() const { return m_initialized; }
 	bool IsMenuModule() const { return m_menuModule; }
+	bool HasWorldShadowCallback() const;
 	void ActivateMenu(const std::string& message);
 	void ActivateGame();
 	void* ContextOwner() const { return const_cast<NativeInterfaceEventClient*>(this); }

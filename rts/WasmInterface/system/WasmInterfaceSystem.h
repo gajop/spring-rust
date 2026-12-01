@@ -75,6 +75,7 @@ public:
 	std::size_t ModuleCount() const;
 	bool HasModules(WasmEnvironment environment) const;
 	bool HasCoreModules(WasmEnvironment environment) const;
+	bool HasCoreCallinSubscribers(WasmCoreCallin callin);
 	const WasmRuntime& Runtime() const { return *runtime; }
 	std::vector<std::string> SyncedConfiguration() const;
 

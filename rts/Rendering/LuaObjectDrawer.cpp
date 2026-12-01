@@ -407,7 +407,7 @@ LuaMatType LuaObjectDrawer::GetDrawPassOpaqueMat() { return opaqueMats[IWater::G
 LuaMatType LuaObjectDrawer::GetDrawPassAlphaMat() { return alphaMats[IWater::GetWater()->DrawReflectionPass()]; }
 
 
-void LuaObjectDrawer::DrawMaterialBins(LuaObjType objType, LuaMatType matType, bool deferredPass)
+void LuaObjectDrawer::DrawMaterialBins(LuaObjType objType, LuaMatType matType, bool deferredPass, bool nonemptyOnly)
 {
 	const LuaMatBinSet& bins = luaMatHandler.GetBins(matType);
 
@@ -439,6 +439,8 @@ void LuaObjectDrawer::DrawMaterialBins(LuaObjType objType, LuaMatType matType, b
 
 	for (const auto& bin: bins) {
 		assert(matType == bin->type);
+		if (nonemptyOnly && bin->GetObjects(objType).empty())
+			continue;
 		DrawMaterialBin(bin, prevMat, objType, matType, deferredPass, inAlphaBin);
 		prevMat = bin;
 	}
@@ -886,7 +888,7 @@ void LuaObjectDrawer::DrawAlphaMaterialObjects(LuaObjType objType, bool)
 	DrawMaterialBins(objType, GetDrawPassAlphaMat(), false);
 }
 
-void LuaObjectDrawer::DrawShadowMaterialObjects(LuaObjType objType, bool)
+void LuaObjectDrawer::DrawShadowMaterialObjects(LuaObjType objType, bool, bool nonemptyOnly)
 {
 	switch (objType) {
 		case LUAOBJ_UNIT: {
@@ -908,6 +910,6 @@ void LuaObjectDrawer::DrawShadowMaterialObjects(LuaObjType objType, bool)
 
 	// we neither want nor need a deferred shadow
 	// pass for custom- or default-shader models!
-	DrawMaterialBins(objType, GetDrawPassShadowMat(), false);
+	DrawMaterialBins(objType, GetDrawPassShadowMat(), false, nonemptyOnly);
 }
 

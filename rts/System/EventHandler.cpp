@@ -5,6 +5,7 @@
 #include "Game/GameHelper.h"
 #include "Lua/LuaCallInCheck.h"
 #include "Lua/LuaOpenGL.h"  // FIXME -- should be moved
+#include "NativeInterface/NativeInterfaceEventClient.h"
 
 #include "System/BenchmarkCallins.h"
 #include "System/Config/ConfigHandler.h"
@@ -15,6 +16,14 @@
 
 CEventHandler eventHandler;
 
+bool CEventHandler::HasWorldShadowClients() const
+{
+	return std::any_of(listDrawWorldShadow.begin(), listDrawWorldShadow.end(), [](const CEventClient* client) {
+		// The bridge subscribes at the engine level even if its modules export no callback.
+		const auto* bridge = dynamic_cast<const NativeInterfaceEventClient*>(client);
+		return bridge == nullptr || bridge->HasWorldShadowCallback();
+	});
+}
 
 /******************************************************************************/
 /******************************************************************************/
