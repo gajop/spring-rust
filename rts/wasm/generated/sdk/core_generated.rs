@@ -4611,6 +4611,11 @@ pub mod unit_defs {
         }
         #[link(wasm_import_module = "spring:unit-defs")]
         unsafe extern "C" {
+            #[link_name = "preload-unit-def-collision-mesh"]
+            pub safe fn core_preload_unit_def_collision_mesh(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:unit-defs")]
+        unsafe extern "C" {
             #[link_name = "valid-unit-def-id"]
             pub safe fn core_valid_unit_def_id(p0: i32) -> i64;
         }
@@ -4710,6 +4715,28 @@ pub mod unit_defs {
                 return Err(ApiError::new(status));
             }
             Ok(f32::from_bits(packed as u32))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unit_def_id,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn preload_unit_def_collision_mesh(unit_def_id: i32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_preload_unit_def_collision_mesh(unit_def_id) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
         }
         #[cfg(not(target_arch = "wasm32"))]
         {

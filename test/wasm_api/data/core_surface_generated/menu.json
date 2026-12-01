@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 591,
+  "callout_count": 593,
   "callouts": [
     {
       "class": "fixed",
@@ -2649,10 +2649,22 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-output-caller-owned",
+      "function": "GetRenderProfileFrame",
+      "module": "profiling",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "handwritten-reviewed",
       "function": "GetTimer",
       "module": "profiling",
       "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "SetRenderProfileEnabled",
+      "module": "profiling",
+      "signature": "i32->i64"
     },
     {
       "class": "variable-input-borrowed",
@@ -4115,5 +4127,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 641
+  "surface_count": 643
 }
