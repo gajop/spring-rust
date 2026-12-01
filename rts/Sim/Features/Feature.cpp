@@ -113,6 +113,9 @@ CFeature::~CFeature()
 void CFeature::PostLoad()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// Collision volumes serialise their bounds, while the mesh belongs to the definition cache.
+	if (def->occludesLos)
+		collisionVolume.SetMesh(def->GetCollisionMesh());
 	eventHandler.RenderFeaturePreCreated(this);
 	eventHandler.RenderFeatureCreated(this);
 }
