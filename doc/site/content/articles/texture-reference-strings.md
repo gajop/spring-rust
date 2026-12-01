@@ -117,3 +117,10 @@ The above reference for unit textures can also be used for features (e.g trees).
 | $explosions            | Explosion effects texture atlas                                                                          |                                                                                      |
 | $groundfx              | Ground effects texture atlas containing items like ground flashes and seismic circles (game specific)    |                                                                                      |
 
+
+### Native and Wasm shadow depth comparison
+
+In native and Wasm `gfx.bind_texture`, bind `$shadow_compare` for a `sampler2DShadow`.
+It binds the current sun shadow depth texture and a separate `LEQUAL` sampler.
+The binding requires an active shadow map and sampler object support.
+Pass the same name and texture unit with `enable=false` to unbind both.
