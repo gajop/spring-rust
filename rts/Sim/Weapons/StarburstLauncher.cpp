@@ -1,6 +1,9 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "StarburstLauncher.h"
+
+#include <algorithm>
+
 #include "WeaponDef.h"
 #include "Game/TraceRay.h"
 #include "Map/Ground.h"
@@ -11,9 +14,37 @@
 
 #include "System/Misc/TracyDefs.h"
 
+namespace {
+constexpr float MUZZLE_RISE = 2.0f;
+
+float2 GetBoostSweep(const WeaponDef& def)
+{
+	float speed = def.startvelocity;
+	float distance = 0.0f;
+	float2 limits(0.0f, speed);
+	const int frames = int(def.uptime * GAME_SPEED);
+	for (int frame = 1; frame < frames; ++frame) {
+		// StarburstProjectile decrements its timer before accelerating. The
+		// collision sweep also reaches one step ahead before the missile turns.
+		speed = std::min(speed + def.weaponacceleration, def.projectilespeed);
+		distance += speed;
+		float end = distance + speed;
+		const bool constantSpeed = def.weaponacceleration == 0.0f ||
+			(speed == def.projectilespeed && def.weaponacceleration > 0.0f);
+		if (constantSpeed)
+			end = distance + speed * (frames - frame);
+		limits.x = std::min(limits.x, end);
+		limits.y = std::max(limits.y, end);
+		if (constantSpeed)
+			break;
+	}
+	return limits;
+}
+}
+
 CR_BIND_DERIVED(CStarburstLauncher, CWeapon, )
 CR_REG_METADATA(CStarburstLauncher, (
-	CR_MEMBER(uptime),
+	CR_MEMBER(boostSweep),
 	CR_MEMBER(tracking)
 ))
 
@@ -23,7 +54,8 @@ CStarburstLauncher::CStarburstLauncher(CUnit* owner, const WeaponDef* def): CWea
 	// null happens when loading
 	if (def != nullptr) {
 		tracking = weaponDef->turnrate * def->tracks;
-		uptime = (def->uptime * GAME_SPEED);
+		if (def->avoidCover)
+			boostSweep = GetBoostSweep(*def);
 	}
 }
 
@@ -35,7 +67,7 @@ void CStarburstLauncher::FireImpl(const bool scriptCall)
 	const float3 aimError = (gsRNG.NextVector() * SprayAngleExperience() + SalvoErrorExperience());
 
 	ProjectileParams params = GetProjectileParams();
-	params.pos = weaponMuzzlePos + UpVector * 2.0f;
+	params.pos = weaponMuzzlePos + UpVector * MUZZLE_RISE;
 	params.end = currentTargetPos;
 	params.speed = speed;
 	params.error = aimError;
@@ -52,8 +84,11 @@ bool CStarburstLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& 
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float3 dir = weaponDef->fixedLauncher ? weaponDir : UpVector;
-	if (ChecksCover() && TraceRay::BlockedByCover(srcPos, srcPos + dir * 100.0f, true))
-		return false;
+	if (ChecksCover()) {
+		const float3 start = srcPos + UpVector * MUZZLE_RISE;
+		if (TraceRay::BlockedByCover(start + dir * boostSweep.x, start + dir * boostSweep.y, true))
+			return false;
+	}
 	return (!TraceRay::TestCone(srcPos, dir, 100.0f, 0.0f, owner->allyteam, avoidFlags, owner));
 }
 
