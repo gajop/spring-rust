@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "ShadowHandler.h"
+#include "Rendering/GL/TexBind.h"
 
 #include "Rendering/RenderProfile.h"
 #include "ShadowCasters.h"
@@ -215,6 +216,10 @@ void CShadowHandler::FreeFBOAndTextures() {
 
 	glDeleteTextures(1, &shadowDepthTexture); shadowDepthTexture = 0;
 	glDeleteTextures(1, &shadowColorTexture); shadowColorTexture = 0;
+	if (shadowComparisonSampler != 0) {
+		glDeleteSamplers(1, &shadowComparisonSampler);
+		shadowComparisonSampler = 0;
+	}
 }
 
 
@@ -648,6 +653,28 @@ void CShadowHandler::SetShadowCamera(CCamera* shadowCam)
 	shadowCam->UpdateFrustum();
 }
 
+
+uint32_t CShadowHandler::GetComparisonSampler()
+{
+	if (!ShadowsLoaded() || shadowDepthTexture == 0)
+		return 0;
+
+	if (shadowComparisonSampler == 0) {
+		const auto bind = GL::TexBind(GL_TEXTURE_2D, shadowDepthTexture);
+		glGenSamplers(1, &shadowComparisonSampler);
+		for (const GLenum param : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) {
+			GLint value = 0;
+			glGetTexParameteriv(GL_TEXTURE_2D, param, &value);
+			glSamplerParameteri(shadowComparisonSampler, param, value);
+		}
+		float border[4];
+		glGetTexParameterfv(GL_TEXTURE_2D, GL_TEXTURE_BORDER_COLOR, border);
+		glSamplerParameterfv(shadowComparisonSampler, GL_TEXTURE_BORDER_COLOR, border);
+		glSamplerParameteri(shadowComparisonSampler, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+		glSamplerParameteri(shadowComparisonSampler, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+	}
+	return shadowComparisonSampler;
+}
 
 void CShadowHandler::SetupShadowTexSampler(unsigned int texUnit, bool enable) const
 {

@@ -1843,7 +1843,20 @@ static void BindTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
 	result->value = false;
 
 	ResolvedTexture texture;
-	if (!query->enable && (query->name == nullptr || query->name[0] == '\0')) {
+	GLuint sampler = 0;
+	const bool compareShadow = query->name != nullptr && std::strcmp(query->name, "$shadow_compare") == 0;
+	if (compareShadow) {
+		if (!GLAD_GL_VERSION_3_3 && !GLAD_GL_ARB_sampler_objects) {
+			result->error = &NOT_READY_ERROR;
+			return;
+		}
+		texture.target = GL_TEXTURE_2D;
+		texture.id = shadowHandler.GetShadowTextureID();
+		if (query->enable && (sampler = shadowHandler.GetComparisonSampler()) == 0) {
+			result->error = &NOT_READY_ERROR;
+			return;
+		}
+	} else if (!query->enable && (query->name == nullptr || query->name[0] == '\0')) {
 		// The unnamed disable is the equivalent of Lua's gl.Texture(false).
 		texture.target = GL_TEXTURE_2D;
 	} else if (!ResolveTexture(query->name, texture)) {
@@ -1865,6 +1878,16 @@ static void BindTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
 	if (texture.target == GL_TEXTURE_2D)
 		query->enable ? glEnable(texture.target) : glDisable(texture.target);
 	glBindTexture(texture.target, query->enable ? texture.id : 0);
+
+	// Keep comparison state on the named binding's sampler, away from the shared depth texture.
+	if (compareShadow) {
+		GLint textureUnit = query->texNum;
+		if (!switchUnit) {
+			glGetIntegerv(GL_ACTIVE_TEXTURE, &textureUnit);
+			textureUnit -= GL_TEXTURE0;
+		}
+		glBindSampler(textureUnit, sampler);
+	}
 
 	if (switchUnit)
 		glActiveTexture(GL_TEXTURE0);
