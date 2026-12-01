@@ -372,19 +372,18 @@ bool CCollisionHandler::IntersectMesh(
 	RECOIL_DETAILED_TRACY_ZONE;
 	// the mesh is in model space, which <m> maps to world space
 	const CMatrix44f mInv = m.InvertAffine();
-	CollisionMesh::Hit hit;
+	if (cq == nullptr)
+		return mesh->Intersect(mInv.Mul(p0), mInv.Mul(p1), nullptr);
 
-	if (cq != nullptr)
-		cq->Reset();
+	CollisionMesh::Hit hit;
+	cq->Reset();
 
 	if (!mesh->Intersect(mInv.Mul(p0), mInv.Mul(p1), &hit))
 		return false;
 
-	if (cq != nullptr) {
-		cq->b0 = CQ_POINT_ON_RAY;
-		cq->t0 = hit.t;
-		cq->p0 = m.Mul(hit.pos);
-	}
+	cq->b0 = CQ_POINT_ON_RAY;
+	cq->t0 = hit.t;
+	cq->p0 = m.Mul(hit.pos);
 
 	return true;
 }

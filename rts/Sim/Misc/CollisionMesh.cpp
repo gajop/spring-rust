@@ -142,23 +142,34 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 	float best = 1.0f;
 	int bestTri = -1;
 
-	uint32_t stack[64];
+	struct Entry { uint32_t node; float near; };
+	Entry stack[64];
 	uint32_t depth = 0;
-	stack[depth++] = 0;
+	float near;
+	if (!SegmentHitsBox(p0, inv, best, nodes.front().mins, nodes.front().maxs, &near))
+		return false;
+	stack[depth++] = {0, near};
 
 	while (depth > 0) {
-		const Node& node = nodes[stack[--depth]];
-		float tnear = 0.0f;
-
-		if (!SegmentHitsBox(p0, inv, best, node.mins, node.maxs, &tnear))
+		const Entry entry = stack[--depth];
+		if (entry.near > best)
 			continue;
+		const Node& node = nodes[entry.node];
 
 		if (node.count == 0) {
 			if (depth + 2 > 64)
 				continue;
-			// left child is the next node, the right is stored
-			stack[depth++] = node.first;
-			stack[depth++] = uint32_t(&node - nodes.data()) + 1;
+			Entry right{node.first, 0.0f};
+			Entry left{entry.node + 1, 0.0f};
+			const bool hasRight = SegmentHitsBox(p0, inv, best, nodes[right.node].mins, nodes[right.node].maxs, &right.near);
+			const bool hasLeft = SegmentHitsBox(p0, inv, best, nodes[left.node].mins, nodes[left.node].maxs, &left.near);
+			if (hasRight)
+				stack[depth++] = right;
+			if (hasLeft)
+				stack[depth++] = left;
+			// Visibility only needs one triangle. Visit the nearer child first when both intersect.
+			if (hit == nullptr && hasLeft && hasRight && left.near > right.near)
+				std::swap(stack[depth - 1], stack[depth - 2]);
 			continue;
 		}
 
@@ -188,6 +199,8 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 
 			if (t < 0.0f || t > best)
 				continue;
+			if (hit == nullptr)
+				return true;
 
 			best = t;
 			bestTri = int(i);
