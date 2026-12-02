@@ -3,6 +3,7 @@
 #include "LuaObjectDrawer.h"
 
 #include "Rendering/RenderProfile.h"
+#include "Rendering/Models/3DModelVAO.hpp"
 
 #include "Features/FeatureDrawer.h"
 #include "Common/ModelDrawerHelpers.h"
@@ -498,6 +499,7 @@ const LuaMaterial* LuaObjectDrawer::DrawDepthPrepass(const std::vector<LuaMatBin
 					const LuaObjectLODMaterial* lodMat = obj->GetLuaMaterialData()->GetLuaLODMaterial(matType);
 					const unsigned int preList  = lodMat->preDisplayList;
 					const unsigned int postList = lodMat->postDisplayList;
+					const ScopedDepthIndices depthIndices(!obj->luaDraw && preList == 0 && postList == 0);
 					if (objType == LUAOBJ_UNIT) {
 						const auto udFunc = unitDrawFuncs[true];
 						CALL_FUNC_VA(unitDrawer, udFunc, static_cast<const CUnit*>(obj), preList, postList, true, false);

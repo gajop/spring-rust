@@ -20,6 +20,16 @@ struct UnitDef;
 
 struct SDrawElementsIndirectCommand;
 
+// Only the built-in solid prepass reads position without reading other attributes.
+class ScopedDepthIndices {
+public:
+	explicit ScopedDepthIndices(bool enable);
+	~ScopedDepthIndices();
+	static bool Active();
+private:
+	bool previous;
+};
+
 struct SIndexAndCount {
 	SIndexAndCount() = default;
 	SIndexAndCount(uint32_t index_, uint32_t count_)

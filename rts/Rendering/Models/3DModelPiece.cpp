@@ -242,7 +242,8 @@ void S3DModelPiece::DrawElements(GLuint prim) const
 		return;
 	assert(indxCount != ~0u);
 
-	S3DModelVAO::GetInstance().DrawElements(prim, indxStart, indxCount);
+	const bool useDepth = depthIndexStart != ~0u && prim == GL_TRIANGLES && ScopedDepthIndices::Active();
+	S3DModelVAO::GetInstance().DrawElements(prim, useDepth ? depthIndexStart : indxStart, indxCount);
 }
 
 void S3DModelPiece::DrawShatterElements(uint32_t vboIndxStart, uint32_t vboIndxCount, GLuint prim)

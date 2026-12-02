@@ -44,6 +44,7 @@ struct S3DModelPiece {
 		vertIndex = ~0u;
 		indxStart = ~0u;
 		indxCount = ~0u;
+		depthIndexStart = ~0u;
 	}
 
 	virtual float3 GetEmitPos() const;
@@ -121,6 +122,7 @@ public:
 	uint32_t vertIndex = ~0u; // global vertex number offset
 	uint32_t indxStart = ~0u; // global Index VBO offset
 	uint32_t indxCount = ~0u;
+	uint32_t depthIndexStart = ~0u; // same triangles, sharing position-only vertices
 protected:
 	std::vector<SVertexData> vertices;
 	std::vector<uint32_t> indices;

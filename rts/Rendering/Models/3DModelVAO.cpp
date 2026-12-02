@@ -3,7 +3,10 @@
 #include "3DModelVAO.hpp"
 
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <iterator>
+#include <utility>
 
 #include "3DModel.hpp"
 #include "3DModelPiece.hpp"
@@ -20,6 +23,7 @@
 
 #include <cstdlib>
 #include <string_view>
+#include <unordered_map>
 #include <unordered_set>
 
 CONFIG(int, ModelLodSkip)
@@ -28,7 +32,40 @@ CONFIG(int, ModelLodSkip)
 	.maximumValue(8)
 	.description("Leave this many of the finest levels of detail out of the GPU's model buffers. A level is a piece named <name>_lod<k> (level k); a piece <name> beside a <name>_lod2 is level 1. Read when a model loads: a game that leaves levels out must not draw them.");
 
+CONFIG(bool, ModelDepthReuseVertices)
+	.defaultValue(false)
+	.description("Prepare an alternate index list for the built-in solid depth prepass. It shares vertices with exactly the same position across attribute seams. Read when each model loads.");
+
 namespace {
+thread_local bool useDepthIndices = false;
+
+using PositionBits = std::array<uint32_t, 3>;
+
+struct PositionHash {
+	size_t operator()(const PositionBits& key) const {
+		return uint64_t(key[0]) * 0x9e3779b185ebca87ull
+			^ uint64_t(key[1]) * 0xc2b2ae3d27d4eb4full
+			^ uint64_t(key[2]) * 0x165667b19e3779f9ull;
+	}
+};
+
+std::vector<uint32_t> DepthRemap(const S3DModelPiece& piece)
+{
+	const auto& vertices = piece.GetVerticesVec();
+	std::unordered_map<PositionBits, uint32_t, PositionHash> groups;
+	groups.reserve(vertices.size());
+	std::vector<uint32_t> remapping(vertices.size());
+	for (size_t i = 0; i < vertices.size(); ++i) {
+		const auto& p = vertices[i].pos;
+		const PositionBits key = {std::bit_cast<uint32_t>(p.x), std::bit_cast<uint32_t>(p.y), std::bit_cast<uint32_t>(p.z)};
+		remapping[i] = groups.try_emplace(key, static_cast<uint32_t>(i)).first->second;
+	}
+	// Limit the added indices to models with substantial duplication.
+	if (groups.size() > vertices.size() * 3 / 4)
+		return {};
+	return remapping;
+}
+
 // Whether a piece is one of the finest `skip` levels of detail (see ModelLodSkip).
 std::vector<bool> SkippedPieces(const S3DModel* model, int skip)
 {
@@ -54,6 +91,14 @@ std::vector<bool> SkippedPieces(const S3DModel* model, int skip)
 	return skipped;
 }
 }
+
+ScopedDepthIndices::ScopedDepthIndices(bool enable)
+	: previous(std::exchange(useDepthIndices, enable))
+{}
+
+ScopedDepthIndices::~ScopedDepthIndices() { useDepthIndices = previous; }
+
+bool ScopedDepthIndices::Active() { return useDepthIndices; }
 
 
 void S3DModelVAO::EnableAttribs(bool inst) const
@@ -190,6 +235,23 @@ void S3DModelVAO::ProcessIndicies(S3DModel* model)
 		const auto begIdx = endIdx - mdlPcsShatIndcs.size();
 
 		std::for_each(begIdx, endIdx, [offset = modelPiece->vertIndex](uint32_t& indx) { indx += offset; }); // add per piece vertex offset to indices
+	}
+
+	if (!configHandler->GetBool("ModelDepthReuseVertices"))
+		return;
+	for (auto* piece: model->pieceObjects) {
+		if (piece->indxCount < 192)
+			continue;
+		const auto& indices = piece->GetIndicesVec();
+		const size_t vertices = piece->GetVerticesVec().size();
+		if (std::any_of(indices.begin(), indices.end(), [vertices](uint32_t index) { return index >= vertices; }))
+			continue;
+		const auto remapping = DepthRemap(*piece);
+		if (remapping.empty())
+			continue;
+		piece->depthIndexStart = static_cast<uint32_t>(indxBase + indxData.size());
+		for (const uint32_t index: indices)
+			indxData.push_back(remapping[index] + piece->vertIndex);
 	}
 }
 
