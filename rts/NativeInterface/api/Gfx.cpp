@@ -3874,6 +3874,48 @@ static void DrawElementsVAO(const GfxVAODrawElementsQuery* query, GfxEmptyResult
 	glDisable(GL_PRIMITIVE_RESTART);
 }
 
+static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query, GfxEmptyResult* result)
+{
+	result->error = nullptr;
+	NativeVAO* vao = GetNativeVAO(query->vaoID);
+	NativeVBO* command = GetNativeVBO(query->commandVBOID);
+	NativeVBO* index = vao != nullptr ? GetNativeVBO(vao->indexVBO) : nullptr;
+	if (vao == nullptr || command == nullptr || index == nullptr) {
+		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+	const uint64_t end = uint64_t(query->byteOffset) + sizeof(SDrawElementsIndirectCommand);
+	if (!command->defined || command->target != GL_SHADER_STORAGE_BUFFER || index->attributes.empty()
+		|| (query->byteOffset % sizeof(uint32_t)) != 0 || end > command->bufferSizeInBytes) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	try {
+		CheckNativeVAOPrimitive(query->mode);
+	} catch (...) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	if (!PrepareNativeVAO(*vao, GetNativeVBO(vao->vertexVBO), GetNativeVBO(vao->instanceVBO), index)) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	GLint previousBuffer = 0;
+	glGetIntegerv(GL_DRAW_INDIRECT_BUFFER_BINDING, &previousBuffer);
+	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, command->rawID);
+	glEnable(GL_PRIMITIVE_RESTART);
+	glPrimitiveRestartIndex(index->primitiveRestartIndex);
+	vao->vao->Bind();
+	// The command has not reached the CPU, so only count the submission.
+	RenderProfile::AddDraw(query->mode, 0);
+	glDrawElementsIndirect(query->mode, index->attributes.front().type,
+		reinterpret_cast<const void*>(static_cast<uintptr_t>(query->byteOffset)));
+	vao->vao->Unbind();
+	glDisable(GL_PRIMITIVE_RESTART);
+	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, previousBuffer);
+}
+
 template<typename TObj, typename Lookup>
 static void AddNativeSubmissionVBO(const GfxVAOSubmissionQuery* query, GfxUIntResult* result, Lookup lookup)
 {
@@ -6044,4 +6086,5 @@ const GfxApi GFX_API = {
 	.QueryCounter = QueryCounter,
 	.PreloadTexture = PreloadTexture,
 	.TexturePreloadState = TexturePreloadState,
+	.DrawElementsIndirectVAO = DrawElementsIndirectVAO,
 };

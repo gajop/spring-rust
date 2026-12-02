@@ -12885,6 +12885,13 @@ pub mod gfx {
         pub instance_first: i32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxVAODrawElementsIndirectQuery {
+        pub vao_id: u32,
+        pub mode: u32,
+        pub command_vboid: u32,
+        pub byte_offset: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxVAODrawElementsQuery {
         pub vao_id: u32,
         pub mode: u32,

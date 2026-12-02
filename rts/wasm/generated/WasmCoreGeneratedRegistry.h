@@ -659,6 +659,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:gfx", "dispatch-compute", "i32,i32,i32,i32->i32", 122u},
     {"spring:gfx", "download-vbo", "i32,i32,i32,i32,i32,i32->i32", 122u},
     {"spring:gfx", "draw-arrays-vao", "i32,i32,i32,i32,i32,i32->i32", 122u},
+    {"spring:gfx", "draw-elements-indirect-vao", "i32,i32,i32,i32->i32", 122u},
     {"spring:gfx", "draw-elements-vao", "i32,i32,i32,i32,i32,i32,i32->i32", 122u},
     {"spring:gfx", "draw-ground-circle", "f32,i32,i32,f32,f32,i32,i32->i32", 122u},
     {"spring:gfx", "draw-ground-quad", "f32,f32,f32,f32,i32,f32,f32,f32,f32->i32", 122u},

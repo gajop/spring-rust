@@ -1275,6 +1275,14 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GfxVAODrawElementsIndirectQuery {
+            pub vao_id: u32,
+            pub mode: u32,
+            pub command_vboid: u32,
+            pub byte_offset: u32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GfxVAODrawElementsQuery {
             pub vao_id: u32,
             pub mode: u32,
@@ -2304,6 +2312,12 @@
         #[inline]
         pub fn draw_arrays_vao(vao_id: u32, mode: u32, vertex_count: i32, vertex_first: i32, instance_count: i32, instance_first: i32) -> Result<()> {
             crate::generated::gfx::draw_arrays_vao(vao_id, mode, vertex_count, vertex_first, instance_count, instance_first)?;
+            Ok(())
+        }
+
+        #[inline]
+        pub fn draw_elements_indirect_vao(vao_id: u32, mode: u32, command_vboid: u32, byte_offset: u32) -> Result<()> {
+            crate::generated::gfx::draw_elements_indirect_vao(vao_id, mode, command_vboid, byte_offset)?;
             Ok(())
         }
 

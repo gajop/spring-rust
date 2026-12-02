@@ -5650,6 +5650,29 @@
     },
     {
       "module": "gfx",
+      "function": "DrawElementsIndirectVAO",
+      "import_module": "spring:gfx",
+      "import_name": "draw-elements-indirect-vao",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
       "function": "DrawElementsVAO",
       "import_module": "spring:gfx",
       "import_name": "draw-elements-vao",
@@ -32326,7 +32349,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1226,
+  "automatic_count": 1227,
   "manual_count": 210,
   "unsupported_count": 17
 }

@@ -1426,6 +1426,35 @@ wasm_trap_t* Core_gfx_draw_arrays_vao(void* environment, wasmtime_caller_t* call
     return nullptr;
 }
 
+wasm_trap_t* Core_gfx_draw_elements_indirect_vao(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->gfx == nullptr ||
+        state->native->gfx->DrawElementsIndirectVAO == nullptr)
+        return Trap("DrawElementsIndirectVAO generated Core binding is unavailable");
+    if (4 != 0 && (slots == nullptr || slotCount != 4))
+        return Trap("DrawElementsIndirectVAO generated Core ABI signature mismatch");
+    if (4 == 0 && slotCount != 0)
+        return Trap("DrawElementsIndirectVAO generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    ImportGuard guard(state, 5u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    GfxVAODrawElementsIndirectQuery query{};
+    query.vaoID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.vaoID)>>>(slots[0].i32);
+    query.mode = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.mode)>>>(slots[1].i32);
+    query.commandVBOID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.commandVBOID)>>>(slots[2].i32);
+    query.byteOffset = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.byteOffset)>>>(slots[3].i32);
+    GfxEmptyResult result{};
+    state->native->gfx->DrawElementsIndirectVAO(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i32 = errorCode;
+    return nullptr;
+}
+
 wasm_trap_t* Core_gfx_draw_elements_vao(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -5723,6 +5752,13 @@ bool RegisterGeneratedImports_gfx(wasmtime_linker_t* linker, HostState* state, s
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:gfx", "draw-elements-indirect-vao",
+                MakeFuncType(params, 4, results, 1), Core_gfx_draw_elements_indirect_vao, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGenerated(linker, "spring:gfx", "draw-elements-vao",
@@ -6552,6 +6588,6 @@ bool RegisterGeneratedImports_gfx(wasmtime_linker_t* linker, HostState* state, s
     return true;
 }
 
-static_assert(166 >= 0, "generated Core Wasm callback count");
+static_assert(167 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

@@ -335,6 +335,12 @@ struct GfxVAODrawElementsQuery {
 	int32_t baseVertex;
 	int32_t baseInstance;
 };
+struct GfxVAODrawElementsIndirectQuery {
+	uint32_t vaoID;
+	uint32_t mode;
+	uint32_t commandVBOID;
+	uint32_t byteOffset;
+};
 struct GfxVAOSubmissionQuery { uint32_t vaoID; const uint32_t* ids; uint32_t idCount; };
 struct GfxVAORemoveSubmissionQuery { uint32_t vaoID; int32_t index; };
 struct GfxCreateTextureAtlasQuery { int32_t xsize; int32_t ysize; int32_t allocType; };
@@ -749,6 +755,11 @@ struct GfxApi {
 	// without worker threads the decode happens inside PreloadTexture.
 	void (*PreloadTexture)(const GfxTextureNameQuery* query, GfxBoolResult* result);
 	void (*TexturePreloadState)(const GfxTextureNameQuery* query, GfxTexturePreloadStateResult* result);
+
+	// Draw the VAO's elements with a command in an SSBO. The five words are count,
+	// instance count, first index, base vertex, and base instance, in that order.
+	// The caller can prepare them on the GPU, with GL_COMMAND_BARRIER_BIT before the draw.
+	void (*DrawElementsIndirectVAO)(const GfxVAODrawElementsIndirectQuery* query, GfxEmptyResult* result);
 };
 
 extern const GfxApi GFX_API;

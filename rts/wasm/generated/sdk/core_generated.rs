@@ -12760,6 +12760,11 @@ pub mod gfx {
         }
         #[link(wasm_import_module = "spring:gfx")]
         unsafe extern "C" {
+            #[link_name = "draw-elements-indirect-vao"]
+            pub safe fn core_draw_elements_indirect_vao(p0: i32, p1: i32, p2: i32, p3: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:gfx")]
+        unsafe extern "C" {
             #[link_name = "draw-elements-vao"]
             pub safe fn core_draw_elements_vao(p0: i32, p1: i32, p2: i32, p3: i32, p4: i32, p5: i32, p6: i32) -> i32;
         }
@@ -14196,6 +14201,20 @@ pub mod gfx {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (vao_id, mode, vertex_count, vertex_first, instance_count, instance_first);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn draw_elements_indirect_vao(vao_id: u32, mode: u32, command_vboid: u32, byte_offset: u32) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_draw_elements_indirect_vao(vao_id as i32, mode as i32, command_vboid as i32, byte_offset as i32);
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (vao_id, mode, command_vboid, byte_offset);
             Err(unreachable!())
         }
     }

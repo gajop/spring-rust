@@ -703,6 +703,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"gfx", "DispatchCompute", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "DownloadVBO", 122u, false, false, LoweringStatus::annotated},
 	{"gfx", "DrawArraysVAO", 122u, false, false, LoweringStatus::automatic},
+	{"gfx", "DrawElementsIndirectVAO", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "DrawElementsVAO", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "DrawFuncAtUnit", 122u, false, false, LoweringStatus::manual},
 	{"gfx", "DrawGroundCircle", 122u, false, false, LoweringStatus::automatic},

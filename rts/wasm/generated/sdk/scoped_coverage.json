@@ -254,6 +254,7 @@
   "gfx.DispatchCompute": "generated",
   "gfx.DownloadVBO": "generated",
   "gfx.DrawArraysVAO": "generated",
+  "gfx.DrawElementsIndirectVAO": "generated",
   "gfx.DrawElementsVAO": "generated",
   "gfx.DrawFuncAtUnit": "generated",
   "gfx.DrawGroundCircle": "generated",

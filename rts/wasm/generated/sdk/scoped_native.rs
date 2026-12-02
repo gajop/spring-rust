@@ -21770,6 +21770,38 @@ pub(crate) mod gfx {
         }
         Ok(())
     }
+    pub(crate) fn draw_elements_indirect_vao(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        vao_id: u32,
+        mode: u32,
+        command_vboid: u32,
+        byte_offset: u32,
+    ) -> Result<()> {
+        let native_vao_id = (vao_id) as _;
+        let native_mode = (mode) as _;
+        let native_command_vboid = (command_vboid) as _;
+        let native_byte_offset = (byte_offset) as _;
+        let query = sys::GfxVAODrawElementsIndirectQuery {
+            vaoID: native_vao_id,
+            mode: native_mode,
+            commandVBOID: native_command_vboid,
+            byteOffset: native_byte_offset,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DrawElementsIndirectVAO
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxEmptyResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
     pub(crate) fn draw_elements_vao(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::GfxApi>,

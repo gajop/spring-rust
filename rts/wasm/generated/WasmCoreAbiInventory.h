@@ -265,6 +265,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:gfx", "dispatch-compute", "i32,i32,i32,i32->i32", 122u, Strategy::direct},
 	{"spring:gfx", "download-vbo", "i32,i32,i32,i32,i32,i32->i32", 122u, Strategy::manual},
 	{"spring:gfx", "draw-arrays-vao", "i32,i32,i32,i32,i32,i32->i32", 122u, Strategy::direct},
+	{"spring:gfx", "draw-elements-indirect-vao", "i32,i32,i32,i32->i32", 122u, Strategy::direct},
 	{"spring:gfx", "draw-elements-vao", "i32,i32,i32,i32,i32,i32,i32->i32", 122u, Strategy::direct},
 	{"spring:gfx", "draw-func-at-unit", "i32,i32,i32->i32", 122u, Strategy::unsupported},
 	{"spring:gfx", "draw-ground-circle", "f32,i32,i32,f32,f32,i32,i32->i32", 122u, Strategy::fixedInput},
