@@ -79,6 +79,7 @@ public:
 
 	bool AddToSubmission(const CUnit* unit);
 	bool AddToSubmission(const CFeature* feature);
+	bool AddToSubmission(const CFeature* feature, const S3DModelPiece* piece, uint32_t lod);
 
 	bool AddToSubmission(const UnitDef* unitDef, uint16_t paletteIndex);
 
@@ -113,7 +114,8 @@ private:
 		const TObj* obj,
 		uint32_t indexStart,
 		uint32_t indexCount,
-		uint16_t paletteIndex
+		uint16_t paletteIndex,
+		uint32_t lod = 0
 	);
 	// build one SInstanceData from already-resolved offsets and queue it for the next Submit();
 	// returns false (drawing nothing) if the world transform or bind pose is unavailable.
@@ -155,6 +157,7 @@ private:
 	struct ProfileInstance {
 		int32_t id;
 		RenderProfile::ModelKind kind;
+		uint32_t lod;
 	};
 	struct InstanceBatch {
 		std::vector<SInstanceData> instances;

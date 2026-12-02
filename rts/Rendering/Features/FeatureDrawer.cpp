@@ -2,6 +2,9 @@
 
 #include "FeatureDrawer.h"
 
+#include <cmath>
+#include <cstdlib>
+
 #include "Rendering/RenderProfile.h"
 
 #include "Game/Camera.h"
@@ -26,6 +29,7 @@
 #include "Rendering/Textures/S3OTextureHandler.h"
 #include "Rendering/Textures/3DOTextureHandler.h"
 #include "Rendering/Models/3DModelVAO.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
@@ -40,6 +44,68 @@
 #include "System/Threading/ThreadPool.h"
 
 #include "System/Misc/TracyDefs.h"
+
+CONFIG(float, FeatureAlphaLODProjectedError)
+	.defaultValue(0.0f)
+	.minimumValue(0.0f)
+	.description("Permit a fading feature's authored alpha LOD when its maximum error projects to at most this many pixels. Zero keeps its full piece.");
+
+namespace {
+struct FeatureAlphaGeometry {
+	const S3DModelPiece* piece = nullptr;
+	uint32_t level = 0;
+	uint32_t localPiece = 0;
+};
+
+// Opt-in models of one piece and its reduced sibling. The shader, tint, texture
+// and per-feature transform come from the same GL4 batch in either case.
+FeatureAlphaGeometry AlphaGeometry(const CFeature& feature, float projectedError = 0.0f)
+{
+	const auto& params = feature.def->customParams;
+	const auto error = params.find("alpha_lod_error");
+	if (error == params.end())
+		return {};
+
+	FeatureAlphaGeometry full;
+	FeatureAlphaGeometry reduced;
+	for (uint32_t index = 0; index < feature.model->pieceObjects.size(); ++index) {
+		const auto* piece = feature.model->pieceObjects[index];
+		if (!piece->HasGeometryData())
+			continue;
+		const bool simpler = piece->name.ends_with("_lod2");
+		auto& geometry = simpler ? reduced : full;
+		if (geometry.piece != nullptr)
+			return {};
+		geometry = {piece, uint32_t(simpler), index};
+	}
+	if (full.piece == nullptr || reduced.piece == nullptr || reduced.piece->name != full.piece->name + "_lod2")
+		return {};
+	if (full.piece->indxCount == 0 && reduced.piece->indxCount != 0)
+		return reduced;
+	if (projectedError <= 0.0f || camera->GetProjType() != CCamera::PROJTYPE_PERSP || reduced.piece->indxCount == 0)
+		return full;
+
+	char* end = nullptr;
+	const float errorWorld = std::strtof(error->second.c_str(), &end);
+	if (*end != '\0' || !std::isfinite(errorWorld) || errorWorld <= 0.0f)
+		return full;
+	const float radius = feature.GetDrawRadius();
+	const float depth = camera->ProjectedDistance(feature.drawMidPos) - radius;
+	const float worldPerPixel = camera->GetLPPScale() * depth;
+	if (radius <= 40.0f * worldPerPixel && errorWorld <= projectedError * worldPerPixel)
+		return reduced;
+	return full;
+}
+
+void SubmitFeature(S3DModelVAO& vao, const CFeature* feature, float projectedError = 0.0f)
+{
+	const auto geometry = AlphaGeometry(*feature, projectedError);
+	if (geometry.piece == nullptr)
+		vao.AddToSubmission(feature);
+	else
+		vao.AddToSubmission(feature, geometry.piece, geometry.level);
+}
+}
 
 void CFeatureDrawer::InitStatic()
 {
@@ -319,10 +385,14 @@ void CFeatureDrawerLegacy::DrawFeatureModel(const CFeature* feature, bool noLuaC
 		return;
 
 	const auto before = RenderProfile::ModelCommands();
-	feature->localModel.Draw();
+	const auto* material = feature->GetLuaMaterialData();
+	const auto geometry = material->Enabled() ? FeatureAlphaGeometry{} : AlphaGeometry(*feature);
+	if (geometry.piece != nullptr && feature->localModel.HasPiece(geometry.localPiece))
+		feature->localModel.GetPiece(geometry.localPiece)->Draw();
+	else
+		feature->localModel.Draw();
 	if (RenderProfile::ModelCommands() != before) {
-		const auto* material = feature->GetLuaMaterialData();
-		RenderProfile::AddModel(RenderProfile::ModelKind::Feature, feature->id, material->Enabled() ? material->GetCurrentLOD() : 0);
+		RenderProfile::AddModel(RenderProfile::ModelKind::Feature, feature->id, material->Enabled() ? material->GetCurrentLOD() : geometry.level);
 	}
 }
 
@@ -347,7 +417,7 @@ void CFeatureDrawerGL4::DrawObjectsShadow(int modelType) const
 			if (!ShouldDrawFeatureShadow(o))
 				continue;
 
-			smv.AddToSubmission(o);
+			SubmitFeature(smv, o);
 		}
 
 		smv.Submit(GL_TRIANGLES, false);
@@ -384,7 +454,7 @@ void CFeatureDrawerGL4::DrawOpaqueObjects(int modelType, bool drawReflection, bo
 			if (!ShouldDrawOpaqueFeature(o, thisPassMask))
 				continue;
 
-			smv.AddToSubmission(o);
+			SubmitFeature(smv, o);
 		}
 
 		smv.Submit(GL_TRIANGLES, false);
@@ -401,6 +471,7 @@ void CFeatureDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, boo
 		(drawRefraction * DrawFlags::SO_REFRAC_FLAG);
 
 	const auto& mdlRenderer = modelDrawerData->GetModelRenderer(modelType);
+	const float projectedError = configHandler->GetFloat("FeatureAlphaLODProjectedError");
 
 	auto& smv = S3DModelVAO::GetInstance();
 	smv.Bind();
@@ -421,7 +492,7 @@ void CFeatureDrawerGL4::DrawAlphaObjects(int modelType, bool drawReflection, boo
 			if (!ShouldDrawAlphaFeature(o, thisPassMask))
 				continue;
 
-			smv.AddToSubmission(o);
+			SubmitFeature(smv, o, projectedError);
 		}
 
 		smv.Submit(GL_TRIANGLES, false);

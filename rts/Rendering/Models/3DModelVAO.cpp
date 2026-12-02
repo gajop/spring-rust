@@ -472,7 +472,7 @@ bool S3DModelVAO::EmplaceInstance(uint32_t indexStart, uint32_t indexCount, uint
 }
 
 template<typename TObj>
-bool S3DModelVAO::AddToSubmissionImpl(const TObj* obj, uint32_t indexStart, uint32_t indexCount, uint16_t paletteIndex)
+bool S3DModelVAO::AddToSubmissionImpl(const TObj* obj, uint32_t indexStart, uint32_t indexCount, uint16_t paletteIndex, uint32_t lod)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const auto traIndex = transformsUploader.GetElemOffset(obj);
@@ -500,7 +500,7 @@ bool S3DModelVAO::AddToSubmissionImpl(const TObj* obj, uint32_t indexStart, uint
 	if constexpr (std::is_same_v<TObj, CUnit> || std::is_same_v<TObj, CFeature>) {
 		if (queued && RenderProfile::currentWork != nullptr) {
 			constexpr auto kind = std::is_same_v<TObj, CUnit> ? RenderProfile::ModelKind::Unit : RenderProfile::ModelKind::Feature;
-			modelDataToInstance.at(SIndexAndCount{indexStart, indexCount}).profiledModels.push_back({obj->id, kind});
+			modelDataToInstance.at(SIndexAndCount{indexStart, indexCount}).profiledModels.push_back({obj->id, kind, lod});
 		}
 	}
 	return queued;
@@ -534,6 +534,11 @@ bool S3DModelVAO::AddToSubmission(const CFeature* feature)
 	assert(model);
 
 	return AddToSubmissionImpl(feature, model->indxStart, model->indxCount, feature->paletteIndex);
+}
+
+bool S3DModelVAO::AddToSubmission(const CFeature* feature, const S3DModelPiece* piece, uint32_t lod)
+{
+	return AddToSubmissionImpl(feature, piece->indxStart, piece->indxCount, feature->paletteIndex, lod);
 }
 
 bool S3DModelVAO::AddToSubmission(const UnitDef* unitDef, uint16_t paletteIndex)
@@ -595,7 +600,7 @@ void S3DModelVAO::Submit(GLenum mode, bool bindUnbind)
 			work->triangles += RenderProfile::Triangles(mode, indxCount.count) * scmd.instanceCount;
 			if (indxCount.count != 0) {
 				for (const auto& model : batch.profiledModels)
-					RenderProfile::AddModel(model.kind, model.id, 0);
+					RenderProfile::AddModel(model.kind, model.id, model.lod);
 			}
 		}
 
