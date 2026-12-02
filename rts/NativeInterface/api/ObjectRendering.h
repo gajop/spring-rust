@@ -83,6 +83,7 @@ struct SetObjectPieceListQuery {
 	uint32_t lodLevel;
 	// Public model-piece numbers are 1-based, like UnitsPieces and Lua.
 	uint32_t piece;
+	// 0 restores the mesh, UINT32_MAX hides it, other values name native Gfx display lists.
 	uint32_t displayList;
 };
 

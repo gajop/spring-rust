@@ -219,7 +219,9 @@ static void NativeSetPieceList(const SetObjectPieceListQuery* query, ObjectRende
 	if (piece->lodDispLists.size() <= query->lodLevel - 1)
 		piece->SetLODCount(query->lodLevel);
 
-	if (query->displayList != 0) {
+	if (query->displayList == LocalModelPiece::HIDE_LOD_GEOMETRY) {
+		piece->lodDispLists[query->lodLevel - 1] = LocalModelPiece::HIDE_LOD_GEOMETRY;
+	} else if (query->displayList != 0) {
 		uint32_t glID = 0;
 		if (!GetNativeGfxDisplayList(query->displayList, &glID)) {
 			SetFailure(result, &NOT_FOUND_ERROR);

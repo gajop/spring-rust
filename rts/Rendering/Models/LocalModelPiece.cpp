@@ -357,9 +357,13 @@ void LocalModelPiece::DrawLOD(uint32_t lod, bool& vboBound) const
 	if (!original->HasGeometryData())
 		return;
 
+	const uint32_t list = lodDispLists[lod];
+	if (list == HIDE_LOD_GEOMETRY)
+		return;
+
 	glPushMatrix();
 	glMultMatrixf(GetModelSpaceMatrix());
-	if (const auto ldl = lodDispLists[lod]; ldl == 0) {
+	if (list == 0) {
 		if (!vboBound) {
 			S3DModelHelpers::BindLegacyAttrVBOs();
 			vboBound = true;
@@ -370,8 +374,8 @@ void LocalModelPiece::DrawLOD(uint32_t lod, bool& vboBound) const
 			S3DModelHelpers::UnbindLegacyAttrVBOs();
 			vboBound = false;
 		}
-		RenderProfile::AddDisplayList(ldl);
-		glCallList(ldl);
+		RenderProfile::AddDisplayList(list);
+		glCallList(list);
 	}
 	glPopMatrix();
 }
