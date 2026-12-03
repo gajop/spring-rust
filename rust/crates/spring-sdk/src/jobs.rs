@@ -17,7 +17,9 @@ pub use spring_sdk_internal::job_batch::{BatchJob, JobError, OwnedJobResult};
 #[cfg(target_arch = "wasm32")]
 pub use spring_sdk_internal::jobs::JobId;
 #[cfg(target_arch = "wasm32")]
-pub use spring_sdk_internal::jobs::{snapshot_copy_to, snapshot_load_u32};
+pub use spring_sdk_internal::jobs::{
+    SnapshotWords, snapshot_copy_to, snapshot_load_u32, with_snapshot_words,
+};
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct JobId(pub u32);

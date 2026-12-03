@@ -9,11 +9,13 @@
 #include <chrono>
 #include <cstdlib>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
 
 #include "WasmCoreAbi.h"
 #include "WasmCoreValidation.h"
+#include "WasmNanSinks.h"
 #include "WasmRuntime.h"
 #include "System/Threading/ThreadPool.h"
 
@@ -38,9 +40,16 @@ struct WasmJobProgram::Backend {
 		wasmtime_module_t* module = nullptr;
 		wasmtime_module_t* snapshotReader = nullptr;
 		wasmtime_sharedmemory_t* snapshot = nullptr;
+		std::optional<std::uint32_t> privateMemoryPages;
 		bool chargeSnapshotFuel = false;
 		wasmtime_linker_t* linker = nullptr;
 		wasmtime_instance_pre_t* pre = nullptr;
+
+		static std::uint32_t SnapshotLength(const std::uint8_t* data)
+		{
+			return std::uint32_t(data[0]) | (std::uint32_t(data[1]) << 8) |
+				(std::uint32_t(data[2]) << 16) | (std::uint32_t(data[3]) << 24);
+		}
 
 		void Link()
 		{
@@ -66,8 +75,7 @@ struct WasmJobProgram::Backend {
 			const auto output = static_cast<std::uint32_t>(args[1].i32);
 			const auto bytes = static_cast<std::uint32_t>(args[2].i32);
 			const auto* data = wasmtime_sharedmemory_data(executable.snapshot);
-			const std::uint32_t size = std::uint32_t(data[0]) | (std::uint32_t(data[1]) << 8) |
-				(std::uint32_t(data[2]) << 16) | (std::uint32_t(data[3]) << 24);
+			const auto size = SnapshotLength(data);
 			if (offset > size || bytes > size - offset)
 				return trap("Wasm snapshot copy exceeds the published input");
 
@@ -129,19 +137,44 @@ struct WasmJobProgram::Backend {
 				diagnostic = recoil::wasm::core::TrapMessage(trap);
 				return false;
 			}
-			wasmtime_extern_t load{};
-			const auto name = WasmJobSnapshot::LOAD_I32;
 			const auto moduleName = WasmJobSnapshot::MODULE;
-			if (!wasmtime_instance_export_get(context, &reader, name.data(), name.size(), &load)) {
-				diagnostic = "Missing engine snapshot reader export";
-				return false;
-			}
-			if (auto* error = wasmtime_linker_define(linker, context, moduleName.data(), moduleName.size(),
-					name.data(), name.size(), &load)) {
-				diagnostic = recoil::wasm::core::ErrorMessage(error);
-				return false;
+			for (const auto name: {WasmJobSnapshot::LOAD_I32, WasmJobSnapshot::SIZE}) {
+				wasmtime_extern_t function{};
+				if (!wasmtime_instance_export_get(context, &reader, name.data(), name.size(), &function)) {
+					diagnostic = "Missing engine snapshot reader export";
+					return false;
+				}
+				if (auto* error = wasmtime_linker_define(linker, context, moduleName.data(), moduleName.size(),
+						name.data(), name.size(), &function)) {
+					diagnostic = recoil::wasm::core::ErrorMessage(error);
+					return false;
+				}
 			}
 			return true;
+		}
+
+		bool LinkSnapshotMemories(wasmtime_linker_t* linker, wasmtime_context_t* context, std::string& diagnostic) const
+		{
+			using namespace WasmJobSnapshot;
+			const wasm_limits_t limits{*privateMemoryPages, *privateMemoryPages};
+			auto* type = wasm_memorytype_new(&limits);
+			wasmtime_extern_t local{WASMTIME_EXTERN_MEMORY, {}};
+			auto* failure = wasmtime_memory_new(context, type, &local.of.memory);
+			wasm_memorytype_delete(type);
+			if (failure) {
+				diagnostic = recoil::wasm::core::ErrorMessage(failure);
+				return false;
+			}
+			const wasmtime_extern_t shared{WASMTIME_EXTERN_SHAREDMEMORY, {.sharedmemory = snapshot}};
+			const auto define = [&](std::string_view name, const wasmtime_extern_t& item) {
+				if (auto* error = wasmtime_linker_define(linker, context, MEMORY_MODULE.data(),
+						MEMORY_MODULE.size(), name.data(), name.size(), &item)) {
+					diagnostic = recoil::wasm::core::ErrorMessage(error);
+					return false;
+				}
+				return true;
+			};
+			return define(PRIVATE, local) && define(SNAPSHOT, shared);
 		}
 
 		WasmJobStatus Instantiate(Instance& instance, const WasmRuntimeConfig& config, std::string& diagnostic) const
@@ -173,7 +206,8 @@ struct WasmJobProgram::Backend {
 					return WasmJobStatus::RuntimeFailure;
 				}
 				if ((snapshotReader && !LinkSnapshotReader(localLinker.get(), instance.context, diagnostic)) ||
-					(snapshot && !LinkSnapshotCopy(localLinker.get(), diagnostic)))
+					(snapshot && !LinkSnapshotCopy(localLinker.get(), diagnostic)) ||
+					(privateMemoryPages && !LinkSnapshotMemories(localLinker.get(), instance.context, diagnostic)))
 					return WasmJobStatus::RuntimeFailure;
 				if (auto* error = wasmtime_linker_define_unknown_imports_as_traps(localLinker.get(), module)) {
 					diagnostic = ErrorMessage(error);
@@ -340,17 +374,28 @@ std::shared_ptr<WasmJobProgram> WasmJobProgram::CompileSnapshot(const WasmRuntim
 		error = "Cannot create snapshot job engine";
 		return nullptr;
 	}
-	if (auto* failure = wasmtime_module_new(executable.engine, bytes.data(), bytes.size(), &executable.module)) {
+	const auto hasImport = [&](std::string_view name) {
+		return std::ranges::find(validated.imports, name) != validated.imports.end();
+	};
+	std::vector<std::uint8_t> linked;
+	const auto* worker = &bytes;
+	if (hasImport(WasmJobSnapshot::ARRAY_IMPORT)) {
+		std::uint32_t pages = 0;
+		if (!recoil::wasm::LowerJobSnapshotLoads(bytes, linked, pages, error))
+			return nullptr;
+		executable.privateMemoryPages = pages;
+		worker = &linked;
+	}
+	if (auto* failure = wasmtime_module_new(executable.engine, worker->data(), worker->size(), &executable.module)) {
 		error = ErrorMessage(failure);
 		return nullptr;
 	}
-	// This engine-owned code is the only instance able to address the
-	// shared memory. The guest receives a function, never the memory itself.
-	// Word zero contains the logical length. Old bytes past the current
-	// length remain inaccessible, even when a later snapshot is smaller.
+	// The helper exposes the logical length and the checked sparse load.
+	// Snapshot array loads are lowered separately into the worker's code.
 	static constexpr std::string_view Reader = R"wat(
 		(module
 			(import "engine" "snapshot" (memory 17 17 shared))
+			(func (export "size") (result i32) i32.const 0 i32.load)
 			(func (export "load-i32") (param $offset i32) (result i32)
 				local.get $offset
 				i64.extend_i32_u
@@ -364,9 +409,9 @@ std::shared_ptr<WasmJobProgram> WasmJobProgram::CompileSnapshot(const WasmRuntim
 				local.get $offset
 				i32.load offset=4 align=1))
 	)wat";
-	static constexpr std::size_t Pages = 17;
-	static_assert((WasmJobSnapshot::MAX_BYTES + 4 + 65535) / 65536 == Pages);
-	if (std::ranges::find(validated.imports, WasmJobSnapshot::LOAD_IMPORT) != validated.imports.end()) {
+	static constexpr std::size_t Pages = WasmJobSnapshot::PAGES;
+	static_assert(Pages == 17);
+	if (hasImport(WasmJobSnapshot::LOAD_IMPORT) || hasImport(WasmJobSnapshot::SIZE_IMPORT)) {
 		wasm_byte_vec_t readerBytes{};
 		if (auto* failure = wasmtime_wat2wasm(Reader.data(), Reader.size(), &readerBytes)) {
 			error = ErrorMessage(failure);
@@ -417,6 +462,13 @@ WasmJobProgram::SnapshotLock WasmJobProgram::PublishSnapshot(std::span<const std
 		ZoneScopedN("Wasm::Jobs::PublishSnapshot");
 		SnapshotLock lock(backend->snapshotMutex);
 		auto* storage = wasmtime_sharedmemory_data(backend->fresh.snapshot);
+		if (backend->fresh.privateMemoryPages) {
+			// Direct loads may reach the zero padding. Clear any tail from a
+			// larger publication before dispatch so even raw reads see no old data.
+			const auto previous = Backend::Executable::SnapshotLength(storage);
+			if (bytes.size() < previous)
+				std::fill(storage + 4 + bytes.size(), storage + 4 + previous, 0);
+		}
 		for (unsigned i = 0; i < 4; ++i)
 			storage[i] = static_cast<std::uint8_t>(bytes.size() >> (8 * i));
 		std::copy(bytes.begin(), bytes.end(), storage + 4);

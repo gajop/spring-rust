@@ -97,6 +97,12 @@ ranges once. With job fuel enabled, each copied byte uses one fuel unit.
 For a single little-endian word, `spring_sdk::jobs::snapshot_load_u32(offset)`
 reads directly from the snapshot. An out-of-range read traps the worker.
 
+`spring_sdk::jobs::with_snapshot_words(offset, count, |words| ...)` checks
+one byte range and exposes a read-only view for the callback. `words.iter()`
+reads little-endian words from shared memory, and `words.get(index)` checks the
+index against the view. The view does not allocate a worker buffer or perform
+a bulk copy. A range outside the current snapshot returns `None`.
+
 Each snapshot is at most 1 MiB and counts once toward the existing frame
 input quota. The submitting module stays paused while the engine copies that
 slice once and joins the jobs. Results are returned in submission order.
@@ -104,17 +110,20 @@ The reader is available during a snapshot batch. The submitting instance and
 ordinary jobs have a trapping stub for the reader. A module may export both
 snapshot and ordinary workers.
 
-The word load runs in an engine-owned Wasm module that imports the shared
-memory. The bulk import copies directly into the worker's private linear
-memory. The worker is validated with the normal deterministic runtime
-before compilation for snapshot execution. The engine publishes the bytes
-before starting the jobs and holds the publication until all jobs finish.
+The checked word load runs in an engine-owned Wasm module that imports the
+shared memory. The bulk import copies directly into the worker's private
+linear memory. For the array view, Recoil validates the original worker with
+one private memory, then replaces direct calls to the internal array import
+with loads from a second memory. Private instructions and data segments still
+address memory zero. The added loads address memory one. The engine clears
+bytes left over by a larger previous snapshot before dispatch and holds the
+publication until all jobs finish.
 Snapshot jobs use the normal fresh or reusable instance path. A pooled request
 uses the ordinary fresh allocator.
 
-The native test covers results across worker counts, a smaller snapshot after
-reuse, out-of-range reads, and rejection of a worker that attempts to address
-the reader’s memory. The engine import fixture runs with
+The native test covers results across worker counts, smaller snapshots after
+reuse, out-of-range reads, a private data initializer and rejection of a worker
+that attempts to address the shared memory before lowering. The engine import fixture runs with
 `test/wasm_api/check_job_batches.py --snapshot`.
 
 ## Execution contract

@@ -103,6 +103,10 @@ unsafe extern "C" {
     safe fn snapshot_load_i32(byte_offset: u32) -> u32;
     #[link_name = "copy-to"]
     safe fn snapshot_copy_to_raw(byte_offset: u32, destination: i32, bytes: i32);
+    #[link_name = "size"]
+    safe fn snapshot_size_raw() -> u32;
+    #[link_name = "array-i32"]
+    safe fn snapshot_array_i32_raw(byte_offset: u32) -> u32;
 }
 
 /// Load a little-endian word from the immutable input of the current snapshot job.
@@ -119,6 +123,56 @@ pub fn snapshot_copy_to(byte_offset: u32, destination: &mut [u8]) -> Result<()> 
     let (pointer, bytes) = crate::wasm_mut_slice_parts(destination)?;
     snapshot_copy_to_raw(byte_offset, pointer, bytes);
     Ok(())
+}
+
+/// A borrowed range of little-endian words in the current job snapshot.
+pub struct SnapshotWords<'snapshot> {
+    byte_offset: u32,
+    words: usize,
+    lifetime: core::marker::PhantomData<&'snapshot [u8]>,
+}
+
+impl SnapshotWords<'_> {
+    pub fn len(&self) -> usize {
+        self.words
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.words == 0
+    }
+
+    /// Read one word within this view.
+    #[inline]
+    pub fn get(&self, index: usize) -> Option<u32> {
+        (index < self.words).then(|| snapshot_array_i32_raw(self.byte_offset + index as u32 * 4))
+    }
+
+    /// Read the range in order. The engine lowers each read to a shared Wasm load.
+    #[inline]
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = u32> + '_ {
+        let byte_offset = self.byte_offset;
+        (0..self.words).map(move |index| snapshot_array_i32_raw(byte_offset + index as u32 * 4))
+    }
+}
+
+/// Check one range and let the worker read its words directly from shared memory.
+/// Returns `None` if the range exceeds the current snapshot.
+/// The view lasts for the callback, including when the engine reuses a job instance.
+#[inline]
+pub fn with_snapshot_words<R>(
+    byte_offset: u32,
+    words: usize,
+    read: impl for<'snapshot> FnOnce(SnapshotWords<'snapshot>) -> R,
+) -> Option<R> {
+    let available = snapshot_size_raw().checked_sub(byte_offset)?;
+    if words > (available / 4) as usize {
+        return None;
+    }
+    Some(read(SnapshotWords {
+        byte_offset,
+        words,
+        lifetime: core::marker::PhantomData,
+    }))
 }
 
 /// Synchronous ordered pure jobs, returning owned bytes directly. An empty

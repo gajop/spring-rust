@@ -93,6 +93,8 @@ inline constexpr ImportDescriptor kImports[] = {
 	// Bound only in snapshot worker instances. Ordinary hosts give it a trap stub.
 	{WasmJobSnapshot::MODULE, WasmJobSnapshot::LOAD_I32, "i32->i32", SyncedEnvironmentMask},
 	{WasmJobSnapshot::MODULE, WasmJobSnapshot::COPY_TO, "i32,i32,i32->", SyncedEnvironmentMask},
+	{WasmJobSnapshot::MODULE, WasmJobSnapshot::SIZE, "->i32", SyncedEnvironmentMask},
+	{WasmJobSnapshot::MODULE, WasmJobSnapshot::ARRAY_I32, "i32->i32", SyncedEnvironmentMask},
 	// Reads run each entry through the per-unit import's own native read, with its visibility;
 	// writes are synced only, as the per-unit setters are.
 	{ColumnsModule, "get-units", "i32,i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},

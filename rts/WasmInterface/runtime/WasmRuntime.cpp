@@ -628,6 +628,8 @@ wasm_engine_t* NewEngine(const WasmRuntimeConfig& config, bool canonicalizeAll, 
 	wasmtime_config_signals_based_traps_set(wasmtimeConfig, true);
 	wasmtime_config_wasm_threads_set(wasmtimeConfig, config.allowThreads);
 	wasmtime_config_shared_memory_set(wasmtimeConfig, config.allowThreads);
+	if (config.allowThreads)
+		wasmtime_config_wasm_multi_memory_set(wasmtimeConfig, true);
 	// Explicit rather than Wasmtime's default: SIMD is a per-game choice.
 	wasmtime_config_wasm_simd_set(wasmtimeConfig, config.allowSimd || config.allowRelaxedSimd);
 	wasmtime_config_wasm_relaxed_simd_set(wasmtimeConfig, config.allowRelaxedSimd);

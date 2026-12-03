@@ -62,6 +62,12 @@ struct NanSinkStats {
 bool CanonicalizeNanAtSinks(std::span<const std::uint8_t> module, std::vector<std::uint8_t>& out,
 	NanSinkStats* stats, std::string& error);
 
+// On a Core worker already validated with one fixed private memory, replace
+// the snapshot array marker's direct calls with loads from a second memory.
+// The engine supplies the original memory at index 0 and the snapshot at 1.
+bool LowerJobSnapshotLoads(std::span<const std::uint8_t> module, std::vector<std::uint8_t>& out,
+	std::uint32_t& privatePages, std::string& error);
+
 // Version of the rule set; part of the runtime's configuration identity.
 inline constexpr const char* NAN_SINKS_VERSION = "sinks-v1";
 

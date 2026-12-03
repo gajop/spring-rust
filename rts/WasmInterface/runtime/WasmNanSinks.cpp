@@ -8,6 +8,8 @@
 #include <stdexcept>
 #include <string_view>
 
+#include "WasmInterface/jobs/WasmJobSnapshot.h"
+
 // How the pass works (see WasmNanSinks.h for the rule).
 //
 // Every float, f64 and v128 value is tracked through a function by abstract
@@ -406,20 +408,20 @@ void SkipMemarg(Reader& r)
 	r.Uleb(64);  // offset
 }
 
-std::int32_t ReadBlockType(Reader& r, const Module& m)
+std::int32_t ReadBlockType(Reader& r, std::size_t typeCount)
 {
 	const std::uint8_t b = r.Peek();
 	if (b == 0x40) { r.Byte(); return -1; }
 	if (IsValType(b)) { r.Byte(); return -2 - std::int32_t(ValType(b)); }
 	const std::int64_t index = r.Sleb(33);
-	if (index < 0 || std::uint64_t(index) >= m.types.size())
+	if (index < 0 || std::uint64_t(index) >= typeCount)
 		throw Unsupported("block type is not modelled");
 	return std::int32_t(index);
 }
 
 // Decodes one instruction. Throws Unsupported for anything the analysis does
 // not model (exceptions, GC, atomics, typed function references, ...).
-void DecodeInsn(Reader& r, const Module& m, Insn& in, std::vector<std::uint32_t>& targets)
+void DecodeInsn(Reader& r, std::size_t typeCount, Insn& in, std::vector<std::uint32_t>& targets)
 {
 	in.start = std::uint32_t(r.pos);
 	const std::uint8_t op = r.Byte();
@@ -428,7 +430,7 @@ void DecodeInsn(Reader& r, const Module& m, Insn& in, std::vector<std::uint32_t>
 		case 0x00: case 0x01: case 0x05: case 0x0b: case 0x0f: case 0x1a: case 0x1b: case 0xd1:
 			break;
 		case 0x02: case 0x03: case 0x04:
-			in.blockType = ReadBlockType(r, m);
+			in.blockType = ReadBlockType(r, typeCount);
 			break;
 		case 0x0c: case 0x0d: case 0x10: case 0x12: case 0x20: case 0x21: case 0x22: case 0x23:
 		case 0x24: case 0x25: case 0x26: case 0x3f: case 0x40: case 0xd2:
@@ -512,7 +514,7 @@ void SkipConstExpr(Reader& r, const Module& m)
 	std::vector<std::uint32_t> targets;
 	for (;;) {
 		Insn in;
-		DecodeInsn(r, m, in, targets);
+		DecodeInsn(r, m.types.size(), in, targets);
 		if (in.op == 0x0b)
 			return;
 	}
@@ -1425,6 +1427,49 @@ struct Section {
 	std::string_view name;           // custom sections
 };
 
+std::string_view ReadName(Reader& reader)
+{
+	const auto size = reader.U32();
+	const auto start = reader.pos;
+	reader.Skip(size);
+	return {reinterpret_cast<const char*>(reader.data + start), size};
+}
+
+std::vector<Section> ReadSections(std::span<const std::uint8_t> module)
+{
+	static constexpr std::uint8_t header[8] = {0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00};
+	if (module.size() < 8 || std::memcmp(module.data(), header, 8) != 0)
+		throw Unsupported("not a Core Wasm module");
+	Reader r{module.data(), module.size(), 8};
+	std::vector<Section> sections;
+	while (!r.AtEnd()) {
+		Section s;
+		s.start = r.pos;
+		s.id = r.Byte();
+		const auto size = r.U32();
+		s.payload = r.pos;
+		r.Skip(size);
+		s.end = r.pos;
+		if (s.id == 0) {
+			Reader n{module.data(), s.end, s.payload};
+			s.name = ReadName(n);
+		}
+		if (s.id == 13)
+			throw Unsupported("exception tags");
+		if (s.id > 13)
+			throw Unsupported("section " + std::to_string(s.id));
+		sections.push_back(s);
+	}
+	return sections;
+}
+
+void PutSection(std::vector<std::uint8_t>& out, std::uint8_t id, std::span<const std::uint8_t> payload)
+{
+	out.push_back(id);
+	PutUleb(out, payload.size());
+	out.insert(out.end(), payload.begin(), payload.end());
+}
+
 } // namespace
 
 bool CanonicalizeNanAtSinks(std::span<const std::uint8_t> module, std::vector<std::uint8_t>& out,
@@ -1434,31 +1479,7 @@ bool CanonicalizeNanAtSinks(std::span<const std::uint8_t> module, std::vector<st
 	NanSinkStats& st = stats != nullptr ? *stats : local;
 	st = {};
 	try {
-		static constexpr std::uint8_t header[8] = {0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00};
-		if (module.size() < 8 || std::memcmp(module.data(), header, 8) != 0)
-			throw Unsupported("not a Core Wasm module");
-		Reader r{module.data(), module.size(), 8};
-		std::vector<Section> sections;
-		while (!r.AtEnd()) {
-			Section s;
-			s.start = r.pos;
-			s.id = r.Byte();
-			const std::uint32_t size = r.U32();
-			s.payload = r.pos;
-			r.Skip(size);
-			s.end = r.pos;
-			if (s.id == 0) {
-				Reader n{module.data(), s.end, s.payload};
-				const std::uint32_t len = n.U32();
-				n.Skip(len);
-				s.name = std::string_view(reinterpret_cast<const char*>(module.data()) + n.pos - len, len);
-			}
-			if (s.id == 13)
-				throw Unsupported("exception tags");
-			if (s.id > 13)
-				throw Unsupported("section " + std::to_string(s.id));
-			sections.push_back(s);
-		}
+		const auto sections = ReadSections(module);
 
 		Module m;
 		std::vector<std::uint32_t> definedTypes;
@@ -1554,7 +1575,7 @@ bool CanonicalizeNanAtSinks(std::span<const std::uint8_t> module, std::vector<st
 					if (ended)
 						throw Malformed("bytes after the function end");
 					Insn in;
-					DecodeInsn(c, m, in, targets);
+					DecodeInsn(c, m.types.size(), in, targets);
 					const std::uint32_t idx = std::uint32_t(insns.size());
 					if (in.op == 0x02 || in.op == 0x03 || in.op == 0x04)
 						open.push_back(idx);
@@ -1624,6 +1645,127 @@ bool CanonicalizeNanAtSinks(std::span<const std::uint8_t> module, std::vector<st
 			if (s.id == 0 && (s.name.starts_with(".debug") || s.name.starts_with("metadata.code.")))
 				continue;
 			out.insert(out.end(), module.begin() + s.start, module.begin() + s.end);
+		}
+		return true;
+	} catch (const std::exception& e) {
+		error = e.what();
+		out.clear();
+		return false;
+	}
+}
+
+bool LowerJobSnapshotLoads(std::span<const std::uint8_t> module, std::vector<std::uint8_t>& out,
+	std::uint32_t& privatePages, std::string& error)
+{
+	using namespace WasmJobSnapshot;
+	try {
+		const auto sections = ReadSections(module);
+		const auto payload = [&](std::uint8_t id) {
+			const auto section = std::ranges::find(sections, id, &Section::id);
+			if (section == sections.end())
+				throw Malformed("missing snapshot worker section " + std::to_string(id));
+			return Reader{module.data(), section->end, section->payload};
+		};
+		const auto typeCount = payload(1).U32();
+
+		auto imports = payload(2);
+		const auto importCount = imports.U32();
+		const auto importStart = imports.pos;
+		auto marker = NONE;
+		for (std::uint32_t i = 0; i < importCount; ++i) {
+			const auto ns = ReadName(imports);
+			const auto name = ReadName(imports);
+			if (imports.Byte() != 0)
+				throw Unsupported("snapshot worker must declare its private memory");
+			imports.U32(); // function type, already checked by Core validation
+			if (ns == MODULE && name == ARRAY_I32) {
+				if (marker != NONE)
+					throw Unsupported("duplicate snapshot array import");
+				marker = i;
+			}
+		}
+		if (marker == NONE)
+			throw Malformed("missing snapshot array import");
+
+		auto memory = payload(5);
+		if (memory.U32() != 1 || memory.U32() != 1)
+			throw Unsupported("snapshot worker requires one fixed wasm32 memory");
+		privatePages = memory.U32();
+		if (memory.U32() != privatePages || !memory.AtEnd())
+			throw Unsupported("snapshot worker requires a fixed private memory");
+
+		// Keep the existing memory at index 0 and add the snapshot at index 1.
+		// The original module was validated with only index 0, so it cannot
+		// contain an instruction that writes to the new shared memory.
+		std::vector<std::uint8_t> linkedImports;
+		PutUleb(linkedImports, importCount + 2);
+		linkedImports.insert(linkedImports.end(), module.begin() + importStart, module.begin() + imports.pos);
+		const auto putName = [&](std::string_view name) {
+			PutUleb(linkedImports, name.size());
+			linkedImports.insert(linkedImports.end(), name.begin(), name.end());
+		};
+		const auto putMemory = [&](std::string_view name, std::uint8_t flags, std::uint32_t pages) {
+			putName(MEMORY_MODULE);
+			putName(name);
+			linkedImports.push_back(2); // memory import
+			linkedImports.push_back(flags);
+			PutUleb(linkedImports, pages);
+			PutUleb(linkedImports, pages);
+		};
+		putMemory(PRIVATE, 1, privatePages);
+		putMemory(SNAPSHOT, 3, PAGES);
+
+		auto code = payload(10);
+		std::vector<std::uint8_t> linkedCode, linkedBody;
+		const auto bodyCount = code.U32();
+		PutUleb(linkedCode, bodyCount);
+		bool replaced = false;
+		for (std::uint32_t i = 0; i < bodyCount; ++i) {
+			const auto bodySize = code.U32();
+			const auto start = code.pos;
+			code.Skip(bodySize);
+			const auto body = module.subspan(start, bodySize);
+			Reader instructions{body.data(), body.size(), 0};
+			for (auto groups = instructions.U32(); groups > 0; --groups) {
+				instructions.U32();  // count
+				if (!IsValType(instructions.Byte()))
+					throw Unsupported("snapshot worker local type");
+			}
+			linkedBody.clear();
+			std::vector<std::uint32_t> targets;
+			std::size_t copied = 0;
+			while (!instructions.AtEnd()) {
+				Insn insn;
+				targets.clear();
+				DecodeInsn(instructions, typeCount, insn, targets);
+				if ((insn.op != 0x10 && insn.op != 0x12) || insn.a != marker)
+					continue;
+				linkedBody.insert(linkedBody.end(), body.begin() + copied, body.begin() + insn.start);
+				// i32.load memory 1, alignment 1, skipping the four-byte length.
+				linkedBody.insert(linkedBody.end(), {0x28, 0x40, 0x01, 0x04});
+				if (insn.op == 0x12)
+					linkedBody.push_back(0x0f); // return from a replaced tail call
+				copied = insn.end;
+				replaced = true;
+			}
+			linkedBody.insert(linkedBody.end(), body.begin() + copied, body.end());
+			PutUleb(linkedCode, linkedBody.size());
+			linkedCode.insert(linkedCode.end(), linkedBody.begin(), linkedBody.end());
+		}
+		if (!replaced)
+			throw Unsupported("snapshot array import requires a direct call");
+
+		out.assign(module.begin(), module.begin() + 8);
+		out.reserve(module.size() + 64);
+		for (const auto& section: sections) {
+			if (section.id == 2) {
+				PutSection(out, section.id, linkedImports);
+			} else if (section.id == 10) {
+				PutSection(out, section.id, linkedCode);
+			} else if (section.id != 5 && !section.name.starts_with(".debug") &&
+				!section.name.starts_with("metadata.code.")) {
+				out.insert(out.end(), module.begin() + section.start, module.begin() + section.end);
+			}
 		}
 		return true;
 	} catch (const std::exception& e) {

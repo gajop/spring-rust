@@ -95,7 +95,10 @@ constexpr std::string_view SnapshotWorker = R"wat(
 	(module
 		(import "spring:job-snapshot" "load-i32" (func $load (param i32) (result i32)))
 		(import "spring:job-snapshot" "copy-to" (func $copy (param i32 i32 i32)))
+		(import "spring:job-snapshot" "array-i32" (func $array (param i32) (result i32)))
+		(import "spring:job-snapshot" "size" (func $size (result i32)))
 		(memory (export "memory") 1 1)
+		(data (i32.const 48) "\2a\00\00\00")
 		(func (export "SPRING_ENV_MASK") (result i32) i32.const 1)
 		(func (export "SPRING_JOB_INPUT_BUFFER") (result i32) i32.const 0)
 		(func (export "SPRING_JOB_INPUT_CAPACITY") (result i32) i32.const 32)
@@ -114,6 +117,21 @@ constexpr std::string_view SnapshotWorker = R"wat(
 			local.get $input i32.load offset=4
 			i32.const 4
 			call $copy
+			i64.const 17179869216)
+		(func (export "work-array") (param $input i32) (param i32) (result i64)
+			(local $offset i32)
+			i32.const 48 i32.load i32.const 42 i32.ne if unreachable end
+			local.get $input i32.load local.tee $offset i64.extend_i32_u i64.const 4 i64.add
+			call $size i64.extend_i32_u i64.gt_u if unreachable end
+			i32.const 32
+			local.get $offset call $array
+			i32.const 0 call $array
+			i32.add i32.store
+			i64.const 17179869216)
+		(func (export "array-padding") (param $input i32) (param i32) (result i64)
+			i32.const 32
+			local.get $input i32.load call $array
+			i32.store
 			i64.const 17179869216))
 )wat";
 
@@ -177,7 +195,7 @@ TEST_CASE("Synced snapshot jobs read the same bytes across worker counts")
 			{Input(0, 0), 4}, {Input(4, 0), 4}, {Input(8, 0), 4}, {Input(12, 0), 4},
 		};
 		std::vector<WasmJobResult> results;
-		REQUIRE(queue.RunBatch(&owner, program, "work", jobs, results, mode, snapshot) ==
+		REQUIRE(queue.RunBatch(&owner, program, "work-array", jobs, results, mode, snapshot) ==
 			WasmSyncedJobs::BatchStatus::Ok);
 		REQUIRE(results.size() == jobs.size());
 		std::vector<std::uint32_t> output;
@@ -246,6 +264,15 @@ TEST_CASE("Snapshot jobs cannot see an earlier batch or address memory past thei
 	CHECK(Word(results[0].bytes, 0) == 0x32281e14);
 	CHECK(results[1].status == WasmJobStatus::Trapped);
 	CHECK(results[2].status == WasmJobStatus::Trapped);
+
+	REQUIRE(queue.RunBatch(&owner, program, "array-padding", jobs, results, mode, bytes) ==
+		WasmSyncedJobs::BatchStatus::Ok);
+	REQUIRE(results.front().status == WasmJobStatus::Ok);
+	CHECK(Word(results.front().bytes, 0) == 0x50463c32);
+	REQUIRE(queue.RunBatch(&owner, program, "array-padding", jobs, results,
+		mode, std::array<std::uint8_t, 4>{17, 0, 0, 0}) == WasmSyncedJobs::BatchStatus::Ok);
+	REQUIRE(results.front().status == WasmJobStatus::Ok);
+	CHECK(Word(results.front().bytes, 0) == 0);
 	queue.EndFrame();
 }
 
