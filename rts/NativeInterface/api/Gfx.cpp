@@ -6,6 +6,7 @@
 #include "NativeInterface/GfxLifecycle.h"
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -210,6 +211,7 @@ static std::unordered_map<uint32_t, NativeVAO> nativeVAOs;
 static std::unordered_map<uint32_t, NativeVBO> nativeVBOs;
 static std::unordered_map<uint32_t, std::shared_ptr<CglFont>> nativeFonts;
 static uint32_t nativeTextureCounter = 0;
+static std::bitset<CGlobalRendering::MAX_TEXTURE_UNITS> shadowSamplerUnits;
 static uint32_t nativeAtlasCounter = 0;
 static uint32_t nativeDisplayListCounter = 0;
 static uint32_t nativeQueryCounter = 0;
@@ -1879,14 +1881,17 @@ static void BindTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
 		query->enable ? glEnable(texture.target) : glDisable(texture.target);
 	glBindTexture(texture.target, query->enable ? texture.id : 0);
 
-	// Keep comparison state on the named binding's sampler, away from the shared depth texture.
-	if (compareShadow) {
+	// Comparison belongs to this binding. Leave units untouched if we never installed it.
+	if (compareShadow || shadowSamplerUnits.any()) {
 		GLint textureUnit = query->texNum;
 		if (!switchUnit) {
 			glGetIntegerv(GL_ACTIVE_TEXTURE, &textureUnit);
 			textureUnit -= GL_TEXTURE0;
 		}
-		glBindSampler(textureUnit, sampler);
+		if (IsValidTextureUnit(textureUnit) && (compareShadow || shadowSamplerUnits.test(textureUnit))) {
+			glBindSampler(textureUnit, sampler);
+			shadowSamplerUnits.set(textureUnit, sampler != 0);
+		}
 	}
 
 	if (switchUnit)
@@ -5777,6 +5782,12 @@ static void Billboard(const GfxEmptyQuery*, GfxEmptyResult* result)
 
 void CleanupNativeGfxResources()
 {
+	for (size_t unit = 0; unit < shadowSamplerUnits.size(); ++unit) {
+		if (shadowSamplerUnits.test(unit))
+			glBindSampler(unit, 0);
+	}
+	shadowSamplerUnits.reset();
+
 	// VAOs reference VBOs; neither may survive the context. Model VBO wrappers
 	// borrow their buffer and destroy only the buffers they actually own.
 	nativeVAOs.clear();
