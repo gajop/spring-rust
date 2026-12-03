@@ -24593,6 +24593,28 @@
     },
     {
       "module": "unit_defs",
+      "function": "PreloadUnitDefCollisionMesh",
+      "import_module": "spring:unit-defs",
+      "import_name": "preload-unit-def-collision-mesh",
+      "environment_mask": 5,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": [
+        "populates the simulation collision cache"
+      ]
+    },
+    {
+      "module": "unit_defs",
       "function": "ValidUnitDefID",
       "import_module": "spring:unit-defs",
       "import_name": "valid-unit-def-id",
@@ -32304,7 +32326,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1225,
+  "automatic_count": 1226,
   "manual_count": 210,
   "unsupported_count": 17
 }

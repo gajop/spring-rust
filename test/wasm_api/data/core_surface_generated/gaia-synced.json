@@ -2186,7 +2186,7 @@
       "results": []
     }
   ],
-  "callout_count": 792,
+  "callout_count": 794,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -3459,6 +3459,12 @@
       "function": "GetUnitDefWeaponMounts",
       "module": "unit_defs",
       "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "PreloadUnitDefCollisionMesh",
+      "module": "unit_defs",
+      "signature": "i32->i64"
     },
     {
       "class": "fixed",
@@ -6762,6 +6768,12 @@
     },
     {
       "class": "fixed",
+      "function": "SetProjectileGuidance",
+      "module": "projectile_control",
+      "signature": "i32,i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "SetProjectileIgnoreTrackingError",
       "module": "projectile_control",
       "signature": "i32,i32->i64"
@@ -6943,5 +6955,5 @@
   ],
   "canonical_callin_count": 120,
   "environment": "gaia-synced",
-  "surface_count": 965
+  "surface_count": 967
 }

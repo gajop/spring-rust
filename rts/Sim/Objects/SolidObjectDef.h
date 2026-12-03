@@ -3,6 +3,7 @@
 #ifndef SOLID_OBJECT_DEF_H
 #define SOLID_OBJECT_DEF_H
 
+#include <optional>
 #include <string>
 
 #include "Sim/Misc/CollisionVolume.h"
@@ -48,6 +49,7 @@ public:
 
 	void ParseCollisionVolume(const LuaTable& odTable);
 	void ParseSelectionVolume(const LuaTable& odTable);
+	const CollisionMesh* GetCollisionMesh() const;
 
 public:
 	int id;
@@ -81,6 +83,10 @@ public:
 	std::string modelName; // eg. "arm_flash.3do" (no path prefix)
 
 	spring::unordered_map<std::string, std::string> customParams;
+
+private:
+	std::string collisionMeshPath;
+	mutable std::optional<const CollisionMesh*> collisionMesh;
 };
 
 #endif

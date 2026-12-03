@@ -2202,7 +2202,7 @@
           "results": []
         }
       ],
-      "callout_count": 792,
+      "callout_count": 794,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -3475,6 +3475,12 @@
           "function": "GetUnitDefWeaponMounts",
           "module": "unit_defs",
           "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "PreloadUnitDefCollisionMesh",
+          "module": "unit_defs",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -6778,6 +6784,12 @@
         },
         {
           "class": "fixed",
+          "function": "SetProjectileGuidance",
+          "module": "projectile_control",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "SetProjectileIgnoreTrackingError",
           "module": "projectile_control",
           "signature": "i32,i32->i64"
@@ -6959,7 +6971,7 @@
       ],
       "canonical_callin_count": 121,
       "environment": "rules-synced",
-      "surface_count": 966
+      "surface_count": 968
     },
     {
       "alias_callin_count": 50,
@@ -8744,7 +8756,7 @@
           ]
         }
       ],
-      "callout_count": 1212,
+      "callout_count": 1214,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -14177,6 +14189,12 @@
           "signature": "i32,i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetRenderProfileFrame",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "fixed",
           "function": "GetSyncedGCInfo",
           "module": "profiling",
@@ -14199,6 +14217,12 @@
           "function": "GetVidMemUsage",
           "module": "profiling",
           "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRenderProfileEnabled",
+          "module": "profiling",
+          "signature": "i32->i64"
         },
         {
           "class": "variable-input-borrowed",
@@ -16021,7 +16045,7 @@
       ],
       "canonical_callin_count": 100,
       "environment": "rules-unsynced",
-      "surface_count": 1362
+      "surface_count": 1364
     },
     {
       "alias_callin_count": 53,
@@ -18211,7 +18235,7 @@
           "results": []
         }
       ],
-      "callout_count": 792,
+      "callout_count": 794,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -19484,6 +19508,12 @@
           "function": "GetUnitDefWeaponMounts",
           "module": "unit_defs",
           "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "PreloadUnitDefCollisionMesh",
+          "module": "unit_defs",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -22787,6 +22817,12 @@
         },
         {
           "class": "fixed",
+          "function": "SetProjectileGuidance",
+          "module": "projectile_control",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "SetProjectileIgnoreTrackingError",
           "module": "projectile_control",
           "signature": "i32,i32->i64"
@@ -22968,7 +23004,7 @@
       ],
       "canonical_callin_count": 120,
       "environment": "gaia-synced",
-      "surface_count": 965
+      "surface_count": 967
     },
     {
       "alias_callin_count": 50,
@@ -24753,7 +24789,7 @@
           ]
         }
       ],
-      "callout_count": 1212,
+      "callout_count": 1214,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -30186,6 +30222,12 @@
           "signature": "i32,i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetRenderProfileFrame",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "fixed",
           "function": "GetSyncedGCInfo",
           "module": "profiling",
@@ -30208,6 +30250,12 @@
           "function": "GetVidMemUsage",
           "module": "profiling",
           "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRenderProfileEnabled",
+          "module": "profiling",
+          "signature": "i32->i64"
         },
         {
           "class": "variable-input-borrowed",
@@ -32030,7 +32078,7 @@
       ],
       "canonical_callin_count": 100,
       "environment": "gaia-unsynced",
-      "surface_count": 1362
+      "surface_count": 1364
     },
     {
       "alias_callin_count": 50,
@@ -33709,7 +33757,7 @@
           ]
         }
       ],
-      "callout_count": 1215,
+      "callout_count": 1217,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -39142,6 +39190,12 @@
           "signature": "i32,i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetRenderProfileFrame",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "fixed",
           "function": "GetSyncedGCInfo",
           "module": "profiling",
@@ -39164,6 +39218,12 @@
           "function": "GetVidMemUsage",
           "module": "profiling",
           "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRenderProfileEnabled",
+          "module": "profiling",
+          "signature": "i32->i64"
         },
         {
           "class": "variable-input-borrowed",
@@ -41004,7 +41064,7 @@
       ],
       "canonical_callin_count": 91,
       "environment": "ui",
-      "surface_count": 1356
+      "surface_count": 1358
     },
     {
       "alias_callin_count": 24,
@@ -41572,7 +41632,7 @@
           "results": []
         }
       ],
-      "callout_count": 591,
+      "callout_count": 593,
       "callouts": [
         {
           "class": "fixed",
@@ -43657,10 +43717,22 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetRenderProfileFrame",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "GetTimer",
           "module": "profiling",
           "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRenderProfileEnabled",
+          "module": "profiling",
+          "signature": "i32->i64"
         },
         {
           "class": "variable-input-borrowed",
@@ -45123,7 +45195,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 641
+      "surface_count": 643
     },
     {
       "alias_callin_count": 19,
@@ -45399,7 +45471,7 @@
           "results": []
         }
       ],
-      "callout_count": 416,
+      "callout_count": 418,
       "callouts": [
         {
           "class": "fixed",
@@ -47562,10 +47634,22 @@
           "signature": "i64,i64,i32->i64"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetRenderProfileFrame",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "GetTimer",
           "module": "profiling",
           "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRenderProfileEnabled",
+          "module": "profiling",
+          "signature": "i32->i64"
         },
         {
           "class": "variable-io-borrowed-input-caller-owned-output",
@@ -47900,12 +47984,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 441
+      "surface_count": 443
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 186,
   "unique_executable_callins": 133,
-  "unique_executable_callouts": 1449,
+  "unique_executable_callouts": 1453,
   "version": 2
 }

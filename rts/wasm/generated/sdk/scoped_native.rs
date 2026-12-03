@@ -7428,6 +7428,31 @@ pub(crate) mod unit_defs {
             .map(|item| -> Result<_> { from_unit_def_weapon_mount(item) })
             .collect::<Result<Vec<_>>>()
     }
+    pub(crate) fn preload_unit_def_collision_mesh(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::UnitDefsApi>,
+        unit_def_id: i32,
+    ) -> Result<bool> {
+        let native_unit_def_id = (unit_def_id) as _;
+        let query = sys::PreloadUnitDefCollisionMeshQuery {
+            unitDefID: native_unit_def_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .PreloadUnitDefCollisionMesh
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::PreloadUnitDefCollisionMeshResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn valid_unit_def_id(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::UnitDefsApi>,

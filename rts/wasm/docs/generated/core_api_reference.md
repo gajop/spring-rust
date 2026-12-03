@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1452
+- callouts: 1453
 
 ## Modules
 
@@ -17,7 +17,7 @@
 | `features` | 38 |
 | `projectiles` | 17 |
 | `los` | 9 |
-| `unit_defs` | 20 |
+| `unit_defs` | 21 |
 | `feature_defs` | 10 |
 | `weapon_defs` | 11 |
 | `game` | 34 |
@@ -346,6 +346,7 @@
 | `GetUnitDefParamType` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `GetUnitDefSpeed` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GetUnitDefWeaponMounts` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-output-caller-owned |
+| `PreloadUnitDefCollisionMesh` | i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `ValidUnitDefID` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 
 ## `feature_defs`

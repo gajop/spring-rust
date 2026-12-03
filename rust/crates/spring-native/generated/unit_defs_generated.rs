@@ -381,4 +381,19 @@ impl<'a> UnitDefs<'a> {
         }
     }
 
+    pub fn preload_unit_def_collision_mesh(&self, unit_def_id: i32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::PreloadUnitDefCollisionMeshQuery {
+                unitDefID: unit_def_id,
+            };
+            let mut result = MaybeUninit::<sys::PreloadUnitDefCollisionMeshResult>::zeroed();
+            let func = self.api.PreloadUnitDefCollisionMesh.expect("PreloadUnitDefCollisionMesh function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
 }

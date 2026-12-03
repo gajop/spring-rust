@@ -1,11 +1,11 @@
 {
-  "total": 1452,
-  "executable_total": 1452,
+  "total": 1453,
+  "executable_total": 1453,
   "verified_total": 0,
-  "production_import_total": 1146,
+  "production_import_total": 1147,
   "by_class": {
     "dynamic-output-caller-owned": 90,
-    "fixed": 873,
+    "fixed": 874,
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
@@ -3726,6 +3726,22 @@
       "production_sync_environment_mask": 31,
       "production_visibility_environment_mask": 31,
       "production_environment_mask": 31,
+      "reason": null
+    },
+    {
+      "module": "unit_defs",
+      "function": "PreloadUnitDefCollisionMesh",
+      "import_module": "spring:unit-defs",
+      "import_name": "preload-unit-def-collision-mesh",
+      "class": "fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": true,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 5,
+      "production_visibility_environment_mask": 5,
+      "production_environment_mask": 5,
       "reason": null
     },
     {

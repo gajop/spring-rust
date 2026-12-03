@@ -704,6 +704,7 @@ pub mod unit_defs {
         Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand,
         NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult,
         NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool,
+        PreloadUnitDefCollisionMeshQuery, PreloadUnitDefCollisionMeshResult,
         ProjectileTargetRef, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult,
         SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array,
         UInt32Result, UnitCostOverrides, UnitDefBasicInfo, UnitDefBuildOptions,

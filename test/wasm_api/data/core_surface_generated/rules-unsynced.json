@@ -1781,7 +1781,7 @@
       ]
     }
   ],
-  "callout_count": 1212,
+  "callout_count": 1214,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -7214,6 +7214,12 @@
       "signature": "i32,i32,i32->i32"
     },
     {
+      "class": "variable-output-caller-owned",
+      "function": "GetRenderProfileFrame",
+      "module": "profiling",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "fixed",
       "function": "GetSyncedGCInfo",
       "module": "profiling",
@@ -7236,6 +7242,12 @@
       "function": "GetVidMemUsage",
       "module": "profiling",
       "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "SetRenderProfileEnabled",
+      "module": "profiling",
+      "signature": "i32->i64"
     },
     {
       "class": "variable-input-borrowed",
@@ -9058,5 +9070,5 @@
   ],
   "canonical_callin_count": 100,
   "environment": "rules-unsynced",
-  "surface_count": 1362
+  "surface_count": 1364
 }

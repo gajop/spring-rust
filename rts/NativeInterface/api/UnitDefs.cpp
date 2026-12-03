@@ -638,6 +638,14 @@ static void NativeGetUnitDefCustomParamKeys(const GetUnitDefCustomParamKeysQuery
 	result->count = unitCustomParamKeys.size();
 }
 
+static void NativePreloadUnitDefCollisionMesh(const PreloadUnitDefCollisionMeshQuery* query, PreloadUnitDefCollisionMeshResult* result) {
+	const UnitDef* ud = unitDefHandler->GetUnitDefByID(query->unitDefID);
+	result->error = ud == nullptr ? &INVALID_UNITDEF_ERROR : nullptr;
+	result->success = ud != nullptr;
+	if (ud != nullptr)
+		ud->GetCollisionMesh();
+}
+
 } // namespace
 
 const UnitDefsApi UNIT_DEFS_API = {
@@ -661,4 +669,5 @@ const UnitDefsApi UNIT_DEFS_API = {
 	.GetUnitDefParamFloat = NativeGetUnitDefParamFloat,
 	.GetUnitDefParamString = NativeGetUnitDefParamString,
 	.GetUnitDefWeaponMounts = NativeGetUnitDefWeaponMounts,
+	.PreloadUnitDefCollisionMesh = NativePreloadUnitDefCollisionMesh,
 };

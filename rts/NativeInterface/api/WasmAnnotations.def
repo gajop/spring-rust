@@ -47,6 +47,7 @@ EXCLUDE(memory, FreeInt3Array, native pointer-management API is never exposed to
 EXCLUDE(memory, FreeStringArray, native pointer-management API is never exposed to Wasm)
 EXCLUDE(memory, FreeUInt32Array, native pointer-management API is never exposed to Wasm)
 SYNCED_ONLY(messages, SendToUnsynced, bridge from a deterministic synced module to the unsynced Lua handle)
+SYNCED_ONLY(unit_defs, PreloadUnitDefCollisionMesh, populates the simulation collision cache)
 UNSYNCED_ONLY(vfs, GameDataWrite, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, GameDataRead, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, GameDataDelete, a player's local files: simulation code must not depend on what differs between machines)

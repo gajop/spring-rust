@@ -100,6 +100,7 @@ void CSolidObject::PostLoad()
 	// Saved world positions may include drift from independent float additions.
 	quadField.TrackSolidMidPosOffset(midPos - pos);
 
+	collisionVolume.SetMesh(GetDef()->GetCollisionMesh());
 	if ((model = GetDef()->LoadModel()) == nullptr)
 		return;
 

@@ -7676,6 +7676,14 @@ pub mod unit_defs {
     pub struct GetUnitDefWeaponMountsResult {
         pub mounts: Vec<UnitDefWeaponMount>,
     }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct PreloadUnitDefCollisionMeshQuery {
+        pub unit_def_id: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct PreloadUnitDefCollisionMeshResult {
+        pub success: bool,
+    }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct UnitDefBasicInfo {
         pub id: i32,

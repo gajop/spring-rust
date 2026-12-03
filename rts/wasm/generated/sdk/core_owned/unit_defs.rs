@@ -215,6 +215,16 @@
             pub mounts: Vec<UnitDefWeaponMount>,
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct PreloadUnitDefCollisionMeshQuery {
+            pub unit_def_id: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct PreloadUnitDefCollisionMeshResult {
+            pub success: bool,
+        }
+
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct UnitDefBasicInfo {
             pub id: i32,
@@ -639,6 +649,12 @@
         #[inline]
         pub fn get_unit_def_weapon_mounts(p0: i32, p1: i32) -> i32 {
             __core_owned_get_unit_def_weapon_mounts::call(p0, p1)
+        }
+
+        #[inline]
+        pub fn preload_unit_def_collision_mesh(unit_def_id: i32) -> Result<bool> {
+            let value = crate::generated::unit_defs::preload_unit_def_collision_mesh(unit_def_id)?;
+            Ok(value)
         }
 
         #[inline]

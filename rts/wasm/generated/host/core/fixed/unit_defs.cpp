@@ -220,6 +220,32 @@ wasm_trap_t* Core_unit_defs_get_unit_def_speed(void* environment, wasmtime_calle
     return nullptr;
 }
 
+wasm_trap_t* Core_unit_defs_preload_unit_def_collision_mesh(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->unitDefs == nullptr ||
+        state->native->unitDefs->PreloadUnitDefCollisionMesh == nullptr)
+        return Trap("PreloadUnitDefCollisionMesh generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("PreloadUnitDefCollisionMesh generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("PreloadUnitDefCollisionMesh generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    PreloadUnitDefCollisionMeshQuery query{};
+    query.unitDefID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.unitDefID)>>>(slots[0].i32);
+    PreloadUnitDefCollisionMeshResult result{};
+    state->native->unitDefs->PreloadUnitDefCollisionMesh(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* Core_unit_defs_valid_unit_def_id(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -293,6 +319,13 @@ bool RegisterGeneratedImports_unit_defs(wasmtime_linker_t* linker, HostState* st
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:unit-defs", "preload-unit-def-collision-mesh",
+                MakeFuncType(params, 1, results, 1), Core_unit_defs_preload_unit_def_collision_mesh, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGenerated(linker, "spring:unit-defs", "valid-unit-def-id",
                 MakeFuncType(params, 1, results, 1), Core_unit_defs_valid_unit_def_id, state, error))
             return false;
@@ -301,6 +334,6 @@ bool RegisterGeneratedImports_unit_defs(wasmtime_linker_t* linker, HostState* st
     return true;
 }
 
-static_assert(6 >= 0, "generated Core Wasm callback count");
+static_assert(7 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated
