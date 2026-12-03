@@ -153,7 +153,14 @@ Pin the exact Wasmtime version and configuration as an engine dependency.
 Phase 2 decides:
 
 - prebuilt C API binaries versus source build;
-- Linux/Windows/arm64 acquisition;
-- JIT versus optional host-generated AOT cache.
+- Linux/Windows/arm64 acquisition.
 
-Serialized Wasmtime artifacts are executable native code. Cache handling belongs to the sandbox/security rules and is independent of where the Wasm module came from.
+With cache-enabled Wasmtime builds, Recoil uses Wasmtime's local compilation cache. It reuses
+compiled code across processes when the module and compiler configuration match. Module
+validation and creation of fresh stores and instances still run on every load. Cache setup
+errors fall back to compilation.
+
+`SPRING_WASM_CACHE_CONFIG` can select a trusted local Wasmtime configuration file or disable the
+disk cache with `0`. `SPRING_WASM_KEEP_COMPILED=0` disables both compiled-code caches for cold
+compilation measurements. Leave the cache in its default per-user location unless using a
+private cache directory. Cache files contain executable native code.
