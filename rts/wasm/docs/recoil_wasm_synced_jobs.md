@@ -86,6 +86,26 @@ frame are delivered in global submission (`JobId`) order.
 An empty module name targets the submitting module. Guests that import these
 new functions require an engine that supports them.
 
+## Caller-owned output buffers
+
+`Jobs::run_this_tick_into` writes into a reusable buffer in the submitting Wasm module. Reserve
+`spring_sdk::jobs::output_buffer_size(&batch)?` bytes. The returned iterator
+borrows each successful result in submission order. The caller can reuse the
+buffer once the result slices are released.
+
+The engine reserves a disjoint range at each job's `max_output_bytes`.
+Existing workers return their scratch pointer and length. Recoil validates
+that return and copies the bytes straight into the job's range in the paused
+caller. After the join it publishes the ordered status and length records.
+A failed or over-limit job leaves its range untouched and returns an error.
+Padding past the returned length remains available for reuse.
+
+The Core import `run-batch-to-buffer` takes the same arguments as `run-batch-to-with-mode`.
+Their result header contains little-endian words for version 2, job count,
+then one `(status, length)` pair per job. The header is followed by the
+fixed-size result ranges in that order. Success reports the reserved size
+of the entire buffer. The caller stays suspended until all writes complete.
+
 ## Execution contract
 
 Every Core environment can submit an export name and input bytes: RulesSynced,

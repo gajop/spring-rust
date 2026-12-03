@@ -15,6 +15,8 @@
 use crate::{ApiError, Environment, ErrorCode, Result, Spring};
 pub use spring_sdk_internal::job_batch::{BatchJob, JobError, OwnedJobResult};
 #[cfg(target_arch = "wasm32")]
+pub use spring_sdk_internal::job_batch::{BufferedJobResults, output_buffer_size};
+#[cfg(target_arch = "wasm32")]
 pub use spring_sdk_internal::jobs::JobId;
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -179,6 +181,33 @@ impl<E: Environment> Jobs<'_, '_, E> {
             let _ = mode;
             self.run_this_tick(worker, jobs)
         }
+    }
+
+    /// Run a batch with results written into a caller-owned buffer. Use
+    /// [`output_buffer_size`] to reserve space and reuse it across batches.
+    /// Returned slices borrow the buffer until the caller finishes reading them.
+    /// Existing worker exports return their usual scratch pointer and length.
+    #[cfg(target_arch = "wasm32")]
+    pub fn run_this_tick_into<'jobs, 'output>(
+        &self,
+        worker: Worker,
+        jobs: &'jobs [BatchJob<'jobs>],
+        mode: InstanceMode,
+        output: &'output mut [u8],
+    ) -> Result<BufferedJobResults<'jobs, 'output>> {
+        self.0.engine.check()?;
+        if worker.wasm_module == Some("") {
+            return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
+        }
+        self.0
+            .engine
+            .finish(spring_sdk_internal::jobs::run_batch_into(
+                worker.wasm_module.unwrap_or(""),
+                worker.name,
+                jobs,
+                mode as i32,
+                output,
+            ))
     }
 
     /// Like [`Self::run_next_tick`], with an explicit Wasm instance mode.

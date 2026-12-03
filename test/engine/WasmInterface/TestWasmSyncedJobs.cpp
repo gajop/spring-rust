@@ -349,6 +349,42 @@ TEST_CASE("Synchronous Wasm guest failures remain per-job results and output res
 	CHECK(Word(results[1].bytes, 0) == Work(2, 3));
 }
 
+TEST_CASE("Buffered batch results stay inside each job's reserved range")
+{
+	StopThreads stop;
+	ThreadPool::SetThreadCount(4);
+	WasmRuntime runtime(FixtureConfig());
+	const auto program = Program(runtime);
+	WasmSyncedJobs queue;
+	int owner = 0;
+	queue.BeginFrame(0);
+	const std::vector<WasmJobBatchInput> jobs{
+		{{7, 8}, 5}, {{10, 11, 12}, 2}, {{}, 0}, {{41, 42}, 8},
+	};
+	std::array<std::uint8_t, 15> output;
+	output.fill(99);
+	std::vector<WasmJobResult> results;
+	const auto mode = WasmJobInstanceMode::Reuse;
+	CHECK(queue.RunBatch(&owner, program, "echo", jobs, results, mode,
+		std::span{output}.first(14)) == WasmSyncedJobs::BatchStatus::InvalidArgument);
+	CHECK(std::ranges::all_of(output, [](auto byte) { return byte == 99; }));
+	REQUIRE(queue.RunBatch(&owner, program, "echo", jobs, results, mode, output) ==
+		WasmSyncedJobs::BatchStatus::Ok);
+	REQUIRE(results.size() == 4);
+	CHECK(results[0].status == WasmJobStatus::Ok);
+	CHECK(results[0].outputBytes == 2);
+	CHECK(results[1].status == WasmJobStatus::InvalidOutput);
+	CHECK(results[1].outputBytes == 0);
+	CHECK(results[2].status == WasmJobStatus::Ok);
+	CHECK(results[2].outputBytes == 0);
+	CHECK(results[3].status == WasmJobStatus::Ok);
+	CHECK(results[3].outputBytes == 2);
+	CHECK(std::ranges::all_of(results, [](const auto& result) { return result.bytes.empty(); }));
+	const std::array<std::uint8_t, 15> expected{7, 8, 99, 99, 99, 99, 99, 41, 42, 99, 99, 99, 99, 99, 99};
+	CHECK(output == expected);
+	queue.EndFrame();
+}
+
 TEST_CASE("Local synchronous Wasm quotas follow the Update window including between-callback submissions")
 {
 	WasmRuntime runtime(FixtureConfig());

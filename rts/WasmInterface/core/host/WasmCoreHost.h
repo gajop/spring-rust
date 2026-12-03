@@ -160,7 +160,8 @@ public:
 	std::uint64_t SubmitJob(std::string exportName, std::span<const std::uint8_t> input,
 		std::string_view workerModule, WasmJobInstanceMode mode, std::uint32_t delayTicks = 1);
 	std::int32_t RunJobBatch(std::string exportName, std::vector<WasmJobBatchInput> inputs,
-		std::vector<WasmJobResult>& results, std::string_view workerModule, WasmJobInstanceMode mode);
+		std::vector<WasmJobResult>& results, std::string_view workerModule, WasmJobInstanceMode mode,
+		std::optional<std::span<std::uint8_t>> destination = std::nullopt);
 	void FailJobBatch(std::exception_ptr failure);
 
 	// NativeUnitScriptBackend implementation for CUS instances owned by this

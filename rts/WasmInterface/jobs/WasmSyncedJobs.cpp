@@ -3,6 +3,7 @@
 #include "WasmSyncedJobs.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -37,12 +38,13 @@ struct JobClock {
 		return std::uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count());
 	}
 	WasmJobResult Run(const WasmJobProgram& program, std::string_view exportName,
-		std::span<const std::uint8_t> input, std::size_t maxOutputBytes, WasmJobInstanceMode instanceMode) {
+		std::span<const std::uint8_t> input, std::size_t maxOutputBytes, WasmJobInstanceMode instanceMode,
+		std::optional<std::span<std::uint8_t>> destination = std::nullopt) {
 		if (!on)
-			return program.Run(exportName, input, nullptr, maxOutputBytes, instanceMode);
+			return program.Run(exportName, input, nullptr, maxOutputBytes, instanceMode, destination);
 		WasmJobTiming timing;
 		const auto start = Clock::now();
-		auto result = program.Run(exportName, input, &timing, maxOutputBytes, instanceMode);
+		auto result = program.Run(exportName, input, &timing, maxOutputBytes, instanceMode, destination);
 		const auto total = Ns(start, Clock::now());
 		jobs.fetch_add(1, std::memory_order_relaxed);
 		instantiateNs.fetch_add(timing.instantiateNs, std::memory_order_relaxed);
@@ -273,7 +275,8 @@ void WasmSyncedJobs::FailBatch(std::exception_ptr failure)
 
 WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 	std::shared_ptr<const WasmJobProgram> program, std::string exportName,
-	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode) try
+	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode,
+	std::optional<std::span<std::uint8_t>> destination) try
 {
 	if (!Accepting() || state->frame < 0)
 		return BatchStatus::InvalidState;
@@ -294,9 +297,20 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 	if (inputBytes > MAX_FRAME_INPUT_BYTES - state->inputBytes - state->sealedInputBytes - state->batchInputBytes ||
 		outputBytes > WasmJobBatch::MAX_TOTAL_BYTES - state->batchOutputBytes)
 		return BatchStatus::BufferOverflow;
+	if (destination && destination->size() != outputBytes)
+		return BatchStatus::InvalidArgument;
 
-	// Allocate every result/exception slot before committing admission. Nothing
-	// below refers to caller memory or mutable host/queue state in workers.
+	// Every worker gets its own range. The submitting instance is suspended
+	// until the join, so its span stays valid and the writes cannot race it.
+	std::array<std::size_t, MAX_JOBS_PER_FRAME> offsets;
+	if (destination) {
+		std::size_t offset = 0;
+		for (std::size_t i = 0; i < inputs.size(); ++i) {
+			offsets[i] = offset;
+			offset += inputs[i].maxOutputBytes;
+		}
+	}
+	// Allocate every result/exception slot before committing admission.
 	std::vector<WasmJobResult> completed(inputs.size());
 	std::vector<std::exception_ptr> exceptions(inputs.size());
 	state->batchJobs += inputs.size();
@@ -321,7 +335,11 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 		ZoneScopedN("Wasm::Jobs::BatchWorker");
 		ZoneValue(index);
 		try {
-			completed[index] = Timing().Run(*program, exportName, inputs[index].bytes, inputs[index].maxOutputBytes, instanceMode);
+			const auto target = destination
+				? std::optional{destination->subspan(offsets[index], inputs[index].maxOutputBytes)}
+				: std::nullopt;
+			completed[index] = Timing().Run(*program, exportName, inputs[index].bytes,
+				inputs[index].maxOutputBytes, instanceMode, target);
 		} catch (...) {
 			exceptions[index] = std::current_exception();
 		}
