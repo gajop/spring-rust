@@ -79,7 +79,35 @@ mod raw {
             output_bytes: i32,
             mode: i32,
         ) -> i64;
+        #[cfg(feature = "alloc")]
+        #[link_name = "run-batch-to-with-snapshot"]
+        pub safe fn run_batch_to_with_snapshot(
+            module: i32,
+            module_bytes: i32,
+            name: i32,
+            name_bytes: i32,
+            input: i32,
+            input_bytes: i32,
+            output: i32,
+            output_bytes: i32,
+            mode: i32,
+            snapshot: i32,
+            snapshot_bytes: i32,
+        ) -> i64;
     }
+}
+
+#[link(wasm_import_module = "spring:job-snapshot")]
+unsafe extern "C" {
+    #[link_name = "load-i32"]
+    safe fn snapshot_load_i32(byte_offset: u32) -> u32;
+}
+
+/// Load a little-endian word from the immutable input of the current snapshot job.
+/// Traps in ordinary call-ins and when the word crosses the provided input boundary.
+#[inline]
+pub fn snapshot_load_u32(byte_offset: u32) -> u32 {
+    snapshot_load_i32(byte_offset)
 }
 
 /// Synchronous ordered pure jobs, returning owned bytes directly. An empty
@@ -149,6 +177,49 @@ pub fn run_batch_to_with_mode(
                 output,
                 output_bytes,
                 mode,
+            )
+        },
+    )
+}
+
+#[cfg(feature = "alloc")]
+pub fn run_batch_to_with_snapshot(
+    module_name: &str,
+    export_name: &str,
+    jobs: &[crate::job_batch::BatchJob<'_>],
+    mode: i32,
+    snapshot: &[u8],
+) -> Result<alloc::vec::Vec<crate::job_batch::OwnedJobResult>> {
+    if snapshot.len() > crate::job_batch::MAX_BYTES {
+        return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
+    }
+    let (snapshot, snapshot_bytes) = wasm_slice_parts(snapshot)?;
+    run_batch_impl(
+        module_name,
+        export_name,
+        jobs,
+        |[
+            module,
+            module_bytes,
+            name,
+            name_bytes,
+            input,
+            input_bytes,
+            output,
+            output_bytes,
+        ]| {
+            raw::run_batch_to_with_snapshot(
+                module,
+                module_bytes,
+                name,
+                name_bytes,
+                input,
+                input_bytes,
+                output,
+                output_bytes,
+                mode,
+                snapshot,
+                snapshot_bytes,
             )
         },
     )

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "WasmSyncedJobs.h"
+#include "WasmJobSnapshot.h"
 
 #include <algorithm>
 #include <atomic>
@@ -37,12 +38,13 @@ struct JobClock {
 		return std::uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count());
 	}
 	WasmJobResult Run(const WasmJobProgram& program, std::string_view exportName,
-		std::span<const std::uint8_t> input, std::size_t maxOutputBytes, WasmJobInstanceMode instanceMode) {
+		std::span<const std::uint8_t> input, std::size_t maxOutputBytes, WasmJobInstanceMode instanceMode,
+		const WasmJobProgram::SnapshotLock* snapshot = nullptr) {
 		if (!on)
-			return program.Run(exportName, input, nullptr, maxOutputBytes, instanceMode);
+			return program.Run(exportName, input, nullptr, maxOutputBytes, instanceMode, snapshot);
 		WasmJobTiming timing;
 		const auto start = Clock::now();
-		auto result = program.Run(exportName, input, &timing, maxOutputBytes, instanceMode);
+		auto result = program.Run(exportName, input, &timing, maxOutputBytes, instanceMode, snapshot);
 		const auto total = Ns(start, Clock::now());
 		jobs.fetch_add(1, std::memory_order_relaxed);
 		instantiateNs.fetch_add(timing.instantiateNs, std::memory_order_relaxed);
@@ -170,6 +172,7 @@ std::uint32_t WasmSyncedJobs::Submit(void* owner,
 {
 	ZoneScopedN("Wasm::Jobs::Admission");
 	if (!Accepting() || state->frame < 0 || owner == nullptr || !program || exportName.empty() || exportName.size() > 256 ||
+		program->UsesSnapshot() ||
 		delayTicks == 0 || delayTicks > MAX_DELAY_TICKS || (state->mode == Mode::Update && delayTicks != 1) ||
 		state->frame > std::numeric_limits<int>::max() - static_cast<int>(delayTicks) ||
 		state->nextId == 0 || state->pending.size() + state->sealedJobs + state->batchJobs >= MAX_JOBS_PER_FRAME ||
@@ -273,15 +276,19 @@ void WasmSyncedJobs::FailBatch(std::exception_ptr failure)
 
 WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 	std::shared_ptr<const WasmJobProgram> program, std::string exportName,
-	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode) try
+	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode,
+	std::optional<std::span<const std::uint8_t>> snapshot) try
 {
 	if (!Accepting() || state->frame < 0)
 		return BatchStatus::InvalidState;
 	if (!owner || !program || exportName.empty() || exportName.size() > 256 || inputs.empty())
 		return BatchStatus::InvalidArgument;
+	if (program->UsesSnapshot() != snapshot.has_value() ||
+		(snapshot && (state->mode != Mode::Synced || snapshot->size() > WasmJobSnapshot::MAX_BYTES)))
+		return BatchStatus::InvalidArgument;
 	if (inputs.size() > MAX_JOBS_PER_FRAME - state->pending.size() - state->sealedJobs - state->batchJobs)
 		return BatchStatus::BufferOverflow;
-	std::size_t inputBytes = 0, outputBytes = 0;
+	std::size_t inputBytes = snapshot ? snapshot->size() : 0, outputBytes = 0;
 	for (const auto& input: inputs) {
 		if (input.bytes.size() > MAX_INPUT_BYTES || input.maxOutputBytes > WasmJobBatch::MAX_BYTES)
 			return BatchStatus::InvalidArgument;
@@ -299,6 +306,10 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 	// below refers to caller memory or mutable host/queue state in workers.
 	std::vector<WasmJobResult> completed(inputs.size());
 	std::vector<std::exception_ptr> exceptions(inputs.size());
+	// Publish once, while the submitting guest is paused. Hold the lock
+	// through the join so every worker observes the same immutable bytes.
+	auto published = snapshot ? program->PublishSnapshot(*snapshot) : WasmJobProgram::SnapshotLock{};
+	const auto* snapshotLock = published.owns_lock() ? &published : nullptr;
 	state->batchJobs += inputs.size();
 	state->batchInputBytes += inputBytes;
 	state->batchOutputBytes += outputBytes;
@@ -321,7 +332,8 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 		ZoneScopedN("Wasm::Jobs::BatchWorker");
 		ZoneValue(index);
 		try {
-			completed[index] = Timing().Run(*program, exportName, inputs[index].bytes, inputs[index].maxOutputBytes, instanceMode);
+			completed[index] = Timing().Run(*program, exportName, inputs[index].bytes,
+				inputs[index].maxOutputBytes, instanceMode, snapshotLock);
 		} catch (...) {
 			exceptions[index] = std::current_exception();
 		}

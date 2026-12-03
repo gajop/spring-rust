@@ -32,6 +32,7 @@
 #include "WasmInterface/jobs/WasmSyncedJobs.h"
 #include "System/Misc/TracyDefs.h"
 #include "WasmInterface/jobs/WasmJobProgram.h"
+#include "WasmInterface/jobs/WasmJobSnapshot.h"
 #include "System/LoadingPump.h"
 #include "System/LoadLock.h"
 #include "System/SpringHash.h"
@@ -212,6 +213,7 @@ struct WasmCoreHost::Backend {
 	const WasmRuntime* runtime = nullptr;
 	std::string moduleIdentity;
 	std::shared_ptr<const WasmJobProgram> jobProgram;
+	std::shared_ptr<const WasmJobProgram> snapshotJobProgram;
 	std::unique_ptr<WasmSyncedJobs> localJobs;
 	recoil::wasm::core::HotGuestState hot;
 	// Resolved once at load: one entry per callin the guest exports. Handed to
@@ -341,7 +343,8 @@ std::uint64_t WasmCoreHost::SubmitJob(std::string exportName, std::span<const st
 
 std::int32_t WasmCoreHost::RunJobBatch(std::string exportName,
 	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results,
-	std::string_view workerModule, WasmJobInstanceMode mode)
+	std::string_view workerModule, WasmJobInstanceMode mode,
+	std::optional<std::span<const std::uint8_t>> snapshot)
 {
 	using namespace recoil::wasm::core;
 	if (!backend || backend->hot.faulted)
@@ -357,15 +360,17 @@ std::int32_t WasmCoreHost::RunJobBatch(std::string exportName,
 		const auto* worker = (workerModule.empty() || workerModule == moduleName) ? this : Find(workerModule);
 		if (!worker || (synced ? !WasmEnvironmentMatrix::Policy(worker->environment).synced
 			: (worker->environment != environment || worker->backend->bindings.Host().native != backend->bindings.Host().native)) ||
-			worker->backend->hot.faulted || !worker->backend->jobProgram)
+			worker->backend->hot.faulted)
 			return static_cast<std::int32_t>(Status::NotFound);
-		program = worker->backend->jobProgram;
+		program = snapshot ? worker->backend->snapshotJobProgram : worker->backend->jobProgram;
+		if (!program)
+			return static_cast<std::int32_t>(Status::NotFound);
 	}
 	// The compiled program retains its engine/module independently of the target
 	// owner. Do not hold the registry lock, call guest exports or mutate callback,
 	// CUS or UI nesting flags while workers run. The caller's import stays active
 	// until this direct return; no result callback can re-enter its application.
-	switch (jobs->RunBatch(this, std::move(program), std::move(exportName), std::move(inputs), results, mode)) {
+	switch (jobs->RunBatch(this, std::move(program), std::move(exportName), std::move(inputs), results, mode, snapshot)) {
 		case WasmSyncedJobs::BatchStatus::Ok: return static_cast<std::int32_t>(Status::Ok);
 		case WasmSyncedJobs::BatchStatus::InvalidState: return static_cast<std::int32_t>(Status::InvalidState);
 		case WasmSyncedJobs::BatchStatus::InvalidArgument: return static_cast<std::int32_t>(Status::InvalidArgument);
@@ -691,6 +696,13 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 	if (reused)
 		LOG("Core Wasm module %s: compiled code reused", host->moduleName.c_str());
 	backend->jobProgram = WasmJobProgram::FromCompiled(runtime, backend->module, identity.sha512, engine);
+	if (std::find(validation.imports.begin(), validation.imports.end(), WasmJobSnapshot::IMPORT) != validation.imports.end()) {
+		backend->snapshotJobProgram = LoadingPump::RunPumped([&] {
+			return WasmJobProgram::CompileSnapshot(runtime, moduleBytes, environment, error);
+		});
+		if (!backend->snapshotJobProgram)
+			return false;
+	}
 	backend->linker = wasmtime_linker_new(engine);
 	if (backend->linker == nullptr) {
 		error = "Core Wasm host could not create a linker";

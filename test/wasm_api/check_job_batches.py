@@ -34,6 +34,7 @@ def main() -> None:
     parser.add_argument("--spring", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--threads", default="1,4")
+    parser.add_argument("--snapshot", action="store_true", help="exercise immutable shared batch input")
     options = parser.parse_args()
     widths = [int(value) for value in options.threads.split(",")]
     if not widths or len(set(widths)) != len(widths) or any(width < 1 or width > 32 for width in widths):
@@ -41,7 +42,9 @@ def main() -> None:
     binary = options.spring.resolve(strict=True)
     output = options.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
-    source = ROOT / "test/wasm_api/data/synced_jobs/batch_in_game.wat"
+    fixture = "snapshot_in_game" if options.snapshot else "batch_in_game"
+    marker = "WASM_SNAPSHOT_IMPORT_PASSED" if options.snapshot else "WASM_BATCH_IMPORT_PASSED"
+    source = ROOT / "test/wasm_api/data/synced_jobs" / f"{fixture}.wat"
     wasm = output / "batch.wasm"
     subprocess.run(["wat2wasm", str(source), "-o", str(wasm)], check=True)
     identity = {"engine": str(binary), "engine_sha256": digest(binary),
@@ -88,15 +91,18 @@ end
             code = subprocess.run(command, env=env, cwd=case, stdout=stream,
                                   stderr=subprocess.STDOUT, timeout=60).returncode
         log = (case / "spring.log").read_text(errors="replace")
-        before_marker = log.split("WASM_BATCH_IMPORT_PASSED", 1)[0]
+        before_marker = log.split(marker, 1)[0]
         width_proved = bool(re.search(rf"\[ThreadPool::SetThreadCount\]\[1\] wanted={width}\b", before_marker)
                             and re.search(rf"\[ThreadPool::SetThreadCount\]\[2\] workers={width - 1}\b", before_marker))
-        passed = code == 0 and "WASM_BATCH_IMPORT_PASSED" in log and "Wasm trap" not in log and width_proved
+        passed = code == 0 and marker in log and "Wasm trap" not in log and width_proved
         results.append({"threads": width, "exit": code, "width_proved": width_proved, "passed": passed})
         (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
         if not passed:
             raise SystemExit(f"batch import fixture failed at {width} threads; see {case / 'spring.log'}")
-    print("PASS: ordered same-frame results, mixed guest errors, aliased buffers, preflight and F+1 coexistence")
+    if options.snapshot:
+        print("PASS: ordered results from one immutable snapshot, including shrinking snapshots and aliased buffers")
+    else:
+        print("PASS: ordered same-frame results, mixed guest errors, aliased buffers, preflight and F+1 coexistence")
 
 
 if __name__ == "__main__":

@@ -763,6 +763,19 @@ void* WasmRuntime::NewPooledJobEngine(const WasmRuntimeConfig& config, bool cano
 	return nullptr;
 }
 
+void* WasmRuntime::NewSnapshotJobEngine(WasmRuntimeConfig config)
+{
+#if defined(RECOIL_WASMTIME_AVAILABLE) && defined(WASMTIME_FEATURE_THREADS)
+	// Only the engine-owned reader imports shared memory. The worker is
+	// validated with the ordinary, threads-disabled engine before compiling here.
+	config.allowThreads = true;
+	return NewEngine(config, true);
+#else
+	(void)config;
+	return nullptr;
+#endif
+}
+
 void* WasmRuntime::PrepareSyncedModule(const std::vector<std::uint8_t>& original,
 	const std::string& sha512, std::shared_ptr<const std::vector<std::uint8_t>>& rewritten,
 	std::string& note, bool& fallback) const

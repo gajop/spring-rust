@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "WasmInterface/jobs/WasmJobProgram.h"
+#include "WasmInterface/jobs/WasmJobSnapshot.h"
 #include "WasmInterface/jobs/WasmSyncedJobs.h"
 #include "WasmCoreAbi.h"
 #include "WasmCoreState.h"
@@ -81,6 +82,34 @@ std::vector<std::uint8_t> ReadFixture()
 	return result;
 }
 
+std::vector<std::uint8_t> JobWat(std::string_view wat)
+{
+	wasm_byte_vec_t bytes{};
+	REQUIRE(wasmtime_wat2wasm(wat.data(), wat.size(), &bytes) == nullptr);
+	std::vector<std::uint8_t> result(bytes.data, bytes.data + bytes.size);
+	wasm_byte_vec_delete(&bytes);
+	return result;
+}
+
+constexpr std::string_view SnapshotWorker = R"wat(
+	(module
+		(import "spring:job-snapshot" "load-i32" (func $load (param i32) (result i32)))
+		(memory (export "memory") 1 1)
+		(func (export "SPRING_ENV_MASK") (result i32) i32.const 1)
+		(func (export "SPRING_JOB_INPUT_BUFFER") (result i32) i32.const 0)
+		(func (export "SPRING_JOB_INPUT_CAPACITY") (result i32) i32.const 32)
+		(func (export "work") (param $input i32) (param i32) (result i64)
+			i32.const 32
+			local.get $input
+			i32.load
+			call $load
+			i32.const 0
+			call $load
+			i32.add
+			i32.store
+			i64.const 17179869216))
+)wat";
+
 std::vector<std::uint8_t> Input(std::uint32_t seed, std::uint32_t work, std::size_t bytes = 16)
 {
 	std::vector<std::uint8_t> input(bytes, 99);
@@ -119,6 +148,87 @@ struct StopThreads {
 		ThreadPool::SetThreadCount(1);
 	}
 };
+}
+
+TEST_CASE("Synced snapshot jobs read the same bytes across worker counts")
+{
+	StopThreads stop;
+	WasmRuntime runtime(FixtureConfig());
+	std::string error;
+	auto program = WasmJobProgram::CompileSnapshot(runtime, JobWat(SnapshotWorker), WasmEnvironment::RulesSynced, error);
+	INFO(error);
+	REQUIRE(program);
+	REQUIRE(program->UsesSnapshot());
+
+	const auto sameAt = [&](int workers, WasmJobInstanceMode mode) {
+		ThreadPool::SetThreadCount(workers);
+		WasmSyncedJobs queue;
+		int owner = 0;
+		REQUIRE(queue.BeginFrame(10).empty());
+		const std::array<std::uint8_t, 16> snapshot{1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0};
+		const std::vector<WasmJobBatchInput> jobs{
+			{Input(0, 0), 4}, {Input(4, 0), 4}, {Input(8, 0), 4}, {Input(12, 0), 4},
+		};
+		std::vector<WasmJobResult> results;
+		REQUIRE(queue.RunBatch(&owner, program, "work", jobs, results, mode, snapshot) ==
+			WasmSyncedJobs::BatchStatus::Ok);
+		REQUIRE(results.size() == jobs.size());
+		std::vector<std::uint32_t> output;
+		for (const auto& result: results) {
+			REQUIRE(result.status == WasmJobStatus::Ok);
+			REQUIRE(result.bytes.size() == 4);
+			output.push_back(Word(result.bytes, 0));
+		}
+		queue.EndFrame();
+		return output;
+	};
+	const std::vector<std::uint32_t> expected{2, 3, 4, 5};
+	CHECK(sameAt(1, WasmJobInstanceMode::Fresh) == expected);
+	CHECK(sameAt(2, WasmJobInstanceMode::Reuse) == expected);
+	CHECK(sameAt(4, WasmJobInstanceMode::Reuse) == expected);
+}
+
+TEST_CASE("Snapshot jobs cannot see an earlier batch or address memory past their input")
+{
+	StopThreads stop;
+	ThreadPool::SetThreadCount(2);
+	WasmRuntime runtime(FixtureConfig());
+	std::string error;
+	const auto worker = JobWat(SnapshotWorker);
+	auto program = WasmJobProgram::CompileSnapshot(runtime, worker, WasmEnvironment::RulesSynced, error);
+	INFO(error);
+	REQUIRE(program);
+	CHECK(program->Run("work", Input(0, 0)).status == WasmJobStatus::InvalidExport);
+
+	// An ordinary worker cannot address the reader's memory with a store.
+	std::string attemptedWrite(SnapshotWorker);
+	const auto end = attemptedWrite.rfind(')');
+	REQUIRE(end != std::string::npos);
+	attemptedWrite.insert(end, "(func i32.const 0 i32.const 1 i32.store 1)");
+	CHECK_FALSE(WasmJobProgram::CompileSnapshot(runtime, JobWat(attemptedWrite), WasmEnvironment::RulesSynced, error));
+
+	WasmSyncedJobs queue;
+	int owner = 0;
+	REQUIRE(queue.BeginFrame(10).empty());
+	const auto mode = WasmJobInstanceMode::Reuse;
+	CHECK(queue.Submit(&owner, program, "work", Input(0, 0), mode) == 0);
+	const std::vector<WasmJobBatchInput> jobs{{Input(4, 0), 4}};
+	std::vector<WasmJobResult> results;
+	CHECK(queue.RunBatch(&owner, program, "work", jobs, results, mode) ==
+		WasmSyncedJobs::BatchStatus::InvalidArgument);
+	REQUIRE(queue.RunBatch(&owner, program, "work", jobs, results, mode, Input(5, 100, 8)) ==
+		WasmSyncedJobs::BatchStatus::Ok);
+	REQUIRE(results.front().status == WasmJobStatus::Ok);
+	CHECK(Word(results.front().bytes, 0) == 105);
+	REQUIRE(queue.RunBatch(&owner, program, "work",
+		{{Input(4, 0), 4}, {Input(0xffffffffu, 0), 4}, {Input(0, 0), 4}}, results,
+		mode, std::array<std::uint8_t, 4>{17, 0, 0, 0}) == WasmSyncedJobs::BatchStatus::Ok);
+	REQUIRE(results.size() == 3);
+	CHECK(results[0].status == WasmJobStatus::Trapped);
+	CHECK(results[1].status == WasmJobStatus::Trapped);
+	REQUIRE(results[2].status == WasmJobStatus::Ok);
+	CHECK(Word(results[2].bytes, 0) == 34);
+	queue.EndFrame();
 }
 
 TEST_CASE("Wasm job allocation modes can change between submissions")

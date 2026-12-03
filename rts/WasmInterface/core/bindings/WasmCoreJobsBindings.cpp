@@ -6,6 +6,7 @@
 
 #include "WasmCoreGeneratedSupport.h"
 #include "WasmCoreHost.h"
+#include "WasmInterface/jobs/WasmJobSnapshot.h"
 #include "WasmInterface/jobs/WasmSyncedJobs.h"
 
 namespace recoil::wasm::core {
@@ -56,7 +57,7 @@ wasm_trap_t* RunBatch(void* environment, wasmtime_caller_t*,
 	wasmtime_val_raw_t* slots, std::size_t count)
 {
 	auto* state = static_cast<HostState*>(environment);
-	if (!state || !state->host || !slots || (count != 8 && count != 9))
+	if (!state || !state->host || !slots || (count != 8 && count != 9 && count != 11))
 		return generated::Trap("Wasm batch ABI or host is unavailable");
 	generated::ImportGuard guard(state, 1);
 	if (!guard.Ok()) return generated::Trap(guard.Error());
@@ -65,22 +66,25 @@ wasm_trap_t* RunBatch(void* environment, wasmtime_caller_t*,
 	const auto inputBytes = static_cast<std::uint32_t>(slots[5].i32);
 	const auto outputPointer = static_cast<std::uint32_t>(slots[6].i32);
 	const auto outputBytes = static_cast<std::uint32_t>(slots[7].i32);
-	const auto mode = count == 9 ? static_cast<WasmJobInstanceMode>(slots[8].i32) : WasmJobInstanceMode::Fresh;
+	const auto mode = count >= 9 ? static_cast<WasmJobInstanceMode>(slots[8].i32) : WasmJobInstanceMode::Fresh;
+	const auto snapshotBytes = count == 11 ? static_cast<std::uint32_t>(slots[10].i32) : 0u;
 	if (mode > WasmJobInstanceMode::Reuse || workerBytes > 256 || nameBytes == 0 || nameBytes > 256 ||
-		inputBytes > WasmJobBatch::MAX_WIRE_BYTES || outputBytes > WasmJobBatch::MAX_WIRE_BYTES) {
+		inputBytes > WasmJobBatch::MAX_WIRE_BYTES || outputBytes > WasmJobBatch::MAX_WIRE_BYTES ||
+		snapshotBytes > WasmJobSnapshot::MAX_BYTES) {
 		slots[0].i64 = PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument));
 		return nullptr;
 	}
-	std::span<const std::uint8_t> worker, name, input;
+	std::span<const std::uint8_t> worker, name, input, shared;
 	if (!state->memory.View(static_cast<std::uint32_t>(slots[0].i32), workerBytes, worker) ||
 		!state->memory.View(static_cast<std::uint32_t>(slots[2].i32), nameBytes, name) ||
 		!state->memory.View(static_cast<std::uint32_t>(slots[4].i32), inputBytes, input) ||
-		!state->memory.Contains(outputPointer, outputBytes)) {
+		!state->memory.Contains(outputPointer, outputBytes) ||
+		(count == 11 && !state->memory.View(static_cast<std::uint32_t>(slots[9].i32), snapshotBytes, shared))) {
 		slots[0].i64 = PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds));
 		return nullptr;
 	}
 	// Charge reserved output as well as copied input BEFORE allocation/execution.
-	if (!guard.Charge(std::uint64_t(workerBytes) + nameBytes + inputBytes + outputBytes))
+	if (!guard.Charge(std::uint64_t(workerBytes) + nameBytes + inputBytes + outputBytes + snapshotBytes))
 		return generated::Trap(guard.Error());
 	try {
 		std::vector<WasmJobBatchInput> inputs;
@@ -94,9 +98,11 @@ wasm_trap_t* RunBatch(void* environment, wasmtime_caller_t*,
 			return nullptr;
 		}
 		std::vector<WasmJobResult> results;
+		const auto snapshot = count == 11 ? std::optional{shared} : std::nullopt;
 		const auto status = state->host->RunJobBatch(
 			std::string(reinterpret_cast<const char*>(name.data()), name.size()), std::move(inputs), results,
-			worker.empty() ? std::string_view{} : std::string_view(reinterpret_cast<const char*>(worker.data()), worker.size()), mode);
+			worker.empty() ? std::string_view{} : std::string_view(reinterpret_cast<const char*>(worker.data()), worker.size()),
+			mode, snapshot);
 		if (status != 0) {
 			slots[0].i64 = PackU32(0, status);
 			return nullptr;
@@ -120,7 +126,8 @@ wasm_trap_t* RunBatch(void* environment, wasmtime_caller_t*,
 bool RegisterJobsImports(wasmtime_linker_t* linker, HostState* state, std::string& error)
 {
 	const wasm_valkind_t params[] = {
-		WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32
+		WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32,
+		WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32
 	};
 	const wasm_valkind_t results[] = {WASM_I64};
 	const struct {
@@ -134,6 +141,7 @@ bool RegisterJobsImports(wasmtime_linker_t* linker, HostState* state, std::strin
 		{"submit-to-with-mode", 7, Submit},
 		{"submit-to-after-ticks", 8, Submit},
 		{"run-batch-to-with-mode", 9, RunBatch},
+		{"run-batch-to-with-snapshot", 11, RunBatch},
 	};
 	for (const auto& [name, arity, callback]: imports) {
 		auto* type = MakeFuncType(params, arity, results, 1);

@@ -7,6 +7,7 @@
 
 #include "WasmEnvironment.h"
 #include "WasmCoreRegistryPolicy.h"
+#include "WasmInterface/jobs/WasmJobSnapshot.h"
 
 #if __has_include("../wasm/generated/WasmCoreGeneratedRegistry.h")
 #include "../wasm/generated/WasmCoreGeneratedRegistry.h"
@@ -88,6 +89,9 @@ inline constexpr ImportDescriptor kImports[] = {
 	{"spring:jobs", "submit-to-with-mode", "i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
 	{"spring:jobs", "submit-to-after-ticks", "i32,i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
 	{"spring:jobs", "run-batch-to-with-mode", "i32,i32,i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
+	{"spring:jobs", "run-batch-to-with-snapshot", "i32,i32,i32,i32,i32,i32,i32,i32,i32,i32,i32->i64", SyncedEnvironmentMask},
+	// Bound only in snapshot worker instances. Ordinary hosts give it a trap stub.
+	{WasmJobSnapshot::MODULE, WasmJobSnapshot::LOAD_I32, "i32->i32", SyncedEnvironmentMask},
 	// Reads run each entry through the per-unit import's own native read, with its visibility;
 	// writes are synced only, as the per-unit setters are.
 	{ColumnsModule, "get-units", "i32,i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},

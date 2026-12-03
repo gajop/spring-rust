@@ -30,7 +30,7 @@ and delivery through `Module::job_result`.
    do not assume this module's next ID is always its previous ID plus one.
 5. Apply the result at the documented delivery boundary. The engine waits and
    delivers in submission order; changing worker counts cannot move a synced
-   result to another sim frame. There is no readiness polling or shared memory.
+   result to another sim frame. Deferred jobs receive private copied input.
 
 For a complete buildable example, use the
 [Rust guest](../../../test/wasm_api/guests/synced_jobs_guest/src/lib.rs):
@@ -86,6 +86,35 @@ frame are delivered in global submission (`JobId`) order.
 An empty module name targets the submitting module. Guests that import these
 new functions require an engine that supports them.
 
+## Immutable input for a same-tick batch
+
+`spring.jobs().run_this_tick_with_snapshot(WORKER, &batch, mode, snapshot)`
+is available in RulesSynced and GaiaSynced. It takes one common byte slice
+and the ordinary private input for each job. A
+snapshot worker reads a little-endian word at a byte offset with
+`spring_sdk::jobs::snapshot_load_u32(offset)`. The read traps if any of its four
+bytes lies outside the current snapshot.
+
+Each snapshot is at most 1 MiB and counts once toward the existing frame
+input quota. The submitting module stays paused while the engine copies that
+slice once and joins the jobs. Results are returned in submission order.
+The reader is available during a snapshot batch. The submitting instance and
+ordinary jobs have a trapping stub for the reader. A module may export both
+snapshot and ordinary workers.
+
+An engine-owned Wasm module imports the shared memory and exposes the bounded
+load function. Worker code receives that function and keeps its own private
+linear memory. The worker is validated with the normal deterministic runtime
+before compilation for snapshot execution. The engine publishes the bytes
+before starting the jobs and holds the publication until all jobs finish.
+Snapshot jobs use the normal fresh or reusable instance path. A pooled request
+uses the ordinary fresh allocator.
+
+The native test covers results across worker counts, a smaller snapshot after
+reuse, out-of-range reads, and rejection of a worker that attempts to address
+the reader’s memory. The engine import fixture runs with
+`test/wasm_api/check_job_batches.py --snapshot`.
+
 ## Execution contract
 
 Every Core environment can submit an export name and input bytes: RulesSynced,
@@ -135,9 +164,10 @@ submitting instance's result callback can use its usual imports.
 
 The worker owns a reference to the source runtime's engine and compiled module.
 It inherits the same deterministic engine settings, memory/table limits, result
-limit, and instruction-fuel configuration. NaNs are canonicalized; relaxed SIMD is disabled by default, with deterministic
-settings configured if enabled. Wasm threads/shared memory remain disabled in
-the default runtime policy.
+limit, and instruction-fuel configuration. Synced execution canonicalizes NaNs.
+Relaxed SIMD is disabled by default and uses deterministic settings when enabled.
+The normal worker validation policy disables Wasm thread instructions and
+shared memory for guest code.
 Each job receives a fresh configured fuel allowance covering its helpers and
 computation. Fuel zero retains the runtime's existing unlimited policy. Synced
 result callbacks and that frame's other callbacks share one ordinary frame

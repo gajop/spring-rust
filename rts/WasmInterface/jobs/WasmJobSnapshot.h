@@ -1,0 +1,13 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+#pragma once
+
+#include <cstddef>
+#include <string_view>
+
+namespace WasmJobSnapshot {
+inline constexpr std::size_t MAX_BYTES = 1024 * 1024;
+inline constexpr std::string_view MODULE = "spring:job-snapshot";
+inline constexpr std::string_view LOAD_I32 = "load-i32";
+inline constexpr std::string_view IMPORT = "spring:job-snapshot.load-i32";
+}

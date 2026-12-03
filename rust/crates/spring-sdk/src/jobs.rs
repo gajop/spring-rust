@@ -16,6 +16,8 @@ use crate::{ApiError, Environment, ErrorCode, Result, Spring};
 pub use spring_sdk_internal::job_batch::{BatchJob, JobError, OwnedJobResult};
 #[cfg(target_arch = "wasm32")]
 pub use spring_sdk_internal::jobs::JobId;
+#[cfg(target_arch = "wasm32")]
+pub use spring_sdk_internal::jobs::snapshot_load_u32;
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct JobId(pub u32);
@@ -179,6 +181,37 @@ impl<E: Environment> Jobs<'_, '_, E> {
             let _ = mode;
             self.run_this_tick(worker, jobs)
         }
+    }
+
+    /// Run a same-tick synced Wasm batch with one immutable shared byte buffer.
+    /// Each job still receives its own input. The worker reads common data
+    /// with `snapshot_load_u32`. The engine copies the snapshot once for the
+    /// batch and charges it against the same limits as other job input.
+    /// Requires an engine with snapshot jobs support.
+    #[cfg(target_arch = "wasm32")]
+    pub fn run_this_tick_with_snapshot(
+        &self,
+        worker: Worker,
+        jobs: &[BatchJob<'_>],
+        mode: InstanceMode,
+        snapshot: &[u8],
+    ) -> Result<Vec<OwnedJobResult>>
+    where
+        E: crate::capabilities::Synced,
+    {
+        self.0.engine.check()?;
+        if worker.wasm_module == Some("") {
+            return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
+        }
+        self.0
+            .engine
+            .finish(spring_sdk_internal::jobs::run_batch_to_with_snapshot(
+                worker.wasm_module.unwrap_or(""),
+                worker.name,
+                jobs,
+                mode as i32,
+                snapshot,
+            ))
     }
 
     /// Like [`Self::run_next_tick`], with an explicit Wasm instance mode.

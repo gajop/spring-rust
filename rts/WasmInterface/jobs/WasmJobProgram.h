@@ -4,12 +4,15 @@
 
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 class WasmRuntime;
+class WasmSyncedJobs;
+enum class WasmEnvironment : std::uint8_t;
 
 // Status values are part of the guest ABI. Error text and timings are local
 // diagnostics and never become synced results.
@@ -44,19 +47,26 @@ struct WasmJobTiming {
 
 class WasmJobProgram {
 public:
-	// Compile once on the sim thread. Workers share immutable compiled code.
+	using SnapshotLock = std::unique_lock<std::mutex>;
+	// Compile before dispatch. Workers share immutable compiled code.
 	static std::shared_ptr<WasmJobProgram> Compile(const WasmRuntime& runtime,
 		const std::vector<std::uint8_t>& bytes, std::string& error);
+	static std::shared_ptr<WasmJobProgram> CompileSnapshot(const WasmRuntime& runtime,
+		const std::vector<std::uint8_t>& bytes, WasmEnvironment environment, std::string& error);
 	// `engine` is the one the module was compiled with (the runtime's by default).
 	static std::shared_ptr<WasmJobProgram> FromCompiled(const WasmRuntime& runtime,
 		void* compiledModule, std::string identity, void* engine = nullptr);
 	~WasmJobProgram();
 	const std::string& Identity() const;
+	bool UsesSnapshot() const;
 	WasmJobResult Run(std::string_view exportName, std::span<const std::uint8_t> input,
 		WasmJobTiming* timing = nullptr, std::size_t maxOutputBytes = 1024 * 1024,
-		WasmJobInstanceMode mode = WasmJobInstanceMode::Fresh) const;
+		WasmJobInstanceMode mode = WasmJobInstanceMode::Fresh,
+		const SnapshotLock* snapshot = nullptr) const;
 
 private:
+	friend class WasmSyncedJobs;
+	SnapshotLock PublishSnapshot(std::span<const std::uint8_t> bytes) const;
 	struct Backend;
 	explicit WasmJobProgram(std::unique_ptr<Backend> backend);
 	std::unique_ptr<Backend> backend;
