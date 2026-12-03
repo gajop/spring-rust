@@ -4,7 +4,7 @@
     (func $batch (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i64)))
   (import "spring:jobs" "run-batch-to"
     (func $plain_batch (param i32 i32 i32 i32 i32 i32 i32 i32) (result i64)))
-  (import "spring:job-snapshot" "load-i32" (func $read (param i32) (result i32)))
+  (import "spring:job-snapshot" "copy-to" (func $copy (param i32 i32 i32)))
   (import "spring:messages" "echo" (func $echo (param i32 i32 i32 i32) (result i64)))
   (memory (export "memory") 1 1)
   (data (i32.const 256) "work")
@@ -21,9 +21,12 @@
   (func (export "SPRING_JOB_INPUT_CAPACITY") (result i32) i32.const 16)
   (func $assert (param $ok i32) local.get $ok i32.eqz if unreachable end)
   (func (export "work") (param $job i32) (param i32) (result i64)
+    (local $offset i32)
+    local.get $job i32.load local.set $offset
+    i32.const 0 i32.const 32 local.get $offset i32.const 4 i32.add call $copy
     i32.const 32
-    local.get $job i32.load call $read
-    i32.const 0 call $read
+    i32.const 32 local.get $offset i32.add i32.load
+    i32.const 32 i32.load
     i32.add i32.store
     i64.const 17179869216)
   (func (export "plain") (param $job i32) (param i32) (result i64)

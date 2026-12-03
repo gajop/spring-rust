@@ -17,7 +17,7 @@ pub use spring_sdk_internal::job_batch::{BatchJob, JobError, OwnedJobResult};
 #[cfg(target_arch = "wasm32")]
 pub use spring_sdk_internal::jobs::JobId;
 #[cfg(target_arch = "wasm32")]
-pub use spring_sdk_internal::jobs::snapshot_load_u32;
+pub use spring_sdk_internal::jobs::{snapshot_copy_to, snapshot_load_u32};
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct JobId(pub u32);
@@ -185,7 +185,7 @@ impl<E: Environment> Jobs<'_, '_, E> {
 
     /// Run a same-tick synced Wasm batch with one immutable shared byte buffer.
     /// Each job still receives its own input. The worker reads common data
-    /// with `snapshot_load_u32`. The engine copies the snapshot once for the
+    /// with `snapshot_copy_to` or `snapshot_load_u32`. The engine publishes the snapshot once for the
     /// batch and charges it against the same limits as other job input.
     /// Requires an engine with snapshot jobs support.
     #[cfg(target_arch = "wasm32")]

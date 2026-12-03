@@ -101,6 +101,8 @@ mod raw {
 unsafe extern "C" {
     #[link_name = "load-i32"]
     safe fn snapshot_load_i32(byte_offset: u32) -> u32;
+    #[link_name = "copy-to"]
+    safe fn snapshot_copy_to_raw(byte_offset: u32, destination: i32, bytes: i32);
 }
 
 /// Load a little-endian word from the immutable input of the current snapshot job.
@@ -108,6 +110,15 @@ unsafe extern "C" {
 #[inline]
 pub fn snapshot_load_u32(byte_offset: u32) -> u32 {
     snapshot_load_i32(byte_offset)
+}
+
+/// Copy a range from the current snapshot into a slice in the worker's own memory.
+/// The whole range is checked once. Traps outside a snapshot job or on an invalid range.
+#[inline]
+pub fn snapshot_copy_to(byte_offset: u32, destination: &mut [u8]) -> Result<()> {
+    let (pointer, bytes) = crate::wasm_mut_slice_parts(destination)?;
+    snapshot_copy_to_raw(byte_offset, pointer, bytes);
+    Ok(())
 }
 
 /// Synchronous ordered pure jobs, returning owned bytes directly. An empty

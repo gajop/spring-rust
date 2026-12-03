@@ -94,6 +94,7 @@ std::vector<std::uint8_t> JobWat(std::string_view wat)
 constexpr std::string_view SnapshotWorker = R"wat(
 	(module
 		(import "spring:job-snapshot" "load-i32" (func $load (param i32) (result i32)))
+		(import "spring:job-snapshot" "copy-to" (func $copy (param i32 i32 i32)))
 		(memory (export "memory") 1 1)
 		(func (export "SPRING_ENV_MASK") (result i32) i32.const 1)
 		(func (export "SPRING_JOB_INPUT_BUFFER") (result i32) i32.const 0)
@@ -107,6 +108,12 @@ constexpr std::string_view SnapshotWorker = R"wat(
 			call $load
 			i32.add
 			i32.store
+			i64.const 17179869216)
+		(func (export "copy") (param $input i32) (param i32) (result i64)
+			local.get $input i32.load
+			local.get $input i32.load offset=4
+			i32.const 4
+			call $copy
 			i64.const 17179869216))
 )wat";
 
@@ -228,6 +235,17 @@ TEST_CASE("Snapshot jobs cannot see an earlier batch or address memory past thei
 	CHECK(results[1].status == WasmJobStatus::Trapped);
 	REQUIRE(results[2].status == WasmJobStatus::Ok);
 	CHECK(Word(results[2].bytes, 0) == 34);
+
+	const std::array<std::uint8_t, 8> bytes{10, 20, 30, 40, 50, 60, 70, 80};
+	REQUIRE(queue.RunBatch(&owner, program, "copy",
+		{{Input(1, 32), 4}, {Input(0xffffffffu, 32), 4}, {Input(0, 65534), 4}}, results,
+		mode, bytes) == WasmSyncedJobs::BatchStatus::Ok);
+	REQUIRE(results.size() == 3);
+	REQUIRE(results[0].status == WasmJobStatus::Ok);
+	REQUIRE(results[0].bytes.size() == 4);
+	CHECK(Word(results[0].bytes, 0) == 0x32281e14);
+	CHECK(results[1].status == WasmJobStatus::Trapped);
+	CHECK(results[2].status == WasmJobStatus::Trapped);
 	queue.EndFrame();
 }
 

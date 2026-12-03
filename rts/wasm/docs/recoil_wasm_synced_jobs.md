@@ -90,10 +90,12 @@ new functions require an engine that supports them.
 
 `spring.jobs().run_this_tick_with_snapshot(WORKER, &batch, mode, snapshot)`
 is available in RulesSynced and GaiaSynced. It takes one common byte slice
-and the ordinary private input for each job. A
-snapshot worker reads a little-endian word at a byte offset with
-`spring_sdk::jobs::snapshot_load_u32(offset)`. The read traps if any of its four
-bytes lies outside the current snapshot.
+and the ordinary private input for each job. A worker can copy a contiguous
+range with `spring_sdk::jobs::snapshot_copy_to(offset, &mut scratch)`, then read
+the array from its local slice. The engine checks the source and destination
+ranges once. With job fuel enabled, each copied byte uses one fuel unit.
+For a single little-endian word, `spring_sdk::jobs::snapshot_load_u32(offset)`
+reads directly from the snapshot. An out-of-range read traps the worker.
 
 Each snapshot is at most 1 MiB and counts once toward the existing frame
 input quota. The submitting module stays paused while the engine copies that
@@ -102,9 +104,9 @@ The reader is available during a snapshot batch. The submitting instance and
 ordinary jobs have a trapping stub for the reader. A module may export both
 snapshot and ordinary workers.
 
-An engine-owned Wasm module imports the shared memory and exposes the bounded
-load function. Worker code receives that function and keeps its own private
-linear memory. The worker is validated with the normal deterministic runtime
+The word load runs in an engine-owned Wasm module that imports the shared
+memory. The bulk import copies directly into the worker's private linear
+memory. The worker is validated with the normal deterministic runtime
 before compilation for snapshot execution. The engine publishes the bytes
 before starting the jobs and holds the publication until all jobs finish.
 Snapshot jobs use the normal fresh or reusable instance path. A pooled request

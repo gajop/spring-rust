@@ -696,7 +696,7 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 	if (reused)
 		LOG("Core Wasm module %s: compiled code reused", host->moduleName.c_str());
 	backend->jobProgram = WasmJobProgram::FromCompiled(runtime, backend->module, identity.sha512, engine);
-	if (std::find(validation.imports.begin(), validation.imports.end(), WasmJobSnapshot::IMPORT) != validation.imports.end()) {
+	if (std::ranges::any_of(validation.imports, WasmJobSnapshot::IsReaderImport)) {
 		backend->snapshotJobProgram = LoadingPump::RunPumped([&] {
 			return WasmJobProgram::CompileSnapshot(runtime, moduleBytes, environment, error);
 		});

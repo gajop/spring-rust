@@ -9,5 +9,12 @@ namespace WasmJobSnapshot {
 inline constexpr std::size_t MAX_BYTES = 1024 * 1024;
 inline constexpr std::string_view MODULE = "spring:job-snapshot";
 inline constexpr std::string_view LOAD_I32 = "load-i32";
-inline constexpr std::string_view IMPORT = "spring:job-snapshot.load-i32";
+inline constexpr std::string_view COPY_TO = "copy-to";
+inline constexpr std::string_view LOAD_IMPORT = "spring:job-snapshot.load-i32";
+inline constexpr std::string_view COPY_IMPORT = "spring:job-snapshot.copy-to";
+
+inline bool IsReaderImport(std::string_view name)
+{
+	return name == LOAD_IMPORT || name == COPY_IMPORT;
+}
 }
