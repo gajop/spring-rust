@@ -102,6 +102,8 @@ one byte range and exposes a read-only view for the callback. `words.iter()`
 reads little-endian words from shared memory, and `words.get(index)` checks the
 index against the view. The view does not allocate a worker buffer or perform
 a bulk copy. A range outside the current snapshot returns `None`.
+`with_snapshot_bytes` also provides byte and unaligned word reads for packed
+formats.
 
 Each snapshot is at most 1 MiB and counts once toward the existing frame
 input quota. The submitting module stays paused while the engine copies that

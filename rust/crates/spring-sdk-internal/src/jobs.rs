@@ -144,6 +144,12 @@ pub fn snapshot_load_u32(byte_offset: u32) -> u32 {
     snapshot_load_i32(byte_offset)
 }
 
+/// Byte length of the immutable input of the current snapshot job.
+#[inline]
+pub fn snapshot_size() -> u32 {
+    snapshot_size_raw()
+}
+
 /// Copy a range from the current snapshot into a slice in the worker's own memory.
 /// The whole range is checked once. Traps outside a snapshot job or on an invalid range.
 #[inline]
@@ -199,6 +205,48 @@ pub fn with_snapshot_words<R>(
     Some(read(SnapshotWords {
         byte_offset,
         words,
+        lifetime: core::marker::PhantomData,
+    }))
+}
+
+/// A borrowed byte range in the current job snapshot.
+pub struct SnapshotBytes<'snapshot> {
+    byte_offset: u32,
+    bytes: usize,
+    lifetime: core::marker::PhantomData<&'snapshot [u8]>,
+}
+
+impl SnapshotBytes<'_> {
+    /// Read a byte inside this view.
+    #[inline]
+    pub fn byte(&self, offset: usize) -> Option<u8> {
+        // The underlying word load can use the zero padding at the end of
+        // the snapshot. Only the addressed byte is exposed by this view.
+        (offset < self.bytes)
+            .then(|| snapshot_array_i32_raw(self.byte_offset + offset as u32) as u8)
+    }
+
+    /// Read an unaligned little-endian word inside this view.
+    #[inline]
+    pub fn word(&self, offset: usize) -> Option<u32> {
+        (offset <= self.bytes && self.bytes - offset >= 4)
+            .then(|| snapshot_array_i32_raw(self.byte_offset + offset as u32))
+    }
+}
+
+/// Check one byte range and allow local reads through the view for the callback.
+#[inline]
+pub fn with_snapshot_bytes<R>(
+    byte_offset: u32,
+    bytes: usize,
+    read: impl for<'snapshot> FnOnce(SnapshotBytes<'snapshot>) -> R,
+) -> Option<R> {
+    if bytes > snapshot_size_raw().checked_sub(byte_offset)? as usize {
+        return None;
+    }
+    Some(read(SnapshotBytes {
+        byte_offset,
+        bytes,
         lifetime: core::marker::PhantomData,
     }))
 }

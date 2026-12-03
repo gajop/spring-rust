@@ -20,7 +20,8 @@ pub use spring_sdk_internal::job_batch::{BufferedJobResults, output_buffer_size}
 pub use spring_sdk_internal::jobs::JobId;
 #[cfg(target_arch = "wasm32")]
 pub use spring_sdk_internal::jobs::{
-    SnapshotWords, snapshot_copy_to, snapshot_load_u32, with_snapshot_words,
+    SnapshotBytes, SnapshotWords, snapshot_copy_to, snapshot_load_u32, snapshot_size,
+    with_snapshot_bytes, with_snapshot_words,
 };
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
