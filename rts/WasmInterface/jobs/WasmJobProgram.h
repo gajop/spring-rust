@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -36,6 +37,7 @@ struct WasmJobResult {
 	WasmJobStatus status = WasmJobStatus::Ok;
 	std::vector<std::uint8_t> bytes;
 	std::string diagnostic;
+	std::uint32_t outputBytes = 0;
 };
 
 struct WasmJobTiming {
@@ -62,7 +64,8 @@ public:
 	WasmJobResult Run(std::string_view exportName, std::span<const std::uint8_t> input,
 		WasmJobTiming* timing = nullptr, std::size_t maxOutputBytes = 1024 * 1024,
 		WasmJobInstanceMode mode = WasmJobInstanceMode::Fresh,
-		const SnapshotLock* snapshot = nullptr) const;
+		const SnapshotLock* snapshot = nullptr,
+		std::optional<std::span<std::uint8_t>> destination = std::nullopt) const;
 
 private:
 	friend class WasmSyncedJobs;

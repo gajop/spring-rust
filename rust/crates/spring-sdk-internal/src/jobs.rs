@@ -94,6 +94,34 @@ mod raw {
             snapshot: i32,
             snapshot_bytes: i32,
         ) -> i64;
+        #[cfg(feature = "alloc")]
+        #[link_name = "run-batch-to-buffer"]
+        pub safe fn run_batch_to_buffer(
+            module: i32,
+            module_bytes: i32,
+            name: i32,
+            name_bytes: i32,
+            input: i32,
+            input_bytes: i32,
+            output: i32,
+            output_bytes: i32,
+            mode: i32,
+        ) -> i64;
+        #[cfg(feature = "alloc")]
+        #[link_name = "run-batch-to-buffer-with-snapshot"]
+        pub safe fn run_batch_to_buffer_with_snapshot(
+            module: i32,
+            module_bytes: i32,
+            name: i32,
+            name_bytes: i32,
+            input: i32,
+            input_bytes: i32,
+            output: i32,
+            output_bytes: i32,
+            mode: i32,
+            snapshot: i32,
+            snapshot_bytes: i32,
+        ) -> i64;
     }
 }
 
@@ -291,21 +319,109 @@ pub fn run_batch_to_with_snapshot(
 }
 
 #[cfg(feature = "alloc")]
+pub fn run_batch_into<'jobs, 'output>(
+    module_name: &str,
+    export_name: &str,
+    jobs: &'jobs [crate::job_batch::BatchJob<'jobs>],
+    mode: i32,
+    snapshot: Option<&[u8]>,
+    output: &'output mut [u8],
+) -> Result<crate::job_batch::BufferedJobResults<'jobs, 'output>> {
+    validate_batch_names(module_name, export_name)?;
+    let snapshot = snapshot
+        .map(|bytes| {
+            if bytes.len() > crate::job_batch::MAX_BYTES {
+                return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
+            }
+            wasm_slice_parts(bytes)
+        })
+        .transpose()?;
+    let reserved = crate::job_batch::output_buffer_size(jobs)?;
+    let output = output
+        .get_mut(..reserved)
+        .ok_or_else(|| ApiError::new(ErrorCode::BufferOverflow as i32))?;
+    let (input, _) = crate::job_batch::encode(jobs)?;
+    let size = call_batch_into(
+        module_name,
+        export_name,
+        &input,
+        output,
+        |[
+            module,
+            module_bytes,
+            name,
+            name_bytes,
+            input,
+            input_bytes,
+            output,
+            output_bytes,
+        ]| {
+            if let Some((snapshot, snapshot_bytes)) = snapshot {
+                raw::run_batch_to_buffer_with_snapshot(
+                    module,
+                    module_bytes,
+                    name,
+                    name_bytes,
+                    input,
+                    input_bytes,
+                    output,
+                    output_bytes,
+                    mode,
+                    snapshot,
+                    snapshot_bytes,
+                )
+            } else {
+                raw::run_batch_to_buffer(
+                    module,
+                    module_bytes,
+                    name,
+                    name_bytes,
+                    input,
+                    input_bytes,
+                    output,
+                    output_bytes,
+                    mode,
+                )
+            }
+        },
+    )?;
+    crate::job_batch::decode_buffered(&output[..size], jobs)
+}
+
+#[cfg(feature = "alloc")]
+fn validate_batch_names(module_name: &str, export_name: &str) -> Result<()> {
+    if module_name.len() > 256 || export_name.is_empty() || export_name.len() > 256 {
+        return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
+    }
+    Ok(())
+}
+
+#[cfg(feature = "alloc")]
 fn run_batch_impl(
     module_name: &str,
     export_name: &str,
     jobs: &[crate::job_batch::BatchJob<'_>],
     call: impl FnOnce([i32; 8]) -> i64,
 ) -> Result<alloc::vec::Vec<crate::job_batch::OwnedJobResult>> {
-    if module_name.len() > 256 || export_name.is_empty() || export_name.len() > 256 {
-        return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
-    }
+    validate_batch_names(module_name, export_name)?;
     let (input, capacity) = crate::job_batch::encode(jobs)?;
     let mut output = alloc::vec![0u8; capacity];
+    let size = call_batch_into(module_name, export_name, &input, &mut output, call)?;
+    crate::job_batch::decode(&output[..size], jobs)
+}
+
+#[cfg(feature = "alloc")]
+fn call_batch_into(
+    module_name: &str,
+    export_name: &str,
+    input: &[u8],
+    output: &mut [u8],
+    call: impl FnOnce([i32; 8]) -> i64,
+) -> Result<usize> {
     let (module, module_bytes) = wasm_slice_parts(module_name.as_bytes())?;
     let (name, name_bytes) = wasm_slice_parts(export_name.as_bytes())?;
-    let (input, input_bytes) = wasm_slice_parts(&input)?;
-    let (pointer, output_bytes) = crate::wasm_mut_slice_parts(&mut output)?;
+    let (input, input_bytes) = wasm_slice_parts(input)?;
+    let (pointer, output_bytes) = crate::wasm_mut_slice_parts(output)?;
     let packed = call([
         module,
         module_bytes,
@@ -324,8 +440,7 @@ fn run_batch_impl(
     if size > output.len() {
         return Err(ApiError::new(ErrorCode::InvalidState as i32));
     }
-    output.truncate(size);
-    crate::job_batch::decode(&output, jobs)
+    Ok(size)
 }
 
 /// Submit a named `(input_ptr: i32, input_len: i32) -> i64` worker export.

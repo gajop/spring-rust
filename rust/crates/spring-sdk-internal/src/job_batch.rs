@@ -1,5 +1,5 @@
 // This file is part of the Spring engine (GPL v2 or later), see LICENSE.html
-//! Owned, bounded wire data for synchronous pure jobs. No native struct ABI.
+//! Bounded wire data for synchronous pure jobs.
 
 use crate::{ApiError, ErrorCode, Result};
 use alloc::vec::Vec;
@@ -20,6 +20,36 @@ pub struct BatchJob<'a> {
 }
 
 pub type OwnedJobResult = core::result::Result<Vec<u8>, JobError>;
+
+/// Ordered result slices in the submitting module's output buffer.
+pub struct BufferedJobResults<'jobs, 'output> {
+    jobs: core::slice::Iter<'jobs, BatchJob<'jobs>>,
+    headers: &'output [u8],
+    payload: &'output [u8],
+}
+
+impl<'output> Iterator for BufferedJobResults<'_, 'output> {
+    type Item = core::result::Result<&'output [u8], JobError>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let job = self.jobs.next()?;
+        let status = word(&mut self.headers).unwrap();
+        let len = word(&mut self.headers).unwrap() as usize;
+        let (slot, rest) = self.payload.split_at(job.max_output_bytes);
+        self.payload = rest;
+        Some(if status == 0 {
+            Ok(&slot[..len])
+        } else {
+            Err(JobError(status))
+        })
+    }
+
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.jobs.size_hint()
+    }
+}
+
+impl ExactSizeIterator for BufferedJobResults<'_, '_> {}
 
 fn invalid() -> ApiError {
     ApiError::new(ErrorCode::InvalidArgument as i32)
@@ -46,6 +76,11 @@ pub fn bounds(jobs: &[BatchJob<'_>]) -> Result<(usize, usize)> {
     Ok((header + inputs, header + outputs))
 }
 
+/// Capacity required by a caller-owned output buffer for this batch.
+pub fn output_buffer_size(jobs: &[BatchJob<'_>]) -> Result<usize> {
+    bounds(jobs).map(|(_, output)| output)
+}
+
 pub fn encode(jobs: &[BatchJob<'_>]) -> Result<(Vec<u8>, usize)> {
     let (input_bytes, output_bytes) = bounds(jobs)?;
     let mut wire = Vec::with_capacity(input_bytes);
@@ -64,6 +99,33 @@ fn word(wire: &mut &[u8]) -> Option<u32> {
     let value = u32::from_le_bytes(bytes.try_into().ok()?);
     *wire = &wire[4..];
     Some(value)
+}
+
+pub fn decode_buffered<'jobs, 'output>(
+    mut wire: &'output [u8],
+    jobs: &'jobs [BatchJob<'jobs>],
+) -> Result<BufferedJobResults<'jobs, 'output>> {
+    let malformed = || ApiError::new(ErrorCode::InvalidState as i32);
+    if wire.len() != output_buffer_size(jobs)?
+        || word(&mut wire) != Some(2)
+        || word(&mut wire) != Some(jobs.len() as u32)
+    {
+        return Err(malformed());
+    }
+    let (headers, payload) = wire.split_at(jobs.len() * 8);
+    let mut cursor = headers;
+    for job in jobs {
+        let status = word(&mut cursor).ok_or_else(malformed)?;
+        let len = word(&mut cursor).ok_or_else(malformed)? as usize;
+        if status > 5 || len > job.max_output_bytes || (status != 0 && len != 0) {
+            return Err(malformed());
+        }
+    }
+    Ok(BufferedJobResults {
+        jobs: jobs.iter(),
+        headers,
+        payload,
+    })
 }
 
 /// Validate every result before publishing any owned result to the caller.
@@ -146,6 +208,48 @@ mod tests {
             changed[offset] = value;
             assert!(decode(&changed, &jobs).is_err(), "offset {offset}");
         }
+    }
+
+    #[test]
+    fn buffered_results_borrow_their_own_ranges() {
+        let jobs = [
+            BatchJob {
+                input: &[],
+                max_output_bytes: 5,
+            },
+            BatchJob {
+                input: &[],
+                max_output_bytes: 2,
+            },
+            BatchJob {
+                input: &[],
+                max_output_bytes: 4,
+            },
+        ];
+        let mut reply = [
+            2, 0, 0, 0, 3, 0, 0, 0, // version, count
+            0, 0, 0, 0, 2, 0, 0, 0, // first job writes 2 of its 5 bytes
+            2, 0, 0, 0, 0, 0, 0, 0, // second job traps
+            0, 0, 0, 0, 1, 0, 0, 0, // third job writes 1 of its 4 bytes
+            10, 11, 99, 99, 99, 99, 99, 42, 99, 99, 99,
+        ];
+        assert_eq!(output_buffer_size(&jobs).unwrap(), reply.len());
+        let mut results = decode_buffered(&reply, &jobs).unwrap();
+        assert_eq!(results.len(), 3);
+        let first = results.next().unwrap().unwrap();
+        assert_eq!(first, [10, 11]);
+        assert!(core::ptr::eq(first.as_ptr(), reply[32..].as_ptr()));
+        assert_eq!(results.next(), Some(Err(JobError(2))));
+        let last = results.next().unwrap().unwrap();
+        assert_eq!(last, [42]);
+        assert!(core::ptr::eq(last.as_ptr(), reply[39..].as_ptr()));
+        assert_eq!(results.next(), None);
+        assert!(decode_buffered(&reply[..reply.len() - 1], &jobs).is_err());
+        reply[20] = 1; // a failed job cannot advertise bytes
+        assert!(decode_buffered(&reply, &jobs).is_err());
+        reply[20] = 0;
+        reply[12] = 6; // beyond the first job's reserved slot
+        assert!(decode_buffered(&reply, &jobs).is_err());
     }
 
     #[test]

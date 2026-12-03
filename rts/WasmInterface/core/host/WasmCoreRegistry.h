@@ -90,6 +90,8 @@ inline constexpr ImportDescriptor kImports[] = {
 	{"spring:jobs", "submit-to-after-ticks", "i32,i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
 	{"spring:jobs", "run-batch-to-with-mode", "i32,i32,i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
 	{"spring:jobs", "run-batch-to-with-snapshot", "i32,i32,i32,i32,i32,i32,i32,i32,i32,i32,i32->i64", SyncedEnvironmentMask},
+	{"spring:jobs", "run-batch-to-buffer", "i32,i32,i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
+	{"spring:jobs", "run-batch-to-buffer-with-snapshot", "i32,i32,i32,i32,i32,i32,i32,i32,i32,i32,i32->i64", SyncedEnvironmentMask},
 	// Bound only in snapshot worker instances. Ordinary hosts give it a trap stub.
 	{WasmJobSnapshot::MODULE, WasmJobSnapshot::LOAD_I32, "i32->i32", SyncedEnvironmentMask},
 	{WasmJobSnapshot::MODULE, WasmJobSnapshot::COPY_TO, "i32,i32,i32->", SyncedEnvironmentMask},

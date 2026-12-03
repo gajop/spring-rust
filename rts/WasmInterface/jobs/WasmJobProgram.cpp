@@ -482,7 +482,8 @@ WasmJobProgram::SnapshotLock WasmJobProgram::PublishSnapshot(std::span<const std
 
 WasmJobResult WasmJobProgram::Run(std::string_view exportName,
 	std::span<const std::uint8_t> input, WasmJobTiming* timing, std::size_t maxOutputBytes,
-	WasmJobInstanceMode mode, const SnapshotLock* snapshot) const
+	WasmJobInstanceMode mode, const SnapshotLock* snapshot,
+	std::optional<std::span<std::uint8_t>> destination) const
 {
 	WasmJobResult result;
 #if defined(RECOIL_WASMTIME_AVAILABLE)
@@ -581,9 +582,14 @@ WasmJobResult WasmJobProgram::Run(std::string_view exportName,
 	if (outputBytes > maxOutputBytes || outputBytes > backend->config.resultBytesLimit || outputBytes > 1024u * 1024u ||
 		!memory.Contains(outputPointer, outputBytes))
 		return fail(WasmJobStatus::InvalidOutput, "Job output range or byte limit exceeded");
-	result.bytes.resize(outputBytes);
-	if (!memory.Read(outputPointer, result.bytes.data(), outputBytes))
+	if (destination && outputBytes > destination->size())
+		return fail(WasmJobStatus::InvalidOutput, "Job output exceeds its caller buffer");
+	if (!destination)
+		result.bytes.resize(outputBytes);
+	auto* output = destination ? destination->data() : result.bytes.data();
+	if (!memory.Read(outputPointer, output, outputBytes))
 		return fail(WasmJobStatus::InvalidOutput, "Cannot copy job result");
+	result.outputBytes = outputBytes;
 	if (cached)
 		cached->instance = std::move(instance);
 	const auto finished = now();

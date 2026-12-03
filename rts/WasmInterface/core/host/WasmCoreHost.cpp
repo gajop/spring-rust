@@ -344,7 +344,8 @@ std::uint64_t WasmCoreHost::SubmitJob(std::string exportName, std::span<const st
 std::int32_t WasmCoreHost::RunJobBatch(std::string exportName,
 	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results,
 	std::string_view workerModule, WasmJobInstanceMode mode,
-	std::optional<std::span<const std::uint8_t>> snapshot)
+	std::optional<std::span<const std::uint8_t>> snapshot,
+	std::optional<std::span<std::uint8_t>> destination)
 {
 	using namespace recoil::wasm::core;
 	if (!backend || backend->hot.faulted)
@@ -370,7 +371,8 @@ std::int32_t WasmCoreHost::RunJobBatch(std::string exportName,
 	// owner. Do not hold the registry lock, call guest exports or mutate callback,
 	// CUS or UI nesting flags while workers run. The caller's import stays active
 	// until this direct return; no result callback can re-enter its application.
-	switch (jobs->RunBatch(this, std::move(program), std::move(exportName), std::move(inputs), results, mode, snapshot)) {
+	switch (jobs->RunBatch(this, std::move(program), std::move(exportName), std::move(inputs),
+			results, mode, snapshot, destination)) {
 		case WasmSyncedJobs::BatchStatus::Ok: return static_cast<std::int32_t>(Status::Ok);
 		case WasmSyncedJobs::BatchStatus::InvalidState: return static_cast<std::int32_t>(Status::InvalidState);
 		case WasmSyncedJobs::BatchStatus::InvalidArgument: return static_cast<std::int32_t>(Status::InvalidArgument);
