@@ -21072,6 +21072,11 @@ pub mod vfs {
         }
         #[link(wasm_import_module = "spring:vfs")]
         unsafe extern "C" {
+            #[link_name = "read-lua-table"]
+            pub safe fn core_read_lua_table(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:vfs")]
+        unsafe extern "C" {
             #[link_name = "scan-all-dirs"]
             pub safe fn core_scan_all_dirs(p0: i32) -> i32;
         }

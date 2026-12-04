@@ -1132,6 +1132,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:vfs", "pack-u8", "i32,i32->i32", 127u},
     {"spring:vfs", "read-file", "i32,i32->i32", 127u},
     {"spring:vfs", "read-file-as-string", "i32,i32->i32", 127u},
+    {"spring:vfs", "read-lua-table", "i32,i32->i32", 127u},
     {"spring:vfs", "scan-all-dirs", "i32->i32", 48u},
     {"spring:vfs", "set-map-square-texture", "i32,i32,i32->i64", 31u},
     {"spring:vfs", "sub-dirs", "i32,i32,i32->i32", 127u},

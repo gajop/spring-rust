@@ -1196,6 +1196,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"vfs", "PackU8", 127u, false, false, LoweringStatus::annotated},
 	{"vfs", "ReadFile", 127u, false, false, LoweringStatus::annotated},
 	{"vfs", "ReadFileAsString", 127u, false, false, LoweringStatus::automatic},
+	{"vfs", "ReadLuaTable", 127u, false, false, LoweringStatus::automatic},
 	{"vfs", "ScanAllDirs", 48u, false, false, LoweringStatus::automatic},
 	{"vfs", "SetMapSquareTexture", 31u, false, false, LoweringStatus::automatic},
 	{"vfs", "SubDirs", 127u, false, false, LoweringStatus::annotated},

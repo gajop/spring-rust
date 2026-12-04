@@ -31823,6 +31823,27 @@
     },
     {
       "module": "vfs",
+      "function": "ReadLuaTable",
+      "import_module": "spring:vfs",
+      "import_name": "read-lua-table",
+      "environment_mask": 127,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "vfs",
       "function": "ScanAllDirs",
       "import_module": "spring:vfs",
       "import_name": "scan-all-dirs",
@@ -32349,7 +32370,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1227,
+  "automatic_count": 1228,
   "manual_count": 210,
   "unsupported_count": 17
 }

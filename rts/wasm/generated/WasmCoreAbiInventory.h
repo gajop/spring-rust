@@ -1440,6 +1440,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:vfs", "pack-u8", "i32,i32->i32", 127u, Strategy::manual},
 	{"spring:vfs", "read-file", "i32,i32->i32", 127u, Strategy::manual},
 	{"spring:vfs", "read-file-as-string", "i32,i32->i32", 127u, Strategy::variableInput},
+	{"spring:vfs", "read-lua-table", "i32,i32->i32", 127u, Strategy::variableInput},
 	{"spring:vfs", "scan-all-dirs", "i32->i32", 48u, Strategy::direct},
 	{"spring:vfs", "set-map-square-texture", "i32,i32,i32->i64", 31u, Strategy::variableInput},
 	{"spring:vfs", "sub-dirs", "i32,i32,i32->i32", 127u, Strategy::manual},
