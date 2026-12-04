@@ -53,6 +53,7 @@ public:
 
 	int KeyReleased(int keyCode, int scanCode) override;
 	int KeyPressed(int keyCode, int scanCode, bool isRepeat) override;
+	int TextInput(const std::string& utf8Text) override;
 
 
 private:
@@ -81,6 +82,9 @@ private:
 	spring_time pumpTime;
 	int pumpDraws = 0;
 	// every draw and the first one's time, for the load's draw rate (logged by Kill)
+	/// Single-threaded loading of a game started behind the menu: the menu draws and takes the
+	/// input instead of this screen.
+	bool menuInFront = false;
 	int draws = 0;
 	spring_time firstDrawTime;
 	spring_time slowestPump;

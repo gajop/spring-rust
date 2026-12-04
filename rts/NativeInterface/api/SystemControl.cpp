@@ -134,7 +134,7 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 		// One game at a time: a menu that stays live while a game loads behind it must not
 		// start another before that one has loaded.
 		if (CLoadScreen::GameLoadingBehindMenu()) {
-			LOG_L(L_WARNING, "[%s] refused: a game is still loading", __func__);
+			LOG("[%s] refused: a game is still loading; the caller can try again once it has", __func__);
 			return -1;
 		}
 		if (gameSetup != nullptr) {

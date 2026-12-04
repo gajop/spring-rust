@@ -2,14 +2,9 @@
 
 #include "LuaMenuController.h"
 
-#include <SDL.h>
-
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/InfoConsole.h"
 #include "Game/UI/MouseHandler.h"
-#include "Game/UI/KeyCodes.h"
-#include "Game/UI/ScanCodes.h"
-#include "Rendering/GL/myGL.h"
 #include "Lua/LuaInputReceiver.h"
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
@@ -251,59 +246,16 @@ void CLuaMenuController::DrawScreenInFrontOfGame()
 		m_wasmEnv->DrawScreen();
 }
 
-void CLuaMenuController::FrameWhileGameLoads(bool takeInput)
+void CLuaMenuController::FrameWhileGameLoads()
 {
 	if (m_wasmEnv == nullptr)
 		return;
 
-	// The menu's documents, not the loading game's, for this frame only: the game's contexts and
-	// assets keep the phase they are loaded in (RmlGui::SetMenuOverLoadingGame).
+	// The menu's documents, not the loading game's: the game's contexts and assets keep the
+	// phase they are loaded in (RmlGui::SetMenuOverLoadingGame). Input reaches the menu through
+	// the usual handlers, from the loading screen's event pumps (spring::UnfreezeSpring).
+	const bool over = RmlGui::IsMenuOverLoadingGame();
 	RmlGui::SetMenuOverLoadingGame(true);
-
-	if (takeInput) {
-		// Keyboard and mouse only; window and quit events stay queued for the main loop.
-		SDL_PumpEvents();
-		SDL_Event events[64];
-		int count = 0;
-		while ((count = SDL_PeepEvents(events, 64, SDL_GETEVENT, SDL_KEYDOWN, SDL_MOUSEWHEEL)) > 0) {
-			for (int i = 0; i < count; ++i) {
-				const SDL_Event& event = events[i];
-				switch (event.type) {
-					case SDL_KEYDOWN:
-						KeyPressedInFrontOfGame(CKeyCodes::GetNormalizedSymbol(event.key.keysym.sym),
-							CScanCodes::GetNormalizedSymbol(event.key.keysym.scancode), event.key.repeat != 0);
-						break;
-					case SDL_KEYUP:
-						KeyReleasedInFrontOfGame(CKeyCodes::GetNormalizedSymbol(event.key.keysym.sym),
-							CScanCodes::GetNormalizedSymbol(event.key.keysym.scancode));
-						break;
-					case SDL_TEXTINPUT:
-						TextInputInFrontOfGame(event.text.text);
-						break;
-					case SDL_MOUSEMOTION: {
-						const Uint32 held = event.motion.state;
-						const int button = (held & SDL_BUTTON_LMASK) ? SDL_BUTTON_LEFT
-							: (held & SDL_BUTTON_RMASK) ? SDL_BUTTON_RIGHT
-							: (held & SDL_BUTTON_MMASK) ? SDL_BUTTON_MIDDLE : 0;
-						RmlGui::ProcessMouseMove(event.motion.x, event.motion.y, event.motion.xrel, event.motion.yrel, button);
-					} break;
-					case SDL_MOUSEBUTTONDOWN:
-						RmlGui::ProcessMousePress(event.button.x, event.button.y, event.button.button);
-						break;
-					case SDL_MOUSEBUTTONUP:
-						RmlGui::ProcessMouseRelease(event.button.x, event.button.y, event.button.button);
-						break;
-					case SDL_MOUSEWHEEL:
-						RmlGui::ProcessMouseWheel(float(event.wheel.y));
-						break;
-					default:
-						break;
-				}
-			}
-			if (count < 64)
-				break;
-		}
-	}
 
 	m_wasmEnv->Update();
 	m_wasmEnv->UpdateCallin();
@@ -314,7 +266,7 @@ void CLuaMenuController::FrameWhileGameLoads(bool takeInput)
 	RmlGui::RenderFrame();
 	m_wasmEnv->DrawScreenPost();
 
-	RmlGui::SetMenuOverLoadingGame(false);
+	RmlGui::SetMenuOverLoadingGame(over);
 }
 
 void CLuaMenuController::TextInputInFrontOfGame(const std::string& utf8Text)

@@ -58,10 +58,10 @@ public:
 	bool CanStayInFrontOfLoadingGame() const { return Valid() && HasWasmMenu(); }
 	/// One menu frame while a game started behind the menu loads (the pregame and the loading
 	/// screen call it instead of drawing their own screens): its module's Update and DrawScreen
-	/// and its RmlUi documents, which also get the keyboard and mouse events queued since the
-	/// last frame when `takeInput` (the loading screen; the pregame's main loop delivers them).
-	/// Starting another game is refused until this one has loaded (CLoadScreen::GameLoadingBehindMenu).
-	void FrameWhileGameLoads(bool takeInput);
+	/// and its RmlUi documents. Their input comes through the usual handlers (the pregame's main
+	/// loop, the loading screen's event pumps). Starting another game is refused until this one
+	/// has loaded (CLoadScreen::GameLoadingBehindMenu).
+	void FrameWhileGameLoads();
 
 private:
 	void InitWasmMenu();
