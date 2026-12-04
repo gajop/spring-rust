@@ -1,0 +1,24 @@
+/* Everything here is plain RCSS: the engine's glsl decorator and filter take shader files from the
+   archive by their path from its root (doc/site/content/docs/guides/rendering/rmlui-game-shaders/_index.md). */
+body {
+	width: 100%; height: 100%; margin: 0;
+	font-family: FreeSans; font-size: 22px; color: #eef3fa; background-color: #10161c;
+	/* A curved screen over the whole menu: the picture bent by barrel 0.15 0.15, and clicks with it. */
+	filter: glsl("WasmMenu/shaders/screen.glsl" #ffd9a0 0.35 barrel 0.15 0.15);
+}
+button { display: block; cursor: pointer; }
+/* Near a corner, where the bend is largest. */
+#corner {
+	position: absolute; left: 40px; top: 40px; width: 160px; height: 56px;
+	line-height: 56px; text-align: center; background-color: #2a6f86;
+}
+#corner:hover { background-color: #56c6e8; }
+/* A panel drawn by a shader: two colours and two numbers in, time and pointer from the engine. */
+#panel {
+	position: absolute; left: 40%; top: 30%; width: 25%; height: 40%;
+	decorator: glsl("WasmMenu/shaders/panel.glsl" #1e3a5c #7fd0ff 6 1.5);
+}
+/* The module draws into a render target; <texture flip="y"> shows it. */
+#view { position: absolute; right: 6%; top: 30%; width: 20%; height: 40%; }
+#view texture { display: block; width: 100%; height: 100%; }
+#status { position: absolute; left: 40px; bottom: 40px; }
