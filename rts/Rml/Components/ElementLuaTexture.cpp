@@ -176,8 +176,10 @@ void ElementLuaTexture::OnPropertyChange(const Rml::PropertyIdSet& changed_prope
 {
 	Element::OnPropertyChange(changed_properties);
 
+	// The geometry is made again at the next render: properties change before the layout, and a
+	// quad made now would keep the size from before it (none, for a new element).
 	if (!(changed_properties & checked_properties).Empty()) {
-		GenerateGeometry();
+		geometry_dirty = true;
 	}
 }
 
