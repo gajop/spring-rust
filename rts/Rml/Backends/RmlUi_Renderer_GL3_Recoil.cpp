@@ -35,6 +35,7 @@
 #include <algorithm>
 #include <cmath>
 #include "RmlUi_Backend.h"
+#include "RmlUi_GameShaders.h"
 #include <RmlUi/Core/Log.h>
 
 #include "Rendering/GL/VAO.h"
@@ -319,6 +320,47 @@ void main() {
 	finalColor = texture(_tex, fragTexCoord).a * in_region.x * in_region.y * _color;
 }
 )";
+
+// What a game's `glsl` shader (RmlUi_GameShaders.h) is given before its own text, which follows
+// at line 1 and writes `main`. Colours are straight (not premultiplied) and output is
+// premultiplied alpha, like every RmlUi draw.
+#define GAME_SHADER_COMMON \
+	"uniform float u_time;            // seconds since the interface started\n" \
+	"uniform vec2 u_size;             // the element's size in pixels\n" \
+	"uniform vec2 u_pointer;          // the pointer in pixels from the element's top-left\n" \
+	"uniform float u_dp;              // pixels per dp (density-independent pixel)\n" \
+	"uniform vec4 u_colors[4];        // the colours the style gives, in order\n" \
+	"uniform float u_params[8];       // the numbers the style (or shader-params) gives\n"
+
+// A decorator draws the element's box: `rml_local()` is the pixel in it from its top-left.
+static const char* game_shader_header_decorator = RMLUI_SHADER_HEADER "#define RML_DECORATOR 1\n"
+	GAME_SHADER_COMMON R"(
+in vec2 fragTexCoord;
+in vec4 fragColor; // alpha: the element's opacity
+out vec4 finalColor;
+vec2 rml_local() { return fragTexCoord * u_size; }
+#line 1
+)";
+
+// A filter redraws what the element drew (or, as backdrop-filter, what is behind it):
+// `rml_sample(px)` reads it at a screen pixel, `rml_sample_blurred` its blurred copy (filter's
+// blur length), `rml_screen()` is this pixel, `rml_local()` the pixel from the element's top-left.
+static const char* game_shader_header_filter = RMLUI_SHADER_HEADER "#define RML_FILTER 1\n"
+	GAME_SHADER_COMMON R"(
+uniform sampler2D u_texture;
+uniform sampler2D u_blurred;
+uniform vec2 u_resolution;        // the screen in pixels
+uniform vec4 u_rect;              // the element: x, y, width, height in pixels from the screen's top-left
+in vec2 fragTexCoord;
+out vec4 finalColor;
+vec2 rml_screen() { return vec2(gl_FragCoord.x, u_resolution.y - gl_FragCoord.y); }
+vec2 rml_local() { return rml_screen() - u_rect.xy; }
+vec2 rml_uv(vec2 px) { return vec2(px.x, u_resolution.y - px.y) / u_resolution; }
+vec4 rml_sample(vec2 px) { return texture(u_texture, rml_uv(px)); }
+vec4 rml_sample_blurred(vec2 px) { return texture(u_blurred, rml_uv(px)); }
+#line 1
+)";
+#undef GAME_SHADER_COMMON
 
 enum class ProgramId
 {
@@ -717,6 +759,34 @@ RenderInterface_GL3_Recoil::~RenderInterface_GL3_Recoil()
 		shaderHandler->ReleaseProgramObjects("[Rml RenderInterface]");
 		program_data.reset();
 	}
+	shaderHandler->ReleaseProgramObjects("[Rml GameShaders]");
+	game_programs.clear();
+}
+
+Shader::IProgramObject* RenderInterface_GL3_Recoil::GameProgram(const Rml::String& path, const Rml::String& source, bool filter)
+{
+	if (source.empty() || !program_data)
+		return nullptr;
+	std::string key = (filter ? "F" : "D") + source;
+	if (const auto it = game_programs.find(key); it != game_programs.end())
+		return it->second;
+
+	const std::string name = path + "#" + std::to_string(++game_program_count);
+	const std::string frag = std::string(filter ? game_shader_header_filter : game_shader_header_decorator) + source;
+	auto program = shaderHandler->CreateProgramObject("[Rml GameShaders]", name);
+	program->AttachShaderObject(shaderHandler->CreateShaderObject(filter ? shader_vert_passthrough : shader_vert_main, "", GL_VERTEX_SHADER));
+	program->AttachShaderObject(shaderHandler->CreateShaderObject(frag, "", GL_FRAGMENT_SHADER));
+	program->BindAttribLocations<Gfx::VA_TYPE_RML_VERTEX>();
+	program->Link();
+	if (!program->IsValid()) {
+		LOG_L(L_ERROR, "[RmlUi] glsl %s '%s': %s", filter ? "filter" : "decorator", path.c_str(), program->GetLog().c_str());
+		shaderHandler->ReleaseProgramObject("[Rml GameShaders]", name);
+		program = nullptr;
+	} else {
+		LOG("[RmlUi] glsl %s '%s' compiled", filter ? "filter" : "decorator", path.c_str());
+	}
+	game_programs.emplace(std::move(key), program);
+	return program;
 }
 
 void RenderInterface_GL3_Recoil::SetViewport(int width, int height, int offset_x, int offset_y)
@@ -1463,8 +1533,44 @@ std::vector<Rml::Rectanglei> RenderInterface_GL3_Recoil::DamageRects() const
 
 enum class FilterType
 {
-	Invalid = 0, Passthrough, Blur, DropShadow, ColorMatrix, MaskImage
+	Invalid = 0, Passthrough, Blur, DropShadow, ColorMatrix, MaskImage, Game
 };
+
+// The values a game shader (`glsl` decorator or filter) is drawn with.
+struct GameShaderValues
+{
+	Shader::IProgramObject* program = nullptr;
+	Rml::Colourf colors[RmlGui::GameShaderColors] = {};
+	float params[RmlGui::GameShaderParams] = {};
+	float dp = 1.0f;
+	Rml::Vector2f dimensions;
+	const RmlGui::GameShaderLive* live = nullptr;
+};
+
+static void ReadGameShaderValues(GameShaderValues& out, const Rml::Dictionary& parameters)
+{
+	for (int i = 0; i < RmlGui::GameShaderColors; i++) {
+		const Rml::Colourb c = Rml::Get(parameters, "color" + std::to_string(i), Rml::Colourb(0, 0, 0, 0));
+		out.colors[i] = Rml::Colourf(c.red / 255.f, c.green / 255.f, c.blue / 255.f, c.alpha / 255.f);
+	}
+	for (int i = 0; i < RmlGui::GameShaderParams; i++)
+		out.params[i] = Rml::Get(parameters, "param" + std::to_string(i), 0.0f);
+	out.dp = Rml::Get(parameters, "dp", 1.0f);
+	out.dimensions = Rml::Get(parameters, "dimensions", Rml::Vector2f(0.f));
+	out.live = static_cast<const RmlGui::GameShaderLive*>(Rml::Get(parameters, "live", static_cast<void*>(nullptr)));
+}
+
+static void SetGameShaderUniforms(Shader::IProgramObject* program, const GameShaderValues& values, Rml::Vector2f size,
+	Rml::Vector2f pointer)
+{
+	program->SetUniform("u_time", float(Rml::GetSystemInterface()->GetElapsedTime()));
+	program->SetUniform("u_size", size.x, size.y);
+	program->SetUniform("u_pointer", pointer.x, pointer.y);
+	program->SetUniform("u_dp", values.dp);
+	program->SetUniform4v("u_colors", RmlGui::GameShaderColors, &values.colors[0][0]);
+	const float* params = (values.live && values.live->override_params) ? values.live->params.data() : values.params;
+	program->SetUniform1v("u_params", RmlGui::GameShaderParams, params);
+}
 struct CompiledFilter
 {
 	FilterType type;
@@ -1481,6 +1587,9 @@ struct CompiledFilter
 
 	// ColorMatrix
 	Rml::Matrix4f color_matrix;
+
+	// Game
+	GameShaderValues game;
 };
 
 Rml::CompiledFilterHandle
@@ -1570,6 +1679,16 @@ RenderInterface_GL3_Recoil::CompileFilter(const Rml::String& name, const Rml::Di
 		// clang-format on
 	}
 
+	else if (name == "glsl") {
+		const Rml::String source = Rml::Get(parameters, "source", Rml::String());
+		filter.game.program = GameProgram(Rml::Get(parameters, "path", Rml::String()), source, true);
+		if (filter.game.program == nullptr)
+			return {};
+		filter.type = FilterType::Game;
+		filter.sigma = Rml::Get(parameters, "blur", 0.0f);
+		ReadGameShaderValues(filter.game, parameters);
+	}
+
 	if (filter.type != FilterType::Invalid)
 		return reinterpret_cast<Rml::CompiledFilterHandle>(new CompiledFilter(std::move(filter)));
 
@@ -1584,7 +1703,7 @@ void RenderInterface_GL3_Recoil::ReleaseFilter(Rml::CompiledFilterHandle filter)
 
 enum class CompiledShaderType
 {
-	Invalid = 0, Gradient, Creation
+	Invalid = 0, Gradient, Creation, Game
 };
 struct CompiledShader
 {
@@ -1599,6 +1718,9 @@ struct CompiledShader
 
 	// Shader
 	Rml::Vector2f dimensions;
+
+	// Game
+	GameShaderValues game;
 };
 
 Rml::CompiledShaderHandle
@@ -1654,6 +1776,13 @@ RenderInterface_GL3_Recoil::CompileShader(const Rml::String& name, const Rml::Di
 			shader.type = CompiledShaderType::Creation;
 			shader.dimensions = Rml::Get(parameters, "dimensions", Rml::Vector2f(0.f));
 		}
+	} else if (name == "glsl") {
+		const Rml::String source = Rml::Get(parameters, "source", Rml::String());
+		shader.game.program = GameProgram(Rml::Get(parameters, "path", Rml::String()), source, false);
+		if (shader.game.program == nullptr)
+			return {};
+		shader.type = CompiledShaderType::Game;
+		ReadGameShaderValues(shader.game, parameters);
 	}
 
 	if (shader.type != CompiledShaderType::Invalid)
@@ -1708,6 +1837,22 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 			RenderProfile::AddDraw(GL_TRIANGLES, geometry->num_indices);
 			glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
 			geometry->vao->Unbind();
+		}
+			break;
+		case CompiledShaderType::Game: {
+			UseProgram(ProgramId::None);
+			Shader::IProgramObject* program = shader.game.program;
+			program->Enable();
+			program->SetUniformMatrix4x4(Uniform::Transform, false, transform.data());
+			program->SetUniform(Uniform::Translate, translation.x, translation.y);
+			const Rml::Vector2f origin = translation + geometry->lo;
+			SetGameShaderUniforms(program, shader.game, shader.game.dimensions, pointer - origin);
+
+			geometry->vao->Bind();
+			RenderProfile::AddDraw(GL_TRIANGLES, geometry->num_indices);
+			glDrawElements(GL_TRIANGLES, geometry->num_indices, GL_UNSIGNED_INT, nullptr);
+			geometry->vao->Unbind();
+			program->Disable();
 		}
 			break;
 		case CompiledShaderType::Invalid: {
@@ -1838,6 +1983,47 @@ void RenderInterface_GL3_Recoil::RenderFilters(Rml::Span<const Rml::CompiledFilt
 
 				DrawFullscreenQuad();
 
+				render_layers.SwapPostprocessPrimarySecondary();
+				glEnable(GL_BLEND);
+			}
+				break;
+			case FilterType::Game: {
+				const Rml::Rectanglei rect = scissor_state.Valid()
+					? scissor_state
+					: Rml::Rectanglei::FromSize({viewport_width, viewport_height});
+				const Gfx::FramebufferData& source = render_layers.GetPostprocessPrimary();
+				const Gfx::FramebufferData& blurred = render_layers.GetPostprocessTertiary();
+				if (filter.sigma >= 0.5f) {
+					// The input, blurred, beside it: one copy and RmlUi's own blur.
+					glBindFramebuffer(GL_READ_FRAMEBUFFER, source.framebuffer);
+					glBindFramebuffer(GL_DRAW_FRAMEBUFFER, blurred.framebuffer);
+					glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, blurred.width, blurred.height,
+									  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+					glDisable(GL_BLEND);
+					RenderBlur(filter.sigma, blurred, render_layers.GetPostprocessScratch(), VerticallyFlipped(rect, viewport_height));
+					glEnable(GL_BLEND);
+				}
+
+				const Gfx::FramebufferData& destination = render_layers.GetPostprocessSecondary();
+				UseProgram(ProgramId::None);
+				Shader::IProgramObject* program = filter.game.program;
+				program->Enable();
+				program->SetUniform("u_texture", 0);
+				program->SetUniform("u_blurred", 1);
+				program->SetUniform("u_resolution", float(viewport_width), float(viewport_height));
+				program->SetUniform("u_rect", float(rect.Left()), float(rect.Top()), float(rect.Width()), float(rect.Height()));
+				SetGameShaderUniforms(program, filter.game, Rml::Vector2f(rect.Size()), pointer - Rml::Vector2f(rect.Position()));
+
+				glActiveTexture(GL_TEXTURE1);
+				Gfx::BindTexture(filter.sigma >= 0.5f ? blurred : source);
+				glActiveTexture(GL_TEXTURE0);
+				Gfx::BindTexture(source);
+				glDisable(GL_BLEND);
+				glBindFramebuffer(GL_FRAMEBUFFER, destination.framebuffer);
+
+				DrawFullscreenQuad();
+
+				program->Disable();
 				render_layers.SwapPostprocessPrimarySecondary();
 				glEnable(GL_BLEND);
 			}
@@ -2014,7 +2200,7 @@ RenderInterface_GL3_Recoil::operator bool() const
 
 RenderInterface_GL3_Recoil::RenderLayerStack::RenderLayerStack()
 {
-	fb_postprocess.resize(4);
+	fb_postprocess.resize(5);
 }
 
 RenderInterface_GL3_Recoil::RenderLayerStack::~RenderLayerStack()
