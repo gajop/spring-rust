@@ -118,6 +118,67 @@ void main() {
 }
 )";
 
+// Text from a signed distance field (FontEngineDistanceField). The atlas holds 128 at a glyph's
+// edge and `_spread` texels of distance on either side; the edge is resolved per pixel from how
+// many atlas texels one screen pixel covers, so it stays one pixel soft at any size or transform.
+// The font engine packs each layer's kind and width into the integer parts of the texture
+// coordinates (u + 2 * code_u, v + 2 * code_v; codes below 64 keep the coordinates exact):
+//   code_u = kind + 8 * a, code_v = b
+//   kind 0 fill · 1 outline: the edge moved out by b/4 texels · 2 soft edge (glow, blur):
+//   moved out by a texels, softened over b/4 · 3 and 4 the lit and the shaded walls of a bevel
+//   b/4 texels wide, raised (a = 0) or cut in (a = 1), lit from the top left.
+static const char* shader_frag_distance_text = RMLUI_SHADER_HEADER R"(
+uniform sampler2D _tex;
+uniform float _spread;
+in vec2 fragTexCoord;
+in vec4 fragColor;
+
+out vec4 finalColor;
+
+float field(vec2 uv) {
+	return (texture(_tex, uv).r * 255.0 - 128.0) * (_spread / 127.0);
+}
+
+void main() {
+	// Codes are whole; uv in [0, 1] lies a half away from the next code either side, so an
+	// interpolated 2c - epsilon at a quad's edge still reads code c.
+	vec2 code = floor((fragTexCoord + 0.5) * 0.5);
+	vec2 uv = fragTexCoord - 2.0 * code;
+	float kind = mod(code.x, 8.0);
+	float a = floor(code.x / 8.0);
+	float b = code.y * 0.25;
+
+	vec2 size = vec2(textureSize(_tex, 0));
+	vec2 texels = uv * size;
+	// Atlas texels under one screen pixel.
+	float px = max(0.5 * (length(dFdx(texels)) + length(dFdy(texels))), 1.0 / 64.0);
+	float d = field(uv);
+
+	float alpha;
+	if (kind < 0.5) {
+		alpha = clamp(d / px + 0.5, 0.0, 1.0);
+	} else if (kind < 1.5) {
+		alpha = clamp((d + b) / px + 0.5, 0.0, 1.0);
+	} else if (kind < 2.5) {
+		float soft = max(b, px);
+		alpha = smoothstep(-a - soft, -a + soft, d);
+	} else {
+		vec2 t = 1.0 / size;
+		vec2 g = vec2(field(uv + vec2(t.x, 0.0)) - field(uv - vec2(t.x, 0.0)),
+		              field(uv + vec2(0.0, t.y)) - field(uv - vec2(0.0, t.y)));
+		float len = length(g);
+		vec2 inward = len > 1e-4 ? g / len : vec2(0.0);
+		float inside = clamp(d / px + 0.5, 0.0, 1.0);
+		float band = inside * (1.0 - smoothstep(b - px, b + px, d));
+		// Light from the top left (y grows down): a raised wall faces it where the inward
+		// direction points down and right; a cut wall where it points up and left.
+		float facing = dot(inward, vec2(0.70710678)) * (a > 0.5 ? -1.0 : 1.0);
+		alpha = band * (kind < 3.5 ? max(facing, 0.0) : max(-facing, 0.0));
+	}
+	finalColor = fragColor * alpha;
+}
+)";
+
 enum class ShaderGradientFunction
 {
 	Linear, Radial, Conic, RepeatingLinear, RepeatingRadial, RepeatingConic
@@ -332,6 +393,7 @@ enum class ProgramId
 	BlendMask,
 	Blur,
 	DropShadow,
+	DistanceText,
 	Count,
 };
 enum class VertShaderId
@@ -352,6 +414,7 @@ enum class FragShaderId
 	BlendMask,
 	Blur,
 	DropShadow,
+	DistanceText,
 	Count,
 };
 
@@ -376,6 +439,7 @@ UniformStr(StopPositions, "_stop_positions");
 UniformStr(NumStops, "_num_stops");
 UniformStr(Value, "_value");
 UniformStr(Dimensions, "_dimensions");
+UniformStr(Spread, "_spread");
 #undef UniformStr
 }
 
@@ -430,6 +494,7 @@ static const FragShaderDefinition frag_shader_definitions[] = {
 	{FragShaderId::BlendMask,   "blend_mask",   shader_frag_blend_mask},
 	{FragShaderId::Blur,        "blur",         shader_frag_blur},
 	{FragShaderId::DropShadow,  "drop_shadow",  shader_frag_drop_shadow},
+	{FragShaderId::DistanceText, "distance_text", shader_frag_distance_text},
 };
 static const ProgramDefinition program_definitions[] = {
 	{ProgramId::Color,       "color",        VertShaderId::Main,        FragShaderId::Color},
@@ -441,6 +506,7 @@ static const ProgramDefinition program_definitions[] = {
 	{ProgramId::BlendMask,   "blend_mask",   VertShaderId::Passthrough, FragShaderId::BlendMask},
 	{ProgramId::Blur,        "blur",         VertShaderId::Blur,        FragShaderId::Blur},
 	{ProgramId::DropShadow,  "drop_shadow",  VertShaderId::Passthrough, FragShaderId::DropShadow},
+	{ProgramId::DistanceText, "distance_text", VertShaderId::Main,      FragShaderId::DistanceText},
 };
 // clang-format on
 
@@ -1022,8 +1088,14 @@ void RenderInterface_GL3_Recoil::RenderGeometry(Rml::CompiledGeometryHandle hand
 
 	auto* geometry = (Gfx::CompiledGeometryData*) handle;
 
+	const auto distance_field = texture ? distance_field_textures.find(texture) : distance_field_textures.end();
 	if (texture == TexturePostprocess) {
 		// Do nothing.
+	} else if (distance_field != distance_field_textures.end()) {
+		auto* program = UseProgram(ProgramId::DistanceText);
+		SubmitTransformUniform(translation);
+		program->SetUniform(Uniform::Spread, distance_field->second);
+		glBindTexture(GL_TEXTURE_2D, (GLuint) texture);
 	} else if (texture) {
 		UseProgram(ProgramId::Texture);
 		SubmitTransformUniform(translation);
@@ -1385,8 +1457,35 @@ void RenderInterface_GL3_Recoil::RenderBlur(float sigma, const Gfx::FramebufferD
 	SetScissor(original_scissor);
 }
 
+Rml::TextureHandle RenderInterface_GL3_Recoil::GenerateDistanceFieldTexture(Rml::Span<const Rml::byte> source_data,
+	Rml::Vector2i source_dimensions, float spread)
+{
+	GLuint texture_id = 0;
+	glGenTextures(1, &texture_id);
+	if (texture_id == 0) {
+		Rml::Log::Message(Rml::Log::LT_ERROR, "Failed to generate distance-field texture.");
+		return {};
+	}
+
+	glBindTexture(GL_TEXTURE_2D, texture_id);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, source_dimensions.x, source_dimensions.y, 0, GL_RED, GL_UNSIGNED_BYTE, source_data.data());
+	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glGenerateMipmap(GL_TEXTURE_2D);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+	glBindTexture(GL_TEXTURE_2D, 0);
+
+	const auto handle = (Rml::TextureHandle) texture_id;
+	distance_field_textures[handle] = spread;
+	return handle;
+}
+
 void RenderInterface_GL3_Recoil::ReleaseTexture(Rml::TextureHandle texture_handle)
 {
+	distance_field_textures.erase(texture_handle);
 	glDeleteTextures(1, (GLuint*) &texture_handle);
 }
 

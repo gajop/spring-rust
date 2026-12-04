@@ -37,6 +37,7 @@
 #include <RmlUi/Core/Types.h>
 #include <bitset>
 #include <cstdint>
+#include <unordered_map>
 #include <vector>
 
 enum class ProgramId;
@@ -112,6 +113,11 @@ public:
 	// Can be passed to RenderGeometry() to leave the bound texture and used program unchanged.
 	static constexpr Rml::TextureHandle TexturePostprocess = Rml::TextureHandle(-2);
 
+	// A single-channel signed distance field (128 at the edge, `spread` texels of distance on
+	// each side of it), filtered and mipmapped. Geometry drawn with it goes through the
+	// distance-field text program instead of the plain texture one (FontEngineDistanceField).
+	Rml::TextureHandle GenerateDistanceFieldTexture(Rml::Span<const Rml::byte> source_data, Rml::Vector2i source_dimensions, float spread);
+
 private:
 	Shader::IProgramObject* UseProgram(ProgramId program_id);
 	int GetUniformLocation(const char* name) const;
@@ -142,6 +148,9 @@ private:
 	std::vector<Rml::Rectanglei> DamageRects() const;
 	static constexpr int DamageTile = 64;
 	std::vector<std::uint8_t> damage_tiles;
+
+	// Distance-field textures and their spread in texels (GenerateDistanceFieldTexture).
+	std::unordered_map<Rml::TextureHandle, float> distance_field_textures;
 	int damage_cols = 0, damage_rows = 0;
 	int damage_width = 0, damage_height = 0;
 	bool damage_enabled = true;
