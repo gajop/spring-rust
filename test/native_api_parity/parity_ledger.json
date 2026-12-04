@@ -22995,6 +22995,25 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "rml_ui.LoadFontFaceWithOptions": {
+      "level": "exempt",
+      "reason": "Lua's RmlUi.LoadFontFace with its fifth argument (distance_field): loads a font face with the game's choice of fallback, weight, face index and rendering (bitmap or distance field). Reviewed exemption: no function can reach verified while the parity runs record no Wasm-compared environments. test/engine/Rml/TestFontEngineSelect.cpp checks per-face distance-field and bitmap faces, the player override and font effects on both.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "rml_ui.ElementGetTagName": {
       "level": "untested",
       "grandfathered": true,
@@ -30851,6 +30870,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 24
+    "exempt": 30
   }
 }

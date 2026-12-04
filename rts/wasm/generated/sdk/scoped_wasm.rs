@@ -3151,7 +3151,8 @@ pub mod rml_ui {
         ContextAddEventListenerValue, DataModelBindEventValue, DataModelGetStringValue,
         ElementAddEventListenerValue, ElementFormControlInputGetSelectionValue,
         ElementFormControlTextAreaGetSelectionValue, ElementGetAttributeValue,
-        EventGetParameterStringValue, EventGetTypeValue, RmlRegisterEventTypeOptions,
+        EventGetParameterStringValue, EventGetTypeValue, RmlFontFaceOptions,
+        RmlRegisterEventTypeOptions,
     };
     use alloc::vec::Vec;
     use crate::{Result, ApiError, ErrorCode};
@@ -3632,6 +3633,40 @@ pub mod rml_ui {
             string0.as_c_str(),
             fallback,
             &input2,
+        )
+    }
+    pub fn load_font_face_with_options(
+        file_path: &str,
+        options: RmlFontFaceOptions,
+    ) -> Result<bool> {
+        let string0 = alloc::ffi::CString::new(file_path)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let mut input1 = super::Writer::default();
+        input1.align(4);
+        input1.align(4);
+        input1.u32(((options).fallback) as u32);
+        input1.align(4);
+        input1.u32(((options).weight).is_some() as u32);
+        input1.align(4);
+        if let Some(payload) = ((options).weight).as_ref() {
+            input1.align(4);
+            input1.bytes.extend_from_slice(&(*payload).to_le_bytes());
+        } else {
+            input1.zeroes(4);
+        }
+        input1.align(4);
+        input1.align(4);
+        input1.bytes.extend_from_slice(&((options).face_index).to_le_bytes());
+        input1.align(4);
+        input1.u32(((options).distance_field) as u32);
+        input1.align(4);
+        let input1: [u8; 20] = input1
+            .bytes
+            .try_into()
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        spring_sdk_internal::generated::borrowed::rml_ui::load_font_face_with_options(
+            string0.as_c_str(),
+            &input1,
         )
     }
     pub fn regiser_event_type(

@@ -147,9 +147,18 @@ void CPreGame::LoadSaveFile(const std::string& save)
 	gu->globalQuit = true;
 }
 
+bool CPreGame::BehindMenu() const
+{
+	return clientSetup != nullptr && clientSetup->behindMenu;
+}
+
 int CPreGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (clientSetup->behindMenu && luaMenuController != nullptr && luaMenuController->CanStayInFrontOfLoadingGame()) {
+		luaMenuController->KeyPressedInFrontOfGame(keyCode, scanCode, isRepeat);
+		return 0;
+	}
 	if (keyCode != SDLK_ESCAPE)
 		return 0;
 
@@ -188,10 +197,17 @@ bool CPreGame::Draw()
 #ifndef HEADLESS
 	RECOIL_DETAILED_TRACY_ZONE;
 
-	ClearScreen();
-	// the menu's game loads quietly; the game's own loading screen follows
-	if (clientSetup->behindMenu)
+	// A game started behind the menu: the menu keeps drawing (its input comes through the main
+	// loop, keys below) while the server starts and the game's data arrives.
+	if (clientSetup->behindMenu) {
+		if (luaMenuController != nullptr && luaMenuController->CanStayInFrontOfLoadingGame())
+			luaMenuController->FrameWhileGameLoads(false);
+		else
+			ClearScreen();
 		return true;
+	}
+
+	ClearScreen();
 
 	static constexpr const float4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
 

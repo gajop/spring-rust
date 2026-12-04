@@ -30328,8 +30328,8 @@ pub(crate) mod rml_ui {
         EventGetParameterTypeValue, EventGetPhaseValue, EventGetTargetElementValue,
         EventGetTypeValue, EventIsImmediatePropagatingValue, EventIsInterruptibleValue,
         EventIsPropagatingValue, GetContextValue, RmlDataFieldDef, RmlDataValue,
-        RmlDocumentShowOptions, RmlRegisterEventTypeOptions, Vector2fNewValue,
-        Vector2iNewValue,
+        RmlDocumentShowOptions, RmlFontFaceOptions, RmlRegisterEventTypeOptions,
+        Vector2fNewValue, Vector2iNewValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -35363,6 +35363,35 @@ pub(crate) mod rml_ui {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn load_font_face_with_options(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::RmlUiApi>,
+        file_path: &str,
+        options: RmlFontFaceOptions,
+    ) -> Result<bool> {
+        let mut inputs = Inputs::default();
+        let storage_file_path = std::ffi::CString::new(file_path)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_file_path = storage_file_path.as_ptr() as _;
+        let native_options = to_rml_font_face_options(&(options), &mut inputs)?;
+        let query = sys::RmlLoadFontFaceWithOptionsQuery {
+            filePath: native_file_path,
+            options: native_options,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .LoadFontFaceWithOptions
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::RmlLoadFontFaceResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn regiser_event_type(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::RmlUiApi>,
@@ -35704,6 +35733,25 @@ pub(crate) mod rml_ui {
             hasModal: value.modal.is_some(),
             focus: native_focus,
             hasFocus: value.focus.is_some(),
+        })
+    }
+    fn to_rml_font_face_options(
+        value: &RmlFontFaceOptions,
+        _inputs: &mut Inputs,
+    ) -> Result<sys::RmlFontFaceOptions> {
+        let native_fallback = value.fallback as _;
+        let native_weight = match &value.weight {
+            Some(value) => *(value) as _,
+            None => unsafe { core::mem::zeroed() }
+        };
+        let native_face_index = value.face_index as _;
+        let native_distance_field = value.distance_field as _;
+        Ok(sys::RmlFontFaceOptions {
+            fallback: native_fallback,
+            weight: native_weight,
+            hasWeight: value.weight.is_some(),
+            faceIndex: native_face_index,
+            distanceField: native_distance_field,
         })
     }
     fn to_rml_register_event_type_options(

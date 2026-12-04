@@ -10,6 +10,7 @@
 #include <algorithm>
 
 #include "Game/Game.h"
+#include "Game/LoadScreen.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/IVideoCapturing.h"
@@ -130,6 +131,12 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 	const std::string scriptFullName = dataDirLocater.GetWriteDirPath() + "script.txt";
 
 	if (!newProcess) {
+		// One game at a time: a menu that stays live while a game loads behind it must not
+		// start another before that one has loaded.
+		if (CLoadScreen::GameLoadingBehindMenu()) {
+			LOG_L(L_WARNING, "[%s] refused: a game is still loading", __func__);
+			return -1;
+		}
 		if (gameSetup != nullptr) {
 			gameSetup->reloadScript = scriptText;
 		}

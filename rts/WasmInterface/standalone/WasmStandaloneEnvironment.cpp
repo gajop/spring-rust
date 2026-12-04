@@ -370,6 +370,18 @@ void WasmStandaloneEnvironment::DrawScreen()
 		m_eventClient->DrawScreen();
 }
 
+void WasmStandaloneEnvironment::UpdateCallin()
+{
+	if (m_eventClient)
+		m_eventClient->Update();
+}
+
+void WasmStandaloneEnvironment::DrawScreenPost()
+{
+	if (m_eventClient)
+		m_eventClient->DrawScreenPost();
+}
+
 bool WasmStandaloneEnvironment::HasModules(WasmEnvironment environment) const
 {
 	return m_wasmSystem && m_wasmSystem->HasModules(environment);

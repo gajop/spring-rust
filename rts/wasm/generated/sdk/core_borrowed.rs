@@ -3809,6 +3809,11 @@ pub mod borrowed {
             }
             #[link(wasm_import_module = "spring:rml-ui")]
             unsafe extern "C" {
+                #[link_name = "load-font-face-with-options"]
+                pub safe fn load_font_face_with_options(arg0: i32) -> i64;
+            }
+            #[link(wasm_import_module = "spring:rml-ui")]
+            unsafe extern "C" {
                 #[link_name = "regiser-event-type"]
                 pub safe fn regiser_event_type(arg0: i32) -> i64;
             }
@@ -5079,6 +5084,30 @@ pub mod borrowed {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let _ = (file_path, fallback, weight);
+                Err(unreachable!())
+            }
+        }
+
+        #[inline]
+        pub fn load_font_face_with_options(file_path: &core::ffi::CStr, options: &[u8; 20]) -> Result<bool> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut descriptor = [0u8; 28];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(file_path.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            debug_assert_eq!(options.len(), 20usize);
+            if !super::__core_borrowed_wire::put_fixed(&mut descriptor, &mut cursor, options, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let packed = raw::load_font_face_with_options(descriptor_ptr) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 { return Err(ApiError::new(status)); }
+            Ok((packed as u32) != 0)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (file_path, options);
                 Err(unreachable!())
             }
         }
@@ -6439,5 +6468,5 @@ pub mod borrowed {
     }
 
 #[doc(hidden)]
-    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 222;
+    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 223;
 }

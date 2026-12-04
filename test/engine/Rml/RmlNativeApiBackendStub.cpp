@@ -6,6 +6,8 @@
 
 #include "Rml/Backends/RmlUi_Backend.h"
 
+#include <RmlUi/Core/Core.h>
+
 #include <unordered_map>
 #include <unordered_set>
 
@@ -85,6 +87,12 @@ void* RmlGui::GetContextOwner(const Rml::Context* context)
 {
 	const auto iter = contextOwners.find(const_cast<Rml::Context*>(context));
 	return iter == contextOwners.end() ? nullptr : iter->second.owner;
+}
+
+// No engine font choice here: RmlUi's own font loading.
+bool RmlGui::LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool)
+{
+	return Rml::LoadFontFace(file_path, fallback, weight, face_index);
 }
 
 const char* RmlGui::GetAssetVfsModes()

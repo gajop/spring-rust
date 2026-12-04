@@ -94,24 +94,44 @@ can read a game's unit or faction tables without starting it.
 
 ## Distance-field text
 
-`RmlDistanceFieldText = 1` (springsettings) renders RmlUi text from signed distance fields: sharp
-at any scale, and `font-effect` outline, glow, shadow and blur become distance-field passes.
-Two effects are added, which need it:
+A game chooses, per font face as it loads it, whether its text is drawn from signed distance
+fields: sharp at any size, scale or transform, with `font-effect` outline, glow, shadow and blur
+as passes over the same glyphs. Faces it does not mark stay bitmaps (RmlUi's own engine). This is
+how Unity's TextMesh Pro and Godot pick it too: the font asset carries its render mode, not the
+element. RmlUi resolves an element's font by family, style and weight, so a family is drawn by the
+engine its faces were loaded into.
+
+```lua
+RmlUi.LoadFontFace("ui/fonts/Cinzel-Bold.ttf", false, RmlUi.font_weight.Auto, 0, true) -- the last: distance field
+```
+
+```rust
+spring.rml_ui().load_font_face_with_options("ui/fonts/Cinzel-Bold.ttf",
+    spring::rml_ui::RmlFontFaceOptions { distance_field: true, ..Default::default() })?;
+```
+
+Two effects are added for distance-field faces:
 
 ```css
 h1 { font-effect: bevel(0.06em #ffffff99 #00000099); }
 h2 { font-effect: engrave(0.06em #ffffff99 #00000099); }
 ```
 
-The arguments are width, light colour and shade colour (the values above are the defaults).
-The setting is read when RmlUi starts and applies to every font; without it the effect names are
-accepted and draw nothing.
+The arguments are width, light colour and shade colour (the values above are the defaults). On a
+bitmap face they are accepted and draw nothing; outline, glow, shadow and blur draw on both kinds.
+A fallback face fills in missing glyphs for both kinds of face.
+
+The player's `RmlDistanceFieldText` setting overrides the game: `0` (default) as the game chose,
+`1` every face from distance fields, `2` every face a bitmap. It is read when RmlUi starts.
 
 ## A live game behind the menu
 
 A start script with `BehindMenu=1` starts a local game that the menu stays in front of: the
 menu's documents draw over it and take all input, and the game keeps its own camera. A menu uses
-it for an animated background (a skirmish replaying, a scene). While the game loads the menu does
-not draw or take input, so start it before the menu is first shown or show a loading picture of
-its own.
+it for an animated background (a skirmish replaying, a scene). While that game starts and loads,
+the menu keeps drawing and taking input instead of a loading screen: its module's `Update` (with
+its own clock), `DrawScreen` and `DrawScreenPost` and its documents run between loading steps,
+so its frame rate follows how often loading lets the screen draw. Starting or reloading another
+game (`Spring.Reload`, `reload`) is refused, with a warning, until this one has loaded. With
+`LoadingMT=1` the game's own loading screen is shown instead.
 See [start script format]({{% ref "/articles/start-script-format" %}}).

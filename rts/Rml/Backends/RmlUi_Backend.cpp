@@ -33,6 +33,7 @@
 #include <RmlUi/Core/Profiling.h>
 #include <RmlUi/Debugger.h>
 #include <SDL.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <functional>
@@ -66,17 +67,21 @@
 #include "RmlUi_SystemInterface.h"
 #include "RmlUi_VFSFileInterface.h"
 #ifndef HEADLESS
-#include "Rml/Fonts/FontEngineDistanceField.h"
+#include "Rml/Fonts/FontEngineSelect.h"
 #endif
 #include "System/Config/ConfigHandler.h"
 #include "System/Input/InputHandler.h"
 #include "System/Log/ILog.h"
 #include "System/FileSystem/VFSModes.h"
 
-CONFIG(bool, RmlDistanceFieldText)
-	.defaultValue(false)
-	.description("Draw RmlUi text from distance-field glyphs: one atlas per font face draws every size, sharp when large, scaled or "
-		"transformed; outline, glow, shadow, blur and the bevel and engrave font effects are passes over it. Read when RmlUi starts.");
+CONFIG(int, RmlDistanceFieldText)
+	.defaultValue(0)
+	.minimumValue(0)
+	.maximumValue(2)
+	.description("How RmlUi text is drawn. 0: as the game chose for each font face (distance fields for faces it loads with "
+		"distance_field, bitmaps for the rest); 1: every face from distance fields (one atlas per face draws every size, sharp when "
+		"large, scaled or transformed; outline, glow, shadow, blur, bevel and engrave are passes over it); 2: every face a bitmap. "
+		"Read when RmlUi starts.");
 
 #define RML_DEBUG_HOST_CONTEXT_NAME "__debug_host_context__"
 
@@ -145,6 +150,8 @@ public:
 	CRmlInputReceiver inputReceiver;
 
 	bool initialized = false;
+	// SetMenuOverLoadingGame
+	bool menu_over_loading_game = false;
 	int winX = 0;
 	int winY = 0;
 
@@ -162,8 +169,8 @@ public:
 	std::vector<Rml::ElementPtr> pending_deletes;
 
 #ifndef HEADLESS
-	// The distance-field font engine, when RmlDistanceFieldText chose it; else RmlUi's own.
-	Rml::UniquePtr<RmlGui::FontEngineDistanceField> distance_field_fonts;
+	// The font engine: each face to RmlUi's own bitmap engine or the distance-field engine.
+	Rml::UniquePtr<RmlGui::FontEngineSelect> fonts;
 #endif
 };
 
@@ -215,7 +222,7 @@ static bool IsContextActive(const Rml::Context* context)
 
 	const auto owner = state->context_owners.find(const_cast<Rml::Context*>(context));
 	const bool isMenuContext = owner != state->context_owners.end() && owner->second.menuPhase;
-	return state->menu_active ? isMenuContext : !isMenuContext;
+	return (state->menu_active || state->menu_over_loading_game) ? isMenuContext : !isMenuContext;
 }
 
 class ScopedContextOwner
@@ -304,13 +311,15 @@ bool RmlGui::Initialize()
 	Rml::SetSystemInterface(RmlGui::GetSystemInterface());
 	Rml::SetRenderInterface(RmlGui::GetRenderInterface());
 #ifndef HEADLESS
-	if (configHandler->GetBool("RmlDistanceFieldText")) {
-		state->distance_field_fonts = Rml::MakeUnique<RmlGui::FontEngineDistanceField>(
+	{
+		const auto rendering = static_cast<RmlGui::FontRendering>(std::clamp(configHandler->GetInt("RmlDistanceFieldText"), 0, 2));
+		state->fonts = Rml::MakeUnique<RmlGui::FontEngineSelect>(rendering,
 			[](Rml::Span<const Rml::byte> data, Rml::Vector2i dimensions, float spread) {
 				return state->render_interface.GenerateDistanceFieldTexture(data, dimensions, spread);
 			});
-		Rml::SetFontEngineInterface(state->distance_field_fonts.get());
-		LOG_L(L_INFO, "[RmlUi::%s] Text from distance fields (RmlDistanceFieldText)", __func__);
+		Rml::SetFontEngineInterface(state->fonts.get());
+		static constexpr const char* NAMES[] = {"as each face was loaded", "every face from distance fields", "every face a bitmap"};
+		LOG_L(L_INFO, "[RmlUi::%s] Text: %s (RmlDistanceFieldText=%d)", __func__, NAMES[int(rendering)], int(rendering));
 	}
 #endif
 
@@ -320,10 +329,7 @@ bool RmlGui::Initialize()
 
 	Rml::Initialise();
 #ifndef HEADLESS
-	if (state->distance_field_fonts)
-		RmlGui::FontEngineDistanceField::RegisterEffects();
-	else
-		RmlGui::FontEngineDistanceField::RegisterEffectNames();
+	state->fonts->RegisterEffects();
 #endif
 	state->default_document_element_instancer = Rml::Factory::GetElementInstancer("body");
 	state->default_event_listener_instancer = Rml::Factory::GetEventListenerInstancer();
@@ -432,6 +438,15 @@ void RmlGui::Shutdown()
 	state.reset();
 }
 
+bool RmlGui::LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field)
+{
+#ifndef HEADLESS
+	if (RmlInitialized() && state->fonts)
+		return state->fonts->LoadFace(file_path, face_index, fallback, weight, distance_field);
+#endif
+	return Rml::LoadFontFace(file_path, fallback, weight, face_index);
+}
+
 void RmlGui::Reload()
 {
 	if (RmlInitialized()) {
@@ -475,6 +490,13 @@ void RmlGui::SetMenuActive(bool active)
 		!IsContextActive(state->pointer_capture_context)) {
 		CancelPointerCapture();
 	}
+}
+
+void RmlGui::SetMenuOverLoadingGame(bool over)
+{
+	if (!RmlInitialized())
+		return;
+	state->menu_over_loading_game = over;
 }
 
 void RmlGui::SetCurrentContextOwner(void* owner, bool menuPhase)

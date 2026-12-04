@@ -39,6 +39,9 @@ public:
 	bool TextInput(const std::string& utf8Text);
 	/// The menu module's DrawScreen alone, while a game's hidden interface skips the shared one.
 	void DrawScreen();
+	/// The menu module's Update and DrawScreenPost callins alone, while a game loads behind the menu.
+	void UpdateCallin();
+	void DrawScreenPost();
 	bool HasModules(WasmEnvironment environment) const;
 	bool HasNativeModule() const { return m_nativeModuleLoaded; }
 	/// Why the native module or manifest did not load, one line per attempt.

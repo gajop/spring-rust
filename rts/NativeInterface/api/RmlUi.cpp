@@ -841,6 +841,20 @@ static void NativeLoadFontFace(const RmlLoadFontFaceQuery* query, RmlLoadFontFac
 	}
 }
 
+static void NativeLoadFontFaceWithOptions(const RmlLoadFontFaceWithOptionsQuery* query, RmlLoadFontFaceResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	if (query->filePath == nullptr || query->options.faceIndex < 0) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	const auto weight = query->options.hasWeight ? static_cast<Rml::Style::FontWeight>(query->options.weight) : Rml::Style::FontWeight::Auto;
+	result->success = RmlGui::LoadFontFace(query->filePath, query->options.fallback, weight, query->options.faceIndex, query->options.distanceField);
+}
+
 static void NativeRegisterEventType(const RmlRegisterEventTypeQuery* query, RmlRegisterEventTypeResult* result)
 {
 	result->error = nullptr;
@@ -4006,4 +4020,5 @@ const RmlUiApi RMLUI_API = {
 	.ElementGetScrollHeight = NativeElementGetScrollHeight,
 	.ElementGetClientWidth = NativeElementGetClientWidth,
 	.ElementGetClientHeight = NativeElementGetClientHeight,
+	.LoadFontFaceWithOptions = NativeLoadFontFaceWithOptions,
 };

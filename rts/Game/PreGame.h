@@ -39,6 +39,8 @@ namespace netcode {
 class CPreGame : public CGameController
 {
 public:
+	/// `GAME\BehindMenu=1`: the game being set up loads behind the menu.
+	bool BehindMenu() const;
 	CPreGame(std::shared_ptr<ClientSetup> setup);
 	virtual ~CPreGame();
 

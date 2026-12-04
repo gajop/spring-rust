@@ -54,6 +54,15 @@ public:
 	/// DrawScreen, which delivers it otherwise, is skipped then).
 	void DrawScreenInFrontOfGame();
 
+	/// The menu has a module to stay in front of a game that `GAME\BehindMenu=1` is loading.
+	bool CanStayInFrontOfLoadingGame() const { return Valid() && HasWasmMenu(); }
+	/// One menu frame while a game started behind the menu loads (the pregame and the loading
+	/// screen call it instead of drawing their own screens): its module's Update and DrawScreen
+	/// and its RmlUi documents, which also get the keyboard and mouse events queued since the
+	/// last frame when `takeInput` (the loading screen; the pregame's main loop delivers them).
+	/// Starting another game is refused until this one has loaded (CLoadScreen::GameLoadingBehindMenu).
+	void FrameWhileGameLoads(bool takeInput);
+
 private:
 	void InitWasmMenu();
 	void DispatchWasmActivateMenu(const std::string& msg);

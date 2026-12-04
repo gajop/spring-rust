@@ -15,6 +15,8 @@
 #include "Lua/LuaMenu.h"
 #include "Lua/LuaOpenGL.h"
 #include "Menu/LuaMenuController.h"
+#include "Game/GameSetup.h"
+#include "Game/PreGame.h"
 #include "NativeInterface/api/Callins.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
@@ -62,6 +64,15 @@ CLoadScreen* CLoadScreen::singleton = nullptr;
 
 // A long step redraws at the multi-threaded loader's 50 Hz, which loading screens animate by.
 static constexpr unsigned PUMP_INTERVAL_MS = 20;
+
+/// A game started with `GAME\BehindMenu=1` loads behind the menu, which keeps drawing and
+/// taking input instead of the game's loading screen.
+static bool MenuInFrontOfLoadingGame()
+{
+	return gameSetup != nullptr && gameSetup->behindMenu && luaMenuController != nullptr &&
+		luaMenuController->CanStayInFrontOfLoadingGame();
+}
+
 
 static bool PumpLoadScreen(bool draw)
 {
@@ -230,6 +241,11 @@ void CLoadScreen::Kill()
 			static_cast<int>(spring_tomsecs(pumpTime)), static_cast<int>(spring_tomsecs(slowestPump)),
 			slowestPumpMessage.c_str());
 	}
+	if (draws > 1) {
+		const int span = static_cast<int>(spring_tomsecs(spring_gettime() - firstDrawTime));
+		LOG("[LoadScreen::%s] %d draws in %dms (%s)", __func__, draws, span,
+			(!mtLoading && MenuInFrontOfLoadingGame()) ? "the menu in front" : "the loading screen");
+	}
 
 	if (luaIntro != nullptr)
 		luaIntro->Shutdown();
@@ -387,6 +403,12 @@ bool CLoadScreen::Update()
 }
 
 
+bool CLoadScreen::GameLoadingBehindMenu()
+{
+	return (singleton != nullptr && gameSetup != nullptr && gameSetup->behindMenu) ||
+		(pregame != nullptr && pregame->BehindMenu());
+}
+
 bool CLoadScreen::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -407,22 +429,30 @@ bool CLoadScreen::Draw()
 		lastDrawTime = now;
 	}
 	drawing = true;
+	if (draws++ == 0)
+		firstDrawTime = spring_gettime();
 
 	globalRendering->drawFrame = std::max(1U, globalRendering->drawFrame + 1);
 	// let LuaMenu keep the lobby connection alive
 	if (luaMenu != nullptr)
 		luaMenu->Update();
 
-	if (luaIntro != nullptr) {
-		luaIntro->Update();
-		luaIntro->DrawGenesis();
-		ClearScreen();
-		luaIntro->DrawLoadScreen();
-	}
-	if (HasWasmIntro()) {
-		m_wasmEnv->Update();
-		ClearScreen();
-		DispatchWasmDrawLoadScreen();
+	if (!mtLoading && MenuInFrontOfLoadingGame()) {
+		// Only when loading single-threaded (LoadingMT=0): the menu's module and RmlUi are not
+		// safe beside a loading thread, which then gets the game's own loading screen.
+		luaMenuController->FrameWhileGameLoads(true);
+	} else {
+		if (luaIntro != nullptr) {
+			luaIntro->Update();
+			luaIntro->DrawGenesis();
+			ClearScreen();
+			luaIntro->DrawLoadScreen();
+		}
+		if (HasWasmIntro()) {
+			m_wasmEnv->Update();
+			ClearScreen();
+			DispatchWasmDrawLoadScreen();
+		}
 	}
 
 	if (!mtLoading)

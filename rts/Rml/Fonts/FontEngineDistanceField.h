@@ -18,7 +18,7 @@ using DistanceFieldTextureMaker =
 // An RmlUi font engine that keeps one distance-field atlas per font face, at one size, and draws
 // every size from it: text stays sharp when it is large, scaled or transformed, and an outline,
 // glow, shadow or bevel is a second pass over the same atlas instead of a texture per effect and
-// size. Selected by the RmlDistanceFieldText setting (RmlUi_Backend.cpp).
+// size. FontEngineSelect hands it the faces a game loads as distance-field faces.
 class FontEngineDistanceField final : public Rml::FontEngineInterface {
 public:
 	explicit FontEngineDistanceField(DistanceFieldTextureMaker make_texture);
@@ -43,8 +43,16 @@ public:
 	int GetVersion(Rml::FontFaceHandle handle) override;
 	void ReleaseFontResources() override;
 
+	// A fallback face only for the glyphs other faces lack: its family is not drawn from distance
+	// fields (FontEngineSelect keeps it a bitmap family).
+	bool LoadFallbackGlyphs(const Rml::String& file_name, int face_index);
+	bool LoadFallbackGlyphs(Rml::Span<const Rml::byte> data, int face_index, const Rml::String& family, Rml::Style::FontStyle style,
+		Rml::Style::FontWeight weight);
+
 	// Outline, glow, shadow and blur as distance-field passes, under their usual RCSS names, and
 	// `bevel` / `engrave` (raised or cut letters lit from the top left). Call after Rml::Initialise.
+	// Each effect also carries RmlUi's own effect of the same name, so faces the bitmap engine draws
+	// keep their outlines and shadows.
 	static void RegisterEffects();
 	// `bevel` and `engrave` for the bitmap font engine, which draws nothing for them, so a
 	// stylesheet that asks for them parses the same under either engine.
@@ -53,6 +61,8 @@ public:
 	struct Impl;
 
 private:
+	bool LoadFile(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight, bool glyphs_only);
+
 	std::unique_ptr<Impl> impl;
 };
 

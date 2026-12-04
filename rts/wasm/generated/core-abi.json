@@ -18701,6 +18701,26 @@
     },
     {
       "module": "rml_ui",
+      "function": "LoadFontFaceWithOptions",
+      "import_module": "spring:rml-ui",
+      "import_name": "load-font-face-with-options",
+      "environment_mask": 58,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "rml_ui",
       "function": "RegiserEventType",
       "import_module": "spring:rml-ui",
       "import_name": "regiser-event-type",
@@ -32370,7 +32390,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1228,
+  "automatic_count": 1229,
   "manual_count": 210,
   "unsupported_count": 17
 }

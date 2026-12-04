@@ -845,6 +845,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:rml-ui", "get-version", "i32,i32->i32", 58u, Strategy::variableOutput},
 	{"spring:rml-ui", "is-ready", "i32->i64", 58u, Strategy::direct},
 	{"spring:rml-ui", "load-font-face", "i32,i32->i64", 58u, Strategy::variableInput},
+	{"spring:rml-ui", "load-font-face-with-options", "i32->i64", 58u, Strategy::variableInput},
 	{"spring:rml-ui", "regiser-event-type", "i32->i64", 58u, Strategy::variableInput},
 	{"spring:rml-ui", "register-event-type", "i32->i64", 58u, Strategy::variableInput},
 	{"spring:rml-ui", "remove-context", "i64->i64", 58u, Strategy::direct},

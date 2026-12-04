@@ -38,6 +38,9 @@ public:
 	// singleton can potentially be null, but only when
 	// accessed from Game::KillLua where we do not care
 	static CLoadScreen* GetInstance() { return singleton; }
+	/// A game started behind the menu (`GAME\BehindMenu=1`) is being set up or loaded, while
+	/// the menu stays live: another start or reload is refused until it has loaded.
+	static bool GameLoadingBehindMenu();
 
 	static void CreateDeleteInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
 	static bool CreateInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
@@ -77,6 +80,9 @@ private:
 	std::string longestGapMessage;
 	spring_time pumpTime;
 	int pumpDraws = 0;
+	// every draw and the first one's time, for the load's draw rate (logged by Kill)
+	int draws = 0;
+	spring_time firstDrawTime;
 	spring_time slowestPump;
 	std::string slowestPumpMessage;
 	int swapInterval = 0;

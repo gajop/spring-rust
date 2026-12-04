@@ -11523,6 +11523,72 @@ wasm_trap_t* CoreBorrowed_rml_ui_load_font_face(void* environment, wasmtime_call
     return nullptr;
 }
 
+wasm_trap_t* CoreBorrowed_rml_ui_load_font_face_with_options(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->rmlUi == nullptr ||
+        state->native->rmlUi->LoadFontFaceWithOptions == nullptr)
+        return Trap("LoadFontFaceWithOptions borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 1u)
+        return Trap("LoadFontFaceWithOptions borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 28u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    RmlLoadFontFaceWithOptionsQuery query{};
+    std::uint32_t filePathPointer = 0;
+    std::uint32_t filePathCount = 0;
+    if (!reader.U32(filePathPointer) || !reader.U32(filePathCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (filePathCount == std::numeric_limits<std::uint32_t>::max()) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::span<const std::uint8_t> filePathBytes;
+    if (!state->memory.View(filePathPointer, static_cast<std::size_t>(filePathCount) + 1u, filePathBytes)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    if (filePathBytes[filePathCount] != 0) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.filePath = reinterpret_cast<const char*>(filePathBytes.data());
+    if (!reader.Bool(query.options.fallback)) return Trap("borrowed Core wire underflow");
+    {
+        bool corePresent = false;
+        if (!reader.Bool(corePresent)) return Trap("borrowed Core option presence underflow");
+        query.options.hasWeight = corePresent;
+    }
+    { std::int32_t coreRaw = 0; if (!reader.I32(coreRaw)) return Trap("borrowed Core wire underflow"); query.options.weight = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.options.weight)>>>(coreRaw); }
+    { std::int32_t coreRaw = 0; if (!reader.I32(coreRaw)) return Trap("borrowed Core wire underflow"); query.options.faceIndex = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.options.faceIndex)>>>(coreRaw); }
+    if (!reader.Bool(query.options.distanceField)) return Trap("borrowed Core wire underflow");
+    if (!reader.Align(4u)) return Trap("borrowed Core record alignment overflow");
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    RmlLoadFontFaceResult result{};
+    state->native->rmlUi->LoadFontFaceWithOptions(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreBorrowed_rml_ui_regiser_event_type(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -15446,6 +15512,13 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGeneratedBorrowed(linker, "spring:rml-ui", "load-font-face-with-options",
+                MakeFuncType(params, 1, results, 1), CoreBorrowed_rml_ui_load_font_face_with_options, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedBorrowed(linker, "spring:rml-ui", "regiser-event-type",
                 MakeFuncType(params, 1, results, 1), CoreBorrowed_rml_ui_regiser_event_type, state, error))
             return false;
@@ -15762,6 +15835,6 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(222u >= 0u, "generated borrowed Core callback count");
+static_assert(223u >= 0u, "generated borrowed Core callback count");
 
 } // namespace recoil::wasm::core::generated

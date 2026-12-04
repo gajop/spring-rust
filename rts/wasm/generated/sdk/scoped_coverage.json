@@ -834,6 +834,7 @@
   "rml_ui.GetVersion": "generated",
   "rml_ui.IsReady": "generated",
   "rml_ui.LoadFontFace": "generated",
+  "rml_ui.LoadFontFaceWithOptions": "generated",
   "rml_ui.RegiserEventType": "generated",
   "rml_ui.RegisterEventType": "generated",
   "rml_ui.RemoveContext": "generated",

@@ -1075,6 +1075,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:rml-ui", "get-version", "i32,i32->i32", 58u},
     {"spring:rml-ui", "is-ready", "i32->i64", 58u},
     {"spring:rml-ui", "load-font-face", "i32,i32->i64", 58u},
+    {"spring:rml-ui", "load-font-face-with-options", "i32->i64", 58u},
     {"spring:rml-ui", "regiser-event-type", "i32->i64", 58u},
     {"spring:rml-ui", "register-event-type", "i32->i64", 58u},
     {"spring:rml-ui", "remove-context", "i64->i64", 58u},

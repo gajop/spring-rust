@@ -701,7 +701,8 @@ void NativeInterfaceEventClient::GameFramePost(int gameFrame) {
 
 void NativeInterfaceEventClient::Update() {
 	float deltaSeconds = 0.0f;
-	if (game != nullptr) {
+	// A loading game has no frame clock yet; the menu in front of it keeps its own.
+	if (game != nullptr && game->IsDoneLoading()) {
 		deltaSeconds = game->updateDeltaSeconds;
 		m_lastUpdate = spring_notime;
 	} else {

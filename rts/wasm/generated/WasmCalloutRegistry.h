@@ -1139,6 +1139,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"rml_ui", "GetVersion", 58u, false, false, LoweringStatus::automatic},
 	{"rml_ui", "IsReady", 58u, false, false, LoweringStatus::automatic},
 	{"rml_ui", "LoadFontFace", 58u, false, false, LoweringStatus::automatic},
+	{"rml_ui", "LoadFontFaceWithOptions", 58u, false, false, LoweringStatus::automatic},
 	{"rml_ui", "RegiserEventType", 58u, false, false, LoweringStatus::automatic},
 	{"rml_ui", "RegisterEventType", 58u, false, false, LoweringStatus::automatic},
 	{"rml_ui", "RemoveContext", 58u, false, false, LoweringStatus::automatic},
