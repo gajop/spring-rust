@@ -255,7 +255,7 @@ bool IsPositionVisible(const float3& position)
 		return false;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const int at = ReadAllyTeam();
-		if (at < static_cast<int>(snap->globalLos.size()) && snap->globalLos[at])
+		if (snap->globalLos.Contains(at))
 			return true;
 		return snap->losMap.InSight(position, at) || snap->airLosMap.InSight(position, at);
 	}
@@ -359,21 +359,14 @@ bool IsUnitVisible(const SimRenderBridge::UnitSnap& unit)
 {
 	if (!Active() || FullRead() || IsUnitAlly(unit))
 		return true;
-	const int at = ReadAllyTeam();
-	if (at < 0 || at >= 64)
-		return false;
-	const std::uint64_t bit = (1ull << at);
-	return ((unit.inLosMask | unit.inRadarMask) & bit) != 0;
+	return unit.inLosMask.Contains(ReadAllyTeam()) || unit.inRadarMask.Contains(ReadAllyTeam());
 }
 
 bool IsUnitInLos(const SimRenderBridge::UnitSnap& unit)
 {
 	if (!Active() || FullRead() || IsUnitAlly(unit))
 		return true;
-	const int at = ReadAllyTeam();
-	if (at < 0 || at >= 64)
-		return false;
-	return (unit.inLosMask & (1ull << at)) != 0;
+	return unit.inLosMask.Contains(ReadAllyTeam());
 }
 
 bool IsUnitTyped(const SimRenderBridge::UnitSnap& unit)
@@ -381,11 +374,7 @@ bool IsUnitTyped(const SimRenderBridge::UnitSnap& unit)
 	if (!Active() || FullRead() || IsUnitAlly(unit))
 		return true;
 	const int at = ReadAllyTeam();
-	if (at < 0 || at >= 64)
-		return false;
-	const std::uint64_t bit = (1ull << at);
-	return ((unit.inLosMask & bit) != 0) ||
-		(((unit.prevLosMask & bit) != 0) && ((unit.contraRadarMask & bit) != 0));
+	return unit.inLosMask.Contains(at) || (unit.prevLosMask.Contains(at) && unit.contraRadarMask.Contains(at));
 }
 
 bool UnitPasses(const SimRenderBridge::UnitSnap& unit, UnitAccess access)
@@ -420,10 +409,7 @@ bool IsFeatureVisible(const SimRenderBridge::FeatureSnap& feature)
 {
 	if (!Active() || FullRead())
 		return true;
-	const int at = ReadAllyTeam();
-	if (at < 0 || at >= 64)
-		return false;
-	return (feature.inLosMask & (1ull << at)) != 0;
+	return feature.inLosMask.Contains(ReadAllyTeam());
 }
 
 const SimRenderBridge::FeatureSnap* FindFeatureSnap(const SimRenderBridge::RenderSnapshot& snap, int featureID, bool includeDying)
@@ -441,7 +427,7 @@ bool IsProjectileVisible(const SimRenderBridge::ProjectileSnap& projectile, cons
 		return false;
 	if (projectile.allyTeam == at)
 		return true;
-	if (at < static_cast<int>(snap.globalLos.size()) && snap.globalLos[at])
+	if (snap.globalLos.Contains(at))
 		return true;
 	return snap.losMap.InSight(projectile.pos, at);
 }
@@ -461,14 +447,11 @@ int UnitRulesParamMask(const SimRenderBridge::UnitSnap& unit, const SimRenderBri
 	if (ReadTeam() >= 0 && teamHandler.AlliedTeams(unit.team, ReadTeam()))
 		return 62;
 	const int at = ReadAllyTeam();
-	if (at < 0 || at >= 64)
-		return 32;
-	const std::uint64_t bit = (1ull << at);
-	if ((unit.inLosMask & bit) != 0)
+	if (unit.inLosMask.Contains(at))
 		return 60;
-	if (((unit.prevLosMask | unit.contraRadarMask) & bit) != 0)
+	if (unit.prevLosMask.Contains(at) || unit.contraRadarMask.Contains(at))
 		return 56;
-	if ((unit.inRadarMask & bit) != 0)
+	if (unit.inRadarMask.Contains(at))
 		return 48;
 	return 32;
 }

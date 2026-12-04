@@ -1681,13 +1681,12 @@ static void NativeGetUnitLosState(const GetUnitLosStateQuery* query, GetUnitLosS
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		const int allyTeam = query->allyTeamID;
 		if (!WasmUiVisibility::IsLosPerspectiveAllowed(allyTeam)) { result->error = &INVALID_ALLY_TEAM_ERROR; return; }
-		if (!teamHandler.IsValidAllyTeam(allyTeam) || allyTeam < 0 || allyTeam >= 64) { result->error = &INVALID_ALLY_TEAM_ERROR; return; }
-		const uint64_t bit = (1ull << allyTeam);
+		if (!teamHandler.IsValidAllyTeam(allyTeam)) { result->error = &INVALID_ALLY_TEAM_ERROR; return; }
 		uint8_t losStatus = 0;
-		if (u->inLosMask & bit) losStatus |= LOS_INLOS;
-		if (u->inRadarMask & bit) losStatus |= LOS_INRADAR;
-		if (u->prevLosMask & bit) losStatus |= LOS_PREVLOS;
-		if (u->contraRadarMask & bit) losStatus |= LOS_CONTRADAR;
+		if (u->inLosMask.Contains(allyTeam)) losStatus |= LOS_INLOS;
+		if (u->inRadarMask.Contains(allyTeam)) losStatus |= LOS_INRADAR;
+		if (u->prevLosMask.Contains(allyTeam)) losStatus |= LOS_PREVLOS;
+		if (u->contraRadarMask.Contains(allyTeam)) losStatus |= LOS_CONTRADAR;
 		constexpr uint8_t prevMask = LOS_PREVLOS | LOS_CONTRADAR;
 		if (WasmUiVisibility::Active() && !WasmUiVisibility::FullRead()) {
 			const bool typed = (losStatus & prevMask) == prevMask;

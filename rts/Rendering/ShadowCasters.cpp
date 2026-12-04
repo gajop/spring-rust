@@ -196,14 +196,14 @@ void ShadowCasters::Begin()
 		for (const auto& u : snap->units) {
 			if (u.isIcon || !u.inView || u.isInVoid || SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw))
 				continue;
-			if (!fullView && (myAllyTeam < 0 || myAllyTeam >= 64 || ((u.inLosMask & (1ull << myAllyTeam)) == 0)))
+			if (!fullView && !u.inLosMask.Contains(myAllyTeam))
 				continue;
 			AddReceiverPoint(u.drawMidPos, u.drawRadius);
 		}
 		for (const auto& f : snap->features) {
 			if (!f.inView || f.isInVoid || f.drawAlpha <= 0.0f || SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw))
 				continue;
-			if (!fullView && (myAllyTeam < 0 || myAllyTeam >= 64 || ((f.inLosMask & (1ull << myAllyTeam)) == 0)))
+			if (!fullView && !f.inLosMask.Contains(myAllyTeam))
 				continue;
 			AddReceiverPoint(f.drawMidPos, f.drawRadius);
 		}

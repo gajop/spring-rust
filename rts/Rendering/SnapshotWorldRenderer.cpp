@@ -298,7 +298,7 @@ bool UnitVisibleToViewer(const SimRenderBridge::UnitSnap& u)
 	if (gu->spectatingFullView)
 		return true;
 	const int at = gu->myAllyTeam;
-	return (at >= 0 && at < 64 && ((u.inLosMask & (1ull << at)) != 0));
+	return u.inLosMask.Contains(at);
 }
 
 bool FeatureVisibleToViewer(const SimRenderBridge::FeatureSnap& f)
@@ -306,7 +306,7 @@ bool FeatureVisibleToViewer(const SimRenderBridge::FeatureSnap& f)
 	if (gu->spectatingFullView)
 		return true;
 	const int at = gu->myAllyTeam;
-	return (at >= 0 && at < 64 && ((f.inLosMask & (1ull << at)) != 0));
+	return f.inLosMask.Contains(at);
 }
 
 void DrawBinnedUnits(
@@ -769,8 +769,8 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 		const float projectedRadius = std::max(iconProjection.GetProjectedRadius(u.pos, u.radius), 1e-4f);
 		u.drawIconRadius = u.radius * ((limit * 0.9f) / projectedRadius);
 
-		const bool inLos = fullView || (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inLosMask & (1ull << myAllyTeam)) != 0));
-		const bool inRadar = (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inRadarMask & (1ull << myAllyTeam)) != 0));
+		const bool inLos = fullView || u.inLosMask.Contains(myAllyTeam);
+		const bool inRadar = u.inRadarMask.Contains(myAllyTeam);
 		if (!inLos) {
 			u.isIcon = inRadar;
 		} else {
@@ -918,12 +918,11 @@ void DrawAlphaFeatures(const SimRenderBridge::RenderSnapshot& snap)
 
 std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u, int allyTeam, bool fullView)
 {
-	const std::uint64_t bit = allyTeam >= 0 && allyTeam < 64 ? 1ull << allyTeam : 0;
-	const bool inRadar = (u.inRadarMask & bit) != 0;
-	const bool previouslySeen = ((u.prevLosMask & u.contraRadarMask) & bit) != 0;
-	const bool ghost = gameSetup->ghostedBuildings && u.leavesGhost && (u.prevLosMask & bit) != 0;
+	const bool inRadar = u.inRadarMask.Contains(allyTeam);
+	const bool previouslySeen = u.prevLosMask.Contains(allyTeam) && u.contraRadarMask.Contains(allyTeam);
+	const bool ghost = gameSetup->ghostedBuildings && u.leavesGhost && u.prevLosMask.Contains(allyTeam);
 
-	if (fullView || (u.inLosMask & bit) != 0 || (inRadar && previouslySeen) || ghost) {
+	if (fullView || u.inLosMask.Contains(allyTeam) || (inRadar && previouslySeen) || ghost) {
 		const auto overrideIcon = SimRenderBridge::GetRenderUnitIcon(u.id, u.customIconIndex);
 		if (overrideIcon != icon::INVALID_ICON_INDEX)
 			return overrideIcon;

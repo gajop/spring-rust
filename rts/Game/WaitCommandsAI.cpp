@@ -170,9 +170,8 @@ void UpdateSnapshotWaits(const SimRenderBridge::RenderSnapshot& snap)
 bool IsSnapshotWaitTarget(const SimRenderBridge::UnitSnap& unit)
 {
 	const int allyTeam = gu->myAllyTeam;
-	const std::uint64_t bit = allyTeam >= 0 && allyTeam < 64 ? 1ull << allyTeam : 0;
 	return !unit.isDead && !selectedUnitsHandler.IsUnitSelected(unit.id) &&
-		(gu->spectatingFullView || unit.allyTeam == allyTeam || ((unit.inLosMask | unit.inRadarMask) & bit) != 0);
+		(gu->spectatingFullView || unit.allyTeam == allyTeam || (unit.inLosMask.Contains(allyTeam) || unit.inRadarMask.Contains(allyTeam)));
 }
 
 std::uint32_t NewSnapshotWaitKey()

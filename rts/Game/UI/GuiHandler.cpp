@@ -3887,7 +3887,8 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 					su = snap->FindUnit(hitUnitId);
 			}
 			const int myAlly = gu->myAllyTeam;
-			const bool inLos = (su != nullptr) && (gu->spectatingFullView || (myAlly >= 0 && myAlly < 64 && ((su->inLosMask & (1ull << myAlly)) != 0 || snap->globalLos[myAlly])));
+			const bool inLos = (su != nullptr) &&
+				(gu->spectatingFullView || su->inLosMask.Contains(myAlly) || snap->globalLos.Contains(myAlly));
 			if (su != nullptr && inLos && su->unitDef != nullptr) {
 				pointeeUnitId = su->id;
 				const UnitDef* unitdef = su->unitDef;

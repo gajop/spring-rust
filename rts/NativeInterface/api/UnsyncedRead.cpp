@@ -893,7 +893,7 @@ static void NativeGetVisibleUnits(const GetVisibleUnitsQuery* query, GetVisibleU
 				case ENEMY_UNITS: if (readAllyTeam < 0 || u.allyTeam == readAllyTeam) continue; break;
 				default:          if (query->teamID >= 0 && u.team != query->teamID) continue; break;
 			}
-			if (!fullView && readAllyTeam >= 0 && readAllyTeam < 64 && ((u.inLosMask & (1ull << readAllyTeam)) == 0))
+			if (!fullView && !u.inLosMask.Contains(readAllyTeam))
 				continue;
 			if (!camera->InView(u.drawMidPos, testRadius + (useUnitRadius ? u.drawRadius : 0.0f)))
 				continue;
@@ -959,7 +959,7 @@ static void NativeGetVisibleFeatures(const GetVisibleFeaturesQuery* query, GetVi
 				continue;
 			if (!includeGeos && f.featureDef != nullptr && f.featureDef->geoThermal)
 				continue;
-			if (!fullView && allyTeamID >= 0 && allyTeamID < 64 && ((f.inLosMask & (1ull << allyTeamID)) == 0))
+			if (!fullView && !f.inLosMask.Contains(allyTeamID))
 				continue;
 			if (!camera->InView(f.drawMidPos, testRadius + (useFeatureRadius ? f.drawRadius : 0.0f)))
 				continue;
@@ -1032,8 +1032,8 @@ static void NativeGetVisibleProjectiles(const GetVisibleProjectilesQuery* query,
 				continue;
 			if (!includePiece && p.piece)
 				continue;
-			if (!fullView && allyTeamID >= 0 && allyTeamID < 64) {
-				if (!snap->globalLos[allyTeamID] && !snap->losMap.InSight(p.pos, allyTeamID))
+			if (!fullView) {
+				if (!snap->globalLos.Contains(allyTeamID) && !snap->losMap.InSight(p.pos, allyTeamID))
 					continue;
 			}
 			if (!camera->InView(p.pos, 32.0f))
@@ -1108,8 +1108,8 @@ static void NativeGetUnitsInScreenRectangle(const GetUnitsInScreenRectangleQuery
 		for (const auto& u : snap->units) {
 			if (u.isInVoid)
 				continue;
-			bool vis = fullView || (readAllyTeam >= 0 && (u.allyTeam == readAllyTeam ||
-				(readAllyTeam < 64 && (((u.inLosMask | u.inRadarMask) & (1ull << readAllyTeam)) != 0))));
+			const bool vis = fullView || (readAllyTeam >= 0 && (u.allyTeam == readAllyTeam ||
+				u.inLosMask.Contains(readAllyTeam) || u.inRadarMask.Contains(readAllyTeam)));
 			if (!vis)
 				continue;
 			switch (query->allegiance) {
@@ -1120,7 +1120,7 @@ static void NativeGetUnitsInScreenRectangle(const GetUnitsInScreenRectangleQuery
 				default:          if (query->allegiance < 0 || u.team != query->allegiance) continue; break;
 			}
 			const float3 err = (readAllyTeam >= 0 && !fullView && u.allyTeam != readAllyTeam &&
-				readAllyTeam < 64 && ((u.inLosMask & (1ull << readAllyTeam)) == 0))
+				!u.inLosMask.Contains(readAllyTeam))
 				? snap->GetUnitErrorVector(u, readAllyTeam) : ZeroVector;
 			const float3 vpPos = camera->CalcViewPortCoordinates(u.drawPos + err);
 			if (vpPos.x > r || vpPos.x < l) continue;
@@ -1252,7 +1252,7 @@ static void NativeIsUnitVisible(const IsUnitVisibleQuery* query, IsUnitVisibleRe
 		const float radius = (query->radius == 0.0f) ? u->radius : query->radius;
 		if (readAllyTeam < 0) {
 			if (!fullView) return;
-		} else if (!fullView && readAllyTeam < 64 && ((u->inLosMask & (1ull << readAllyTeam)) == 0)) {
+		} else if (!fullView && !u->inLosMask.Contains(readAllyTeam)) {
 			return;
 		}
 		result->visible = (!query->checkIcon || !u->isIcon) && camera->InView(u->drawMidPos, radius);

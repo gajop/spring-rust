@@ -181,7 +181,7 @@ static void NativeTestMoveOrder(const TestMoveOrderQuery* query, TestMoveOrderRe
 	if (WasmUiVisibility::Active() && !WasmUiVisibility::FullRead()) {
 		const int allyTeam = WasmUiVisibility::ReadAllyTeam();
 		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-			const bool globalLos = (allyTeam >= 0 && allyTeam < 64 && snap->globalLos[allyTeam]);
+			const bool globalLos = snap->globalLos.Contains(allyTeam);
 			if (allyTeam < 0 || (!globalLos && !snap->losMap.InSight(pos, allyTeam)))
 				return;
 		} else if (allyTeam < 0 || losHandler == nullptr || !losHandler->InLos(pos, allyTeam)) {

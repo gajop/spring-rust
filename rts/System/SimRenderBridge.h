@@ -4,6 +4,7 @@
 
 #include <array>
 #include <atomic>
+#include <bitset>
 #include <cstdint>
 #include <deque>
 #include <mutex>
@@ -13,6 +14,7 @@
 
 #include "Lua/LuaObjectMaterial.h"
 #include "Sim/Misc/CollisionVolume.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamStatistics.h"
 #include "System/Matrix44f.h"
 #include "System/Misc/SpringTime.h"
@@ -30,6 +32,13 @@ struct FeatureDef;
 class WasmInterfaceSystem;
 
 namespace SimRenderBridge {
+
+struct AllyTeamMask : std::bitset<MAX_TEAMS> {
+	bool Contains(int allyTeam) const
+	{
+		return allyTeam >= 0 && allyTeam < MAX_TEAMS && (*this)[allyTeam];
+	}
+};
 
 struct DeferredWasmEvent {
 	std::uint32_t callinOrdinal = 0;
@@ -164,7 +173,7 @@ struct UnitSnap {
 	float3 relMidPos = ZeroVector;
 	float3 aimPos = ZeroVector;
 	float3 posErrorVector = ZeroVector;
-	std::uint64_t posErrorMask = 0;
+	AllyTeamMask posErrorMask;
 	float3 frontdir = FwdVector;
 	float3 updir = UpVector;
 	float3 rightdir = RgtVector;
@@ -190,10 +199,10 @@ struct UnitSnap {
 	float sonarJamRadius = 0.0f;
 	float seismicRadius = 0.0f;
 
-	std::uint64_t inLosMask = 0;
-	std::uint64_t inRadarMask = 0;
-	std::uint64_t prevLosMask = 0;
-	std::uint64_t contraRadarMask = 0;
+	AllyTeamMask inLosMask;
+	AllyTeamMask inRadarMask;
+	AllyTeamMask prevLosMask;
+	AllyTeamMask contraRadarMask;
 
 	const S3DModel* model = nullptr;
 	const UnitDef* unitDef = nullptr;
@@ -268,7 +277,7 @@ struct FeatureSnap {
 	float metal = 0.0f;
 	float energy = 0.0f;
 	std::int16_t heading = 0;
-	std::uint64_t inLosMask = 0;
+	AllyTeamMask inLosMask;
 
 	const S3DModel* model = nullptr;
 	const FeatureDef* featureDef = nullptr;
@@ -387,9 +396,9 @@ struct RenderSnapshot {
 	float baseRadarErrorMult = 1.0f;
 	float collisionReach = 0.0f;
 	spring_time simTime = spring_notime;
-	std::array<bool, 64> globalLos{};
+	AllyTeamMask globalLos;
 	std::vector<std::vector<bool>> alliances;
-	std::array<float, 64> allyRadarErrorSize{};
+	std::array<float, MAX_TEAMS> allyRadarErrorSize{};
 
 	std::vector<UnitSnap> units;
 	std::vector<std::int32_t> unitIdToIdx;

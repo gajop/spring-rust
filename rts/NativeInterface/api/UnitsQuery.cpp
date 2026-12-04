@@ -209,9 +209,10 @@ static void NativeGetTeamUnits(const GetTeamUnitsQuery* query, GetTeamUnitsResul
 		if (result->error != nullptr)
 			return;
 		uint32_t count = 0;
+		// Team membership lasts until deletion, including the unit's death animation.
 		for (std::uint32_t idx : idxs) {
 			const auto& u = snap->units[idx];
-			if (!u.isDead && (allied || WasmUiVisibility::IsUnitVisible(u)))
+			if (allied || WasmUiVisibility::IsUnitVisible(u))
 				units[count++] = u.id;
 		}
 		result->units = (count == 0) ? nullptr : units;
@@ -257,8 +258,6 @@ static void NativeGetTeamUnitsSorted(const GetTeamUnitsSortedQuery* query, GetTe
 		size_t totalUnitCount = 0;
 		for (std::uint32_t idx : snap->GetTeamUnitIndices(query->teamID)) {
 			const auto& u = snap->units[idx];
-			if (u.isDead)
-				continue;
 			if (!allied && !WasmUiVisibility::IsUnitVisible(u))
 				continue;
 			const UnitDef* eff = WasmUiVisibility::EffectiveUnitDef(u);
@@ -385,7 +384,7 @@ static void NativeGetTeamUnitsCounts(const GetTeamUnitsCountsQuery* query, GetTe
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		for (std::uint32_t idx : snap->GetTeamUnitIndices(query->teamID)) {
 			const auto& u = snap->units[idx];
-			if (!u.isDead && (allied || WasmUiVisibility::IsUnitVisible(u))) {
+			if (allied || WasmUiVisibility::IsUnitVisible(u)) {
 				const UnitDef* eff = WasmUiVisibility::EffectiveUnitDef(u);
 				defCounts[(eff != nullptr) ? eff->id : u.unitDefId]++;
 			}
@@ -445,8 +444,6 @@ static void NativeGetTeamUnitsByDefs(const GetTeamUnitsByDefsQuery* query, GetTe
 		for (const int32_t unitDefID : requestedDefs) {
 			for (std::uint32_t idx : idxs) {
 				const auto& u = snap->units[idx];
-				if (u.isDead)
-					continue;
 				if (!allied && !WasmUiVisibility::IsUnitVisible(u))
 					continue;
 				const UnitDef* eff = WasmUiVisibility::EffectiveUnitDef(u);
@@ -516,7 +513,7 @@ static void NativeGetTeamUnitDefCount(const GetTeamUnitDefCountQuery* query, Get
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		for (std::uint32_t idx : snap->GetTeamUnitIndices(query->teamID)) {
 			const auto& u = snap->units[idx];
-			if (!u.isDead && (allied || WasmUiVisibility::IsUnitTyped(u))) {
+			if (allied || WasmUiVisibility::IsUnitTyped(u)) {
 				const UnitDef* eff = WasmUiVisibility::EffectiveUnitDef(u);
 				const int32_t defId = (eff != nullptr) ? eff->id : u.unitDefId;
 				if (defId == query->unitDefID)
@@ -559,7 +556,7 @@ static void NativeGetTeamUnitCount(const GetTeamUnitCountQuery* query, GetTeamUn
 		uint32_t count = 0;
 		for (std::uint32_t idx : snap->GetTeamUnitIndices(query->teamID)) {
 			const auto& u = snap->units[idx];
-			if (!u.isDead && (allied || WasmUiVisibility::IsUnitVisible(u)))
+			if (allied || WasmUiVisibility::IsUnitVisible(u))
 				count++;
 		}
 		result->count = count;
@@ -976,14 +973,13 @@ static void NativeGetUnitNearestEnemy(const GetUnitNearestEnemyQuery* query, Get
 		const float maxDistSq = query->range * query->range;
 		float bestSq = maxDistSq;
 		int32_t bestId = -1;
-		const std::uint64_t atBit = (unit->allyTeam >= 0 && unit->allyTeam < 64) ? (1ull << unit->allyTeam) : 0ull;
 		const float pad = query->range + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
 		snap->ForEachUnitInBox(unit->pos.x - pad, unit->pos.z - pad, unit->pos.x + pad, unit->pos.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || u.id == unit->id || teamHandler.Ally(unit->allyTeam, u.allyTeam))
 				return;
 			if (!WasmUiVisibility::IsUnitVisible(u))
 				return;
-			if (query->options.useLOS && ((u.inLosMask | u.inRadarMask) & atBit) == 0)
+			if (query->options.useLOS && !(u.inLosMask.Contains(unit->allyTeam) || u.inRadarMask.Contains(unit->allyTeam)))
 				return;
 			const float3 upos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
 			const float dSq = query->options.sphereDistTest
@@ -1034,14 +1030,13 @@ static void NativeGetClosestEnemyUnit(const GetClosestEnemyUnitQuery* query, Get
 		const float maxDistSq = query->range * query->range;
 		float bestSq = maxDistSq;
 		int32_t bestId = -1;
-		const std::uint64_t atBit = (query->allyTeamID >= 0 && query->allyTeamID < 64) ? (1ull << query->allyTeamID) : 0ull;
 		const float pad = query->range + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
 		snap->ForEachUnitInBox(pos.x - pad, pos.z - pad, pos.x + pad, pos.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || teamHandler.Ally(query->allyTeamID, u.allyTeam))
 				return;
 			if (!WasmUiVisibility::IsUnitVisible(u))
 				return;
-			if (query->options.useLOS && ((u.inLosMask | u.inRadarMask) & atBit) == 0)
+			if (query->options.useLOS && !(u.inLosMask.Contains(query->allyTeamID) || u.inRadarMask.Contains(query->allyTeamID)))
 				return;
 			const float3 upos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
 			const float dSq = query->options.sphereDistTest

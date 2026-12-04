@@ -303,20 +303,14 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 	us.sonarJamRadius = static_cast<float>(u->sonarJamRadius);
 	us.seismicRadius = static_cast<float>(u->seismicRadius);
 
-	std::uint64_t inLos = 0, inRadar = 0, prevLos = 0, contraRadar = 0;
 	for (int at = 0; at < numAllyTeams; ++at) {
-		const unsigned short st = u->losStatus[at];
-		const std::uint64_t bit = (1ull << at);
-		if (u->GetPosErrorBit(at)) us.posErrorMask |= bit;
-		if (st & LOS_INLOS) inLos |= bit;
-		if (st & LOS_INRADAR) inRadar |= bit;
-		if (st & LOS_PREVLOS) prevLos |= bit;
-		if (st & LOS_CONTRADAR) contraRadar |= bit;
+		const unsigned char st = u->losStatus[at];
+		us.posErrorMask[at] = u->GetPosErrorBit(at);
+		us.inLosMask[at] = (st & LOS_INLOS) != 0;
+		us.inRadarMask[at] = (st & LOS_INRADAR) != 0;
+		us.prevLosMask[at] = (st & LOS_PREVLOS) != 0;
+		us.contraRadarMask[at] = (st & LOS_CONTRADAR) != 0;
 	}
-	us.inLosMask = inLos;
-	us.inRadarMask = inRadar;
-	us.prevLosMask = prevLos;
-	us.contraRadarMask = contraRadar;
 
 	us.model = u->model;
 	us.unitDef = u->unitDef;
@@ -447,12 +441,8 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.energy = f->resources.energy;
 	fs.heading = f->heading;
 
-	std::uint64_t inLos = 0;
-	for (int at = 0; at < numAllyTeams; ++at) {
-		if (f->IsInLosForAllyTeam(at))
-			inLos |= (1ull << at);
-	}
-	fs.inLosMask = inLos;
+	for (int at = 0; at < numAllyTeams; ++at)
+		fs.inLosMask[at] = f->IsInLosForAllyTeam(at);
 
 	fs.model = f->model;
 	fs.featureDef = f->def;
@@ -523,15 +513,14 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		out.alliances[allyTeam] = teamHandler.GetAllyTeam(allyTeam).allies;
 
 	out.collisionReach = 0.0f;
-	out.globalLos.fill(false);
+	out.globalLos.reset();
 	out.allyRadarErrorSize.fill(0.0f);
 	out.baseRadarErrorSize = (losHandler != nullptr) ? losHandler->GetBaseRadarErrorSize() : 0.0f;
 	if (losHandler != nullptr) {
 		out.baseRadarErrorMult = losHandler->GetBaseRadarErrorMult();
-		const std::size_t limit = std::min<std::size_t>(out.globalLos.size(), MAX_TEAMS);
-		for (std::size_t i = 0; i < limit; ++i) {
-			out.globalLos[i] = losHandler->GetGlobalLOS(static_cast<int>(i));
-			out.allyRadarErrorSize[i] = losHandler->GetAllyTeamRadarErrorSize(static_cast<int>(i));
+		for (int at = 0; at < numAlliances; ++at) {
+			out.globalLos[at] = losHandler->GetGlobalLOS(at);
+			out.allyRadarErrorSize[at] = losHandler->GetAllyTeamRadarErrorSize(at);
 		}
 	}
 
@@ -561,7 +550,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	}
 	out.unitIdToIdx.assign(static_cast<std::size_t>(maxUnitId + 1), -1);
 
-	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
+	const int numAllyTeams = teamHandler.ActiveAllyTeams();
 
 	for (const CUnit* u : activeUnits) {
 		if (u == nullptr || u->id < 0)
@@ -833,16 +822,15 @@ bool RenderSnapshot::InJammer(const float3& pos, int allyTeam) const
 
 float3 RenderSnapshot::GetUnitErrorVector(const UnitSnap& u, int allyTeam) const
 {
-	if (allyTeam < 0 || allyTeam >= 64)
+	if (allyTeam < 0 || allyTeam >= MAX_TEAMS)
 		return u.posErrorVector * (baseRadarErrorSize * 2.0f);
-	const std::uint64_t bit = (1ull << allyTeam);
-	if ((u.posErrorMask & bit) == 0)
+	if (!u.posErrorMask.Contains(allyTeam))
 		return ZeroVector;
-	if ((u.inLosMask & bit) != 0 || teamHandler.Ally(allyTeam, u.allyTeam))
+	if (u.inLosMask.Contains(allyTeam) || teamHandler.Ally(allyTeam, u.allyTeam))
 		return ZeroVector;
-	if ((u.prevLosMask & bit) != 0 && u.leavesGhost)
+	if (u.prevLosMask.Contains(allyTeam) && u.leavesGhost)
 		return ZeroVector;
-	if ((u.inRadarMask & bit) != 0)
+	if (u.inRadarMask.Contains(allyTeam))
 		return u.posErrorVector * allyRadarErrorSize[allyTeam];
 	return u.posErrorVector * (baseRadarErrorSize * 2.0f);
 }
@@ -1090,8 +1078,7 @@ float GuiTraceRaySnapshot(
 	const float3 p1 = start + dir * maxRayLength;
 
 	const int myAllyTeam = (gu != nullptr) ? gu->myAllyTeam : 0;
-	const std::uint64_t myBit = (myAllyTeam >= 0 && myAllyTeam < 64) ? (1ull << myAllyTeam) : 0ull;
-	const bool myGlobalLos = (myAllyTeam >= 0 && static_cast<std::size_t>(myAllyTeam) < snap.globalLos.size()) && snap.globalLos[myAllyTeam];
+	const bool myGlobalLos = snap.globalLos.Contains(myAllyTeam);
 	const bool fullView = (gu != nullptr && gu->spectatingFullView) || myGlobalLos;
 
 	for (const UnitSnap& u : snap.units) {
@@ -1101,8 +1088,8 @@ float GuiTraceRaySnapshot(
 			continue;
 
 		const bool unitIsEnemy = !teamHandler.Ally(u.allyTeam, myAllyTeam);
-		const bool unitInSight = (u.inLosMask & myBit) != 0;
-		const bool unitOnRadar = useRadar && ((u.inRadarMask & myBit) != 0);
+		const bool unitInSight = u.inLosMask.Contains(myAllyTeam);
+		const bool unitOnRadar = useRadar && u.inRadarMask.Contains(myAllyTeam);
 		if (unitIsEnemy && !unitInSight && !unitOnRadar && !fullView)
 			continue;
 
@@ -1147,7 +1134,7 @@ float GuiTraceRaySnapshot(
 	for (const FeatureSnap& f : snap.features) {
 		if (f.isInVoid || GetRenderFeatureNoSelect(f.id, f.noSelect))
 			continue;
-		if (!fullView && ((f.inLosMask & myBit) == 0))
+		if (!fullView && !f.inLosMask.Contains(myAllyTeam))
 			continue;
 
 		const float boundR = std::max(f.drawRadius, f.radius) * 1.5f + 4.0f;
@@ -1295,7 +1282,7 @@ void CaptureDyingUnit(const CUnit* unit)
 {
 	if (!g_isSimThread || unit == nullptr || unit->id < 0)
 		return;
-	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
+	const int numAllyTeams = teamHandler.ActiveAllyTeams();
 	UnitSnap us;
 	CaptureUnitSnap(unit, numAllyTeams, nullptr, us);
 	g_simDyingUnits.push_back(std::move(us));
@@ -1305,7 +1292,7 @@ void CaptureDyingFeature(const CFeature* feature)
 {
 	if (!g_isSimThread || feature == nullptr || feature->id < 0)
 		return;
-	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
+	const int numAllyTeams = teamHandler.ActiveAllyTeams();
 	FeatureSnap fs;
 	CaptureFeatureSnap(feature, numAllyTeams, nullptr, fs);
 	g_simDyingFeatures.push_back(std::move(fs));

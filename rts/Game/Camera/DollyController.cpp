@@ -114,7 +114,7 @@ void CDollyController::Update()
 			const auto* unit = snap->FindUnit(lookUnit);
 			const int myAlly = gu->myAllyTeam;
 			const bool inLos = (unit != nullptr) && !unit->isDead &&
-				(gu->spectatingFullView || (myAlly >= 0 && myAlly < 64 && (((unit->inLosMask & (1ull << myAlly)) != 0) || snap->globalLos[myAlly])));
+				(gu->spectatingFullView || unit->inLosMask.Contains(myAlly) || snap->globalLos.Contains(myAlly));
 			if (inLos) {
 				pos += unit->drawPos * relative;
 				dir = (unit->drawPos - pos).Normalize();

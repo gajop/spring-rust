@@ -998,8 +998,8 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 				continue;
 			if (!worldDrawBounds::Contains(u.drawPos))
 				continue;
-			const bool inLos = isFullView || (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inLosMask & (1ull << myAllyTeam)) != 0));
-			const bool inRadar = (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inRadarMask & (1ull << myAllyTeam)) != 0));
+			const bool inLos = isFullView || u.inLosMask.Contains(myAllyTeam);
+			const bool inRadar = u.inRadarMask.Contains(myAllyTeam);
 			if (!inLos && !inRadar)
 				continue;
 			const float3 worldPos = (!isFullView)

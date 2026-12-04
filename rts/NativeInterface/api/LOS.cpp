@@ -44,7 +44,7 @@ static void NativeGetPositionLosState(const GetPositionLosStateQuery* query, Get
 	const float3 position(query->pos.x, query->pos.y, query->pos.z);
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
+		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
 		result->state.inLos = gLos || snap->losMap.InSight(position, query->allyTeamID);
 		result->state.inRadar = snap->InRadar(position, query->allyTeamID);
 		result->state.inJammer = snap->InJammer(position, query->allyTeamID);
@@ -73,7 +73,7 @@ static void NativeIsPosInLos(const IsPosInLosQuery* query, IsPosInLosResult* res
 	const float3 position(query->pos.x, query->pos.y, query->pos.z);
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
+		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
 		result->inLos = gLos || snap->losMap.InSight(position, query->allyTeamID);
 		return;
 	}
@@ -118,7 +118,7 @@ static void NativeIsPosInAirLos(const IsPosInAirLosQuery* query, IsPosInAirLosRe
 	const float3 position(query->pos.x, query->pos.y, query->pos.z);
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
+		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
 		result->inAirLos = gLos || snap->airLosMap.InSight(position, query->allyTeamID);
 		return;
 	}
@@ -142,8 +142,8 @@ static void NativeIsUnitInLos(const IsUnitInLosQuery* query, IsUnitInLosResult* 
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->error = nullptr;
-		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
-		result->inLos = gLos || (query->allyTeamID >= 0 && query->allyTeamID < 64 && ((u->inLosMask & (1ull << query->allyTeamID)) != 0));
+		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
+		result->inLos = gLos || u->inLosMask.Contains(query->allyTeamID);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Typed);
@@ -170,7 +170,7 @@ static void NativeIsUnitInAirLos(const IsUnitInAirLosQuery* query, IsUnitInAirLo
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->error = nullptr;
-		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
+		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
 		result->inAirLos = gLos || snap->airLosMap.InSight(u->pos, query->allyTeamID);
 		return;
 	}
@@ -199,7 +199,7 @@ static void NativeIsUnitInRadar(const IsUnitInRadarQuery* query, IsUnitInRadarRe
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->error = nullptr;
-		result->inRadar = (query->allyTeamID >= 0 && query->allyTeamID < 64 && ((u->inRadarMask & (1ull << query->allyTeamID)) != 0));
+		result->inRadar = u->inRadarMask.Contains(query->allyTeamID);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Typed);
@@ -252,7 +252,7 @@ static void NativeGetRadarErrorParams(const GetRadarErrorParamsQuery* query, Get
 
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		result->params.radarErrorSize = (query->allyTeamID >= 0 && query->allyTeamID < 64) ? snap->allyRadarErrorSize[query->allyTeamID] : 0.0f;
+		result->params.radarErrorSize = (query->allyTeamID >= 0 && query->allyTeamID < MAX_TEAMS) ? snap->allyRadarErrorSize[query->allyTeamID] : 0.0f;
 		result->params.baseRadarErrorSize = snap->baseRadarErrorSize;
 		result->params.baseRadarErrorMult = snap->baseRadarErrorMult;
 		return;

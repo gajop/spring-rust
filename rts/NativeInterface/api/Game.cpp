@@ -239,7 +239,7 @@ static void NativeGetGlobalLos(const GetGlobalLosQuery* query, GetGlobalLosResul
 	if (query->allyTeamID < 0 || query->allyTeamID >= teamHandler.ActiveAllyTeams()) { result->error = &INVALID_OPTION_ERROR; return; }
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		result->los = (query->allyTeamID < 64) ? snap->globalLos[query->allyTeamID] : false;
+		result->los = snap->globalLos.Contains(query->allyTeamID);
 		return;
 	}
 	result->los = losHandler->GetGlobalLOS(query->allyTeamID);

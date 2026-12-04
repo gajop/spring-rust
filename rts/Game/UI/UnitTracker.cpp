@@ -38,11 +38,10 @@ bool IsInvalidUnitForSelection(int unitID) {
 		if (u == nullptr || u->isDead)
 			return true;
 		const int myAt = gu->myAllyTeam;
-		const std::uint64_t myBit = (myAt >= 0 && myAt < 64) ? (1ull << myAt) : 0ull;
-		const bool globalLos = (u->allyTeam >= 0 && static_cast<std::size_t>(u->allyTeam) < snap->globalLos.size()) && snap->globalLos[u->allyTeam];
+		const bool globalLos = snap->globalLos.Contains(u->allyTeam);
 		const bool canSeeAndSelect =
 			(globalLos || (gu->spectating && gu->spectatingFullView) ||
-			(((u->inLosMask | u->contraRadarMask) & myBit) != 0)) &&
+			u->inLosMask.Contains(myAt) || u->contraRadarMask.Contains(myAt)) &&
 			selectedUnitsHandler.CanISelectTeam(gu->GetMyPlayer(), u->team);
 		return !canSeeAndSelect;
 	}

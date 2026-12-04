@@ -903,8 +903,7 @@ const SimRenderBridge::UnitSnap* CMiniMap::GetSelectUnitSnapshot(const float3& p
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float maxDistSq = unitSelectRadius * unitSelectRadius;
 	const int myAlly = gu->myAllyTeam;
-	const std::uint64_t myBit = (myAlly >= 0 && myAlly < 64) ? (1ull << myAlly) : 0ull;
-	const bool fullView = gu->spectatingFullView || (myAlly >= 0 && myAlly < 64 && snap.globalLos[myAlly]);
+	const bool fullView = gu->spectatingFullView || snap.globalLos.Contains(myAlly);
 
 	const SimRenderBridge::UnitSnap* best = nullptr;
 	float bestDistSq = maxDistSq;
@@ -914,7 +913,7 @@ const SimRenderBridge::UnitSnap* CMiniMap::GetSelectUnitSnapshot(const float3& p
 			return;
 		if (SimRenderBridge::GetRenderUnitNoMinimap(u.id, u.noMinimap))
 			return;
-		const bool vis = fullView || ((u.inLosMask | u.inRadarMask) & myBit) != 0;
+		const bool vis = fullView || (u.inLosMask.Contains(myAlly) || u.inRadarMask.Contains(myAlly));
 		if (!vis)
 			return;
 		const float3 errVec = fullView ? ZeroVector : snap.GetUnitErrorVector(u, myAlly);
