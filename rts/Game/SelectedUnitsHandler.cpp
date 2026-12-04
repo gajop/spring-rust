@@ -181,7 +181,7 @@ CSelectedUnitsHandler::AvailableCommandsStruct CSelectedUnitsHandler::GetAvailab
 void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (gu->spectating && gs->godMode == 0)
+	if (gu->spectating && (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->godMode : gs->godMode) == 0)
 		return;
 	if (selectedUnits.empty())
 		return;
@@ -1481,7 +1481,7 @@ void CSelectedUnitsHandler::SendCommandsToUnits(const std::vector<int>& unitIDs,
 	// by any spectator, but not given orders without
 	// god-mode)
 	// note: clients verify this every NETMSG_SELECT
-	if (gu->spectating && gs->godMode == 0)
+	if (gu->spectating && (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->godMode : gs->godMode) == 0)
 		return;
 
 	const unsigned unitIDCount  = unitIDs.size();

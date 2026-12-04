@@ -13,6 +13,7 @@
 #include "Game/Players/PlayerHandler.h"
 #include "Game/UI/PlayerRoster.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "System/SimRenderBridge.h"
 
 namespace {
 
@@ -97,7 +98,7 @@ static void NativeGetPlayerRoster(const GetPlayerRosterQuery* query, GetPlayerRo
 {
 	bufferPos = 0;
 
-	if (!PlayerSystemReady()) {
+	if (!PlayerSystemReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &PLAYER_NOT_AVAILABLE_ERROR;
 		return;
 	}
@@ -146,7 +147,7 @@ static void NativeGetPlayerTraffic(const GetPlayerTrafficQuery* query, GetPlayer
 {
 	bufferPos = 0;
 
-	if (!PlayerSystemReady()) {
+	if (!PlayerSystemReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &PLAYER_NOT_AVAILABLE_ERROR;
 		return;
 	}
@@ -191,7 +192,7 @@ static void NativeGetPlayerStatistics(const GetPlayerStatisticsQuery* query, Get
 {
 	bufferPos = 0;
 
-	if (!PlayerSystemReady()) {
+	if (!PlayerSystemReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &PLAYER_NOT_AVAILABLE_ERROR;
 		return;
 	}

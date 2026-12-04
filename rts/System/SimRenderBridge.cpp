@@ -15,6 +15,7 @@
 #include <variant>
 
 #include "Game/Game.h"
+#include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/IVideoCapturing.h"
 #include "Game/Players/Player.h"
@@ -512,7 +513,6 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.projectiles.clear();
 	out.teams.clear();
 	out.teamRulesParams.clear();
-	out.players.clear();
 	out.playerRulesParams.clear();
 	out.gameRulesParams.clear();
 	out.ClearLazyIndices();
@@ -584,6 +584,15 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		PlayerSnap& ps = out.players[p];
 		ps.playerId = p;
 		if (player != nullptr) {
+			ps.name = player->name;
+			ps.country = player->countryCode;
+			ps.options.assign(player->GetAllValues().begin(), player->GetAllValues().end());
+			ps.cpuUsage = player->cpuUsage;
+			ps.ping = player->ping;
+			ps.rank = player->rank;
+			ps.desynced = player->desynced;
+			ps.isFromDemo = player->isFromDemo;
+			ps.hasSkirmishAIsInTeam = skirmishAIHandler.HasSkirmishAIsInTeam(player->team);
 			ps.team = player->team;
 			ps.active = player->active;
 			ps.spectator = player->spectator;

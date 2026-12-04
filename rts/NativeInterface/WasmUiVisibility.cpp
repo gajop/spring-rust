@@ -288,6 +288,10 @@ bool IsPlayerVisible(int playerID)
 {
 	if (!Active())
 		return true;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* player = snap->FindPlayer(playerID);
+		return player != nullptr && (FullRead() || snap->gameOver || (player->team >= 0 && IsTeamVisible(player->team)));
+	}
 	const CPlayer* player = playerHandler.IsValidPlayer(playerID) ? playerHandler.Player(playerID) : nullptr;
 	if (player == nullptr)
 		return false;

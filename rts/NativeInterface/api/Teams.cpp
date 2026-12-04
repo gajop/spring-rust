@@ -61,6 +61,12 @@ static bool IsPlayerVisible(const CPlayer* player)
 		gameSetup != nullptr && gameSetup->hostDemo, player->isFromDemo);
 }
 
+static bool IsPlayerVisible(const SimRenderBridge::PlayerSnap* player)
+{
+	return player != nullptr && WasmSyncedContext::PlayerVisible(
+		gameSetup != nullptr && gameSetup->hostDemo, player->isFromDemo);
+}
+
 static const char* StoreAIString(const std::string& value)
 {
 	aiStringStorage.push_back(value);
@@ -401,6 +407,18 @@ static void NativeAreTeamsAllied(const AreTeamsAlliedQuery* query, AreTeamsAllie
 
 static void NativeArePlayersAllied(const ArePlayersAlliedQuery* query, ArePlayersAlliedResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* player1 = snap->FindPlayer(query->playerID1);
+		const auto* player2 = snap->FindPlayer(query->playerID2);
+		if (!IsPlayerVisible(player1) || !IsPlayerVisible(player2) ||
+		    !teamHandler.IsValidTeam(player1->team) || !teamHandler.IsValidTeam(player2->team)) {
+			result->error = &INVALID_PLAYER_ERROR;
+			return;
+		}
+		result->error = nullptr;
+		result->allied = teamHandler.AlliedTeams(player1->team, player2->team);
+		return;
+	}
 	if (!playerHandler.IsValidPlayer(query->playerID1) || !playerHandler.IsValidPlayer(query->playerID2)) {
 		result->error = &INVALID_PLAYER_ERROR;
 		return;
@@ -424,13 +442,22 @@ static void NativeGetPlayerList(const GetPlayerListQuery* query, GetPlayerListRe
 
 	playerIDs.clear();
 
-	for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
-		const CPlayer* player = playerHandler.Player(p);
-		if (!IsPlayerVisible(player)) continue;
-		if (query->active && !player->active) continue;
-		if (query->teamID >= 0 && (player->spectator || player->team != query->teamID)) continue;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& player : snap->players) {
+			if (!IsPlayerVisible(&player)) continue;
+			if (query->active && !player.active) continue;
+			if (query->teamID >= 0 && (player.spectator || player.team != query->teamID)) continue;
+			playerIDs.push_back(player.playerId);
+		}
+	} else {
+		for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
+			const CPlayer* player = playerHandler.Player(p);
+			if (!IsPlayerVisible(player)) continue;
+			if (query->active && !player->active) continue;
+			if (query->teamID >= 0 && (player->spectator || player->team != query->teamID)) continue;
 
-		playerIDs.push_back(p);
+			playerIDs.push_back(p);
+		}
 	}
 
 	result->error = nullptr;
@@ -443,10 +470,18 @@ static void NativeGetPlayerListInTeam(const GetPlayerListInTeamQuery* query, Get
 
 	playerIDs.clear();
 
-	for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
-		const CPlayer* player = playerHandler.Player(p);
-		if (IsPlayerVisible(player) && player->active && player->team == query->teamID) {
-			playerIDs.push_back(p);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& player : snap->players) {
+			if (!IsPlayerVisible(&player)) continue;
+			if (!player.active || player.team != query->teamID) continue;
+			playerIDs.push_back(player.playerId);
+		}
+	} else {
+		for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
+			const CPlayer* player = playerHandler.Player(p);
+			if (IsPlayerVisible(player) && player->active && player->team == query->teamID) {
+				playerIDs.push_back(p);
+			}
 		}
 	}
 
@@ -460,11 +495,20 @@ static void NativeGetPlayerListInAllyTeam(const GetPlayerListInAllyTeamQuery* qu
 
 	playerIDs.clear();
 
-	for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
-		const CPlayer* player = playerHandler.Player(p);
-		if (IsPlayerVisible(player) && player->active &&
-			(query->allyTeamID < 0 || teamHandler.AllyTeam(player->team) == query->allyTeamID)) {
-			playerIDs.push_back(p);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& player : snap->players) {
+			if (!IsPlayerVisible(&player)) continue;
+			if (!player.active || !teamHandler.IsValidTeam(player.team)) continue;
+			if (query->allyTeamID >= 0 && teamHandler.AllyTeam(player.team) != query->allyTeamID) continue;
+			playerIDs.push_back(player.playerId);
+		}
+	} else {
+		for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
+			const CPlayer* player = playerHandler.Player(p);
+			if (IsPlayerVisible(player) && player->active &&
+				(query->allyTeamID < 0 || teamHandler.AllyTeam(player->team) == query->allyTeamID)) {
+				playerIDs.push_back(p);
+			}
 		}
 	}
 
@@ -475,6 +519,32 @@ static void NativeGetPlayerListInAllyTeam(const GetPlayerListInAllyTeamQuery* qu
 
 static void NativeGetPlayerInfo(const GetPlayerInfoQuery* query, GetPlayerInfoResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* player = snap->FindPlayer(query->playerID);
+		if (!IsPlayerVisible(player) || !teamHandler.IsValidTeam(player->team)) {
+			result->error = &INVALID_PLAYER_ERROR;
+			return;
+		}
+
+		result->error = nullptr;
+		result->info.playerID = player->playerId;
+		result->info.name = player->name.c_str();
+		result->info.isActive = player->active;
+		result->info.isAI = false;
+		result->info.isSpec = player->spectator;
+		result->info.teamID = player->team;
+		result->info.allyTeamID = teamHandler.AllyTeam(player->team);
+		result->info.pingTime = player->ping * 0.001f;
+		result->info.cpuUsage = player->cpuUsage;
+		result->info.country = player->country.c_str();
+		result->info.rank = player->rank;
+		result->info.hasSkirmishAIsInTeam = player->hasSkirmishAIsInTeam;
+		if (query->getPlayerOpts)
+			playerOptionsJson = EncodeCustomOptions(player->options);
+		result->info.customKeys = query->getPlayerOpts ? playerOptionsJson.c_str() : nullptr;
+		result->info.desynced = player->desynced;
+		return;
+	}
 	if (!playerHandler.IsValidPlayer(query->playerID)) { result->error = &INVALID_PLAYER_ERROR; return; }
 
 	const CPlayer* player = playerHandler.Player(query->playerID);
@@ -501,14 +571,10 @@ static void NativeGetPlayerInfo(const GetPlayerInfoQuery* query, GetPlayerInfoRe
 
 static void NativeGetPlayerControlledUnit(const GetPlayerControlledUnitQuery* query, GetPlayerControlledUnitResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
-	if (!playerHandler.IsValidPlayer(query->playerID)) { result->error = &INVALID_PLAYER_ERROR; return; }
-
-	const CPlayer* player = playerHandler.Player(query->playerID);
-	if (!IsPlayerVisible(player)) { result->error = &INVALID_PLAYER_ERROR; return; }
-
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* ps = snap->FindPlayer(query->playerID);
-		int ctrlId = (ps != nullptr) ? ps->controlledUnitId : -1;
+		if (!IsPlayerVisible(ps)) { result->error = &INVALID_PLAYER_ERROR; return; }
+		int ctrlId = ps->controlledUnitId;
 		if (ctrlId >= 0) {
 			const auto* u = snap->FindUnit(ctrlId);
 			if (u == nullptr || !WasmUiVisibility::UnitPasses(*u, WasmUiVisibility::UnitAccess::Ally))
@@ -519,6 +585,12 @@ static void NativeGetPlayerControlledUnit(const GetPlayerControlledUnitQuery* qu
 		result->hasUnit = (ctrlId >= 0);
 		return;
 	}
+
+	if (!playerHandler.IsValidPlayer(query->playerID)) { result->error = &INVALID_PLAYER_ERROR; return; }
+
+	const CPlayer* player = playerHandler.Player(query->playerID);
+	if (!IsPlayerVisible(player)) { result->error = &INVALID_PLAYER_ERROR; return; }
+
 
 	const CUnit* controllee = player->fpsController.GetControllee();
 	if (controllee != nullptr && !WasmUiVisibility::IsUnitAlly(controllee))

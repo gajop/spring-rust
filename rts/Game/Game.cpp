@@ -2037,7 +2037,11 @@ void CGame::StartPlaying()
 	if (saveFileHandler == nullptr)
 		eventHandler.GameStart();
 
-	SimRenderBridge::StartSimThread(this);
+	if (SimRenderBridge::IsEnabled() && (luaUI != nullptr || luaRules != nullptr || luaGaia != nullptr)) {
+		LOG_L(L_WARNING, "SimRenderOverlap is unavailable while legacy Lua game handlers are loaded");
+	} else {
+		SimRenderBridge::StartSimThread(this);
+	}
 }
 
 static const char* const tracingSimFrameName = "SimFrame";

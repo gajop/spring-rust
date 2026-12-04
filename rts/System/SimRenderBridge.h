@@ -345,6 +345,15 @@ struct TeamSnap {
 };
 
 struct PlayerSnap {
+	std::string name;
+	std::string country;
+	std::vector<std::pair<std::string, std::string>> options;
+	float cpuUsage = 0.0f;
+	int ping = 0;
+	int rank = 0;
+	bool desynced = false;
+	bool isFromDemo = false;
+	bool hasSkirmishAIsInTeam = false;
 	std::int32_t playerId = -1;
 	std::int32_t team = -1;
 	std::int32_t controlledUnitId = -1;

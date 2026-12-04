@@ -4,7 +4,6 @@
 #include "WaitCommandsAI.h"
 #include "SelectedUnitsHandler.h"
 #include "GameHelper.h"
-#include "NativeInterface/WasmUiVisibility.h"
 #include "GlobalUnsynced.h"
 #include "UI/CommandColors.h"
 #include "Rendering/LineDrawer.h"
@@ -27,6 +26,7 @@
 
 #include <bit>
 #include <cassert>
+#include <unordered_map>
 
 CWaitCommandsAI waitCommandsAI;
 
@@ -45,7 +45,7 @@ struct SnapshotWaitEntry {
 	spring_time pendingUntil;
 	bool acknowledged = false;
 	bool followsFactory = false;
-	spring::unordered_map<int, int> endFrames;
+	std::unordered_map<int, int> endFrames;
 	std::vector<int> waitUnits;
 	std::vector<int> deathUnits;
 };
@@ -137,10 +137,15 @@ void UpdateSnapshotWaits(const SimRenderBridge::RenderSnapshot& snap)
 			});
 			std::erase_if(ready, [&](int id) {
 				const auto [entry, inserted] = wait.endFrames.try_emplace(id, snap.frameNum + wait.duration);
-				return inserted || snap.frameNum < entry->second;
+				if (inserted || entry->second < 0 || snap.frameNum < entry->second)
+					return true;
+				entry->second = -1;
+				return false;
 			});
 			SendSnapshotUnwaitCmd(ready);
-			return !hasFactory && queued.empty() && ready.size() == wait.endFrames.size();
+			return !hasFactory && queued.empty() && std::ranges::all_of(wait.endFrames, [](const auto& entry) {
+				return entry.second < 0;
+			});
 		}
 		if (!targetsDead || (wait.code == CMD_WAITCODE_GATHERWAIT && !queued.empty()))
 			return false;
@@ -155,6 +160,14 @@ void UpdateSnapshotWaits(const SimRenderBridge::RenderSnapshot& snap)
 		SendSnapshotUnwaitCmd(ready);
 		return queued.empty();
 	});
+}
+
+bool IsSnapshotWaitTarget(const SimRenderBridge::UnitSnap& unit)
+{
+	const int allyTeam = gu->myAllyTeam;
+	const std::uint64_t bit = allyTeam >= 0 && allyTeam < 64 ? 1ull << allyTeam : 0;
+	return !unit.isDead && !selectedUnitsHandler.IsUnitSelected(unit.id) &&
+		(gu->spectatingFullView || unit.allyTeam == allyTeam || ((unit.inLosMask | unit.inRadarMask) & bit) != 0);
 }
 
 std::uint32_t NewSnapshotWaitKey()
@@ -346,7 +359,7 @@ void CWaitCommandsAI::AddDeathWait(const Command& cmd)
 		if (cmd.GetNumParams() == 1) {
 			const int targetID = static_cast<int>(cmd.GetParam(0));
 			const auto* target = snap->FindUnit(targetID);
-			if (target != nullptr && WasmUiVisibility::IsUnitVisible(*target) && !selectedUnitsHandler.IsUnitSelected(targetID))
+			if (target != nullptr && IsSnapshotWaitTarget(*target))
 				e.deathUnits.push_back(targetID);
 		} else if (cmd.GetNumParams() == 6) {
 			const float minX = std::min(cmd.GetParam(0), cmd.GetParam(3));
@@ -354,10 +367,7 @@ void CWaitCommandsAI::AddDeathWait(const Command& cmd)
 			const float minZ = std::min(cmd.GetParam(2), cmd.GetParam(5));
 			const float maxZ = std::max(cmd.GetParam(2), cmd.GetParam(5));
 			snap->ForEachUnitInBox(minX, minZ, maxX, maxZ, [&](const auto& u) {
-				if (!u.isDead && !selectedUnitsHandler.IsUnitSelected(u.id) &&
-				    (gu->spectatingFullView || u.allyTeam == gu->myAllyTeam ||
-				     ((u.inLosMask | u.inRadarMask) & (1ull << gu->myAllyTeam)) != 0) &&
-				    u.pos.x >= minX && u.pos.x <= maxX && u.pos.z >= minZ && u.pos.z <= maxZ)
+				if (IsSnapshotWaitTarget(u) && u.pos.x >= minX && u.pos.x <= maxX && u.pos.z >= minZ && u.pos.z <= maxZ)
 					e.deathUnits.push_back(u.id);
 			});
 		}
