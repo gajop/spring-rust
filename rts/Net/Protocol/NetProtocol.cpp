@@ -103,15 +103,13 @@ std::string CNetProtocol::ConnectionStr() const
 
 std::shared_ptr<const netcode::RawPacket> CNetProtocol::Peek(unsigned ahead) const
 {
-	// not called while client is loading
-	// std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->Peek(ahead);
 }
 
 void CNetProtocol::DeleteBufferPacketAt(unsigned index)
 {
-	// not called while client is loading
-	// std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->DeleteBufferPacketAt(index);
 }
 
@@ -182,6 +180,14 @@ void CNetProtocol::Close(bool flush)
 void CNetProtocol::SetDemoRecorder(CDemoRecorder&& r) { std::swap(*demoRecordPtr, r); }
 void CNetProtocol::ResetDemoRecorder() { SetDemoRecorder({}); }
 
-unsigned int CNetProtocol::GetNumWaitingServerPackets() const { return (serverConnPtr->GetPacketQueueSize()); }
-unsigned int CNetProtocol::GetNumWaitingPingPackets() const { return (serverConnPtr->GetNumQueuedPings()); }
+unsigned int CNetProtocol::GetNumWaitingServerPackets() const
+{
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	return (serverConnPtr->GetPacketQueueSize());
+}
+unsigned int CNetProtocol::GetNumWaitingPingPackets() const
+{
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	return (serverConnPtr->GetNumQueuedPings());
+}
 

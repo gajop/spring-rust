@@ -10,6 +10,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Map/ReadMap.h"
+#include "System/SimRenderBridge.h"
 #include "System/float3.h"
 
 namespace {
@@ -63,6 +64,11 @@ static void NativeIsPosInLos(const IsPosInLosQuery* query, IsPosInLosResult* res
 
 	const float3 position(query->pos.x, query->pos.y, query->pos.z);
 	result->error = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
+		result->inLos = gLos || snap->losMap.InSight(position, query->allyTeamID);
+		return;
+	}
 	result->inLos = losHandler->InLos(position, query->allyTeamID);
 }
 
@@ -99,6 +105,11 @@ static void NativeIsPosInAirLos(const IsPosInAirLosQuery* query, IsPosInAirLosRe
 
 	const float3 position(query->pos.x, query->pos.y, query->pos.z);
 	result->error = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
+		result->inAirLos = gLos || snap->airLosMap.InSight(position, query->allyTeamID);
+		return;
+	}
 	result->inAirLos = losHandler->InAirLos(position, query->allyTeamID);
 }
 
@@ -115,6 +126,14 @@ static void NativeIsUnitInLos(const IsUnitInLosQuery* query, IsUnitInLosResult* 
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->error = nullptr;
+		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
+		result->inLos = gLos || (query->allyTeamID >= 0 && query->allyTeamID < 64 && ((u->inLosMask & (1ull << query->allyTeamID)) != 0));
+		return;
+	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Typed);
 	if (unit == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 
@@ -155,6 +174,13 @@ static void NativeIsUnitInRadar(const IsUnitInRadarQuery* query, IsUnitInRadarRe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->error = nullptr;
+		result->inRadar = (query->allyTeamID >= 0 && query->allyTeamID < 64 && ((u->inRadarMask & (1ull << query->allyTeamID)) != 0));
+		return;
+	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Typed);
 	if (unit == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 

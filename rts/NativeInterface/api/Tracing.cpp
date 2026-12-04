@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Tracing.h"
+#include "System/SimRenderBridge.h"
 
 #include "Game/TraceRay.h"
 #include "Game/GlobalUnsynced.h"
@@ -231,6 +232,42 @@ static void NativeTraceRayUnits(const TraceRayUnitsQuery* query, TraceRayUnitsRe
 	const Ray& ray = query->ray;
 	const float3 origin(ray.origin.x, ray.origin.y, ray.origin.z);
 	const float3 dir(ray.direction.x, ray.direction.y, ray.direction.z);
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		result->error = nullptr;
+		result->hit = false;
+		result->hitType = 0;
+		result->hitID = -1;
+		const float dirLenSq = dir.SqLength();
+		if (dirLenSq <= 1e-12f || ray.length <= 0.0f)
+			return;
+		const float3 nDir = dir / std::sqrt(dirLenSq);
+		float bestT = ray.length;
+		int bestId = -1;
+		for (const auto& u : snap->units) {
+			if (u.isDead || u.isInVoid)
+				continue;
+			const float3 oc = origin - u.drawMidPos;
+			const float b = oc.dot(nDir);
+			const float c = oc.SqLength() - u.radius * u.radius;
+			const float disc = b * b - c;
+			if (disc < 0.0f)
+				continue;
+			const float t = -b - std::sqrt(disc);
+			if (t >= 0.0f && t < bestT) {
+				bestT = t;
+				bestId = u.id;
+			}
+		}
+		if (bestId >= 0) {
+			const float3 hitPos = origin + nDir * bestT;
+			result->hit = true;
+			result->hitType = 1;
+			result->hitID = bestId;
+			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
+		}
+		return;
+	}
 
 	CUnit* hitUnit = nullptr;
 	CFeature* hitFeature = nullptr;

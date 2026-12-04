@@ -3,6 +3,8 @@
 #include <cmath>
 
 #include "ShadowHandler.h"
+#include "Rendering/SnapshotWorldRenderer.h"
+#include "System/SimRenderBridge.h"
 
 #include "Rendering/RenderProfile.h"
 #include "ShadowCasters.h"
@@ -482,19 +484,30 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 		grassDrawer->DrawShadow();
 	}
 
-	if ((shadowGenBits & SHADOWGEN_BIT_PROJ) != 0){
+	if ((shadowGenBits & SHADOWGEN_BIT_PROJ) != 0 && SimRenderBridge::RenderSnapshotPtr() == nullptr){
 		projectileDrawer->DrawShadowOpaque();
 	}
 	if ((shadowGenBits & SHADOWGEN_BIT_MODEL) != 0) {
 		if (!castersReady)
 			ShadowCasters::Begin();
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::UnitShadows);
-			unitDrawer->DrawShadowPass();
-		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
-			featureDrawer->DrawShadowPass();
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::UnitShadows);
+				SnapshotWorldRenderer::DrawShadowUnits(*snap);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
+				SnapshotWorldRenderer::DrawShadowFeatures(*snap);
+			}
+		} else {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::UnitShadows);
+				unitDrawer->DrawShadowPass();
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
+				featureDrawer->DrawShadowPass();
+			}
 		}
 		ShadowCasters::End();
 	}
@@ -1033,26 +1046,32 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 		any = true;
 	};
 
-	for (const CUnit* u : unitHandler.GetActiveUnits()) {
-		if (u->noDraw || u->IsInVoid())
-			continue;
-		const float r = u->GetDrawRadius();
-		addZ(u->drawMidPos, r);
-		if (u->GetIsIcon())
-			continue;
-		if (!fullView && !(u->losStatus[myAllyTeam] & LOS_INLOS))
-			continue;
-		addReceiver(u->drawMidPos, r);
-	}
-	for (const int id : featureHandler.GetActiveFeatureIDs()) {
-		const CFeature* f = featureHandler.GetFeature(id);
-		if (f == nullptr || f->noDraw || f->IsInVoid() || f->drawAlpha <= 0.0f)
-			continue;
-		const float r = f->GetDrawRadius();
-		addZ(f->drawMidPos, r);
-		if (!fullView && !f->IsInLosForAllyTeam(myAllyTeam))
-			continue;
-		addReceiver(f->drawMidPos, r);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		any = SnapshotWorldRenderer::ComputeShadowReceiverBounds(
+			*snap, playerCam, lightViewMat, minRecvPixels,
+			xbounds.x, xbounds.y, ybounds.x, ybounds.y, zbounds.x, zbounds.y);
+	} else {
+		for (const CUnit* u : unitHandler.GetActiveUnits()) {
+			if (u->noDraw || u->IsInVoid())
+				continue;
+			const float r = u->GetDrawRadius();
+			addZ(u->drawMidPos, r);
+			if (u->GetIsIcon())
+				continue;
+			if (!fullView && !(u->losStatus[myAllyTeam] & LOS_INLOS))
+				continue;
+			addReceiver(u->drawMidPos, r);
+		}
+		for (const int id : featureHandler.GetActiveFeatureIDs()) {
+			const CFeature* f = featureHandler.GetFeature(id);
+			if (f == nullptr || f->noDraw || f->IsInVoid() || f->drawAlpha <= 0.0f)
+				continue;
+			const float r = f->GetDrawRadius();
+			addZ(f->drawMidPos, r);
+			if (!fullView && !f->IsInLosForAllyTeam(myAllyTeam))
+				continue;
+			addReceiver(f->drawMidPos, r);
+		}
 	}
 
 	if (!any)

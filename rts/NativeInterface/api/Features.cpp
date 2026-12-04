@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Features.h"
+#include "System/SimRenderBridge.h"
 
 #include "NativeInterface/WasmUiVisibility.h"
 
@@ -74,6 +75,10 @@ static void NativeValidFeatureID(const ValidFeatureIDQuery* query, ValidFeatureI
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		result->valid = (snap->FindFeature(query->featureID) != nullptr);
+		return;
+	}
 	result->valid = WasmUiVisibility::FindFeature(query->featureID) != nullptr;
 }
 
@@ -90,6 +95,15 @@ static void NativeGetAllFeatures(const GetAllFeaturesQuery* query, GetAllFeature
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		featureIDs.clear();
+		featureIDs.reserve(snap->features.size());
+		for (const auto& f : snap->features)
+			featureIDs.push_back(f.id);
+		result->features = featureIDs.empty() ? nullptr : featureIDs.data();
+		result->count = featureIDs.size();
+		return;
+	}
 	featureIDs.clear();
 
 	for (const auto featureID : featureHandler.GetActiveFeatureIDs()) {
@@ -218,6 +232,13 @@ static void NativeGetFeatureDefID(const GetFeatureDefIDQuery* query, GetFeatureD
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr || f->featureDefId < 0) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->defID = f->featureDefId;
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -235,6 +256,13 @@ static void NativeGetFeatureTeam(const GetFeatureTeamQuery* query, GetFeatureTea
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->teamID = f->team;
 		return;
 	}
 
@@ -322,6 +350,13 @@ static void NativeGetFeatureRadius(const GetFeatureRadiusQuery* query, GetFeatur
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->radius = f->radius;
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -365,6 +400,13 @@ static void NativeGetFeaturePosition(const GetFeaturePositionQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->position = {f->pos.x, f->pos.y, f->pos.z};
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -384,6 +426,15 @@ static void NativeGetFeaturePositionExt(const GetFeaturePositionExtQuery* query,
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->position.position    = {f->pos.x, f->pos.y, f->pos.z};
+		result->position.midPosition = {f->midPos.x, f->midPos.y, f->midPos.z};
+		result->position.aimPosition = {f->midPos.x, f->midPos.y, f->midPos.z};
 		return;
 	}
 
@@ -445,6 +496,13 @@ static void NativeGetFeatureDirection(const GetFeatureDirectionQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->direction = {f->frontdir.x, f->frontdir.y, f->frontdir.z};
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -467,6 +525,13 @@ static void NativeGetFeatureVelocity(const GetFeatureVelocityQuery* query, GetFe
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->velocity = {f->speed.x, f->speed.y, f->speed.z};
 		return;
 	}
 

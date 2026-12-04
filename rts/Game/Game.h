@@ -154,6 +154,8 @@ private:
 	void StartPlaying();
 
 public:
+	void StepSimThreadOnce();
+
 	GameDrawMode gameDrawMode = gameNotDrawing;
 
 	unsigned char gameID[16];

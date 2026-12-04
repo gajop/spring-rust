@@ -15,6 +15,7 @@
 #include "NativeInterface/api/RmlUi.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "WasmCoreUiCallinFilter.h"
 #include "wasm/generated/WasmCallinRegistry.h"
 
@@ -189,7 +190,8 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	// unsynced/UI instance immediately before the Update boundary. GameFrame is
 	// also broadcast to unsynced worlds below, so their budget must be reset at
 	// the same boundary before that broadcast runs.
-	if (synced && callin == WasmCoreCallin::GameFrame) {
+	const bool onSimThread = SimRenderBridge::IsSimThread();
+	if (synced && callin == WasmCoreCallin::GameFrame && !onSimThread) {
 		if (!system->ResetBudgetWindow(false, error))
 			return false;
 	}
@@ -244,14 +246,67 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	const bool broadcastSyncedEvent = synced &&
 		callin != CoreCallinOf("HandleLuaCall") &&
 		callin != CoreCallinOf("HandleLuaMsg");
-	const std::uint32_t eventBits = broadcastSyncedEvent
+
+	// On the dedicated Sim thread, queue the unsynced + UI half of synced broadcast
+	// events for replay on the Render thread and dispatch ONLY synced worlds here.
+	if (onSimThread && broadcastSyncedEvent) {
+		const CoreSubscriberIndex& subCheck = system->Subscribers();
+		const CoreSubscriberIndex::CallinRoute& routeCheck = subCheck.Route(callin);
+		if ((routeCheck.environmentMask & (unsyncedBits | uiBit)) != 0 ||
+			callin == CoreCallinOf("UnitDestroyed") ||
+			callin == CoreCallinOf("FeatureDestroyed") ||
+			callin == CoreCallinOf("ProjectileDestroyed"))
+		{
+			auto queuePod = [&](std::size_t sz) {
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin), query, sz);
+			};
+			if (callin == WasmCoreCallin::GameFrame)                  queuePod(sizeof(GameFrameQuery));
+			else if (callin == CoreCallinOf("GameFramePost"))         queuePod(sizeof(GameFramePostQuery));
+			else if (callin == CoreCallinOf("UnitCreated"))           queuePod(sizeof(UnitCreatedQuery));
+			else if (callin == CoreCallinOf("UnitDestroyed"))         queuePod(sizeof(UnitDestroyedQuery));
+			else if (callin == CoreCallinOf("RenderUnitDestroyed"))   queuePod(sizeof(RenderUnitDestroyedQuery));
+			else if (callin == CoreCallinOf("UnitDamaged"))           queuePod(sizeof(UnitDamagedQuery));
+			else if (callin == CoreCallinOf("UnitFinished"))          queuePod(sizeof(UnitFinishedQuery));
+			else if (callin == CoreCallinOf("UnitGiven"))             queuePod(sizeof(UnitGivenQuery));
+			else if (callin == CoreCallinOf("UnitTaken"))             queuePod(sizeof(UnitTakenQuery));
+			else if (callin == CoreCallinOf("UnitIdle"))              queuePod(sizeof(UnitIdleQuery));
+			else if (callin == CoreCallinOf("UnitStunned"))           queuePod(sizeof(UnitStunnedQuery));
+			else if (callin == CoreCallinOf("UnitCloaked") || callin == CoreCallinOf("UnitDecloaked"))
+				queuePod(sizeof(UnitCloakEventQuery));
+			else if (callin == CoreCallinOf("UnitLoaded"))            queuePod(sizeof(UnitLoadedQuery));
+			else if (callin == CoreCallinOf("UnitUnloaded"))          queuePod(sizeof(UnitUnloadedQuery));
+			else if (callin == CoreCallinOf("UnitExperience"))        queuePod(sizeof(UnitExperienceQuery));
+			else if (callin == CoreCallinOf("UnitReverseBuilt"))      queuePod(sizeof(UnitReverseBuiltQuery));
+			else if (callin == CoreCallinOf("UnitEnteredLos") || callin == CoreCallinOf("UnitLeftLos") ||
+				callin == CoreCallinOf("UnitEnteredRadar") || callin == CoreCallinOf("UnitLeftRadar"))
+				queuePod(sizeof(UnitLosEventQuery));
+			else if (callin == CoreCallinOf("FeatureCreated"))        queuePod(sizeof(FeatureCreatedQuery));
+			else if (callin == CoreCallinOf("FeatureDestroyed"))      queuePod(sizeof(FeatureDestroyedQuery));
+			else if (callin == CoreCallinOf("FeatureDamaged"))        queuePod(sizeof(FeatureDamagedQuery));
+			else if (callin == CoreCallinOf("ProjectileCreated") || callin == CoreCallinOf("ProjectileDestroyed"))
+				queuePod(sizeof(ProjectileEventQuery));
+			else if (callin == CoreCallinOf("TeamDied"))              queuePod(sizeof(TeamDiedQuery));
+			else if (callin == CoreCallinOf("TeamChanged"))           queuePod(sizeof(TeamChangedQuery));
+			else if (callin == CoreCallinOf("PlayerChanged"))         queuePod(sizeof(PlayerChangedQuery));
+			else if (callin == CoreCallinOf("GamePaused"))            queuePod(sizeof(GamePausedQuery));
+			else if (callin == CoreCallinOf("GameOver")) {
+				const auto* q = static_cast<const GameOverEventQuery*>(query);
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+					q, sizeof(GameOverEventQuery),
+					q->winningAllyTeams, q->count * sizeof(std::uint8_t));
+			}
+		}
+	}
+
+	const std::uint32_t eventBits = (broadcastSyncedEvent && !onSimThread)
 		? (syncedBits | unsyncedBits)
 		: (synced ? syncedBits : unsyncedBits);
 
 	const CoreSubscriberIndex& subscribers = system->Subscribers();
 	const CoreSubscriberIndex::CallinRoute& route = subscribers.Route(callin);
+	const std::uint32_t allowedStandalone = onSimThread ? 0u : standaloneBits;
 	const std::uint32_t reachable =
-		route.environmentMask & (eventBits | standaloneBits);
+		route.environmentMask & (eventBits | allowedStandalone);
 	if (reachable == 0) {
 		spring::benchmark_callins::End(selectionStage);
 		return true;
@@ -264,7 +319,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	static constexpr std::array<WasmEnvironment, 4> broadcastEnvironments{
 		WasmEnvironment::RulesSynced, WasmEnvironment::GaiaSynced,
 		WasmEnvironment::RulesUnsynced, WasmEnvironment::GaiaUnsynced};
-	const auto primary = broadcastSyncedEvent
+	const auto primary = (broadcastSyncedEvent && !onSimThread)
 		? std::span<const WasmEnvironment>(broadcastEnvironments)
 		: (synced
 			? std::span<const WasmEnvironment>(syncedEnvironments)
@@ -696,4 +751,64 @@ bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 
 	// OpaqueFirst has already written the first contributing native result in place.
 	return true;
+}
+
+void WasmInterfaceSystem::ReplayDeferredEvents(
+	const std::vector<SimRenderBridge::DeferredWasmEvent>& events)
+{
+	if (events.empty() || coreModules.empty())
+		return;
+
+	std::string error;
+	for (const auto& ev : events) {
+		if (ev.isSyncedMessage) {
+			std::string_view sv(
+				reinterpret_cast<const char*>(ev.extraBytes.data()),
+				ev.extraBytes.size());
+			error.clear();
+			if (!DispatchSyncedMessage(sv, error) && !error.empty()) {
+				LOG_L(L_ERROR, "[SimRenderBridge] Replay RecvFromSynced failed: %s", error.c_str());
+			}
+			continue;
+		}
+
+		const auto callin = static_cast<WasmCoreCallin>(ev.callinOrdinal);
+		if (callin == WasmCoreCallin::GameFrame) {
+			error.clear();
+			(void)ResetBudgetWindow(false, error);
+		}
+
+		const void* queryPtr = ev.queryBytes.empty() ? nullptr : ev.queryBytes.data();
+		GameOverEventQuery gameOverPatched{};
+		if (callin == CoreCallinOf("GameOver") && ev.queryBytes.size() == sizeof(GameOverEventQuery)) {
+			std::memcpy(&gameOverPatched, ev.queryBytes.data(), sizeof(GameOverEventQuery));
+			gameOverPatched.winningAllyTeams = ev.extraBytes.empty() ? nullptr : ev.extraBytes.data();
+			gameOverPatched.count = static_cast<std::uint32_t>(ev.extraBytes.size());
+			queryPtr = &gameOverPatched;
+		}
+
+		bool handled = false;
+		error.clear();
+		if (queryPtr != nullptr) {
+			if (!DispatchOwnCoreCallin(callin, queryPtr, false, nullptr, handled, error) && !error.empty()) {
+				LOG_L(L_ERROR, "[SimRenderBridge] Replay callin %u failed: %s",
+					static_cast<unsigned>(ev.callinOrdinal), error.c_str());
+			}
+		}
+
+		// Clean up render-thread-owned material/flag side-tables after unsynced modules have handled destruction.
+		if (callin == CoreCallinOf("UnitDestroyed") && ev.queryBytes.size() == sizeof(UnitDestroyedQuery)) {
+			UnitDestroyedQuery q{};
+			std::memcpy(&q, ev.queryBytes.data(), sizeof(q));
+			SimRenderBridge::OnRenderUnitDestroyed(q.unitID);
+		} else if (callin == CoreCallinOf("FeatureDestroyed") && ev.queryBytes.size() == sizeof(FeatureDestroyedQuery)) {
+			FeatureDestroyedQuery q{};
+			std::memcpy(&q, ev.queryBytes.data(), sizeof(q));
+			SimRenderBridge::OnRenderFeatureDestroyed(q.featureID);
+		} else if (callin == CoreCallinOf("ProjectileDestroyed") && ev.queryBytes.size() == sizeof(ProjectileEventQuery)) {
+			ProjectileEventQuery q{};
+			std::memcpy(&q, ev.queryBytes.data(), sizeof(q));
+			SimRenderBridge::OnRenderProjectileDestroyed(q.projectileID);
+		}
+	}
 }

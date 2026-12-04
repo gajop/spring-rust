@@ -2,6 +2,8 @@
 
 #include "System/GamePerformanceLog.h"
 #include "UnitDrawer.h"
+#include "Rendering/SnapshotWorldRenderer.h"
+#include "System/SimRenderBridge.h"
 
 #include "Rendering/RenderProfile.h"
 
@@ -941,6 +943,36 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 	static std::vector<uint64_t> sortRecs;
 	entries.clear();
 	sortRecs.clear();
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (sortIcons) {
+			entries.reserve(snap->units.size());
+			sortRecs.reserve(snap->units.size());
+		}
+		for (const auto& u : snap->units) {
+			if (!u.isIcon || u.isInVoid || SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw))
+				continue;
+			const size_t iconIdx = SnapshotWorldRenderer::ResolveUnitIconIndex(u);
+			if (iconIdx == icon::INVALID_ICON_INDEX)
+				continue;
+			if (!worldDrawBounds::Contains(u.drawPos))
+				continue;
+			const bool inLos = isFullView || (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inLosMask & (1ull << myAllyTeam)) != 0));
+			const bool inRadar = (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inRadarMask & (1ull << myAllyTeam)) != 0));
+			if (!inLos && !inRadar)
+				continue;
+			const float3 worldPos = u.drawMidPos;
+			float3 pos = camera->CalcViewPortCoordinates(worldPos);
+			if (pos.z > 1.0f || pos.z < 0.0f)
+				continue;
+			currentColor = teamHandler.Team(u.team)->color;
+			if (!sortIcons) {
+				DrawUnitIconScreen(rb, iconIdx, pos, currentColor, u.radius, u.isIcon);
+			} else {
+				entries.push_back({ iconIdx, pos, currentColor, u.radius, u.isIcon });
+				sortRecs.push_back(MakeIconSortRec(icon::iconHandler.GetIconData(iconIdx).GetDrawOrder(), sortDepth ? -camera->GetPos().SqDistance(worldPos) : 0.0f, entries.size() - 1));
+			}
+		}
+	} else {
 	if (sortIcons) {
 		entries.reserve(modelDrawerData->GetUnsortedObjects().size());
 		sortRecs.reserve(modelDrawerData->GetUnsortedObjects().size());
@@ -1026,6 +1058,7 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 				sortRecs.push_back(MakeIconSortRec(icon::iconHandler.GetIconData(iconIndex).GetDrawOrder(), sortDepth ? -camera->GetPos().SqDistance(ghost->midPos) : 0.0f, entries.size() - 1));
 			}
 		}
+	}
 	}
 
 	if (sortIcons) {

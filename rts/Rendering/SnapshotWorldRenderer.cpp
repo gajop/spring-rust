@@ -1,0 +1,733 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+#include "Rendering/SnapshotWorldRenderer.h"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <vector>
+
+#include "Game/Camera.h"
+#include "Game/CameraHandler.h"
+#include "Game/Game.h"
+#include "Game/GlobalUnsynced.h"
+#include "Lua/LuaMaterial.h"
+#include "Map/Ground.h"
+#include "Map/ReadMap.h"
+#include "Rendering/Common/ModelDrawerHelpers.h"
+#include "Rendering/GL/RenderBuffers.h"
+#include "Rendering/GL/myGL.h"
+#include "Rendering/GlobalRendering.h"
+#include "Rendering/IconHandler.h"
+#include "Rendering/LuaObjectDrawer.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelMisc.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/LocalModelPiece.hpp"
+#include "Rendering/RenderProfile.h"
+#include "Rendering/Shaders/Shader.h"
+#include "Rendering/ShadowCasters.h"
+#include "Rendering/ShadowHandler.h"
+#include "Rendering/Units/UnitDrawer.h"
+#include "Rendering/Units/UnitDrawerData.h"
+#include "Rendering/Units/UnitIconProjection.h"
+#include "Game/WorldDrawBounds.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/UnitDef.h"
+#include "System/Color.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/GamePerformanceLog.h"
+#include "System/Misc/TracyDefs.h"
+#include "System/UnorderedMap.hpp"
+
+namespace SnapshotWorldRenderer {
+
+namespace {
+
+struct UnitDrawItem {
+	const SimRenderBridge::UnitSnap* unit = nullptr;
+	const LuaObjectLODMaterial* lodMat = nullptr;
+};
+
+struct FeatureDrawItem {
+	const SimRenderBridge::FeatureSnap* feature = nullptr;
+	const LuaObjectLODMaterial* lodMat = nullptr;
+};
+
+GLuint GetSolidDepthPrepassProgram()
+{
+	static GLuint program = 0;
+	static bool attempted = false;
+	if (attempted)
+		return program;
+	attempted = true;
+
+	const char* vsSrc =
+		"#version 130\n"
+		"void main() { gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex; }\n";
+	const char* fsSrc =
+		"#version 130\n"
+		"void main() {}\n";
+
+	GLuint vs = glCreateShader(GL_VERTEX_SHADER);
+	glShaderSource(vs, 1, &vsSrc, nullptr);
+	glCompileShader(vs);
+	GLint ok = 0;
+	glGetShaderiv(vs, GL_COMPILE_STATUS, &ok);
+	if (!ok) { glDeleteShader(vs); return 0; }
+
+	GLuint fs = glCreateShader(GL_FRAGMENT_SHADER);
+	glShaderSource(fs, 1, &fsSrc, nullptr);
+	glCompileShader(fs);
+	glGetShaderiv(fs, GL_COMPILE_STATUS, &ok);
+	if (!ok) { glDeleteShader(vs); glDeleteShader(fs); return 0; }
+
+	GLuint prog = glCreateProgram();
+	glAttachShader(prog, vs);
+	glAttachShader(prog, fs);
+	glLinkProgram(prog);
+	glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+	glDeleteShader(vs);
+	glDeleteShader(fs);
+	if (!ok) { glDeleteProgram(prog); return 0; }
+
+	program = prog;
+	return program;
+}
+
+void DrawSnapshotPieces(
+	const SimRenderBridge::RenderSnapshot& snap,
+	std::int32_t objId,
+	bool isFeature,
+	std::uint32_t pieceOffset,
+	std::uint32_t pieceCount,
+	std::uint32_t lod)
+{
+	const auto* lodLists = isFeature
+		? SimRenderBridge::GetRenderFeaturePieceLists(objId, lod)
+		: SimRenderBridge::GetRenderUnitPieceLists(objId, lod);
+	bool vboBound = false;
+	const std::uint32_t end = pieceOffset + pieceCount;
+	for (std::uint32_t i = pieceOffset; i < end; ++i) {
+		const auto& p = snap.pieces[i];
+		if (!p.scriptVisible || p.original == nullptr || !p.original->HasGeometryData())
+			continue;
+		const std::uint32_t localIdx = i - pieceOffset;
+		const std::uint32_t list = (lodLists != nullptr && localIdx < lodLists->size()) ? (*lodLists)[localIdx] : 0u;
+		if (list == LocalModelPiece::HIDE_LOD_GEOMETRY)
+			continue;
+		glPushMatrix();
+		glMultMatrixf(p.modelSpaceMatrix);
+		if (list == 0u) {
+			if (!vboBound) {
+				S3DModelHelpers::BindLegacyAttrVBOs();
+				vboBound = true;
+			}
+			p.original->DrawElements();
+		} else {
+			if (vboBound) {
+				S3DModelHelpers::UnbindLegacyAttrVBOs();
+				vboBound = false;
+			}
+			RenderProfile::AddDisplayList(list);
+			glCallList(list);
+		}
+		glPopMatrix();
+	}
+	if (vboBound)
+		S3DModelHelpers::UnbindLegacyAttrVBOs();
+}
+
+void DrawUnitSnapshotItem(
+	const SimRenderBridge::RenderSnapshot& snap,
+	const SimRenderBridge::UnitSnap& u,
+	const LuaObjectLODMaterial* lodMat,
+	const LuaMaterial* mat,
+	int& binTeam)
+{
+	if (mat != nullptr) {
+		const LuaMatShader& sh = mat->shaders[0];
+		if (u.team != binTeam) {
+			if (sh.IsCustomType()) {
+				mat->ExecuteInstanceTeamColor(CModelDrawerHelper::GetTeamColor(u.team, 1.0f), false);
+			} else if (sh.IsEngineType()) {
+				CUnitDrawer::SetTeamColor(u.team, 1.0f);
+			}
+			binTeam = u.team;
+		}
+		if (sh.IsCustomType()) {
+			mat->ExecuteInstanceUniforms(u.id, LUAOBJ_UNIT, false);
+		}
+	}
+
+	const GLuint preList = (lodMat != nullptr) ? lodMat->preDisplayList : 0;
+	const GLuint postList = (lodMat != nullptr) ? lodMat->postDisplayList : 0;
+
+	glPushMatrix();
+	glMultMatrixf(u.drawTransform);
+	if (preList != 0) {
+		RenderProfile::AddDisplayList(preList);
+		glCallList(preList);
+	}
+	spring::game_perf::Count(spring::game_perf::Event::Drawn);
+	const auto before = RenderProfile::ModelCommands();
+	DrawSnapshotPieces(snap, u.id, false, u.pieceOffset, u.pieceCount, u.currentLod);
+	if (RenderProfile::ModelCommands() != before)
+		RenderProfile::AddModel(RenderProfile::ModelKind::Unit, u.id, u.currentLod);
+	if (postList != 0) {
+		RenderProfile::AddDisplayList(postList);
+		glCallList(postList);
+	}
+	glPopMatrix();
+}
+
+void DrawFeatureSnapshotItem(
+	const SimRenderBridge::RenderSnapshot& snap,
+	const SimRenderBridge::FeatureSnap& f,
+	const LuaObjectLODMaterial* lodMat,
+	const LuaMaterial* mat,
+	int& binTeam)
+{
+	if (mat != nullptr) {
+		const LuaMatShader& sh = mat->shaders[0];
+		if (f.team != binTeam) {
+			if (sh.IsCustomType()) {
+				mat->ExecuteInstanceTeamColor(CModelDrawerHelper::GetTeamColor(f.team, f.drawAlpha), false);
+			} else if (sh.IsEngineType()) {
+				CUnitDrawer::SetTeamColor(f.team, f.drawAlpha);
+			}
+			binTeam = f.team;
+		}
+		if (sh.IsCustomType()) {
+			mat->ExecuteInstanceUniforms(f.id, LUAOBJ_FEATURE, false);
+		}
+	}
+
+	const GLuint preList = (lodMat != nullptr) ? lodMat->preDisplayList : 0;
+	const GLuint postList = (lodMat != nullptr) ? lodMat->postDisplayList : 0;
+
+	glPushMatrix();
+	glMultMatrixf(f.drawTransform);
+	if (preList != 0) {
+		RenderProfile::AddDisplayList(preList);
+		glCallList(preList);
+	}
+	const auto before = RenderProfile::ModelCommands();
+	DrawSnapshotPieces(snap, f.id, true, f.pieceOffset, f.pieceCount, f.currentLod);
+	if (RenderProfile::ModelCommands() != before)
+		RenderProfile::AddModel(RenderProfile::ModelKind::Feature, f.id, f.currentLod);
+	if (postList != 0) {
+		RenderProfile::AddDisplayList(postList);
+		glCallList(postList);
+	}
+	glPopMatrix();
+}
+
+bool UnitVisibleToViewer(const SimRenderBridge::UnitSnap& u)
+{
+	if (gu->spectatingFullView)
+		return true;
+	const int at = gu->myAllyTeam;
+	return (at >= 0 && at < 64 && ((u.inLosMask & (1ull << at)) != 0));
+}
+
+bool FeatureVisibleToViewer(const SimRenderBridge::FeatureSnap& f)
+{
+	if (gu->spectatingFullView)
+		return true;
+	const int at = gu->myAllyTeam;
+	return (at >= 0 && at < 64 && ((f.inLosMask & (1ull << at)) != 0));
+}
+
+void DrawBinnedUnits(
+	const SimRenderBridge::RenderSnapshot& snap,
+	LuaMatType matType,
+	bool shadowPass,
+	bool alphaPass)
+{
+	const CCamera* activeCam = CCameraHandler::GetActiveCamera();
+	const float lodScale = shadowPass
+		? (LuaObjectDrawer::GetLODScaleShadow(LUAOBJ_UNIT) * camera->GetLPPScale())
+		: (LuaObjectDrawer::GetLODScale(LUAOBJ_UNIT) * camera->GetLPPScale());
+
+	static spring::unordered_map<const LuaMatBin*, std::vector<UnitDrawItem>> binMap;
+	static std::vector<const LuaMatBin*> orderedBins;
+	static std::vector<const SimRenderBridge::UnitSnap*> unbinned;
+	for (auto& [k, v] : binMap)
+		v.clear();
+	orderedBins.clear();
+	unbinned.clear();
+
+	for (const auto& u : snap.units) {
+		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
+		if (noDraw || u.isInVoid || u.model == nullptr)
+			continue;
+		if (!shadowPass && u.isIcon)
+			continue;
+		if (alphaPass != u.cloaked)
+			continue;
+		if (!UnitVisibleToViewer(u))
+			continue;
+		if (!worldDrawBounds::Contains(u.drawPos))
+			continue;
+		if (!activeCam->InView(u.drawMidPos, u.drawRadius))
+			continue;
+		if (shadowPass && !ShadowCasters::WantedSnapshot(u.drawMidPos, u.drawRadius, u.isIcon, u.inView))
+			continue;
+
+		LuaObjectMaterialData* matData = SimRenderBridge::FindUnitMaterial(u.id);
+		if (matData != nullptr && matData->Enabled()) {
+			const auto* objMat = matData->GetLuaMaterial(matType);
+			const float shadowLen = shadowPass ? ShadowCasters::LevelLengthSnapshot(u.pos, LUAOBJ_UNIT) : -1.0f;
+			const float lodLen = (shadowLen >= 0.0f) ? shadowLen : (camera->ProjectedDistance(u.pos) * lodScale);
+			const unsigned int lod = matData->CalcLODForLength(lodLen, objMat->GetLastLOD());
+			matData->SetCurrentLOD(lod);
+			u.currentLod = lod;
+			if (shadowPass)
+				ShadowCasters::CountLevel(lod);
+			const LuaObjectLODMaterial* lodMat = matData->GetLuaLODMaterial(matType);
+			if (lodMat != nullptr && lodMat->IsActive()) {
+				const LuaMatBin* bin = lodMat->matref.GetBin();
+				if (bin != nullptr) {
+					auto& vec = binMap[bin];
+					if (vec.empty())
+						orderedBins.push_back(bin);
+					vec.push_back({&u, lodMat});
+					continue;
+				}
+			}
+		} else {
+			u.currentLod = 0;
+		}
+		if (shadowPass)
+			unbinned.push_back(&u);
+	}
+
+	if (orderedBins.empty() && unbinned.empty())
+		return;
+
+	std::sort(orderedBins.begin(), orderedBins.end(),
+		[](const LuaMatBin* a, const LuaMatBin* b) {
+			return (*static_cast<const LuaMaterial*>(a) < *static_cast<const LuaMaterial*>(b));
+		});
+
+	const LuaMaterial* prevMat = &LuaMaterial::defMat;
+
+	// Depth prepass for opaque custom materials (mirrors LuaObjectDrawer::DrawDepthPrepass)
+	if (!shadowPass && !alphaPass && configHandler->GetBool("ModelDepthPrepass")) {
+		RenderProfile::Scope depthProfile(RenderProfile::Pass::UnitDepth, RenderProfile::Pass::OpaqueUnits);
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(1.0f, 1.0f);
+		bool usingSolid = false;
+
+		for (const LuaMatBin* bin : orderedBins) {
+			const LuaMatShader& sh = bin->shaders[0];
+			if (!sh.IsCustomType() || sh.openglID == 0 || bin->HasDrawCall())
+				continue;
+
+			const GLint solidLoc = (bin->useCamera && bin->preList == 0 && bin->postList == 0)
+				? glGetUniformLocation(sh.openglID, "recoilDepthPrepassSolid")
+				: -1;
+			if (solidLoc >= 0) {
+				const GLuint zProg = GetSolidDepthPrepassProgram();
+				if (zProg != 0) {
+					if (!usingSolid) {
+						if (prevMat != &LuaMaterial::defMat) {
+							LuaMaterial::defMat.Execute(*prevMat, false);
+							prevMat = &LuaMaterial::defMat;
+						}
+						glUseProgram(zProg);
+						usingSolid = true;
+					}
+					if (bin->cullingMode != 0) {
+						glEnable(GL_CULL_FACE);
+						glCullFace(bin->cullingMode);
+					} else {
+						glDisable(GL_CULL_FACE);
+					}
+					for (const auto& item : binMap[bin]) {
+						const GLuint preList = (item.lodMat != nullptr) ? item.lodMat->preDisplayList : 0;
+						const GLuint postList = (item.lodMat != nullptr) ? item.lodMat->postDisplayList : 0;
+						glPushMatrix();
+						glMultMatrixf(item.unit->drawTransform);
+						if (preList != 0)
+							glCallList(preList);
+						DrawSnapshotPieces(snap, item.unit->id, false, item.unit->pieceOffset, item.unit->pieceCount, item.unit->currentLod);
+						if (postList != 0)
+							glCallList(postList);
+						glPopMatrix();
+					}
+					continue;
+				}
+			}
+
+			const GLint loc = glGetUniformLocation(sh.openglID, "recoilDepthPrepass");
+			if (loc < 0)
+				continue;
+			if (usingSolid) {
+				glUseProgram(0);
+				glDisable(GL_CULL_FACE);
+				usingSolid = false;
+			}
+			bin->Execute(*prevMat, false);
+			prevMat = bin;
+			glUniform1f(loc, 1.0f);
+			int binTeam = -1;
+			for (const auto& item : binMap[bin]) {
+				DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, binTeam);
+			}
+			glUniform1f(loc, 0.0f);
+		}
+		if (usingSolid) {
+			glUseProgram(0);
+			glDisable(GL_CULL_FACE);
+		}
+		glPolygonOffset(0.0f, 0.0f);
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+	}
+
+	// Main shading / shadow pass
+	for (const LuaMatBin* bin : orderedBins) {
+		bin->Execute(*prevMat, false);
+		prevMat = bin;
+		int binTeam = -1;
+		for (const auto& item : binMap[bin]) {
+			DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, binTeam);
+		}
+	}
+
+	if (prevMat != &LuaMaterial::defMat) {
+		LuaMaterial::defMat.Execute(*prevMat, false);
+		prevMat = &LuaMaterial::defMat;
+	}
+
+	if (shadowPass && !unbinned.empty()) {
+		Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL);
+		if (po != nullptr && po->IsValid()) {
+			glPolygonOffset(1.0f, 1.0f);
+			glEnable(GL_POLYGON_OFFSET_FILL);
+			po->Enable();
+			int binTeam = -1;
+			for (const auto* u : unbinned) {
+				DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, binTeam);
+			}
+			po->Disable();
+			glDisable(GL_POLYGON_OFFSET_FILL);
+		}
+	}
+}
+
+void DrawBinnedFeatures(
+	const SimRenderBridge::RenderSnapshot& snap,
+	LuaMatType matType,
+	bool shadowPass,
+	bool alphaPass)
+{
+	const CCamera* activeCam = CCameraHandler::GetActiveCamera();
+	const float lodScale = shadowPass
+		? (LuaObjectDrawer::GetLODScaleShadow(LUAOBJ_FEATURE) * camera->GetLPPScale())
+		: (LuaObjectDrawer::GetLODScale(LUAOBJ_FEATURE) * camera->GetLPPScale());
+
+	static spring::unordered_map<const LuaMatBin*, std::vector<FeatureDrawItem>> binMap;
+	static std::vector<const LuaMatBin*> orderedBins;
+	static std::vector<const SimRenderBridge::FeatureSnap*> unbinned;
+	for (auto& [k, v] : binMap)
+		v.clear();
+	orderedBins.clear();
+	unbinned.clear();
+
+	for (const auto& f : snap.features) {
+		const bool noDraw = SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw);
+		if (noDraw || f.isInVoid || f.model == nullptr || f.drawAlpha <= 0.0f)
+			continue;
+		const bool isAlpha = (f.drawAlpha < 0.99f);
+		if (alphaPass != isAlpha)
+			continue;
+		if (!FeatureVisibleToViewer(f))
+			continue;
+		if (!worldDrawBounds::Contains(f.drawPos))
+			continue;
+		if (!activeCam->InView(f.drawMidPos, f.drawRadius))
+			continue;
+		if (shadowPass && !ShadowCasters::WantedSnapshot(f.drawMidPos, f.drawRadius, false, f.inView && f.drawAlpha > 0.0f))
+			continue;
+
+		LuaObjectMaterialData* matData = SimRenderBridge::FindFeatureMaterial(f.id);
+		if (matData != nullptr && matData->Enabled()) {
+			const auto* objMat = matData->GetLuaMaterial(matType);
+			const float shadowLen = shadowPass ? ShadowCasters::LevelLengthSnapshot(f.pos, LUAOBJ_FEATURE) : -1.0f;
+			const float lodLen = (shadowLen >= 0.0f) ? shadowLen : (camera->ProjectedDistance(f.pos) * lodScale);
+			const unsigned int lod = matData->CalcLODForLength(lodLen, objMat->GetLastLOD());
+			matData->SetCurrentLOD(lod);
+			f.currentLod = lod;
+			if (shadowPass)
+				ShadowCasters::CountLevel(lod);
+			const LuaObjectLODMaterial* lodMat = matData->GetLuaLODMaterial(matType);
+			if (lodMat != nullptr && lodMat->IsActive()) {
+				const LuaMatBin* bin = lodMat->matref.GetBin();
+				if (bin != nullptr) {
+					auto& vec = binMap[bin];
+					if (vec.empty())
+						orderedBins.push_back(bin);
+					vec.push_back({&f, lodMat});
+					continue;
+				}
+			}
+		} else {
+			f.currentLod = 0;
+		}
+		if (shadowPass)
+			unbinned.push_back(&f);
+	}
+
+	if (orderedBins.empty() && unbinned.empty())
+		return;
+
+	std::sort(orderedBins.begin(), orderedBins.end(),
+		[](const LuaMatBin* a, const LuaMatBin* b) {
+			return (*static_cast<const LuaMaterial*>(a) < *static_cast<const LuaMaterial*>(b));
+		});
+
+	const LuaMaterial* prevMat = &LuaMaterial::defMat;
+	for (const LuaMatBin* bin : orderedBins) {
+		bin->Execute(*prevMat, false);
+		prevMat = bin;
+		int binTeam = -1;
+		for (const auto& item : binMap[bin]) {
+			DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, binTeam);
+		}
+	}
+
+	if (prevMat != &LuaMaterial::defMat) {
+		LuaMaterial::defMat.Execute(*prevMat, false);
+	}
+
+	if (shadowPass && !unbinned.empty()) {
+		Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL);
+		if (po != nullptr && po->IsValid()) {
+			glPolygonOffset(1.0f, 1.0f);
+			glEnable(GL_POLYGON_OFFSET_FILL);
+			po->Enable();
+			int binTeam = -1;
+			for (const auto* f : unbinned) {
+				DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, binTeam);
+			}
+			po->Disable();
+			glDisable(GL_POLYGON_OFFSET_FILL);
+		}
+	}
+}
+
+} // namespace
+
+void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+
+	const float timeOffset = std::clamp(globalRendering->timeOffset, 0.0f, 1.3f);
+
+	// Mirror CUnitDrawerData::UpdatePoses icon scaling calculation.
+	const float iconScale = CUnitDrawer::GetUnitIconScaleUI();
+	const float iconFadeStart = CUnitDrawer::GetUnitIconFadeStart();
+	const bool useScreenIcons = CUnitDrawer::UseScreenIcons();
+	const bool iconHideWithUI = CUnitDrawer::IconHideWithUI();
+	constexpr float iconSizeMultGlobal = 0.005f; // matches CUnitDrawerData::iconSizeMult (1/200)
+	const float iconSizeBase = std::max(1.0f, std::max(globalRendering->viewSizeX, globalRendering->viewSizeY) * iconSizeMultGlobal * iconScale);
+
+	const float3 camPos = (camHandler->GetCurrentController()).GetPos();
+	const float3 camDir = (camHandler->GetCurrentController()).GetDir();
+	float dist = CGround::LineGroundCol(camPos, camDir * 150000.0f, false);
+	if (dist < 0.0f)
+		dist = std::max(0.0f, CGround::LinePlaneCol(camPos, camDir, 150000.0f, readMap->GetCurrAvgHeight()));
+	const float iconZoomDist = dist;
+
+	const UnitIconProjection iconProjection(camera->GetViewProjectionMatrix(), camera->GetRight(), camera->viewport[2]);
+	const int myAllyTeam = gu->myAllyTeam;
+	const bool fullView = gu->spectatingFullView;
+
+	for (const auto& u : snap.units) {
+		const Transform interp = Transform::Lerp(u.preFrameTra, u.currTra, timeOffset);
+		u.drawPos = interp.t;
+		u.drawTransform = interp.ToMatrix();
+		u.drawMidPos = u.drawTransform * u.relMidPos;
+		u.inView = camera->InView(u.drawMidPos, u.drawRadius);
+
+		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
+		const std::size_t iconIdx = ResolveUnitIconIndex(u);
+		if (!useScreenIcons || (game->hideInterface && iconHideWithUI) ||
+			iconIdx == icon::INVALID_ICON_INDEX || u.health <= 0.0f || u.beingBuilt || noDraw || u.isInVoid)
+		{
+			u.isIcon = false;
+			u.drawIconRadius = u.iconRadius;
+			continue;
+		}
+
+		const auto& iconData = icon::iconHandler.GetIconData(iconIdx);
+		float mult = iconData.GetSize();
+		if (iconData.GetRadiusAdjust())
+			mult *= (u.radius / iconData.GetRadiusScale());
+		mult = mult * 0.75f + 0.25f;
+
+		const float limit = (iconSizeBase * 0.5f) * mult;
+		const float projectedRadius = std::max(iconProjection.GetProjectedRadius(u.pos, u.radius), 1e-4f);
+		u.drawIconRadius = u.radius * ((limit * 0.9f) / projectedRadius);
+
+		const bool inLos = fullView || (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inLosMask & (1ull << myAllyTeam)) != 0));
+		const bool inRadar = (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inRadarMask & (1ull << myAllyTeam)) != 0));
+		if (!inLos) {
+			u.isIcon = inRadar;
+		} else {
+			u.isIcon = (iconZoomDist / mult > iconFadeStart) && (projectedRadius < limit * 0.9f);
+		}
+	}
+
+	const float featureDrawDistance = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
+	const float featureFadeDistance = std::min(std::max(0.0f, configHandler->GetFloat("FeatureFadeDistance")), featureDrawDistance);
+	const float3 playerCamPos = camera->GetPos();
+
+	for (const auto& f : snap.features) {
+		f.drawPos = f.pos;
+		f.drawTransform = f.currTra.ToMatrix();
+		f.drawMidPos = f.drawTransform * f.relMidPos;
+		f.inView = camera->InView(f.drawMidPos, f.drawRadius);
+
+		const bool allowFade = SimRenderBridge::GetRenderFeatureFade(f.id, !f.noFade);
+		if (!allowFade) {
+			f.drawAlpha = 1.0f;
+		} else {
+			const float camDist = (f.drawPos - playerCamPos).Length();
+			if (camDist > featureDrawDistance) {
+				f.drawAlpha = 0.0f;
+			} else if (camDist < featureFadeDistance) {
+				f.drawAlpha = 1.0f;
+			} else if (featureDrawDistance == featureFadeDistance) {
+				f.drawAlpha = 0.0f;
+			} else {
+				f.drawAlpha = std::max(0.0f, 1.0f - (camDist - featureFadeDistance) / (featureDrawDistance - featureFadeDistance));
+			}
+		}
+	}
+}
+
+bool HasShadowReceivers(const SimRenderBridge::RenderSnapshot& snap)
+{
+	for (const auto& u : snap.units) {
+		if (SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) || u.isInVoid || u.isIcon || !UnitVisibleToViewer(u))
+			continue;
+		if (u.inView)
+			return true;
+	}
+	for (const auto& f : snap.features) {
+		if (SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw) || f.isInVoid || f.drawAlpha <= 0.0f || !FeatureVisibleToViewer(f))
+			continue;
+		if (f.inView)
+			return true;
+	}
+	return false;
+}
+
+bool ComputeShadowReceiverBounds(
+	const SimRenderBridge::RenderSnapshot& snap,
+	const CCamera* playerCam,
+	const CMatrix44f& lightViewMat,
+	float minRecvPixels,
+	float& xMin, float& xMax,
+	float& yMin, float& yMax,
+	float& zMin, float& zMax)
+{
+	const float3 xDir = lightViewMat.GetX();
+	const float3 yDir = lightViewMat.GetY();
+	const float3 zDir = lightViewMat.GetZ();
+	const float camLpp = playerCam->GetLPPScale();
+
+	bool any = false;
+	auto addZ = [&](const float3& p, float r) {
+		const float z = p.dot(zDir);
+		zMin = std::min(zMin, z - r);
+		zMax = std::max(zMax, z + r);
+	};
+	auto addReceiver = [&](const float3& p, float r) {
+		if (!playerCam->InView(p, r))
+			return;
+		if (minRecvPixels > 0.0f) {
+			const float pixel = std::max(playerCam->ProjectedDistance(p), 0.0f) * camLpp;
+			if (2.0f * r < minRecvPixels * pixel)
+				return;
+		}
+		const float x = p.dot(xDir);
+		const float y = p.dot(yDir);
+		xMin = std::min(xMin, x - r);
+		xMax = std::max(xMax, x + r);
+		yMin = std::min(yMin, y - r);
+		yMax = std::max(yMax, y + r);
+		any = true;
+	};
+
+	for (const auto& u : snap.units) {
+		if (SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) || u.isInVoid)
+			continue;
+		addZ(u.drawMidPos, u.drawRadius);
+		if (u.isIcon || !UnitVisibleToViewer(u))
+			continue;
+		addReceiver(u.drawMidPos, u.drawRadius);
+	}
+	for (const auto& f : snap.features) {
+		if (SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw) || f.isInVoid || f.drawAlpha <= 0.0f)
+			continue;
+		addZ(f.drawMidPos, f.drawRadius);
+		if (!FeatureVisibleToViewer(f))
+			continue;
+		addReceiver(f.drawMidPos, f.drawRadius);
+	}
+	return any;
+}
+
+void DrawShadowUnits(const SimRenderBridge::RenderSnapshot& snap)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	DrawBinnedUnits(snap, LUAMAT_SHADOW, true, false);
+}
+
+void DrawShadowFeatures(const SimRenderBridge::RenderSnapshot& snap)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	DrawBinnedFeatures(snap, LUAMAT_SHADOW, true, false);
+}
+
+void DrawOpaqueUnits(const SimRenderBridge::RenderSnapshot& snap)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	DrawBinnedUnits(snap, LUAMAT_OPAQUE, false, false);
+}
+
+void DrawOpaqueFeatures(const SimRenderBridge::RenderSnapshot& snap)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	DrawBinnedFeatures(snap, LUAMAT_OPAQUE, false, false);
+}
+
+void DrawAlphaUnits(const SimRenderBridge::RenderSnapshot& snap)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	DrawBinnedUnits(snap, LUAMAT_ALPHA, false, true);
+}
+
+void DrawAlphaFeatures(const SimRenderBridge::RenderSnapshot& snap)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	DrawBinnedFeatures(snap, LUAMAT_ALPHA, false, true);
+}
+
+std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u)
+{
+	if (u.currentIconIndex != icon::INVALID_ICON_INDEX)
+		return u.currentIconIndex;
+	if (u.unitDef != nullptr)
+		return icon::iconHandler.GetIconIdxOrDefault(u.unitDef->iconName);
+	return icon::INVALID_ICON_INDEX;
+}
+
+} // namespace SnapshotWorldRenderer

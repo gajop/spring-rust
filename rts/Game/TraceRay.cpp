@@ -19,6 +19,7 @@
 #include "Sim/Weapons/PlasmaRepulser.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/GlobalConfig.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 
 #include <algorithm>
@@ -404,7 +405,7 @@ float GuiTraceRay(
 	// of distance to ground and water surface
 	if (!ignoreWater)
 		minRayLength = std::min(groundRayLength, waterRayLength);
-	if (groundOnly)
+	if (groundOnly || SimRenderBridge::RenderSnapshotPtr() != nullptr)
 		return minRayLength;
 
 	// set maximum ray until ground intersection taking lenience into account later

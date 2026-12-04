@@ -10,6 +10,7 @@
 
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
+#include "Game/GlobalUnsynced.h"
 #include "Rendering/Env/ISky.h"
 #include "Rendering/LuaObjectDrawer.h"
 #include "Rendering/ShadowHandler.h"
@@ -20,6 +21,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 
 CONFIG(bool, ShadowCasterLOD).defaultValue(false).description("Shadow-pass models take the level of detail that matches the length one shadow-map texel covers (times LODScaleShadow), or one screen pixel at the model (times LODScale) where coarser. Off: the shadow camera's projected distance.");
 CONFIG(float, ShadowCasterMinTexels).defaultValue(0.0f).minimumValue(0.0f).description("Models whose diameter spans fewer shadow-map texels than this cast no shadow.");
@@ -75,20 +77,22 @@ void LightBasis() {
 	s.ly = s.lx.cross(s.lz).SafeANormalize();
 }
 
+void AddReceiverPoint(const float3& p, float r) {
+	if (s.minRecvPixels > 0.0f && s.cam != nullptr) {
+		const float pixel = std::max(s.cam->ProjectedDistance(p), 0.0f) * s.camLpp;
+		if (2.0f * r < s.minRecvPixels * pixel)
+			return;
+	}
+	s.recv.push_back({p.dot(s.lx), p.dot(s.ly), p.dot(s.lz), r});
+	s.maxR = std::max(s.maxR, r);
+}
+
 void AddReceiver(const CSolidObject* o, bool isIcon = false) {
 	if (isIcon)
 		return;
 	if (!o->HasDrawFlag(DrawFlags::SO_OPAQUE_FLAG) && !o->HasDrawFlag(DrawFlags::SO_ALPHAF_FLAG))
 		return;
-	const float r = o->GetDrawRadius();
-	if (s.minRecvPixels > 0.0f && s.cam != nullptr) {
-		const float pixel = std::max(s.cam->ProjectedDistance(o->drawMidPos), 0.0f) * s.camLpp;
-		if (2.0f * r < s.minRecvPixels * pixel)
-			return;
-	}
-	const float3& p = o->drawMidPos;
-	s.recv.push_back({p.dot(s.lx), p.dot(s.ly), p.dot(s.lz), r});
-	s.maxR = std::max(s.maxR, r);
+	AddReceiverPoint(o->drawMidPos, o->GetDrawRadius());
 }
 
 // A grid over the receivers' light-space extent, about one receiver a cell; a receiver is
@@ -186,11 +190,30 @@ void ShadowCasters::Begin()
 		return;
 
 	LightBasis();
-	for (const CUnit* u: unitHandler.GetActiveUnits())
-		AddReceiver(u, u->GetIsIcon());
-	for (const int id: featureHandler.GetActiveFeatureIDs()) {
-		if (const CFeature* f = featureHandler.GetFeature(id); f != nullptr)
-			AddReceiver(f);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const bool fullView = gu->spectatingFullView;
+		const int myAllyTeam = gu->myAllyTeam;
+		for (const auto& u : snap->units) {
+			if (u.isIcon || !u.inView || u.isInVoid || SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw))
+				continue;
+			if (!fullView && (myAllyTeam < 0 || myAllyTeam >= 64 || ((u.inLosMask & (1ull << myAllyTeam)) == 0)))
+				continue;
+			AddReceiverPoint(u.drawMidPos, u.drawRadius);
+		}
+		for (const auto& f : snap->features) {
+			if (!f.inView || f.isInVoid || f.drawAlpha <= 0.0f || SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw))
+				continue;
+			if (!fullView && (myAllyTeam < 0 || myAllyTeam >= 64 || ((f.inLosMask & (1ull << myAllyTeam)) == 0)))
+				continue;
+			AddReceiverPoint(f.drawMidPos, f.drawRadius);
+		}
+	} else {
+		for (const CUnit* u: unitHandler.GetActiveUnits())
+			AddReceiver(u, u->GetIsIcon());
+		for (const int id: featureHandler.GetActiveFeatureIDs()) {
+			if (const CFeature* f = featureHandler.GetFeature(id); f != nullptr)
+				AddReceiver(f);
+		}
 	}
 	BuildGrid();
 }
@@ -244,12 +267,36 @@ bool ShadowCasters::Wanted(const CSolidObject* obj, bool isIcon)
 	return false;
 }
 
+bool ShadowCasters::WantedSnapshot(const float3& drawMidPos, float drawRadius, bool isIcon, bool inPlayerView)
+{
+	stats.considered += stats.on;
+	if (s.minTexels > 0.0f && 2.0f * drawRadius < s.minTexels * s.texel) {
+		stats.small += stats.on;
+		return false;
+	}
+	if (!s.receivers)
+		return true;
+	if (!isIcon && inPlayerView)
+		return true;
+
+	if (Shadows(drawMidPos.dot(s.lx), drawMidPos.dot(s.ly), drawMidPos.dot(s.lz), drawRadius))
+		return true;
+
+	stats.unreceived += stats.on;
+	return false;
+}
+
 float ShadowCasters::LevelLength(const CSolidObject* obj, int objType)
+{
+	return LevelLengthSnapshot(obj->pos, objType);
+}
+
+float ShadowCasters::LevelLengthSnapshot(const float3& pos, int objType)
 {
 	if (!s.levels)
 		return -1.0f;
 	const CCamera* cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
-	const float pixel = std::max(cam->ProjectedDistance(obj->pos), 0.0f) * cam->GetLPPScale() * LuaObjectDrawer::GetLODScale(objType);
+	const float pixel = std::max(cam->ProjectedDistance(pos), 0.0f) * cam->GetLPPScale() * LuaObjectDrawer::GetLODScale(objType);
 	return std::max(s.texel * LuaObjectDrawer::GetLODScaleShadow(objType), pixel);
 }
 

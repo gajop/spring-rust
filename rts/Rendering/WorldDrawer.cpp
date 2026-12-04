@@ -24,6 +24,8 @@
 #include "Rendering/DebugVisibilityDrawer.h"
 #include "Rendering/LineDrawer.h"
 #include "Rendering/LuaObjectDrawer.h"
+#include "Rendering/SnapshotWorldRenderer.h"
+#include "System/SimRenderBridge.h"
 #include "Rendering/Features/FeatureDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleRenderer.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
@@ -223,6 +225,10 @@ void CWorldDrawer::UpdatePoses()
 	// raycasts them for icon zoom distance.
 	readMap->UpdateDraw(numUpdates == 0);
 	readMapDrawUpdated = true;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		SnapshotWorldRenderer::UpdatePoses(*snap);
+		return;
+	}
 	CUnitDrawer::UpdatePosesStatic();
 	CFeatureDrawer::UpdatePosesStatic();
 }
@@ -244,9 +250,11 @@ void CWorldDrawer::Update(bool newSimFrame)
 	// (it updates unitdrawpos which is used for maximized minimap too)
 	// unitDrawer->Update();
 	// lineDrawer.UpdateLineStipple();
-	CUnitDrawer::UpdateStatic();
-	CFeatureDrawer::UpdateStatic();
-	projectileDrawer->UpdateDrawFlags();
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+		CUnitDrawer::UpdateStatic();
+		CFeatureDrawer::UpdateStatic();
+		projectileDrawer->UpdateDrawFlags();
+	}
 
 	if (newSimFrame) {
 		projectileDrawer->UpdateTextures();
@@ -403,7 +411,8 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		sky->Draw();
 	}
 
-	selectedUnitsHandler.Draw();
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
+		selectedUnitsHandler.Draw();
 	eventHandler.DrawWorldPreUnit();
 
 	{
@@ -423,13 +432,24 @@ void CWorldDrawer::DrawOpaqueObjects() const
 				glGenQueries(2, queries);
 			glBeginQuery(GL_SAMPLES_PASSED, queries[frame & 1]);
 		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
-			unitDrawer->Draw(false);
-		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueFeatures);
-			featureDrawer->Draw(false);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
+				SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueFeatures);
+				SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
+			}
+		} else {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
+				unitDrawer->Draw(false);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueFeatures);
+				featureDrawer->Draw(false);
+			}
 		}
 		if (overdraw) {
 			glEndQuery(GL_SAMPLES_PASSED);
@@ -442,11 +462,14 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			}
 		}
 	}
-	{
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
 		SCOPED_TIMER("Draw::World::Models::Projectiles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Models::Projectiles");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueProjectiles);
 		projectileDrawer->DrawOpaque(false);
+	} else {
+		RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueProjectiles);
+		eventHandler.DrawWorldPreParticles(true, false, false, false);
 	}
 	{
 		SCOPED_TIMER("Draw::OpaqueObjects::Debug");
@@ -482,21 +505,34 @@ void CWorldDrawer::DrawAlphaObjects() const
 		}
 
 		// draw alpha-objects below water surface (farthest)
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
-			unitDrawer->DrawAlphaPass(false);
-		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
-			featureDrawer->DrawAlphaPass(false);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+				SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+				SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+			}
+		} else {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+				unitDrawer->DrawAlphaPass(false);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+				featureDrawer->DrawAlphaPass(false);
+			}
 		}
 	}
 	{
 		SCOPED_TIMER("Draw::World::Particles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Particles");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Particles);
-		projectileDrawer->DrawAlpha(!hasWaterRendering, true, false, false);
-		NanoParticles::Draw(!hasWaterRendering, true, false, false);
+		if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+			projectileDrawer->DrawAlpha(!hasWaterRendering, true, false, false);
+			NanoParticles::Draw(!hasWaterRendering, true, false, false);
+		}
 
 		if (hasWaterRendering)
 			glDisable(GL_CLIP_PLANE3);

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "UnitsQuery.h"
+#include "System/SimRenderBridge.h"
 #include "NativeInterface/ResultStorage.h"
 
 #include "NativeInterface/WasmUiVisibility.h"
@@ -108,6 +109,10 @@ static void NativeValidUnitID(const ValidUnitIDQuery* query, ValidUnitIDResult* 
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		result->valid = (snap->FindUnit(query->unitID) != nullptr);
+		return;
+	}
 	result->valid = (WasmUiVisibility::FindUnit(query->unitID,
 		WasmUiVisibility::UnitAccess::Visible) != nullptr);
 }
@@ -125,6 +130,18 @@ static void NativeGetAllUnits(const GetAllUnitsQuery* query, GetAllUnitsResult* 
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		int32_t* units = AllocateResult<int32_t>(snap->units.size(), result->error);
+		if (result->error != nullptr)
+			return;
+		uint32_t count = 0;
+		for (const auto& u : snap->units) {
+			units[count++] = u.id;
+		}
+		result->units = (count == 0) ? nullptr : units;
+		result->count = count;
+		return;
+	}
 	const auto& activeUnits = unitHandler.GetActiveUnits();
 	int32_t* units = AllocateResult<int32_t>(activeUnits.size(), result->error);
 	if (result->error != nullptr)

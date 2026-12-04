@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 
 #include "Game/GameHelper.h"
 #include "Lua/LuaCallInCheck.h"
@@ -498,8 +499,14 @@ bool CEventHandler::SyncedActionFallback(const std::string& line, int playerID)
 /******************************************************************************/
 
 template<typename T, typename F, typename... A> void IterateEventClientList(T& list, const F& func, A&&... args) {
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < list.size(); ) {
 		CEventClient* ec = list[i];
+
+		if (onSimThread && !ec->GetSynced() && ec->GetName() != "[NativeInterfaceEventClient]") {
+			++i;
+			continue;
+		}
 
 		(ec->*func)(std::forward<A>(args)...);
 

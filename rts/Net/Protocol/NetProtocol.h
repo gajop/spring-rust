@@ -114,7 +114,7 @@ public:
 private:
 	std::atomic<bool> keepUpdating;
 
-	spring::spinlock serverConnMutex;
+	mutable spring::spinlock serverConnMutex;
 
 	uint8_t serverConnMem[1024];
 	uint8_t demoRecordMem[ 512];

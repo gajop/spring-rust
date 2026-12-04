@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Projectiles.h"
+#include "System/SimRenderBridge.h"
 
 #include "NativeInterface/WasmUiVisibility.h"
 
@@ -121,6 +122,15 @@ static void NativeGetProjectilePosition(const GetProjectilePositionQuery* query,
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = snap->FindProjectile(query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->position.x = p->pos.x;
+		result->position.y = p->pos.y;
+		result->position.z = p->pos.z;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -141,6 +151,15 @@ static void NativeGetProjectileDirection(const GetProjectileDirectionQuery* quer
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = snap->FindProjectile(query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->direction.x = p->dir.x;
+		result->direction.y = p->dir.y;
+		result->direction.z = p->dir.z;
 		return;
 	}
 
@@ -165,6 +184,15 @@ static void NativeGetProjectileVelocity(const GetProjectileVelocityQuery* query,
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = snap->FindProjectile(query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->velocity.x = p->speed.x;
+		result->velocity.y = p->speed.y;
+		result->velocity.z = p->speed.z;
 		return;
 	}
 
@@ -268,6 +296,17 @@ static void NativeGetProjectileTarget(const GetProjectileTargetQuery* query, Get
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = snap->FindProjectile(query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->target.targetType = p->targetType;
+		result->target.targetID = p->targetId;
+		result->target.targetPos.x = p->targetPos.x;
+		result->target.targetPos.y = p->targetPos.y;
+		result->target.targetPos.z = p->targetPos.z;
 		return;
 	}
 
@@ -422,6 +461,14 @@ static void NativeGetProjectileType(const GetProjectileTypeQuery* query, GetProj
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = snap->FindProjectile(query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->weapon = p->weapon;
+		result->piece = p->piece;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -439,6 +486,13 @@ static void NativeGetProjectileDefID(const GetProjectileDefIDQuery* query, GetPr
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = snap->FindProjectile(query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->defID = p->weaponDefId;
 		return;
 	}
 

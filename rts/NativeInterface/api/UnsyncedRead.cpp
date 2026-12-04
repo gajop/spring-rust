@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "UnsyncedRead.h"
+#include "System/SimRenderBridge.h"
 
 #include "NativeInterface/WasmUiVisibility.h"
 #include <cstring>
@@ -475,6 +476,15 @@ static void NativeGetUnitViewPosition(const GetUnitViewPositionQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const float3 unitPos = query->useMidPos ? u->drawMidPos : u->drawPos;
+		result->position.x = unitPos.x;
+		result->position.y = unitPos.y;
+		result->position.z = unitPos.z;
+		return;
+	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -505,6 +515,13 @@ static void NativeGetUnitTransformMatrix(const GetUnitTransformMatrixQuery* quer
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		for (int i = 0; i < 16; ++i)
+			result->matrix[i] = u->drawTransform[i];
+		return;
+	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -785,6 +802,25 @@ static void NativeGetVisibleUnits(const GetVisibleUnitsQuery* query, GetVisibleU
 	const int readAllyTeam = (gu != nullptr) ? gu->myAllyTeam : -1;
 	const int readTeam = (gu != nullptr) ? gu->myTeam : -1;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		visibleIDs.clear();
+		for (const auto& u : snap->units) {
+			if (SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) || u.isInVoid)
+				continue;
+			if (!includeIcons && u.isIcon)
+				continue;
+			if (query->teamID >= 0 && u.team != query->teamID)
+				continue;
+			if (!fullView && readAllyTeam >= 0 && readAllyTeam < 64 && ((u.inLosMask & (1ull << readAllyTeam)) == 0))
+				continue;
+			if (!camera->InView(u.drawMidPos, testRadius + (useUnitRadius ? u.drawRadius : 0.0f)))
+				continue;
+			visibleIDs.push_back(u.id);
+		}
+		result->unitIDs = visibleIDs.empty() ? nullptr : visibleIDs.data();
+		result->count = visibleIDs.size();
+		return;
+	}
 	static CVisUnitQuadDrawer unitQuadIter;
 	unitQuadIter.CollectVisible();
 
@@ -834,6 +870,23 @@ static void NativeGetVisibleFeatures(const GetVisibleFeaturesQuery* query, GetVi
 	const int readAllyTeam = (gu != nullptr) ? gu->myAllyTeam : query->allyTeamID;
 	const int allyTeamID = (query->allyTeamID >= 0) ? query->allyTeamID : readAllyTeam;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		visibleIDs.clear();
+		for (const auto& f : snap->features) {
+			if (SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw) || f.isInVoid)
+				continue;
+			if (!includeGeos && f.featureDef != nullptr && f.featureDef->geoThermal)
+				continue;
+			if (!fullView && allyTeamID >= 0 && allyTeamID < 64 && ((f.inLosMask & (1ull << allyTeamID)) == 0))
+				continue;
+			if (!camera->InView(f.drawMidPos, testRadius + (useFeatureRadius ? f.drawRadius : 0.0f)))
+				continue;
+			visibleIDs.push_back(f.id);
+		}
+		result->featureIDs = visibleIDs.empty() ? nullptr : visibleIDs.data();
+		result->count = visibleIDs.size();
+		return;
+	}
 	static CVisFeatureQuadDrawer featureIter;
 	featureIter.CollectVisible();
 
@@ -888,6 +941,27 @@ static void NativeGetVisibleProjectiles(const GetVisibleProjectilesQuery* query,
 	const int readAllyTeam = (gu != nullptr) ? gu->myAllyTeam : query->allyTeamID;
 	const int allyTeamID = (query->allyTeamID >= 0) ? query->allyTeamID : readAllyTeam;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		visibleIDs.clear();
+		for (const auto& p : snap->projectiles) {
+			if (!p.synced)
+				continue;
+			if (!includeWeapon && p.weapon)
+				continue;
+			if (!includePiece && p.piece)
+				continue;
+			if (!fullView && allyTeamID >= 0 && allyTeamID < 64) {
+				if (!snap->globalLos[allyTeamID] && !snap->losMap.InSight(p.pos, allyTeamID))
+					continue;
+			}
+			if (!camera->InView(p.pos, 32.0f))
+				continue;
+			visibleIDs.push_back(p.id);
+		}
+		result->projectileIDs = visibleIDs.empty() ? nullptr : visibleIDs.data();
+		result->count = visibleIDs.size();
+		return;
+	}
 	static CVisProjectileQuadDrawer projIter;
 	projIter.ResetState();
 	readMap->GridVisibility(nullptr, &projIter, 1e9, CQuadField::BASE_QUAD_SIZE / SQUARE_SIZE);
@@ -1042,6 +1116,20 @@ static void NativeIsUnitVisible(const IsUnitVisibleQuery* query, IsUnitVisibleRe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const bool fullView = (gu != nullptr) && gu->spectatingFullView;
+		const int readAllyTeam = (gu != nullptr) ? gu->myAllyTeam : -1;
+		const float radius = (query->radius == 0.0f) ? u->radius : query->radius;
+		if (readAllyTeam < 0) {
+			if (!fullView) return;
+		} else if (!fullView && readAllyTeam < 64 && ((u->inLosMask & (1ull << readAllyTeam)) == 0)) {
+			return;
+		}
+		result->visible = (!query->checkIcon || !u->isIcon) && camera->InView(u->drawMidPos, radius);
+		return;
+	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1079,6 +1167,12 @@ static void NativeIsUnitInView(const IsUnitInViewQuery* query, IsUnitInViewResul
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->inView = camera->InView(u->drawMidPos, u->radius);
+		return;
+	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1099,6 +1193,12 @@ static void NativeIsUnitIcon(const IsUnitIconQuery* query, IsUnitIconResult* res
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->isIcon = u->isIcon;
+		return;
+	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1359,6 +1459,14 @@ static void NativeIsUnitAllied(const IsUnitAlliedQuery* query, IsUnitAlliedResul
 	bufferPos = 0;
 	result->error = nullptr;
 	result->allied = false;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const int myAlly = (gu != nullptr) ? gu->myAllyTeam : -1;
+		if (myAlly >= 0) result->allied = (u->allyTeam == myAlly);
+		return;
+	}
 
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 	if (unit == nullptr) {

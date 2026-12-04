@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "System/float3.h"
+
 class CSolidObject;
 
 // Which models cast in the shadow pass, and at which level of detail. Each part is a config key,
@@ -33,9 +35,11 @@ namespace ShadowCasters {
 	// Whether `obj` (flagged for the shadow pass) casts at all. `isIcon` marks a unit drawn
 	// as a 2D tactical icon rather than a 3D model, so it receives no shadow itself.
 	bool Wanted(const CSolidObject* obj, bool isIcon = false);
+	bool WantedSnapshot(const float3& drawMidPos, float drawRadius, bool isIcon, bool inPlayerView);
 
 	// With ShadowCasterLOD, the length per texel that chooses `obj`'s level; otherwise < 0.
 	float LevelLength(const CSolidObject* obj, int objType);
+	float LevelLengthSnapshot(const float3& pos, int objType);
 
 	// Counts the level a Lua-material caster was drawn at (stats only).
 	void CountLevel(unsigned int level);

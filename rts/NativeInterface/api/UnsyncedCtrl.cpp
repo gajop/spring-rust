@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "UnsyncedCtrl.h"
+#include "System/SimRenderBridge.h"
 #include "Gfx.h"
 
 #include <cmath>
@@ -225,6 +226,12 @@ static void NativeSetUnitNoDraw(const SetUnitNoDrawQuery* query, SetUnitNoDrawRe
 	result->error = nullptr;
 	result->success = false;
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		SimRenderBridge::SetRenderUnitNoDraw(query->unitID, query->noDraw);
+		result->success = true;
+		return;
+	}
+
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -301,6 +308,12 @@ static void NativeSetProjectileLuaDraw(const SetProjectileLuaDrawQuery* query, S
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		SimRenderBridge::SetRenderProjectileLuaDraw(query->projectileID, query->luaDraw);
+		result->success = true;
+		return;
+	}
 
 	CProjectile* projectile = projectileHandler.GetProjectileBySyncedID(query->projectileID);
 	if (projectile == nullptr) {
@@ -1754,6 +1767,12 @@ static void NativeSetFeatureNoDraw(const SetFeatureNoDrawQuery* query, SetFeatur
 	result->error = nullptr;
 	result->success = false;
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		SimRenderBridge::SetRenderFeatureNoDraw(query->featureID, query->noDraw);
+		result->success = true;
+		return;
+	}
+
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1798,6 +1817,12 @@ static void NativeSetFeatureFade(const SetFeatureFadeQuery* query, SetFeatureFad
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		SimRenderBridge::SetRenderFeatureFade(query->featureID, query->allow);
+		result->success = true;
+		return;
+	}
 
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {

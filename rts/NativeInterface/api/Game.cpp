@@ -30,6 +30,7 @@
 #include "System/SpringMath.h"
 #include "System/Sync/SHA512.hpp"
 #include "System/StringUtil.h"
+#include "System/SimRenderBridge.h"
 #include "Lua/LuaHandle.h"
 
 namespace {
@@ -105,9 +106,9 @@ IMPL_SIMPLE_QUERY(IsEditDefsEnabled, GameReady(), result->enabled = gs->editDefs
 IMPL_SIMPLE_QUERY(IsNoCostEnabled, GameReady(), result->enabled = unitDefHandler->GetNoCost())
 IMPL_SIMPLE_QUERY(AreHelperAIsEnabled, GameReady(), result->enabled = !gs->noHelperAIs)
 IMPL_SIMPLE_QUERY(FixedAllies, GameReady(), result->fixed = (gameSetup != nullptr) && gameSetup->fixedAllies)
-IMPL_SIMPLE_QUERY(IsGameOver, GameReady(), result->gameOver = game->IsGameOver())
-IMPL_SIMPLE_QUERY(GetGameFrame, GameReady(), result->low16 = (gs->frameNum & 0xFFFFu); result->high16 = (gs->frameNum >> 16))
-IMPL_SIMPLE_QUERY(GetGameSeconds, GameReady(), result->seconds = gs->frameNum / static_cast<float>(GAME_SPEED))
+IMPL_SIMPLE_QUERY(IsGameOver, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); result->gameOver = s ? s->gameOver : game->IsGameOver(); })
+IMPL_SIMPLE_QUERY(GetGameFrame, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); const int f = s ? s->frameNum : gs->frameNum; result->low16 = (f & 0xFFFFu); result->high16 = (f >> 16); })
+IMPL_SIMPLE_QUERY(GetGameSeconds, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); const int f = s ? s->frameNum : gs->frameNum; result->seconds = f / static_cast<float>(GAME_SPEED); })
 IMPL_SIMPLE_QUERY(GetGaiaTeamID, GameReady(), result->teamID = teamHandler.GaiaTeamID())
 IMPL_SIMPLE_QUERY(GetTidal, GameReady(), result->strength = envResHandler.GetCurrentTidalStrength())
 

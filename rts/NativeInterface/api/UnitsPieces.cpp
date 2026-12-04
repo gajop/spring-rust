@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "UnitsPieces.h"
+#include "System/SimRenderBridge.h"
 
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -190,6 +191,22 @@ static void NativeGetUnitPieceMap(const GetUnitPieceMapQuery* query, GetUnitPiec
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->pieceCount == 0) return;
+		stringStorage.reserve(u->pieceCount);
+		pieceMapEntries.resize(u->pieceCount);
+		for (uint32_t i = 0; i < u->pieceCount; ++i) {
+			const auto& p = snap->pieces[u->pieceOffset + i];
+			const std::string name = (p.original != nullptr) ? p.original->name : "";
+			pieceMapEntries[i].name = CopyString(name);
+			pieceMapEntries[i].pieceNum = static_cast<int32_t>(i + 1);
+		}
+		result->entries = pieceMapEntries.data();
+		result->count = u->pieceCount;
+		return;
+	}
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -273,6 +290,22 @@ static void NativeGetFeaturePieceMap(const GetFeaturePieceMapQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (f->pieceCount == 0) return;
+		stringStorage.reserve(f->pieceCount);
+		pieceMapEntries.resize(f->pieceCount);
+		for (uint32_t i = 0; i < f->pieceCount; ++i) {
+			const auto& p = snap->pieces[f->pieceOffset + i];
+			const std::string name = (p.original != nullptr) ? p.original->name : "";
+			pieceMapEntries[i].name = CopyString(name);
+			pieceMapEntries[i].pieceNum = static_cast<int32_t>(i + 1);
+		}
+		result->entries = pieceMapEntries.data();
+		result->count = f->pieceCount;
+		return;
+	}
 	const CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -478,6 +511,21 @@ static void NativeGetUnitPiecePosDir(const GetUnitPiecePosDirQuery* query, GetUn
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= u->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const float3 pos = u->pos + u->rightdir * p.emitPos.x + u->updir * p.emitPos.y + u->frontdir * p.emitPos.z;
+		const float3 dir =          u->rightdir * p.emitDir.x + u->updir * p.emitDir.y + u->frontdir * p.emitDir.z;
+		result->posDir.position  = {pos.x, pos.y, pos.z};
+		result->posDir.direction = {dir.x, dir.y, dir.z};
 		return;
 	}
 

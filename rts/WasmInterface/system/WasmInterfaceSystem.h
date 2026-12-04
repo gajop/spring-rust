@@ -21,6 +21,10 @@ class WasmCoreHost;
 enum class WasmCoreCallin : std::uint16_t;
 namespace recoil::wasm::core { struct WasmCoreDispatchPlan; }
 
+namespace SimRenderBridge {
+	struct DeferredWasmEvent;
+}
+
 class WasmInterfaceSystem {
 public:
 	explicit WasmInterfaceSystem(NativeInterface* nativeInterface,
@@ -71,6 +75,7 @@ public:
 		std::span<const CoreCallinInvocation> invocations, void* nativeResult,
 		bool& handled, std::string& error);
 	bool DispatchSyncedMessage(std::string_view message, std::string& error);
+	void ReplayDeferredEvents(const std::vector<SimRenderBridge::DeferredWasmEvent>& events);
 
 	std::size_t ModuleCount() const;
 	bool HasModules(WasmEnvironment environment) const;

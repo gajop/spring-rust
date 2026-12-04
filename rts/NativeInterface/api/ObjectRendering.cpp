@@ -16,6 +16,7 @@
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/SimRenderBridge.h"
 
 namespace {
 
@@ -60,26 +61,44 @@ static LuaMatType ToLuaMaterialType(ObjectRenderingMaterialType materialType)
 	return LuaMatType(-1);
 }
 
-static LuaObjectMaterial* GetObjectMaterial(
-	CSolidObject* object,
+static LuaObjectMaterialData* GetObjectMaterialData(ObjectRenderingObjectType objectType, int objectID, bool createIfMissing)
+{
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		if (objectType == OBJECT_RENDERING_FEATURE) {
+			return createIfMissing
+				? SimRenderBridge::GetOrCreateFeatureMaterial(objectID)
+				: SimRenderBridge::FindFeatureMaterial(objectID);
+		}
+		return createIfMissing
+			? SimRenderBridge::GetOrCreateUnitMaterial(objectID)
+			: SimRenderBridge::FindUnitMaterial(objectID);
+	}
+	CSolidObject* object = GetObject(objectType, objectID);
+	return (object != nullptr) ? object->GetLuaMaterialData() : nullptr;
+}
+
+static LuaObjectMaterial* GetObjectMaterialFromData(
+	LuaObjectMaterialData* matData,
 	ObjectRenderingMaterialType materialType)
 {
+	if (matData == nullptr)
+		return nullptr;
 	const LuaMatType luaMaterialType = ToLuaMaterialType(materialType);
 	if (luaMaterialType < 0 || luaMaterialType >= LUAMAT_TYPE_COUNT)
 		return nullptr;
 
-	return object->GetLuaMaterialData()->GetLuaMaterial(luaMaterialType);
+	return matData->GetLuaMaterial(luaMaterialType);
 }
 
-static LuaObjectLODMaterial* GetObjectLODMaterial(
-	CSolidObject* object,
+static LuaObjectLODMaterial* GetObjectLODMaterialFromData(
+	LuaObjectMaterialData* matData,
 	ObjectRenderingMaterialType materialType,
 	uint32_t lodLevel)
 {
 	if (lodLevel == 0)
 		return nullptr;
 
-	LuaObjectMaterial* objectMaterial = GetObjectMaterial(object, materialType);
+	LuaObjectMaterial* objectMaterial = GetObjectMaterialFromData(matData, materialType);
 	return (objectMaterial != nullptr) ? objectMaterial->GetMaterial(lodLevel - 1) : nullptr;
 }
 
@@ -138,13 +157,14 @@ static void NativeGetLOD(const GetObjectLODQuery* query, GetObjectLODResult* res
 	result->lodCount = 0;
 	result->currentLOD = 0;
 
-	CSolidObject* object = GetObject(query->objectType, query->objectID);
-	if (object == nullptr) {
+	const LuaObjectMaterialData* materialData = GetObjectMaterialData(query->objectType, query->objectID, false);
+	if (materialData == nullptr) {
+		if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+			return;
 		result->error = &INVALID_OBJECT_ERROR;
 		return;
 	}
 
-	const LuaObjectMaterialData* materialData = object->GetLuaMaterialData();
 	result->lodCount = materialData->GetLODCount();
 	result->currentLOD = materialData->GetCurrentLOD();
 }
@@ -154,13 +174,20 @@ static void NativeSetLODCount(const SetObjectLODCountQuery* query, ObjectRenderi
 	result->error = nullptr;
 	result->success = false;
 
+	if (query->lodCount > 1024) {
+		SetFailure(result, &INVALID_ARGUMENT_ERROR);
+		return;
+	}
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+		matData->SetLODCount(query->lodCount);
+		result->success = true;
+		return;
+	}
+
 	CSolidObject* object = GetObject(query->objectType, query->objectID);
 	if (object == nullptr) {
 		SetFailure(result, &INVALID_OBJECT_ERROR);
-		return;
-	}
-	if (query->lodCount > 1024) {
-		SetFailure(result, &INVALID_ARGUMENT_ERROR);
 		return;
 	}
 
@@ -173,14 +200,14 @@ static void NativeSetLODDistance(const SetObjectLODDistanceQuery* query, ObjectR
 	result->error = nullptr;
 	result->success = false;
 
-	CSolidObject* object = GetObject(query->objectType, query->objectID);
-	if (object == nullptr || query->lodLevel == 0) {
-		SetFailure(result, (object == nullptr) ? &INVALID_OBJECT_ERROR : &INVALID_ARGUMENT_ERROR);
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+	if (matData == nullptr || query->lodLevel == 0) {
+		SetFailure(result, (matData == nullptr) ? &INVALID_OBJECT_ERROR : &INVALID_ARGUMENT_ERROR);
 		return;
 	}
 
 	// Same projection scale as LuaObjectRendering::SetLODDistance.
-	object->GetLuaMaterialData()->SetLODLength(
+	matData->SetLODLength(
 		query->lodLevel - 1, query->distance * 0.0010786811520132682f);
 	result->success = true;
 }
@@ -190,13 +217,13 @@ static void NativeSetLODLength(const SetObjectLODLengthQuery* query, ObjectRende
 	result->error = nullptr;
 	result->success = false;
 
-	CSolidObject* object = GetObject(query->objectType, query->objectID);
-	if (object == nullptr) {
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+	if (matData == nullptr) {
 		SetFailure(result, &INVALID_OBJECT_ERROR);
 		return;
 	}
 
-	object->GetLuaMaterialData()->SetLODLength(query->lodLevel - 1, query->length);
+	matData->SetLODLength(query->lodLevel - 1, query->length);
 	result->success = true;
 }
 
@@ -204,6 +231,31 @@ static void NativeSetPieceList(const SetObjectPieceListQuery* query, ObjectRende
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		if (query->lodLevel == 0 || query->piece == 0) {
+			SetFailure(result, &INVALID_ARGUMENT_ERROR);
+			return;
+		}
+		uint32_t storedList = 0;
+		if (query->displayList == LocalModelPiece::HIDE_LOD_GEOMETRY) {
+			storedList = LocalModelPiece::HIDE_LOD_GEOMETRY;
+		} else if (query->displayList != 0) {
+			uint32_t glID = 0;
+			if (!GetNativeGfxDisplayList(query->displayList, &glID)) {
+				SetFailure(result, &NOT_FOUND_ERROR);
+				return;
+			}
+			storedList = glID;
+		}
+		if (query->objectType == OBJECT_RENDERING_FEATURE) {
+			SimRenderBridge::SetRenderFeaturePieceList(query->objectID, query->lodLevel - 1, query->piece - 1, storedList);
+		} else {
+			SimRenderBridge::SetRenderUnitPieceList(query->objectID, query->lodLevel - 1, query->piece - 1, storedList);
+		}
+		result->success = true;
+		return;
+	}
 
 	CSolidObject* object = GetObject(query->objectType, query->objectID);
 	if (object == nullptr) {
@@ -240,11 +292,9 @@ static void NativeSetMaterial(const SetObjectMaterialQuery* query, ObjectRenderi
 	result->error = nullptr;
 	result->success = false;
 
-	CSolidObject* object = GetObject(query->objectType, query->objectID);
-	LuaObjectLODMaterial* lodMaterial = (object != nullptr)
-		? GetObjectLODMaterial(object, query->materialType, query->lodLevel)
-		: nullptr;
-	if (object == nullptr) {
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+	LuaObjectLODMaterial* lodMaterial = GetObjectLODMaterialFromData(matData, query->materialType, query->lodLevel);
+	if (matData == nullptr) {
 		SetFailure(result, &INVALID_OBJECT_ERROR);
 		return;
 	}
@@ -270,9 +320,9 @@ static void NativeSetMaterialLastLOD(const SetObjectMaterialLastLODQuery* query,
 	result->error = nullptr;
 	result->success = false;
 
-	CSolidObject* object = GetObject(query->objectType, query->objectID);
-	LuaObjectMaterial* material = (object != nullptr) ? GetObjectMaterial(object, query->materialType) : nullptr;
-	if (object == nullptr) {
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+	LuaObjectMaterial* material = GetObjectMaterialFromData(matData, query->materialType);
+	if (matData == nullptr) {
 		SetFailure(result, &INVALID_OBJECT_ERROR);
 		return;
 	}
@@ -290,13 +340,13 @@ static void NativeSetMaterialDisplayLists(const SetObjectMaterialDisplayListsQue
 	result->error = nullptr;
 	result->success = false;
 
-	CSolidObject* object = GetObject(query->objectType, query->objectID);
-	if (object == nullptr) {
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+	if (matData == nullptr) {
 		SetFailure(result, &INVALID_OBJECT_ERROR);
 		return;
 	}
 
-	LuaObjectLODMaterial* lodMaterial = GetObjectLODMaterial(object, query->materialType, query->lodLevel);
+	LuaObjectLODMaterial* lodMaterial = GetObjectLODMaterialFromData(matData, query->materialType, query->lodLevel);
 	if (lodMaterial == nullptr) {
 		SetFailure(result, &NOT_FOUND_ERROR);
 		return;
@@ -364,11 +414,9 @@ static void NativeSetMaterialUniform(
 	result->error = nullptr;
 	result->success = false;
 
-	CSolidObject* object = GetObject(query->objectType, query->objectID);
-	LuaObjectLODMaterial* lodMaterial = (object != nullptr)
-		? GetObjectLODMaterial(object, query->materialType, query->lodLevel)
-		: nullptr;
-	if (object == nullptr) {
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, false);
+	LuaObjectLODMaterial* lodMaterial = GetObjectLODMaterialFromData(matData, query->materialType, query->lodLevel);
+	if (matData == nullptr) {
 		SetFailure(result, &INVALID_OBJECT_ERROR);
 		return;
 	}
@@ -407,11 +455,9 @@ static void NativeClearMaterialUniform(
 	result->error = nullptr;
 	result->success = false;
 
-	CSolidObject* object = GetObject(query->objectType, query->objectID);
-	LuaObjectLODMaterial* lodMaterial = (object != nullptr)
-		? GetObjectLODMaterial(object, query->materialType, query->lodLevel)
-		: nullptr;
-	if (object == nullptr) {
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, false);
+	LuaObjectLODMaterial* lodMaterial = GetObjectLODMaterialFromData(matData, query->materialType, query->lodLevel);
+	if (matData == nullptr) {
 		SetFailure(result, &INVALID_OBJECT_ERROR);
 		return;
 	}

@@ -118,6 +118,7 @@ set(sources_engine_Rendering
 		"${CMAKE_CURRENT_SOURCE_DIR}/RenderProfile.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/ShadowCasters.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/ShadowHandler.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/SnapshotWorldRenderer.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/TeamHighlight.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Textures/AtlasedTexture.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Textures/3DOTextureHandler.cpp"

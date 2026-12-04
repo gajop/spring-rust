@@ -10,6 +10,7 @@
 #include "NativeInterface/api/Callins.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "WasmCoreHost.h"
 #include "WasmInterface/core/host/WasmCoreValidation.h"
 #include "NativeInterface/api/RmlUi.h"
@@ -340,13 +341,17 @@ void WasmInterfaceSystem::Tick(std::uint32_t frame)
 
 bool WasmInterfaceSystem::DispatchSyncedMessage(std::string_view message, std::string& error)
 {
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::QueueDeferredSyncedMessage(message);
+		return true;
+	}
 	if (message.size() > std::numeric_limits<std::uint32_t>::max()) {
 		error = "synced Wasm message exceeds the 32-bit length limit";
 		return false;
 	}
 	RecvFromSyncedQuery query{message.data(), static_cast<std::uint32_t>(message.size())};
 	bool handled = false;
-	return DispatchActiveCoreCallin(CoreCallinOf("RecvFromSynced"), &query, false,
+	return DispatchOwnCoreCallin(CoreCallinOf("RecvFromSynced"), &query, false,
 		nullptr, handled, error);
 }
 

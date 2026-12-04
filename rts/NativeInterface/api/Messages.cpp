@@ -3,6 +3,7 @@
 #include "Messages.h"
 
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Game.h"
 #include "Game/ChatMessage.h"
@@ -387,6 +388,11 @@ static void NativeSendToUnsynced(const SendToUnsyncedQuery* query, SendToUnsynce
 	result->success = false;
 
 	if (query->message == nullptr) {
+		return;
+	}
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::QueueDeferredSyncedMessage(query->message);
+		result->success = true;
 		return;
 	}
 	bool delivered = false;

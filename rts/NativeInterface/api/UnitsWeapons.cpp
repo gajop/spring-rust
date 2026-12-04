@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "UnitsWeapons.h"
+#include "System/SimRenderBridge.h"
 
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -41,6 +42,13 @@ static void NativeGetUnitWeaponCount(const GetUnitWeaponCountQuery* query, GetUn
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->count = u->weaponCount;
 		return;
 	}
 
@@ -390,6 +398,20 @@ static void NativeGetUnitWeaponTarget(const GetUnitWeaponTargetQuery* query, Get
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->weaponNum < 1 || static_cast<uint32_t>(query->weaponNum) > u->weaponCount) {
+			result->error = &INVALID_WEAPON_ERROR;
+			return;
+		}
+		const auto& w = snap->unitWeapons[u->weaponOffset + static_cast<uint32_t>(query->weaponNum - 1)];
+		result->target.targetType = w.targetType;
+		result->target.targetID = w.targetId;
+		result->target.targetPos = {w.targetPos.x, w.targetPos.y, w.targetPos.z};
 		return;
 	}
 

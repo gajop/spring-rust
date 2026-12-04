@@ -1,0 +1,338 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+#pragma once
+
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "Lua/LuaObjectMaterial.h"
+#include "System/Matrix44f.h"
+#include "System/Misc/SpringTime.h"
+#include "System/Transform.hpp"
+#include "System/UnorderedMap.hpp"
+#include "System/float3.h"
+
+class CGame;
+struct S3DModel;
+struct S3DModelPiece;
+struct UnitDef;
+struct FeatureDef;
+class WasmInterfaceSystem;
+
+namespace SimRenderBridge {
+
+struct DeferredWasmEvent {
+	std::uint32_t callinOrdinal = 0;
+	bool isSyncedMessage = false;
+	std::vector<std::uint8_t> queryBytes;
+	std::vector<std::uint8_t> extraBytes;
+};
+
+struct PieceSnap {
+	CMatrix44f modelSpaceMatrix;
+	float3 emitPos = ZeroVector;
+	float3 emitDir = FwdVector;
+	const S3DModelPiece* original = nullptr;
+	bool scriptVisible = true;
+};
+
+struct RulesParamSnap {
+	std::string name;
+	int los = 0;
+	std::uint8_t kind = 0; // 0 = float, 1 = bool, 2 = string
+	float numVal = 0.0f;
+	bool boolVal = false;
+	std::string strVal;
+};
+
+struct WeaponSnap {
+	std::uint8_t targetType = 0; // 0=none, 1=ground, 2=unit, 3=projectile
+	std::int32_t targetId = -1;
+	float3 targetPos = ZeroVector;
+};
+
+struct UnitSnap {
+	std::int32_t id = -1;
+	std::int32_t unitDefId = -1;
+	std::int32_t team = 0;
+	std::int32_t allyTeam = 0;
+
+	bool neutral = false;
+	bool isDead = false;
+	bool noDraw = false;
+	bool isInVoid = false;
+	bool cloaked = false;
+	bool beingBuilt = false;
+	bool crashing = false;
+	bool isStunned = false;
+	bool luaDraw = false;
+
+	std::int32_t fireState = 0;
+	std::int32_t moveState = 0;
+
+	float3 pos = ZeroVector;
+	float3 oldPos = ZeroVector;
+	float3 speed = ZeroVector;
+	float3 midPos = ZeroVector;
+	float3 relMidPos = ZeroVector;
+	float3 aimPos = ZeroVector;
+	float3 frontdir = FwdVector;
+	float3 updir = UpVector;
+	float3 rightdir = RgtVector;
+	Transform preFrameTra;
+	Transform currTra;
+
+	float radius = 0.0f;
+	float drawRadius = 0.0f;
+	float height = 0.0f;
+	float mass = 0.0f;
+
+	float health = 0.0f;
+	float maxHealth = 1.0f;
+	float paralyzeDamage = 0.0f;
+	float captureProgress = 0.0f;
+	float buildProgress = 1.0f;
+
+	float losRadius = 0.0f;
+	float airLosRadius = 0.0f;
+	float radarRadius = 0.0f;
+	float sonarRadius = 0.0f;
+	float jammerRadius = 0.0f;
+	float sonarJamRadius = 0.0f;
+	float seismicRadius = 0.0f;
+
+	std::uint64_t inLosMask = 0;
+	std::uint64_t inRadarMask = 0;
+	std::uint64_t prevLosMask = 0;
+
+	const S3DModel* model = nullptr;
+	const UnitDef* unitDef = nullptr;
+	std::uint16_t paletteIndex = 0;
+	std::size_t currentIconIndex = 0;
+	float iconRadius = 0.0f;
+
+	std::uint32_t pieceOffset = 0;
+	std::uint32_t pieceCount = 0;
+	std::uint32_t rulesParamOffset = 0;
+	std::uint32_t rulesParamCount = 0;
+	std::uint32_t weaponOffset = 0;
+	std::uint32_t weaponCount = 0;
+
+	// Render-thread-only mutable scratch updated during Draw()
+	mutable float3 drawPos = ZeroVector;
+	mutable float3 drawMidPos = ZeroVector;
+	mutable CMatrix44f drawTransform;
+	mutable bool isIcon = false;
+	mutable float drawIconRadius = 0.0f;
+	mutable std::uint8_t drawFlag = 0;
+	mutable std::uint32_t currentLod = 0;
+	mutable bool inView = false;
+};
+
+struct FeatureSnap {
+	std::int32_t id = -1;
+	std::int32_t featureDefId = -1;
+	std::int32_t team = 0;
+	std::int32_t allyTeam = 0;
+
+	bool noDraw = false;
+	bool isInVoid = false;
+	bool noFade = false;
+	mutable float drawAlpha = 1.0f;
+
+	float3 pos = ZeroVector;
+	float3 speed = ZeroVector;
+	float3 midPos = ZeroVector;
+	float3 relMidPos = ZeroVector;
+	float3 frontdir = FwdVector;
+	float3 updir = UpVector;
+	float3 rightdir = RgtVector;
+	Transform preFrameTra;
+	Transform currTra;
+
+	float radius = 0.0f;
+	float drawRadius = 0.0f;
+	std::uint64_t inLosMask = 0;
+
+	const S3DModel* model = nullptr;
+	const FeatureDef* featureDef = nullptr;
+	std::uint16_t paletteIndex = 0;
+
+	std::uint32_t pieceOffset = 0;
+	std::uint32_t pieceCount = 0;
+	std::uint32_t rulesParamOffset = 0;
+	std::uint32_t rulesParamCount = 0;
+
+	// Render-thread-only mutable scratch
+	mutable float3 drawPos = ZeroVector;
+	mutable float3 drawMidPos = ZeroVector;
+	mutable CMatrix44f drawTransform;
+	mutable std::uint8_t drawFlag = 0;
+	mutable std::uint32_t currentLod = 0;
+	mutable bool inView = false;
+};
+
+struct ProjectileSnap {
+	std::int32_t id = -1;
+	std::int32_t weaponDefId = -1;
+	std::int32_t ownerId = -1;
+	std::int32_t team = 0;
+	std::int32_t allyTeam = 0;
+
+	bool synced = true;
+	bool weapon = false;
+	bool piece = false;
+	bool luaDraw = false;
+	bool intercepted = false;
+
+	float3 pos = ZeroVector;
+	float3 oldPos = ZeroVector;
+	float3 speed = ZeroVector;
+	float3 dir = FwdVector;
+	float mygravity = 0.0f;
+
+	std::uint8_t targetType = 0; // 0=none, 'g', 'u', 'f', 'p'
+	std::int32_t targetId = -1;
+	float3 targetPos = ZeroVector;
+};
+
+struct LosMapSnap {
+	int sizeX = 0;
+	int sizeY = 0;
+	float invGridSize = 0.0f;
+	std::vector<std::vector<std::uint16_t>> allyMaps;
+
+	bool InSight(const float3& p, int allyTeam) const;
+};
+
+struct RenderSnapshot {
+	int frameNum = 0;
+	bool paused = false;
+	bool gameOver = false;
+	float speedFactor = 1.0f;
+	float wantedSpeedFactor = 1.0f;
+	spring_time simTime = spring_notime;
+	std::array<bool, 64> globalLos{};
+
+	std::vector<UnitSnap> units;
+	std::vector<std::int32_t> unitIdToIdx;
+
+	std::vector<FeatureSnap> features;
+	std::vector<std::int32_t> featureIdToIdx;
+
+	std::vector<ProjectileSnap> projectiles;
+	std::vector<std::int32_t> projIdToIdx;
+
+	std::vector<PieceSnap> pieces;
+	std::vector<RulesParamSnap> unitRulesParams;
+	std::vector<RulesParamSnap> featureRulesParams;
+	std::vector<WeaponSnap> unitWeapons;
+	std::vector<RulesParamSnap> gameRulesParams;
+
+	LosMapSnap losMap;
+	LosMapSnap airLosMap;
+
+	std::vector<DeferredWasmEvent> events;
+
+	const UnitSnap* FindUnit(std::int32_t id) const {
+		if (id < 0 || static_cast<std::size_t>(id) >= unitIdToIdx.size())
+			return nullptr;
+		const std::int32_t idx = unitIdToIdx[id];
+		return (idx >= 0) ? &units[idx] : nullptr;
+	}
+
+	const FeatureSnap* FindFeature(std::int32_t id) const {
+		if (id < 0 || static_cast<std::size_t>(id) >= featureIdToIdx.size())
+			return nullptr;
+		const std::int32_t idx = featureIdToIdx[id];
+		return (idx >= 0) ? &features[idx] : nullptr;
+	}
+
+	const ProjectileSnap* FindProjectile(std::int32_t id) const {
+		if (id < 0 || static_cast<std::size_t>(id) >= projIdToIdx.size())
+			return nullptr;
+		const std::int32_t idx = projIdToIdx[id];
+		return (idx >= 0) ? &projectiles[idx] : nullptr;
+	}
+
+	const RulesParamSnap* FindUnitRulesParam(const UnitSnap& u, std::string_view name) const {
+		const std::uint32_t end = u.rulesParamOffset + u.rulesParamCount;
+		for (std::uint32_t i = u.rulesParamOffset; i < end; ++i) {
+			if (unitRulesParams[i].name == name)
+				return &unitRulesParams[i];
+		}
+		return nullptr;
+	}
+
+	const RulesParamSnap* FindGameRulesParam(std::string_view name) const {
+		for (const auto& p : gameRulesParams) {
+			if (p.name == name)
+				return &p;
+		}
+		return nullptr;
+	}
+};
+
+// Lifecycle & mode queries
+bool IsEnabled();
+bool IsRunning();
+bool IsSimThread();
+
+// Active immutable snapshot for the current Render frame (returns nullptr if inactive or on Sim thread)
+const RenderSnapshot* RenderSnapshotPtr();
+
+// Start / stop the dedicated Sim thread (called from CGame on the main thread)
+void StartSimThread(CGame* game);
+void StopSimThread();
+
+// Called at the end of CGame::SimFrame() on the Sim thread (or synchronously for frame 0)
+void CaptureAndPublishSimFrame(CGame* game);
+
+// Called on the Sim thread when WasmInterfaceSystem wants to defer an unsynced/UI event
+void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize,
+	const void* extra = nullptr, std::size_t extraSize = 0);
+void QueueDeferredSyncedMessage(std::string_view message);
+
+// Called at the start of CGame::Draw() on the Render/Main thread
+void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents);
+void EndRenderFrame();
+
+// Render-thread-owned material & render-flag state (never touched by Sim thread)
+LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId);
+LuaObjectMaterialData* FindUnitMaterial(std::int32_t unitId);
+void EraseUnitMaterial(std::int32_t unitId);
+
+LuaObjectMaterialData* GetOrCreateFeatureMaterial(std::int32_t featureId);
+LuaObjectMaterialData* FindFeatureMaterial(std::int32_t featureId);
+void EraseFeatureMaterial(std::int32_t featureId);
+
+void SetRenderUnitNoDraw(std::int32_t unitId, bool noDraw);
+bool GetRenderUnitNoDraw(std::int32_t unitId, bool fallback);
+void SetRenderFeatureNoDraw(std::int32_t featureId, bool noDraw);
+bool GetRenderFeatureNoDraw(std::int32_t featureId, bool fallback);
+void SetRenderFeatureFade(std::int32_t featureId, bool allowFade);
+bool GetRenderFeatureFade(std::int32_t featureId, bool fallback);
+void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw);
+bool GetRenderProjectileLuaDraw(std::int32_t projId, bool fallback);
+
+void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId);
+const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, std::uint32_t lodIdx);
+void SetRenderFeaturePieceList(std::int32_t featureId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId);
+const std::vector<std::uint32_t>* GetRenderFeaturePieceLists(std::int32_t featureId, std::uint32_t lodIdx);
+
+// Clean up render-thread side-tables when units/features/projectiles are destroyed during event replay
+void OnRenderUnitDestroyed(std::int32_t unitId);
+void OnRenderFeatureDestroyed(std::int32_t featureId);
+void OnRenderProjectileDestroyed(std::int32_t projId);
+void ClearRenderTables();
+
+// Stats for diagnostics / logging
+std::uint64_t GetPublishedSimFrames();
+std::uint64_t GetAdoptedRenderFrames();
+std::uint64_t GetOverlappedRenderFrames();
+
+} // namespace SimRenderBridge
