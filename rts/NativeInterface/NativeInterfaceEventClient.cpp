@@ -700,8 +700,18 @@ void NativeInterfaceEventClient::GameFramePost(int gameFrame) {
 }
 
 void NativeInterfaceEventClient::Update() {
+	float deltaSeconds = 0.0f;
+	if (game != nullptr) {
+		deltaSeconds = game->updateDeltaSeconds;
+		m_lastUpdate = spring_notime;
+	} else {
+		const spring_time now = spring_gettime();
+		if (m_lastUpdate.isTime())
+			deltaSeconds = (now - m_lastUpdate).toSecsf();
+		m_lastUpdate = now;
+	}
 	UpdateQuery query = {
-		.deltaSeconds = (game != nullptr) ? game->updateDeltaSeconds : 0.0f,
+		.deltaSeconds = deltaSeconds,
 	};
 	const auto wasmToken = spring::benchmark_callins::Begin("wasm", "callin_update");
 	DispatchWasmCallin(CoreCallinOf("Update"), &query, false);

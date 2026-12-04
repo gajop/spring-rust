@@ -470,6 +470,9 @@ private:
 	void* m_moduleData = nullptr;
 	bool m_initialized = false;
 	bool m_menuModule = false;
+	// Outside a match, Update's delta is the wall time since the previous Update, so a menu can
+	// animate; zero (not yet known) on the first.
+	spring_time m_lastUpdate = spring_notime;
 
 	// Function pointers to native module
 	fptr::InitializeNativeModuleFuncPtr m_InitializeNativeModuleFuncPtr = nullptr;
