@@ -7,6 +7,7 @@ shows the corner button (but its flat layout does not reach) lands on it."""
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -198,10 +199,9 @@ def main() -> int:
             engine.wait(timeout=30)
         xvfb.terminate()
         xvfb.wait(timeout=10)
-        (out / "result.json").write_text(
-            __import__("json").dumps(result, indent=2) + "\n"
-        )
-        for name in ("games", "base", "fonts"):
+        (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
+        # The staged archive, engine files and caches are rebuilt on every run.
+        for name in ("games", "base", "fonts", "write/cache", "write/fontcache"):
             shutil.rmtree(out / name, ignore_errors=True)
     print(("PASS" if result["ok"] else "FAIL") + f": {result}")
     return 0 if result["ok"] else 1
