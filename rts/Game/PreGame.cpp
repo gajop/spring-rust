@@ -189,6 +189,9 @@ bool CPreGame::Draw()
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	ClearScreen();
+	// the menu's game loads quietly; the game's own loading screen follows
+	if (clientSetup->behindMenu)
+		return true;
 
 	static constexpr const float4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
 

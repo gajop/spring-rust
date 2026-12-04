@@ -33,6 +33,10 @@ public:
 	void ActivateGame();
 
 	void Update();
+	/// Input for the menu's module alone, while a game runs behind the menu; true if taken.
+	bool KeyPress(int keyCode, int scanCode, bool isRepeat);
+	bool KeyRelease(int keyCode, int scanCode);
+	bool TextInput(const std::string& utf8Text);
 	bool HasModules(WasmEnvironment environment) const;
 	bool HasNativeModule() const { return m_nativeModuleLoaded; }
 	/// Why the native module or manifest did not load, one line per attempt.

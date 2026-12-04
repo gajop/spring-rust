@@ -6,6 +6,8 @@
 #include "Game/UI/InfoConsole.h"
 #include "Game/UI/MouseHandler.h"
 #include "Lua/LuaInputReceiver.h"
+#include "Game/Game.h"
+#include "Game/GameSetup.h"
 #include "Lua/LuaMenu.h"
 #include "NativeInterface/api/Callins.h"
 #include "Rml/Backends/RmlUi_Backend.h"
@@ -203,6 +205,47 @@ int CLuaMenuController::TextEditing(const std::string& utf8Text, unsigned int st
 {
 	eventHandler.TextEditing(utf8Text, start, length);
 	return 0;
+}
+
+
+// --- A game behind the menu ---
+
+bool CLuaMenuController::GameBehindMenu()
+{
+	return game != nullptr && gameSetup != nullptr && gameSetup->behindMenu &&
+		luaMenuController != nullptr && luaMenuController->Valid() && luaMenuController->HasWasmMenu();
+}
+
+void CLuaMenuController::UpdateInFrontOfGame()
+{
+	// eventHandler.Update() (the game's) already delivers the menu module's Update callin;
+	// the menu's own Wasm system still needs its frame (jobs, deferred work).
+	if (m_wasmEnv)
+		m_wasmEnv->Update();
+}
+
+void CLuaMenuController::KeyPressedInFrontOfGame(int keyCode, int scanCode, bool isRepeat)
+{
+	if (RmlGui::ProcessKeyPressed(keyCode, scanCode, isRepeat))
+		return;
+	if (m_wasmEnv)
+		m_wasmEnv->KeyPress(keyCode, scanCode, isRepeat);
+}
+
+void CLuaMenuController::KeyReleasedInFrontOfGame(int keyCode, int scanCode)
+{
+	if (RmlGui::ProcessKeyReleased(keyCode, scanCode))
+		return;
+	if (m_wasmEnv)
+		m_wasmEnv->KeyRelease(keyCode, scanCode);
+}
+
+void CLuaMenuController::TextInputInFrontOfGame(const std::string& utf8Text)
+{
+	if (RmlGui::ProcessTextInput(utf8Text))
+		return;
+	if (m_wasmEnv)
+		m_wasmEnv->TextInput(utf8Text);
 }
 
 

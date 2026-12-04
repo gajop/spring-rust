@@ -185,9 +185,11 @@ void AddPendingDelete(Rml::ElementPtr element)
 /// Native RmlUi contexts bypass widget `DrawScreen`, so they must observe the
 /// engine's global UI toggle directly.  Keep this at the backend boundary so
 /// every RmlUi user (Lua and native) follows `/hideinterface` consistently.
+/// `/hideinterface` hides a game's interface; the menu in front of a game
+/// started behind it (`GAME\BehindMenu`) is not part of it.
 static bool IsInterfaceHidden()
 {
-	return game != nullptr && game->hideInterface;
+	return game != nullptr && game->hideInterface && !state->menu_active;
 }
 
 static bool IsContextActive(const Rml::Context* context)

@@ -5,6 +5,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Menu/LuaMenuController.h"
 
 #include "Rendering/RenderProfile.h"
 #include "System/GamePerformanceLog.h"
@@ -1233,12 +1234,20 @@ void CGame::ResizeEvent()
 
 int CGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 {
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->KeyPressedInFrontOfGame(keyCode, scanCode, isRepeat);
+		return 0;
+	}
 	gameInputReceiver.KeyPressed(keyCode, scanCode, isRepeat);
 	return 0;
 }
 
 int CGame::KeyReleased(int keyCode, int scanCode)
 {
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->KeyReleasedInFrontOfGame(keyCode, scanCode);
+		return 0;
+	}
 	gameInputReceiver.KeyReleased(keyCode, scanCode);
 	return 0;
 }
@@ -1259,6 +1268,10 @@ int CGame::KeyMapChanged()
 int CGame::TextInput(const std::string& utf8Text)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->TextInputInFrontOfGame(utf8Text);
+		return 0;
+	}
 	if (RmlGui::ProcessTextInput(utf8Text))
 		return 0;
 
@@ -1271,6 +1284,8 @@ int CGame::TextInput(const std::string& utf8Text)
 int CGame::TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (CLuaMenuController::GameBehindMenu())
+		return 0;
 	if (eventHandler.TextEditing(utf8Text, start, length))
 		return 0;
 
@@ -1290,6 +1305,9 @@ bool CGame::Update()
 	// FIXME: SERVER ALREADY DOES THIS BY ITSELF
 	if (playing && gameServer != nullptr && videoCapturing->AllowRecord())
 		gameServer->CreateNewFrame(false, true);
+
+	if (CLuaMenuController::GameBehindMenu())
+		luaMenuController->UpdateInFrontOfGame();
 
 	ENTER_SYNCED_CODE();
 	SendClientProcUsage();

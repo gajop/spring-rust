@@ -107,12 +107,18 @@ CLoadScreen::~CLoadScreen()
 
 	if (!gu->globalQuit) {
 		activeController = game;
-		RmlGui::SetMenuActive(false);
+		if (CLuaMenuController::GameBehindMenu()) {
+			// The menu stays in front of a game started behind it, and is not told a game
+			// began: its documents keep drawing over the world and keep the input.
+			RmlGui::SetMenuActive(true);
+		} else {
+			RmlGui::SetMenuActive(false);
 
-		if (luaMenu != nullptr)
-			luaMenu->ActivateGame();
-		if (luaMenuController != nullptr)
-			luaMenuController->DispatchWasmActivateGame();
+			if (luaMenu != nullptr)
+				luaMenu->ActivateGame();
+			if (luaMenuController != nullptr)
+				luaMenuController->DispatchWasmActivateGame();
+		}
 	}
 
 	if (activeController == this)
