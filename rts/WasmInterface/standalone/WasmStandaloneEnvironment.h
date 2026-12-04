@@ -37,6 +37,8 @@ public:
 	bool KeyPress(int keyCode, int scanCode, bool isRepeat);
 	bool KeyRelease(int keyCode, int scanCode);
 	bool TextInput(const std::string& utf8Text);
+	/// The menu module's DrawScreen alone, while a game's hidden interface skips the shared one.
+	void DrawScreen();
 	bool HasModules(WasmEnvironment environment) const;
 	bool HasNativeModule() const { return m_nativeModuleLoaded; }
 	/// Why the native module or manifest did not load, one line per attempt.

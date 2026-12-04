@@ -240,6 +240,12 @@ void CLuaMenuController::KeyReleasedInFrontOfGame(int keyCode, int scanCode)
 		m_wasmEnv->KeyRelease(keyCode, scanCode);
 }
 
+void CLuaMenuController::DrawScreenInFrontOfGame()
+{
+	if (m_wasmEnv)
+		m_wasmEnv->DrawScreen();
+}
+
 void CLuaMenuController::TextInputInFrontOfGame(const std::string& utf8Text)
 {
 	if (RmlGui::ProcessTextInput(utf8Text))

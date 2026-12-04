@@ -50,6 +50,9 @@ public:
 	void KeyPressedInFrontOfGame(int keyCode, int scanCode, bool isRepeat);
 	void KeyReleasedInFrontOfGame(int keyCode, int scanCode);
 	void TextInputInFrontOfGame(const std::string& utf8Text);
+	/// The menu module's DrawScreen while the game's interface is hidden (the game's own
+	/// DrawScreen, which delivers it otherwise, is skipped then).
+	void DrawScreenInFrontOfGame();
 
 private:
 	void InitWasmMenu();

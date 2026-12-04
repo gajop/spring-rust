@@ -1785,6 +1785,10 @@ void CGame::DrawInputReceivers()
 			// minimap is on its own screen, so always draw it
 			minimap->Draw();
 		}
+		// The menu in front of a game started behind it is not part of the game's interface:
+		// `/hideinterface` hides the game's widgets, not the menu module's DrawScreen.
+		if (CLuaMenuController::GameBehindMenu())
+			luaMenuController->DrawScreenInFrontOfGame();
 	}
 
 	glEnable(GL_TEXTURE_2D);

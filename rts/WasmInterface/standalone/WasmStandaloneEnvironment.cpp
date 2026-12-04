@@ -364,6 +364,12 @@ bool WasmStandaloneEnvironment::TextInput(const std::string& utf8Text)
 	return m_eventClient && m_eventClient->TextInput(utf8Text);
 }
 
+void WasmStandaloneEnvironment::DrawScreen()
+{
+	if (m_eventClient)
+		m_eventClient->DrawScreen();
+}
+
 bool WasmStandaloneEnvironment::HasModules(WasmEnvironment environment) const
 {
 	return m_wasmSystem && m_wasmSystem->HasModules(environment);
