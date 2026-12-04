@@ -129,6 +129,7 @@ CR_REG_METADATA(CReadMap, (
 
 // initialized in CGame::LoadMap
 CReadMap* readMap = nullptr;
+std::mutex CReadMap::unsyncedHeightMapMutex;
 
 MapDimensions mapDims;
 

@@ -303,7 +303,8 @@ protected:
 
 
 	CRectangleOverlapHandler unsyncedHeightMapUpdates;
-	std::mutex unsyncedHeightMapMutex;
+	// A single map is active at a time. Keep the lock out of the save layout.
+	static std::mutex unsyncedHeightMapMutex;
 
 	std::vector<float3> unsyncedHeightInfo; // per 128x128 HM patch
 private:
