@@ -143,6 +143,8 @@ spring::unordered_map<std::int32_t, bool> g_featureNoSelect;
 spring::unordered_map<std::int32_t, bool> g_featureLuaDraw;
 spring::unordered_map<std::int32_t, std::uint32_t> g_featureEngineDrawMask;
 spring::unordered_map<std::int32_t, bool> g_featureAlwaysUpdateMat;
+spring::unordered_map<int, CMatrix44f> g_featureTransforms;
+spring::unordered_map<int, CMatrix44f> g_dyingFeatureTransforms;
 spring::unordered_map<std::int32_t, bool> g_featureFade;
 spring::unordered_map<std::int32_t, std::uint16_t> g_featurePaletteIndex;
 spring::unordered_map<std::int32_t, bool> g_projectileLuaDraw;
@@ -281,6 +283,7 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 	us.speed = u->speed;
 	us.midPos = u->midPos;
 	us.relMidPos = u->relMidPos;
+	us.modelMidOffset = u->GetObjectSpaceVec(WORLD_TO_OBJECT_SPACE * u->localModel.GetRelMidPos());
 	us.aimPos = u->aimPos;
 	us.posErrorVector = u->posErrorVector;
 	us.frontdir = u->frontdir;
@@ -432,6 +435,7 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.speed = f->speed;
 	fs.midPos = f->midPos;
 	fs.relMidPos = f->relMidPos;
+	fs.modelMidOffset = f->GetObjectSpaceVec(WORLD_TO_OBJECT_SPACE * f->localModel.GetRelMidPos());
 	fs.frontdir = f->frontdir;
 	fs.updir = f->updir;
 	fs.rightdir = f->rightdir;
@@ -617,7 +621,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			us.commandPage = ai->lastSelectedCommandPage;
 			us.commandDescOffset = out.unitCommandDescIndices.size();
 			for (const auto* description : ai->GetPossibleCommands()) {
-				const auto [it, added] = descriptionIndices.try_emplace(description, out.commandDescriptions.size());
+				const auto [it, added] = descriptionIndices.emplace(description, static_cast<std::uint32_t>(out.commandDescriptions.size()));
 				if (added)
 					out.commandDescriptions.push_back(*description);
 				out.unitCommandDescIndices.push_back(it->second);
@@ -1271,6 +1275,8 @@ void StartSimThread(CGame* gamePtr)
 		for (int fid : featureHandler.GetActiveFeatureIDs()) {
 			const CFeature* f = featureHandler.GetFeature(fid);
 			const auto* lmd = (f != nullptr) ? f->GetLuaMaterialData() : nullptr;
+			if (f != nullptr)
+				SetRenderFeatureTransform(fid, f->GetTransformMatrixRef());
 			if (lmd != nullptr && lmd->Enabled())
 				g_featureMaterials[f->id] = std::make_unique<LuaObjectMaterialData>(*lmd);
 			if (f != nullptr) {
@@ -1543,8 +1549,12 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		// deferred events so a recycled ID created in the same snapshot never inherits stale state.
 		for (const auto& du : g_renderSnapshot->dyingUnits)
 			OnRenderUnitDestroyed(du.id);
-		for (const auto& df : g_renderSnapshot->dyingFeatures)
+		g_dyingFeatureTransforms.clear();
+		for (const auto& df : g_renderSnapshot->dyingFeatures) {
+			if (const auto it = g_featureTransforms.find(df.id); it != g_featureTransforms.end())
+				g_dyingFeatureTransforms.emplace(df.id, it->second);
 			OnRenderFeatureDestroyed(df.id);
+		}
 	}
 }
 
@@ -1671,6 +1681,18 @@ bool GetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool fallback)
 {
 	auto it = g_featureAlwaysUpdateMat.find(featureId);
 	return (it != g_featureAlwaysUpdateMat.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureTransform(int featureId, const CMatrix44f& transform)
+{
+	g_featureTransforms[featureId] = transform;
+}
+
+CMatrix44f GetRenderFeatureTransform(int featureId, bool dying)
+{
+	const auto& transforms = dying ? g_dyingFeatureTransforms : g_featureTransforms;
+	const auto it = transforms.find(featureId);
+	return it != transforms.end() ? it->second : CMatrix44f{};
 }
 
 void SetRenderFeatureFade(std::int32_t featureId, bool allowFade)
@@ -1924,6 +1946,7 @@ void OnRenderFeatureDestroyed(std::int32_t featureId)
 	g_featureLuaDraw.erase(featureId);
 	g_featureEngineDrawMask.erase(featureId);
 	g_featureAlwaysUpdateMat.erase(featureId);
+	g_featureTransforms.erase(featureId);
 	g_featureFade.erase(featureId);
 	g_featurePaletteIndex.erase(featureId);
 	g_featurePieceLists.erase(featureId);
@@ -1954,6 +1977,8 @@ void ClearRenderTables()
 	g_featureLuaDraw.clear();
 	g_featureEngineDrawMask.clear();
 	g_featureAlwaysUpdateMat.clear();
+	g_featureTransforms.clear();
+	g_dyingFeatureTransforms.clear();
 	g_featureFade.clear();
 	g_featurePaletteIndex.clear();
 	g_projectileLuaDraw.clear();

@@ -745,7 +745,7 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 		const Transform interp = Transform::Lerp(u.preFrameTra, u.currTra, timeOffset);
 		u.drawPos = interp.t;
 		u.drawTransform = interp.ToMatrix();
-		u.drawMidPos = u.drawTransform * u.relMidPos;
+		u.drawMidPos = u.drawPos + u.modelMidOffset;
 		u.inView = camera->InView(u.drawMidPos, u.drawRadius);
 
 		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
@@ -786,7 +786,7 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 		const Transform interp = Transform::Lerp(f.preFrameTra, f.currTra, timeOffset);
 		f.drawPos = interp.t;
 		f.drawTransform = interp.ToMatrix();
-		f.drawMidPos = f.drawTransform * f.relMidPos;
+		f.drawMidPos = f.drawPos + f.modelMidOffset;
 		f.inView = camera->InView(f.drawMidPos, f.drawRadius);
 
 		const bool allowFade = SimRenderBridge::GetRenderFeatureFade(f.id, !f.noFade);
@@ -804,6 +804,23 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 				f.drawAlpha = std::max(0.0f, 1.0f - (camDist - featureFadeDistance) / (featureDrawDistance - featureFadeDistance));
 			}
 		}
+	}
+}
+
+void UpdateFeatureTransforms(const SimRenderBridge::RenderSnapshot& snap)
+{
+	// Match the draw transform exposed by CFeatureDrawerData. An offscreen
+	// feature retains its previous transform, or identity until first drawn.
+	const CCamera* shadowCam = CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW);
+	const bool modelShadows = (shadowHandler.shadowGenBits & CShadowHandler::SHADOWGEN_BIT_MODEL) != 0;
+	for (const auto& f : snap.features) {
+		if (!worldDrawBounds::Contains(f.drawPos))
+			continue;
+		const bool visible = !SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw) && !f.isInVoid &&
+			f.drawAlpha > 0.0f && FeatureVisibleToViewer(f) &&
+			(f.inView || (modelShadows && shadowCam->InView(f.drawMidPos, f.drawRadius)));
+		if (visible || SimRenderBridge::GetRenderFeatureAlwaysUpdateMat(f.id, f.alwaysUpdateMat))
+			SimRenderBridge::SetRenderFeatureTransform(f.id, CMatrix44f(f.drawPos, -f.rightdir, f.updir, f.frontdir));
 	}
 }
 

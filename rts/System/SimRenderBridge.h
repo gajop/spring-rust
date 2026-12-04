@@ -173,6 +173,7 @@ struct UnitSnap {
 	float3 speed = ZeroVector;
 	float3 midPos = ZeroVector;
 	float3 relMidPos = ZeroVector;
+	float3 modelMidOffset = ZeroVector;
 	float3 aimPos = ZeroVector;
 	float3 posErrorVector = ZeroVector;
 	AllyTeamMask posErrorMask;
@@ -268,6 +269,7 @@ struct FeatureSnap {
 	float3 speed = ZeroVector;
 	float3 midPos = ZeroVector;
 	float3 relMidPos = ZeroVector;
+	float3 modelMidOffset = ZeroVector;
 	float3 frontdir = FwdVector;
 	float3 updir = UpVector;
 	float3 rightdir = RgtVector;
@@ -700,6 +702,8 @@ void SetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t mask);
 std::uint32_t GetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t fallback);
 void SetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool alwaysUpdate);
 bool GetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool fallback);
+void SetRenderFeatureTransform(int featureId, const CMatrix44f& transform);
+CMatrix44f GetRenderFeatureTransform(int featureId, bool dying);
 void SetRenderFeatureFade(std::int32_t featureId, bool allowFade);
 bool GetRenderFeatureFade(std::int32_t featureId, bool fallback);
 void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw);

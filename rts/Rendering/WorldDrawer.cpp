@@ -250,7 +250,9 @@ void CWorldDrawer::Update(bool newSimFrame)
 	// (it updates unitdrawpos which is used for maximized minimap too)
 	// unitDrawer->Update();
 	// lineDrawer.UpdateLineStipple();
-	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		SnapshotWorldRenderer::UpdateFeatureTransforms(*snap);
+	} else {
 		CUnitDrawer::UpdateStatic();
 		CFeatureDrawer::UpdateStatic();
 		projectileDrawer->UpdateDrawFlags();

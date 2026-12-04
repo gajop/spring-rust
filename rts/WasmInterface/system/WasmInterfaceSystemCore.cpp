@@ -264,7 +264,10 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		return true;
 	}
 
-	if (onSimThread && broadcastSyncedEvent) {
+	const auto deferBroadcast = [&] {
+		if (!onSimThread || !broadcastSyncedEvent)
+			return;
+
 		const CoreSubscriberIndex& subCheck = system->Subscribers();
 		const CoreSubscriberIndex::CallinRoute& routeCheck = subCheck.Route(callin);
 		if ((routeCheck.environmentMask & (unsyncedBits | uiBit)) != 0 ||
@@ -343,7 +346,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 					q->winningAllyTeams, q->count * sizeof(std::uint8_t));
 			}
 		}
-	}
+	};
 
 	const std::uint32_t eventBits = onSimThread
 		? (synced ? syncedBits : 0u)
@@ -357,6 +360,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	const std::uint32_t reachable =
 		route.environmentMask & (eventBits | allowedStandalone);
 	if (reachable == 0) {
+		deferBroadcast();
 		spring::benchmark_callins::End(selectionStage);
 		return true;
 	}
@@ -383,6 +387,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			spring::benchmark_callins::Stage::CoreAggregation);
 		bool success = system->DispatchIgnoredCallin(callin, route, query, reachable,
 			primary, handled, error);
+		deferBroadcast();
 		spring::benchmark_callins::End(aggregationStage);
 		if (!SimRenderBridge::IsRunning() && WasmCoreHost::PendingFaults() != 0)
 			system->RemoveFaultedModules();
@@ -418,6 +423,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		invocations[invocationCount++] = {WasmEnvironment::All, query, true};
 
 	if (invocationCount == 0) {
+		deferBroadcast();
 		spring::benchmark_callins::End(selectionStage);
 		return true;
 	}
@@ -428,6 +434,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	const bool success = system->DispatchCoreCallin(callin,
 		std::span<const CoreCallinInvocation>(invocations.data(), invocationCount),
 		nativeResult, handled, error);
+	deferBroadcast();
 	spring::benchmark_callins::End(aggregationStage);
 
 	// Faults are rare. Only pay for the sweep when one actually happened.

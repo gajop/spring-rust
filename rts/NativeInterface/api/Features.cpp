@@ -1109,7 +1109,7 @@ static void NativeGetFeatureTransformMatrix(const GetFeatureTransformMatrixQuery
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
 		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
-		const CMatrix44f m = f->currTra.ToMatrix();
+		const CMatrix44f m = SimRenderBridge::GetRenderFeatureTransform(f->id, f != snap->FindFeature(f->id));
 		for (size_t i = 0; i < 16; ++i)
 			result->matrix.values[i] = m[i];
 		return;
