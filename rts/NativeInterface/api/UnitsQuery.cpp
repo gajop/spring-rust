@@ -752,7 +752,7 @@ static void NativeGetUnitsInSphere(const GetUnitsInSphereQuery* query, GetUnitsI
 		const float pad = query->radius + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
 		std::vector<int32_t> hits;
 		snap->ForEachUnitInBox(center.x - pad, center.z - pad, center.x + pad, center.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
-			if (u.isDead || !SnapMatchesAllegiance(u, query->allegiance) ||
+			if (!SnapMatchesAllegiance(u, query->allegiance) ||
 				!WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
 				return;
 			const float3 pos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
