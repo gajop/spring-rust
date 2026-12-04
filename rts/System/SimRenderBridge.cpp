@@ -43,6 +43,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Wind.h"
 #include "Sim/Misc/ModInfo.h"
+#include "Sim/Misc/QuadField.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -575,6 +576,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	}
 
 	out.units.clear();
+	out.quadStride = quadField.GetNumQuadsX();
+	out.unitQuads.clear();
 	out.pieces.clear();
 	out.pieceVolumes.clear();
 	out.unitRulesParams.clear();
@@ -617,6 +620,9 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 		UnitSnap us;
 		CaptureUnitSnap(u, numAllyTeams, &out, us);
+		us.quadOffset = out.unitQuads.size();
+		us.quadCount = u->quads.size();
+		out.unitQuads.insert(out.unitQuads.end(), u->quads.begin(), u->quads.end());
 		if (const auto* ai = u->commandAI; ai != nullptr) {
 			us.commandPage = ai->lastSelectedCommandPage;
 			us.commandDescOffset = out.unitCommandDescIndices.size();
@@ -872,6 +878,16 @@ float3 RenderSnapshot::GetUnitErrorVector(const UnitSnap& u, int allyTeam) const
 	if (u.inRadarMask.Contains(allyTeam))
 		return u.posErrorVector * allyRadarErrorSize[allyTeam];
 	return u.posErrorVector * (baseRadarErrorSize * 2.0f);
+}
+
+void RenderSnapshot::EnsureUnitQuadCounts() const
+{
+	if (unitQuadCountsBuilt)
+		return;
+	unitQuadCounts.clear();
+	for (const int quad : unitQuads)
+		++unitQuadCounts[quad];
+	unitQuadCountsBuilt = true;
 }
 
 void RenderSnapshot::EnsureTeamIndex() const

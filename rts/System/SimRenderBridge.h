@@ -227,6 +227,8 @@ struct UnitSnap {
 	std::uint32_t commandCount = 0;
 	std::uint32_t commandDescOffset = 0;
 	std::uint32_t commandDescCount = 0;
+	std::uint32_t quadOffset = 0;
+	std::uint32_t quadCount = 0;
 	int commandPage = 0;
 	std::uint32_t factoryCmdOffset = 0;
 	std::uint32_t factoryCmdCount = 0;
@@ -433,6 +435,10 @@ struct RenderSnapshot {
 
 	std::vector<UnitSnap> units;
 	std::vector<std::int32_t> unitIdToIdx;
+	int quadStride = 0;
+	std::vector<int> unitQuads;
+	mutable bool unitQuadCountsBuilt = false;
+	mutable spring::unordered_map<int, std::size_t> unitQuadCounts;
 	std::vector<UnitSnap> dyingUnits;
 	spring::unordered_map<std::int32_t, std::int32_t> dyingUnitIdToIdx;
 
@@ -491,8 +497,10 @@ struct RenderSnapshot {
 	void ClearLazyIndices() const {
 		teamIndexBuilt = false;
 		spatialGridBuilt = false;
+		unitQuadCountsBuilt = false;
 	}
 	void EnsureTeamIndex() const;
+	void EnsureUnitQuadCounts() const;
 	void EnsureSpatialGrid() const;
 
 	const std::vector<std::uint32_t>& GetTeamUnitIndices(int teamId) const {

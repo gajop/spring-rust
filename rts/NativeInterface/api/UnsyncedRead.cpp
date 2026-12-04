@@ -195,6 +195,49 @@ public:
 	}
 };
 
+class CVisSnapshotUnitQuads : public CReadMap::IQuadDrawer {
+public:
+	bool CollectVisible(const SimRenderBridge::RenderSnapshot& snapshot)
+	{
+		ResetState();
+		snap = &snapshot;
+		snap->EnsureUnitQuadCounts();
+		const bool spatial = visibleobjects::CollectSpatial(*this, snap->units.size());
+		snap = nullptr;
+		return spatial;
+	}
+
+	bool Contains(const SimRenderBridge::RenderSnapshot& snapshot, const SimRenderBridge::UnitSnap& u) const
+	{
+		const auto begin = snapshot.unitQuads.begin() + u.quadOffset;
+		return std::any_of(begin, begin + u.quadCount, [&](int quad) {
+			return std::binary_search(quads.begin(), quads.end(), quad);
+		});
+	}
+
+	void ResetState() override {
+		quads.clear();
+		objectCount = 0;
+	}
+
+	void DrawQuad(int x, int y) override {
+		const int id = y * snap->quadStride + x;
+		const auto it = snap->unitQuadCounts.find(id);
+		if (it != snap->unitQuadCounts.end()) {
+			quads.push_back(id);
+			objectCount += it->second;
+		}
+	}
+
+	std::size_t GetObjectCount() const { return objectCount; }
+
+private:
+	// The shared visibility query visits quads in row order.
+	std::vector<int> quads;
+	const SimRenderBridge::RenderSnapshot* snap = nullptr;
+	std::size_t objectCount = 0;
+};
+
 class CVisFeatureQuadDrawer: public CWorldObjectQuadDrawer<CFeature> {
 public:
 	void CollectVisible() {
@@ -527,7 +570,9 @@ static void NativeGetUnitViewPosition(const GetUnitViewPositionQuery* query, Get
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		float3 unitPos = query->useMidPos ? u->drawMidPos : u->drawPos;
+		float3 unitPos = u->drawPos;
+		if (query->useMidPos)
+			unitPos += u->frontdir * u->relMidPos.z - u->rightdir * u->relMidPos.x + u->updir * u->relMidPos.y;
 		unitPos += WasmUiVisibility::EffectiveUnitErrorVector(*u, *snap);
 		result->position.x = unitPos.x;
 		result->position.y = unitPos.y;
@@ -880,8 +925,12 @@ static void NativeGetVisibleUnits(const GetVisibleUnitsQuery* query, GetVisibleU
 	const int readTeam = (gu != nullptr) ? gu->myTeam : -1;
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		static CVisSnapshotUnitQuads visibleQuads;
+		const bool spatial = visibleQuads.CollectVisible(*snap);
 		visibleIDs.clear();
 		for (const auto& u : snap->units) {
+			if (spatial && !visibleQuads.Contains(*snap, u))
+				continue;
 			if (SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) || u.isInVoid)
 				continue;
 			if (!includeIcons && u.isIcon)
