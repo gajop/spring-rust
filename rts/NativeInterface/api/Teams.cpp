@@ -18,6 +18,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Units/Unit.h"
+#include "System/SimRenderBridge.h"
 #include "Game/Players/PlayerHandler.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 
@@ -267,9 +268,11 @@ static void NativeGetTeamStatsHistory(const GetTeamStatsHistoryQuery* query, Get
 	historyBuffer.clear();
 	historyBuffer.reserve(std::max(0, end - start + 1));
 
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	const int curSimFrame = (snap != nullptr) ? snap->frameNum : gs->GetLuaSimFrame();
 	for (int i = start; i <= end && i < statCount; i++) {
 		const TeamStatistics& stats = history[i];
-		const int historyFrame = (i + 1 == statCount) ? gs->GetLuaSimFrame() : stats.frame;
+		const int historyFrame = (i + 1 == statCount) ? curSimFrame : stats.frame;
 		TeamStatsHistoryPoint& point = historyBuffer.emplace_back();
 		point.time = static_cast<float>(historyFrame) / GAME_SPEED;
 		point.frame = historyFrame;

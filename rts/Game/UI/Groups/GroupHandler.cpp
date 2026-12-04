@@ -11,6 +11,7 @@
 #include "System/Log/ILog.h"
 #include "System/ContainerUtil.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/StringHash.h"
 #include "System/StringUtil.h"
 
@@ -88,6 +89,22 @@ bool CGroupHandler::GroupCommand(int num)
 			group->ClearUnits();
 
 		for (const int unitID: selectedUnitsHandler.selectedUnits) {
+			if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+				const auto* u = snap->FindUnit(unitID);
+				if (u == nullptr || u->team != team)
+					continue;
+				const int oldGid = SimRenderBridge::GetRenderUnitGroup(u->id);
+				if (oldGid >= 0 && oldGid != num && HasGroup(oldGid)) {
+					if (CGroup* og = GetGroup(oldGid); og != nullptr) {
+						og->units.erase(u->id);
+						PushGroupChange(oldGid);
+					}
+				}
+				group->units.insert(u->id);
+				PushGroupChange(num);
+				SimRenderBridge::SetRenderUnitGroup(u->id, num);
+				continue;
+			}
 			CUnit* u = unitHandler.GetUnit(unitID);
 
 			if (u == nullptr) {
@@ -103,8 +120,15 @@ bool CGroupHandler::GroupCommand(int num)
 	else if (KeyInput::GetKeyModState(KMOD_SHIFT))
 	{
 		// do not select the group, just add its members to the current selection
-		for (const int unitID: group->units) {
-			selectedUnitsHandler.AddUnit(unitHandler.GetUnit(unitID));
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			for (const int unitID: group->units) {
+				if (const auto* u = snap->FindUnit(unitID); u != nullptr)
+					selectedUnitsHandler.AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+			}
+		} else {
+			for (const int unitID: group->units) {
+				selectedUnitsHandler.AddUnit(unitHandler.GetUnit(unitID));
+			}
 		}
 
 		return true;
@@ -115,13 +139,25 @@ bool CGroupHandler::GroupCommand(int num)
 		// do not select the group, just toggle its members with the current selection
 		const auto& selUnits = selectedUnitsHandler.selectedUnits;
 
-		for (const int unitID: group->units) {
-			CUnit* unit = unitHandler.GetUnit(unitID);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			for (const int unitID: group->units) {
+				const auto* u = snap->FindUnit(unitID);
+				if (u == nullptr)
+					continue;
+				if (selUnits.find(unitID) == selUnits.end())
+					selectedUnitsHandler.AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+				else
+					selectedUnitsHandler.RemoveUnitSnapshot(u->id);
+			}
+		} else {
+			for (const int unitID: group->units) {
+				CUnit* unit = unitHandler.GetUnit(unitID);
 
-			if (selUnits.find(unitID) == selUnits.end()) {
-				selectedUnitsHandler.AddUnit(unit);
-			} else {
-				selectedUnitsHandler.RemoveUnit(unit);
+				if (selUnits.find(unitID) == selUnits.end()) {
+					selectedUnitsHandler.AddUnit(unit);
+				} else {
+					selectedUnitsHandler.RemoveUnit(unit);
+				}
 			}
 		}
 
@@ -210,8 +246,13 @@ bool CGroupHandler::GroupCommand(int num, const std::string& cmd, const std::vec
 
 		case hashString("selectclear"): {
 			// do not select the group, just remove its members from the current selection
-			for (const int unitID: group->units) {
-				selectedUnitsHandler.RemoveUnit(unitHandler.GetUnit(unitID));
+			if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+				for (const int unitID: group->units)
+					selectedUnitsHandler.RemoveUnitSnapshot(unitID);
+			} else {
+				for (const int unitID: group->units) {
+					selectedUnitsHandler.RemoveUnit(unitHandler.GetUnit(unitID));
+				}
 			}
 
 			return true;

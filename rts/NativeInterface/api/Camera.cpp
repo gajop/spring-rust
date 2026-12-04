@@ -11,6 +11,7 @@
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Features/Feature.h"
+#include "System/SimRenderBridge.h"
 #include "System/float4.h"
 #include "System/float3.h"
 
@@ -264,22 +265,30 @@ static void NativeTraceScreenRay(const TraceScreenRayQuery* query, TraceScreenRa
 	// brush needs to paint under a unit; it maps onto GuiTraceRay's groundOnly.
 	const CUnit* hitUnit = nullptr;
 	const CFeature* hitFeature = nullptr;
+	std::int32_t snapUnitId = -1;
+	std::int32_t snapFeatureId = -1;
 
-	const float dist = TraceRay::GuiTraceRay(
-		camPos, dir, rawRange, nullptr, hitUnit, hitFeature, true, query->options.onlyCoords, query->options.ignoreWater);
+	float dist = -1.0f;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		dist = SimRenderBridge::GuiTraceRaySnapshot(
+			*snap, camPos, dir, rawRange, snapUnitId, snapFeatureId, true, query->options.onlyCoords, query->options.ignoreWater);
+	} else {
+		dist = TraceRay::GuiTraceRay(
+			camPos, dir, rawRange, nullptr, hitUnit, hitFeature, true, query->options.onlyCoords, query->options.ignoreWater);
+	}
 	const float planeDist = CGround::LinePlaneCol(camPos, dir, rawRange, query->options.heightOffset);
 	const float3 tracePos = camPos + (dir * dist);
 	const float3 planePos = camPos + (dir * planeDist);
 
-	if (hitUnit != nullptr) {
+	if (hitUnit != nullptr || snapUnitId >= 0) {
 		result->hitType = 1; // Unit
-		result->hitID = hitUnit->id;
+		result->hitID = (hitUnit != nullptr) ? hitUnit->id : snapUnitId;
 		result->hitPos.x = tracePos.x;
 		result->hitPos.y = tracePos.y;
 		result->hitPos.z = tracePos.z;
-	} else if (hitFeature != nullptr) {
+	} else if (hitFeature != nullptr || snapFeatureId >= 0) {
 		result->hitType = 2; // Feature
-		result->hitID = hitFeature->id;
+		result->hitID = (hitFeature != nullptr) ? hitFeature->id : snapFeatureId;
 		result->hitPos.x = tracePos.x;
 		result->hitPos.y = tracePos.y;
 		result->hitPos.z = tracePos.z;

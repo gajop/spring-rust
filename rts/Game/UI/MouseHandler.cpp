@@ -31,6 +31,7 @@
 #include "Sim/Units/Unit.h"
 #include "Game/UI/Groups/Group.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
 #include "System/FastMath.h"
@@ -532,7 +533,9 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const CUnit *_lastClicked = lastClicked;
+	const int _lastClickedUnitId = lastClickedUnitId;
 	lastClicked = nullptr;
+	lastClickedUnitId = -1;
 
 	if (button > NUM_BUTTONS)
 		return;
@@ -644,6 +647,15 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 			const float4 plane4(norm4, -(norm4.dot(camera->GetPos())));
 
 			selectedUnitsHandler.HandleUnitBoxSelection(plane1, plane2, plane3, plane4);
+		} else if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			std::int32_t hitUnitId = -1;
+			std::int32_t hitFeatureId = -1;
+			SimRenderBridge::GuiTraceRaySnapshot(
+				*snap, camera->GetPos(), dir, camera->GetFarPlaneDist() * 1.4f, hitUnitId, hitFeatureId, false, false, true);
+			lastClickedUnitId = hitUnitId;
+
+			const bool selectType = (bp.lastRelease >= (gu->gameTime - doubleClickTime) && hitUnitId >= 0 && hitUnitId == _lastClickedUnitId);
+			selectedUnitsHandler.HandleSingleUnitClickSelectionSnapshot(hitUnitId, true, selectType);
 		} else {
 			const CUnit* unit = nullptr;
 			const CFeature* feature = nullptr;

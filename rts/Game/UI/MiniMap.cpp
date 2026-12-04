@@ -20,6 +20,7 @@
 #include "Game/UI/UnitTracker.h"
 #include "Game/TraceRay.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "System/SimRenderBridge.h"
 #include "Lua/LuaUnsyncedCtrl.h"
 #include "Map/BaseGroundDrawer.h"
 #include "Map/Ground.h"
@@ -1949,7 +1950,8 @@ void CMiniMap::DrawUnitIcons() const
 		params.cullMaxZ = viewRectangle.z1;
 	}
 
-	unitDrawer->DrawUnitMiniMapIcons(params);
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
+		unitDrawer->DrawUnitMiniMapIcons(params);
 
 	glDisable(GL_TEXTURE_2D); //maybe later stages need it
 
@@ -1962,6 +1964,8 @@ void CMiniMap::DrawUnitIcons() const
 void CMiniMap::DrawUnitRanges() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return;
 	// draw unit ranges
 	const auto& selUnits = selectedUnitsHandler.selectedUnits;
 	auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
@@ -2039,16 +2043,16 @@ void CMiniMap::DrawWorldStuff() const
 	glTranslatef(-view.x0, 0.0f, -view.z0);
 
 	// draw the projectiles
-	if (drawProjectiles) {
+	if (drawProjectiles && SimRenderBridge::RenderSnapshotPtr() == nullptr) {
 		// shares the projectile minimap buffer, so it has to fill before the submit
 		NanoParticles::DrawOnMinimap();
 		projectileDrawer->DrawProjectilesMiniMap();
 	}
 
 	shadowHandler.DrawFrustumDebug();
-	DebugVisibilityDrawer::DrawMinimap();
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+		DebugVisibilityDrawer::DrawMinimap();
 
-	{
 		// draw the queued commands
 		commandDrawer->DrawLuaQueuedUnitSetCommands();
 

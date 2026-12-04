@@ -1332,20 +1332,22 @@ bool CGame::Update()
 		ENTER_SYNCED_CODE();
 		SendClientProcUsage();
 		ClientReadNet(); // issues new SimFrame()s
-		static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
-		static bool perfUnpauseRequested = false;
-		if (!gs->paused) perfUnpauseRequested = false;
-		if (perfUnpaused && gs->paused && !perfUnpauseRequested) {
-			ActionPressed(Action("pause 0"), false);
-			perfUnpauseRequested = true;
-		}
+		if (!SimRenderBridge::IsRunning()) {
+			static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
+			static bool perfUnpauseRequested = false;
+			if (!gs->paused) perfUnpauseRequested = false;
+			if (perfUnpaused && gs->paused && !perfUnpauseRequested) {
+				ActionPressed(Action("pause 0"), false);
+				perfUnpauseRequested = true;
+			}
 
-		if (!gameOver) {
-			if (clientNet->NeedsReconnect())
-				clientNet->AttemptReconnect(SpringVersion::GetSync(), Platform::GetPlatformStr());
+			if (!gameOver) {
+				if (clientNet->NeedsReconnect())
+					clientNet->AttemptReconnect(SpringVersion::GetSync(), Platform::GetPlatformStr());
 
-			if (clientNet->CheckTimeout(0, gs->PreSimFrame()))
-				GameEnd({}, true);
+				if (clientNet->CheckTimeout(0, gs->PreSimFrame()))
+					GameEnd({}, true);
+			}
 		}
 
 		LEAVE_SYNCED_CODE();

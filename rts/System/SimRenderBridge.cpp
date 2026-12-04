@@ -14,22 +14,31 @@
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/IVideoCapturing.h"
+#include "Game/SelectedUnitsHandler.h"
+#include "Game/UI/Groups/Group.h"
+#include "Game/UI/Groups/GroupHandler.h"
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaRulesParams.h"
+#include "Map/Ground.h"
 #include "Net/Protocol/NetProtocol.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
+#include "Rendering/SnapshotWorldRenderer.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -69,11 +78,21 @@ int g_spareIdx = 2;
 
 // Accumulated on the Sim thread during one SimFrame before Publish.
 std::vector<DeferredWasmEvent> g_simFrameEvents;
+bool g_simStateDirty = false;
+
+// Sim-thread-owned append-only string intern table for RulesParam names.
+// std::deque never invalidates pointers/references on push_back, so string_views
+// into g_internedParamKeys stay valid across all snapshot slots until StopSimThread().
+std::deque<std::string> g_internedParamKeys;
+spring::unordered_map<std::string, std::string_view> g_paramKeyMap;
 
 // Render-thread-only tables (never touched by Sim thread).
 spring::unordered_map<std::int32_t, LuaObjectMaterialData> g_unitMaterials;
 spring::unordered_map<std::int32_t, LuaObjectMaterialData> g_featureMaterials;
 spring::unordered_map<std::int32_t, bool> g_unitNoDraw;
+spring::unordered_map<std::int32_t, bool> g_unitDrawIcon;
+spring::unordered_map<std::int32_t, bool> g_unitNoSelect;
+spring::unordered_map<std::int32_t, std::int32_t> g_unitGroup;
 spring::unordered_map<std::int32_t, bool> g_featureNoDraw;
 spring::unordered_map<std::int32_t, bool> g_featureFade;
 spring::unordered_map<std::int32_t, bool> g_projectileLuaDraw;
@@ -81,11 +100,22 @@ spring::unordered_map<std::int32_t, bool> g_projectileLuaDraw;
 spring::unordered_map<std::int32_t, std::vector<std::vector<std::uint32_t>>> g_unitPieceLists;
 spring::unordered_map<std::int32_t, std::vector<std::vector<std::uint32_t>>> g_featurePieceLists;
 
+std::string_view InternParamKey(const std::string& key)
+{
+	auto it = g_paramKeyMap.find(key);
+	if (it != g_paramKeyMap.end())
+		return it->second;
+	g_internedParamKeys.push_back(key);
+	std::string_view sv(g_internedParamKeys.back());
+	g_paramKeyMap.emplace(g_internedParamKeys.back(), sv);
+	return sv;
+}
+
 void CopyRulesParams(const LuaRulesParams::Params& src, std::vector<RulesParamSnap>& dst)
 {
 	for (const auto& [name, param] : src) {
 		RulesParamSnap snap;
-		snap.name = name;
+		snap.name = InternParamKey(name);
 		snap.los = param.los;
 		if (const auto* f = std::get_if<float>(&param.value)) {
 			snap.kind = 0;
@@ -98,6 +128,23 @@ void CopyRulesParams(const LuaRulesParams::Params& src, std::vector<RulesParamSn
 			snap.strVal = *s;
 		}
 		dst.push_back(std::move(snap));
+	}
+}
+
+void CopyCommandQueue(const CCommandQueue& q, std::vector<CommandSnap>& dstCmds, std::vector<float>& dstParams)
+{
+	for (const Command& c : q) {
+		CommandSnap cs;
+		cs.cmdID = c.GetID(false);
+		cs.aiCmdID = c.GetID(true);
+		cs.options = c.GetOpts();
+		cs.tag = c.GetTag();
+		cs.timeOut = c.GetTimeOut();
+		cs.paramOffset = static_cast<std::uint32_t>(dstParams.size());
+		cs.paramCount = c.GetNumParams();
+		for (std::uint32_t pi = 0; pi < cs.paramCount; ++pi)
+			dstParams.push_back(c.GetParam(pi));
+		dstCmds.push_back(cs);
 	}
 }
 
@@ -137,6 +184,9 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.unitRulesParams.clear();
 	out.featureRulesParams.clear();
 	out.unitWeapons.clear();
+	out.unitCommands.clear();
+	out.unitCommandParams.clear();
+	out.factoryBuildQueues.clear();
 	out.features.clear();
 	out.projectiles.clear();
 	out.gameRulesParams.clear();
@@ -173,6 +223,10 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		us.crashing = u->IsCrashing();
 		us.isStunned = u->IsStunned();
 		us.luaDraw = u->luaDraw;
+		us.noSelect = u->noSelect;
+		us.drawIcon = u->drawIcon;
+		us.hasCommandAI = (u->commandAI != nullptr);
+		us.isFactory = (u->unitDef != nullptr && u->unitDef->IsFactoryUnit());
 		us.fireState = u->fireState;
 		us.moveState = u->moveState;
 
@@ -222,6 +276,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 		us.model = u->model;
 		us.unitDef = u->unitDef;
+		us.selectionVolume = u->selectionVolume;
 		us.paletteIndex = u->paletteIndex;
 		us.currentIconIndex = u->currentIconIndex;
 		us.iconRadius = u->iconRadius;
@@ -269,6 +324,25 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			out.unitWeapons.push_back(ws);
 		}
 
+		us.commandOffset = static_cast<std::uint32_t>(out.unitCommands.size());
+		if (u->commandAI != nullptr && !u->commandAI->commandQue.empty())
+			CopyCommandQueue(u->commandAI->commandQue, out.unitCommands, out.unitCommandParams);
+		us.commandCount = static_cast<std::uint32_t>(out.unitCommands.size()) - us.commandOffset;
+
+		us.factoryCmdOffset = static_cast<std::uint32_t>(out.unitCommands.size());
+		us.buildQueueOffset = static_cast<std::uint32_t>(out.factoryBuildQueues.size());
+		if (us.isFactory && u->commandAI != nullptr) {
+			if (const auto* factoryCAI = dynamic_cast<const CFactoryCAI*>(u->commandAI)) {
+				if (!factoryCAI->newUnitCommands.empty())
+					CopyCommandQueue(factoryCAI->newUnitCommands, out.unitCommands, out.unitCommandParams);
+				for (const auto& [negDefId, numOrdered] : factoryCAI->buildOptions) {
+					out.factoryBuildQueues.push_back({-negDefId, static_cast<std::uint32_t>(numOrdered)});
+				}
+			}
+		}
+		us.factoryCmdCount = static_cast<std::uint32_t>(out.unitCommands.size()) - us.factoryCmdOffset;
+		us.buildQueueCount = static_cast<std::uint32_t>(out.factoryBuildQueues.size()) - us.buildQueueOffset;
+
 		out.units.push_back(us);
 	}
 
@@ -298,6 +372,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		fs.noDraw = f->noDraw;
 		fs.isInVoid = f->IsInVoid();
 		fs.noFade = !f->alphaFade;
+		fs.noSelect = f->noSelect;
 		fs.drawAlpha = f->drawAlpha;
 		fs.pos = f->pos;
 		fs.speed = f->speed;
@@ -320,6 +395,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 		fs.model = f->model;
 		fs.featureDef = f->def;
+		fs.selectionVolume = f->selectionVolume;
 		fs.paletteIndex = f->paletteIndex;
 
 		fs.pieceOffset = static_cast<std::uint32_t>(out.pieces.size());
@@ -373,24 +449,23 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		ps.mygravity = p->mygravity;
 
 		if (p->weapon) {
-			if (const auto* wp = dynamic_cast<const CWeaponProjectile*>(p)) {
-				const WeaponDef* wd = wp->GetWeaponDef();
-				ps.weaponDefId = (wd != nullptr) ? wd->id : -1;
-				ps.intercepted = wp->IsBeingIntercepted();
-				const CWorldObject* target = wp->GetTargetObject();
-				if (target == nullptr) {
-					ps.targetType = 'g';
-					ps.targetPos = wp->GetTargetPos();
-				} else if (dynamic_cast<const CUnit*>(target) != nullptr) {
-					ps.targetType = 'u';
-					ps.targetId = target->id;
-				} else if (dynamic_cast<const CFeature*>(target) != nullptr) {
-					ps.targetType = 'f';
-					ps.targetId = target->id;
-				} else if (dynamic_cast<const CWeaponProjectile*>(target) != nullptr) {
-					ps.targetType = 'p';
-					ps.targetId = target->id;
-				}
+			const auto* wp = static_cast<const CWeaponProjectile*>(p);
+			const WeaponDef* wd = wp->GetWeaponDef();
+			ps.weaponDefId = (wd != nullptr) ? wd->id : -1;
+			ps.intercepted = wp->IsBeingIntercepted();
+			const CWorldObject* target = wp->GetTargetObject();
+			if (target == nullptr) {
+				ps.targetType = 'g';
+				ps.targetPos = wp->GetTargetPos();
+			} else if (dynamic_cast<const CUnit*>(target) != nullptr) {
+				ps.targetType = 'u';
+				ps.targetId = target->id;
+			} else if (dynamic_cast<const CFeature*>(target) != nullptr) {
+				ps.targetType = 'f';
+				ps.targetId = target->id;
+			} else if (dynamic_cast<const CWeaponProjectile*>(target) != nullptr) {
+				ps.targetType = 'p';
+				ps.targetId = target->id;
 			}
 		}
 
@@ -416,6 +491,9 @@ void SimThreadMain(CGame* gamePtr)
 	LOG("[SimRenderBridge] Dedicated Sim thread started");
 
 	std::uint64_t lastLockstepSeq = 0;
+	bool prevPaused = (gs != nullptr) ? gs->paused : false;
+	float prevSpeed = (gs != nullptr) ? gs->speedFactor : 1.0f;
+	float prevWantedSpeed = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
 	while (!g_stopRequested.load(std::memory_order_acquire) && !gu->globalQuit) {
 		if (videoCapturing != nullptr && videoCapturing->AllowRecord()) {
 			std::unique_lock<std::mutex> lock(g_publishMutex);
@@ -434,11 +512,27 @@ void SimThreadMain(CGame* gamePtr)
 		const int prevFrame = (gs != nullptr) ? gs->frameNum : -1;
 		gamePtr->StepSimThreadOnce();
 		const int currFrame = (gs != nullptr) ? gs->frameNum : -1;
+		const bool curPaused = (gs != nullptr) ? gs->paused : prevPaused;
+		const float curSpeed = (gs != nullptr) ? gs->speedFactor : prevSpeed;
+		const float curWantedSpeed = (gs != nullptr) ? gs->wantedSpeedFactor : prevWantedSpeed;
 
-		if (currFrame == prevFrame && !(videoCapturing != nullptr && videoCapturing->AllowRecord())) {
-			// No sim frame arrived yet; yield briefly without spinning.
-			std::this_thread::sleep_for(std::chrono::microseconds(250));
+		if (currFrame == prevFrame) {
+			const bool stateChanged = g_simStateDirty || !g_simFrameEvents.empty() ||
+				curPaused != prevPaused || curSpeed != prevSpeed || curWantedSpeed != prevWantedSpeed;
+			if (stateChanged) {
+				g_simStateDirty = false;
+				CaptureAndPublishSimFrame(gamePtr);
+			}
+			if (!(videoCapturing != nullptr && videoCapturing->AllowRecord())) {
+				// No sim frame arrived yet; yield briefly without spinning.
+				std::this_thread::sleep_for(std::chrono::microseconds(250));
+			}
+		} else {
+			g_simStateDirty = false;
 		}
+		prevPaused = curPaused;
+		prevSpeed = curSpeed;
+		prevWantedSpeed = curWantedSpeed;
 	}
 
 	g_isSimThread = false;
@@ -491,6 +585,182 @@ const RenderSnapshot* RenderSnapshotPtr()
 	return g_renderSnapshot;
 }
 
+static bool IntersectSnapVolume(
+	const CollisionVolume& v,
+	const float3& relMidPos,
+	const CMatrix44f& m,
+	const float3& start,
+	const float3& dir,
+	const float3& p1,
+	float& outIngressDist,
+	float& outEgressDist)
+{
+	CollisionQuery cq;
+	if (v.IgnoreHits())
+		return false;
+
+	CMatrix44f mr = m;
+	mr.Translate(relMidPos);
+	mr.Translate(v.GetOffsets());
+
+	const CMatrix44f mInv = mr.InvertAffine();
+	const float3 pi0 = mInv.Mul(start);
+	const float3 pi1 = mInv.Mul(p1);
+	const float3 rmin = float3::min(pi0, pi1);
+	const float3 rmax = float3::max(pi0, pi1);
+	const float3 vmin = -v.GetHScales();
+	const float3 vmax = v.GetHScales();
+	if (rmax.x < vmin.x || rmin.x > vmax.x ||
+	    rmax.y < vmin.y || rmin.y > vmax.y ||
+	    rmax.z < vmin.z || rmin.z > vmax.z)
+		return false;
+
+	bool hit = false;
+	switch (v.GetVolumeType()) {
+		case CollisionVolume::COLVOL_TYPE_ELLIPSOID:
+		case CollisionVolume::COLVOL_TYPE_SPHERE:
+			hit = CCollisionHandler::IntersectEllipsoid(&v, pi0, pi1, &cq);
+			break;
+		case CollisionVolume::COLVOL_TYPE_CYLINDER:
+			hit = CCollisionHandler::IntersectCylinder(&v, pi0, pi1, &cq);
+			break;
+		case CollisionVolume::COLVOL_TYPE_BOX:
+			hit = CCollisionHandler::IntersectBox(&v, pi0, pi1, &cq);
+			break;
+		default:
+			break;
+	}
+	if (!hit)
+		return false;
+
+	cq.SwapParams();
+	if (v.GetMesh() != nullptr) {
+		if (!CCollisionHandler::IntersectMesh(v.GetMesh(), m, start, p1, &cq))
+			return false;
+		outIngressDist = cq.GetIngressPosDist(start, dir);
+		outEgressDist = cq.GetEgressPosDist(start, dir);
+		return true;
+	}
+
+	const float3 worldIn = cq.IngressHit() ? mr.Mul(cq.GetIngressPos()) : start;
+	const float3 worldOut = cq.EgressHit() ? mr.Mul(cq.GetEgressPos()) : worldIn;
+	outIngressDist = std::max(0.0f, dir.dot(worldIn - start));
+	outEgressDist = std::max(outIngressDist, dir.dot(worldOut - start));
+	return true;
+}
+
+float GuiTraceRaySnapshot(
+	const RenderSnapshot& snap,
+	const float3& start,
+	const float3& dir,
+	float length,
+	std::int32_t& outHitUnitId,
+	std::int32_t& outHitFeatureId,
+	bool useRadar,
+	bool groundOnly,
+	bool ignoreWater)
+{
+	outHitUnitId = -1;
+	outHitFeatureId = -1;
+	if (dir == ZeroVector)
+		return -1.0f;
+
+	const float guiRayLength = length;
+	const float groundRayLength = CGround::LineGroundCol(start, dir, guiRayLength, false);
+	const float waterRayLength = CGround::LinePlaneCol(start, dir, guiRayLength, CGround::GetWaterPlaneLevel());
+	float minRayLength = ignoreWater ? groundRayLength : std::min(groundRayLength, waterRayLength);
+	if (groundOnly)
+		return minRayLength;
+
+	float minIngressDist = length;
+	float minEgressDist = length;
+	bool hitFactory = false;
+	const float3 p1 = start + dir * guiRayLength;
+
+	const int myAllyTeam = (gu != nullptr) ? gu->myAllyTeam : 0;
+	const std::uint64_t myBit = (myAllyTeam >= 0 && myAllyTeam < 64) ? (1ull << myAllyTeam) : 0ull;
+	const bool myGlobalLos = (myAllyTeam >= 0 && static_cast<std::size_t>(myAllyTeam) < snap.globalLos.size()) && snap.globalLos[myAllyTeam];
+	const bool fullView = (gu != nullptr && gu->spectatingFullView) || myGlobalLos;
+
+	for (const UnitSnap& u : snap.units) {
+		if (u.isDead || u.isInVoid)
+			continue;
+		if (GetRenderUnitNoSelect(u.id, u.noSelect))
+			continue;
+
+		const bool unitIsEnemy = !teamHandler.Ally(u.allyTeam, myAllyTeam);
+		const bool unitInSight = (u.inLosMask & myBit) != 0;
+		const bool unitOnRadar = useRadar && ((u.inRadarMask & myBit) != 0);
+		if (unitIsEnemy && !unitInSight && !unitOnRadar && !fullView)
+			continue;
+
+		// Quick bounding-sphere reject before affine matrix inversion.
+		const float boundR = std::max(u.drawRadius, std::max(u.radius, u.isIcon ? u.drawIconRadius : u.iconRadius)) * 1.5f + 4.0f;
+		const float3 toCenter = u.midPos - start;
+		const float proj = toCenter.dot(dir);
+		if (proj < -boundR || proj > guiRayLength + boundR)
+			continue;
+		const float perpSq = toCenter.SqLength() - proj * proj;
+		if (perpSq > boundR * boundR)
+			continue;
+
+		CollisionVolume cv = u.selectionVolume;
+		const bool asIcon = u.isIcon || (!unitInSight && unitOnRadar && unitIsEnemy);
+		if (asIcon) {
+			const float ir = (u.drawIconRadius > 0.0f) ? u.drawIconRadius : u.iconRadius;
+			cv.InitSphere(std::max(ir, 1.0f));
+		}
+
+		const CMatrix44f mat(u.pos, u.rightdir, u.updir, u.frontdir);
+		float ingressDist = 0.0f;
+		float egressDist = 0.0f;
+		if (IntersectSnapVolume(cv, u.relMidPos, mat, start, dir, p1, ingressDist, egressDist)) {
+			const bool factoryUnderCursor = u.isFactory;
+			const bool factoryHitBeforeUnit = (hitFactory && ingressDist < minIngressDist) || (!hitFactory && egressDist < minIngressDist);
+			const bool unitHitInsideFactory = (hitFactory && ingressDist < minEgressDist) || (!hitFactory && ingressDist < minIngressDist);
+			if (outHitUnitId < 0 || (factoryUnderCursor && factoryHitBeforeUnit) || (!factoryUnderCursor && unitHitInsideFactory)) {
+				hitFactory = factoryUnderCursor;
+				minIngressDist = ingressDist;
+				minEgressDist = egressDist;
+				outHitUnitId = u.id;
+				outHitFeatureId = -1;
+			}
+		}
+	}
+
+	if (outHitUnitId < 0) {
+		for (const FeatureSnap& f : snap.features) {
+			if (f.isInVoid || f.noSelect)
+				continue;
+			if (!fullView && ((f.inLosMask & myBit) == 0))
+				continue;
+
+			const float boundR = std::max(f.drawRadius, f.radius) * 1.5f + 4.0f;
+			const float3 toCenter = f.midPos - start;
+			const float proj = toCenter.dot(dir);
+			if (proj < -boundR || proj > guiRayLength + boundR)
+				continue;
+			const float perpSq = toCenter.SqLength() - proj * proj;
+			if (perpSq > boundR * boundR)
+				continue;
+
+			const CMatrix44f mat(f.pos, f.rightdir, f.updir, f.frontdir);
+			float ingressDist = 0.0f;
+			float egressDist = 0.0f;
+			if (IntersectSnapVolume(f.selectionVolume, f.relMidPos, mat, start, dir, p1, ingressDist, egressDist)) {
+				if (ingressDist < minIngressDist) {
+					minIngressDist = ingressDist;
+					outHitFeatureId = f.id;
+				}
+			}
+		}
+	}
+
+	if (outHitUnitId >= 0 || outHitFeatureId >= 0)
+		return minIngressDist;
+	return minRayLength;
+}
+
 void StartSimThread(CGame* gamePtr)
 {
 	if (!IsEnabled() || gamePtr == nullptr || g_running.load())
@@ -513,12 +783,18 @@ void StartSimThread(CGame* gamePtr)
 		for (auto& slot : g_slots)
 			slot.events.clear();
 		CaptureSnapshot(gamePtr, g_slots[g_renderReadIdx]);
-		// Seed render-thread material & piece-LOD tables from any objects configured during GameStart.
+		// Detach any pre-existing live CUnit death dependences from selectedUnitsHandler
+		// so the Sim thread never calls back into UI selection tables on unit death.
+		selectedUnitsHandler.DetachDeathDependencesForOverlap();
+
+		// Seed render-thread material, piece-LOD, and group tables from any objects configured during GameStart.
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			const auto* lmd = (u != nullptr) ? u->GetLuaMaterialData() : nullptr;
 			if (lmd != nullptr && lmd->Enabled())
 				g_unitMaterials[u->id] = *lmd;
 			if (u != nullptr) {
+				if (const CGroup* g = u->GetGroup(); g != nullptr)
+					g_unitGroup[u->id] = g->id;
 				for (std::size_t pi = 0; pi < u->localModel.pieces.size(); ++pi) {
 					const auto& lists = u->localModel.pieces[pi].lodDispLists;
 					for (std::size_t li = 0; li < lists.size(); ++li) {
@@ -563,9 +839,19 @@ void StopSimThread()
 	g_running.store(false, std::memory_order_release);
 	g_renderSnapshot = nullptr;
 	g_simFrameEvents.clear();
+	g_simFrameEvents.shrink_to_fit();
 	for (auto& slot : g_slots)
-		slot.events.clear();
+		slot = RenderSnapshot{};
+	g_paramKeyMap.clear();
+	g_internedParamKeys.clear();
 	ClearRenderTables();
+	SnapshotWorldRenderer::ClearCaches();
+}
+
+void MarkSimStateDirty()
+{
+	if (g_isSimThread)
+		g_simStateDirty = true;
 }
 
 void CaptureAndPublishSimFrame(CGame* gamePtr)
@@ -767,10 +1053,59 @@ const std::vector<std::uint32_t>* GetRenderFeaturePieceLists(std::int32_t featur
 	return &it->second[lodIdx];
 }
 
+void SetRenderUnitDrawIcon(std::int32_t unitId, bool drawIcon)
+{
+	g_unitDrawIcon[unitId] = drawIcon;
+}
+
+bool GetRenderUnitDrawIcon(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitDrawIcon.find(unitId);
+	return (it != g_unitDrawIcon.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitNoSelect(std::int32_t unitId, bool noSelect)
+{
+	g_unitNoSelect[unitId] = noSelect;
+}
+
+bool GetRenderUnitNoSelect(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitNoSelect.find(unitId);
+	return (it != g_unitNoSelect.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitGroup(std::int32_t unitId, std::int32_t groupId)
+{
+	if (groupId < 0)
+		g_unitGroup.erase(unitId);
+	else
+		g_unitGroup[unitId] = groupId;
+}
+
+std::int32_t GetRenderUnitGroup(std::int32_t unitId)
+{
+	auto it = g_unitGroup.find(unitId);
+	return (it != g_unitGroup.end()) ? it->second : -1;
+}
+
 void OnRenderUnitDestroyed(std::int32_t unitId)
 {
+	selectedUnitsHandler.RemoveUnitSnapshot(unitId);
+	auto git = g_unitGroup.find(unitId);
+	if (git != g_unitGroup.end()) {
+		if (gu != nullptr && gu->myTeam >= 0 && static_cast<std::size_t>(gu->myTeam) < uiGroupHandlers.size()) {
+			if (CGroup* g = uiGroupHandlers[gu->myTeam].GetGroup(git->second); g != nullptr) {
+				g->units.erase(unitId);
+				uiGroupHandlers[gu->myTeam].PushGroupChange(git->second);
+			}
+		}
+		g_unitGroup.erase(git);
+	}
 	g_unitMaterials.erase(unitId);
 	g_unitNoDraw.erase(unitId);
+	g_unitDrawIcon.erase(unitId);
+	g_unitNoSelect.erase(unitId);
 	g_unitPieceLists.erase(unitId);
 }
 
@@ -792,6 +1127,9 @@ void ClearRenderTables()
 	g_unitMaterials.clear();
 	g_featureMaterials.clear();
 	g_unitNoDraw.clear();
+	g_unitDrawIcon.clear();
+	g_unitNoSelect.clear();
+	g_unitGroup.clear();
 	g_featureNoDraw.clear();
 	g_featureFade.clear();
 	g_projectileLuaDraw.clear();

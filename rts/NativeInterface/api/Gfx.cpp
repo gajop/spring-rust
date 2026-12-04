@@ -23,6 +23,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/MiniMap.h"
 #include "Map/MapInfo.h"
+#include "System/SimRenderBridge.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
@@ -5550,6 +5551,15 @@ static void FeatureShapeTextures(const GfxObjectTextureStateQuery* query, GfxEmp
 static void FeatureMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->value);
+		if (f == nullptr) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		glMultMatrixf(f->drawTransform);
+		return;
+	}
 	const CFeature* feature = featureHandler.GetFeature(query->value);
 	if (feature == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
@@ -5588,9 +5598,29 @@ static const CUnit* DrawUnitForTransform(int32_t unitID)
 static void DrawListAtUnit(const GfxDrawListAtUnitQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
-	const CUnit* unit = DrawUnitForTransform(query->unitID);
 	const auto listIt = nativeDisplayLists.find(query->listID);
-	if (unit == nullptr || listIt == nativeDisplayLists.end()) {
+	if (listIt == nativeDisplayLists.end()) {
+		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		const float3 drawPos = query->useMidPos ? u->drawMidPos : u->drawPos;
+		glPushMatrix();
+		glTranslatef(drawPos.x, drawPos.y, drawPos.z);
+		glRotatef(query->degrees, query->rot.x, query->rot.y, query->rot.z);
+		glScalef(query->scale.x, query->scale.y, query->scale.z);
+		RenderProfile::AddDisplayList(listIt->second);
+		glCallList(listIt->second);
+		glPopMatrix();
+		return;
+	}
+	const CUnit* unit = DrawUnitForTransform(query->unitID);
+	if (unit == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}

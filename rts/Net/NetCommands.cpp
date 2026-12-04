@@ -32,6 +32,7 @@
 #include "System/EventHandler.h"
 #include "System/GlobalConfig.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 #include "System/LoadSave/DemoRecorder.h"
@@ -273,6 +274,8 @@ void CGame::ClientReadNet()
 
 	// now really process the messages
 	while (!gu->globalQuit) {
+		if (SimRenderBridge::IsRunning() && !SimRenderBridge::IsSimThread())
+			break;
 		if (msgProcTimeLeft <= 0.0f)
 			break;
 		if (spring_gettime() > msgProcEndTime)
@@ -354,13 +357,12 @@ void CGame::ClientReadNet()
 				ZoneScopedN("Net::StartPlaying");
 				const uint32_t timeToStart = *reinterpret_cast<const uint32_t*>(inbuf + 1);
 
+				AddTraffic(-1, packetCode, dataLength);
 				if (timeToStart > 0) {
 					GameSetupDrawer::StartCountdown(timeToStart);
 				} else {
 					StartPlaying();
 				}
-
-				AddTraffic(-1, packetCode, dataLength);
 			} break;
 
 			case NETMSG_PLAYERSTAT: {
@@ -708,6 +710,7 @@ void CGame::ClientReadNet()
 					}
 
 					selectedUnitsHandler.NetOrder(c, playerNum);
+					SimRenderBridge::MarkSimStateDirty();
 					AddTraffic(playerNum, packetCode, dataLength);
 				} catch (const netcode::UnpackPacketException& ex) {
 					LOG_L(L_ERROR, "[Game::%s][NETMSG_COMMAND] exception \"%s\"", __func__, ex.what());
@@ -1035,6 +1038,7 @@ void CGame::ClientReadNet()
 					if (NativeInterfaceSystem::s_instance)
 						NativeInterfaceSystem::s_instance->HandleLuaMsg(playerNum, script, mode, data);
 					CLuaHandle::HandleLuaMsg(playerNum, script, mode, data);
+					SimRenderBridge::MarkSimStateDirty();
 					AddTraffic(playerNum, packetCode, dataLength);
 				} catch (const netcode::UnpackPacketException& ex) {
 					LOG_L(L_ERROR, "[Game::%s][NETMSG_LUAMSG] exception \"%s\"", __func__, ex.what());

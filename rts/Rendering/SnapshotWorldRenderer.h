@@ -33,5 +33,6 @@ void DrawAlphaUnits(const SimRenderBridge::RenderSnapshot& snap);
 void DrawAlphaFeatures(const SimRenderBridge::RenderSnapshot& snap);
 
 std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u);
+void ClearCaches();
 
 } // namespace SnapshotWorldRenderer

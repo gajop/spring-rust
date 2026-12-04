@@ -192,7 +192,7 @@ static void NativeGetGameRulesParams(const GetGameRulesParamsQuery* query, GetGa
 		visibleNamePointers.clear();
 		for (const auto& p : snap->gameRulesParams) {
 			if (WasmUiVisibility::RulesParamVisible(p.los, RULESPARAMLOS_PRIVATE_MASK))
-				visibleNameStorage.push_back(p.name);
+				visibleNameStorage.emplace_back(p.name);
 		}
 		for (const auto& name : visibleNameStorage)
 			visibleNamePointers.push_back(name.c_str());
@@ -390,7 +390,7 @@ static void NativeGetUnitRulesParams(const GetUnitRulesParamsQuery* query, GetUn
 		visibleNamePointers.clear();
 		const uint32_t end = u->rulesParamOffset + u->rulesParamCount;
 		for (uint32_t i = u->rulesParamOffset; i < end; ++i)
-			visibleNameStorage.push_back(snap->unitRulesParams[i].name);
+			visibleNameStorage.emplace_back(snap->unitRulesParams[i].name);
 		for (const auto& name : visibleNameStorage)
 			visibleNamePointers.push_back(name.c_str());
 		result->names = visibleNamePointers.empty() ? nullptr : visibleNamePointers.data();

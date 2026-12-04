@@ -12,6 +12,7 @@
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Rendering/ShadowHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/TimeProfiler.h"
 #include "System/Platform/SDL1_keysym.h"
 #include "Map/ReadMap.h"
@@ -334,6 +335,12 @@ static void NativeGetGameSpeed(const GetGameSpeedQuery* query, GetGameSpeedResul
 	}
 
 	result->error = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		result->wantedSpeed = snap->wantedSpeedFactor;
+		result->speed = snap->speedFactor;
+		result->paused = snap->paused;
+		return;
+	}
 	result->wantedSpeed = gs->wantedSpeedFactor;
 	result->speed = gs->speedFactor;
 	result->paused = gs->paused;

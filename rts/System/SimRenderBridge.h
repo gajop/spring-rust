@@ -5,11 +5,13 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
+#include <deque>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "Lua/LuaObjectMaterial.h"
+#include "Sim/Misc/CollisionVolume.h"
 #include "System/Matrix44f.h"
 #include "System/Misc/SpringTime.h"
 #include "System/Transform.hpp"
@@ -41,12 +43,27 @@ struct PieceSnap {
 };
 
 struct RulesParamSnap {
-	std::string name;
+	std::string_view name; // points into interned deque; valid until StopSimThread()
 	int los = 0;
 	std::uint8_t kind = 0; // 0 = float, 1 = bool, 2 = string
 	float numVal = 0.0f;
 	bool boolVal = false;
 	std::string strVal;
+};
+
+struct CommandSnap {
+	std::int32_t cmdID = 0;
+	std::int32_t aiCmdID = 0;
+	std::uint8_t options = 0;
+	std::uint32_t tag = 0;
+	std::int32_t timeOut = 0;
+	std::uint32_t paramOffset = 0;
+	std::uint32_t paramCount = 0;
+};
+
+struct BuildQueueSnap {
+	std::int32_t unitDefID = 0;
+	std::uint32_t numOrdered = 0;
 };
 
 struct WeaponSnap {
@@ -70,6 +87,10 @@ struct UnitSnap {
 	bool crashing = false;
 	bool isStunned = false;
 	bool luaDraw = false;
+	bool noSelect = false;
+	bool drawIcon = true;
+	bool hasCommandAI = false;
+	bool isFactory = false;
 
 	std::int32_t fireState = 0;
 	std::int32_t moveState = 0;
@@ -111,6 +132,7 @@ struct UnitSnap {
 
 	const S3DModel* model = nullptr;
 	const UnitDef* unitDef = nullptr;
+	CollisionVolume selectionVolume;
 	std::uint16_t paletteIndex = 0;
 	std::size_t currentIconIndex = 0;
 	float iconRadius = 0.0f;
@@ -121,6 +143,12 @@ struct UnitSnap {
 	std::uint32_t rulesParamCount = 0;
 	std::uint32_t weaponOffset = 0;
 	std::uint32_t weaponCount = 0;
+	std::uint32_t commandOffset = 0;
+	std::uint32_t commandCount = 0;
+	std::uint32_t factoryCmdOffset = 0;
+	std::uint32_t factoryCmdCount = 0;
+	std::uint32_t buildQueueOffset = 0;
+	std::uint32_t buildQueueCount = 0;
 
 	// Render-thread-only mutable scratch updated during Draw()
 	mutable float3 drawPos = ZeroVector;
@@ -142,6 +170,7 @@ struct FeatureSnap {
 	bool noDraw = false;
 	bool isInVoid = false;
 	bool noFade = false;
+	bool noSelect = false;
 	mutable float drawAlpha = 1.0f;
 
 	float3 pos = ZeroVector;
@@ -160,6 +189,7 @@ struct FeatureSnap {
 
 	const S3DModel* model = nullptr;
 	const FeatureDef* featureDef = nullptr;
+	CollisionVolume selectionVolume;
 	std::uint16_t paletteIndex = 0;
 
 	std::uint32_t pieceOffset = 0;
@@ -231,6 +261,9 @@ struct RenderSnapshot {
 	std::vector<RulesParamSnap> unitRulesParams;
 	std::vector<RulesParamSnap> featureRulesParams;
 	std::vector<WeaponSnap> unitWeapons;
+	std::vector<CommandSnap> unitCommands;
+	std::vector<float> unitCommandParams;
+	std::vector<BuildQueueSnap> factoryBuildQueues;
 	std::vector<RulesParamSnap> gameRulesParams;
 
 	LosMapSnap losMap;
@@ -285,12 +318,26 @@ bool IsSimThread();
 // Active immutable snapshot for the current Render frame (returns nullptr if inactive or on Sim thread)
 const RenderSnapshot* RenderSnapshotPtr();
 
+// Render-thread snapshot-backed GUI raycast (replaces TraceRay::GuiTraceRay during overlap)
+float GuiTraceRaySnapshot(
+	const RenderSnapshot& snap,
+	const float3& start,
+	const float3& dir,
+	float length,
+	std::int32_t& outHitUnitId,
+	std::int32_t& outHitFeatureId,
+	bool useRadar,
+	bool groundOnly = false,
+	bool ignoreWater = true);
+
 // Start / stop the dedicated Sim thread (called from CGame on the main thread)
 void StartSimThread(CGame* game);
 void StopSimThread();
 
 // Called at the end of CGame::SimFrame() on the Sim thread (or synchronously for frame 0)
 void CaptureAndPublishSimFrame(CGame* game);
+// Called on the Sim thread when a net command mutates sim state outside SimFrame (e.g. while paused)
+void MarkSimStateDirty();
 
 // Called on the Sim thread when WasmInterfaceSystem wants to defer an unsynced/UI event
 void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize,
@@ -318,6 +365,13 @@ void SetRenderFeatureFade(std::int32_t featureId, bool allowFade);
 bool GetRenderFeatureFade(std::int32_t featureId, bool fallback);
 void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw);
 bool GetRenderProjectileLuaDraw(std::int32_t projId, bool fallback);
+
+void SetRenderUnitDrawIcon(std::int32_t unitId, bool drawIcon);
+bool GetRenderUnitDrawIcon(std::int32_t unitId, bool fallback);
+void SetRenderUnitNoSelect(std::int32_t unitId, bool noSelect);
+bool GetRenderUnitNoSelect(std::int32_t unitId, bool fallback);
+void SetRenderUnitGroup(std::int32_t unitId, std::int32_t groupId);
+std::int32_t GetRenderUnitGroup(std::int32_t unitId);
 
 void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId);
 const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, std::uint32_t lodIdx);

@@ -383,7 +383,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			gd->Draw(DrawPass::Normal);
 			depthBufferCopy->MakeDepthBufferCopy();
 		}
-		{
+		if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
 			eventHandler.DrawPreDecals();
 			SCOPED_TIMER("Draw::World::Decals");
 			SCOPED_GL_DEBUGGROUP("Draw::World::Decals");
@@ -471,7 +471,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueProjectiles);
 		eventHandler.DrawWorldPreParticles(true, false, false, false);
 	}
-	{
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
 		SCOPED_TIMER("Draw::OpaqueObjects::Debug");
 		SCOPED_GL_DEBUGGROUP("Draw::OpaqueObjects::Debug");
 		DebugColVolDrawer::Draw();
@@ -590,7 +590,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 void CWorldDrawer::DrawMiscObjects() const
 {
 
-	{
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
 		// note: duplicated in CMiniMap::DrawWorldStuff()
 		commandDrawer->DrawLuaQueuedUnitSetCommands();
 

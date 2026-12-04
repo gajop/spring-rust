@@ -247,8 +247,23 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		callin != CoreCallinOf("HandleLuaCall") &&
 		callin != CoreCallinOf("HandleLuaMsg");
 
-	// On the dedicated Sim thread, queue the unsynced + UI half of synced broadcast
-	// events for replay on the Render thread and dispatch ONLY synced worlds here.
+	// On the dedicated Sim thread, queue unsynced-targeted HandleLuaMsg and the
+	// unsynced + UI half of synced broadcast events for replay on the Render thread,
+	// and dispatch ONLY synced worlds here.
+	if (onSimThread && !synced && callin == CoreCallinOf("HandleLuaMsg")) {
+		const CoreSubscriberIndex& subCheck = system->Subscribers();
+		const CoreSubscriberIndex::CallinRoute& routeCheck = subCheck.Route(callin);
+		if ((routeCheck.environmentMask & (unsyncedBits | uiBit)) != 0 && query != nullptr) {
+			const auto* q = static_cast<const HandleLuaMsgQuery*>(query);
+			const std::size_t extraLen = (q->data != nullptr && q->dataLength > 0)
+				? static_cast<std::size_t>(q->dataLength) : 0;
+			SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+				q, sizeof(HandleLuaMsgQuery), q->data, extraLen);
+		}
+		spring::benchmark_callins::End(selectionStage);
+		return true;
+	}
+
 	if (onSimThread && broadcastSyncedEvent) {
 		const CoreSubscriberIndex& subCheck = system->Subscribers();
 		const CoreSubscriberIndex::CallinRoute& routeCheck = subCheck.Route(callin);
@@ -267,6 +282,19 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			else if (callin == CoreCallinOf("RenderUnitDestroyed"))   queuePod(sizeof(RenderUnitDestroyedQuery));
 			else if (callin == CoreCallinOf("UnitDamaged"))           queuePod(sizeof(UnitDamagedQuery));
 			else if (callin == CoreCallinOf("UnitFinished"))          queuePod(sizeof(UnitFinishedQuery));
+			else if (callin == CoreCallinOf("UnitFromFactory"))       queuePod(sizeof(UnitFromFactoryQuery));
+			else if (callin == CoreCallinOf("UnitCommand")) {
+				const auto* q = static_cast<const UnitCommandQuery*>(query);
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+					q, sizeof(UnitCommandQuery),
+					q->command.params, q->command.numParams * sizeof(float));
+			}
+			else if (callin == CoreCallinOf("UnitCmdDone")) {
+				const auto* q = static_cast<const UnitCmdDoneQuery*>(query);
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+					q, sizeof(UnitCmdDoneQuery),
+					q->command.params, q->command.numParams * sizeof(float));
+			}
 			else if (callin == CoreCallinOf("UnitGiven"))             queuePod(sizeof(UnitGivenQuery));
 			else if (callin == CoreCallinOf("UnitTaken"))             queuePod(sizeof(UnitTakenQuery));
 			else if (callin == CoreCallinOf("UnitIdle"))              queuePod(sizeof(UnitIdleQuery));
@@ -298,9 +326,11 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		}
 	}
 
-	const std::uint32_t eventBits = (broadcastSyncedEvent && !onSimThread)
-		? (syncedBits | unsyncedBits)
-		: (synced ? syncedBits : unsyncedBits);
+	const std::uint32_t eventBits = onSimThread
+		? (synced ? syncedBits : 0u)
+		: (broadcastSyncedEvent
+			? (syncedBits | unsyncedBits)
+			: (synced ? syncedBits : unsyncedBits));
 
 	const CoreSubscriberIndex& subscribers = system->Subscribers();
 	const CoreSubscriberIndex::CallinRoute& route = subscribers.Route(callin);
@@ -780,11 +810,31 @@ void WasmInterfaceSystem::ReplayDeferredEvents(
 
 		const void* queryPtr = ev.queryBytes.empty() ? nullptr : ev.queryBytes.data();
 		GameOverEventQuery gameOverPatched{};
+		HandleLuaMsgQuery luaMsgPatched{};
+		UnitCommandQuery unitCmdPatched{};
+		UnitCmdDoneQuery unitCmdDonePatched{};
 		if (callin == CoreCallinOf("GameOver") && ev.queryBytes.size() == sizeof(GameOverEventQuery)) {
 			std::memcpy(&gameOverPatched, ev.queryBytes.data(), sizeof(GameOverEventQuery));
 			gameOverPatched.winningAllyTeams = ev.extraBytes.empty() ? nullptr : ev.extraBytes.data();
 			gameOverPatched.count = static_cast<std::uint32_t>(ev.extraBytes.size());
 			queryPtr = &gameOverPatched;
+		} else if (callin == CoreCallinOf("HandleLuaMsg") && ev.queryBytes.size() == sizeof(HandleLuaMsgQuery)) {
+			std::memcpy(&luaMsgPatched, ev.queryBytes.data(), sizeof(HandleLuaMsgQuery));
+			luaMsgPatched.data = ev.extraBytes.empty() ? nullptr : ev.extraBytes.data();
+			luaMsgPatched.dataLength = static_cast<std::int32_t>(ev.extraBytes.size());
+			queryPtr = &luaMsgPatched;
+		} else if (callin == CoreCallinOf("UnitCommand") && ev.queryBytes.size() == sizeof(UnitCommandQuery)) {
+			std::memcpy(&unitCmdPatched, ev.queryBytes.data(), sizeof(UnitCommandQuery));
+			unitCmdPatched.command.params = ev.extraBytes.empty() ? nullptr
+				: reinterpret_cast<const float*>(ev.extraBytes.data());
+			unitCmdPatched.command.numParams = static_cast<std::uint32_t>(ev.extraBytes.size() / sizeof(float));
+			queryPtr = &unitCmdPatched;
+		} else if (callin == CoreCallinOf("UnitCmdDone") && ev.queryBytes.size() == sizeof(UnitCmdDoneQuery)) {
+			std::memcpy(&unitCmdDonePatched, ev.queryBytes.data(), sizeof(UnitCmdDoneQuery));
+			unitCmdDonePatched.command.params = ev.extraBytes.empty() ? nullptr
+				: reinterpret_cast<const float*>(ev.extraBytes.data());
+			unitCmdDonePatched.command.numParams = static_cast<std::uint32_t>(ev.extraBytes.size() / sizeof(float));
+			queryPtr = &unitCmdDonePatched;
 		}
 
 		bool handled = false;

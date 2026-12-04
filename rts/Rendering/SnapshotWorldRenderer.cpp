@@ -55,6 +55,14 @@ struct FeatureDrawItem {
 	const LuaObjectLODMaterial* lodMat = nullptr;
 };
 
+	// Module-level scratch buffers cleared in ClearCaches() on match teardown so rematch RSS returns cleanly.
+	spring::unordered_map<const LuaMatBin*, std::vector<UnitDrawItem>> g_unitBinMap;
+	std::vector<const LuaMatBin*> g_unitOrderedBins;
+	std::vector<const SimRenderBridge::UnitSnap*> g_unitUnbinned;
+	spring::unordered_map<const LuaMatBin*, std::vector<FeatureDrawItem>> g_featureBinMap;
+	std::vector<const LuaMatBin*> g_featureOrderedBins;
+	std::vector<const SimRenderBridge::FeatureSnap*> g_featureUnbinned;
+
 GLuint GetSolidDepthPrepassProgram()
 {
 	static GLuint program = 0;
@@ -251,9 +259,9 @@ void DrawBinnedUnits(
 		? (LuaObjectDrawer::GetLODScaleShadow(LUAOBJ_UNIT) * camera->GetLPPScale())
 		: (LuaObjectDrawer::GetLODScale(LUAOBJ_UNIT) * camera->GetLPPScale());
 
-	static spring::unordered_map<const LuaMatBin*, std::vector<UnitDrawItem>> binMap;
-	static std::vector<const LuaMatBin*> orderedBins;
-	static std::vector<const SimRenderBridge::UnitSnap*> unbinned;
+	auto& binMap = g_unitBinMap;
+	auto& orderedBins = g_unitOrderedBins;
+	auto& unbinned = g_unitUnbinned;
 	for (auto& [k, v] : binMap)
 		v.clear();
 	orderedBins.clear();
@@ -431,9 +439,9 @@ void DrawBinnedFeatures(
 		? (LuaObjectDrawer::GetLODScaleShadow(LUAOBJ_FEATURE) * camera->GetLPPScale())
 		: (LuaObjectDrawer::GetLODScale(LUAOBJ_FEATURE) * camera->GetLPPScale());
 
-	static spring::unordered_map<const LuaMatBin*, std::vector<FeatureDrawItem>> binMap;
-	static std::vector<const LuaMatBin*> orderedBins;
-	static std::vector<const SimRenderBridge::FeatureSnap*> unbinned;
+	auto& binMap = g_featureBinMap;
+	auto& orderedBins = g_featureOrderedBins;
+	auto& unbinned = g_featureUnbinned;
 	for (auto& [k, v] : binMap)
 		v.clear();
 	orderedBins.clear();
@@ -556,8 +564,9 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 		u.inView = camera->InView(u.drawMidPos, u.drawRadius);
 
 		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
+		const bool drawIcon = SimRenderBridge::GetRenderUnitDrawIcon(u.id, u.drawIcon);
 		const std::size_t iconIdx = ResolveUnitIconIndex(u);
-		if (!useScreenIcons || (game->hideInterface && iconHideWithUI) ||
+		if (!useScreenIcons || !drawIcon || (game->hideInterface && iconHideWithUI) ||
 			iconIdx == icon::INVALID_ICON_INDEX || u.health <= 0.0f || u.beingBuilt || noDraw || u.isInVoid)
 		{
 			u.isIcon = false;
@@ -728,6 +737,20 @@ std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u)
 	if (u.unitDef != nullptr)
 		return icon::iconHandler.GetIconIdxOrDefault(u.unitDef->iconName);
 	return icon::INVALID_ICON_INDEX;
+}
+
+void ClearCaches()
+{
+	g_unitBinMap.clear();
+	g_unitOrderedBins.clear();
+	g_unitOrderedBins.shrink_to_fit();
+	g_unitUnbinned.clear();
+	g_unitUnbinned.shrink_to_fit();
+	g_featureBinMap.clear();
+	g_featureOrderedBins.clear();
+	g_featureOrderedBins.shrink_to_fit();
+	g_featureUnbinned.clear();
+	g_featureUnbinned.shrink_to_fit();
 }
 
 } // namespace SnapshotWorldRenderer

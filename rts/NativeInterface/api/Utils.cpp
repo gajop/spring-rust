@@ -14,6 +14,7 @@
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Game/GameHelper.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "System/SimRenderBridge.h"
 #include "System/float3.h"
 
 namespace {
@@ -179,8 +180,13 @@ static void NativeTestMoveOrder(const TestMoveOrderQuery* query, TestMoveOrderRe
 	// unsynced player's movement square. Authoritative native callers have full read.
 	if (WasmUiVisibility::Active() && !WasmUiVisibility::FullRead()) {
 		const int allyTeam = WasmUiVisibility::ReadAllyTeam();
-		if (allyTeam < 0 || losHandler == nullptr || !losHandler->InLos(pos, allyTeam))
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			const bool globalLos = (allyTeam >= 0 && allyTeam < 64 && snap->globalLos[allyTeam]);
+			if (allyTeam < 0 || (!globalLos && !snap->losMap.InSight(pos, allyTeam)))
+				return;
+		} else if (allyTeam < 0 || losHandler == nullptr || !losHandler->InLos(pos, allyTeam)) {
 			return;
+		}
 	}
 	MoveTypes::CheckCollisionQuery collisionQuery(moveDef, pos);
 	result->canMove = moveDef->TestMoveSquare(collisionQuery, pos, dir,

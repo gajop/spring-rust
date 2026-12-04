@@ -6,6 +6,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/creg/STL_Set.h"
 #include "System/float3.h"
 
@@ -74,6 +75,14 @@ void CGroup::ClearUnits()
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!uiGroupHandlers.empty());
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		for (int unitID : units)
+			SimRenderBridge::SetRenderUnitGroup(unitID, -1);
+		units.clear();
+		uiGroupHandlers[ghIndex].PushGroupChange(id);
+		return;
+	}
+
 	while (!units.empty()) {
 		CUnit* unit = unitHandler.GetUnit(*units.begin());
 		unit->SetGroup(nullptr);
@@ -88,6 +97,18 @@ float3 CGroup::CalculateCenter() const
 	float3 center;
 
 	if (!units.empty()) {
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			std::size_t valid = 0;
+			for (const int unitID : units) {
+				if (const auto* u = snap->FindUnit(unitID); u != nullptr) {
+					center += u->pos;
+					++valid;
+				}
+			}
+			if (valid > 0)
+				center /= static_cast<float>(valid);
+			return center;
+		}
 		for (const int unitID: units) {
 			center += (unitHandler.GetUnit(unitID))->pos;
 		}

@@ -1445,6 +1445,17 @@ static void NativeIsUnitSelected(const IsUnitSelectedQuery* query, IsUnitSelecte
 	result->error = nullptr;
 	result->selected = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		const auto& selUnits = selectedUnitsHandler.selectedUnits;
+		result->selected = (selUnits.find(u->id) != selUnits.end());
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;

@@ -27,6 +27,7 @@
 
 #include "Rendering/GL/myGL.h"
 #include "System/SpringApp.h"
+#include "System/SimRenderBridge.h"
 #ifndef HEADLESS
 #include "aGui/Gui.h"
 #endif
@@ -798,6 +799,9 @@ void SpringApp::Reload(const std::string script)
 {
 	LOG("[SpringApp::%s][1]", __func__);
 
+	// stop dedicated Sim thread before tearing down synced job workers and ThreadPool
+	SimRenderBridge::StopSimThread();
+
 	// get rid of any running worker threads
 	WasmCoreHost::ShutdownSyncedJobs();
 	ThreadPool::SetThreadCount(0);
@@ -1062,6 +1066,7 @@ void SpringApp::Kill(bool fromRun)
 	killedCount += 1;
 
 	LOG("[SpringApp::%s][1] fromRun=%d", __func__, fromRun);
+	SimRenderBridge::StopSimThread();
 	WasmCoreHost::ShutdownSyncedJobs();
 	ThreadPool::SetThreadCount(0);
 	LOG("[SpringApp::%s][2]", __func__);

@@ -364,6 +364,19 @@ static void NativeSetUnitNoSelect(const SetUnitNoSelectQuery* query, SetUnitNoSe
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderUnitNoSelect(u->id, query->noSelect);
+		if (query->noSelect)
+			selectedUnitsHandler.RemoveUnitSnapshot(u->id);
+		result->success = true;
+		return;
+	}
+
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1894,6 +1907,20 @@ static void NativeSelectUnitMap(const SelectUnitMapQuery* query, SelectUnitMapRe
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (!query->append)
+			selectedUnitsHandler.ClearSelectedSnapshot();
+		for (uint32_t i = 0; i < query->count; ++i) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]); u != nullptr) {
+				const bool noSel = SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect);
+				if (!noSel)
+					selectedUnitsHandler.AddUnitSnapshot(u->id, false);
+			}
+		}
+		result->success = true;
+		return;
+	}
+
 	if (!query->append) {
 		selectedUnitsHandler.ClearSelected();
 	}
@@ -1914,6 +1941,15 @@ static void NativeDeselectUnitMap(const DeselectUnitMapQuery* query, DeselectUni
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (uint32_t i = 0; i < query->count; ++i) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]); u != nullptr)
+				selectedUnitsHandler.RemoveUnitSnapshot(u->id);
+		}
+		result->success = true;
+		return;
+	}
+
 	for (uint32_t i = 0; i < query->count; ++i) {
 		CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
 		if (unit == nullptr)
@@ -1933,6 +1969,11 @@ static void NativeDrawUnitCommands(const DrawUnitCommandsQuery* query, DrawUnitC
 
 	if (query->unitIDs == nullptr && query->count > 0) {
 		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->success = true;
 		return;
 	}
 
