@@ -852,6 +852,9 @@ static void NativeGetAvailableAIs(const GetAvailableAIsQuery* query, GetAvailabl
 
 	vfsHandler->GrabLock();
 	vfsHandler->SetName("NativeArchiveVFS");
+	// Only what this call adds is taken away again: in a match the game is mapped already.
+	const bool addGame = !gameArchiveName.empty() && !vfsHandler->HasArchive(gameArchiveName);
+	const bool addMap = !mapArchiveName.empty() && !vfsHandler->HasArchive(mapArchiveName);
 	vfsHandler->UnMapArchives(false);
 
 	if (!gameArchiveName.empty())
@@ -878,6 +881,12 @@ static void NativeGetAvailableAIs(const GetAvailableAIsQuery* query, GetAvailabl
 		versions.push_back(aiKey.GetVersion());
 	}
 
+	// The archives were added for this look only, as UseArchive's are: left mapped, a menu saw
+	// the game's files from then on and could not map the game itself.
+	if (addMap)
+		vfsHandler->RemoveArchive(mapArchiveName);
+	if (addGame)
+		vfsHandler->RemoveArchive(gameArchiveName);
 	vfsHandler->ReMapArchives(false);
 	vfsHandler->SetName("SpringVFS");
 	vfsHandler->FreeLock();
