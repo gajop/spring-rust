@@ -42,6 +42,7 @@ public:
 		onlyLocal = gs.onlyLocal;
 		allowNativeOverride = gs.allowNativeOverride;
 		enforceArchiveChecks = gs.enforceArchiveChecks;
+		behindMenu = gs.behindMenu;
 		hostDemo = gs.hostDemo;
 		recordDemo = gs.recordDemo;
 
@@ -200,6 +201,13 @@ public:
 	bool allowNativeOverride = false;
 	// Refuse mismatched content before simulation, opt-in for multiplayer launchers.
 	bool enforceArchiveChecks;
+	/**
+	 * `GAME\BehindMenu=1`: a local game that runs behind the menu, as its backdrop. The menu stays
+	 * in front: its RmlUi contexts draw over the world and take all input, the game's own
+	 * contexts stay hidden and the camera is the game's to set. Reloading into another script
+	 * (a match) ends it as any reload does.
+	 */
+	bool behindMenu;
 	bool hostDemo;
 	bool recordDemo;
 

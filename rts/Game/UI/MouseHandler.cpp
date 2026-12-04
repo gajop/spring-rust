@@ -22,6 +22,7 @@
 #include "Game/Players/PlayerHandler.h"
 #include "Game/UI/UnitTracker.h"
 #include "Lua/LuaInputReceiver.h"
+#include "Menu/LuaMenuController.h"
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Fonts/glFont.h"
@@ -297,6 +298,9 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 	} else {
 		mouseOverUI = false;
 	}
+	// a game behind the menu takes no pointer input: the menu's documents had theirs
+	if (CLuaMenuController::GameBehindMenu())
+		return;
 
 	if (activeReceiver != nullptr)
 		activeReceiver->MouseMove(x, lasty, dx, dy, activeButtonIdx);
@@ -358,6 +362,8 @@ void CMouseHandler::MousePress(int x, int y, int button)
 		return;
 	}
 	mouseOverUI = false;
+	if (CLuaMenuController::GameBehindMenu())
+		return;
 
 	activeButtonIdx = button;
 	ButtonPressEvt& bp = buttons[activeButtonIdx];
@@ -572,6 +578,8 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 	if (!button_was_pressed && RmlGui::ProcessMouseRelease(x, y, button)) {
 		return;
 	}
+	if (CLuaMenuController::GameBehindMenu())
+		return;
 
 	const bool isXButton = (button == SDL_BUTTON_X1 || button == SDL_BUTTON_X2);
 	if (isXButton) {
@@ -687,6 +695,8 @@ void CMouseHandler::MouseWheel(float delta)
 	if (RmlGui::ProcessMouseWheel(delta)) {
 		return;
 	}
+	if (CLuaMenuController::GameBehindMenu())
+		return;
 
 	if (eventHandler.MouseWheel(delta > 0.0f, delta))
 		return;

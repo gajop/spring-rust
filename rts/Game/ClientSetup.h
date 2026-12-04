@@ -29,6 +29,10 @@ public:
 
 	bool isHost;
 
+	//! `GAME\BehindMenu=1`: the game loads behind the menu (CGameSetup::behindMenu), so the
+	//! wait for the server draws nothing of its own
+	bool behindMenu = false;
+
 	std::string showServerName;
 };
 
