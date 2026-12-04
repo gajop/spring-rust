@@ -91,7 +91,7 @@ bool CGroupHandler::GroupCommand(int num)
 		for (const int unitID: selectedUnitsHandler.selectedUnits) {
 			if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 				const auto* u = snap->FindUnit(unitID);
-				if (u == nullptr || u->team != team)
+				if (u == nullptr || u->team != team || SimRenderBridge::GetRenderUnitNoGroup(u->id, u->noGroup))
 					continue;
 				const int oldGid = SimRenderBridge::GetRenderUnitGroup(u->id);
 				if (oldGid >= 0 && oldGid != num && HasGroup(oldGid)) {
@@ -193,7 +193,7 @@ bool CGroupHandler::GroupCommand(int num, const std::string& cmd, const std::vec
 			for (const int unitID: selectedUnitsHandler.selectedUnits) {
 				if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 					const auto* u = snap->FindUnit(unitID);
-					if (u == nullptr || u->team != team)
+					if (u == nullptr || u->team != team || SimRenderBridge::GetRenderUnitNoGroup(u->id, u->noGroup))
 						continue;
 					const int oldGid = SimRenderBridge::GetRenderUnitGroup(u->id);
 					if (oldGid >= 0 && oldGid != num && HasGroup(oldGid)) {

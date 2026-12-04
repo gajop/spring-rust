@@ -380,7 +380,7 @@ static void NativeSetUnitNoGroup(const SetUnitNoGroupQuery* query, SetUnitNoGrou
 		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		SimRenderBridge::SetRenderUnitNoGroup(query->unitID, query->noGroup);
 		if (query->noGroup)
-			SimRenderBridge::SetRenderUnitGroup(query->unitID, -1);
+			SimRenderBridge::RemoveRenderUnitFromGroup(query->unitID);
 		result->success = true;
 		return;
 	}

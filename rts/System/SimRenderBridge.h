@@ -123,6 +123,9 @@ struct UnitSnap {
 	bool activated = false;
 	bool wantCloak = false;
 	bool repeatOrders = false;
+	bool autoLand = false;
+	bool loopbackAttack = false;
+	float autoRepairLevel = -1.0f;
 	bool useHighTrajectory = false;
 	bool armoredState = false;
 	bool blocking = false;
@@ -141,6 +144,9 @@ struct UnitSnap {
 	float armoredMultiple = 1.0f;
 	float decloakDistance = 0.0f;
 	float experience = 0.0f;
+	float metalCost = 0.0f;
+	float energyCost = 0.0f;
+	float buildTime = 0.0f;
 	float metalMake = 0.0f;
 	float metalUse = 0.0f;
 	float energyMake = 0.0f;
@@ -158,7 +164,7 @@ struct UnitSnap {
 	float3 relMidPos = ZeroVector;
 	float3 aimPos = ZeroVector;
 	float3 posErrorVector = ZeroVector;
-	float3 myErrorVec = ZeroVector;
+	std::uint64_t posErrorMask = 0;
 	float3 frontdir = FwdVector;
 	float3 updir = UpVector;
 	float3 rightdir = RgtVector;
@@ -378,6 +384,8 @@ struct RenderSnapshot {
 	float speedFactor = 1.0f;
 	float wantedSpeedFactor = 1.0f;
 	float baseRadarErrorSize = 0.0f;
+	float baseRadarErrorMult = 1.0f;
+	float collisionReach = 0.0f;
 	spring_time simTime = spring_notime;
 	std::array<bool, 64> globalLos{};
 	std::vector<std::vector<bool>> alliances;
@@ -661,6 +669,7 @@ bool GetRenderUnitDrawIcon(std::int32_t unitId, bool fallback);
 void SetRenderUnitNoSelect(std::int32_t unitId, bool noSelect);
 bool GetRenderUnitNoSelect(std::int32_t unitId, bool fallback);
 void SetRenderUnitGroup(std::int32_t unitId, std::int32_t groupId);
+void RemoveRenderUnitFromGroup(std::int32_t unitId);
 std::int32_t GetRenderUnitGroup(std::int32_t unitId);
 void SetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t mask);
 std::uint32_t GetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t fallback);

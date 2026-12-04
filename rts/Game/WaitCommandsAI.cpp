@@ -26,6 +26,7 @@
 
 #include <bit>
 #include <cassert>
+#include <unordered_set>
 #include <unordered_map>
 
 CWaitCommandsAI waitCommandsAI;
@@ -46,6 +47,7 @@ struct SnapshotWaitEntry {
 	bool acknowledged = false;
 	bool followsFactory = false;
 	std::unordered_map<int, int> endFrames;
+	std::unordered_set<int> sentRelease;
 	std::vector<int> waitUnits;
 	std::vector<int> deathUnits;
 };
@@ -115,7 +117,8 @@ void UpdateSnapshotWaits(const SimRenderBridge::RenderSnapshot& snap)
 				queued.push_back(unit.id);
 				return;
 			}
-			ready.push_back(unit.id);
+			if (wait.sentRelease.find(unit.id) == wait.sentRelease.end())
+				ready.push_back(unit.id);
 		};
 		if (wait.followsFactory) {
 			for (auto index : snap.GetTeamUnitIndices(gu->myTeam))
@@ -153,10 +156,12 @@ void UpdateSnapshotWaits(const SimRenderBridge::RenderSnapshot& snap)
 		if (wait.code == CMD_WAITCODE_SQUADWAIT && (hasFactory || ready.size() + queued.size() >= static_cast<std::size_t>(wait.squadCount))) {
 			if (ready.size() >= static_cast<std::size_t>(wait.squadCount)) {
 				ready.resize(wait.squadCount);
+				wait.sentRelease.insert(ready.begin(), ready.end());
 				SendSnapshotUnwaitCmd(ready);
 			}
 			return false;
 		}
+		wait.sentRelease.insert(ready.begin(), ready.end());
 		SendSnapshotUnwaitCmd(ready);
 		return queued.empty();
 	});

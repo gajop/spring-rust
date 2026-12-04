@@ -866,16 +866,7 @@ void WasmInterfaceSystem::ReplayDeferredEvents(
 			}
 		}
 
-		// Clean up render-thread-owned material/flag side-tables after unsynced modules have handled destruction.
-		if (callin == CoreCallinOf("UnitDestroyed") && ev.queryBytes.size() == sizeof(UnitDestroyedQuery)) {
-			UnitDestroyedQuery q{};
-			std::memcpy(&q, ev.queryBytes.data(), sizeof(q));
-			SimRenderBridge::OnRenderUnitDestroyed(q.unitID);
-		} else if (callin == CoreCallinOf("FeatureDestroyed") && ev.queryBytes.size() == sizeof(FeatureDestroyedQuery)) {
-			FeatureDestroyedQuery q{};
-			std::memcpy(&q, ev.queryBytes.data(), sizeof(q));
-			SimRenderBridge::OnRenderFeatureDestroyed(q.featureID);
-		} else if (callin == CoreCallinOf("ProjectileDestroyed") && ev.queryBytes.size() == sizeof(ProjectileEventQuery)) {
+		if (callin == CoreCallinOf("ProjectileDestroyed") && ev.queryBytes.size() == sizeof(ProjectileEventQuery)) {
 			ProjectileEventQuery q{};
 			std::memcpy(&q, ev.queryBytes.data(), sizeof(q));
 			SimRenderBridge::OnRenderProjectileDestroyed(q.projectileID);

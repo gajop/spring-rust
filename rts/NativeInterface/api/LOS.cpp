@@ -254,7 +254,7 @@ static void NativeGetRadarErrorParams(const GetRadarErrorParamsQuery* query, Get
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		result->params.radarErrorSize = (query->allyTeamID >= 0 && query->allyTeamID < 64) ? snap->allyRadarErrorSize[query->allyTeamID] : 0.0f;
 		result->params.baseRadarErrorSize = snap->baseRadarErrorSize;
-		result->params.baseRadarErrorMult = 1.0f;
+		result->params.baseRadarErrorMult = snap->baseRadarErrorMult;
 		return;
 	}
 	result->params.radarErrorSize = losHandler->GetAllyTeamRadarErrorSize(query->allyTeamID);

@@ -100,17 +100,22 @@ static void CollectSnapshotHits(const SimRenderBridge::RenderSnapshot& snap, con
 			traceHitStorage.push_back({.hitLength = distance, .objectID = obj.id, .objectType = type});
 	};
 
+	const float pad = snap.collisionReach;
+	const float minX = std::min(pos.x, end.x) - pad;
+	const float minZ = std::min(pos.z, end.z) - pad;
+	const float maxX = std::max(pos.x, end.x) + pad;
+	const float maxZ = std::max(pos.z, end.z) + pad;
 	if (testUnits) {
-		for (const auto& unit : snap.units) {
+		snap.ForEachUnitInBox(minX, minZ, maxX, maxZ, [&](const auto& unit) {
 			if (WasmUiVisibility::IsUnitInLos(unit))
 				test(unit, 1);
-		}
+		});
 	}
 	if (testFeatures) {
-		for (const auto& feature : snap.features) {
+		snap.ForEachFeatureInBox(minX, minZ, maxX, maxZ, [&](const auto& feature) {
 			if (WasmUiVisibility::IsFeatureVisible(feature))
 				test(feature, 2);
-		}
+		});
 	}
 	std::stable_sort(traceHitStorage.begin(), traceHitStorage.end(), [](const auto& lhs, const auto& rhs) {
 		return lhs.hitLength < rhs.hitLength;

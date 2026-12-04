@@ -242,7 +242,7 @@ void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 						if (SimRenderBridge::GetRenderUnitGroup(unitID) >= 0)
 							continue;
 						const auto* u = snap->FindUnit(unitID);
-						if (u == nullptr || u->team != gu->myTeam)
+						if (u == nullptr || u->team != gu->myTeam || SimRenderBridge::GetRenderUnitNoGroup(u->id, u->noGroup))
 							continue;
 						g->units.insert(unitID);
 						SimRenderBridge::SetRenderUnitGroup(unitID, targetGid);

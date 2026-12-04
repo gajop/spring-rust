@@ -1683,18 +1683,9 @@ bool CGame::Draw() {
 				case SimRenderBridge::DeferredRenderAction::Kind::RemoveSelectedUnit:
 					selectedUnitsHandler.RemoveUnitSnapshot(act.intArg);
 					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::ClearUnitGroup: {
-					const int oldGid = SimRenderBridge::GetRenderUnitGroup(act.intArg);
-					if (oldGid >= 0 && gu != nullptr && gu->myTeam >= 0 &&
-						static_cast<std::size_t>(gu->myTeam) < uiGroupHandlers.size()) {
-						if (CGroup* g = uiGroupHandlers[gu->myTeam].GetGroup(oldGid); g != nullptr) {
-							g->units.erase(act.intArg);
-							uiGroupHandlers[gu->myTeam].PushGroupChange(oldGid);
-						}
-					}
-					SimRenderBridge::SetRenderUnitGroup(act.intArg, -1);
+				case SimRenderBridge::DeferredRenderAction::Kind::ClearUnitGroup:
+					SimRenderBridge::RemoveRenderUnitFromGroup(act.intArg);
 					break;
-				}
 				case SimRenderBridge::DeferredRenderAction::Kind::PossibleCommandChange:
 					selectedUnitsHandler.possibleCommandsChanged |= (act.intArg < 0 ||
 						selectedUnitsHandler.selectedUnits.find(act.intArg) != selectedUnitsHandler.selectedUnits.end());

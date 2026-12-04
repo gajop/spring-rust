@@ -50,12 +50,16 @@
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/CommandAI/MobileCAI.h"
+#include "Sim/MoveTypes/HoverAirMoveType.h"
+#include "Sim/MoveTypes/StrafeAirMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/GlobalConfig.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/TracyDefs.h"
 #include "System/Sync/FPUCheck.h"
@@ -202,7 +206,7 @@ void CaptureLosType(const ILosType& src, LosMapSnap& dst)
 	}
 }
 
-void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSnapshot* arrays, UnitSnap& us)
+void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, UnitSnap& us)
 {
 	us.id = u->id;
 	us.unitDefId = (u->unitDef != nullptr) ? u->unitDef->id : -1;
@@ -246,6 +250,17 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSna
 	us.transporterId = (u->GetTransporter() != nullptr) ? u->GetTransporter()->id : -1;
 	us.selfDCountdown = u->selfDCountdown;
 	us.experience = u->experience;
+	us.metalCost = u->cost.metal;
+	us.energyCost = u->cost.energy;
+	us.buildTime = u->buildTime;
+	if (const auto* mobile = dynamic_cast<const CMobileCAI*>(u->commandAI))
+		us.autoRepairLevel = mobile->repairBelowHealth;
+	if (const auto* hover = dynamic_cast<const CHoverAirMoveType*>(u->moveType))
+		us.autoLand = hover->autoLand;
+	if (const auto* strafe = dynamic_cast<const CStrafeAirMoveType*>(u->moveType)) {
+		us.autoLand = strafe->autoLand;
+		us.loopbackAttack = strafe->loopbackAttack;
+	}
 	us.metalMake = u->resourcesMake.metal;
 	us.metalUse = u->resourcesUse.metal;
 	us.energyMake = u->resourcesMake.energy;
@@ -263,7 +278,6 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSna
 	us.relMidPos = u->relMidPos;
 	us.aimPos = u->aimPos;
 	us.posErrorVector = u->posErrorVector;
-	us.myErrorVec = (myAllyTeam >= 0) ? u->GetErrorVector(myAllyTeam) : ZeroVector;
 	us.frontdir = u->frontdir;
 	us.updir = u->updir;
 	us.rightdir = u->rightdir;
@@ -293,6 +307,7 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSna
 	for (int at = 0; at < numAllyTeams; ++at) {
 		const unsigned short st = u->losStatus[at];
 		const std::uint64_t bit = (1ull << at);
+		if (u->GetPosErrorBit(at)) us.posErrorMask |= bit;
 		if (st & LOS_INLOS) inLos |= bit;
 		if (st & LOS_INRADAR) inRadar |= bit;
 		if (st & LOS_PREVLOS) prevLos |= bit;
@@ -320,13 +335,22 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSna
 	us.drawTransform = u->GetTransformMatrix(true);
 
 	if (arrays != nullptr) {
+		const auto& volume = us.collisionVolume;
+		arrays->collisionReach = std::max(arrays->collisionReach,
+			std::max(us.drawRadius, us.relMidPos.Length() + volume.GetOffsets().Length() + volume.GetBoundingRadius()));
 		us.pieceOffset = static_cast<std::uint32_t>(arrays->pieces.size());
 		us.pieceCount = static_cast<std::uint32_t>(u->localModel.pieces.size());
 		const bool capturePieceVolumes = us.collisionVolume.DefaultToPieceTree() || us.selectionVolume.DefaultToPieceTree();
 		us.pieceVolumeOffset = static_cast<std::uint32_t>(arrays->pieceVolumes.size());
 		for (const auto& p : u->localModel.pieces) {
-			if (capturePieceVolumes)
-				arrays->pieceVolumes.push_back(*p.GetCollisionVolume());
+			if (capturePieceVolumes) {
+				const auto& pieceVolume = *p.GetCollisionVolume();
+				arrays->pieceVolumes.push_back(pieceVolume);
+				if (!pieceVolume.IgnoreHits()) {
+					const float reach = (p.GetModelSpaceMatrix() * pieceVolume.GetOffsets()).Length() + pieceVolume.GetBoundingRadius();
+					arrays->collisionReach = std::max(arrays->collisionReach, reach);
+				}
+			}
 			PieceSnap ps;
 			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
 			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
@@ -443,13 +467,22 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.drawTransform = f->GetTransformMatrix(true);
 
 	if (arrays != nullptr) {
+		const auto& volume = fs.collisionVolume;
+		arrays->collisionReach = std::max(arrays->collisionReach,
+			std::max(fs.drawRadius, fs.relMidPos.Length() + volume.GetOffsets().Length() + volume.GetBoundingRadius()));
 		fs.pieceOffset = static_cast<std::uint32_t>(arrays->pieces.size());
 		fs.pieceCount = static_cast<std::uint32_t>(f->localModel.pieces.size());
 		const bool capturePieceVolumes = fs.collisionVolume.DefaultToPieceTree() || fs.selectionVolume.DefaultToPieceTree();
 		fs.pieceVolumeOffset = static_cast<std::uint32_t>(arrays->pieceVolumes.size());
 		for (const auto& p : f->localModel.pieces) {
-			if (capturePieceVolumes)
-				arrays->pieceVolumes.push_back(*p.GetCollisionVolume());
+			if (capturePieceVolumes) {
+				const auto& pieceVolume = *p.GetCollisionVolume();
+				arrays->pieceVolumes.push_back(pieceVolume);
+				if (!pieceVolume.IgnoreHits()) {
+					const float reach = (p.GetModelSpaceMatrix() * pieceVolume.GetOffsets()).Length() + pieceVolume.GetBoundingRadius();
+					arrays->collisionReach = std::max(arrays->collisionReach, reach);
+				}
+			}
 			PieceSnap ps;
 			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
 			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
@@ -489,10 +522,12 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	for (int allyTeam = 0; allyTeam < numAlliances; ++allyTeam)
 		out.alliances[allyTeam] = teamHandler.GetAllyTeam(allyTeam).allies;
 
+	out.collisionReach = 0.0f;
 	out.globalLos.fill(false);
 	out.allyRadarErrorSize.fill(0.0f);
 	out.baseRadarErrorSize = (losHandler != nullptr) ? losHandler->GetBaseRadarErrorSize() : 0.0f;
 	if (losHandler != nullptr) {
+		out.baseRadarErrorMult = losHandler->GetBaseRadarErrorMult();
 		const std::size_t limit = std::min<std::size_t>(out.globalLos.size(), MAX_TEAMS);
 		for (std::size_t i = 0; i < limit; ++i) {
 			out.globalLos[i] = losHandler->GetGlobalLOS(static_cast<int>(i));
@@ -527,7 +562,6 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.unitIdToIdx.assign(static_cast<std::size_t>(maxUnitId + 1), -1);
 
 	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
-	const int myAllyTeam = (gu != nullptr) ? gu->myAllyTeam : -1;
 
 	for (const CUnit* u : activeUnits) {
 		if (u == nullptr || u->id < 0)
@@ -537,7 +571,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		out.unitIdToIdx[u->id] = idx;
 
 		UnitSnap us;
-		CaptureUnitSnap(u, numAllyTeams, myAllyTeam, &out, us);
+		CaptureUnitSnap(u, numAllyTeams, &out, us);
 		out.units.push_back(std::move(us));
 	}
 
@@ -801,9 +835,9 @@ float3 RenderSnapshot::GetUnitErrorVector(const UnitSnap& u, int allyTeam) const
 {
 	if (allyTeam < 0 || allyTeam >= 64)
 		return u.posErrorVector * (baseRadarErrorSize * 2.0f);
-	if (gu != nullptr && allyTeam == gu->myAllyTeam)
-		return u.myErrorVec;
 	const std::uint64_t bit = (1ull << allyTeam);
+	if ((u.posErrorMask & bit) == 0)
+		return ZeroVector;
 	if ((u.inLosMask & bit) != 0 || teamHandler.Ally(allyTeam, u.allyTeam))
 		return ZeroVector;
 	if ((u.prevLosMask & bit) != 0 && u.leavesGhost)
@@ -1048,10 +1082,12 @@ float GuiTraceRaySnapshot(
 	if (groundOnly)
 		return minRayLength;
 
-	float minIngressDist = length;
-	float minEgressDist = length;
+	const float rayLimit = minRayLength >= 0.0f ? minRayLength : (waterRayLength >= 0.0f ? waterRayLength : length);
+	const float maxRayLength = std::min(rayLimit + globalConfig.selectThroughGround, length);
+	float minIngressDist = maxRayLength;
+	float minEgressDist = maxRayLength;
 	bool hitFactory = false;
-	const float3 p1 = start + dir * guiRayLength;
+	const float3 p1 = start + dir * maxRayLength;
 
 	const int myAllyTeam = (gu != nullptr) ? gu->myAllyTeam : 0;
 	const std::uint64_t myBit = (myAllyTeam >= 0 && myAllyTeam < 64) ? (1ull << myAllyTeam) : 0ull;
@@ -1108,30 +1144,30 @@ float GuiTraceRaySnapshot(
 		}
 	}
 
-	if (outHitUnitId < 0) {
-		for (const FeatureSnap& f : snap.features) {
-			if (f.isInVoid || f.noSelect)
-				continue;
-			if (!fullView && ((f.inLosMask & myBit) == 0))
-				continue;
+	for (const FeatureSnap& f : snap.features) {
+		if (f.isInVoid || GetRenderFeatureNoSelect(f.id, f.noSelect))
+			continue;
+		if (!fullView && ((f.inLosMask & myBit) == 0))
+			continue;
 
-			const float boundR = std::max(f.drawRadius, f.radius) * 1.5f + 4.0f;
-			const float3 toCenter = f.midPos - start;
-			const float proj = toCenter.dot(dir);
-			if (proj < -boundR || proj > guiRayLength + boundR)
-				continue;
-			const float perpSq = toCenter.SqLength() - proj * proj;
-			if (perpSq > boundR * boundR)
-				continue;
+		const float boundR = std::max(f.drawRadius, f.radius) * 1.5f + 4.0f;
+		const float3 toCenter = f.midPos - start;
+		const float proj = toCenter.dot(dir);
+		if (proj < -boundR || proj > guiRayLength + boundR)
+			continue;
+		const float perpSq = toCenter.SqLength() - proj * proj;
+		if (perpSq > boundR * boundR)
+			continue;
 
-			const CMatrix44f mat(f.pos, f.rightdir, f.updir, f.frontdir);
-			float ingressDist = 0.0f;
-			float egressDist = 0.0f;
-			if (IntersectObjectVolume(snap, f, f.selectionVolume, mat, start, dir, p1, ingressDist, egressDist)) {
-				if (ingressDist < minIngressDist) {
-					minIngressDist = ingressDist;
-					outHitFeatureId = f.id;
-				}
+		const CMatrix44f mat(f.pos, f.rightdir, f.updir, f.frontdir);
+		float ingressDist = 0.0f;
+		float egressDist = 0.0f;
+		if (IntersectObjectVolume(snap, f, f.selectionVolume, mat, start, dir, p1, ingressDist, egressDist)) {
+			if (ingressDist < (hitFactory ? minEgressDist : minIngressDist)) {
+				hitFactory = false;
+				outHitUnitId = -1;
+				minIngressDist = ingressDist;
+				outHitFeatureId = f.id;
 			}
 		}
 	}
@@ -1260,9 +1296,8 @@ void CaptureDyingUnit(const CUnit* unit)
 	if (!g_isSimThread || unit == nullptr || unit->id < 0)
 		return;
 	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
-	const int myAllyTeam = (gu != nullptr) ? gu->myAllyTeam : -1;
 	UnitSnap us;
-	CaptureUnitSnap(unit, numAllyTeams, myAllyTeam, nullptr, us);
+	CaptureUnitSnap(unit, numAllyTeams, nullptr, us);
 	g_simDyingUnits.push_back(std::move(us));
 }
 
@@ -1776,19 +1811,26 @@ std::uint16_t GetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t
 	return (it != g_featurePaletteIndex.end()) ? it->second : fallback;
 }
 
+void RemoveRenderUnitFromGroup(std::int32_t unitId)
+{
+	const auto group = g_unitGroup.find(unitId);
+	if (group == g_unitGroup.end())
+		return;
+	for (auto& handler : uiGroupHandlers) {
+		if (!handler.HasGroup(group->second))
+			continue;
+		if (CGroup* existing = handler.GetGroup(group->second); existing != nullptr && existing->units.erase(unitId) != 0) {
+			handler.PushGroupChange(group->second);
+			break;
+		}
+	}
+	g_unitGroup.erase(group);
+}
+
 void OnRenderUnitDestroyed(std::int32_t unitId)
 {
 	selectedUnitsHandler.RemoveUnitSnapshot(unitId);
-	auto git = g_unitGroup.find(unitId);
-	if (git != g_unitGroup.end()) {
-		if (gu != nullptr && gu->myTeam >= 0 && static_cast<std::size_t>(gu->myTeam) < uiGroupHandlers.size()) {
-			if (CGroup* g = uiGroupHandlers[gu->myTeam].GetGroup(git->second); g != nullptr) {
-				g->units.erase(unitId);
-				uiGroupHandlers[gu->myTeam].PushGroupChange(git->second);
-			}
-		}
-		g_unitGroup.erase(git);
-	}
+	RemoveRenderUnitFromGroup(unitId);
 	g_unitMaterials.erase(unitId);
 	g_unitNoDraw.erase(unitId);
 	g_unitDrawIcon.erase(unitId);

@@ -411,9 +411,9 @@ static void NativeGetUnitCosts(const GetUnitCostsQuery* query, GetUnitCostsResul
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
 		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->costs.metalCost = u->unitDef->cost.metal;
-		result->costs.energyCost = u->unitDef->cost.energy;
-		result->costs.buildTime = u->unitDef->buildTime;
+		result->costs.metalCost = u->metalCost;
+		result->costs.energyCost = u->energyCost;
+		result->costs.buildTime = u->buildTime;
 		return;
 	}
 
@@ -445,13 +445,12 @@ static void NativeGetUnitResources(const GetUnitResourcesQuery* query, GetUnitRe
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
 		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		const UnitDef* ud = u->unitDef;
-		result->resources.metalMake = ud->resourceMake.metal;
-		result->resources.metalUse = ud->upkeep.metal;
-		result->resources.energyMake = ud->resourceMake.energy;
-		result->resources.energyUse = ud->upkeep.energy;
-		result->resources.metalIncome = ud->resourceMake.metal - ud->upkeep.metal;
-		result->resources.energyIncome = ud->resourceMake.energy - ud->upkeep.energy;
+		result->resources.metalMake = u->metalMake;
+		result->resources.metalUse = u->metalUse;
+		result->resources.energyMake = u->energyMake;
+		result->resources.energyUse = u->energyUse;
+		result->resources.metalIncome = u->metalMake - u->metalUse;
+		result->resources.energyIncome = u->energyMake - u->energyUse;
 		return;
 	}
 
@@ -567,7 +566,9 @@ static void NativeGetUnitStates(const GetUnitStatesQuery* query, GetUnitStatesRe
 		result->states = {};
 		result->states.fireState = u->fireState;
 		result->states.moveState = u->moveState;
-		result->states.autoRepairLevel = -1.0f;
+		result->states.autoRepairLevel = u->autoRepairLevel;
+		result->states.autoLand = u->autoLand;
+		result->states.loopbackAttack = u->loopbackAttack;
 		result->states.repeat = u->repeatOrders;
 		result->states.cloak = u->wantCloak;
 		result->states.active = u->activated;
