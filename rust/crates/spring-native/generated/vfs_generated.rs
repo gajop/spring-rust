@@ -1357,4 +1357,33 @@ impl<'a> Vfs<'a> {
         }
     }
 
+    pub fn read_lua_table(&self, path: &str, mode: &str) -> Result<Option<String>, Error> {
+        unsafe {
+            let path_cstr = std::ffi::CString::new(path).map_err(|_| Error::invalid_argument("path"))?;
+            let mode_cstr = std::ffi::CString::new(mode).map_err(|_| Error::invalid_argument("mode"))?;
+            let query = sys::ReadLuaTableQuery {
+                path: path_cstr.as_ptr(),
+                mode: mode_cstr.as_ptr(),
+            };
+            let mut result = MaybeUninit::<sys::ReadLuaTableResult>::zeroed();
+            let func = self.api.ReadLuaTable.expect("ReadLuaTable function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                {
+                    if result.json.is_null() {
+                        None
+                    } else {
+                        let slice = if result.jsonLength == 0 {
+                            &[]
+                        } else {
+                            slice::from_raw_parts(result.json as *const u8, result.jsonLength as usize)
+                        };
+                        Some(String::from_utf8_lossy(slice).into_owned())
+                    }
+                }
+            })
+        }
+    }
+
 }
