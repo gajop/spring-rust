@@ -15,7 +15,7 @@
 //   filter: glsl("crt.glsl" [colour x0-4] [number x0-8] [barrel kx ky] [blur length]);
 //   backdrop-filter: glsl(...);
 //
-// Game authors: doc/site/content/docs/guides/rendering/rmlui-game-shaders.md.
+// Game authors: doc/site/content/docs/guides/rendering/rmlui-game-shaders/_index.md.
 //
 // The file is a path in the archives RmlUi reads, from their root (`ui/shaders/panel.glsl` in a game,
 // `<menu folder>/shaders/panel.glsl` in a menu archive). Colours come

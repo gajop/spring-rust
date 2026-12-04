@@ -1,0 +1,12 @@
+<rml>
+<head>
+	<title>Menu graphics example</title>
+	<link type="text/rcss" href="menu.rcss"/>
+</head>
+<body>
+	<button id="corner">Corner</button>
+	<div id="panel"/>
+	<div id="view"><texture id="target" flip="y"/></div>
+	<p id="status">Ready</p>
+</body>
+</rml>
