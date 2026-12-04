@@ -243,10 +243,24 @@ static void NativeGetTeamResources(const GetTeamResourcesQuery* query, GetTeamRe
 static void NativeGetTeamUnitStats(const GetTeamUnitStatsQuery* query, GetTeamUnitStatsResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
+	if (!WasmUiVisibility::IsTeamVisible(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		result->error = nullptr;
+		const TeamStatistics& stats = ts->currentStats;
+		result->stats.killed = static_cast<uint32_t>(stats.unitsKilled);
+		result->stats.died = static_cast<uint32_t>(stats.unitsDied);
+		result->stats.capturedBy = static_cast<uint32_t>(stats.unitsCaptured);
+		result->stats.capturedFrom = static_cast<uint32_t>(stats.unitsOutCaptured);
+		result->stats.received = static_cast<uint32_t>(stats.unitsReceived);
+		result->stats.sent = static_cast<uint32_t>(stats.unitsSent);
+		return;
+	}
 
 	const CTeam* team = teamHandler.Team(query->teamID);
 	if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
-	if (!WasmUiVisibility::IsTeamVisible(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
 	result->error = nullptr;
 	const TeamStatistics& stats = team->GetCurrentStats();
@@ -261,12 +275,20 @@ static void NativeGetTeamUnitStats(const GetTeamUnitStatsQuery* query, GetTeamUn
 static void NativeGetTeamResourceStats(const GetTeamResourceStatsQuery* query, GetTeamResourceStatsResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
-
-	const CTeam* team = teamHandler.Team(query->teamID);
-	if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
 	if (!WasmUiVisibility::IsTeamVisible(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
-	const TeamStatistics& stats = team->GetCurrentStats();
+	const TeamStatistics* statsPtr = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		statsPtr = &ts->currentStats;
+	} else {
+		const CTeam* team = teamHandler.Team(query->teamID);
+		if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		statsPtr = &team->GetCurrentStats();
+	}
+
+	const TeamStatistics& stats = *statsPtr;
 	result->error = nullptr;
 	std::memset(&result->resources, 0, sizeof(result->resources));
 
@@ -292,7 +314,7 @@ static void NativeGetTeamResourceStats(const GetTeamResourceStatsQuery* query, G
 }
 
 static void NativeGetTeamStatsHistory(const GetTeamStatsHistoryQuery* query, GetTeamStatsHistoryResult* result) {
-	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) { result->error = &NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
 	const CTeam* team = teamHandler.Team(query->teamID);
@@ -485,10 +507,17 @@ static void NativeGetPlayerControlledUnit(const GetPlayerControlledUnitQuery* qu
 	const CPlayer* player = playerHandler.Player(query->playerID);
 	if (!IsPlayerVisible(player)) { result->error = &INVALID_PLAYER_ERROR; return; }
 
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ps = snap->FindPlayer(query->playerID);
+		int ctrlId = (ps != nullptr) ? ps->controlledUnitId : -1;
+		if (ctrlId >= 0) {
+			const auto* u = snap->FindUnit(ctrlId);
+			if (u == nullptr || !WasmUiVisibility::UnitPasses(*u, WasmUiVisibility::UnitAccess::Ally))
+				ctrlId = -1;
+		}
 		result->error = nullptr;
-		result->unitID = -1;
-		result->hasUnit = false;
+		result->unitID = ctrlId;
+		result->hasUnit = (ctrlId >= 0);
 		return;
 	}
 

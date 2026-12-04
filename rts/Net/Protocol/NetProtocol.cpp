@@ -51,6 +51,7 @@ CNetProtocol::~CNetProtocol()
 
 void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const std::string& clientVersion, const std::string& clientPlatform)
 {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	userName = clientSetup->myPlayerName;
 	userPasswd = clientSetup->myPasswd;
 
@@ -64,6 +65,7 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 
 void CNetProtocol::InitLocalClient()
 {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	serverConnPtr = new (serverConnMem) netcode::CLocalConnection();
 	serverConnPtr->Flush();
 
@@ -73,6 +75,7 @@ void CNetProtocol::InitLocalClient()
 
 void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::string& myPlatform)
 {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	netcode::UDPConnection conn(*serverConnPtr);
 
 	conn.Unmute();
@@ -84,20 +87,24 @@ void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::str
 
 
 bool CNetProtocol::NeedsReconnect() {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->NeedsReconnect();
 }
 
 bool CNetProtocol::CheckTimeout(int nsecs, bool initial) const {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->CheckTimeout(nsecs, initial);
 }
 
 bool CNetProtocol::Connected() const
 {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return (serverConnPtr->GetDataReceived() > 0);
 }
 
 std::string CNetProtocol::ConnectionStr() const
 {
+	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	return serverConnPtr->GetFullAddress();
 }
 

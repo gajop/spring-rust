@@ -19,6 +19,7 @@
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "System/Object.h"
+#include "System/SimRenderBridge.h"
 #include "System/StringUtil.h"
 #include "System/creg/STL_Map.h"
 #include "System/creg/STL_Set.h"
@@ -31,6 +32,140 @@ CWaitCommandsAI waitCommandsAI;
 static const int maxNetDelay = 30;  // in seconds
 
 static const int updatePeriod = 3;  // in GAME_SPEED, 100 ms
+
+namespace {
+
+struct SnapshotWaitEntry {
+	float code = 0.0f;
+	std::uint32_t key = 0;
+	int duration = 0;
+	int endFrame = -1;
+	int squadCount = 0;
+	bool enabled = false;
+	std::vector<int> waitUnits;
+	std::vector<int> deathUnits;
+};
+
+std::vector<SnapshotWaitEntry> g_snapWaits;
+std::uint32_t g_nextSnapWaitKey = 1;
+
+bool SnapUnitWaitingOn(const SimRenderBridge::RenderSnapshot& snap, const SimRenderBridge::UnitSnap& u, float code, std::uint32_t key)
+{
+	if (u.commandCount == 0)
+		return false;
+	const auto& cmd = snap.unitCommands[u.commandOffset];
+	if (cmd.cmdID != CMD_WAIT || cmd.paramCount != 2)
+		return false;
+	const float p0 = snap.unitCommandParams[cmd.paramOffset];
+	const float p1 = snap.unitCommandParams[cmd.paramOffset + 1];
+	std::uint32_t k = 0;
+	std::memcpy(&k, &p1, sizeof(k));
+	return (p0 == code) && (k == key);
+}
+
+bool SnapUnitHasWaitQueued(const SimRenderBridge::RenderSnapshot& snap, const SimRenderBridge::UnitSnap& u, float code, std::uint32_t key)
+{
+	for (std::uint32_t i = 0; i < u.commandCount; ++i) {
+		const auto& cmd = snap.unitCommands[u.commandOffset + i];
+		if (cmd.cmdID != CMD_WAIT || cmd.paramCount != 2)
+			continue;
+		const float p0 = snap.unitCommandParams[cmd.paramOffset];
+		const float p1 = snap.unitCommandParams[cmd.paramOffset + 1];
+		std::uint32_t k = 0;
+		std::memcpy(&k, &p1, sizeof(k));
+		if (p0 == code && k == key)
+			return true;
+	}
+	return false;
+}
+
+void SendSnapshotWaitCmd(const std::vector<int>& unitIDs, float code, std::uint32_t key, unsigned char opts)
+{
+	if (unitIDs.empty())
+		return;
+	float fkey = 0.0f;
+	std::memcpy(&fkey, &key, sizeof(fkey));
+	Command waitCmd(CMD_WAIT, opts, code, fkey);
+	selectedUnitsHandler.SendCommandsToUnits(unitIDs, {waitCmd});
+}
+
+void SendSnapshotUnwaitCmd(const std::vector<int>& unitIDs)
+{
+	if (unitIDs.empty())
+		return;
+	Command unwaitCmd(CMD_WAIT);
+	selectedUnitsHandler.SendCommandsToUnits(unitIDs, {unwaitCmd});
+}
+
+void UpdateSnapshotWaits(const SimRenderBridge::RenderSnapshot& snap)
+{
+	if ((snap.frameNum % updatePeriod) != 0 || g_snapWaits.empty())
+		return;
+
+	for (std::size_t idx = 0; idx < g_snapWaits.size(); ) {
+		auto& w = g_snapWaits[idx];
+		// Prune dead waitUnits
+		w.waitUnits.erase(std::remove_if(w.waitUnits.begin(), w.waitUnits.end(), [&](int uid) {
+			const auto* u = snap.FindUnit(uid);
+			return u == nullptr || u->isDead;
+		}), w.waitUnits.end());
+
+		if (w.waitUnits.empty()) {
+			g_snapWaits.erase(g_snapWaits.begin() + idx);
+			continue;
+		}
+
+		bool done = false;
+		if (w.code == CMD_WAITCODE_TIMEWAIT) {
+			const auto* u = snap.FindUnit(w.waitUnits[0]);
+			if (u == nullptr || !SnapUnitHasWaitQueued(snap, *u, w.code, w.key)) {
+				done = true;
+			} else if (!w.enabled) {
+				if (SnapUnitWaitingOn(snap, *u, w.code, w.key)) {
+					w.enabled = true;
+					w.endFrame = snap.frameNum + w.duration;
+				}
+			} else if (snap.frameNum >= w.endFrame) {
+				SendSnapshotUnwaitCmd(w.waitUnits);
+				done = true;
+			}
+		} else if (w.code == CMD_WAITCODE_DEATHWAIT) {
+			w.deathUnits.erase(std::remove_if(w.deathUnits.begin(), w.deathUnits.end(), [&](int uid) {
+				const auto* u = snap.FindUnit(uid);
+				return u == nullptr || u->isDead;
+			}), w.deathUnits.end());
+			if (w.deathUnits.empty()) {
+				std::vector<int> ready;
+				for (int uid : w.waitUnits) {
+					if (const auto* u = snap.FindUnit(uid); u != nullptr && SnapUnitWaitingOn(snap, *u, w.code, w.key))
+						ready.push_back(uid);
+				}
+				SendSnapshotUnwaitCmd(ready);
+				done = true;
+			}
+		} else if (w.code == CMD_WAITCODE_GATHERWAIT || w.code == CMD_WAITCODE_SQUADWAIT) {
+			std::vector<int> ready;
+			for (int uid : w.waitUnits) {
+				if (const auto* u = snap.FindUnit(uid); u != nullptr && SnapUnitWaitingOn(snap, *u, w.code, w.key))
+					ready.push_back(uid);
+			}
+			const std::size_t needed = (w.code == CMD_WAITCODE_SQUADWAIT && w.squadCount > 0)
+				? static_cast<std::size_t>(w.squadCount)
+				: w.waitUnits.size();
+			if (ready.size() >= needed) {
+				SendSnapshotUnwaitCmd(ready);
+				done = true;
+			}
+		}
+
+		if (done)
+			g_snapWaits.erase(g_snapWaits.begin() + idx);
+		else
+			++idx;
+	}
+}
+
+} // namespace
 
 
 CR_BIND(CWaitCommandsAI, )
@@ -100,6 +235,13 @@ CWaitCommandsAI::~CWaitCommandsAI()
 
 void CWaitCommandsAI::Update()
 {
+	if (SimRenderBridge::IsSimThread())
+		return;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		UpdateSnapshotWaits(*snap);
+		return;
+	}
+
 //	if ((gs->frameNum % GAME_SPEED) == 0) printf("Waits: %i\n", waitMap.size()); // FIXME
 
 	// limit the updates
@@ -136,6 +278,8 @@ void CWaitCommandsAI::Update()
 
 void CWaitCommandsAI::DrawCommands() const
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return;
 	WaitMap::const_iterator it;
 	for (it = waitMap.begin(); it != waitMap.end(); ++it) {
 		it->second->Draw();
@@ -145,6 +289,24 @@ void CWaitCommandsAI::DrawCommands() const
 
 void CWaitCommandsAI::AddTimeWait(const Command& cmd)
 {
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (cmd.GetNumParams() != 1)
+			return;
+		const int duration = std::max(1, static_cast<int>(GAME_SPEED * cmd.GetParam(0)));
+		for (const int unitID : selectedUnitsHandler.selectedUnits) {
+			if (snap->FindUnit(unitID) == nullptr)
+				continue;
+			SnapshotWaitEntry e;
+			e.code = CMD_WAITCODE_TIMEWAIT;
+			e.key = g_nextSnapWaitKey++;
+			e.duration = duration;
+			e.waitUnits.push_back(unitID);
+			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, cmd.GetOpts());
+			g_snapWaits.push_back(std::move(e));
+		}
+		return;
+	}
+
 	// save the current selection
 	const auto tmpSet = selectedUnitsHandler.selectedUnits;
 
@@ -163,24 +325,87 @@ void CWaitCommandsAI::AddTimeWait(const Command& cmd)
 
 void CWaitCommandsAI::AddDeathWait(const Command& cmd)
 {
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		SnapshotWaitEntry e;
+		e.code = CMD_WAITCODE_DEATHWAIT;
+		e.key = g_nextSnapWaitKey++;
+		for (const int unitID : selectedUnitsHandler.selectedUnits) {
+			if (snap->FindUnit(unitID) != nullptr)
+				e.waitUnits.push_back(unitID);
+		}
+		if (cmd.GetNumParams() == 1) {
+			const int targetID = static_cast<int>(cmd.GetParam(0));
+			if (snap->FindUnit(targetID) != nullptr)
+				e.deathUnits.push_back(targetID);
+		} else if (cmd.GetNumParams() == 6) {
+			const float minX = std::min(cmd.GetParam(0), cmd.GetParam(3));
+			const float maxX = std::max(cmd.GetParam(0), cmd.GetParam(3));
+			const float minZ = std::min(cmd.GetParam(2), cmd.GetParam(5));
+			const float maxZ = std::max(cmd.GetParam(2), cmd.GetParam(5));
+			for (const auto& u : snap->units) {
+				if (!u.isDead && u.pos.x >= minX && u.pos.x <= maxX && u.pos.z >= minZ && u.pos.z <= maxZ)
+					e.deathUnits.push_back(u.id);
+			}
+		}
+		if (!e.waitUnits.empty() && !e.deathUnits.empty()) {
+			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, cmd.GetOpts());
+			g_snapWaits.push_back(std::move(e));
+		}
+		return;
+	}
 	InsertWaitObject(DeathWait::New(cmd));
 }
 
 
 void CWaitCommandsAI::AddSquadWait(const Command& cmd)
 {
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (cmd.GetNumParams() != 1)
+			return;
+		SnapshotWaitEntry e;
+		e.code = CMD_WAITCODE_SQUADWAIT;
+		e.key = g_nextSnapWaitKey++;
+		e.squadCount = static_cast<int>(cmd.GetParam(0));
+		for (const int unitID : selectedUnitsHandler.selectedUnits) {
+			if (snap->FindUnit(unitID) != nullptr)
+				e.waitUnits.push_back(unitID);
+		}
+		if (!e.waitUnits.empty() && e.squadCount > 1) {
+			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, cmd.GetOpts());
+			g_snapWaits.push_back(std::move(e));
+		}
+		return;
+	}
 	InsertWaitObject(SquadWait::New(cmd));
 }
 
 
 void CWaitCommandsAI::AddGatherWait(const Command& cmd)
 {
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (cmd.GetNumParams() != 0)
+			return;
+		SnapshotWaitEntry e;
+		e.code = CMD_WAITCODE_GATHERWAIT;
+		e.key = g_nextSnapWaitKey++;
+		for (const int unitID : selectedUnitsHandler.selectedUnits) {
+			if (snap->FindUnit(unitID) != nullptr)
+				e.waitUnits.push_back(unitID);
+		}
+		if (e.waitUnits.size() >= 2) {
+			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, cmd.GetOpts());
+			g_snapWaits.push_back(std::move(e));
+		}
+		return;
+	}
 	InsertWaitObject(GatherWait::New(cmd));
 }
 
 
 void CWaitCommandsAI::AcknowledgeCommand(const Command& cmd)
 {
+	if (SimRenderBridge::IsSimThread())
+		return;
 	if ((cmd.GetID() != CMD_WAIT) || (cmd.GetNumParams() != 2))
 		return;
 
@@ -201,6 +426,8 @@ void CWaitCommandsAI::AcknowledgeCommand(const Command& cmd)
 
 void CWaitCommandsAI::AddLocalUnit(CUnit* unit, const CUnit* builder)
 {
+	if (SimRenderBridge::IsSimThread())
+		return;
 	// NOTE: the wait keys will link the right units to
 	//       the correct player (for multi-player teams)
 	if ((unit->team != gu->myTeam) || waitMap.empty())
@@ -247,6 +474,8 @@ void CWaitCommandsAI::AddLocalUnit(CUnit* unit, const CUnit* builder)
 
 void CWaitCommandsAI::RemoveWaitCommand(CUnit* unit, const Command& cmd)
 {
+	if (SimRenderBridge::IsSimThread())
+		return;
 	if ((cmd.GetNumParams() != 2) ||
 	    (unit->team != gu->myTeam)) {
 		return;
@@ -263,6 +492,8 @@ void CWaitCommandsAI::RemoveWaitCommand(CUnit* unit, const Command& cmd)
 
 void CWaitCommandsAI::ClearUnitQueue(CUnit* unit, const CCommandQueue& queue)
 {
+	if (SimRenderBridge::IsSimThread())
+		return;
 	if ((unit->team != gu->myTeam) || waitMap.empty())
 		return;
 

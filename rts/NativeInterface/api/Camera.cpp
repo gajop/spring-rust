@@ -234,11 +234,19 @@ static void NativeTraceScreenRay(const TraceScreenRayQuery* query, TraceScreenRa
 		if ((mx >= px) && (mx < (px + sx)) && (my >= py) && (my < (py + sy))) {
 			const float3 mapPos = minimap->GetMapPosition(wx, wy);
 			if (!query->options.onlyCoords) {
-				const CUnit* unit = minimap->GetSelectUnit(mapPos);
-				if (unit != nullptr) {
-					result->hitType = 1; // Unit
-					result->hitID = unit->id;
-					return;
+				if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+					if (const auto* unit = minimap->GetSelectUnitSnapshot(mapPos, *snap)) {
+						result->hitType = 1; // Unit
+						result->hitID = unit->id;
+						return;
+					}
+				} else {
+					const CUnit* unit = minimap->GetSelectUnit(mapPos);
+					if (unit != nullptr) {
+						result->hitType = 1; // Unit
+						result->hitID = unit->id;
+						return;
+					}
 				}
 			}
 

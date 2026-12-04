@@ -10,6 +10,7 @@
 #include "Sim/Misc/SmoothHeightMesh.h"
 #include "Sim/Misc/GroundBlockingObjectMap.h"
 #include "Rendering/Env/GrassDrawer.h"
+#include "System/SimRenderBridge.h"
 #include "System/float3.h"
 
 #include <vector>
@@ -258,7 +259,7 @@ static void NativeGetGroundBlocked(const GetGroundBlockedQuery* query, GetGround
 {
 	bufferPos = 0;
 
-	if (!MapReady()) {
+	if (!MapReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}

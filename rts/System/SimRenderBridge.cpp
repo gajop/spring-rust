@@ -16,12 +16,15 @@
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/IVideoCapturing.h"
+#include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/UI/Groups/Group.h"
 #include "Game/UI/Groups/GroupHandler.h"
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaRulesParams.h"
 #include "Map/Ground.h"
+#include "Map/ReadMap.h"
 #include "Net/Protocol/NetProtocol.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/LocalModel.hpp"
@@ -105,18 +108,27 @@ std::deque<std::string> g_internedParamKeys;
 spring::unordered_map<std::string, std::string_view> g_paramKeyMap;
 
 // Render-thread-only tables (never touched by Sim thread).
-spring::unordered_map<std::int32_t, LuaObjectMaterialData> g_unitMaterials;
-spring::unordered_map<std::int32_t, LuaObjectMaterialData> g_featureMaterials;
+// Use std::unique_ptr for LuaObjectMaterialData so pointers stay stable across rehashes.
+spring::unordered_map<std::int32_t, std::unique_ptr<LuaObjectMaterialData>> g_unitMaterials;
+spring::unordered_map<std::int32_t, std::unique_ptr<LuaObjectMaterialData>> g_featureMaterials;
 spring::unordered_map<std::int32_t, bool> g_unitNoDraw;
 spring::unordered_map<std::int32_t, bool> g_unitDrawIcon;
 spring::unordered_map<std::int32_t, bool> g_unitNoSelect;
 spring::unordered_map<std::int32_t, std::int32_t> g_unitGroup;
+spring::unordered_map<std::int32_t, std::uint32_t> g_unitEngineDrawMask;
+spring::unordered_map<std::int32_t, bool> g_unitLuaDraw;
+spring::unordered_map<std::int32_t, bool> g_unitAlwaysUpdateMat;
+spring::unordered_map<std::int32_t, bool> g_unitNoMinimap;
+spring::unordered_map<std::int32_t, bool> g_unitNoGroup;
+spring::unordered_map<std::int32_t, std::size_t> g_unitIcon;
+spring::unordered_map<std::int32_t, std::uint16_t> g_unitPaletteIndex;
 spring::unordered_map<std::int32_t, bool> g_featureNoDraw;
 spring::unordered_map<std::int32_t, bool> g_featureNoSelect;
 spring::unordered_map<std::int32_t, bool> g_featureLuaDraw;
 spring::unordered_map<std::int32_t, std::uint32_t> g_featureEngineDrawMask;
 spring::unordered_map<std::int32_t, bool> g_featureAlwaysUpdateMat;
 spring::unordered_map<std::int32_t, bool> g_featureFade;
+spring::unordered_map<std::int32_t, std::uint16_t> g_featurePaletteIndex;
 spring::unordered_map<std::int32_t, bool> g_projectileLuaDraw;
 // [objId] -> [lodIdx][pieceIdx] -> GL display list ID or LocalModelPiece::HIDE_LOD_GEOMETRY
 spring::unordered_map<std::int32_t, std::vector<std::vector<std::uint32_t>>> g_unitPieceLists;
@@ -205,6 +217,22 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSna
 	us.drawIcon = u->drawIcon;
 	us.hasCommandAI = (u->commandAI != nullptr);
 	us.isFactory = (u->unitDef != nullptr && u->unitDef->IsFactoryUnit());
+	us.isBuilder = (u->unitDef != nullptr && u->unitDef->IsBuilderUnit());
+	us.immobile = u->immobile;
+	us.activated = u->activated;
+	us.wantCloak = u->wantCloak;
+	us.repeatOrders = (u->commandAI != nullptr) ? u->commandAI->repeatOrders : false;
+	us.useHighTrajectory = u->useHighTrajectory;
+	us.armoredState = u->armoredState;
+	us.blocking = u->HasPhysicalStateBit(CSolidObject::PSTATE_BIT_BLOCKING);
+	us.crushable = u->crushable;
+	us.blockEnemyPushing = u->blockEnemyPushing;
+	us.blockHeightChanges = u->blockHeightChanges;
+	us.collidableState = u->collidableState;
+	us.category = u->category;
+	us.buildFacing = u->buildFacing;
+	us.armoredMultiple = u->armoredMultiple;
+	us.decloakDistance = u->decloakDistance;
 	us.fireState = u->fireState;
 	us.moveState = u->moveState;
 	us.heading = u->heading;
@@ -353,6 +381,12 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.isInVoid = f->IsInVoid();
 	fs.noFade = !f->alphaFade;
 	fs.noSelect = f->noSelect;
+	fs.blocking = f->HasPhysicalStateBit(CSolidObject::PSTATE_BIT_BLOCKING);
+	fs.crushable = f->crushable;
+	fs.blockEnemyPushing = f->blockEnemyPushing;
+	fs.blockHeightChanges = f->blockHeightChanges;
+	fs.collidableState = f->collidableState;
+	fs.resurrectUnitDefId = (f->udef != nullptr) ? f->udef->id : -1;
 	fs.drawAlpha = f->drawAlpha;
 	fs.pos = f->pos;
 	fs.speed = f->speed;
@@ -440,7 +474,10 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.projectiles.clear();
 	out.teams.clear();
 	out.teamRulesParams.clear();
+	out.players.clear();
+	out.playerRulesParams.clear();
 	out.gameRulesParams.clear();
+	out.ClearLazyIndices();
 
 	const auto& activeUnits = unitHandler.GetActiveUnits();
 	out.units.reserve(activeUnits.size());
@@ -495,6 +532,27 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			if (!team->modParams.empty())
 				CopyRulesParams(team->modParams, out.teamRulesParams);
 			ts.rulesParamCount = static_cast<std::uint32_t>(out.teamRulesParams.size()) - ts.rulesParamOffset;
+			ts.currentStats = team->GetCurrentStats();
+		}
+	}
+
+	// Players
+	const int numPlayers = playerHandler.ActivePlayers();
+	out.players.resize(static_cast<std::size_t>(numPlayers));
+	for (int p = 0; p < numPlayers; ++p) {
+		const CPlayer* player = playerHandler.Player(p);
+		PlayerSnap& ps = out.players[p];
+		ps.playerId = p;
+		if (player != nullptr) {
+			ps.team = player->team;
+			ps.active = player->active;
+			ps.spectator = player->spectator;
+			const CUnit* ctrl = player->fpsController.GetControllee();
+			ps.controlledUnitId = (ctrl != nullptr) ? ctrl->id : -1;
+			ps.rulesParamOffset = static_cast<std::uint32_t>(out.playerRulesParams.size());
+			if (!player->modParams.empty())
+				CopyRulesParams(player->modParams, out.playerRulesParams);
+			ps.rulesParamCount = static_cast<std::uint32_t>(out.playerRulesParams.size()) - ps.rulesParamOffset;
 		}
 	}
 
@@ -579,10 +637,12 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	// Game rules params
 	CopyRulesParams(CSplitLuaHandle::GetGameParams(), out.gameRulesParams);
 
-	// LOS maps
+	// LOS / radar / jammer maps
 	if (losHandler != nullptr) {
 		CaptureLosType(losHandler->los, out.losMap);
 		CaptureLosType(losHandler->airLos, out.airLosMap);
+		CaptureLosType(losHandler->radar, out.radarMap);
+		CaptureLosType(losHandler->jammer, out.jammerMap);
 	}
 }
 
@@ -650,8 +710,7 @@ void SimThreadMain(CGame* gamePtr)
 			g_simThreadError = ex.what();
 		}
 		g_hasSimThreadError.store(true, std::memory_order_release);
-		if (gu != nullptr)
-			gu->globalQuit = true;
+		g_lockstepCv.notify_all();
 	} catch (...) {
 		LOG_L(L_FATAL, "[SimRenderBridge] Unknown exception on SimThread");
 		{
@@ -659,8 +718,7 @@ void SimThreadMain(CGame* gamePtr)
 			g_simThreadError = "Unknown exception on SimThread";
 		}
 		g_hasSimThreadError.store(true, std::memory_order_release);
-		if (gu != nullptr)
-			gu->globalQuit = true;
+		g_lockstepCv.notify_all();
 	}
 
 	g_isSimThread = false;
@@ -686,6 +744,56 @@ float3 RenderSnapshot::GetUnitErrorVector(const UnitSnap& u, int allyTeam) const
 	if ((u.inRadarMask & bit) != 0)
 		return u.posErrorVector * allyRadarErrorSize[allyTeam];
 	return u.posErrorVector * (baseRadarErrorSize * 2.0f);
+}
+
+void RenderSnapshot::EnsureTeamIndex() const
+{
+	if (teamIndexBuilt)
+		return;
+	teamIndexBuilt = true;
+	const std::size_t nTeams = teams.size();
+	unitsByTeam.resize(nTeams);
+	for (auto& vec : unitsByTeam)
+		vec.clear();
+	for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(units.size()); ++i) {
+		const int t = units[i].team;
+		if (t >= 0 && static_cast<std::size_t>(t) < nTeams)
+			unitsByTeam[t].push_back(i);
+	}
+}
+
+void RenderSnapshot::EnsureSpatialGrid() const
+{
+	if (spatialGridBuilt)
+		return;
+	spatialGridBuilt = true;
+	const float mapW = std::max(256.0f, static_cast<float>(mapDims.mapx * SQUARE_SIZE));
+	const float mapH = std::max(256.0f, static_cast<float>(mapDims.mapy * SQUARE_SIZE));
+	constexpr float kCellSize = 256.0f;
+	spatialInvCellSize = 1.0f / kCellSize;
+	spatialGridW = std::max(1, static_cast<int>(mapW * spatialInvCellSize) + 1);
+	spatialGridH = std::max(1, static_cast<int>(mapH * spatialInvCellSize) + 1);
+	const std::size_t nCells = static_cast<std::size_t>(spatialGridW) * static_cast<std::size_t>(spatialGridH);
+
+	unitCellHeads.assign(nCells, -1);
+	unitCellNext.assign(units.size(), -1);
+	for (std::int32_t i = 0; i < static_cast<std::int32_t>(units.size()); ++i) {
+		const int cx = std::clamp(static_cast<int>(units[i].pos.x * spatialInvCellSize), 0, spatialGridW - 1);
+		const int cz = std::clamp(static_cast<int>(units[i].pos.z * spatialInvCellSize), 0, spatialGridH - 1);
+		const int cell = cz * spatialGridW + cx;
+		unitCellNext[i] = unitCellHeads[cell];
+		unitCellHeads[cell] = i;
+	}
+
+	featureCellHeads.assign(nCells, -1);
+	featureCellNext.assign(features.size(), -1);
+	for (std::int32_t i = 0; i < static_cast<std::int32_t>(features.size()); ++i) {
+		const int cx = std::clamp(static_cast<int>(features[i].pos.x * spatialInvCellSize), 0, spatialGridW - 1);
+		const int cz = std::clamp(static_cast<int>(features[i].pos.z * spatialInvCellSize), 0, spatialGridH - 1);
+		const int cell = cz * spatialGridW + cx;
+		featureCellNext[i] = featureCellHeads[cell];
+		featureCellHeads[cell] = i;
+	}
 }
 
 bool LosMapSnap::InSight(const float3& p, int allyTeam) const
@@ -946,7 +1054,7 @@ void StartSimThread(CGame* gamePtr)
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			const auto* lmd = (u != nullptr) ? u->GetLuaMaterialData() : nullptr;
 			if (lmd != nullptr && lmd->Enabled())
-				g_unitMaterials[u->id] = *lmd;
+				g_unitMaterials[u->id] = std::make_unique<LuaObjectMaterialData>(*lmd);
 			if (u != nullptr) {
 				if (const CGroup* g = u->GetGroup(); g != nullptr)
 					g_unitGroup[u->id] = g->id;
@@ -963,7 +1071,7 @@ void StartSimThread(CGame* gamePtr)
 			const CFeature* f = featureHandler.GetFeature(fid);
 			const auto* lmd = (f != nullptr) ? f->GetLuaMaterialData() : nullptr;
 			if (lmd != nullptr && lmd->Enabled())
-				g_featureMaterials[f->id] = *lmd;
+				g_featureMaterials[f->id] = std::make_unique<LuaObjectMaterialData>(*lmd);
 			if (f != nullptr) {
 				for (std::size_t pi = 0; pi < f->localModel.pieces.size(); ++pi) {
 					const auto& lists = f->localModel.pieces[pi].lodDispLists;
@@ -1207,14 +1315,12 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		for (std::int32_t uid : deadSelected)
 			selectedUnitsHandler.RemoveUnitSnapshot(uid);
 
-		for (const auto& du : g_renderSnapshot->dyingUnits) {
-			if (g_renderSnapshot->FindUnit(du.id) == nullptr)
-				OnRenderUnitDestroyed(du.id);
-		}
-		for (const auto& df : g_renderSnapshot->dyingFeatures) {
-			if (g_renderSnapshot->FindFeature(df.id) == nullptr)
-				OnRenderFeatureDestroyed(df.id);
-		}
+		// Unconditionally clear render tables for EVERY dying unit/feature before replaying
+		// deferred events so a recycled ID created in the same snapshot never inherits stale state.
+		for (const auto& du : g_renderSnapshot->dyingUnits)
+			OnRenderUnitDestroyed(du.id);
+		for (const auto& df : g_renderSnapshot->dyingFeatures)
+			OnRenderFeatureDestroyed(df.id);
 	}
 }
 
@@ -1231,13 +1337,18 @@ void EndRenderFrame()
 
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId)
 {
-	return &g_unitMaterials[unitId];
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return nullptr;
+	auto& slot = g_unitMaterials[unitId];
+	if (!slot)
+		slot = std::make_unique<LuaObjectMaterialData>();
+	return slot.get();
 }
 
 LuaObjectMaterialData* FindUnitMaterial(std::int32_t unitId)
 {
 	auto it = g_unitMaterials.find(unitId);
-	return (it != g_unitMaterials.end()) ? &it->second : nullptr;
+	return (it != g_unitMaterials.end()) ? it->second.get() : nullptr;
 }
 
 void EraseUnitMaterial(std::int32_t unitId)
@@ -1247,13 +1358,18 @@ void EraseUnitMaterial(std::int32_t unitId)
 
 LuaObjectMaterialData* GetOrCreateFeatureMaterial(std::int32_t featureId)
 {
-	return &g_featureMaterials[featureId];
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return nullptr;
+	auto& slot = g_featureMaterials[featureId];
+	if (!slot)
+		slot = std::make_unique<LuaObjectMaterialData>();
+	return slot.get();
 }
 
 LuaObjectMaterialData* FindFeatureMaterial(std::int32_t featureId)
 {
 	auto it = g_featureMaterials.find(featureId);
-	return (it != g_featureMaterials.end()) ? &it->second : nullptr;
+	return (it != g_featureMaterials.end()) ? it->second.get() : nullptr;
 }
 
 void EraseFeatureMaterial(std::int32_t featureId)
@@ -1446,6 +1562,102 @@ std::int32_t GetRenderUnitGroup(std::int32_t unitId)
 	return (it != g_unitGroup.end()) ? it->second : -1;
 }
 
+void SetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t mask)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitEngineDrawMask[unitId] = mask;
+}
+std::uint32_t GetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t fallback)
+{
+	auto it = g_unitEngineDrawMask.find(unitId);
+	return (it != g_unitEngineDrawMask.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitLuaDraw(std::int32_t unitId, bool luaDraw)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitLuaDraw[unitId] = luaDraw;
+}
+bool GetRenderUnitLuaDraw(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitLuaDraw.find(unitId);
+	return (it != g_unitLuaDraw.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool alwaysUpdate)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitAlwaysUpdateMat[unitId] = alwaysUpdate;
+}
+bool GetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitAlwaysUpdateMat.find(unitId);
+	return (it != g_unitAlwaysUpdateMat.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitNoMinimap(std::int32_t unitId, bool noMinimap)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitNoMinimap[unitId] = noMinimap;
+}
+bool GetRenderUnitNoMinimap(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitNoMinimap.find(unitId);
+	return (it != g_unitNoMinimap.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitNoGroup(std::int32_t unitId, bool noGroup)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitNoGroup[unitId] = noGroup;
+}
+bool GetRenderUnitNoGroup(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitNoGroup.find(unitId);
+	return (it != g_unitNoGroup.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitIcon(std::int32_t unitId, std::size_t iconIndex)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitIcon[unitId] = iconIndex;
+}
+std::size_t GetRenderUnitIcon(std::int32_t unitId, std::size_t fallback)
+{
+	auto it = g_unitIcon.find(unitId);
+	return (it != g_unitIcon.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t paletteIndex)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitPaletteIndex[unitId] = paletteIndex;
+}
+std::uint16_t GetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t fallback)
+{
+	auto it = g_unitPaletteIndex.find(unitId);
+	return (it != g_unitPaletteIndex.end()) ? it->second : fallback;
+}
+
+void SetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t paletteIndex)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featurePaletteIndex[featureId] = paletteIndex;
+}
+std::uint16_t GetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t fallback)
+{
+	auto it = g_featurePaletteIndex.find(featureId);
+	return (it != g_featurePaletteIndex.end()) ? it->second : fallback;
+}
+
 void OnRenderUnitDestroyed(std::int32_t unitId)
 {
 	selectedUnitsHandler.RemoveUnitSnapshot(unitId);
@@ -1463,6 +1675,13 @@ void OnRenderUnitDestroyed(std::int32_t unitId)
 	g_unitNoDraw.erase(unitId);
 	g_unitDrawIcon.erase(unitId);
 	g_unitNoSelect.erase(unitId);
+	g_unitEngineDrawMask.erase(unitId);
+	g_unitLuaDraw.erase(unitId);
+	g_unitAlwaysUpdateMat.erase(unitId);
+	g_unitNoMinimap.erase(unitId);
+	g_unitNoGroup.erase(unitId);
+	g_unitIcon.erase(unitId);
+	g_unitPaletteIndex.erase(unitId);
 	g_unitPieceLists.erase(unitId);
 }
 
@@ -1475,6 +1694,7 @@ void OnRenderFeatureDestroyed(std::int32_t featureId)
 	g_featureEngineDrawMask.erase(featureId);
 	g_featureAlwaysUpdateMat.erase(featureId);
 	g_featureFade.erase(featureId);
+	g_featurePaletteIndex.erase(featureId);
 	g_featurePieceLists.erase(featureId);
 }
 
@@ -1491,12 +1711,20 @@ void ClearRenderTables()
 	g_unitDrawIcon.clear();
 	g_unitNoSelect.clear();
 	g_unitGroup.clear();
+	g_unitEngineDrawMask.clear();
+	g_unitLuaDraw.clear();
+	g_unitAlwaysUpdateMat.clear();
+	g_unitNoMinimap.clear();
+	g_unitNoGroup.clear();
+	g_unitIcon.clear();
+	g_unitPaletteIndex.clear();
 	g_featureNoDraw.clear();
 	g_featureNoSelect.clear();
 	g_featureLuaDraw.clear();
 	g_featureEngineDrawMask.clear();
 	g_featureAlwaysUpdateMat.clear();
 	g_featureFade.clear();
+	g_featurePaletteIndex.clear();
 	g_projectileLuaDraw.clear();
 	g_unitPieceLists.clear();
 	g_featurePieceLists.clear();

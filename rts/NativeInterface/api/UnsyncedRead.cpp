@@ -345,7 +345,7 @@ static void NativeGetUnitLuaDraw(const GetUnitLuaDrawQuery* query, GetUnitLuaDra
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->luaDraw = u->luaDraw;
+		result->luaDraw = SimRenderBridge::GetRenderUnitLuaDraw(u->id, u->luaDraw);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
@@ -371,7 +371,7 @@ static void NativeGetUnitEngineDrawMask(const GetUnitEngineDrawMaskQuery* query,
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->engineDrawMask = 0xFF;
+		result->engineDrawMask = SimRenderBridge::GetRenderUnitEngineDrawMask(u->id, 0xFFu);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
@@ -397,7 +397,7 @@ static void NativeGetUnitAlwaysUpdateMatrix(const GetUnitAlwaysUpdateMatrixQuery
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->alwaysUpdateMatrix = false;
+		result->alwaysUpdateMatrix = SimRenderBridge::GetRenderUnitAlwaysUpdateMat(u->id, false);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
@@ -475,7 +475,7 @@ static void NativeGetUnitNoMinimap(const GetUnitNoMinimapQuery* query, GetUnitNo
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->noMinimap = false;
+		result->noMinimap = SimRenderBridge::GetRenderUnitNoMinimap(u->id, false);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
@@ -501,7 +501,7 @@ static void NativeGetUnitNoGroup(const GetUnitNoGroupQuery* query, GetUnitNoGrou
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->noGroup = false;
+		result->noGroup = SimRenderBridge::GetRenderUnitNoGroup(u->id, false);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
@@ -663,7 +663,7 @@ static void NativeGetUnitIconData(const GetUnitIconDataQuery* query, GetUnitIcon
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		iconIdx = u->currentIconIndex;
+		iconIdx = SimRenderBridge::GetRenderUnitIcon(u->id, u->currentIconIndex);
 	} else {
 		const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 		if (unit == nullptr) {
@@ -1471,7 +1471,7 @@ static void NativeGetNanoProjectileParams(const GetNanoProjectileParamsQuery* /*
 static void NativeGetPieceProjectileName(const GetPieceProjectileNameQuery* query, GetPieceProjectileNameResult* result) {
 	bufferPos = 0;
 	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		result->error = nullptr;
+		result->error = &NOT_READY_ERROR;
 		result->name = "";
 		return;
 	}
@@ -1505,6 +1505,21 @@ static void NativeGetTeamDamageStats(const GetTeamDamageStatsQuery* query, GetTe
 
 	if (game == nullptr || !teamHandler.IsValidTeam(query->teamID)) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) {
+			result->error = &NOT_READY_ERROR;
+			return;
+		}
+		const int myAlly = (gu != nullptr) ? gu->myAllyTeam : -1;
+		if (myAlly >= 0 && !teamHandler.Ally(ts->allyTeam, myAlly) && !snap->gameOver)
+			return;
+		result->damageDealt = ts->currentStats.damageDealt;
+		result->damageReceived = ts->currentStats.damageReceived;
+		result->success = true;
 		return;
 	}
 
@@ -1656,8 +1671,9 @@ static void NativeGetUnitPaletteIndex(const GetUnitPaletteIndexQuery* query, Get
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		if (CCustomColorPalette::IsCustomPaletteIndex(u->paletteIndex)) {
-			result->customIndex = CCustomColorPalette::DecodePaletteIndex(u->paletteIndex);
+		const uint16_t pal = SimRenderBridge::GetRenderUnitPaletteIndex(u->id, u->paletteIndex);
+		if (CCustomColorPalette::IsCustomPaletteIndex(pal)) {
+			result->customIndex = CCustomColorPalette::DecodePaletteIndex(pal);
 			result->usingCustomColor = true;
 		}
 		return;
@@ -1684,8 +1700,9 @@ static void NativeGetFeaturePaletteIndex(const GetFeaturePaletteIndexQuery* quer
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
 		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
-		if (CCustomColorPalette::IsCustomPaletteIndex(f->paletteIndex)) {
-			result->customIndex = CCustomColorPalette::DecodePaletteIndex(f->paletteIndex);
+		const uint16_t pal = SimRenderBridge::GetRenderFeaturePaletteIndex(f->id, f->paletteIndex);
+		if (CCustomColorPalette::IsCustomPaletteIndex(pal)) {
+			result->customIndex = CCustomColorPalette::DecodePaletteIndex(pal);
 			result->usingCustomColor = true;
 		}
 		return;

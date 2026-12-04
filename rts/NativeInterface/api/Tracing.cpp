@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Tracing.h"
+#include "NativeInterface/WasmUiVisibility.h"
 #include "System/SimRenderBridge.h"
 
 #include "Game/TraceRay.h"
@@ -190,6 +191,38 @@ static void NativeTraceRay(const TraceRayQuery* query, TraceRayResult* result)
 	const float3 origin(ray.origin.x, ray.origin.y, ray.origin.z);
 	const float3 dir(ray.direction.x, ray.direction.y, ray.direction.z);
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		result->error = nullptr;
+		result->hit = false;
+		result->hitType = 0;
+		result->hitID = -1;
+		std::int32_t hitUnitId = -1;
+		std::int32_t hitFeatureId = -1;
+		const float dist = SimRenderBridge::GuiTraceRaySnapshot(
+			*snap, origin, dir, ray.length, hitUnitId, hitFeatureId, true, false, true);
+		if (hitUnitId >= 0) {
+			result->hit = true;
+			result->hitType = 1;
+			result->hitID = hitUnitId;
+			const float3 hitPos = origin + (dir * dist);
+			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
+		} else if (hitFeatureId >= 0) {
+			result->hit = true;
+			result->hitType = 2;
+			result->hitID = hitFeatureId;
+			const float3 hitPos = origin + (dir * dist);
+			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
+		} else if (dist > 0.0f) {
+			result->hit = true;
+			result->hitType = 3;
+			const float3 hitPos = origin + (dir * dist);
+			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
+			const float3 normal = CGround::GetNormal(hitPos.x, hitPos.z);
+			result->hitNormal = {normal.x, normal.y, normal.z};
+		}
+		return;
+	}
+
 	CUnit* hitUnit = nullptr;
 	CFeature* hitFeature = nullptr;
 
@@ -264,6 +297,8 @@ static void NativeTraceRayUnits(const TraceRayUnitsQuery* query, TraceRayUnitsRe
 		for (const auto& u : snap->units) {
 			if (u.isDead || u.isInVoid)
 				continue;
+			if (!WasmUiVisibility::IsUnitVisible(u))
+				continue;
 			const float3 oc = origin - u.drawMidPos;
 			const float b = oc.dot(nDir);
 			const float c = oc.SqLength() - u.radius * u.radius;
@@ -316,6 +351,44 @@ static void NativeTraceRayFeatures(const TraceRayFeaturesQuery* query, TraceRayF
 	const Ray& ray = query->ray;
 	const float3 origin(ray.origin.x, ray.origin.y, ray.origin.z);
 	const float3 dir(ray.direction.x, ray.direction.y, ray.direction.z);
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		result->error = nullptr;
+		result->hit = false;
+		result->hitType = 0;
+		result->hitID = -1;
+		const float dirLenSq = dir.SqLength();
+		if (dirLenSq <= 1e-12f || ray.length <= 0.0f)
+			return;
+		const float3 nDir = dir / std::sqrt(dirLenSq);
+		float bestT = ray.length;
+		int bestId = -1;
+		for (const auto& f : snap->features) {
+			if (f.isInVoid)
+				continue;
+			if (!WasmUiVisibility::IsFeatureVisible(f))
+				continue;
+			const float3 oc = origin - f.drawMidPos;
+			const float b = oc.dot(nDir);
+			const float c = oc.SqLength() - f.radius * f.radius;
+			const float disc = b * b - c;
+			if (disc < 0.0f)
+				continue;
+			const float t = -b - std::sqrt(disc);
+			if (t >= 0.0f && t < bestT) {
+				bestT = t;
+				bestId = f.id;
+			}
+		}
+		if (bestId >= 0) {
+			const float3 hitPos = origin + nDir * bestT;
+			result->hit = true;
+			result->hitType = 2;
+			result->hitID = bestId;
+			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
+		}
+		return;
+	}
 
 	CUnit* hitUnit = nullptr;
 	CFeature* hitFeature = nullptr;

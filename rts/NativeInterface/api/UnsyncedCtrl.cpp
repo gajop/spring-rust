@@ -253,6 +253,7 @@ static void NativeSetUnitEngineDrawMask(const SetUnitEngineDrawMaskQuery* query,
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitEngineDrawMask(query->unitID, query->drawMask);
 		result->success = true;
 		return;
 	}
@@ -273,6 +274,7 @@ static void NativeSetUnitAlwaysUpdateMatrix(const SetUnitAlwaysUpdateMatrixQuery
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitAlwaysUpdateMat(query->unitID, query->alwaysUpdateMatrix);
 		result->success = true;
 		return;
 	}
@@ -293,6 +295,7 @@ static void NativeSetUnitLuaDraw(const SetUnitLuaDrawQuery* query, SetUnitLuaDra
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitLuaDraw(query->unitID, query->luaDraw);
 		result->success = true;
 		return;
 	}
@@ -361,6 +364,7 @@ static void NativeSetUnitNoMinimap(const SetUnitNoMinimapQuery* query, SetUnitNo
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitNoMinimap(query->unitID, query->noMinimap);
 		result->success = true;
 		return;
 	}
@@ -381,6 +385,7 @@ static void NativeSetUnitNoGroup(const SetUnitNoGroupQuery* query, SetUnitNoGrou
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitNoGroup(query->unitID, query->noGroup);
 		if (query->noGroup)
 			SimRenderBridge::SetRenderUnitGroup(query->unitID, -1);
 		result->success = true;
@@ -440,6 +445,11 @@ static void NativeSetUnitLeaveTracks(const SetUnitLeaveTracksQuery* query, SetUn
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
+		return;
+	}
 
 	if (groundDecals == nullptr) {
 		result->error = &DECALS_UNAVAILABLE_ERROR;
@@ -1648,6 +1658,16 @@ static void NativeSetUnitIcon(const SetUnitIconQuery* query, SetUnitIconResult* 
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->iconName == nullptr) {
+			SimRenderBridge::SetRenderUnitIcon(query->unitID, icon::INVALID_ICON_INDEX);
+		} else {
+			const auto iconIdx = icon::iconHandler.GetIconIdx(query->iconName);
+			if (iconIdx == icon::INVALID_ICON_INDEX) {
+				result->error = &INVALID_UNIT_ICON_ERROR;
+				return;
+			}
+			SimRenderBridge::SetRenderUnitIcon(query->unitID, iconIdx);
+		}
 		result->success = true;
 		return;
 	}
@@ -1682,6 +1702,11 @@ static void NativeSetUnitDefIcon(const SetUnitDefIconQuery* query, SetUnitDefIco
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
+		return;
+	}
 
 	if (query->iconName == nullptr) {
 		result->error = &INVALID_UNIT_ICON_ERROR;
@@ -1774,7 +1799,18 @@ static void NativeSetUnitPaletteIndex(const SetUnitPaletteIndexQuery* query, Set
 	result->success = false;
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->customIndex < 0) {
+			SimRenderBridge::SetRenderUnitPaletteIndex(u->id, static_cast<uint16_t>(u->team));
+			result->success = true;
+			return;
+		}
+		if (query->customIndex >= MAX_CUSTOM_COLORS) {
+			result->error = &INVALID_ARGUMENT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderUnitPaletteIndex(u->id, CCustomColorPalette::EncodePaletteIndex(static_cast<uint16_t>(query->customIndex)));
 		result->success = true;
 		return;
 	}
@@ -1805,7 +1841,18 @@ static void NativeSetFeaturePaletteIndex(const SetFeaturePaletteIndexQuery* quer
 	result->success = false;
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		if (snap->FindFeature(query->featureID) == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		if (query->customIndex < 0) {
+			SimRenderBridge::SetRenderFeaturePaletteIndex(f->id, static_cast<uint16_t>(f->team));
+			result->success = true;
+			return;
+		}
+		if (query->customIndex >= MAX_CUSTOM_COLORS) {
+			result->error = &INVALID_ARGUMENT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderFeaturePaletteIndex(f->id, CCustomColorPalette::EncodePaletteIndex(static_cast<uint16_t>(query->customIndex)));
 		result->success = true;
 		return;
 	}
@@ -2055,7 +2102,7 @@ static void NativeDrawUnitCommands(const DrawUnitCommandsQuery* query, DrawUnitC
 	}
 
 	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		result->success = true;
+		result->error = &NOT_AVAILABLE_ERROR;
 		return;
 	}
 

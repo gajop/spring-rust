@@ -741,15 +741,8 @@ static void NativeGetUnitCmdDescs(const GetUnitCmdDescsQuery* query, GetUnitCmdD
 	result->cmdDescs = nullptr;
 	result->count = 0;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
-		return;
-	}
-
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
-		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
 		return;
 	}
 
@@ -825,15 +818,8 @@ static void NativeFindUnitCmdDesc(const FindUnitCmdDescQuery* query, FindUnitCmd
 	result->cmdIndex = -1;
 	result->found = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
-		return;
-	}
-
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
-		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
 		return;
 	}
 

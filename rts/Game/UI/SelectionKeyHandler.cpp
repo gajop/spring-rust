@@ -292,37 +292,248 @@ void CSelectionKeyHandler::DoSelection(std::string selectString)
 		std::string s = ReadToken(selectString);
 		switch (hashString(s.c_str())) {
 			case hashString("AllMap"): {
-				for (const auto& u : snap->units) {
-					if (u.isDead) continue;
-					if (!gu->spectatingFullSelect && u.team != gu->myTeam) continue;
-					snapSel.push_back(&u);
+				if (!gu->spectatingFullSelect) {
+					const auto& idxs = snap->GetTeamUnitIndices(gu->myTeam);
+					snapSel.reserve(idxs.size());
+					for (std::uint32_t idx : idxs) {
+						const auto& u = snap->units[idx];
+						if (!u.isDead)
+							snapSel.push_back(&u);
+					}
+				} else {
+					snapSel.reserve(snap->units.size());
+					for (const auto& u : snap->units) {
+						if (!u.isDead)
+							snapSel.push_back(&u);
+					}
 				}
 			} break;
 			case hashString("Visible"): {
-				for (const auto& u : snap->units) {
-					if (u.isDead) continue;
-					if (!gu->spectatingFullSelect && u.team != gu->myTeam) continue;
-					if (!camera->InView(u.drawMidPos, u.radius)) continue;
-					snapSel.push_back(&u);
+				if (!gu->spectatingFullSelect) {
+					const auto& idxs = snap->GetTeamUnitIndices(gu->myTeam);
+					snapSel.reserve(idxs.size());
+					for (std::uint32_t idx : idxs) {
+						const auto& u = snap->units[idx];
+						if (!u.isDead && camera->InView(u.drawMidPos, u.radius))
+							snapSel.push_back(&u);
+					}
+				} else {
+					snapSel.reserve(snap->units.size());
+					for (const auto& u : snap->units) {
+						if (!u.isDead && camera->InView(u.drawMidPos, u.radius))
+							snapSel.push_back(&u);
+					}
+				}
+			} break;
+			case hashString("FromMouse"):
+			case hashString("FromMouseC"): {
+				const bool cylindrical = (s.back() == 'C');
+				ReadDelimiter(selectString);
+				const float maxDist = Square(atof(ReadToken(selectString).c_str()));
+				const float gndDist = CGround::LineGroundCol(camera->GetPos(), camera->GetPos() + mouse->dir * camera->GetFarPlaneDist(), false);
+				float3 mp = camera->GetPos() + mouse->dir * gndDist;
+				if (cylindrical)
+					mp.y = 0.0f;
+				auto addIfInRange = [&](const SimRenderBridge::UnitSnap& u) {
+					if (u.isDead) return;
+					float3 up = u.pos;
+					if (cylindrical) up.y = 0.0f;
+					if (mp.SqDistance(up) < maxDist)
+						snapSel.push_back(&u);
+				};
+				if (!gu->spectatingFullSelect) {
+					for (std::uint32_t idx : snap->GetTeamUnitIndices(gu->myTeam))
+						addIfInRange(snap->units[idx]);
+				} else {
+					for (const auto& u : snap->units)
+						addIfInRange(u);
 				}
 			} break;
 			case hashString("PrevSelection"): {
+				snapSel.reserve(selectedUnitsHandler.selectedUnits.size());
 				for (int uid : selectedUnitsHandler.selectedUnits) {
 					if (const auto* u = snap->FindUnit(uid); u != nullptr && !u->isDead)
 						snapSel.push_back(u);
 				}
 			} break;
 			default:
+				LOG_L(L_WARNING, "Unknown source token %s", s.c_str());
 				return;
 		}
-		// Skip optional filter tokens cleanly until conclusion delimiter
-		while (!selectString.empty() && selectString[0] != '_') {
-			ReadDelimiter(selectString);
-			if (selectString.empty() || selectString[0] == '_') break;
-			ReadToken(selectString);
+
+		ReadDelimiter(selectString);
+		std::unordered_set<std::string> idMatchesSet;
+
+		while (true) {
+			std::string filter = ReadDelimiter(selectString);
+			if (filter == "+" || filter.empty())
+				break;
+
+			filter = ReadToken(selectString);
+			bool _not = false;
+			if (filter == "Not") {
+				_not = true;
+				ReadDelimiter(selectString);
+				filter = ReadToken(selectString);
+			}
+
+			if (filter == "IdMatches" && !_not) {
+				ReadDelimiter(selectString);
+				idMatchesSet.insert(ReadToken(selectString));
+				continue;
+			}
+
+			// Evaluate filter against UnitSnap
+			std::string arg0, arg1;
+			float numArg0 = 0.0f;
+			int intArg0 = -1;
+			unsigned int catArg = 0;
+			spring::unordered_set<int> prevTypes;
+			std::string rpValStr;
+			float rpValNum = 0.0f;
+			bool validFilter = true;
+
+			switch (hashString(filter.c_str())) {
+				case hashString("WeaponRange"):
+				case hashString("AbsoluteHealth"):
+					ReadDelimiter(selectString);
+					numArg0 = static_cast<float>(atof(ReadToken(selectString).c_str()));
+					break;
+				case hashString("RelativeHealth"):
+					ReadDelimiter(selectString);
+					numArg0 = static_cast<float>(atof(ReadToken(selectString).c_str())) * 0.01f;
+					break;
+				case hashString("InPrevSel"):
+					prevTypes.reserve(selectedUnitsHandler.selectedUnits.size());
+					for (int uid : selectedUnitsHandler.selectedUnits) {
+						if (const auto* su = snap->FindUnit(uid); su != nullptr && su->unitDefId >= 0)
+							prevTypes.insert(su->unitDefId);
+					}
+					break;
+				case hashString("NameContain"):
+				case hashString("IdMatches"):
+					ReadDelimiter(selectString);
+					arg0 = ReadToken(selectString);
+					break;
+				case hashString("Category"):
+					ReadDelimiter(selectString);
+					catArg = CCategoryHandler::Instance()->GetCategory(ReadToken(selectString));
+					break;
+				case hashString("InGroup"):
+					ReadDelimiter(selectString);
+					intArg0 = atoi(ReadToken(selectString).c_str());
+					break;
+				case hashString("RulesParamEquals"): {
+					ReadDelimiter(selectString);
+					arg0 = ReadToken(selectString);
+					ReadDelimiter(selectString);
+					arg1 = ReadToken(selectString);
+					const char* cstr = arg1.c_str();
+					char* endNumPos = nullptr;
+					rpValNum = strtof(cstr, &endNumPos);
+					if (endNumPos == cstr)
+						rpValStr = arg1;
+				} break;
+				case hashString("Builder"):
+				case hashString("Buildoptions"):
+				case hashString("Resurrect"):
+				case hashString("Stealth"):
+				case hashString("Cloak"):
+				case hashString("Cloaked"):
+				case hashString("Building"):
+				case hashString("Transport"):
+				case hashString("Aircraft"):
+				case hashString("Weapons"):
+				case hashString("Idle"):
+				case hashString("Waiting"):
+				case hashString("Guarding"):
+				case hashString("Patrolling"):
+				case hashString("InHotkeyGroup"):
+				case hashString("Radar"):
+				case hashString("Jammer"):
+				case hashString("ManualFireUnit"):
+					break;
+				default:
+					validFilter = false;
+					break;
+			}
+
+			if (!validFilter) {
+				LOG_L(L_WARNING, "[%s] unknown token in filter \"%s\"", __func__, filter.c_str());
+				return;
+			}
+
+			const auto filterHash = hashString(filter.c_str());
+			auto matchesFilter = [&](const SimRenderBridge::UnitSnap* u) -> bool {
+				const UnitDef* ud = u->unitDef;
+				switch (filterHash) {
+					case hashString("Builder"): return ud != nullptr && ud->IsBuilderUnit();
+					case hashString("Buildoptions"): return ud != nullptr && !ud->buildOptions.empty();
+					case hashString("Resurrect"): return ud != nullptr && ud->canResurrect;
+					case hashString("Stealth"): return ud != nullptr && ud->stealth;
+					case hashString("Cloak"): return ud != nullptr && ud->canCloak;
+					case hashString("Cloaked"): return u->cloaked;
+					case hashString("Building"): return ud != nullptr && ud->IsBuildingUnit();
+					case hashString("Transport"): return ud != nullptr && ud->IsTransportUnit();
+					case hashString("Aircraft"): return ud != nullptr && ud->IsAirUnit();
+					case hashString("Weapons"): return u->weaponCount > 0;
+					case hashString("Idle"): return u->commandCount == 0;
+					case hashString("Waiting"): return u->commandCount > 0 && snap->unitCommands[u->commandOffset].cmdID == CMD_WAIT;
+					case hashString("Guarding"): return u->commandCount > 0 && snap->unitCommands[u->commandOffset].cmdID == CMD_GUARD;
+					case hashString("Patrolling"): {
+						const std::uint32_t depth = std::min<std::uint32_t>(u->commandCount, 4);
+						for (std::uint32_t i = 0; i < depth; ++i)
+							if (snap->unitCommands[u->commandOffset + i].cmdID == CMD_PATROL)
+								return true;
+						return false;
+					}
+					case hashString("InHotkeyGroup"): return SimRenderBridge::GetRenderUnitGroup(u->id) >= 0;
+					case hashString("Radar"): return (u->radarRadius > 0.0f || u->sonarRadius > 0.0f);
+					case hashString("Jammer"): return (u->jammerRadius > 0.0f);
+					case hashString("ManualFireUnit"): return ud != nullptr && ud->canManualFire;
+					case hashString("WeaponRange"): return u->maxRange > numArg0;
+					case hashString("AbsoluteHealth"): return u->health > numArg0;
+					case hashString("RelativeHealth"): return (u->maxHealth > 0.0f) && (u->health / u->maxHealth > numArg0);
+					case hashString("InPrevSel"): return prevTypes.find(u->unitDefId) != prevTypes.end();
+					case hashString("NameContain"): return ud != nullptr && ud->humanName.find(arg0) != std::string::npos;
+					case hashString("IdMatches"): return ud != nullptr && ud->name == arg0;
+					case hashString("Category"): return u->category == catArg;
+					case hashString("InGroup"): return uiGroupHandlers[gu->myTeam].GetUnitGroupNum(u->id) == intArg0;
+					case hashString("RulesParamEquals"): {
+						const auto* p = snap->FindUnitRulesParam(*u, arg0);
+						if (p == nullptr) return false;
+						if (!rpValStr.empty())
+							return p->kind == 2 && p->strVal == rpValStr;
+						if (p->kind == 0) return p->numVal == rpValNum;
+						if (p->kind == 1) return (p->boolVal ? 1.0f : 0.0f) == rpValNum;
+						return false;
+					}
+					default: return false;
+				}
+			};
+
+			for (size_t idx = 0; idx < snapSel.size(); ) {
+				if (matchesFilter(snapSel[idx]) ^ _not) {
+					++idx;
+				} else {
+					snapSel[idx] = snapSel.back();
+					snapSel.pop_back();
+				}
+			}
 		}
-		if (!selectString.empty())
-			ReadDelimiter(selectString);
+
+		if (!idMatchesSet.empty()) {
+			for (size_t idx = 0; idx < snapSel.size(); ) {
+				if (snapSel[idx]->unitDef != nullptr && idMatchesSet.contains(snapSel[idx]->unitDef->name)) {
+					++idx;
+				} else {
+					snapSel[idx] = snapSel.back();
+					snapSel.pop_back();
+				}
+			}
+		}
+
+		ReadDelimiter(selectString);
 		s = ReadToken(selectString);
 		if (s == "ClearSelection") {
 			selectedUnitsHandler.ClearSelectedSnapshot();
@@ -340,7 +551,13 @@ void CSelectionKeyHandler::DoSelection(std::string selectString)
 					const auto* sel = snapSel[selectNumber];
 					selectedUnitsHandler.AddUnitSnapshot(sel->id, SimRenderBridge::GetRenderUnitNoSelect(sel->id, sel->noSelect));
 					camHandler->CameraTransition(0.8f);
-					camHandler->GetCurrentController().SetPos(sel->drawPos);
+					if (camHandler->GetCurrentControllerNum() != CCameraHandler::CAMERA_MODE_FIRSTPERSON) {
+						camHandler->GetCurrentController().SetPos(sel->drawPos);
+					} else {
+						if (camera->GetRot().x > -1.0f)
+							camera->SetRotX(-1.0f);
+						camHandler->GetCurrentController().SetPos(sel->drawPos - camera->GetDir() * 800.0f);
+					}
 				}
 				break;
 			case hashString("SelectClosestToCursor"):
@@ -357,7 +574,33 @@ void CSelectionKeyHandler::DoSelection(std::string selectString)
 						selectedUnitsHandler.AddUnitSnapshot(closest->id, SimRenderBridge::GetRenderUnitNoSelect(closest->id, closest->noSelect));
 				}
 				break;
+			case hashString("SelectNum"): {
+				ReadDelimiter(selectString);
+				const int num = atoi(ReadToken(selectString).c_str());
+				if (snapSel.empty()) return;
+				if (selectNumber >= snapSel.size()) selectNumber = 0;
+				auto ui = snapSel.begin() + selectNumber;
+				for (int a = 0; a < num; ++ui, ++a) {
+					if (ui == snapSel.end()) ui = snapSel.begin();
+					selectedUnitsHandler.AddUnitSnapshot((*ui)->id, SimRenderBridge::GetRenderUnitNoSelect((*ui)->id, (*ui)->noSelect));
+				}
+				selectNumber += num;
+			} break;
+			case hashString("SelectPart"): {
+				ReadDelimiter(selectString);
+				const float part = static_cast<float>(atof(ReadToken(selectString).c_str())) * 0.01f;
+				const int num = static_cast<int>(snapSel.size() * part);
+				if (snapSel.empty()) return;
+				if (selectNumber >= snapSel.size()) selectNumber = 0;
+				auto ui = snapSel.begin() + selectNumber;
+				for (int a = 0; a < num; ++ui, ++a) {
+					if (ui == snapSel.end()) ui = snapSel.begin();
+					selectedUnitsHandler.AddUnitSnapshot((*ui)->id, SimRenderBridge::GetRenderUnitNoSelect((*ui)->id, (*ui)->noSelect));
+				}
+				selectNumber += num;
+			} break;
 			default:
+				LOG_L(L_WARNING, "[%s] unknown token in conclusion \"%s\"", __func__, s.c_str());
 				break;
 		}
 		return;

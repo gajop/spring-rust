@@ -20,6 +20,7 @@
 #include "Game/UI/UnitTracker.h"
 #include "Game/TraceRay.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "Sim/Units/UnitDef.h"
 #include "System/SimRenderBridge.h"
 #include "Lua/LuaUnsyncedCtrl.h"
 #include "Map/BaseGroundDrawer.h"
@@ -881,6 +882,8 @@ void CMiniMap::MouseRelease(int x, int y, int button)
 CUnit* CMiniMap::GetSelectUnit(const float3& pos) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return nullptr;
 	CUnit* unit = CGameHelper::GetClosestUnit(pos, unitSelectRadius);
 
 	if (unit == nullptr)
@@ -893,6 +896,40 @@ CUnit* CMiniMap::GetSelectUnit(const float3& pos) const
 		return unit;
 
 	return nullptr;
+}
+
+const SimRenderBridge::UnitSnap* CMiniMap::GetSelectUnitSnapshot(const float3& pos, const SimRenderBridge::RenderSnapshot& snap) const
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	const float maxDistSq = unitSelectRadius * unitSelectRadius;
+	const int myAlly = gu->myAllyTeam;
+	const std::uint64_t myBit = (myAlly >= 0 && myAlly < 64) ? (1ull << myAlly) : 0ull;
+	const bool fullView = gu->spectatingFullView || (myAlly >= 0 && myAlly < 64 && snap.globalLos[myAlly]);
+
+	const SimRenderBridge::UnitSnap* best = nullptr;
+	float bestDistSq = maxDistSq;
+	const float pad = unitSelectRadius + 256.0f;
+	snap.ForEachUnitInBox(pos.x - pad, pos.z - pad, pos.x + pad, pos.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
+		if (u.isDead || u.isInVoid)
+			return;
+		if (SimRenderBridge::GetRenderUnitNoMinimap(u.id, false))
+			return;
+		const bool vis = fullView || ((u.inLosMask | u.inRadarMask) & myBit) != 0;
+		if (!vis)
+			return;
+		const float3 errVec = fullView ? ZeroVector : snap.GetUnitErrorVector(u, myAlly);
+		const float3 drawPos = u.drawMidPos + errVec;
+		if (!IsInView(drawPos.x, drawPos.z))
+			return;
+		const float dx = drawPos.x - pos.x;
+		const float dz = drawPos.z - pos.z;
+		const float dSq = dx * dx + dz * dz;
+		if (dSq < bestDistSq) {
+			bestDistSq = dSq;
+			best = &u;
+		}
+	});
+	return best;
 }
 
 
@@ -945,14 +982,26 @@ void CMiniMap::ProxyMousePress(int x, int y, int button)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	float3 mapPos = GetMapPosition(x, y);
-	const CUnit* unit = GetSelectUnit(mapPos);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* unit = GetSelectUnitSnapshot(mapPos, *snap);
+		if (unit != nullptr) {
+			if (gu->spectatingFullView) {
+				mapPos = unit->midPos;
+			} else {
+				mapPos = unit->drawMidPos + snap->GetUnitErrorVector(*unit, gu->myAllyTeam);
+				mapPos.y = readMap->GetCurrMaxHeight();
+			}
+		}
+	} else {
+		const CUnit* unit = GetSelectUnit(mapPos);
 
-	if (unit != nullptr) {
-		if (gu->spectatingFullView) {
-			mapPos = unit->midPos;
-		} else {
-			mapPos = unit->GetObjDrawErrorPos(gu->myAllyTeam);
-			mapPos.y = readMap->GetCurrMaxHeight();
+		if (unit != nullptr) {
+			if (gu->spectatingFullView) {
+				mapPos = unit->midPos;
+			} else {
+				mapPos = unit->GetObjDrawErrorPos(gu->myAllyTeam);
+				mapPos.y = readMap->GetCurrMaxHeight();
+			}
 		}
 	}
 
@@ -968,14 +1017,26 @@ void CMiniMap::ProxyMouseRelease(int x, int y, int button)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	float3 mapPos = GetMapPosition(x, y);
-	const CUnit* unit = GetSelectUnit(mapPos);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* unit = GetSelectUnitSnapshot(mapPos, *snap);
+		if (unit != nullptr) {
+			if (gu->spectatingFullView) {
+				mapPos = unit->midPos;
+			} else {
+				mapPos = unit->drawMidPos + snap->GetUnitErrorVector(*unit, gu->myAllyTeam);
+				mapPos.y = readMap->GetCurrMaxHeight();
+			}
+		}
+	} else {
+		const CUnit* unit = GetSelectUnit(mapPos);
 
-	if (unit != nullptr) {
-		if (gu->spectatingFullView) {
-			mapPos = unit->midPos;
-		} else {
-			mapPos = unit->GetObjDrawErrorPos(gu->myAllyTeam);
-			mapPos.y = readMap->GetCurrMaxHeight();
+		if (unit != nullptr) {
+			if (gu->spectatingFullView) {
+				mapPos = unit->midPos;
+			} else {
+				mapPos = unit->GetObjDrawErrorPos(gu->myAllyTeam);
+				mapPos.y = readMap->GetCurrMaxHeight();
+			}
 		}
 	}
 
@@ -1039,9 +1100,14 @@ std::string CMiniMap::GetTooltip(int x, int y)
 		return buildTip;
 
 	const float3 wpos = GetMapPosition(x, y);
-	const CUnit* unit = GetSelectUnit(wpos);
-	if (unit != nullptr)
-		return CTooltipConsole::MakeUnitString(unit);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* unit = GetSelectUnitSnapshot(wpos, *snap); unit != nullptr && unit->unitDef != nullptr)
+			return unit->unitDef->humanName;
+	} else {
+		const CUnit* unit = GetSelectUnit(wpos);
+		if (unit != nullptr)
+			return CTooltipConsole::MakeUnitString(unit);
+	}
 
 	const std::string selTip = selectedUnitsHandler.GetTooltip();
 	if (!selTip.empty())
@@ -1496,7 +1562,11 @@ void CMiniMap::DrawCameraFrustumAndMouseSelection()
 		const float rawRange = cam->GetFarPlaneDist() * 1.4f;
 		const float badRange = rawRange - 300.0f;
 
-		const float traceDist = TraceRay::GuiTraceRay(pos, dir, rawRange, nullptr, unit, feature, true, true, true);
+		std::int32_t snapUnitId = -1;
+		std::int32_t snapFeatureId = -1;
+		const float traceDist = (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+			? SimRenderBridge::GuiTraceRaySnapshot(*SimRenderBridge::RenderSnapshotPtr(), pos, dir, rawRange, snapUnitId, snapFeatureId, true, true, true)
+			: TraceRay::GuiTraceRay(pos, dir, rawRange, nullptr, unit, feature, true, true, true);
 		const float3 tracePos = pos + (dir * traceDist);
 
 		float Y = tracePos.y;

@@ -66,7 +66,7 @@ static void NativeTestBuildOrder(const TestBuildOrderQuery* query, TestBuildOrde
 {
 	bufferPos = 0;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -130,7 +130,7 @@ static void NativeClosestBuildPos(const ClosestBuildPosQuery* query, ClosestBuil
 {
 	bufferPos = 0;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}

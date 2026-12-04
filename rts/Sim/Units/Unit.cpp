@@ -1969,6 +1969,15 @@ void CUnit::CalculateTerrainType()
 bool CUnit::SetGroup(CGroup* newGroup, bool autoSelect)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsSimThread()) {
+		if (newGroup == nullptr) {
+			SimRenderBridge::DeferredRenderAction act;
+			act.kind = SimRenderBridge::DeferredRenderAction::Kind::ClearUnitGroup;
+			act.intArg = id;
+			SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+		}
+		return true;
+	}
 	CGroup* group = GetGroup();
 
 	if (group != nullptr)

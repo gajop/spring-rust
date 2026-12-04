@@ -18,6 +18,7 @@
 #include "System/MathConstants.h"
 #include "System/Misc/SpringTime.h"
 #include "System/Misc/TracyDefs.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 #include "System/float3.h"
 
@@ -109,10 +110,21 @@ void CDollyController::Update()
 		pos += lookT * relative;
 		dir = (lookT - pos).Normalize();
 	} else if (lookMode == DOLLY_LOOKMODE_UNIT) {
-		CUnit* unit = unitHandler.GetUnit(lookUnit);
-		if (unit != nullptr && unit->IsInLosForAllyTeam(gu->myAllyTeam)) {
-			pos += unit->drawPos * relative;
-			dir = (unit->drawPos - pos).Normalize();
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			const auto* unit = snap->FindUnit(lookUnit);
+			const int myAlly = gu->myAllyTeam;
+			const bool inLos = (unit != nullptr) && !unit->isDead &&
+				(gu->spectatingFullView || (myAlly >= 0 && myAlly < 64 && (((unit->inLosMask & (1ull << myAlly)) != 0) || snap->globalLos[myAlly])));
+			if (inLos) {
+				pos += unit->drawPos * relative;
+				dir = (unit->drawPos - pos).Normalize();
+			}
+		} else {
+			CUnit* unit = unitHandler.GetUnit(lookUnit);
+			if (unit != nullptr && unit->IsInLosForAllyTeam(gu->myAllyTeam)) {
+				pos += unit->drawPos * relative;
+				dir = (unit->drawPos - pos).Normalize();
+			}
 		}
 	}
 

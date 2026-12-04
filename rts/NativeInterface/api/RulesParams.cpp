@@ -326,6 +326,30 @@ static void NativeGetPlayerRulesParam(const GetPlayerRulesParamQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ps = snap->FindPlayer(query->playerID);
+		if (ps == nullptr) {
+			result->error = &INVALID_ID_ERROR;
+			return;
+		}
+		const int allowedMask = PlayerRulesParamMask(query->playerID);
+		if (const auto* p = snap->FindPlayerRulesParam(*ps, query->paramName)) {
+			if (WasmUiVisibility::RulesParamVisible(p->los, allowedMask)) {
+				if (p->kind == 0) { result->value.type = RULESPARAM_TYPE_FLOAT; result->value.floatValue = p->numVal; }
+				else if (p->kind == 1) { result->value.type = RULESPARAM_TYPE_BOOL; result->value.boolValue = p->boolVal; }
+				else if (p->kind == 2) {
+					const char* copied = CopyString(p->strVal);
+					if (copied == nullptr) { result->error = &BUFFER_OVERFLOW_ERROR; return; }
+					result->value.type = RULESPARAM_TYPE_STRING;
+					result->value.stringValue = copied;
+				}
+				result->los = p->los;
+				result->exists = true;
+			}
+		}
+		return;
+	}
+
 	const CPlayer* player = playerHandler.IsValidPlayer(query->playerID) ? playerHandler.Player(query->playerID) : nullptr;
 	if (player == nullptr) {
 		result->error = &INVALID_ID_ERROR;
@@ -353,6 +377,30 @@ static void NativeGetPlayerRulesParams(const GetPlayerRulesParamsQuery* query, G
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ps = snap->FindPlayer(query->playerID);
+		if (ps == nullptr) {
+			result->error = &INVALID_ID_ERROR;
+			return;
+		}
+		if (ps->rulesParamCount == 0)
+			return;
+		const int allowedMask = PlayerRulesParamMask(query->playerID);
+		const std::uint32_t end = ps->rulesParamOffset + ps->rulesParamCount;
+		visibleNameStorage.clear();
+		visibleNamePointers.clear();
+		for (std::uint32_t i = ps->rulesParamOffset; i < end; ++i) {
+			const auto& p = snap->playerRulesParams[i];
+			if (WasmUiVisibility::RulesParamVisible(p.los, allowedMask))
+				visibleNameStorage.emplace_back(p.name);
+		}
+		for (const auto& name : visibleNameStorage)
+			visibleNamePointers.push_back(name.c_str());
+		result->names = visibleNamePointers.empty() ? nullptr : visibleNamePointers.data();
+		result->count = static_cast<uint32_t>(visibleNamePointers.size());
 		return;
 	}
 

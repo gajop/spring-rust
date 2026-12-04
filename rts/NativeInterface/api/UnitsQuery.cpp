@@ -204,12 +204,14 @@ static void NativeGetTeamUnits(const GetTeamUnitsQuery* query, GetTeamUnitsResul
 		(WasmUiVisibility::ReadTeam() >= 0 &&
 		teamHandler.AlliedTeams(query->teamID, WasmUiVisibility::ReadTeam()));
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		int32_t* units = AllocateResult<int32_t>(snap->units.size(), result->error);
+		const auto& idxs = snap->GetTeamUnitIndices(query->teamID);
+		int32_t* units = AllocateResult<int32_t>(idxs.size(), result->error);
 		if (result->error != nullptr)
 			return;
 		uint32_t count = 0;
-		for (const auto& u : snap->units) {
-			if (!u.isDead && u.team == query->teamID && (allied || WasmUiVisibility::IsUnitVisible(u)))
+		for (std::uint32_t idx : idxs) {
+			const auto& u = snap->units[idx];
+			if (!u.isDead && (allied || WasmUiVisibility::IsUnitVisible(u)))
 				units[count++] = u.id;
 		}
 		result->units = (count == 0) ? nullptr : units;
@@ -253,8 +255,9 @@ static void NativeGetTeamUnitsSorted(const GetTeamUnitsSortedQuery* query, GetTe
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		std::unordered_map<int32_t, std::vector<int32_t>> byDef;
 		size_t totalUnitCount = 0;
-		for (const auto& u : snap->units) {
-			if (u.isDead || u.team != query->teamID)
+		for (std::uint32_t idx : snap->GetTeamUnitIndices(query->teamID)) {
+			const auto& u = snap->units[idx];
+			if (u.isDead)
 				continue;
 			if (!allied && !WasmUiVisibility::IsUnitVisible(u))
 				continue;
@@ -380,8 +383,9 @@ static void NativeGetTeamUnitsCounts(const GetTeamUnitsCountsQuery* query, GetTe
 	// Count units by def
 	std::unordered_map<int32_t, uint32_t> defCounts;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		for (const auto& u : snap->units) {
-			if (!u.isDead && u.team == query->teamID && (allied || WasmUiVisibility::IsUnitVisible(u))) {
+		for (std::uint32_t idx : snap->GetTeamUnitIndices(query->teamID)) {
+			const auto& u = snap->units[idx];
+			if (!u.isDead && (allied || WasmUiVisibility::IsUnitVisible(u))) {
 				const UnitDef* eff = WasmUiVisibility::EffectiveUnitDef(u);
 				defCounts[(eff != nullptr) ? eff->id : u.unitDefId]++;
 			}
@@ -436,10 +440,12 @@ static void NativeGetTeamUnitsByDefs(const GetTeamUnitsByDefsQuery* query, GetTe
 	requestedDefs.erase(std::unique(requestedDefs.begin(), requestedDefs.end()), requestedDefs.end());
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto& idxs = snap->GetTeamUnitIndices(query->teamID);
 		std::vector<int32_t> out;
 		for (const int32_t unitDefID : requestedDefs) {
-			for (const auto& u : snap->units) {
-				if (u.isDead || u.team != query->teamID)
+			for (std::uint32_t idx : idxs) {
+				const auto& u = snap->units[idx];
+				if (u.isDead)
 					continue;
 				if (!allied && !WasmUiVisibility::IsUnitVisible(u))
 					continue;
@@ -508,8 +514,9 @@ static void NativeGetTeamUnitDefCount(const GetTeamUnitDefCountQuery* query, Get
 
 	uint32_t count = 0;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		for (const auto& u : snap->units) {
-			if (!u.isDead && u.team == query->teamID && (allied || WasmUiVisibility::IsUnitTyped(u))) {
+		for (std::uint32_t idx : snap->GetTeamUnitIndices(query->teamID)) {
+			const auto& u = snap->units[idx];
+			if (!u.isDead && (allied || WasmUiVisibility::IsUnitTyped(u))) {
 				const UnitDef* eff = WasmUiVisibility::EffectiveUnitDef(u);
 				const int32_t defId = (eff != nullptr) ? eff->id : u.unitDefId;
 				if (defId == query->unitDefID)
@@ -550,8 +557,9 @@ static void NativeGetTeamUnitCount(const GetTeamUnitCountQuery* query, GetTeamUn
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		uint32_t count = 0;
-		for (const auto& u : snap->units) {
-			if (!u.isDead && u.team == query->teamID && (allied || WasmUiVisibility::IsUnitVisible(u)))
+		for (std::uint32_t idx : snap->GetTeamUnitIndices(query->teamID)) {
+			const auto& u = snap->units[idx];
+			if (!u.isDead && (allied || WasmUiVisibility::IsUnitVisible(u)))
 				count++;
 		}
 		result->count = count;
@@ -581,20 +589,23 @@ static void NativeGetUnitsInRectangle(const GetUnitsInRectangleQuery* query, Get
 	const float3 maxs(query->xmax, 0.0f, query->zmax);
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		int32_t* units = AllocateResult<int32_t>(snap->units.size(), result->error);
-		if (result->error != nullptr)
-			return;
-		uint32_t count = 0;
-		for (const auto& u : snap->units) {
+		const float pad = std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
+		std::vector<int32_t> hits;
+		snap->ForEachUnitInBox(mins.x - pad, mins.z - pad, maxs.x + pad, maxs.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || !SnapMatchesAllegiance(u, query->allegiance) ||
 				!WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
-				continue;
+				return;
 			const float3 pos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
 			if (pos.x >= mins.x && pos.x <= maxs.x && pos.z >= mins.z && pos.z <= maxs.z)
-				units[count++] = u.id;
-		}
-		result->units = (count == 0) ? nullptr : units;
-		result->count = count;
+				hits.push_back(u.id);
+		});
+		int32_t* units = AllocateResult<int32_t>(hits.size(), result->error);
+		if (result->error != nullptr)
+			return;
+		for (size_t i = 0; i < hits.size(); ++i)
+			units[i] = hits[i];
+		result->units = hits.empty() ? nullptr : units;
+		result->count = static_cast<uint32_t>(hits.size());
 		return;
 	}
 
@@ -633,22 +644,25 @@ static void NativeGetUnitsInBox(const GetUnitsInBoxQuery* query, GetUnitsInBoxRe
 	const float3 maxs(query->xmax, query->ymax, query->zmax);
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		int32_t* units = AllocateResult<int32_t>(snap->units.size(), result->error);
-		if (result->error != nullptr)
-			return;
-		uint32_t count = 0;
-		for (const auto& u : snap->units) {
+		const float pad = std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
+		std::vector<int32_t> hits;
+		snap->ForEachUnitInBox(mins.x - pad, mins.z - pad, maxs.x + pad, maxs.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || !SnapMatchesAllegiance(u, query->allegiance) ||
 				!WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
-				continue;
+				return;
 			const float3 pos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
 			if (pos.x >= mins.x && pos.x <= maxs.x &&
 				pos.y >= mins.y && pos.y <= maxs.y &&
 				pos.z >= mins.z && pos.z <= maxs.z)
-				units[count++] = u.id;
-		}
-		result->units = (count == 0) ? nullptr : units;
-		result->count = count;
+				hits.push_back(u.id);
+		});
+		int32_t* units = AllocateResult<int32_t>(hits.size(), result->error);
+		if (result->error != nullptr)
+			return;
+		for (size_t i = 0; i < hits.size(); ++i)
+			units[i] = hits[i];
+		result->units = hits.empty() ? nullptr : units;
+		result->count = static_cast<uint32_t>(hits.size());
 		return;
 	}
 
@@ -738,20 +752,23 @@ static void NativeGetUnitsInSphere(const GetUnitsInSphereQuery* query, GetUnitsI
 	const float radiusSq = query->radius * query->radius;
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		int32_t* units = AllocateResult<int32_t>(snap->units.size(), result->error);
-		if (result->error != nullptr)
-			return;
-		uint32_t count = 0;
-		for (const auto& u : snap->units) {
+		const float pad = query->radius + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
+		std::vector<int32_t> hits;
+		snap->ForEachUnitInBox(center.x - pad, center.z - pad, center.x + pad, center.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || !SnapMatchesAllegiance(u, query->allegiance) ||
 				!WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
-				continue;
+				return;
 			const float3 pos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
 			if (pos.SqDistance(center) <= radiusSq)
-				units[count++] = u.id;
-		}
-		result->units = (count == 0) ? nullptr : units;
-		result->count = count;
+				hits.push_back(u.id);
+		});
+		int32_t* units = AllocateResult<int32_t>(hits.size(), result->error);
+		if (result->error != nullptr)
+			return;
+		for (size_t i = 0; i < hits.size(); ++i)
+			units[i] = hits[i];
+		result->units = hits.empty() ? nullptr : units;
+		result->count = static_cast<uint32_t>(hits.size());
 		return;
 	}
 
@@ -793,22 +810,25 @@ static void NativeGetUnitsInCylinder(const GetUnitsInCylinderQuery* query, GetUn
 	const float radiusSq = query->radius * query->radius;
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		int32_t* units = AllocateResult<int32_t>(snap->units.size(), result->error);
-		if (result->error != nullptr)
-			return;
-		uint32_t count = 0;
-		for (const auto& u : snap->units) {
+		const float pad = query->radius + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
+		std::vector<int32_t> hits;
+		snap->ForEachUnitInBox(center.x - pad, center.z - pad, center.x + pad, center.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || !SnapMatchesAllegiance(u, query->allegiance) ||
 				!WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
-				continue;
+				return;
 			const float3 pos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
 			const float dx = pos.x - center.x;
 			const float dz = pos.z - center.z;
 			if (dx * dx + dz * dz <= radiusSq)
-				units[count++] = u.id;
-		}
-		result->units = (count == 0) ? nullptr : units;
-		result->count = count;
+				hits.push_back(u.id);
+		});
+		int32_t* units = AllocateResult<int32_t>(hits.size(), result->error);
+		if (result->error != nullptr)
+			return;
+		for (size_t i = 0; i < hits.size(); ++i)
+			units[i] = hits[i];
+		result->units = hits.empty() ? nullptr : units;
+		result->count = static_cast<uint32_t>(hits.size());
 		return;
 	}
 
@@ -914,14 +934,15 @@ static void NativeGetUnitNearestAlly(const GetUnitNearestAllyQuery* query, GetUn
 		const float maxDistSq = query->range * query->range;
 		float bestSq = maxDistSq;
 		int32_t bestId = -1;
-		for (const auto& u : snap->units) {
+		const float pad = query->range + 64.0f;
+		snap->ForEachUnitInBox(unit->pos.x - pad, unit->pos.z - pad, unit->pos.x + pad, unit->pos.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || u.id == unit->id || !teamHandler.Ally(unit->allyTeam, u.allyTeam))
-				continue;
+				return;
 			if (!WasmUiVisibility::IsUnitVisible(u))
-				continue;
+				return;
 			const float dSq = unit->pos.SqDistance(u.pos);
 			if (dSq < bestSq) { bestSq = dSq; bestId = u.id; }
-		}
+		});
 		result->unitID = bestId;
 		return;
 	}
@@ -956,19 +977,20 @@ static void NativeGetUnitNearestEnemy(const GetUnitNearestEnemyQuery* query, Get
 		float bestSq = maxDistSq;
 		int32_t bestId = -1;
 		const std::uint64_t atBit = (unit->allyTeam >= 0 && unit->allyTeam < 64) ? (1ull << unit->allyTeam) : 0ull;
-		for (const auto& u : snap->units) {
+		const float pad = query->range + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
+		snap->ForEachUnitInBox(unit->pos.x - pad, unit->pos.z - pad, unit->pos.x + pad, unit->pos.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || u.id == unit->id || teamHandler.Ally(unit->allyTeam, u.allyTeam))
-				continue;
+				return;
 			if (!WasmUiVisibility::IsUnitVisible(u))
-				continue;
+				return;
 			if (query->options.useLOS && ((u.inLosMask | u.inRadarMask) & atBit) == 0)
-				continue;
+				return;
 			const float3 upos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
 			const float dSq = query->options.sphereDistTest
 				? unit->pos.SqDistance(upos)
 				: unit->pos.SqDistance2D(upos);
 			if (dSq < bestSq) { bestSq = dSq; bestId = u.id; }
-		}
+		});
 		result->unitID = bestId;
 		return;
 	}
@@ -1013,19 +1035,20 @@ static void NativeGetClosestEnemyUnit(const GetClosestEnemyUnitQuery* query, Get
 		float bestSq = maxDistSq;
 		int32_t bestId = -1;
 		const std::uint64_t atBit = (query->allyTeamID >= 0 && query->allyTeamID < 64) ? (1ull << query->allyTeamID) : 0ull;
-		for (const auto& u : snap->units) {
+		const float pad = query->range + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
+		snap->ForEachUnitInBox(pos.x - pad, pos.z - pad, pos.x + pad, pos.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 			if (u.isDead || teamHandler.Ally(query->allyTeamID, u.allyTeam))
-				continue;
+				return;
 			if (!WasmUiVisibility::IsUnitVisible(u))
-				continue;
+				return;
 			if (query->options.useLOS && ((u.inLosMask | u.inRadarMask) & atBit) == 0)
-				continue;
+				return;
 			const float3 upos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
 			const float dSq = query->options.sphereDistTest
 				? pos.SqDistance(upos)
 				: pos.SqDistance2D(upos);
 			if (dSq < bestSq) { bestSq = dSq; bestId = u.id; }
-		}
+		});
 		result->unitID = bestId;
 		return;
 	}

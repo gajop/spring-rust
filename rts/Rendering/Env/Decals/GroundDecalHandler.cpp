@@ -1753,8 +1753,11 @@ void CGroundDecalHandler::ExplosionOccurred(const CExplosionParams& event) {
 		event.weaponDef
 	};
 	if (SimRenderBridge::IsSimThread()) {
+		if (!GetDrawDecals() || smfDrawer == nullptr || !smfDrawer->UseAdvShading())
+			return;
 		std::lock_guard<std::mutex> lk(pendingExplosionsMutex);
-		pendingExplosions.emplace_back(std::move(info));
+		if (pendingExplosions.size() < 256)
+			pendingExplosions.emplace_back(std::move(info));
 		return;
 	}
 	AddExplosion(std::move(info));

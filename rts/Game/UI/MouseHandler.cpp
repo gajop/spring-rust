@@ -28,7 +28,9 @@
 #include "Rendering/GL/SubState.h"
 #include "Rendering/Textures/Bitmap.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Game/UI/Groups/Group.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/SimRenderBridge.h"
@@ -792,7 +794,19 @@ std::string CMouseHandler::GetCurrentTooltip() const
 	const CUnit* unit = nullptr;
 	const CFeature* feature = nullptr;
 
-	{
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		std::int32_t hitUnitId = -1;
+		std::int32_t hitFeatureId = -1;
+		dist = SimRenderBridge::GuiTraceRaySnapshot(*snap, camera->GetPos(), dir, range, hitUnitId, hitFeatureId, true, false, true);
+		if (hitUnitId >= 0) {
+			if (const auto* u = snap->FindUnit(hitUnitId); u != nullptr && u->unitDef != nullptr)
+				return u->unitDef->humanName;
+		}
+		if (hitFeatureId >= 0) {
+			if (const auto* f = snap->FindFeature(hitFeatureId); f != nullptr && f->featureDef != nullptr)
+				return f->featureDef->description;
+		}
+	} else {
 		dist = TraceRay::GuiTraceRay(camera->GetPos(), dir, range, nullptr, unit, feature, true, false, true);
 
 		if (unit    != nullptr) return CTooltipConsole::MakeUnitString(unit);

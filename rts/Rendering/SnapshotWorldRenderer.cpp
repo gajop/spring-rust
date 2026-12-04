@@ -26,6 +26,7 @@
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelMisc.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/3DModelVAO.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
 #include "Rendering/RenderProfile.h"
 #include "Rendering/Shaders/Shader.h"
@@ -304,9 +305,13 @@ void DrawBinnedUnits(
 	orderedBins.clear();
 	unbinned.clear();
 
+	const std::uint32_t passMask = shadowPass ? (alphaPass ? DrawFlags::SO_SHTRAN_FLAG : DrawFlags::SO_SHOPAQ_FLAG) : (alphaPass ? DrawFlags::SO_ALPHAF_FLAG : DrawFlags::SO_OPAQUE_FLAG);
+
 	for (const auto& u : snap.units) {
 		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
 		if (noDraw || u.isInVoid || u.model == nullptr)
+			continue;
+		if ((SimRenderBridge::GetRenderUnitEngineDrawMask(u.id, 0xFFu) & passMask) == 0)
 			continue;
 		if (!shadowPass && u.isIcon)
 			continue;
@@ -475,17 +480,37 @@ void DrawBinnedUnits(
 				unitDrawer->SetupAlphaDrawing(false);
 			else
 				unitDrawer->SetupOpaqueDrawing(false);
-			int binTeam = -1;
-			for (const auto* u : unbinned) {
-				if (u->model == nullptr)
-					continue;
-				CModelDrawerHelper::PushModelRenderState(u->model->type);
-				CModelDrawerHelper::PushModelRenderState(u->model);
-				const float alpha = u->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
-				CUnitDrawer::SetTeamColor(u->team, alpha);
-				DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, binTeam);
-				CModelDrawerHelper::PopModelRenderState(u->model);
-				CModelDrawerHelper::PopModelRenderState(u->model->type);
+			const IModelDrawerState* mds = CUnitDrawer::GetModelDrawerState();
+			if (mds != nullptr && !mds->IsLegacy()) {
+				const auto oldMatMode = mds->SetMatrixMode(ShaderMatrixModes::STATIC_MATMODE);
+				auto& smv = S3DModelVAO::GetInstance();
+				smv.Bind();
+				for (const auto* u : unbinned) {
+					if (u->model == nullptr)
+						continue;
+					CModelDrawerHelper::PushModelRenderState(u->model->type);
+					CModelDrawerHelper::BindModelTypeTexture(u->model->type, u->model->textureType);
+					const float alpha = u->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
+					CUnitDrawer::SetTeamColor(u->team, alpha);
+					mds->SetStaticModelMatrix(u->drawTransform);
+					smv.SubmitImmediately(u->model, SimRenderBridge::GetRenderUnitPaletteIndex(u->id, u->paletteIndex));
+					CModelDrawerHelper::PopModelRenderState(u->model->type);
+				}
+				smv.Unbind();
+				mds->SetMatrixMode(oldMatMode);
+			} else {
+				int binTeam = -1;
+				for (const auto* u : unbinned) {
+					if (u->model == nullptr)
+						continue;
+					CModelDrawerHelper::PushModelRenderState(u->model->type);
+					CModelDrawerHelper::PushModelRenderState(u->model);
+					const float alpha = u->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
+					CUnitDrawer::SetTeamColor(u->team, alpha);
+					DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, binTeam);
+					CModelDrawerHelper::PopModelRenderState(u->model);
+					CModelDrawerHelper::PopModelRenderState(u->model->type);
+				}
 			}
 			if (alphaPass)
 				unitDrawer->ResetAlphaDrawing(false);
@@ -514,9 +539,13 @@ void DrawBinnedFeatures(
 	orderedBins.clear();
 	unbinned.clear();
 
+	const std::uint32_t passMask = shadowPass ? (alphaPass ? DrawFlags::SO_SHTRAN_FLAG : DrawFlags::SO_SHOPAQ_FLAG) : (alphaPass ? DrawFlags::SO_ALPHAF_FLAG : DrawFlags::SO_OPAQUE_FLAG);
+
 	for (const auto& f : snap.features) {
 		const bool noDraw = SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw);
 		if (noDraw || f.isInVoid || f.model == nullptr || f.drawAlpha <= 0.0f)
+			continue;
+		if ((SimRenderBridge::GetRenderFeatureEngineDrawMask(f.id, 0xFFu) & passMask) == 0)
 			continue;
 		const bool isAlpha = (f.drawAlpha < 0.99f);
 		if (alphaPass != isAlpha)
@@ -604,16 +633,35 @@ void DrawBinnedFeatures(
 				featureDrawer->SetupAlphaDrawing(false);
 			else
 				featureDrawer->SetupOpaqueDrawing(false);
-			int binTeam = -1;
-			for (const auto* f : unbinned) {
-				if (f->model == nullptr)
-					continue;
-				CModelDrawerHelper::PushModelRenderState(f->model->type);
-				CModelDrawerHelper::PushModelRenderState(f->model);
-				CUnitDrawer::SetTeamColor(f->team, f->drawAlpha);
-				DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, binTeam);
-				CModelDrawerHelper::PopModelRenderState(f->model);
-				CModelDrawerHelper::PopModelRenderState(f->model->type);
+			const IModelDrawerState* mds = CFeatureDrawer::GetModelDrawerState();
+			if (mds != nullptr && !mds->IsLegacy()) {
+				const auto oldMatMode = mds->SetMatrixMode(ShaderMatrixModes::STATIC_MATMODE);
+				auto& smv = S3DModelVAO::GetInstance();
+				smv.Bind();
+				for (const auto* f : unbinned) {
+					if (f->model == nullptr)
+						continue;
+					CModelDrawerHelper::PushModelRenderState(f->model->type);
+					CModelDrawerHelper::BindModelTypeTexture(f->model->type, f->model->textureType);
+					CUnitDrawer::SetTeamColor(f->team, f->drawAlpha);
+					mds->SetStaticModelMatrix(f->drawTransform);
+					smv.SubmitImmediately(f->model, SimRenderBridge::GetRenderFeaturePaletteIndex(f->id, f->paletteIndex));
+					CModelDrawerHelper::PopModelRenderState(f->model->type);
+				}
+				smv.Unbind();
+				mds->SetMatrixMode(oldMatMode);
+			} else {
+				int binTeam = -1;
+				for (const auto* f : unbinned) {
+					if (f->model == nullptr)
+						continue;
+					CModelDrawerHelper::PushModelRenderState(f->model->type);
+					CModelDrawerHelper::PushModelRenderState(f->model);
+					CUnitDrawer::SetTeamColor(f->team, f->drawAlpha);
+					DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, binTeam);
+					CModelDrawerHelper::PopModelRenderState(f->model);
+					CModelDrawerHelper::PopModelRenderState(f->model->type);
+				}
 			}
 			if (alphaPass)
 				featureDrawer->ResetAlphaDrawing(false);
@@ -645,7 +693,6 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 	// Mirror CUnitDrawerData::UpdatePoses icon scaling calculation.
 	const float iconScale = CUnitDrawer::GetUnitIconScaleUI();
 	const float iconFadeStart = CUnitDrawer::GetUnitIconFadeStart();
-	const bool useScreenIcons = CUnitDrawer::UseScreenIcons();
 	const bool iconHideWithUI = CUnitDrawer::IconHideWithUI();
 	constexpr float iconSizeMultGlobal = 0.005f; // matches CUnitDrawerData::iconSizeMult (1/200)
 	const float iconSizeBase = std::max(1.0f, std::max(globalRendering->viewSizeX, globalRendering->viewSizeY) * iconSizeMultGlobal * iconScale);
@@ -671,7 +718,7 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
 		const bool drawIcon = SimRenderBridge::GetRenderUnitDrawIcon(u.id, u.drawIcon);
 		const std::size_t iconIdx = ResolveUnitIconIndex(u);
-		if (!useScreenIcons || !drawIcon || (game->hideInterface && iconHideWithUI) ||
+		if (!drawIcon || (game->hideInterface && iconHideWithUI) ||
 			iconIdx == icon::INVALID_ICON_INDEX || u.health <= 0.0f || u.beingBuilt || noDraw || u.isInVoid)
 		{
 			u.isIcon = false;
@@ -838,8 +885,9 @@ void DrawAlphaFeatures(const SimRenderBridge::RenderSnapshot& snap)
 
 std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u)
 {
-	if (u.currentIconIndex != icon::INVALID_ICON_INDEX)
-		return u.currentIconIndex;
+	const std::size_t idx = SimRenderBridge::GetRenderUnitIcon(u.id, u.currentIconIndex);
+	if (idx != icon::INVALID_ICON_INDEX)
+		return idx;
 	if (u.unitDef != nullptr)
 		return icon::iconHandler.GetIconIdxOrDefault(u.unitDef->iconName);
 	return icon::INVALID_ICON_INDEX;

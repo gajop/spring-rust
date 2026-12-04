@@ -216,6 +216,7 @@ class CLuaHandle : public CEventClient
 		std::string GetTooltip(int x, int y) override;
 
 		bool DefaultCommand(const CUnit* unit, const CFeature* feature, int& cmd) override;
+		bool DefaultCommandByID(int unitID, int featureID, int& cmd) override;
 
 		void ActiveCommandChanged(const SCommandDescription* cmdDesc) override;
 		void CameraRotationChanged(const float3& rot) override;

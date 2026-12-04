@@ -46,8 +46,8 @@ static void NativeGetPositionLosState(const GetPositionLosStateQuery* query, Get
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
 		result->state.inLos = gLos || snap->losMap.InSight(position, query->allyTeamID);
-		result->state.inRadar = result->state.inLos;
-		result->state.inJammer = false;
+		result->state.inRadar = gLos || snap->radarMap.InSight(position, query->allyTeamID);
+		result->state.inJammer = snap->jammerMap.InSight(position, query->allyTeamID);
 		result->state.inLosOrRadar = result->state.inLos || result->state.inRadar;
 		return;
 	}
@@ -97,7 +97,7 @@ static void NativeIsPosInRadar(const IsPosInRadarQuery* query, IsPosInRadarResul
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const bool gLos = (query->allyTeamID >= 0 && query->allyTeamID < 64) && snap->globalLos[query->allyTeamID];
-		result->inRadar = gLos || snap->losMap.InSight(position, query->allyTeamID);
+		result->inRadar = gLos || snap->radarMap.InSight(position, query->allyTeamID);
 		return;
 	}
 	result->inRadar = losHandler->InRadar(position, query->allyTeamID);
@@ -227,7 +227,7 @@ static void NativeIsUnitInJammer(const IsUnitInJammerQuery* query, IsUnitInJamme
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->error = nullptr;
-		result->inJammer = false;
+		result->inJammer = snap->jammerMap.InSight(u->pos, query->allyTeamID);
 		return;
 	}
 

@@ -12,6 +12,7 @@
 
 #include "Lua/LuaObjectMaterial.h"
 #include "Sim/Misc/CollisionVolume.h"
+#include "Sim/Misc/TeamStatistics.h"
 #include "System/Matrix44f.h"
 #include "System/Misc/SpringTime.h"
 #include "System/Transform.hpp"
@@ -40,6 +41,9 @@ struct DeferredRenderAction {
 	enum class Kind : std::uint8_t {
 		CreateEndGameBox,
 		ClearSelection,
+		RemoveSelectedUnit,
+		ClearUnitGroup,
+		PossibleCommandChange,
 		PlayerStartSpectating,
 		PlayerJoinTeam,
 		FpsControlStart,
@@ -109,12 +113,28 @@ struct UnitSnap {
 	bool drawIcon = true;
 	bool hasCommandAI = false;
 	bool isFactory = false;
+	bool isBuilder = false;
+	bool immobile = false;
+	bool activated = false;
+	bool wantCloak = false;
+	bool repeatOrders = false;
+	bool useHighTrajectory = false;
+	bool armoredState = false;
+	bool blocking = false;
+	bool crushable = false;
+	bool blockEnemyPushing = false;
+	bool blockHeightChanges = false;
+	std::uint32_t collidableState = 0;
 
+	std::uint32_t category = 0;
+	std::int32_t buildFacing = 0;
 	std::int32_t fireState = 0;
 	std::int32_t moveState = 0;
 	std::int16_t heading = 0;
 	std::int32_t transporterId = -1;
 	std::int32_t selfDCountdown = 0;
+	float armoredMultiple = 1.0f;
+	float decloakDistance = 0.0f;
 	float experience = 0.0f;
 	float metalMake = 0.0f;
 	float metalUse = 0.0f;
@@ -205,6 +225,12 @@ struct FeatureSnap {
 	bool isInVoid = false;
 	bool noFade = false;
 	bool noSelect = false;
+	bool blocking = false;
+	bool crushable = false;
+	bool blockEnemyPushing = false;
+	bool blockHeightChanges = false;
+	std::uint32_t collidableState = 0;
+	std::int32_t resurrectUnitDefId = -1;
 	mutable float drawAlpha = 1.0f;
 
 	float3 pos = ZeroVector;
@@ -300,6 +326,17 @@ struct TeamSnap {
 	std::uint32_t maxUnits = 0;
 	std::uint32_t rulesParamOffset = 0;
 	std::uint32_t rulesParamCount = 0;
+	TeamStatistics currentStats{};
+};
+
+struct PlayerSnap {
+	std::int32_t playerId = -1;
+	std::int32_t team = -1;
+	std::int32_t controlledUnitId = -1;
+	bool active = false;
+	bool spectator = false;
+	std::uint32_t rulesParamOffset = 0;
+	std::uint32_t rulesParamCount = 0;
 };
 
 struct RenderSnapshot {
@@ -328,6 +365,8 @@ struct RenderSnapshot {
 
 	std::vector<TeamSnap> teams;
 	std::vector<RulesParamSnap> teamRulesParams;
+	std::vector<PlayerSnap> players;
+	std::vector<RulesParamSnap> playerRulesParams;
 
 	std::vector<PieceSnap> pieces;
 	std::vector<RulesParamSnap> unitRulesParams;
@@ -340,9 +379,92 @@ struct RenderSnapshot {
 
 	LosMapSnap losMap;
 	LosMapSnap airLosMap;
+	LosMapSnap radarMap;
+	LosMapSnap jammerMap;
 
 	std::vector<DeferredWasmEvent> events;
 	std::vector<DeferredRenderAction> renderActions;
+
+	// Lazy render-thread-only acceleration structures (built on first query, cleared in CaptureSnapshot).
+	mutable bool teamIndexBuilt = false;
+	mutable std::vector<std::vector<std::uint32_t>> unitsByTeam;
+
+	mutable bool spatialGridBuilt = false;
+	mutable float spatialInvCellSize = 1.0f / 256.0f;
+	mutable int spatialGridW = 0;
+	mutable int spatialGridH = 0;
+	mutable std::vector<std::int32_t> unitCellHeads;
+	mutable std::vector<std::int32_t> unitCellNext;
+	mutable std::vector<std::int32_t> featureCellHeads;
+	mutable std::vector<std::int32_t> featureCellNext;
+
+	void ClearLazyIndices() const {
+		teamIndexBuilt = false;
+		spatialGridBuilt = false;
+	}
+	void EnsureTeamIndex() const;
+	void EnsureSpatialGrid() const;
+
+	const std::vector<std::uint32_t>& GetTeamUnitIndices(int teamId) const {
+		EnsureTeamIndex();
+		static const std::vector<std::uint32_t> kEmpty;
+		if (teamId < 0 || static_cast<std::size_t>(teamId) >= unitsByTeam.size())
+			return kEmpty;
+		return unitsByTeam[teamId];
+	}
+
+	template <typename Fn>
+	void ForEachUnitInBox(float minX, float minZ, float maxX, float maxZ, Fn&& fn) const {
+		EnsureSpatialGrid();
+		if (spatialGridW <= 0 || spatialGridH <= 0)
+			return;
+		const int x0 = std::clamp(static_cast<int>(minX * spatialInvCellSize), 0, spatialGridW - 1);
+		const int x1 = std::clamp(static_cast<int>(maxX * spatialInvCellSize), 0, spatialGridW - 1);
+		const int z0 = std::clamp(static_cast<int>(minZ * spatialInvCellSize), 0, spatialGridH - 1);
+		const int z1 = std::clamp(static_cast<int>(maxZ * spatialInvCellSize), 0, spatialGridH - 1);
+		for (int cz = z0; cz <= z1; ++cz) {
+			const int rowOff = cz * spatialGridW;
+			for (int cx = x0; cx <= x1; ++cx) {
+				for (std::int32_t idx = unitCellHeads[rowOff + cx]; idx >= 0; idx = unitCellNext[idx]) {
+					fn(units[idx]);
+				}
+			}
+		}
+	}
+
+	template <typename Fn>
+	void ForEachFeatureInBox(float minX, float minZ, float maxX, float maxZ, Fn&& fn) const {
+		EnsureSpatialGrid();
+		if (spatialGridW <= 0 || spatialGridH <= 0)
+			return;
+		const int x0 = std::clamp(static_cast<int>(minX * spatialInvCellSize), 0, spatialGridW - 1);
+		const int x1 = std::clamp(static_cast<int>(maxX * spatialInvCellSize), 0, spatialGridW - 1);
+		const int z0 = std::clamp(static_cast<int>(minZ * spatialInvCellSize), 0, spatialGridH - 1);
+		const int z1 = std::clamp(static_cast<int>(maxZ * spatialInvCellSize), 0, spatialGridH - 1);
+		for (int cz = z0; cz <= z1; ++cz) {
+			const int rowOff = cz * spatialGridW;
+			for (int cx = x0; cx <= x1; ++cx) {
+				for (std::int32_t idx = featureCellHeads[rowOff + cx]; idx >= 0; idx = featureCellNext[idx]) {
+					fn(features[idx]);
+				}
+			}
+		}
+	}
+
+	const PlayerSnap* FindPlayer(std::int32_t playerId) const {
+		if (playerId < 0 || static_cast<std::size_t>(playerId) >= players.size())
+			return nullptr;
+		return &players[playerId];
+	}
+
+	const RulesParamSnap* FindPlayerRulesParam(const PlayerSnap& p, std::string_view name) const {
+		const std::uint32_t end = p.rulesParamOffset + p.rulesParamCount;
+		for (std::uint32_t i = p.rulesParamOffset; i < end; ++i) {
+			if (playerRulesParams[i].name == name)
+				return &playerRulesParams[i];
+		}
+		return nullptr;
+	}
 
 	const UnitSnap* FindUnit(std::int32_t id) const {
 		if (id < 0 || static_cast<std::size_t>(id) >= unitIdToIdx.size())
@@ -487,6 +609,22 @@ void SetRenderUnitNoSelect(std::int32_t unitId, bool noSelect);
 bool GetRenderUnitNoSelect(std::int32_t unitId, bool fallback);
 void SetRenderUnitGroup(std::int32_t unitId, std::int32_t groupId);
 std::int32_t GetRenderUnitGroup(std::int32_t unitId);
+void SetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t mask);
+std::uint32_t GetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t fallback);
+void SetRenderUnitLuaDraw(std::int32_t unitId, bool luaDraw);
+bool GetRenderUnitLuaDraw(std::int32_t unitId, bool fallback);
+void SetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool alwaysUpdate);
+bool GetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool fallback);
+void SetRenderUnitNoMinimap(std::int32_t unitId, bool noMinimap);
+bool GetRenderUnitNoMinimap(std::int32_t unitId, bool fallback);
+void SetRenderUnitNoGroup(std::int32_t unitId, bool noGroup);
+bool GetRenderUnitNoGroup(std::int32_t unitId, bool fallback);
+void SetRenderUnitIcon(std::int32_t unitId, std::size_t iconIndex);
+std::size_t GetRenderUnitIcon(std::int32_t unitId, std::size_t fallback);
+void SetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t paletteIndex);
+std::uint16_t GetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t fallback);
+void SetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t paletteIndex);
+std::uint16_t GetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t fallback);
 
 void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId);
 const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, std::uint32_t lodIdx);

@@ -174,12 +174,16 @@ static void NativeSetLODCount(const SetObjectLODCountQuery* query, ObjectRenderi
 	result->error = nullptr;
 	result->success = false;
 
-	if (query->lodCount > 1024) {
-		SetFailure(result, &INVALID_ARGUMENT_ERROR);
-		return;
-	}
 	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		if (query->lodCount > 1024) {
+			SetFailure(result, &INVALID_ARGUMENT_ERROR);
+			return;
+		}
 		LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+		if (matData == nullptr) {
+			SetFailure(result, &INVALID_OBJECT_ERROR);
+			return;
+		}
 		matData->SetLODCount(query->lodCount);
 		result->success = true;
 		return;

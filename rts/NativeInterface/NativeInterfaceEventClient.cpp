@@ -2440,9 +2440,13 @@ std::string NativeInterfaceEventClient::GetTooltip(int x, int y) {
 }
 
 bool NativeInterfaceEventClient::DefaultCommand(const CUnit* unit, const CFeature* feature, int& cmd) {
+	return DefaultCommandByID((unit != nullptr) ? unit->id : -1, (feature != nullptr) ? feature->id : -1, cmd);
+}
+
+bool NativeInterfaceEventClient::DefaultCommandByID(int unitID, int featureID, int& cmd) {
 	DefaultCommandQuery query = {
-		.unitID = (unit != nullptr) ? unit->id : -1,
-		.featureID = (feature != nullptr) ? feature->id : -1,
+		.unitID = unitID,
+		.featureID = featureID,
 		.currentCommand = cmd
 	};
 	DefaultCommandResult directResult = {.error = nullptr, .value = false, .command = cmd};

@@ -310,6 +310,7 @@ class CEventClient
 		virtual std::string GetTooltip(int x, int y);
 
 		virtual bool DefaultCommand(const CUnit* unit, const CFeature* feature, int& cmd);
+		virtual bool DefaultCommandByID(int unitID, int featureID, int& cmd);
 
 		virtual void ActiveCommandChanged(const SCommandDescription* cmdDesc);
 		virtual void CameraRotationChanged(const float3& rot);

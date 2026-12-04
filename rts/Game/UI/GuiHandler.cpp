@@ -1739,12 +1739,17 @@ int CGuiHandler::GetDefaultCommand(int x, int y, const float3& cameraPos, const 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		std::int32_t hitUnitId = -1;
 		std::int32_t hitFeatureId = -1;
-		const float viewRange = camera->GetFarPlaneDist() * 1.4f;
-		const float dist = SimRenderBridge::GuiTraceRaySnapshot(
-			*snap, cameraPos, mouseDir, viewRange, hitUnitId, hitFeatureId, true, false, true);
-		const float3 hit = cameraPos + mouseDir * dist;
-		if (hitUnitId < 0 && hitFeatureId < 0 && !hit.IsInBounds())
-			return -1;
+		if ((ir == minimap) && (minimap->FullProxy())) {
+			if (const auto* su = minimap->GetSelectUnitSnapshot(minimap->GetMapPosition(x, y), *snap))
+				hitUnitId = su->id;
+		} else {
+			const float viewRange = camera->GetFarPlaneDist() * 1.4f;
+			const float dist = SimRenderBridge::GuiTraceRaySnapshot(
+				*snap, cameraPos, mouseDir, viewRange, hitUnitId, hitFeatureId, true, false, true);
+			const float3 hit = cameraPos + mouseDir * dist;
+			if (hitUnitId < 0 && hitFeatureId < 0 && !hit.IsInBounds())
+				return -1;
+		}
 		cmdID = selectedUnitsHandler.GetDefaultCmdSnapshot(hitUnitId, hitFeatureId);
 	} else {
 		const CUnit* unit = nullptr;
@@ -2329,34 +2334,49 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 		}
 
 		case CMDTYPE_ICON_UNIT: {
-			const CUnit* unit = nullptr;
-			const CFeature* feature = nullptr;
+			int hitUnitId = -1;
+			if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+				std::int32_t snapFeatId = -1;
+				SimRenderBridge::GuiTraceRaySnapshot(*snap, cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, hitUnitId, snapFeatId, true);
+			} else {
+				const CUnit* unit = nullptr;
+				const CFeature* feature = nullptr;
+				TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, nullptr, unit, feature, true);
+				if (unit != nullptr)
+					hitUnitId = unit->id;
+			}
 
-			TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, nullptr, unit, feature, true);
-
-			if (unit == nullptr)
+			if (hitUnitId < 0)
 				return defaultRet;
 
 			Command c(commands[tempInCommand].id, CreateOptions(button));
-			c.PushParam(unit->id);
+			c.PushParam(hitUnitId);
 			return CheckCommand(c);
 		}
 
 		case CMDTYPE_ICON_UNIT_OR_MAP: {
 			Command c(commands[tempInCommand].id, CreateOptions(button));
 
-			const CUnit* unit = nullptr;
-			const CFeature* feature = nullptr;
-
 			const float traceDist = camera->GetFarPlaneDist() * 1.4f;
-			const float isectDist = TraceRay::GuiTraceRay(cameraPos, mouseDir, traceDist, nullptr, unit, feature, true);
+			int hitUnitId = -1;
+			float isectDist = -1.0f;
+			if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+				std::int32_t snapFeatId = -1;
+				isectDist = SimRenderBridge::GuiTraceRaySnapshot(*snap, cameraPos, mouseDir, traceDist, hitUnitId, snapFeatId, true);
+			} else {
+				const CUnit* unit = nullptr;
+				const CFeature* feature = nullptr;
+				isectDist = TraceRay::GuiTraceRay(cameraPos, mouseDir, traceDist, nullptr, unit, feature, true);
+				if (unit != nullptr)
+					hitUnitId = unit->id;
+			}
 
 			if (isectDist > (traceDist - 300.0f))
 				return defaultRet;
 
-			if (unit != nullptr) {
+			if (hitUnitId >= 0) {
 				// clicked on unit
-				c.PushParam(unit->id);
+				c.PushParam(hitUnitId);
 			} else {
 				// clicked in map
 				c.PushPos(cameraPos + (mouseDir * isectDist));
@@ -2410,20 +2430,29 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 			Command c(commands[tempInCommand].id, CreateOptions(button));
 
 			if (mouse->buttons[button].movement <= mouse->dragCircleCommandThreshold) {
-				const CUnit* unit = nullptr;
-				const CFeature* feature = nullptr;
-				const float dist2 = TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, NULL, unit, feature, true);
+				int hitUnitId = -1;
+				int hitFeatureId = -1;
+				float dist2 = -1.0f;
+				if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+					dist2 = SimRenderBridge::GuiTraceRaySnapshot(*snap, cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, hitUnitId, hitFeatureId, true);
+				} else {
+					const CUnit* unit = nullptr;
+					const CFeature* feature = nullptr;
+					dist2 = TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, NULL, unit, feature, true);
+					if (unit != nullptr) hitUnitId = unit->id;
+					if (feature != nullptr) hitFeatureId = feature->id;
+				}
 
 				if (dist2 > (camera->GetFarPlaneDist() * 1.4f - 300) && (commands[tempInCommand].type != CMDTYPE_ICON_UNIT_FEATURE_OR_AREA))
 					return defaultRet;
 
-				if (feature && commands[tempInCommand].type == CMDTYPE_ICON_UNIT_FEATURE_OR_AREA) { // clicked on feature
-					c.PushParam(unitHandler.MaxUnits() + feature->id);
-				} else if (unit && commands[tempInCommand].type != CMDTYPE_ICON_AREA) { // clicked on unit
+				if (hitFeatureId >= 0 && commands[tempInCommand].type == CMDTYPE_ICON_UNIT_FEATURE_OR_AREA) { // clicked on feature
+					c.PushParam(unitHandler.MaxUnits() + hitFeatureId);
+				} else if (hitUnitId >= 0 && commands[tempInCommand].type != CMDTYPE_ICON_AREA) { // clicked on unit
 					if (c.GetID() == CMD_RESURRECT)
 						return defaultRet; // cannot resurrect units!
 
-					c.PushParam(unit->id);
+					c.PushParam(hitUnitId);
 				} else {
 					// clicked in map; only attack ground if command explicitly set
 					if (explicitCommand < 0 || !ZeroRadiusAllowed(c))
@@ -2471,18 +2500,25 @@ Command CGuiHandler::GetCommand(int mouseX, int mouseY, int buttonHint, bool pre
 			Command c(commands[tempInCommand].id, CreateOptions(button));
 
 			if (mouse->buttons[button].movement <= mouse->dragBoxCommandThreshold) {
-				const CUnit* unit = nullptr;
-				const CFeature* feature = nullptr;
-
 				const float traceDist = camera->GetFarPlaneDist() * 1.4f;
-				const float outerDist = TraceRay::GuiTraceRay(cameraPos, mouseDir, traceDist, nullptr, unit, feature, true);
+				int hitUnitId = -1;
+				float outerDist = -1.0f;
+				if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+					std::int32_t snapFeatId = -1;
+					outerDist = SimRenderBridge::GuiTraceRaySnapshot(*snap, cameraPos, mouseDir, traceDist, hitUnitId, snapFeatId, true);
+				} else {
+					const CUnit* unit = nullptr;
+					const CFeature* feature = nullptr;
+					outerDist = TraceRay::GuiTraceRay(cameraPos, mouseDir, traceDist, nullptr, unit, feature, true);
+					if (unit != nullptr) hitUnitId = unit->id;
+				}
 
 				if (outerDist > (traceDist - 300.0f))
 					return defaultRet;
 
-				if (unit != nullptr) {
+				if (hitUnitId >= 0) {
 					// clicked on unit
-					c.PushParam(unit->id);
+					c.PushParam(hitUnitId);
 				} else {
 					// clicked in map; only attack ground if command explicitly set
 					if (explicitCommand < 0)
@@ -2610,22 +2646,33 @@ size_t CGuiHandler::GetBuildPositions(const BuildInfo& startInfo, const BuildInf
 	buildInfos.reserve(16);
 
 	if (GetQueueKeystate() && KeyInput::GetKeyModState(KMOD_CTRL)) {
-		const CUnit* unit = nullptr;
-		const CFeature* feature = nullptr;
-
-		TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, nullptr, unit, feature, startInfo.def->floatOnWater);
-
-		if (unit != nullptr) {
-			other.def = unit->unitDef;
-			other.pos = unit->pos;
-			other.buildFacing = unit->buildFacing;
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			std::int32_t hitUnitId = -1;
+			std::int32_t hitFeatId = -1;
+			SimRenderBridge::GuiTraceRaySnapshot(*snap, cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, hitUnitId, hitFeatId, startInfo.def->floatOnWater);
+			if (const auto* su = (hitUnitId >= 0) ? snap->FindUnit(hitUnitId) : nullptr; su != nullptr && su->unitDef != nullptr) {
+				other.def = su->unitDef;
+				other.pos = su->pos;
+				other.buildFacing = su->buildFacing;
+			}
 		} else {
-			const Command c = CGameHelper::GetBuildCommand(cameraPos, mouseDir);
+			const CUnit* unit = nullptr;
+			const CFeature* feature = nullptr;
 
-			if (c.GetID() < 0 && c.GetNumParams() == 4) {
-				other.pos = c.GetPos(0);
-				other.def = unitDefHandler->GetUnitDefByID(-c.GetID());
-				other.buildFacing = int(c.GetParam(3));
+			TraceRay::GuiTraceRay(cameraPos, mouseDir, camera->GetFarPlaneDist() * 1.4f, nullptr, unit, feature, startInfo.def->floatOnWater);
+
+			if (unit != nullptr) {
+				other.def = unit->unitDef;
+				other.pos = unit->pos;
+				other.buildFacing = unit->buildFacing;
+			} else {
+				const Command c = CGameHelper::GetBuildCommand(cameraPos, mouseDir);
+
+				if (c.GetID() < 0 && c.GetNumParams() == 4) {
+					other.pos = c.GetPos(0);
+					other.def = unitDefHandler->GetUnitDefByID(-c.GetID());
+					other.buildFacing = int(c.GetParam(3));
+				}
 			}
 		}
 	}
@@ -3826,69 +3873,120 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 	const float maxTraceDist = camera->GetFarPlaneDist() * 1.4f;
 	      float rayTraceDist = -1.0f;
 
+	int pointeeUnitId = -1;
 	if (GetQueueKeystate()) {
-		const CUnit* unit = nullptr;
-		const CFeature* feature = nullptr;
-
-		if (minimapCoors) {
-			unit = minimap->GetSelectUnit(tracePos);
-		} else {
-			// ignore the returned distance, we don't care about it here
-			TraceRay::GuiTraceRay(tracePos, traceDir, maxTraceDist, nullptr, unit, feature, false);
-		}
-
-		if (unit != nullptr && (gu->spectatingFullView || unit->IsInLosForAllyTeam(gu->myAllyTeam))) {
-			pointeeUnit = unit;
-
-			const UnitDef* unitdef = unit->unitDef;
-			const bool enemyUnit = ((unit->allyteam != gu->myAllyTeam) && !gu->spectatingFullView);
-
-			if (enemyUnit && unitdef->decoyDef != nullptr)
-				unitdef = unitdef->decoyDef;
-
-			DrawUnitDefRanges(unit, unitdef, unit->pos);
-
-			// draw (primary) weapon range
-			if (!unit->weapons.empty()) {
-				glDisable(GL_DEPTH_TEST);
-				glBallisticCircle(unit->weapons[0], { cmdColors.rangeAttack }, 40, unit->pos, {unit->maxRange, 0.0f, mapInfo->map.gravity});
-				glEnable(GL_DEPTH_TEST);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			const SimRenderBridge::UnitSnap* su = nullptr;
+			if (minimapCoors) {
+				su = minimap->GetSelectUnitSnapshot(tracePos, *snap);
+			} else {
+				std::int32_t hitUnitId = -1;
+				std::int32_t hitFeatId = -1;
+				SimRenderBridge::GuiTraceRaySnapshot(*snap, tracePos, traceDir, maxTraceDist, hitUnitId, hitFeatId, false);
+				if (hitUnitId >= 0)
+					su = snap->FindUnit(hitUnitId);
 			}
-			// draw decloak distance
-			if (pointeeUnit->decloakDistance > 0.0f) {
-				if (pointeeUnit->unitDef->decloakSpherical && globalRendering->drawDebug) {
-					CMatrix44f mat;
-					mat.Translate(unit->midPos);
-					mat.RotateX(90.0f * math::DEG_TO_RAD);
-					mat.Scale(OnesVector * pointeeUnit->decloakDistance);
-
-					GL::shapes.DrawWireSphere(16, 16, mat, cmdColors.rangeDecloak);
-				} else { // cylindrical
-					glSurfaceCircle(unit->pos, unit->decloakDistance, { cmdColors.rangeDecloak }, 40);
+			const int myAlly = gu->myAllyTeam;
+			const bool inLos = (su != nullptr) && (gu->spectatingFullView || (myAlly >= 0 && myAlly < 64 && ((su->inLosMask & (1ull << myAlly)) != 0 || snap->globalLos[myAlly])));
+			if (su != nullptr && inLos && su->unitDef != nullptr) {
+				pointeeUnitId = su->id;
+				const UnitDef* unitdef = su->unitDef;
+				const bool enemyUnit = ((su->allyTeam != gu->myAllyTeam) && !gu->spectatingFullView);
+				if (enemyUnit && unitdef->decoyDef != nullptr)
+					unitdef = unitdef->decoyDef;
+				DrawUnitDefRanges(nullptr, unitdef, su->drawPos);
+				if (su->decloakDistance > 0.0f) {
+					if (unitdef->decloakSpherical && globalRendering->drawDebug) {
+						CMatrix44f mat;
+						mat.Translate(su->drawMidPos);
+						mat.RotateX(90.0f * math::DEG_TO_RAD);
+						mat.Scale(OnesVector * su->decloakDistance);
+						GL::shapes.DrawWireSphere(16, 16, mat, cmdColors.rangeDecloak);
+					} else {
+						glSurfaceCircle(su->drawPos, su->decloakDistance, { cmdColors.rangeDecloak }, 40);
+					}
 				}
 			}
+		} else {
+			const CUnit* unit = nullptr;
+			const CFeature* feature = nullptr;
 
-			// draw interceptor range
-			if (unitdef->maxCoverage > 0.0f) {
-				const CWeapon* w = enemyUnit? unit->stockpileWeapon: nullptr; // will be checked if any missiles are ready
+			if (minimapCoors) {
+				unit = minimap->GetSelectUnit(tracePos);
+			} else {
+				// ignore the returned distance, we don't care about it here
+				TraceRay::GuiTraceRay(tracePos, traceDir, maxTraceDist, nullptr, unit, feature, false);
+			}
 
-				// if this isn't the interceptor, then don't use it
-				if (w != nullptr && !w->weaponDef->interceptor)
-					w = nullptr;
+			if (unit != nullptr && (gu->spectatingFullView || unit->IsInLosForAllyTeam(gu->myAllyTeam))) {
+				pointeeUnit = unit;
+				pointeeUnitId = unit->id;
 
-				// shows as on if enemy, a non-stockpiled weapon, or if the stockpile has a missile
-				const SColor rangeInterceptorColor = (!enemyUnit || (w == nullptr) || w->numStockpiled) ?
-					SColor{ cmdColors.rangeInterceptorOn  }:
-					SColor{ cmdColors.rangeInterceptorOff };
+				const UnitDef* unitdef = unit->unitDef;
+				const bool enemyUnit = ((unit->allyteam != gu->myAllyTeam) && !gu->spectatingFullView);
 
-				glSurfaceCircle(unit->pos, unitdef->maxCoverage, rangeInterceptorColor, 40);
+				if (enemyUnit && unitdef->decoyDef != nullptr)
+					unitdef = unitdef->decoyDef;
+
+				DrawUnitDefRanges(unit, unitdef, unit->pos);
+
+				// draw (primary) weapon range
+				if (!unit->weapons.empty()) {
+					glDisable(GL_DEPTH_TEST);
+					glBallisticCircle(unit->weapons[0], { cmdColors.rangeAttack }, 40, unit->pos, {unit->maxRange, 0.0f, mapInfo->map.gravity});
+					glEnable(GL_DEPTH_TEST);
+				}
+				// draw decloak distance
+				if (pointeeUnit->decloakDistance > 0.0f) {
+					if (pointeeUnit->unitDef->decloakSpherical && globalRendering->drawDebug) {
+						CMatrix44f mat;
+						mat.Translate(unit->midPos);
+						mat.RotateX(90.0f * math::DEG_TO_RAD);
+						mat.Scale(OnesVector * pointeeUnit->decloakDistance);
+
+						GL::shapes.DrawWireSphere(16, 16, mat, cmdColors.rangeDecloak);
+					} else { // cylindrical
+						glSurfaceCircle(unit->pos, unit->decloakDistance, { cmdColors.rangeDecloak }, 40);
+					}
+				}
+
+				// draw interceptor range
+				if (unitdef->maxCoverage > 0.0f) {
+					const CWeapon* w = enemyUnit? unit->stockpileWeapon: nullptr; // will be checked if any missiles are ready
+
+					// if this isn't the interceptor, then don't use it
+					if (w != nullptr && !w->weaponDef->interceptor)
+						w = nullptr;
+
+					// shows as on if enemy, a non-stockpiled weapon, or if the stockpile has a missile
+					const SColor rangeInterceptorColor = (!enemyUnit || (w == nullptr) || w->numStockpiled) ?
+						SColor{ cmdColors.rangeInterceptorOn  }:
+						SColor{ cmdColors.rangeInterceptorOff };
+
+					glSurfaceCircle(unit->pos, unitdef->maxCoverage, rangeInterceptorColor, 40);
+				}
 			}
 		}
 	}
 
 	// draw buildings we are about to build
 	if ((size_t(inCommand) < commands.size()) && (commands[inCommand].type == CMDTYPE_ICON_BUILDING)) {
-		{
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			for (std::uint32_t idx : snap->GetTeamUnitIndices(gu->myTeam)) {
+				const auto& bu = snap->units[idx];
+				if (bu.isDead || bu.id == pointeeUnitId || bu.unitDef == nullptr || !bu.unitDef->builder)
+					continue;
+				if (!bu.unitDef->canmove || selectedUnitsHandler.selectedUnits.find(bu.id) != selectedUnitsHandler.selectedUnits.end()) {
+					const float radius = bu.unitDef->buildDistance;
+					static constexpr float mult[] = {1.0f, 1.0f, 1.0f, 0.3333f};
+					SColor color = SColor{ cmdColors.rangeBuild } * mult;
+					if (radius > 0.0f) {
+						glDisable(GL_TEXTURE_2D);
+						glSurfaceCircle(bu.drawPos, radius, color, 40);
+					}
+				}
+			}
+		} else {
 			// draw build distance for all immobile builders during build commands
 			for (const auto& [bid, builderCAI]: unitHandler.GetBuilderCAIs()) {
 				const CUnit* builder = builderCAI->owner;

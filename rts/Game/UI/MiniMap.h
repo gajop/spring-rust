@@ -16,6 +16,11 @@
 
 class CUnit;
 
+namespace SimRenderBridge {
+struct RenderSnapshot;
+struct UnitSnap;
+}
+
 namespace Shader {
 	struct IProgramObject;
 }
@@ -47,6 +52,7 @@ public:
 	static float2 WorldToMiniMap(const ViewRectangle& view, int rotation, float x, float z);
 	bool IsInView(float x, float z) const { return !HasViewRectangle() || viewRectangle.Contains(x, z); }
 	CUnit* GetSelectUnit(const float3& pos) const;
+	const SimRenderBridge::UnitSnap* GetSelectUnitSnapshot(const float3& pos, const SimRenderBridge::RenderSnapshot& snap) const;
 
 	void UpdateGeometry();
 	void SetGeometry(int px, int py, int sx, int sy);

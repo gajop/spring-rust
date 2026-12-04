@@ -5,8 +5,14 @@
 
 #include "System/SpringHash.h"
 
+#include <atomic>
 #include <cassert>
 #include <array>
+
+namespace SimRenderBridge {
+struct RenderSnapshot;
+const RenderSnapshot* RenderSnapshotPtr();
+}
 
 static constexpr size_t MAX_SYNC_HISTORY = 2500000; // 10MB, ~= 10 seconds of typical midgame
 static constexpr size_t MAX_SYNC_HISTORY_FRAMES = 1000;
@@ -23,9 +29,9 @@ class CSyncChecker {
 		/**
 		 * Whether one thread (doesn't have to be the current thread!!!) is currently processing a SimFrame.
 		 */
-		static bool InSyncedCode()    { return (inSyncedCode > 0); }
-		static void EnterSyncedCode() { ++inSyncedCode; }
-		static void LeaveSyncedCode() { assert(InSyncedCode()); --inSyncedCode; }
+		static bool InSyncedCode()    { return (SimRenderBridge::RenderSnapshotPtr() == nullptr) && (inSyncedCode.load(std::memory_order_relaxed) > 0); }
+		static void EnterSyncedCode() { inSyncedCode.fetch_add(1, std::memory_order_relaxed); }
+		static void LeaveSyncedCode() { assert(inSyncedCode.load(std::memory_order_relaxed) > 0); inSyncedCode.fetch_sub(1, std::memory_order_relaxed); }
 
 		/**
 		 * Keeps a running checksum over all assignments to synced variables.
@@ -76,7 +82,7 @@ class CSyncChecker {
 		 *
 		 * Whether one thread (doesn't have to current thread!!!) is currently processing a SimFrame.
 		 */
-		static thread_local int inSyncedCode;
+		static std::atomic<int> inSyncedCode;
 
 #ifdef SYNC_HISTORY
 		/**

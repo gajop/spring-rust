@@ -1680,6 +1680,25 @@ bool CGame::Draw() {
 				case SimRenderBridge::DeferredRenderAction::Kind::ClearSelection:
 					selectedUnitsHandler.ClearSelectedSnapshot();
 					break;
+				case SimRenderBridge::DeferredRenderAction::Kind::RemoveSelectedUnit:
+					selectedUnitsHandler.RemoveUnitSnapshot(act.intArg);
+					break;
+				case SimRenderBridge::DeferredRenderAction::Kind::ClearUnitGroup: {
+					const int oldGid = SimRenderBridge::GetRenderUnitGroup(act.intArg);
+					if (oldGid >= 0 && gu != nullptr && gu->myTeam >= 0 &&
+						static_cast<std::size_t>(gu->myTeam) < uiGroupHandlers.size()) {
+						if (CGroup* g = uiGroupHandlers[gu->myTeam].GetGroup(oldGid); g != nullptr) {
+							g->units.erase(act.intArg);
+							uiGroupHandlers[gu->myTeam].PushGroupChange(oldGid);
+						}
+					}
+					SimRenderBridge::SetRenderUnitGroup(act.intArg, -1);
+					break;
+				}
+				case SimRenderBridge::DeferredRenderAction::Kind::PossibleCommandChange:
+					selectedUnitsHandler.possibleCommandsChanged |= (act.intArg < 0 ||
+						selectedUnitsHandler.selectedUnits.find(act.intArg) != selectedUnitsHandler.selectedUnits.end());
+					break;
 				case SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating:
 					gu->spectating = true;
 					gu->spectatingFullView = true;
@@ -1734,6 +1753,7 @@ bool CGame::Draw() {
 		}
 		if (gotNewSnapshot && !skipping) {
 			sound->NewFrame();
+			waitCommandsAI.Update();
 			for (auto& grouphandler : uiGroupHandlers)
 				grouphandler.Update();
 			if (gu != nullptr && playerHandler.IsValidPlayer(gu->myPlayerNum)) {
@@ -2078,7 +2098,9 @@ void CGame::SimFrame() {
 	spring_lua_alloc_update_stats((gs->frameNum % GAME_SPEED) == 0);
 
 	if (!skipping) {
-		waitCommandsAI.Update();
+		// WaitCommandsAI manipulates UI selection; keep it on the Render thread during overlap.
+		if (!SimRenderBridge::IsSimThread())
+			waitCommandsAI.Update();
 		geometricObjects->Update();
 		eoh->Update();
 

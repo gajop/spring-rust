@@ -534,7 +534,8 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 
 	//transparent pass, comes last
 	if ((shadowGenBits & SHADOWGEN_BIT_PROJ) != 0) {
-		projectileDrawer->DrawShadowTransparent();
+		if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
+			projectileDrawer->DrawShadowTransparent();
 		eventHandler.DrawShadowPassTransparent();
 	}
 
