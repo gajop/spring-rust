@@ -577,6 +577,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.featureRulesParams.clear();
 	out.unitWeapons.clear();
 	out.unitCommands.clear();
+	out.commandDescriptions.clear();
+	out.unitCommandDescIndices.clear();
 	out.unitCommandParams.clear();
 	out.factoryBuildQueues.clear();
 	out.features.clear();
@@ -597,6 +599,10 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.unitIdToIdx.assign(static_cast<std::size_t>(maxUnitId + 1), -1);
 
 	const int numAllyTeams = teamHandler.ActiveAllyTeams();
+	// Descriptions are shared by CCommandAIs but their cache slots can be
+	// recycled on the sim thread. Copy each distinct description once.
+	static thread_local spring::unordered_map<const SCommandDescription*, std::uint32_t> descriptionIndices;
+	descriptionIndices.clear();
 
 	for (const CUnit* u : activeUnits) {
 		if (u == nullptr || u->id < 0)
@@ -607,6 +613,17 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 		UnitSnap us;
 		CaptureUnitSnap(u, numAllyTeams, &out, us);
+		if (const auto* ai = u->commandAI; ai != nullptr) {
+			us.commandPage = ai->lastSelectedCommandPage;
+			us.commandDescOffset = out.unitCommandDescIndices.size();
+			for (const auto* description : ai->GetPossibleCommands()) {
+				const auto [it, added] = descriptionIndices.try_emplace(description, out.commandDescriptions.size());
+				if (added)
+					out.commandDescriptions.push_back(*description);
+				out.unitCommandDescIndices.push_back(it->second);
+			}
+			us.commandDescCount = out.unitCommandDescIndices.size() - us.commandDescOffset;
+		}
 		out.units.push_back(std::move(us));
 	}
 

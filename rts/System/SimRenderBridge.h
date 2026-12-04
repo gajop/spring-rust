@@ -16,6 +16,7 @@
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamStatistics.h"
+#include "Sim/Units/CommandAI/CommandDescription.h"
 #include "System/Matrix44f.h"
 #include "System/Misc/SpringTime.h"
 #include "System/Transform.hpp"
@@ -223,6 +224,9 @@ struct UnitSnap {
 	std::uint32_t weaponCount = 0;
 	std::uint32_t commandOffset = 0;
 	std::uint32_t commandCount = 0;
+	std::uint32_t commandDescOffset = 0;
+	std::uint32_t commandDescCount = 0;
+	int commandPage = 0;
 	std::uint32_t factoryCmdOffset = 0;
 	std::uint32_t factoryCmdCount = 0;
 	std::uint32_t buildQueueOffset = 0;
@@ -449,6 +453,8 @@ struct RenderSnapshot {
 	std::vector<RulesParamSnap> featureRulesParams;
 	std::vector<WeaponSnap> unitWeapons;
 	std::vector<CommandSnap> unitCommands;
+	std::vector<SCommandDescription> commandDescriptions;
+	std::vector<std::uint32_t> unitCommandDescIndices;
 	std::vector<float> unitCommandParams;
 	std::vector<BuildQueueSnap> factoryBuildQueues;
 	std::vector<RulesParamSnap> gameRulesParams;

@@ -110,71 +110,44 @@ CSelectedUnitsHandler::AvailableCommandsStruct CSelectedUnitsHandler::GetAvailab
 	RECOIL_DETAILED_TRACY_ZONE;
 	possibleCommandsChanged = false;
 
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		AvailableCommandsStruct ac;
-		ac.commandPage = 0;
-		return ac;
-	}
-
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
 	int commandPage = 1000;
-
-	spring::unordered_map<int, int> states;
-	std::vector<SCommandDescription> commands;
-
-	for (const int unitID: selectedUnits) {
-		const CUnit* u = unitHandler.GetUnit(unitID);
-		const CCommandAI* cai = u->commandAI;
-
-		for (const SCommandDescription* cmdDesc: cai->GetPossibleCommands()) {
-			// Disable unit commands if we have a group selected.
-			if (cmdDesc->showUnique && selectedUnits.size() > 1)
-				states[cmdDesc->id] = 0;
-			else
-				states[cmdDesc->id] = cmdDesc->disabled ? 2 : 1;
-		}
-
-		if (cai->lastSelectedCommandPage < commandPage)
-			commandPage = cai->lastSelectedCommandPage;
-	}
-
-	// load the first set (separating build and non-build commands)
-	for (const int unitID: selectedUnits) {
-		const CUnit* u = unitHandler.GetUnit(unitID);
-		const CCommandAI* cai = u->commandAI;
-
-		for (const SCommandDescription* cmdDesc: cai->GetPossibleCommands()) {
-			// If the id < 0, it is a build command.
-			if (buildIconsFirst != (cmdDesc->id < 0))
+	const auto forEachCommand = [&](const auto& visit) {
+		for (const int unitID : selectedUnits) {
+			if (snap != nullptr) {
+				const auto* u = snap->FindUnit(unitID);
+				if (u == nullptr || u->isDead)
+					continue;
+				commandPage = std::min(commandPage, u->commandPage);
+				for (std::uint32_t i = 0; i < u->commandDescCount; ++i)
+					visit(snap->commandDescriptions[snap->unitCommandDescIndices[u->commandDescOffset + i]]);
 				continue;
-
-			// Prevent duplicates across different units.
-			if (states[cmdDesc->id] > 0) {
-				commands.push_back(*cmdDesc);
-				states[cmdDesc->id] = 0;
 			}
+
+			const auto* u = unitHandler.GetUnit(unitID);
+			const auto* ai = u->commandAI;
+			commandPage = std::min(commandPage, ai->lastSelectedCommandPage);
+			for (const auto* description : ai->GetPossibleCommands())
+				visit(*description);
 		}
+	};
+
+	spring::unordered_map<int, bool> available;
+	forEachCommand([&](const SCommandDescription& description) {
+		available[description.id] = !description.showUnique || selectedUnits.size() == 1;
+	});
+
+	AvailableCommandsStruct result;
+	for (const bool buildFirst : {buildIconsFirst, !buildIconsFirst}) {
+		forEachCommand([&](const SCommandDescription& description) {
+			if ((description.id < 0) != buildFirst || !available[description.id])
+				return;
+			result.commands.push_back(description);
+			available[description.id] = false;
+		});
 	}
-
-	// load the second set (all those that have not already been included)
-	for (const int unitID: selectedUnits) {
-		const CUnit* u = unitHandler.GetUnit(unitID);
-		const CCommandAI* cai = u->commandAI;
-
-		for (const SCommandDescription* cmdDesc: cai->GetPossibleCommands()) {
-			if (buildIconsFirst != (cmdDesc->id >= 0))
-				continue;
-
-			if (states[cmdDesc->id] > 0) {
-				commands.push_back(*cmdDesc);
-				states[cmdDesc->id] = 0;
-			}
-		}
-	}
-
-	AvailableCommandsStruct ac;
-	ac.commandPage = commandPage;
-	ac.commands = commands;
-	return ac;
+	result.commandPage = commandPage;
+	return result;
 }
 
 
