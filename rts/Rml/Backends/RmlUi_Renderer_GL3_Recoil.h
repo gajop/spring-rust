@@ -117,6 +117,11 @@ public:
 	// Can be passed to RenderGeometry() to leave the bound texture and used program unchanged.
 	static constexpr Rml::TextureHandle TexturePostprocess = Rml::TextureHandle(-2);
 
+	// A single-channel signed distance field (128 at the edge, `spread` texels of distance on
+	// each side of it), filtered and mipmapped. Geometry drawn with it goes through the
+	// distance-field text program instead of the plain texture one (FontEngineDistanceField).
+	Rml::TextureHandle GenerateDistanceFieldTexture(Rml::Span<const Rml::byte> source_data, Rml::Vector2i source_dimensions, float spread);
+
 private:
 	Shader::IProgramObject* UseProgram(ProgramId program_id);
 	int GetUniformLocation(const char* name) const;
@@ -160,6 +165,9 @@ private:
 	bool layer_clean = false;
 	bool transform_set = false;
 	Rml::Rectanglei damage_scissor = Rml::Rectanglei::MakeInvalid();
+
+	// Distance-field textures and their spread in texels (GenerateDistanceFieldTexture).
+	std::unordered_map<Rml::TextureHandle, float> distance_field_textures;
 
 	static constexpr size_t MaxNumPrograms = 32;
 	std::bitset<MaxNumPrograms> program_transform_dirty;

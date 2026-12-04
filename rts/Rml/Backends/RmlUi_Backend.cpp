@@ -64,9 +64,18 @@
 
 #include "RmlUi_SystemInterface.h"
 #include "RmlUi_VFSFileInterface.h"
+#ifndef HEADLESS
+#include "Rml/Fonts/FontEngineDistanceField.h"
+#endif
+#include "System/Config/ConfigHandler.h"
 #include "System/Input/InputHandler.h"
 #include "System/Log/ILog.h"
 #include "System/FileSystem/VFSModes.h"
+
+CONFIG(bool, RmlDistanceFieldText)
+	.defaultValue(false)
+	.description("Draw RmlUi text from distance-field glyphs: one atlas per font face draws every size, sharp when large, scaled or "
+		"transformed; outline, glow, shadow, blur and the bevel and engrave font effects are passes over it. Read when RmlUi starts.");
 
 #define RML_DEBUG_HOST_CONTEXT_NAME "__debug_host_context__"
 
@@ -150,6 +159,11 @@ public:
 
 	// Deferred element deletion: elements removed during event processing are kept alive here
 	std::vector<Rml::ElementPtr> pending_deletes;
+
+#ifndef HEADLESS
+	// The distance-field font engine, when RmlDistanceFieldText chose it; else RmlUi's own.
+	Rml::UniquePtr<RmlGui::FontEngineDistanceField> distance_field_fonts;
+#endif
 };
 
 static Rml::UniquePtr<BackendState> state;
@@ -288,12 +302,28 @@ bool RmlGui::Initialize()
 	Rml::SetFileInterface(&state->file_interface);
 	Rml::SetSystemInterface(RmlGui::GetSystemInterface());
 	Rml::SetRenderInterface(RmlGui::GetRenderInterface());
+#ifndef HEADLESS
+	if (configHandler->GetBool("RmlDistanceFieldText")) {
+		state->distance_field_fonts = Rml::MakeUnique<RmlGui::FontEngineDistanceField>(
+			[](Rml::Span<const Rml::byte> data, Rml::Vector2i dimensions, float spread) {
+				return state->render_interface.GenerateDistanceFieldTexture(data, dimensions, spread);
+			});
+		Rml::SetFontEngineInterface(state->distance_field_fonts.get());
+		LOG_L(L_INFO, "[RmlUi::%s] Text from distance fields (RmlDistanceFieldText)", __func__);
+	}
+#endif
 
 	state->render_interface.SetViewport(winX, winY);
 	state->winX = winX;
 	state->winY = winY;
 
 	Rml::Initialise();
+#ifndef HEADLESS
+	if (state->distance_field_fonts)
+		RmlGui::FontEngineDistanceField::RegisterEffects();
+	else
+		RmlGui::FontEngineDistanceField::RegisterEffectNames();
+#endif
 	state->default_document_element_instancer = Rml::Factory::GetElementInstancer("body");
 	state->default_event_listener_instancer = Rml::Factory::GetEventListenerInstancer();
 
