@@ -305,17 +305,34 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			else if (callin == CoreCallinOf("UnitUnloaded"))          queuePod(sizeof(UnitUnloadedQuery));
 			else if (callin == CoreCallinOf("UnitExperience"))        queuePod(sizeof(UnitExperienceQuery));
 			else if (callin == CoreCallinOf("UnitReverseBuilt"))      queuePod(sizeof(UnitReverseBuiltQuery));
+			else if (callin == CoreCallinOf("UnitConstructionDecayed")) queuePod(sizeof(UnitConstructionDecayedQuery));
+			else if (callin == CoreCallinOf("UnitHarvestStorageFull")) queuePod(sizeof(UnitHarvestStorageFullQuery));
+			else if (callin == CoreCallinOf("StockpileChanged"))      queuePod(sizeof(StockpileChangedQuery));
+			else if (callin == CoreCallinOf("UnitMoved") || callin == CoreCallinOf("UnitMoveFailed") ||
+				callin == CoreCallinOf("UnitArrivedAtGoal"))
+				queuePod(sizeof(UnitMoveEventQuery));
+			else if (callin == CoreCallinOf("UnitEnteredAir") || callin == CoreCallinOf("UnitLeftAir") ||
+				callin == CoreCallinOf("UnitEnteredWater") || callin == CoreCallinOf("UnitLeftWater") ||
+				callin == CoreCallinOf("UnitEnteredUnderwater") || callin == CoreCallinOf("UnitLeftUnderwater"))
+				queuePod(sizeof(UnitMovementClassEventQuery));
+			else if (callin == CoreCallinOf("UnitSeismicPing"))       queuePod(sizeof(UnitSeismicPingQuery));
+			else if (callin == CoreCallinOf("UnitUnitCollision"))     queuePod(sizeof(UnitUnitCollisionQuery));
+			else if (callin == CoreCallinOf("UnitFeatureCollision"))  queuePod(sizeof(UnitFeatureCollisionQuery));
+			else if (callin == CoreCallinOf("Explosion"))             queuePod(sizeof(ExplosionQuery));
 			else if (callin == CoreCallinOf("UnitEnteredLos") || callin == CoreCallinOf("UnitLeftLos") ||
 				callin == CoreCallinOf("UnitEnteredRadar") || callin == CoreCallinOf("UnitLeftRadar"))
 				queuePod(sizeof(UnitLosEventQuery));
 			else if (callin == CoreCallinOf("FeatureCreated"))        queuePod(sizeof(FeatureCreatedQuery));
 			else if (callin == CoreCallinOf("FeatureDestroyed"))      queuePod(sizeof(FeatureDestroyedQuery));
 			else if (callin == CoreCallinOf("FeatureDamaged"))        queuePod(sizeof(FeatureDamagedQuery));
+			else if (callin == CoreCallinOf("FeatureMoved"))          queuePod(sizeof(FeatureMovedQuery));
 			else if (callin == CoreCallinOf("ProjectileCreated") || callin == CoreCallinOf("ProjectileDestroyed"))
 				queuePod(sizeof(ProjectileEventQuery));
 			else if (callin == CoreCallinOf("TeamDied"))              queuePod(sizeof(TeamDiedQuery));
 			else if (callin == CoreCallinOf("TeamChanged"))           queuePod(sizeof(TeamChangedQuery));
 			else if (callin == CoreCallinOf("PlayerChanged"))         queuePod(sizeof(PlayerChangedQuery));
+			else if (callin == CoreCallinOf("PlayerAdded"))           queuePod(sizeof(PlayerAddedQuery));
+			else if (callin == CoreCallinOf("PlayerRemoved"))         queuePod(sizeof(PlayerRemovedQuery));
 			else if (callin == CoreCallinOf("GamePaused"))            queuePod(sizeof(GamePausedQuery));
 			else if (callin == CoreCallinOf("GameOver")) {
 				const auto* q = static_cast<const GameOverEventQuery*>(query);

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "UnitsCommands.h"
+#include "NativeInterface/WasmUiVisibility.h"
 
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -189,7 +190,7 @@ static void NativeGetUnitCommandCount(const GetUnitCommandCountQuery* query, Get
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
 		result->count = u->commandCount;
@@ -222,7 +223,7 @@ static void NativeGetUnitCommands(const GetUnitCommandsQuery* query, GetUnitComm
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
 		const uint32_t count = std::min(u->commandCount, query->maxCommands);
@@ -275,7 +276,7 @@ static void NativeGetUnitCurrentCommand(const GetUnitCurrentCommandQuery* query,
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
 		const uint32_t qOff = u->isFactory ? u->factoryCmdOffset : u->commandOffset;
@@ -335,6 +336,38 @@ static void NativeGetFactoryCounts(const GetFactoryCountsQuery* query, GetFactor
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->isFactory) return;
+		int count = query->count;
+		if (count < 0) count = static_cast<int>(u->commandCount);
+		std::map<int, uint32_t> cmdCounts;
+		int processed = 0;
+		for (uint32_t i = 0; i < u->commandCount && processed < count; ++i) {
+			const int id = snap->unitCommands[u->commandOffset + i].cmdID;
+			if (!query->addCmds && id >= 0) continue;
+			cmdCounts[id] += 1;
+			processed++;
+		}
+		if (cmdCounts.empty()) return;
+		integerStorage.clear();
+		countStorage.clear();
+		integerStorage.reserve(cmdCounts.size());
+		countStorage.reserve(cmdCounts.size());
+		uint32_t totalCount = 0;
+		for (const auto& pair : cmdCounts) {
+			integerStorage.push_back(pair.first);
+			countStorage.push_back(pair.second);
+			totalCount += pair.second;
+		}
+		result->info.unitDefIDs = integerStorage.data();
+		result->info.counts = countStorage.data();
+		result->info.uniqueCount = static_cast<uint32_t>(integerStorage.size());
+		result->info.totalCount = totalCount;
 		return;
 	}
 
@@ -407,7 +440,7 @@ static void NativeGetFactoryCommandCount(const GetFactoryCommandCountQuery* quer
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		if (!u->isFactory)
 			return;
@@ -441,7 +474,7 @@ static void NativeGetFactoryCommands(const GetFactoryCommandsQuery* query, GetFa
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		if (!u->isFactory)
 			return;
@@ -494,7 +527,7 @@ static void NativeGetFactoryBuggerOff(const GetFactoryBuggerOffQuery* query, Get
 	result->spherical = false;
 	result->forced = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -531,7 +564,7 @@ static void NativeGetCommandQueue(const GetCommandQueueQuery* query, GetCommandQ
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
 		const uint32_t count = std::min(u->commandCount, query->maxCommands);
@@ -585,7 +618,7 @@ static void NativeGetFullBuildQueue(const GetFullBuildQueueQuery* query, GetFull
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		if (!u->isFactory || u->buildQueueCount == 0)
 			return;
@@ -644,7 +677,7 @@ static void NativeGetRealBuildQueue(const GetRealBuildQueueQuery* query, GetReal
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		if (!u->isFactory || u->commandCount == 0)
 			return;
@@ -710,6 +743,13 @@ static void NativeGetUnitCmdDescs(const GetUnitCmdDescsQuery* query, GetUnitCmdD
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
 		return;
 	}
 
@@ -787,6 +827,13 @@ static void NativeFindUnitCmdDesc(const FindUnitCmdDescQuery* query, FindUnitCmd
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
 		return;
 	}
 

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <vector>
 
@@ -15,6 +16,8 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Common/ModelDrawerHelpers.h"
+#include "Rendering/Common/ModelDrawerState.hpp"
+#include "Rendering/Features/FeatureDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
@@ -62,6 +65,39 @@ struct FeatureDrawItem {
 	spring::unordered_map<const LuaMatBin*, std::vector<FeatureDrawItem>> g_featureBinMap;
 	std::vector<const LuaMatBin*> g_featureOrderedBins;
 	std::vector<const SimRenderBridge::FeatureSnap*> g_featureUnbinned;
+
+	// Deduplication cache for UpdatePoses within the same render frame.
+	const SimRenderBridge::RenderSnapshot* g_lastPosesSnap = nullptr;
+	int g_lastPosesFrame = -1;
+	float g_lastPosesTimeOffset = -1.0f;
+	CMatrix44f g_lastPosesVP;
+
+	// Cached config values updated via ConfigHandler::NotifyOnChange.
+	bool g_cfgInit = false;
+	bool g_cfgDepthPrepass = false;
+	float g_cfgFeatureDrawDist = 6000.0f;
+	float g_cfgFeatureFadeDist = 4500.0f;
+	struct RenderCfgObserver {
+		void ConfigNotify(const std::string& key, const std::string&) {
+			if (configHandler == nullptr) return;
+			if (key == "ModelDepthPrepass")
+				g_cfgDepthPrepass = configHandler->GetBool("ModelDepthPrepass");
+			else if (key == "FeatureDrawDistance")
+				g_cfgFeatureDrawDist = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
+			else if (key == "FeatureFadeDistance")
+				g_cfgFeatureFadeDist = std::max(0.0f, configHandler->GetFloat("FeatureFadeDistance"));
+		}
+	} g_renderCfgObserver;
+
+	void EnsureRenderConfigCached() {
+		if (g_cfgInit || configHandler == nullptr)
+			return;
+		g_cfgDepthPrepass = configHandler->GetBool("ModelDepthPrepass");
+		g_cfgFeatureDrawDist = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
+		g_cfgFeatureFadeDist = std::max(0.0f, configHandler->GetFloat("FeatureFadeDistance"));
+		configHandler->NotifyOnChange(&g_renderCfgObserver, {"ModelDepthPrepass", "FeatureDrawDistance", "FeatureFadeDistance"});
+		g_cfgInit = true;
+	}
 
 GLuint GetSolidDepthPrepassProgram()
 {
@@ -154,13 +190,14 @@ void DrawUnitSnapshotItem(
 	const LuaMaterial* mat,
 	int& binTeam)
 {
+	const float unitAlpha = u.cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
 	if (mat != nullptr) {
 		const LuaMatShader& sh = mat->shaders[0];
-		if (u.team != binTeam) {
+		if (u.team != binTeam || u.cloaked) {
 			if (sh.IsCustomType()) {
-				mat->ExecuteInstanceTeamColor(CModelDrawerHelper::GetTeamColor(u.team, 1.0f), false);
+				mat->ExecuteInstanceTeamColor(CModelDrawerHelper::GetTeamColor(u.team, unitAlpha), false);
 			} else if (sh.IsEngineType()) {
-				CUnitDrawer::SetTeamColor(u.team, 1.0f);
+				CUnitDrawer::SetTeamColor(u.team, unitAlpha);
 			}
 			binTeam = u.team;
 		}
@@ -308,12 +345,13 @@ void DrawBinnedUnits(
 		} else {
 			u.currentLod = 0;
 		}
-		if (shadowPass)
-			unbinned.push_back(&u);
+		unbinned.push_back(&u);
 	}
 
 	if (orderedBins.empty() && unbinned.empty())
 		return;
+
+	EnsureRenderConfigCached();
 
 	std::sort(orderedBins.begin(), orderedBins.end(),
 		[](const LuaMatBin* a, const LuaMatBin* b) {
@@ -323,7 +361,7 @@ void DrawBinnedUnits(
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
 
 	// Depth prepass for opaque custom materials (mirrors LuaObjectDrawer::DrawDepthPrepass)
-	if (!shadowPass && !alphaPass && configHandler->GetBool("ModelDepthPrepass")) {
+	if (!shadowPass && !alphaPass && g_cfgDepthPrepass) {
 		RenderProfile::Scope depthProfile(RenderProfile::Pass::UnitDepth, RenderProfile::Pass::OpaqueUnits);
 		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 		glEnable(GL_POLYGON_OFFSET_FILL);
@@ -398,6 +436,10 @@ void DrawBinnedUnits(
 	}
 
 	// Main shading / shadow pass
+	if (alphaPass && !shadowPass) {
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	}
 	for (const LuaMatBin* bin : orderedBins) {
 		bin->Execute(*prevMat, false);
 		prevMat = bin;
@@ -411,19 +453,44 @@ void DrawBinnedUnits(
 		LuaMaterial::defMat.Execute(*prevMat, false);
 		prevMat = &LuaMaterial::defMat;
 	}
+	if (alphaPass && !shadowPass)
+		glDisable(GL_BLEND);
 
-	if (shadowPass && !unbinned.empty()) {
-		Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL);
-		if (po != nullptr && po->IsValid()) {
-			glPolygonOffset(1.0f, 1.0f);
-			glEnable(GL_POLYGON_OFFSET_FILL);
-			po->Enable();
+	if (!unbinned.empty()) {
+		if (shadowPass) {
+			Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL);
+			if (po != nullptr && po->IsValid()) {
+				glPolygonOffset(1.0f, 1.0f);
+				glEnable(GL_POLYGON_OFFSET_FILL);
+				po->Enable();
+				int binTeam = -1;
+				for (const auto* u : unbinned) {
+					DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, binTeam);
+				}
+				po->Disable();
+				glDisable(GL_POLYGON_OFFSET_FILL);
+			}
+		} else if (unitDrawer != nullptr) {
+			if (alphaPass)
+				unitDrawer->SetupAlphaDrawing(false);
+			else
+				unitDrawer->SetupOpaqueDrawing(false);
 			int binTeam = -1;
 			for (const auto* u : unbinned) {
+				if (u->model == nullptr)
+					continue;
+				CModelDrawerHelper::PushModelRenderState(u->model->type);
+				CModelDrawerHelper::PushModelRenderState(u->model);
+				const float alpha = u->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
+				CUnitDrawer::SetTeamColor(u->team, alpha);
 				DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, binTeam);
+				CModelDrawerHelper::PopModelRenderState(u->model);
+				CModelDrawerHelper::PopModelRenderState(u->model->type);
 			}
-			po->Disable();
-			glDisable(GL_POLYGON_OFFSET_FILL);
+			if (alphaPass)
+				unitDrawer->ResetAlphaDrawing(false);
+			else
+				unitDrawer->ResetOpaqueDrawing(false);
 		}
 	}
 }
@@ -487,8 +554,7 @@ void DrawBinnedFeatures(
 		} else {
 			f.currentLod = 0;
 		}
-		if (shadowPass)
-			unbinned.push_back(&f);
+		unbinned.push_back(&f);
 	}
 
 	if (orderedBins.empty() && unbinned.empty())
@@ -500,6 +566,10 @@ void DrawBinnedFeatures(
 		});
 
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
+	if (alphaPass && !shadowPass) {
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	}
 	for (const LuaMatBin* bin : orderedBins) {
 		bin->Execute(*prevMat, false);
 		prevMat = bin;
@@ -512,19 +582,43 @@ void DrawBinnedFeatures(
 	if (prevMat != &LuaMaterial::defMat) {
 		LuaMaterial::defMat.Execute(*prevMat, false);
 	}
+	if (alphaPass && !shadowPass)
+		glDisable(GL_BLEND);
 
-	if (shadowPass && !unbinned.empty()) {
-		Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL);
-		if (po != nullptr && po->IsValid()) {
-			glPolygonOffset(1.0f, 1.0f);
-			glEnable(GL_POLYGON_OFFSET_FILL);
-			po->Enable();
+	if (!unbinned.empty()) {
+		if (shadowPass) {
+			Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL);
+			if (po != nullptr && po->IsValid()) {
+				glPolygonOffset(1.0f, 1.0f);
+				glEnable(GL_POLYGON_OFFSET_FILL);
+				po->Enable();
+				int binTeam = -1;
+				for (const auto* f : unbinned) {
+					DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, binTeam);
+				}
+				po->Disable();
+				glDisable(GL_POLYGON_OFFSET_FILL);
+			}
+		} else if (featureDrawer != nullptr) {
+			if (alphaPass)
+				featureDrawer->SetupAlphaDrawing(false);
+			else
+				featureDrawer->SetupOpaqueDrawing(false);
 			int binTeam = -1;
 			for (const auto* f : unbinned) {
+				if (f->model == nullptr)
+					continue;
+				CModelDrawerHelper::PushModelRenderState(f->model->type);
+				CModelDrawerHelper::PushModelRenderState(f->model);
+				CUnitDrawer::SetTeamColor(f->team, f->drawAlpha);
 				DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, binTeam);
+				CModelDrawerHelper::PopModelRenderState(f->model);
+				CModelDrawerHelper::PopModelRenderState(f->model->type);
 			}
-			po->Disable();
-			glDisable(GL_POLYGON_OFFSET_FILL);
+			if (alphaPass)
+				featureDrawer->ResetAlphaDrawing(false);
+			else
+				featureDrawer->ResetOpaqueDrawing(false);
 		}
 	}
 }
@@ -536,6 +630,17 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	const float timeOffset = std::clamp(globalRendering->timeOffset, 0.0f, 1.3f);
+	const CMatrix44f& vp = camera->GetViewProjectionMatrix();
+	if (g_lastPosesSnap == &snap && g_lastPosesFrame == snap.frameNum &&
+	    g_lastPosesTimeOffset == timeOffset &&
+	    std::memcmp(g_lastPosesVP.m, vp.m, sizeof(vp.m)) == 0)
+		return;
+	g_lastPosesSnap = &snap;
+	g_lastPosesFrame = snap.frameNum;
+	g_lastPosesTimeOffset = timeOffset;
+	g_lastPosesVP = vp;
+
+	EnsureRenderConfigCached();
 
 	// Mirror CUnitDrawerData::UpdatePoses icon scaling calculation.
 	const float iconScale = CUnitDrawer::GetUnitIconScaleUI();
@@ -593,13 +698,14 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 		}
 	}
 
-	const float featureDrawDistance = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
-	const float featureFadeDistance = std::min(std::max(0.0f, configHandler->GetFloat("FeatureFadeDistance")), featureDrawDistance);
+	const float featureDrawDistance = g_cfgFeatureDrawDist;
+	const float featureFadeDistance = std::min(g_cfgFeatureFadeDist, featureDrawDistance);
 	const float3 playerCamPos = camera->GetPos();
 
 	for (const auto& f : snap.features) {
-		f.drawPos = f.pos;
-		f.drawTransform = f.currTra.ToMatrix();
+		const Transform interp = Transform::Lerp(f.preFrameTra, f.currTra, timeOffset);
+		f.drawPos = interp.t;
+		f.drawTransform = interp.ToMatrix();
 		f.drawMidPos = f.drawTransform * f.relMidPos;
 		f.inView = camera->InView(f.drawMidPos, f.drawRadius);
 
@@ -741,6 +847,9 @@ std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u)
 
 void ClearCaches()
 {
+	g_lastPosesSnap = nullptr;
+	g_lastPosesFrame = -1;
+	g_lastPosesTimeOffset = -1.0f;
 	g_unitBinMap.clear();
 	g_unitOrderedBins.clear();
 	g_unitOrderedBins.shrink_to_fit();

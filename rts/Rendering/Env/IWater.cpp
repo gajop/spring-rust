@@ -15,6 +15,8 @@
 #include "Rendering/Units/UnitDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleRenderer.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
+#include "Rendering/SnapshotWorldRenderer.h"
+#include "System/SimRenderBridge.h"
 #include "Sim/Projectiles/ExplosionListener.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
@@ -160,15 +162,22 @@ void IWater::DrawReflections(const double* clipPlaneEqs, bool drawGround, bool d
 
 		// rest needs the plane in model-space; V is combined with P
 		SetModelClippingPlane(&clipPlaneEqs[4]);
-		unitDrawer->Draw(true);
-		featureDrawer->Draw(true);
-		projectileDrawer->DrawOpaque(true);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
+			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
+			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+		} else {
+			unitDrawer->Draw(true);
+			featureDrawer->Draw(true);
+			projectileDrawer->DrawOpaque(true);
 
-		// transparent
-		unitDrawer->DrawAlphaPass(true);
-		featureDrawer->DrawAlphaPass(true);
-		projectileDrawer->DrawAlpha(true, false, true, false);
-		NanoParticles::Draw(true, false, true, false);
+			// transparent
+			unitDrawer->DrawAlphaPass(true);
+			featureDrawer->DrawAlphaPass(true);
+			projectileDrawer->DrawAlpha(true, false, true, false);
+			NanoParticles::Draw(true, false, true, false);
+		}
 		// sun-disc does not blend well with water
 
 		eventHandler.DrawWorldReflection();
@@ -203,15 +212,22 @@ void IWater::DrawRefractions(const double* clipPlaneEqs, bool drawGround, bool d
 
 
 		SetModelClippingPlane(&clipPlaneEqs[4]);
-		unitDrawer->Draw(false, true);
-		featureDrawer->Draw(false, true);
-		projectileDrawer->DrawOpaque(false, true);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
+			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
+			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+		} else {
+			unitDrawer->Draw(false, true);
+			featureDrawer->Draw(false, true);
+			projectileDrawer->DrawOpaque(false, true);
 
-		// transparent
-		unitDrawer->DrawAlphaPass(false, true);
-		featureDrawer->DrawAlphaPass(false, true);
-		projectileDrawer->DrawAlpha(false, true, false, true);
-		NanoParticles::Draw(false, true, false, true);
+			// transparent
+			unitDrawer->DrawAlphaPass(false, true);
+			featureDrawer->DrawAlphaPass(false, true);
+			projectileDrawer->DrawAlpha(false, true, false, true);
+			NanoParticles::Draw(false, true, false, true);
+		}
 
 		eventHandler.DrawWorldRefraction();
 		glDisable(GL_CLIP_PLANE2);

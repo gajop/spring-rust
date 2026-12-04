@@ -16,6 +16,7 @@
 #include "Sim/Path/IPathManager.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/StringUtil.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringHash.h"
 
 #include <cmath>
@@ -60,6 +61,10 @@ static void ApplyScriptMoveType(int unitID, MoveCtrlResult* result, Mutator&& mu
 // Get move type data
 static void NativeGetUnitMoveTypeData(const GetUnitMoveTypeDataQuery* query, GetUnitMoveTypeDataResult* result)
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr || unit->moveType == nullptr) {
@@ -120,6 +125,11 @@ static void NativeGetUnitEstimatedPath(const GetUnitEstimatedPathQuery* query, G
 	result->starts = nullptr;
 	result->startCount = 0;
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr || unit->moveType == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -158,7 +168,7 @@ static void NativeMoveCtrl(const MoveCtrlQuery* query, MoveCtrlResult* result)
 	result->error = nullptr;
 	result->success = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -190,7 +200,7 @@ static void NativeGetTag(const GetMoveCtrlTagQuery* query, GetMoveCtrlTagResult*
 	result->error = nullptr;
 	result->tag = 0;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -228,7 +238,7 @@ static void NativeIsMoveCtrlEnabled(const IsMoveCtrlEnabledQuery* query, IsMoveC
 	result->error = nullptr;
 	result->enabled = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -247,7 +257,7 @@ static void NativeSetMoveCtrlGravity(const SetMoveCtrlGravityQuery* query, SetMo
 	result->error = nullptr;
 	result->success = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -273,7 +283,7 @@ static void NativeSetNoBlocking(const SetNoBlockingQuery* query, SetNoBlockingRe
 	result->error = nullptr;
 	result->success = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -305,7 +315,7 @@ static void NativeSetGroundMoveTypeMaxSpeed(
 	result->error = nullptr;
 	result->success = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -409,7 +419,7 @@ static void NativeSetMoveTypeNumeric(
 	result->error = nullptr;
 	result->success = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -443,7 +453,7 @@ static void NativeSetMoveTypeBoolean(
 	result->error = nullptr;
 	result->success = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -471,7 +481,7 @@ static void ApplyScriptMoveType(int unitID, MoveCtrlResult* result, Mutator&& mu
 	result->error = nullptr;
 	result->success = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -627,7 +637,7 @@ static void NativeSetMoveDef(const MoveCtrlMoveDefQuery* query, MoveCtrlResult* 
 	result->error = nullptr;
 	result->success = false;
 
-	if (gs == nullptr) {
+	if (gs == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}

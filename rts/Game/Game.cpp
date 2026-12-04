@@ -1320,6 +1320,7 @@ bool CGame::Update()
 	good_fpu_control_registers("CGame::Update");
 
 	jobDispatcher.Update();
+	SimRenderBridge::CheckSimThreadError();
 
 	if (!SimRenderBridge::IsRunning()) {
 		clientNet->Update();
@@ -1654,10 +1655,78 @@ bool CGame::Draw() {
 	if (!HeadlessDrawDue())
 		return false;
 #endif
-	if (SimRenderBridge::IsRunning()) {
+	struct EndRenderFrameGuard {
+		bool active = false;
+		~EndRenderFrameGuard() {
+			if (active)
+				SimRenderBridge::EndRenderFrame();
+		}
+	} endRenderGuard{SimRenderBridge::IsRunning()};
+
+	if (endRenderGuard.active) {
 		bool gotNewSnapshot = false;
 		static std::vector<SimRenderBridge::DeferredWasmEvent> deferredEvents;
-		SimRenderBridge::BeginRenderFrame(gotNewSnapshot, deferredEvents);
+		static std::vector<SimRenderBridge::DeferredRenderAction> deferredActions;
+		SimRenderBridge::BeginRenderFrame(gotNewSnapshot, deferredEvents, deferredActions);
+		const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
+		// Update poses before replaying deferred events so handlers see valid draw positions/icon state.
+		if (activeSnap != nullptr && gotNewSnapshot)
+			SnapshotWorldRenderer::UpdatePoses(*activeSnap);
+		for (const auto& act : deferredActions) {
+			switch (act.kind) {
+				case SimRenderBridge::DeferredRenderAction::Kind::CreateEndGameBox:
+					CEndGameBox::Create(act.byteArgs);
+					break;
+				case SimRenderBridge::DeferredRenderAction::Kind::ClearSelection:
+					selectedUnitsHandler.ClearSelectedSnapshot();
+					break;
+				case SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating:
+					gu->spectating = true;
+					gu->spectatingFullView = true;
+					gu->spectatingFullSelect = true;
+					CLuaUI::UpdateTeams();
+					selectedUnitsHandler.ClearSelectedSnapshot();
+					if (readMap != nullptr)
+						readMap->BecomeSpectator();
+					unitTracker.Disable();
+					break;
+				case SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam:
+					gu->myPlayingTeam = gu->myTeam = act.intArg;
+					gu->myPlayingAllyTeam = gu->myAllyTeam = teamHandler.AllyTeam(gu->myTeam);
+					gu->spectating = false;
+					gu->spectatingFullView = false;
+					gu->spectatingFullSelect = false;
+					CLuaUI::UpdateTeams();
+					selectedUnitsHandler.ClearSelectedSnapshot();
+					unitTracker.Disable();
+					break;
+				case SimRenderBridge::DeferredRenderAction::Kind::FpsControlStart:
+					selectedUnitsHandler.ClearSelectedSnapshot();
+					gu->fpsMode = true;
+					if (mouse != nullptr) {
+						mouse->wasLocked = mouse->locked;
+						if (!mouse->locked) {
+							mouse->locked = true;
+							mouse->HideMouse();
+						}
+					}
+					if (camHandler != nullptr) {
+						camHandler->PushMode();
+						camHandler->SetCameraMode(0);
+					}
+					break;
+				case SimRenderBridge::DeferredRenderAction::Kind::FpsControlStop:
+					selectedUnitsHandler.ClearSelectedSnapshot();
+					gu->fpsMode = false;
+					if (camHandler != nullptr)
+						camHandler->PopMode();
+					if (mouse != nullptr && mouse->locked && !mouse->wasLocked) {
+						mouse->locked = false;
+						mouse->ShowMouse();
+					}
+					break;
+			}
+		}
 		if (!deferredEvents.empty() && nativeInterfaceSystem != nullptr) {
 			if (auto* wasm = nativeInterfaceSystem->GetWasmInterfaceSystem()) {
 				wasm->ReplayDeferredEvents(deferredEvents);
@@ -1667,13 +1736,15 @@ bool CGame::Draw() {
 			sound->NewFrame();
 			for (auto& grouphandler : uiGroupHandlers)
 				grouphandler.Update();
-			if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
-				CTeamHighlight::Update(snap->frameNum);
+			if (gu != nullptr && playerHandler.IsValidPlayer(gu->myPlayerNum)) {
+				if (CPlayer* p = playerHandler.Player(gu->myPlayerNum); p != nullptr)
+					p->fpsController.SendStateUpdate();
+			}
+			if (activeSnap != nullptr)
+				CTeamHighlight::Update(activeSnap->frameNum);
 		}
 	}
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
-	if (activeSnap != nullptr)
-		SnapshotWorldRenderer::UpdatePoses(*activeSnap);
 	const int drawSimFrame = (activeSnap != nullptr) ? activeSnap->frameNum : gs->frameNum;
 	spring::game_perf::Frame perfFrame("draw", drawSimFrame);
 	const spring_time currentTimePreUpdate = spring_gettime();
@@ -1822,7 +1893,7 @@ bool CGame::Draw() {
 
 	lastDrawFrameTime = currentTimePostDraw;
 
-	SimRenderBridge::EndRenderFrame();
+	// EndRenderFrame is invoked via endRenderGuard RAII on all return paths.
 	return true;
 }
 
@@ -2006,22 +2077,24 @@ void CGame::SimFrame() {
 	// stats are reliable when paused) but see LuaUser
 	spring_lua_alloc_update_stats((gs->frameNum % GAME_SPEED) == 0);
 
-	if (!skipping && !SimRenderBridge::IsSimThread()) {
-		// everything here is unsynced and should ideally moved to Game::Update()
+	if (!skipping) {
 		waitCommandsAI.Update();
 		geometricObjects->Update();
-		sound->NewFrame();
 		eoh->Update();
 
-		for (auto& grouphandler: uiGroupHandlers)
-			grouphandler.Update();
+		if (!SimRenderBridge::IsSimThread()) {
+			sound->NewFrame();
 
-		CPlayer* p = playerHandler.Player(gu->myPlayerNum);
-		FPSUnitController& c = p->fpsController;
+			for (auto& grouphandler: uiGroupHandlers)
+				grouphandler.Update();
 
-		c.SendStateUpdate(/*camera->GetMovState(), mouse->buttons*/);
+			CPlayer* p = playerHandler.Player(gu->myPlayerNum);
+			FPSUnitController& c = p->fpsController;
 
-		CTeamHighlight::Update(gs->frameNum);
+			c.SendStateUpdate(/*camera->GetMovState(), mouse->buttons*/);
+
+			CTeamHighlight::Update(gs->frameNum);
+		}
 	}
 
 	// everything from here is simulation
@@ -2084,8 +2157,6 @@ void CGame::SimFrame() {
 		eventHandler.GameFramePost(gs->frameNum);
 		WasmCoreHost::EndSyncedJobsFrame();
 		WasmSyncVerification::EndFrame(gs->frameNum);
-		if (SimRenderBridge::IsSimThread())
-			SimRenderBridge::CaptureAndPublishSimFrame(this);
 	}
 
 	if (spring::game_perf::Enabled()) {
@@ -2167,7 +2238,14 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 	gameOver = true;
 	eventHandler.GameOver(winningAllyTeams);
 
-	CEndGameBox::Create(winningAllyTeams);
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::DeferredRenderAction act;
+		act.kind = SimRenderBridge::DeferredRenderAction::Kind::CreateEndGameBox;
+		act.byteArgs = winningAllyTeams;
+		SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+	} else {
+		CEndGameBox::Create(winningAllyTeams);
+	}
 #ifdef    HEADLESS
 	CTimeProfiler::GetInstance().PrintProfilingInfo();
 #endif // HEADLESS

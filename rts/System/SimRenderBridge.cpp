@@ -7,7 +7,9 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <mutex>
+#include <stdexcept>
 #include <thread>
 #include <variant>
 
@@ -76,9 +78,25 @@ int g_readyIdx = -1;
 int g_renderReadIdx = 1;
 int g_spareIdx = 2;
 
-// Accumulated on the Sim thread during one SimFrame before Publish.
+// Accumulated on the Sim thread between publishes.
 std::vector<DeferredWasmEvent> g_simFrameEvents;
+std::vector<DeferredRenderAction> g_simRenderActions;
+std::vector<UnitSnap> g_simDyingUnits;
+std::vector<FeatureSnap> g_simDyingFeatures;
 bool g_simStateDirty = false;
+
+std::mutex g_simErrorMutex;
+std::string g_simThreadError;
+std::atomic<bool> g_hasSimThreadError{false};
+
+std::atomic<bool> g_configCached{false};
+std::atomic<bool> g_configOverlapEnabled{false};
+struct OverlapConfigObserver {
+	void ConfigNotify(const std::string& key, const std::string&) {
+		if (key == "SimRenderOverlap" && configHandler != nullptr)
+			g_configOverlapEnabled.store(configHandler->GetBool("SimRenderOverlap"), std::memory_order_relaxed);
+	}
+} g_overlapConfigObserver;
 
 // Sim-thread-owned append-only string intern table for RulesParam names.
 // std::deque never invalidates pointers/references on push_back, so string_views
@@ -94,6 +112,10 @@ spring::unordered_map<std::int32_t, bool> g_unitDrawIcon;
 spring::unordered_map<std::int32_t, bool> g_unitNoSelect;
 spring::unordered_map<std::int32_t, std::int32_t> g_unitGroup;
 spring::unordered_map<std::int32_t, bool> g_featureNoDraw;
+spring::unordered_map<std::int32_t, bool> g_featureNoSelect;
+spring::unordered_map<std::int32_t, bool> g_featureLuaDraw;
+spring::unordered_map<std::int32_t, std::uint32_t> g_featureEngineDrawMask;
+spring::unordered_map<std::int32_t, bool> g_featureAlwaysUpdateMat;
 spring::unordered_map<std::int32_t, bool> g_featureFade;
 spring::unordered_map<std::int32_t, bool> g_projectileLuaDraw;
 // [objId] -> [lodIdx][pieceIdx] -> GL display list ID or LocalModelPiece::HIDE_LOD_GEOMETRY
@@ -161,127 +183,103 @@ void CaptureLosType(const ILosType& src, LosMapSnap& dst)
 	}
 }
 
-void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
+void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSnapshot* arrays, UnitSnap& us)
 {
-	RECOIL_DETAILED_TRACY_ZONE;
+	us.id = u->id;
+	us.unitDefId = (u->unitDef != nullptr) ? u->unitDef->id : -1;
+	us.decoyDefId = (u->unitDef != nullptr && u->unitDef->decoyDef != nullptr)
+		? u->unitDef->decoyDef->id : us.unitDefId;
+	us.team = u->team;
+	us.allyTeam = u->allyteam;
+	us.neutral = u->neutral;
+	us.isDead = u->isDead;
+	us.noDraw = u->noDraw;
+	us.isInVoid = u->IsInVoid();
+	us.cloaked = u->isCloaked;
+	us.leavesGhost = u->leavesGhost;
+	us.beingBuilt = u->beingBuilt;
+	us.crashing = u->IsCrashing();
+	us.isStunned = u->IsStunned();
+	us.luaDraw = u->luaDraw;
+	us.noSelect = u->noSelect;
+	us.drawIcon = u->drawIcon;
+	us.hasCommandAI = (u->commandAI != nullptr);
+	us.isFactory = (u->unitDef != nullptr && u->unitDef->IsFactoryUnit());
+	us.fireState = u->fireState;
+	us.moveState = u->moveState;
+	us.heading = u->heading;
+	us.transporterId = (u->GetTransporter() != nullptr) ? u->GetTransporter()->id : -1;
+	us.selfDCountdown = u->selfDCountdown;
+	us.experience = u->experience;
+	us.metalMake = u->resourcesMake.metal;
+	us.metalUse = u->resourcesUse.metal;
+	us.energyMake = u->resourcesMake.energy;
+	us.energyUse = u->resourcesUse.energy;
+	us.harvestMetal = u->harvestStorage.metal;
+	us.harvestEnergy = u->harvestStorage.energy;
+	us.stockpile = (u->stockpileWeapon != nullptr) ? u->stockpileWeapon->numStockpiled : 0;
+	us.stockpileQueued = (u->stockpileWeapon != nullptr) ? u->stockpileWeapon->numStockpileQued : 0;
+	us.maxRange = u->maxRange;
 
-	out.frameNum = (gs != nullptr) ? gs->frameNum : 0;
-	out.paused = (gs != nullptr) ? gs->paused : false;
-	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
-	out.speedFactor = (gs != nullptr) ? gs->speedFactor : 1.0f;
-	out.wantedSpeedFactor = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
-	out.simTime = spring_gettime();
+	us.pos = u->pos;
+	us.oldPos = u->preFrameTra.t;
+	us.speed = u->speed;
+	us.midPos = u->midPos;
+	us.relMidPos = u->relMidPos;
+	us.aimPos = u->aimPos;
+	us.posErrorVector = u->posErrorVector;
+	us.myErrorVec = (myAllyTeam >= 0) ? u->GetErrorVector(myAllyTeam) : ZeroVector;
+	us.frontdir = u->frontdir;
+	us.updir = u->updir;
+	us.rightdir = u->rightdir;
+	us.preFrameTra = u->preFrameTra;
+	us.currTra = Transform{CQuaternion::MakeFrom(u->GetTransformMatrix(true)), u->pos};
 
-	out.globalLos.fill(false);
-	if (losHandler != nullptr) {
-		const std::size_t limit = std::min<std::size_t>(out.globalLos.size(), MAX_TEAMS);
-		for (std::size_t i = 0; i < limit; ++i)
-			out.globalLos[i] = losHandler->GetGlobalLOS(static_cast<int>(i));
+	us.radius = u->radius;
+	us.drawRadius = u->GetDrawRadius();
+	us.height = u->height;
+	us.mass = u->mass;
+
+	us.health = u->health;
+	us.maxHealth = u->maxHealth;
+	us.paralyzeDamage = u->paralyzeDamage;
+	us.captureProgress = u->captureProgress;
+	us.buildProgress = u->buildProgress;
+
+	us.losRadius = static_cast<float>(u->losRadius);
+	us.airLosRadius = static_cast<float>(u->airLosRadius);
+	us.radarRadius = static_cast<float>(u->radarRadius);
+	us.sonarRadius = static_cast<float>(u->sonarRadius);
+	us.jammerRadius = static_cast<float>(u->jammerRadius);
+	us.sonarJamRadius = static_cast<float>(u->sonarJamRadius);
+	us.seismicRadius = static_cast<float>(u->seismicRadius);
+
+	std::uint64_t inLos = 0, inRadar = 0, prevLos = 0, contraRadar = 0;
+	for (int at = 0; at < numAllyTeams; ++at) {
+		const unsigned short st = u->losStatus[at];
+		const std::uint64_t bit = (1ull << at);
+		if (st & LOS_INLOS) inLos |= bit;
+		if (st & LOS_INRADAR) inRadar |= bit;
+		if (st & LOS_PREVLOS) prevLos |= bit;
+		if (st & LOS_CONTRADAR) contraRadar |= bit;
 	}
+	us.inLosMask = inLos;
+	us.inRadarMask = inRadar;
+	us.prevLosMask = prevLos;
+	us.contraRadarMask = contraRadar;
 
-	out.units.clear();
-	out.pieces.clear();
-	out.unitRulesParams.clear();
-	out.featureRulesParams.clear();
-	out.unitWeapons.clear();
-	out.unitCommands.clear();
-	out.unitCommandParams.clear();
-	out.factoryBuildQueues.clear();
-	out.features.clear();
-	out.projectiles.clear();
-	out.gameRulesParams.clear();
+	us.model = u->model;
+	us.unitDef = u->unitDef;
+	us.selectionVolume = u->selectionVolume;
+	us.paletteIndex = u->paletteIndex;
+	us.currentIconIndex = u->currentIconIndex;
+	us.iconRadius = u->iconRadius;
+	us.drawPos = u->pos;
+	us.drawMidPos = u->midPos;
+	us.drawTransform = u->GetTransformMatrix(true);
 
-	const auto& activeUnits = unitHandler.GetActiveUnits();
-	out.units.reserve(activeUnits.size());
-	int maxUnitId = -1;
-	for (const CUnit* u : activeUnits) {
-		if (u != nullptr && u->id > maxUnitId)
-			maxUnitId = u->id;
-	}
-	out.unitIdToIdx.assign(static_cast<std::size_t>(maxUnitId + 1), -1);
-
-	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
-
-	for (const CUnit* u : activeUnits) {
-		if (u == nullptr || u->id < 0)
-			continue;
-
-		const std::int32_t idx = static_cast<std::int32_t>(out.units.size());
-		out.unitIdToIdx[u->id] = idx;
-
-		UnitSnap us;
-		us.id = u->id;
-		us.unitDefId = (u->unitDef != nullptr) ? u->unitDef->id : -1;
-		us.team = u->team;
-		us.allyTeam = u->allyteam;
-		us.neutral = u->neutral;
-		us.isDead = u->isDead;
-		us.noDraw = u->noDraw;
-		us.isInVoid = u->IsInVoid();
-		us.cloaked = u->isCloaked;
-		us.beingBuilt = u->beingBuilt;
-		us.crashing = u->IsCrashing();
-		us.isStunned = u->IsStunned();
-		us.luaDraw = u->luaDraw;
-		us.noSelect = u->noSelect;
-		us.drawIcon = u->drawIcon;
-		us.hasCommandAI = (u->commandAI != nullptr);
-		us.isFactory = (u->unitDef != nullptr && u->unitDef->IsFactoryUnit());
-		us.fireState = u->fireState;
-		us.moveState = u->moveState;
-
-		us.pos = u->pos;
-		us.oldPos = u->preFrameTra.t;
-		us.speed = u->speed;
-		us.midPos = u->midPos;
-		us.relMidPos = u->relMidPos;
-		us.aimPos = u->aimPos;
-		us.frontdir = u->frontdir;
-		us.updir = u->updir;
-		us.rightdir = u->rightdir;
-		us.preFrameTra = u->preFrameTra;
-		us.currTra = Transform{CQuaternion::MakeFrom(u->GetTransformMatrix(true)), u->pos};
-
-		us.radius = u->radius;
-		us.drawRadius = u->GetDrawRadius();
-		us.height = u->height;
-		us.mass = u->mass;
-
-		us.health = u->health;
-		us.maxHealth = u->maxHealth;
-		us.paralyzeDamage = u->paralyzeDamage;
-		us.captureProgress = u->captureProgress;
-		us.buildProgress = u->buildProgress;
-
-		us.losRadius = static_cast<float>(u->losRadius);
-		us.airLosRadius = static_cast<float>(u->airLosRadius);
-		us.radarRadius = static_cast<float>(u->radarRadius);
-		us.sonarRadius = static_cast<float>(u->sonarRadius);
-		us.jammerRadius = static_cast<float>(u->jammerRadius);
-		us.sonarJamRadius = static_cast<float>(u->sonarJamRadius);
-		us.seismicRadius = static_cast<float>(u->seismicRadius);
-
-		std::uint64_t inLos = 0;
-		std::uint64_t inRadar = 0;
-		std::uint64_t prevLos = 0;
-		for (int at = 0; at < numAllyTeams; ++at) {
-			const std::uint8_t st = u->losStatus[at];
-			if (st & LOS_INLOS)   inLos |= (1ull << at);
-			if (st & LOS_INRADAR) inRadar |= (1ull << at);
-			if (st & LOS_PREVLOS) prevLos |= (1ull << at);
-		}
-		us.inLosMask = inLos;
-		us.inRadarMask = inRadar;
-		us.prevLosMask = prevLos;
-
-		us.model = u->model;
-		us.unitDef = u->unitDef;
-		us.selectionVolume = u->selectionVolume;
-		us.paletteIndex = u->paletteIndex;
-		us.currentIconIndex = u->currentIconIndex;
-		us.iconRadius = u->iconRadius;
-
-		us.pieceOffset = static_cast<std::uint32_t>(out.pieces.size());
+	if (arrays != nullptr) {
+		us.pieceOffset = static_cast<std::uint32_t>(arrays->pieces.size());
 		us.pieceCount = static_cast<std::uint32_t>(u->localModel.pieces.size());
 		for (const auto& p : u->localModel.pieces) {
 			PieceSnap ps;
@@ -289,15 +287,15 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
 			ps.original = p.original;
 			ps.scriptVisible = p.GetScriptVisible();
-			out.pieces.push_back(ps);
+			arrays->pieces.push_back(ps);
 		}
 
-		us.rulesParamOffset = static_cast<std::uint32_t>(out.unitRulesParams.size());
+		us.rulesParamOffset = static_cast<std::uint32_t>(arrays->unitRulesParams.size());
 		if (!u->modParams.empty())
-			CopyRulesParams(u->modParams, out.unitRulesParams);
-		us.rulesParamCount = static_cast<std::uint32_t>(out.unitRulesParams.size()) - us.rulesParamOffset;
+			CopyRulesParams(u->modParams, arrays->unitRulesParams);
+		us.rulesParamCount = static_cast<std::uint32_t>(arrays->unitRulesParams.size()) - us.rulesParamOffset;
 
-		us.weaponOffset = static_cast<std::uint32_t>(out.unitWeapons.size());
+		us.weaponOffset = static_cast<std::uint32_t>(arrays->unitWeapons.size());
 		us.weaponCount = static_cast<std::uint32_t>(u->weapons.size());
 		for (const CWeapon* w : u->weapons) {
 			WeaponSnap ws;
@@ -321,29 +319,183 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 						break;
 				}
 			}
-			out.unitWeapons.push_back(ws);
+			arrays->unitWeapons.push_back(ws);
 		}
 
-		us.commandOffset = static_cast<std::uint32_t>(out.unitCommands.size());
+		us.commandOffset = static_cast<std::uint32_t>(arrays->unitCommands.size());
 		if (u->commandAI != nullptr && !u->commandAI->commandQue.empty())
-			CopyCommandQueue(u->commandAI->commandQue, out.unitCommands, out.unitCommandParams);
-		us.commandCount = static_cast<std::uint32_t>(out.unitCommands.size()) - us.commandOffset;
+			CopyCommandQueue(u->commandAI->commandQue, arrays->unitCommands, arrays->unitCommandParams);
+		us.commandCount = static_cast<std::uint32_t>(arrays->unitCommands.size()) - us.commandOffset;
 
-		us.factoryCmdOffset = static_cast<std::uint32_t>(out.unitCommands.size());
-		us.buildQueueOffset = static_cast<std::uint32_t>(out.factoryBuildQueues.size());
+		us.factoryCmdOffset = static_cast<std::uint32_t>(arrays->unitCommands.size());
+		us.buildQueueOffset = static_cast<std::uint32_t>(arrays->factoryBuildQueues.size());
 		if (us.isFactory && u->commandAI != nullptr) {
 			if (const auto* factoryCAI = dynamic_cast<const CFactoryCAI*>(u->commandAI)) {
 				if (!factoryCAI->newUnitCommands.empty())
-					CopyCommandQueue(factoryCAI->newUnitCommands, out.unitCommands, out.unitCommandParams);
+					CopyCommandQueue(factoryCAI->newUnitCommands, arrays->unitCommands, arrays->unitCommandParams);
 				for (const auto& [negDefId, numOrdered] : factoryCAI->buildOptions) {
-					out.factoryBuildQueues.push_back({-negDefId, static_cast<std::uint32_t>(numOrdered)});
+					arrays->factoryBuildQueues.push_back({-negDefId, static_cast<std::uint32_t>(numOrdered)});
 				}
 			}
 		}
-		us.factoryCmdCount = static_cast<std::uint32_t>(out.unitCommands.size()) - us.factoryCmdOffset;
-		us.buildQueueCount = static_cast<std::uint32_t>(out.factoryBuildQueues.size()) - us.buildQueueOffset;
+		us.factoryCmdCount = static_cast<std::uint32_t>(arrays->unitCommands.size()) - us.factoryCmdOffset;
+		us.buildQueueCount = static_cast<std::uint32_t>(arrays->factoryBuildQueues.size()) - us.buildQueueOffset;
+	}
+}
 
-		out.units.push_back(us);
+void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arrays, FeatureSnap& fs)
+{
+	fs.id = f->id;
+	fs.featureDefId = (f->def != nullptr) ? f->def->id : -1;
+	fs.team = f->team;
+	fs.allyTeam = f->allyteam;
+	fs.noDraw = f->noDraw;
+	fs.isInVoid = f->IsInVoid();
+	fs.noFade = !f->alphaFade;
+	fs.noSelect = f->noSelect;
+	fs.drawAlpha = f->drawAlpha;
+	fs.pos = f->pos;
+	fs.speed = f->speed;
+	fs.midPos = f->midPos;
+	fs.relMidPos = f->relMidPos;
+	fs.frontdir = f->frontdir;
+	fs.updir = f->updir;
+	fs.rightdir = f->rightdir;
+	fs.preFrameTra = f->preFrameTra;
+	fs.currTra = Transform{CQuaternion::MakeFrom(f->GetTransformMatrix(true)), f->pos};
+	fs.radius = f->radius;
+	fs.drawRadius = f->GetDrawRadius();
+	fs.health = f->health;
+	fs.maxHealth = f->maxHealth;
+	fs.reclaimLeft = f->reclaimLeft;
+	fs.metal = f->resources.metal;
+	fs.energy = f->resources.energy;
+	fs.heading = f->heading;
+
+	std::uint64_t inLos = 0;
+	for (int at = 0; at < numAllyTeams; ++at) {
+		if (f->IsInLosForAllyTeam(at))
+			inLos |= (1ull << at);
+	}
+	fs.inLosMask = inLos;
+
+	fs.model = f->model;
+	fs.featureDef = f->def;
+	fs.selectionVolume = f->selectionVolume;
+	fs.paletteIndex = f->paletteIndex;
+	fs.drawPos = f->pos;
+	fs.drawMidPos = f->midPos;
+	fs.drawTransform = f->GetTransformMatrix(true);
+
+	if (arrays != nullptr) {
+		fs.pieceOffset = static_cast<std::uint32_t>(arrays->pieces.size());
+		fs.pieceCount = static_cast<std::uint32_t>(f->localModel.pieces.size());
+		for (const auto& p : f->localModel.pieces) {
+			PieceSnap ps;
+			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
+			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
+			ps.original = p.original;
+			ps.scriptVisible = p.GetScriptVisible();
+			arrays->pieces.push_back(ps);
+		}
+
+		fs.rulesParamOffset = static_cast<std::uint32_t>(arrays->featureRulesParams.size());
+		if (!f->modParams.empty())
+			CopyRulesParams(f->modParams, arrays->featureRulesParams);
+		fs.rulesParamCount = static_cast<std::uint32_t>(arrays->featureRulesParams.size()) - fs.rulesParamOffset;
+	}
+}
+
+void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+
+	out.frameNum = (gs != nullptr) ? gs->frameNum : 0;
+	out.paused = (gs != nullptr) ? gs->paused : false;
+	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
+	out.speedFactor = (gs != nullptr) ? gs->speedFactor : 1.0f;
+	out.wantedSpeedFactor = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
+	out.simTime = spring_gettime();
+
+	out.globalLos.fill(false);
+	out.allyRadarErrorSize.fill(0.0f);
+	out.baseRadarErrorSize = (losHandler != nullptr) ? losHandler->GetBaseRadarErrorSize() : 0.0f;
+	if (losHandler != nullptr) {
+		const std::size_t limit = std::min<std::size_t>(out.globalLos.size(), MAX_TEAMS);
+		for (std::size_t i = 0; i < limit; ++i) {
+			out.globalLos[i] = losHandler->GetGlobalLOS(static_cast<int>(i));
+			out.allyRadarErrorSize[i] = losHandler->GetAllyTeamRadarErrorSize(static_cast<int>(i));
+		}
+	}
+
+	out.units.clear();
+	out.pieces.clear();
+	out.unitRulesParams.clear();
+	out.featureRulesParams.clear();
+	out.unitWeapons.clear();
+	out.unitCommands.clear();
+	out.unitCommandParams.clear();
+	out.factoryBuildQueues.clear();
+	out.features.clear();
+	out.projectiles.clear();
+	out.teams.clear();
+	out.teamRulesParams.clear();
+	out.gameRulesParams.clear();
+
+	const auto& activeUnits = unitHandler.GetActiveUnits();
+	out.units.reserve(activeUnits.size());
+	int maxUnitId = -1;
+	for (const CUnit* u : activeUnits) {
+		if (u != nullptr && u->id > maxUnitId)
+			maxUnitId = u->id;
+	}
+	out.unitIdToIdx.assign(static_cast<std::size_t>(maxUnitId + 1), -1);
+
+	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
+	const int myAllyTeam = (gu != nullptr) ? gu->myAllyTeam : -1;
+
+	for (const CUnit* u : activeUnits) {
+		if (u == nullptr || u->id < 0)
+			continue;
+
+		const std::int32_t idx = static_cast<std::int32_t>(out.units.size());
+		out.unitIdToIdx[u->id] = idx;
+
+		UnitSnap us;
+		CaptureUnitSnap(u, numAllyTeams, myAllyTeam, &out, us);
+		out.units.push_back(std::move(us));
+	}
+
+	// Teams
+	const int numTeams = teamHandler.ActiveTeams();
+	out.teams.resize(static_cast<std::size_t>(numTeams));
+	for (int t = 0; t < numTeams; ++t) {
+		const CTeam* team = teamHandler.Team(t);
+		TeamSnap& ts = out.teams[t];
+		ts.teamId = t;
+		if (team != nullptr) {
+			ts.allyTeam = teamHandler.AllyTeam(t);
+			ts.isDead = team->isDead;
+			ts.gaia = team->gaia;
+			ts.metal = team->res.metal;
+			ts.metalStorage = team->resStorage.metal;
+			ts.metalPull = team->resPrevPull.metal;
+			ts.metalIncome = team->resPrevIncome.metal;
+			ts.metalExpense = team->resPrevExpense.metal;
+			ts.metalShare = team->resShare.metal;
+			ts.energy = team->res.energy;
+			ts.energyStorage = team->resStorage.energy;
+			ts.energyPull = team->resPrevPull.energy;
+			ts.energyIncome = team->resPrevIncome.energy;
+			ts.energyExpense = team->resPrevExpense.energy;
+			ts.energyShare = team->resShare.energy;
+			ts.unitCount = static_cast<std::uint32_t>(unitHandler.GetUnitsByTeam(t).size());
+			ts.maxUnits = team->GetMaxUnits();
+			ts.rulesParamOffset = static_cast<std::uint32_t>(out.teamRulesParams.size());
+			if (!team->modParams.empty())
+				CopyRulesParams(team->modParams, out.teamRulesParams);
+			ts.rulesParamCount = static_cast<std::uint32_t>(out.teamRulesParams.size()) - ts.rulesParamOffset;
+		}
 	}
 
 	// Features
@@ -365,56 +517,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		out.featureIdToIdx[f->id] = idx;
 
 		FeatureSnap fs;
-		fs.id = f->id;
-		fs.featureDefId = (f->def != nullptr) ? f->def->id : -1;
-		fs.team = f->team;
-		fs.allyTeam = f->allyteam;
-		fs.noDraw = f->noDraw;
-		fs.isInVoid = f->IsInVoid();
-		fs.noFade = !f->alphaFade;
-		fs.noSelect = f->noSelect;
-		fs.drawAlpha = f->drawAlpha;
-		fs.pos = f->pos;
-		fs.speed = f->speed;
-		fs.midPos = f->midPos;
-		fs.relMidPos = f->relMidPos;
-		fs.frontdir = f->frontdir;
-		fs.updir = f->updir;
-		fs.rightdir = f->rightdir;
-		fs.preFrameTra = f->preFrameTra;
-		fs.currTra = Transform{CQuaternion::MakeFrom(f->GetTransformMatrix(true)), f->pos};
-		fs.radius = f->radius;
-		fs.drawRadius = f->GetDrawRadius();
-
-		std::uint64_t inLos = 0;
-		for (int at = 0; at < numAllyTeams; ++at) {
-			if (f->IsInLosForAllyTeam(at))
-				inLos |= (1ull << at);
-		}
-		fs.inLosMask = inLos;
-
-		fs.model = f->model;
-		fs.featureDef = f->def;
-		fs.selectionVolume = f->selectionVolume;
-		fs.paletteIndex = f->paletteIndex;
-
-		fs.pieceOffset = static_cast<std::uint32_t>(out.pieces.size());
-		fs.pieceCount = static_cast<std::uint32_t>(f->localModel.pieces.size());
-		for (const auto& p : f->localModel.pieces) {
-			PieceSnap ps;
-			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
-			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
-			ps.original = p.original;
-			ps.scriptVisible = p.GetScriptVisible();
-			out.pieces.push_back(ps);
-		}
-
-		fs.rulesParamOffset = static_cast<std::uint32_t>(out.featureRulesParams.size());
-		if (!f->modParams.empty())
-			CopyRulesParams(f->modParams, out.featureRulesParams);
-		fs.rulesParamCount = static_cast<std::uint32_t>(out.featureRulesParams.size()) - fs.rulesParamOffset;
-
-		out.features.push_back(fs);
+		CaptureFeatureSnap(f, numAllyTeams, &out, fs);
+		out.features.push_back(std::move(fs));
 	}
 
 	// Synced Projectiles
@@ -490,49 +594,73 @@ void SimThreadMain(CGame* gamePtr)
 
 	LOG("[SimRenderBridge] Dedicated Sim thread started");
 
-	std::uint64_t lastLockstepSeq = 0;
-	bool prevPaused = (gs != nullptr) ? gs->paused : false;
-	float prevSpeed = (gs != nullptr) ? gs->speedFactor : 1.0f;
-	float prevWantedSpeed = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
-	while (!g_stopRequested.load(std::memory_order_acquire) && !gu->globalQuit) {
-		if (videoCapturing != nullptr && videoCapturing->AllowRecord()) {
-			std::unique_lock<std::mutex> lock(g_publishMutex);
-			g_lockstepCv.wait_for(lock, std::chrono::milliseconds(2), [&] {
-				return g_stopRequested.load(std::memory_order_acquire) || gu->globalQuit ||
-					!videoCapturing->AllowRecord() ||
-					(g_readyIdx == -1 && g_completedRenderFrames > lastLockstepSeq);
-			});
-			if (g_stopRequested.load(std::memory_order_acquire) || gu->globalQuit)
-				break;
-			if (videoCapturing->AllowRecord() && (g_readyIdx != -1 || g_completedRenderFrames <= lastLockstepSeq))
-				continue;
-			lastLockstepSeq = g_completedRenderFrames;
-		}
+	try {
+		std::uint64_t lastLockstepSeq = 0;
+		bool prevPaused = (gs != nullptr) ? gs->paused : false;
+		float prevSpeed = (gs != nullptr) ? gs->speedFactor : 1.0f;
+		float prevWantedSpeed = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
+		int idleSpins = 0;
 
-		const int prevFrame = (gs != nullptr) ? gs->frameNum : -1;
-		gamePtr->StepSimThreadOnce();
-		const int currFrame = (gs != nullptr) ? gs->frameNum : -1;
-		const bool curPaused = (gs != nullptr) ? gs->paused : prevPaused;
-		const float curSpeed = (gs != nullptr) ? gs->speedFactor : prevSpeed;
-		const float curWantedSpeed = (gs != nullptr) ? gs->wantedSpeedFactor : prevWantedSpeed;
+		while (!g_stopRequested.load(std::memory_order_acquire) && !gu->globalQuit) {
+			const bool recording = (videoCapturing != nullptr && videoCapturing->AllowRecord());
+			if (recording) {
+				std::unique_lock<std::mutex> lock(g_publishMutex);
+				g_lockstepCv.wait_for(lock, std::chrono::milliseconds(2), [&] {
+					return g_stopRequested.load(std::memory_order_acquire) || gu->globalQuit ||
+						!videoCapturing->AllowRecord() ||
+						(g_readyIdx == -1 && g_completedRenderFrames > lastLockstepSeq);
+				});
+				if (g_stopRequested.load(std::memory_order_acquire) || gu->globalQuit)
+					break;
+				if (videoCapturing->AllowRecord() && (g_readyIdx != -1 || g_completedRenderFrames <= lastLockstepSeq))
+					continue;
+				lastLockstepSeq = g_completedRenderFrames;
+			}
 
-		if (currFrame == prevFrame) {
-			const bool stateChanged = g_simStateDirty || !g_simFrameEvents.empty() ||
+			const int prevFrame = (gs != nullptr) ? gs->frameNum : -1;
+			gamePtr->StepSimThreadOnce();
+			const int currFrame = (gs != nullptr) ? gs->frameNum : -1;
+			const bool curPaused = (gs != nullptr) ? gs->paused : prevPaused;
+			const float curSpeed = (gs != nullptr) ? gs->speedFactor : prevSpeed;
+			const float curWantedSpeed = (gs != nullptr) ? gs->wantedSpeedFactor : prevWantedSpeed;
+
+			const bool stateChanged = (currFrame != prevFrame) || g_simStateDirty ||
+				!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
+				!g_simDyingUnits.empty() || !g_simDyingFeatures.empty() ||
 				curPaused != prevPaused || curSpeed != prevSpeed || curWantedSpeed != prevWantedSpeed;
+
 			if (stateChanged) {
 				g_simStateDirty = false;
 				CaptureAndPublishSimFrame(gamePtr);
+				idleSpins = 0;
+			} else if (!recording) {
+				++idleSpins;
+				const int sleepUs = curPaused ? 2000 : (idleSpins < 4 ? 500 : (idleSpins < 16 ? 1000 : 2000));
+				std::this_thread::sleep_for(std::chrono::microseconds(sleepUs));
 			}
-			if (!(videoCapturing != nullptr && videoCapturing->AllowRecord())) {
-				// No sim frame arrived yet; yield briefly without spinning.
-				std::this_thread::sleep_for(std::chrono::microseconds(250));
-			}
-		} else {
-			g_simStateDirty = false;
+
+			prevPaused = curPaused;
+			prevSpeed = curSpeed;
+			prevWantedSpeed = curWantedSpeed;
 		}
-		prevPaused = curPaused;
-		prevSpeed = curSpeed;
-		prevWantedSpeed = curWantedSpeed;
+	} catch (const std::exception& ex) {
+		LOG_L(L_FATAL, "[SimRenderBridge] Unhandled exception on SimThread: %s", ex.what());
+		{
+			std::lock_guard<std::mutex> lock(g_simErrorMutex);
+			g_simThreadError = ex.what();
+		}
+		g_hasSimThreadError.store(true, std::memory_order_release);
+		if (gu != nullptr)
+			gu->globalQuit = true;
+	} catch (...) {
+		LOG_L(L_FATAL, "[SimRenderBridge] Unknown exception on SimThread");
+		{
+			std::lock_guard<std::mutex> lock(g_simErrorMutex);
+			g_simThreadError = "Unknown exception on SimThread";
+		}
+		g_hasSimThreadError.store(true, std::memory_order_release);
+		if (gu != nullptr)
+			gu->globalQuit = true;
 	}
 
 	g_isSimThread = false;
@@ -543,6 +671,22 @@ void SimThreadMain(CGame* gamePtr)
 }
 
 } // namespace
+
+float3 RenderSnapshot::GetUnitErrorVector(const UnitSnap& u, int allyTeam) const
+{
+	if (allyTeam < 0 || allyTeam >= 64)
+		return u.posErrorVector * (baseRadarErrorSize * 2.0f);
+	if (gu != nullptr && allyTeam == gu->myAllyTeam)
+		return u.myErrorVec;
+	const std::uint64_t bit = (1ull << allyTeam);
+	if ((u.inLosMask & bit) != 0 || teamHandler.Ally(allyTeam, u.allyTeam))
+		return ZeroVector;
+	if ((u.prevLosMask & bit) != 0 && u.leavesGhost)
+		return ZeroVector;
+	if ((u.inRadarMask & bit) != 0)
+		return u.posErrorVector * allyRadarErrorSize[allyTeam];
+	return u.posErrorVector * (baseRadarErrorSize * 2.0f);
+}
 
 bool LosMapSnap::InSight(const float3& p, int allyTeam) const
 {
@@ -566,7 +710,14 @@ bool IsEnabled()
 		const char* v = std::getenv("SPRING_SIM_RENDER_OVERLAP");
 		return (v != nullptr && std::string_view(v) == "1");
 	}();
-	return envOn || (configHandler != nullptr && configHandler->GetBool("SimRenderOverlap"));
+	if (envOn)
+		return true;
+	if (!g_configCached.load(std::memory_order_acquire) && configHandler != nullptr) {
+		g_configOverlapEnabled.store(configHandler->GetBool("SimRenderOverlap"), std::memory_order_relaxed);
+		configHandler->NotifyOnChange(&g_overlapConfigObserver, {"SimRenderOverlap"});
+		g_configCached.store(true, std::memory_order_release);
+	}
+	return g_configOverlapEnabled.load(std::memory_order_relaxed);
 #endif
 }
 
@@ -694,9 +845,13 @@ float GuiTraceRaySnapshot(
 		if (unitIsEnemy && !unitInSight && !unitOnRadar && !fullView)
 			continue;
 
+		const float3 errVec = (!fullView && unitIsEnemy && !unitInSight) ? snap.GetUnitErrorVector(u, myAllyTeam) : ZeroVector;
+		const float3 pickMidPos = u.midPos + errVec;
+		const float3 pickPos = u.pos + errVec;
+
 		// Quick bounding-sphere reject before affine matrix inversion.
 		const float boundR = std::max(u.drawRadius, std::max(u.radius, u.isIcon ? u.drawIconRadius : u.iconRadius)) * 1.5f + 4.0f;
-		const float3 toCenter = u.midPos - start;
+		const float3 toCenter = pickMidPos - start;
 		const float proj = toCenter.dot(dir);
 		if (proj < -boundR || proj > guiRayLength + boundR)
 			continue;
@@ -705,13 +860,13 @@ float GuiTraceRaySnapshot(
 			continue;
 
 		CollisionVolume cv = u.selectionVolume;
-		const bool asIcon = u.isIcon || (!unitInSight && unitOnRadar && unitIsEnemy);
+		const bool asIcon = u.isIcon || (!fullView && !unitInSight && unitOnRadar && unitIsEnemy);
 		if (asIcon) {
 			const float ir = (u.drawIconRadius > 0.0f) ? u.drawIconRadius : u.iconRadius;
 			cv.InitSphere(std::max(ir, 1.0f));
 		}
 
-		const CMatrix44f mat(u.pos, u.rightdir, u.updir, u.frontdir);
+		const CMatrix44f mat(pickPos, u.rightdir, u.updir, u.frontdir);
 		float ingressDist = 0.0f;
 		float egressDist = 0.0f;
 		if (IntersectSnapVolume(cv, u.relMidPos, mat, start, dir, p1, ingressDist, egressDist)) {
@@ -840,12 +995,59 @@ void StopSimThread()
 	g_renderSnapshot = nullptr;
 	g_simFrameEvents.clear();
 	g_simFrameEvents.shrink_to_fit();
+	g_simRenderActions.clear();
+	g_simRenderActions.shrink_to_fit();
+	g_simDyingUnits.clear();
+	g_simDyingUnits.shrink_to_fit();
+	g_simDyingFeatures.clear();
+	g_simDyingFeatures.shrink_to_fit();
 	for (auto& slot : g_slots)
 		slot = RenderSnapshot{};
 	g_paramKeyMap.clear();
 	g_internedParamKeys.clear();
 	ClearRenderTables();
 	SnapshotWorldRenderer::ClearCaches();
+}
+
+void CheckSimThreadError()
+{
+	if (!g_hasSimThreadError.load(std::memory_order_acquire))
+		return;
+	std::string msg;
+	{
+		std::lock_guard<std::mutex> lock(g_simErrorMutex);
+		msg = std::move(g_simThreadError);
+	}
+	g_hasSimThreadError.store(false, std::memory_order_release);
+	StopSimThread();
+	throw std::runtime_error("SimThread error: " + msg);
+}
+
+void QueueDeferredRenderAction(DeferredRenderAction action)
+{
+	if (g_isSimThread)
+		g_simRenderActions.push_back(std::move(action));
+}
+
+void CaptureDyingUnit(const CUnit* unit)
+{
+	if (!g_isSimThread || unit == nullptr || unit->id < 0)
+		return;
+	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
+	const int myAllyTeam = (gu != nullptr) ? gu->myAllyTeam : -1;
+	UnitSnap us;
+	CaptureUnitSnap(unit, numAllyTeams, myAllyTeam, nullptr, us);
+	g_simDyingUnits.push_back(std::move(us));
+}
+
+void CaptureDyingFeature(const CFeature* feature)
+{
+	if (!g_isSimThread || feature == nullptr || feature->id < 0)
+		return;
+	const int numAllyTeams = std::min(64, teamHandler.ActiveAllyTeams());
+	FeatureSnap fs;
+	CaptureFeatureSnap(feature, numAllyTeams, nullptr, fs);
+	g_simDyingFeatures.push_back(std::move(fs));
 }
 
 void MarkSimStateDirty()
@@ -865,25 +1067,71 @@ void CaptureAndPublishSimFrame(CGame* gamePtr)
 	{
 		std::lock_guard<std::mutex> lock(g_publishMutex);
 		if (g_readyIdx != -1) {
-			// Preserve unconsumed events from the older staging slot in exact chronological order.
-			auto& older = g_slots[g_readyIdx].events;
-			if (!older.empty()) {
-				older.insert(older.end(),
+			auto& olderSlot = g_slots[g_readyIdx];
+			if (!olderSlot.events.empty()) {
+				olderSlot.events.insert(olderSlot.events.end(),
 					std::make_move_iterator(g_simFrameEvents.begin()),
 					std::make_move_iterator(g_simFrameEvents.end()));
-				dst.events = std::move(older);
-				older.clear();
+				dst.events = std::move(olderSlot.events);
+				olderSlot.events.clear();
 			} else {
 				dst.events = std::move(g_simFrameEvents);
 			}
+			if (!olderSlot.renderActions.empty()) {
+				olderSlot.renderActions.insert(olderSlot.renderActions.end(),
+					std::make_move_iterator(g_simRenderActions.begin()),
+					std::make_move_iterator(g_simRenderActions.end()));
+				dst.renderActions = std::move(olderSlot.renderActions);
+				olderSlot.renderActions.clear();
+			} else {
+				dst.renderActions = std::move(g_simRenderActions);
+			}
+			if (!olderSlot.dyingUnits.empty()) {
+				olderSlot.dyingUnits.insert(olderSlot.dyingUnits.end(),
+					std::make_move_iterator(g_simDyingUnits.begin()),
+					std::make_move_iterator(g_simDyingUnits.end()));
+				dst.dyingUnits = std::move(olderSlot.dyingUnits);
+				olderSlot.dyingUnits.clear();
+				olderSlot.dyingUnitIdToIdx.clear();
+			} else {
+				dst.dyingUnits = std::move(g_simDyingUnits);
+			}
+			if (!olderSlot.dyingFeatures.empty()) {
+				olderSlot.dyingFeatures.insert(olderSlot.dyingFeatures.end(),
+					std::make_move_iterator(g_simDyingFeatures.begin()),
+					std::make_move_iterator(g_simDyingFeatures.end()));
+				dst.dyingFeatures = std::move(olderSlot.dyingFeatures);
+				olderSlot.dyingFeatures.clear();
+				olderSlot.dyingFeatureIdToIdx.clear();
+			} else {
+				dst.dyingFeatures = std::move(g_simDyingFeatures);
+			}
+			dst.dyingUnitIdToIdx.clear();
+			for (std::size_t i = 0; i < dst.dyingUnits.size(); ++i)
+				dst.dyingUnitIdToIdx[dst.dyingUnits[i].id] = static_cast<std::int32_t>(i);
+			dst.dyingFeatureIdToIdx.clear();
+			for (std::size_t i = 0; i < dst.dyingFeatures.size(); ++i)
+				dst.dyingFeatureIdToIdx[dst.dyingFeatures[i].id] = static_cast<std::int32_t>(i);
 			std::swap(g_readyIdx, g_simWriteIdx);
 		} else {
 			dst.events = std::move(g_simFrameEvents);
+			dst.renderActions = std::move(g_simRenderActions);
+			dst.dyingUnits = std::move(g_simDyingUnits);
+			dst.dyingFeatures = std::move(g_simDyingFeatures);
+			dst.dyingUnitIdToIdx.clear();
+			for (std::size_t i = 0; i < dst.dyingUnits.size(); ++i)
+				dst.dyingUnitIdToIdx[dst.dyingUnits[i].id] = static_cast<std::int32_t>(i);
+			dst.dyingFeatureIdToIdx.clear();
+			for (std::size_t i = 0; i < dst.dyingFeatures.size(); ++i)
+				dst.dyingFeatureIdToIdx[dst.dyingFeatures[i].id] = static_cast<std::int32_t>(i);
 			g_readyIdx = g_simWriteIdx;
 			g_simWriteIdx = g_spareIdx;
 			g_spareIdx = -1;
 		}
 		g_simFrameEvents.clear();
+		g_simRenderActions.clear();
+		g_simDyingUnits.clear();
+		g_simDyingFeatures.clear();
 	}
 
 	g_publishedSimFrames.fetch_add(1, std::memory_order_relaxed);
@@ -916,10 +1164,12 @@ void QueueDeferredSyncedMessage(std::string_view message)
 	g_simFrameEvents.push_back(std::move(ev));
 }
 
-void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents)
+void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents,
+	std::vector<DeferredRenderAction>& outActions)
 {
 	gotNewSnapshot = false;
 	outEvents.clear();
+	outActions.clear();
 
 	if (!g_running.load(std::memory_order_acquire)) {
 		g_renderSnapshot = nullptr;
@@ -934,6 +1184,8 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 			g_readyIdx = -1;
 			outEvents = std::move(g_slots[g_renderReadIdx].events);
 			g_slots[g_renderReadIdx].events.clear();
+			outActions = std::move(g_slots[g_renderReadIdx].renderActions);
+			g_slots[g_renderReadIdx].renderActions.clear();
 			gotNewSnapshot = true;
 			g_adoptedRenderFrames.fetch_add(1, std::memory_order_relaxed);
 		} else {
@@ -942,6 +1194,28 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 	}
 
 	g_renderSnapshot = &g_slots[g_renderReadIdx];
+
+	// Unconditionally prune dead unit IDs from selection and control groups on snapshot adoption,
+	// even when no Wasm modules are loaded to replay UnitDestroyed events.
+	if (gotNewSnapshot && g_renderSnapshot != nullptr) {
+		std::vector<std::int32_t> deadSelected;
+		for (int uid : selectedUnitsHandler.selectedUnits) {
+			const auto* u = g_renderSnapshot->FindUnit(uid);
+			if (u == nullptr || u->isDead)
+				deadSelected.push_back(uid);
+		}
+		for (std::int32_t uid : deadSelected)
+			selectedUnitsHandler.RemoveUnitSnapshot(uid);
+
+		for (const auto& du : g_renderSnapshot->dyingUnits) {
+			if (g_renderSnapshot->FindUnit(du.id) == nullptr)
+				OnRenderUnitDestroyed(du.id);
+		}
+		for (const auto& df : g_renderSnapshot->dyingFeatures) {
+			if (g_renderSnapshot->FindFeature(df.id) == nullptr)
+				OnRenderFeatureDestroyed(df.id);
+		}
+	}
 }
 
 void EndRenderFrame()
@@ -987,36 +1261,111 @@ void EraseFeatureMaterial(std::int32_t featureId)
 	g_featureMaterials.erase(featureId);
 }
 
-void SetRenderUnitNoDraw(std::int32_t unitId, bool noDraw) { g_unitNoDraw[unitId] = noDraw; }
+void SetRenderUnitNoDraw(std::int32_t unitId, bool noDraw)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitNoDraw[unitId] = noDraw;
+}
 bool GetRenderUnitNoDraw(std::int32_t unitId, bool fallback)
 {
 	auto it = g_unitNoDraw.find(unitId);
 	return (it != g_unitNoDraw.end()) ? it->second : fallback;
 }
 
-void SetRenderFeatureNoDraw(std::int32_t featureId, bool noDraw) { g_featureNoDraw[featureId] = noDraw; }
+void SetRenderFeatureNoDraw(std::int32_t featureId, bool noDraw)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureNoDraw[featureId] = noDraw;
+}
 bool GetRenderFeatureNoDraw(std::int32_t featureId, bool fallback)
 {
 	auto it = g_featureNoDraw.find(featureId);
 	return (it != g_featureNoDraw.end()) ? it->second : fallback;
 }
 
-void SetRenderFeatureFade(std::int32_t featureId, bool allowFade) { g_featureFade[featureId] = allowFade; }
+void SetRenderFeatureNoSelect(std::int32_t featureId, bool noSelect)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureNoSelect[featureId] = noSelect;
+}
+bool GetRenderFeatureNoSelect(std::int32_t featureId, bool fallback)
+{
+	auto it = g_featureNoSelect.find(featureId);
+	return (it != g_featureNoSelect.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureLuaDraw(std::int32_t featureId, bool luaDraw)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureLuaDraw[featureId] = luaDraw;
+}
+bool GetRenderFeatureLuaDraw(std::int32_t featureId, bool fallback)
+{
+	auto it = g_featureLuaDraw.find(featureId);
+	return (it != g_featureLuaDraw.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t mask)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureEngineDrawMask[featureId] = mask;
+}
+std::uint32_t GetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t fallback)
+{
+	auto it = g_featureEngineDrawMask.find(featureId);
+	return (it != g_featureEngineDrawMask.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool alwaysUpdate)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureAlwaysUpdateMat[featureId] = alwaysUpdate;
+}
+bool GetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool fallback)
+{
+	auto it = g_featureAlwaysUpdateMat.find(featureId);
+	return (it != g_featureAlwaysUpdateMat.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureFade(std::int32_t featureId, bool allowFade)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureFade[featureId] = allowFade;
+}
 bool GetRenderFeatureFade(std::int32_t featureId, bool fallback)
 {
 	auto it = g_featureFade.find(featureId);
 	return (it != g_featureFade.end()) ? it->second : fallback;
 }
 
-void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw) { g_projectileLuaDraw[projId] = luaDraw; }
+void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw)
+{
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindProjectile(projId) == nullptr)
+		return;
+	g_projectileLuaDraw[projId] = luaDraw;
+}
 bool GetRenderProjectileLuaDraw(std::int32_t projId, bool fallback)
 {
 	auto it = g_projectileLuaDraw.find(projId);
 	return (it != g_projectileLuaDraw.end()) ? it->second : fallback;
 }
 
+static constexpr std::uint32_t kMaxPieceLods = 16;
+static constexpr std::uint32_t kMaxPiecesPerModel = 1024;
+
 void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId)
 {
+	if (lodIdx >= kMaxPieceLods || pieceIdx >= kMaxPiecesPerModel)
+		return;
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
 	auto& lods = g_unitPieceLists[unitId];
 	if (lods.size() <= lodIdx)
 		lods.resize(lodIdx + 1);
@@ -1036,6 +1385,10 @@ const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, s
 
 void SetRenderFeaturePieceList(std::int32_t featureId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId)
 {
+	if (lodIdx >= kMaxPieceLods || pieceIdx >= kMaxPiecesPerModel)
+		return;
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
 	auto& lods = g_featurePieceLists[featureId];
 	if (lods.size() <= lodIdx)
 		lods.resize(lodIdx + 1);
@@ -1055,6 +1408,8 @@ const std::vector<std::uint32_t>* GetRenderFeaturePieceLists(std::int32_t featur
 
 void SetRenderUnitDrawIcon(std::int32_t unitId, bool drawIcon)
 {
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
 	g_unitDrawIcon[unitId] = drawIcon;
 }
 
@@ -1066,6 +1421,8 @@ bool GetRenderUnitDrawIcon(std::int32_t unitId, bool fallback)
 
 void SetRenderUnitNoSelect(std::int32_t unitId, bool noSelect)
 {
+	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
 	g_unitNoSelect[unitId] = noSelect;
 }
 
@@ -1113,6 +1470,10 @@ void OnRenderFeatureDestroyed(std::int32_t featureId)
 {
 	g_featureMaterials.erase(featureId);
 	g_featureNoDraw.erase(featureId);
+	g_featureNoSelect.erase(featureId);
+	g_featureLuaDraw.erase(featureId);
+	g_featureEngineDrawMask.erase(featureId);
+	g_featureAlwaysUpdateMat.erase(featureId);
 	g_featureFade.erase(featureId);
 	g_featurePieceLists.erase(featureId);
 }
@@ -1131,6 +1492,10 @@ void ClearRenderTables()
 	g_unitNoSelect.clear();
 	g_unitGroup.clear();
 	g_featureNoDraw.clear();
+	g_featureNoSelect.clear();
+	g_featureLuaDraw.clear();
+	g_featureEngineDrawMask.clear();
+	g_featureAlwaysUpdateMat.clear();
 	g_featureFade.clear();
 	g_projectileLuaDraw.clear();
 	g_unitPieceLists.clear();

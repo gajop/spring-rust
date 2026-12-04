@@ -567,21 +567,34 @@ void CWorldDrawer::DrawAlphaObjects() const
 		glEnable(GL_CLIP_PLANE3);
 
 		// draw alpha-objects above water surface (closest)
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
-			unitDrawer->DrawAlphaPass(false);
-		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
-			featureDrawer->DrawAlphaPass(false);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+				SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+				SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+			}
+		} else {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+				unitDrawer->DrawAlphaPass(false);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+				featureDrawer->DrawAlphaPass(false);
+			}
 		}
 	}
 	{
 		SCOPED_TIMER("Draw::World::Particles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Particles");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Particles);
-		projectileDrawer->DrawAlpha(true, false, false, false);
-		NanoParticles::Draw(true, false, false, false);
+		if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+			projectileDrawer->DrawAlpha(true, false, false, false);
+			NanoParticles::Draw(true, false, false, false);
+		}
 
 		glDisable(GL_CLIP_PLANE3);
 	}

@@ -52,6 +52,7 @@ public:
 	void HandleUnitBoxSelection(const float4& planeRight, const float4& planeLeft, const float4& planeTop, const float4& planeBottom);
 	void HandleSingleUnitClickSelection(CUnit* unit, bool doInViewTest, bool selectType);
 	void HandleSingleUnitClickSelectionSnapshot(int unitID, bool doInViewTest, bool selectType);
+	int GetDefaultCmdSnapshot(int hitUnitID, int hitFeatureID);
 
 	void ToggleBuildIconsFirst();
 	bool BuildIconsFirst() const { return buildIconsFirst; }

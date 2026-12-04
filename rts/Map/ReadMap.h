@@ -4,6 +4,7 @@
 #define READ_MAP_H
 
 #include <array>
+#include <mutex>
 #include <vector>
 
 #include "MapTexture.h"
@@ -302,6 +303,7 @@ protected:
 
 
 	CRectangleOverlapHandler unsyncedHeightMapUpdates;
+	std::mutex unsyncedHeightMapMutex;
 
 	std::vector<float3> unsyncedHeightInfo; // per 128x128 HM patch
 private:

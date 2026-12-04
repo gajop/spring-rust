@@ -76,7 +76,7 @@ class CSyncChecker {
 		 *
 		 * Whether one thread (doesn't have to current thread!!!) is currently processing a SimFrame.
 		 */
-		static int inSyncedCode;
+		static thread_local int inSyncedCode;
 
 #ifdef SYNC_HISTORY
 		/**

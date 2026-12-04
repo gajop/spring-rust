@@ -19,6 +19,8 @@
 #include "System/float3.h"
 
 class CGame;
+class CUnit;
+class CFeature;
 struct S3DModel;
 struct S3DModelPiece;
 struct UnitDef;
@@ -32,6 +34,20 @@ struct DeferredWasmEvent {
 	bool isSyncedMessage = false;
 	std::vector<std::uint8_t> queryBytes;
 	std::vector<std::uint8_t> extraBytes;
+};
+
+struct DeferredRenderAction {
+	enum class Kind : std::uint8_t {
+		CreateEndGameBox,
+		ClearSelection,
+		PlayerStartSpectating,
+		PlayerJoinTeam,
+		FpsControlStart,
+		FpsControlStop,
+	};
+	Kind kind = Kind::ClearSelection;
+	std::int32_t intArg = 0;
+	std::vector<unsigned char> byteArgs;
 };
 
 struct PieceSnap {
@@ -75,6 +91,7 @@ struct WeaponSnap {
 struct UnitSnap {
 	std::int32_t id = -1;
 	std::int32_t unitDefId = -1;
+	std::int32_t decoyDefId = -1;
 	std::int32_t team = 0;
 	std::int32_t allyTeam = 0;
 
@@ -83,6 +100,7 @@ struct UnitSnap {
 	bool noDraw = false;
 	bool isInVoid = false;
 	bool cloaked = false;
+	bool leavesGhost = false;
 	bool beingBuilt = false;
 	bool crashing = false;
 	bool isStunned = false;
@@ -94,6 +112,19 @@ struct UnitSnap {
 
 	std::int32_t fireState = 0;
 	std::int32_t moveState = 0;
+	std::int16_t heading = 0;
+	std::int32_t transporterId = -1;
+	std::int32_t selfDCountdown = 0;
+	float experience = 0.0f;
+	float metalMake = 0.0f;
+	float metalUse = 0.0f;
+	float energyMake = 0.0f;
+	float energyUse = 0.0f;
+	float harvestMetal = 0.0f;
+	float harvestEnergy = 0.0f;
+	std::int32_t stockpile = 0;
+	std::int32_t stockpileQueued = 0;
+	float maxRange = 0.0f;
 
 	float3 pos = ZeroVector;
 	float3 oldPos = ZeroVector;
@@ -101,6 +132,8 @@ struct UnitSnap {
 	float3 midPos = ZeroVector;
 	float3 relMidPos = ZeroVector;
 	float3 aimPos = ZeroVector;
+	float3 posErrorVector = ZeroVector;
+	float3 myErrorVec = ZeroVector;
 	float3 frontdir = FwdVector;
 	float3 updir = UpVector;
 	float3 rightdir = RgtVector;
@@ -129,6 +162,7 @@ struct UnitSnap {
 	std::uint64_t inLosMask = 0;
 	std::uint64_t inRadarMask = 0;
 	std::uint64_t prevLosMask = 0;
+	std::uint64_t contraRadarMask = 0;
 
 	const S3DModel* model = nullptr;
 	const UnitDef* unitDef = nullptr;
@@ -185,6 +219,12 @@ struct FeatureSnap {
 
 	float radius = 0.0f;
 	float drawRadius = 0.0f;
+	float health = 0.0f;
+	float maxHealth = 1.0f;
+	float reclaimLeft = 1.0f;
+	float metal = 0.0f;
+	float energy = 0.0f;
+	std::int16_t heading = 0;
 	std::uint64_t inLosMask = 0;
 
 	const S3DModel* model = nullptr;
@@ -239,23 +279,55 @@ struct LosMapSnap {
 	bool InSight(const float3& p, int allyTeam) const;
 };
 
+struct TeamSnap {
+	std::int32_t teamId = -1;
+	std::int32_t allyTeam = 0;
+	bool isDead = false;
+	bool gaia = false;
+	float metal = 0.0f;
+	float metalStorage = 0.0f;
+	float metalPull = 0.0f;
+	float metalIncome = 0.0f;
+	float metalExpense = 0.0f;
+	float metalShare = 0.0f;
+	float energy = 0.0f;
+	float energyStorage = 0.0f;
+	float energyPull = 0.0f;
+	float energyIncome = 0.0f;
+	float energyExpense = 0.0f;
+	float energyShare = 0.0f;
+	std::uint32_t unitCount = 0;
+	std::uint32_t maxUnits = 0;
+	std::uint32_t rulesParamOffset = 0;
+	std::uint32_t rulesParamCount = 0;
+};
+
 struct RenderSnapshot {
 	int frameNum = 0;
 	bool paused = false;
 	bool gameOver = false;
 	float speedFactor = 1.0f;
 	float wantedSpeedFactor = 1.0f;
+	float baseRadarErrorSize = 0.0f;
 	spring_time simTime = spring_notime;
 	std::array<bool, 64> globalLos{};
+	std::array<float, 64> allyRadarErrorSize{};
 
 	std::vector<UnitSnap> units;
 	std::vector<std::int32_t> unitIdToIdx;
+	std::vector<UnitSnap> dyingUnits;
+	spring::unordered_map<std::int32_t, std::int32_t> dyingUnitIdToIdx;
 
 	std::vector<FeatureSnap> features;
 	std::vector<std::int32_t> featureIdToIdx;
+	std::vector<FeatureSnap> dyingFeatures;
+	spring::unordered_map<std::int32_t, std::int32_t> dyingFeatureIdToIdx;
 
 	std::vector<ProjectileSnap> projectiles;
 	std::vector<std::int32_t> projIdToIdx;
+
+	std::vector<TeamSnap> teams;
+	std::vector<RulesParamSnap> teamRulesParams;
 
 	std::vector<PieceSnap> pieces;
 	std::vector<RulesParamSnap> unitRulesParams;
@@ -270,6 +342,7 @@ struct RenderSnapshot {
 	LosMapSnap airLosMap;
 
 	std::vector<DeferredWasmEvent> events;
+	std::vector<DeferredRenderAction> renderActions;
 
 	const UnitSnap* FindUnit(std::int32_t id) const {
 		if (id < 0 || static_cast<std::size_t>(id) >= unitIdToIdx.size())
@@ -278,12 +351,38 @@ struct RenderSnapshot {
 		return (idx >= 0) ? &units[idx] : nullptr;
 	}
 
+	const UnitSnap* FindUnitOrDying(std::int32_t id) const {
+		if (const UnitSnap* u = FindUnit(id))
+			return u;
+		auto it = dyingUnitIdToIdx.find(id);
+		return (it != dyingUnitIdToIdx.end() && it->second >= 0 &&
+			static_cast<std::size_t>(it->second) < dyingUnits.size())
+			? &dyingUnits[it->second] : nullptr;
+	}
+
 	const FeatureSnap* FindFeature(std::int32_t id) const {
 		if (id < 0 || static_cast<std::size_t>(id) >= featureIdToIdx.size())
 			return nullptr;
 		const std::int32_t idx = featureIdToIdx[id];
 		return (idx >= 0) ? &features[idx] : nullptr;
 	}
+
+	const FeatureSnap* FindFeatureOrDying(std::int32_t id) const {
+		if (const FeatureSnap* f = FindFeature(id))
+			return f;
+		auto it = dyingFeatureIdToIdx.find(id);
+		return (it != dyingFeatureIdToIdx.end() && it->second >= 0 &&
+			static_cast<std::size_t>(it->second) < dyingFeatures.size())
+			? &dyingFeatures[it->second] : nullptr;
+	}
+
+	const TeamSnap* FindTeam(std::int32_t teamId) const {
+		if (teamId < 0 || static_cast<std::size_t>(teamId) >= teams.size())
+			return nullptr;
+		return &teams[teamId];
+	}
+
+	float3 GetUnitErrorVector(const UnitSnap& u, int allyTeam) const;
 
 	const ProjectileSnap* FindProjectile(std::int32_t id) const {
 		if (id < 0 || static_cast<std::size_t>(id) >= projIdToIdx.size())
@@ -343,10 +442,18 @@ void MarkSimStateDirty();
 void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize,
 	const void* extra = nullptr, std::size_t extraSize = 0);
 void QueueDeferredSyncedMessage(std::string_view message);
+// Called on the Sim thread to defer Render/GL-thread-only side effects (CEndGameBox, selection clear, etc.)
+void QueueDeferredRenderAction(DeferredRenderAction action);
+// Called on the Sim thread right before a unit/feature is destroyed so deferred replay can query it
+void CaptureDyingUnit(const CUnit* unit);
+void CaptureDyingFeature(const CFeature* feature);
 
 // Called at the start of CGame::Draw() on the Render/Main thread
-void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents);
+void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents,
+	std::vector<DeferredRenderAction>& outActions);
 void EndRenderFrame();
+// Called on the Render/Main thread in CGame::Update() to surface any exception caught on the Sim thread
+void CheckSimThreadError();
 
 // Render-thread-owned material & render-flag state (never touched by Sim thread)
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId);
@@ -361,6 +468,14 @@ void SetRenderUnitNoDraw(std::int32_t unitId, bool noDraw);
 bool GetRenderUnitNoDraw(std::int32_t unitId, bool fallback);
 void SetRenderFeatureNoDraw(std::int32_t featureId, bool noDraw);
 bool GetRenderFeatureNoDraw(std::int32_t featureId, bool fallback);
+void SetRenderFeatureNoSelect(std::int32_t featureId, bool noSelect);
+bool GetRenderFeatureNoSelect(std::int32_t featureId, bool fallback);
+void SetRenderFeatureLuaDraw(std::int32_t featureId, bool luaDraw);
+bool GetRenderFeatureLuaDraw(std::int32_t featureId, bool fallback);
+void SetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t mask);
+std::uint32_t GetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t fallback);
+void SetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool alwaysUpdate);
+bool GetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool fallback);
 void SetRenderFeatureFade(std::int32_t featureId, bool allowFade);
 bool GetRenderFeatureFade(std::int32_t featureId, bool fallback);
 void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw);

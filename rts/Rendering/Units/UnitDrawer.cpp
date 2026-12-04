@@ -21,6 +21,7 @@
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
+#include "Game/SelectedUnitsHandler.h"
 #include "Game/UI/MiniMap.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
@@ -769,6 +770,10 @@ float CUnitDrawerGLSL::DrawUnitIcon(TypedRenderBuffer<VA_TYPE_TC3>& rb, size_t i
 void CUnitDrawerGLSL::DrawUnitIcons() const
 {
 	ZoneScoped;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		DrawUnitIconsScreen();
+		return;
+	}
 #if 0
 	if (game->hideInterface && modelDrawerData->iconHideWithUI)
 		return;
@@ -960,11 +965,15 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 			const bool inRadar = (myAllyTeam >= 0 && myAllyTeam < 64 && ((u.inRadarMask & (1ull << myAllyTeam)) != 0));
 			if (!inLos && !inRadar)
 				continue;
-			const float3 worldPos = u.drawMidPos;
+			const float3 worldPos = (!isFullView)
+				? (u.drawMidPos + snap->GetUnitErrorVector(u, myAllyTeam))
+				: u.drawMidPos;
 			float3 pos = camera->CalcViewPortCoordinates(worldPos);
 			if (pos.z > 1.0f || pos.z < 0.0f)
 				continue;
-			currentColor = teamHandler.Team(u.team)->color;
+			currentColor = selectedUnitsHandler.IsUnitSelected(u.id)
+				? SColor(color4::white)
+				: SColor(teamHandler.Team(u.team)->color);
 			if (!sortIcons) {
 				DrawUnitIconScreen(rb, iconIdx, pos, currentColor, u.radius, u.isIcon);
 			} else {

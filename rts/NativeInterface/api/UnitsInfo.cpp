@@ -85,6 +85,15 @@ static void NativeGetUnitTooltip(const GetUnitTooltipQuery* query, GetUnitToolti
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed, true);
+		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const UnitDef* effDef = WasmUiVisibility::EffectiveUnitDef(*u);
+		if (effDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->tooltip = CopyString(effDef->humanName + " - " + effDef->tooltip);
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Typed);
 	if (unit == nullptr || unit->unitDef == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -111,9 +120,10 @@ static void NativeGetUnitDefID(const GetUnitDefIDQuery* query, GetUnitDefIDResul
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
-		if (u == nullptr || u->unitDefId < 0) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->unitDefID = u->unitDefId;
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed, true);
+		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const UnitDef* effDef = WasmUiVisibility::EffectiveUnitDef(*u);
+		result->unitDefID = (effDef != nullptr) ? effDef->id : u->unitDefId;
 		return;
 	}
 
@@ -133,6 +143,14 @@ static void NativeGetUnitMoveDefID(const GetUnitMoveDefIDQuery* query, GetUnitMo
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->unitDef != nullptr && u->unitDef->pathType != -1u)
+			result->moveDefID = static_cast<int32_t>(u->unitDef->pathType);
 		return;
 	}
 
@@ -157,7 +175,7 @@ static void NativeGetUnitTeam(const GetUnitTeamQuery* query, GetUnitTeamResult* 
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->teamID = u->team;
 		return;
@@ -183,7 +201,7 @@ static void NativeGetUnitAllyTeam(const GetUnitAllyTeamQuery* query, GetUnitAlly
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->allyTeamID = u->allyTeam;
 		return;
@@ -209,7 +227,7 @@ static void NativeGetUnitNeutral(const GetUnitNeutralQuery* query, GetUnitNeutra
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->neutral = u->neutral;
 		return;
@@ -232,6 +250,16 @@ static void NativeGetUnitCrashing(const GetUnitCrashingQuery* query, GetUnitCras
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->unitDef != nullptr && u->unitDef->IsAirUnit()) {
+			result->isAircraft = true;
+			result->crashing = u->crashing;
+		}
 		return;
 	}
 
@@ -261,11 +289,16 @@ static void NativeGetUnitHealth(const GetUnitHealthQuery* query, GetUnitHealthRe
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->health.health = u->health;
-		result->health.maxHealth = u->maxHealth;
-		result->health.paralyzeDamage = u->paralyzeDamage;
+		const bool decoy = WasmUiVisibility::Active() && !WasmUiVisibility::IsUnitAlly(*u) &&
+			u->unitDef != nullptr && u->unitDef->decoyDef != nullptr;
+		const float scale = decoy ? u->unitDef->decoyDef->health / u->unitDef->health : 1.0f;
+		const bool hideDamage = WasmUiVisibility::Active() && !WasmUiVisibility::IsUnitAlly(*u) &&
+			u->unitDef != nullptr && u->unitDef->hideDamage;
+		result->health.health = hideDamage ? 0.0f : scale * u->health;
+		result->health.maxHealth = hideDamage ? 0.0f : scale * u->maxHealth;
+		result->health.paralyzeDamage = hideDamage ? 0.0f : scale * u->paralyzeDamage;
 		result->health.captureProgress = u->captureProgress;
 		result->health.buildProgress = u->buildProgress;
 		return;
@@ -300,7 +333,7 @@ static void NativeGetUnitIsDead(const GetUnitIsDeadQuery* query, GetUnitIsDeadRe
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) return;
 		result->isDead = u->isDead;
 		return;
@@ -324,6 +357,13 @@ static void NativeGetUnitIsStunned(const GetUnitIsStunnedQuery* query, GetUnitIs
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->isStunned = u->isStunned;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -343,6 +383,13 @@ static void NativeGetUnitIsBeingBuilt(const GetUnitIsBeingBuiltQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->isBeingBuilt = u->beingBuilt;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -358,6 +405,15 @@ static void NativeGetUnitCosts(const GetUnitCostsQuery* query, GetUnitCostsResul
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->costs.metalCost = u->unitDef->cost.metal;
+		result->costs.energyCost = u->unitDef->cost.energy;
+		result->costs.buildTime = u->unitDef->buildTime;
 		return;
 	}
 
@@ -386,6 +442,19 @@ static void NativeGetUnitResources(const GetUnitResourcesQuery* query, GetUnitRe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const UnitDef* ud = u->unitDef;
+		result->resources.metalMake = ud->resourceMake.metal;
+		result->resources.metalUse = ud->upkeep.metal;
+		result->resources.energyMake = ud->resourceMake.energy;
+		result->resources.energyUse = ud->upkeep.energy;
+		result->resources.metalIncome = ud->resourceMake.metal - ud->upkeep.metal;
+		result->resources.energyIncome = ud->resourceMake.energy - ud->upkeep.energy;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr || unit->unitDef == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -410,6 +479,14 @@ static void NativeGetUnitStorage(const GetUnitStorageQuery* query, GetUnitStorag
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->storage.metalStorage = u->unitDef->storage.metal;
+		result->storage.energyStorage = u->unitDef->storage.energy;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr || unit->unitDef == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -427,6 +504,13 @@ static void NativeGetUnitMetalExtraction(const GetUnitMetalExtractionQuery* quer
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->metalExtraction = u->metalMake;
 		return;
 	}
 
@@ -449,6 +533,13 @@ static void NativeGetUnitExperience(const GetUnitExperienceQuery* query, GetUnit
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->experience = u->experience;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -464,6 +555,21 @@ static void NativeGetUnitStates(const GetUnitStatesQuery* query, GetUnitStatesRe
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		(void)query->options.retTable;
+		(void)query->options.binState;
+		(void)query->options.amtState;
+		result->states = {};
+		result->states.fireState = u->fireState;
+		result->states.moveState = u->moveState;
+		result->states.autoRepairLevel = -1.0f;
+		result->states.cloak = u->cloaked;
+		result->states.active = !u->beingBuilt;
 		return;
 	}
 
@@ -513,6 +619,14 @@ static void NativeGetUnitArmored(const GetUnitArmoredQuery* query, GetUnitArmore
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->armoredState.armored = false;
+		result->armoredState.armorMultiple = (u->unitDef != nullptr) ? u->unitDef->armoredMultiple : 1.0f;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -530,6 +644,13 @@ static void NativeGetUnitIsActive(const GetUnitIsActiveQuery* query, GetUnitIsAc
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->isActive = !u->beingBuilt;
 		return;
 	}
 
@@ -553,7 +674,7 @@ static void NativeGetUnitIsCloaked(const GetUnitIsCloakedQuery* query, GetUnitIs
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->isCloaked = u->cloaked;
 		return;
@@ -578,6 +699,13 @@ static void NativeGetUnitSeismicSignature(const GetUnitSeismicSignatureQuery* qu
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->seismicSignature = (u->unitDef != nullptr) ? u->unitDef->seismicSignature : 0.0f;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -598,7 +726,7 @@ static void NativeGetUnitSensorRadius(const GetUnitSensorRadiusQuery* query, Get
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		const char* type = (query->type != nullptr) ? query->type : "";
 		if (strcmp(type, "los") == 0) result->radius.los = u->losRadius;
@@ -636,6 +764,14 @@ static void NativeGetUnitPosErrorParams(const GetUnitPosErrorParamsQuery* query,
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->params = {};
+		result->params.posErrorVector = {u->posErrorVector.x, u->posErrorVector.y, u->posErrorVector.z};
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -663,6 +799,13 @@ static void NativeGetUnitHeight(const GetUnitHeightQuery* query, GetUnitHeightRe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->height = u->height;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Typed);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -683,7 +826,7 @@ static void NativeGetUnitRadius(const GetUnitRadiusQuery* query, GetUnitRadiusRe
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->radius = u->radius;
 		return;
@@ -708,6 +851,13 @@ static void NativeGetUnitBuildeeRadius(const GetUnitBuildeeRadiusQuery* query, G
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->radius = u->radius;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Typed);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -728,7 +878,7 @@ static void NativeGetUnitMass(const GetUnitMassQuery* query, GetUnitMassResult* 
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->mass = u->mass;
 		return;
@@ -753,9 +903,10 @@ static void NativeGetUnitPosition(const GetUnitPositionQuery* query, GetUnitPosi
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		const float3 pos = query->options.midPos ? u->midPos : (query->options.aimPos ? u->aimPos : u->pos);
+		float3 pos = query->options.midPos ? u->midPos : (query->options.aimPos ? u->aimPos : u->pos);
+		pos += WasmUiVisibility::EffectiveUnitErrorVector(*u, *snap);
 		result->position.x = pos.x;
 		result->position.y = pos.y;
 		result->position.z = pos.z;
@@ -785,6 +936,14 @@ static void NativeGetUnitBasePosition(const GetUnitBasePositionQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const float3 position = u->midPos + WasmUiVisibility::EffectiveUnitErrorVector(*u, *snap);
+		result->position = {position.x, position.y, position.z};
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -810,7 +969,7 @@ static void NativeGetUnitVectors(const GetUnitVectorsQuery* query, GetUnitVector
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->vectors.frontDir = {u->frontdir.x, u->frontdir.y, u->frontdir.z};
 		result->vectors.upDir    = {u->updir.x,    u->updir.y,    u->updir.z};
@@ -846,6 +1005,17 @@ static void NativeGetUnitRotation(const GetUnitRotationQuery* query, GetUnitRota
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const CMatrix44f m = u->currTra.ToMatrix();
+		const float3 angles = m.GetEulerAnglesLftHand();
+		result->rotation.pitch = angles[CMatrix44f::ANGLE_P];
+		result->rotation.yaw = angles[CMatrix44f::ANGLE_Y];
+		result->rotation.roll = angles[CMatrix44f::ANGLE_R];
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -865,6 +1035,13 @@ static void NativeGetUnitDirection(const GetUnitDirectionQuery* query, GetUnitDi
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->direction = {u->frontdir.x, u->frontdir.y, u->frontdir.z};
 		return;
 	}
 
@@ -889,6 +1066,14 @@ static void NativeGetUnitHeading(const GetUnitHeadingQuery* query, GetUnitHeadin
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const float heading = u->heading;
+		result->heading = query->convertToRadians ? ClampRad(math::PI / 32768.0f * heading) : heading;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -909,7 +1094,7 @@ static void NativeGetUnitVelocity(const GetUnitVelocityQuery* query, GetUnitVelo
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->velocity.x = u->speed.x;
 		result->velocity.y = u->speed.y;
@@ -938,6 +1123,12 @@ static void NativeGetUnitBuildFacing(const GetUnitBuildFacingQuery* query, GetUn
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -954,6 +1145,12 @@ static void NativeGetUnitIsBuilding(const GetUnitIsBuildingQuery* query, GetUnit
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		return;
 	}
 
@@ -985,6 +1182,12 @@ static void NativeGetUnitWorkerTask(const GetUnitWorkerTaskQuery* query, GetUnit
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		return;
 	}
 
@@ -1049,6 +1252,13 @@ static void NativeGetUnitEffectiveBuildRange(const GetUnitEffectiveBuildRangeQue
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->range = u->unitDef->buildDistance;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr || unit->unitDef == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1087,6 +1297,12 @@ static void NativeGetUnitCurrentBuildPower(const GetUnitCurrentBuildPowerQuery* 
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr || u->unitDef == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr || unit->unitDef == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1115,6 +1331,29 @@ static void NativeGetUnitBuildParams(const GetUnitBuildParamsQuery* query, GetUn
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->unitDef != nullptr && query->paramName != nullptr) {
+			switch (hashString(query->paramName)) {
+				case hashString("buildRange"):
+				case hashString("buildDistance"):
+					result->value.number = u->unitDef->buildDistance;
+					result->value.useBoolean = false;
+					result->hasValue = true;
+					break;
+				case hashString("buildRange3D"):
+					result->value.boolean = u->unitDef->buildRange3D;
+					result->value.useBoolean = true;
+					result->hasValue = true;
+					break;
+				default:
+					break;
+			}
+		}
 		return;
 	}
 
@@ -1156,6 +1395,12 @@ static void NativeGetUnitInBuildStance(const GetUnitInBuildStanceQuery* query, G
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1173,6 +1418,12 @@ static void NativeGetUnitNanoPieces(const GetUnitNanoPiecesQuery* query, GetUnit
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		return;
 	}
 
@@ -1223,6 +1474,13 @@ static void NativeGetUnitTransporter(const GetUnitTransporterQuery* query, GetUn
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->transporterID = u->transporterId;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1243,6 +1501,22 @@ static void NativeGetUnitIsTransporting(const GetUnitIsTransportingQuery* query,
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->unitDef == nullptr || !u->unitDef->IsTransportUnit()) return;
+		result->isTransporting = true;
+		transportedUnitIDs.clear();
+		for (const auto& other : snap->units) {
+			if (other.transporterId == u->id)
+				transportedUnitIDs.push_back(other.id);
+		}
+		result->count = transportedUnitIDs.size();
+		if (result->count > 0)
+			result->unitIDs = transportedUnitIDs.data();
 		return;
 	}
 
@@ -1281,6 +1555,17 @@ static void NativeGetUnitStockpile(const GetUnitStockpileQuery* query, GetUnitSt
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->stockpile > 0 || u->stockpileQueued > 0) {
+			result->hasStockpile = true;
+			result->stockpile.stockpile = u->stockpile;
+			result->stockpile.stockpileQueueSize = u->stockpileQueued;
+		}
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1308,6 +1593,13 @@ static void NativeGetUnitSelfDTime(const GetUnitSelfDTimeQuery* query, GetUnitSe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->selfDTime = u->selfDCountdown;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1325,6 +1617,12 @@ static void NativeGetUnitShieldState(const GetUnitShieldStateQuery* query, GetUn
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		return;
 	}
 
@@ -1358,6 +1656,13 @@ static void NativeGetUnitFlanking(const GetUnitFlankingQuery* query, GetUnitFlan
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->flanking = {};
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1381,6 +1686,12 @@ static void NativeGetUnitLastAttacker(const GetUnitLastAttackerQuery* query, Get
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		return;
 	}
 
@@ -1411,6 +1722,12 @@ static void NativeGetUnitLastAttackedPiece(const GetUnitLastAttackedPieceQuery* 
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1438,6 +1755,30 @@ static void NativeGetUnitLosState(const GetUnitLosStateQuery* query, GetUnitLosS
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const int allyTeam = query->allyTeamID;
+		if (!WasmUiVisibility::IsLosPerspectiveAllowed(allyTeam)) { result->error = &INVALID_ALLY_TEAM_ERROR; return; }
+		if (!teamHandler.IsValidAllyTeam(allyTeam) || allyTeam < 0 || allyTeam >= 64) { result->error = &INVALID_ALLY_TEAM_ERROR; return; }
+		const uint64_t bit = (1ull << allyTeam);
+		uint8_t losStatus = 0;
+		if (u->inLosMask & bit) losStatus |= LOS_INLOS;
+		if (u->inRadarMask & bit) losStatus |= LOS_INRADAR;
+		if (u->prevLosMask & bit) losStatus |= LOS_PREVLOS;
+		if (u->contraRadarMask & bit) losStatus |= LOS_CONTRADAR;
+		constexpr uint8_t prevMask = LOS_PREVLOS | LOS_CONTRADAR;
+		if (WasmUiVisibility::Active() && !WasmUiVisibility::FullRead()) {
+			const bool typed = (losStatus & prevMask) == prevMask;
+			losStatus &= static_cast<uint8_t>((typed ? prevMask : 0) | (LOS_INLOS | LOS_INRADAR));
+		}
+		result->losState.rawMask = losStatus;
+		result->losState.los = (losStatus & LOS_INLOS) != 0;
+		result->losState.radar = (losStatus & LOS_INRADAR) != 0;
+		result->losState.typed = result->losState.los || ((losStatus & prevMask) == prevMask);
 		return;
 	}
 
@@ -1479,6 +1820,23 @@ static void NativeGetUnitCollisionVolumeData(const GetUnitCollisionVolumeDataQue
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const CollisionVolume& cv = (u->unitDef != nullptr) ? u->unitDef->collisionVolume : u->selectionVolume;
+		result->volume.scaleX = cv.GetScales().x;
+		result->volume.scaleY = cv.GetScales().y;
+		result->volume.scaleZ = cv.GetScales().z;
+		result->volume.offsetX = cv.GetOffsets().x;
+		result->volume.offsetY = cv.GetOffsets().y;
+		result->volume.offsetZ = cv.GetOffsets().z;
+		result->volume.volumeType = cv.GetVolumeType();
+		result->volume.testType = cv.UseContHitTest() ? 1 : 0;
+		result->volume.primaryAxis = cv.GetPrimaryAxis();
+		result->volume.disabled = cv.IgnoreHits();
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::InLos);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1502,7 +1860,7 @@ static void NativeGetUnitPieceCollisionVolumeData(const GetUnitPieceCollisionVol
 	bufferPos = 0;
 	result->error = nullptr;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -1549,6 +1907,19 @@ static void NativeGetUnitBlocking(const GetUnitBlockingQuery* query, GetUnitBloc
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->blockingState = {};
+		if (u->unitDef != nullptr) {
+			result->blockingState.isBlocking = u->unitDef->collidable;
+			result->blockingState.isSolidObjectCollidable = u->unitDef->collidable;
+			result->blockingState.isProjectileCollidable = u->unitDef->collidable;
+			result->blockingState.isRaySegmentCollidable = u->unitDef->collidable;
+		}
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Typed);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1574,6 +1945,16 @@ static void NativeGetUnitHarvestStorage(const GetUnitHarvestStorageQuery* query,
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->storage.storedMetal = u->harvestMetal;
+		result->storage.maxStoredMetal = (u->unitDef != nullptr) ? u->unitDef->harvestStorage.metal : 0.0f;
+		result->storage.storedEnergy = u->harvestEnergy;
+		result->storage.maxStoredEnergy = (u->unitDef != nullptr) ? u->unitDef->harvestStorage.energy : 0.0f;
+		return;
+	}
+
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Ally);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1592,6 +1973,11 @@ static void NativeClearUnitsPreviousDrawFlag(const ClearUnitsPreviousDrawFlagQue
 
 	result->error = nullptr;
 	result->success = false;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->success = true;
+		return;
+	}
 
 	if (!IsReady() || unitDrawer == nullptr) {
 		result->error = &NOT_READY_ERROR;

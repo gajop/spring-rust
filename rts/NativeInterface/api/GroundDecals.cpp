@@ -14,6 +14,7 @@
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/type2.h"
 #include "System/float3.h"
 #include "System/float4.h"
@@ -195,7 +196,7 @@ static void NativeGetGroundDecalOwner(const GetGroundDecalOwnerQuery* query, Get
 	result->hasOwner = false;
 	result->ownerID = -1;
 
-	if (groundDecals == nullptr) {
+	if (groundDecals == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}

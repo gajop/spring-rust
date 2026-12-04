@@ -19,6 +19,7 @@
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
 #include "System/StringHash.h"
+#include "System/SimRenderBridge.h"
 #include "System/UnorderedSet.hpp"
 
 #include "System/Misc/TracyDefs.h"
@@ -285,6 +286,82 @@ void CSelectionKeyHandler::DoSelection(std::string selectString)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	selection.clear();
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		std::vector<const SimRenderBridge::UnitSnap*> snapSel;
+		std::string s = ReadToken(selectString);
+		switch (hashString(s.c_str())) {
+			case hashString("AllMap"): {
+				for (const auto& u : snap->units) {
+					if (u.isDead) continue;
+					if (!gu->spectatingFullSelect && u.team != gu->myTeam) continue;
+					snapSel.push_back(&u);
+				}
+			} break;
+			case hashString("Visible"): {
+				for (const auto& u : snap->units) {
+					if (u.isDead) continue;
+					if (!gu->spectatingFullSelect && u.team != gu->myTeam) continue;
+					if (!camera->InView(u.drawMidPos, u.radius)) continue;
+					snapSel.push_back(&u);
+				}
+			} break;
+			case hashString("PrevSelection"): {
+				for (int uid : selectedUnitsHandler.selectedUnits) {
+					if (const auto* u = snap->FindUnit(uid); u != nullptr && !u->isDead)
+						snapSel.push_back(u);
+				}
+			} break;
+			default:
+				return;
+		}
+		// Skip optional filter tokens cleanly until conclusion delimiter
+		while (!selectString.empty() && selectString[0] != '_') {
+			ReadDelimiter(selectString);
+			if (selectString.empty() || selectString[0] == '_') break;
+			ReadToken(selectString);
+		}
+		if (!selectString.empty())
+			ReadDelimiter(selectString);
+		s = ReadToken(selectString);
+		if (s == "ClearSelection") {
+			selectedUnitsHandler.ClearSelectedSnapshot();
+			ReadDelimiter(selectString);
+			s = ReadToken(selectString);
+		}
+		switch (hashString(s.c_str())) {
+			case hashString("SelectAll"):
+				for (const auto* u : snapSel)
+					selectedUnitsHandler.AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+				break;
+			case hashString("SelectOne"):
+				if (!snapSel.empty()) {
+					if (++selectNumber >= snapSel.size()) selectNumber = 0;
+					const auto* sel = snapSel[selectNumber];
+					selectedUnitsHandler.AddUnitSnapshot(sel->id, SimRenderBridge::GetRenderUnitNoSelect(sel->id, sel->noSelect));
+					camHandler->CameraTransition(0.8f);
+					camHandler->GetCurrentController().SetPos(sel->drawPos);
+				}
+				break;
+			case hashString("SelectClosestToCursor"):
+				if (!snapSel.empty()) {
+					const float groundDist = CGround::LineGroundCol(camera->GetPos(), camera->GetPos() + mouse->dir * camera->GetFarPlaneDist(), false);
+					const float3 mousePosition = camera->GetPos() + mouse->dir * groundDist;
+					const SimRenderBridge::UnitSnap* closest = nullptr;
+					float closestDist = 0.0f;
+					for (const auto* u : snapSel) {
+						const float d = mousePosition.SqDistance(u->drawPos);
+						if (!closest || d < closestDist) { closestDist = d; closest = u; }
+					}
+					if (closest != nullptr)
+						selectedUnitsHandler.AddUnitSnapshot(closest->id, SimRenderBridge::GetRenderUnitNoSelect(closest->id, closest->noSelect));
+				}
+				break;
+			default:
+				break;
+		}
+		return;
+	}
 
 	std::string s = ReadToken(selectString);
 

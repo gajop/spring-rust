@@ -112,7 +112,12 @@ static void NativeGetTeamInfo(const GetTeamInfoQuery* query, GetTeamInfoResult* 
 	result->info.teamID = team->teamNum;
 	result->info.allyTeamID = teamHandler.AllyTeam(team->teamNum);
 	result->info.leaderID = team->GetLeader();
-	result->info.isDead = team->isDead;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		result->info.isDead = (ts != nullptr) ? ts->isDead : team->isDead;
+	} else {
+		result->info.isDead = team->isDead;
+	}
 	result->info.side = team->GetSideName();
 
 	const unsigned char* c = team->color;
@@ -133,6 +138,14 @@ static void NativeGetTeamAllyTeamID(const GetTeamAllyTeamIDQuery* query, GetTeam
 static void NativeGetTeamMaxUnits(const GetTeamMaxUnitsQuery* query, GetTeamMaxUnitsResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		result->error = nullptr;
+		result->maxUnits = ts->maxUnits;
+		return;
+	}
 
 	const CTeam* team = teamHandler.Team(query->teamID);
 	if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
@@ -167,6 +180,34 @@ static void NativeGetTeamResources(const GetTeamResourcesQuery* query, GetTeamRe
 	const CTeam* team = teamHandler.Team(query->teamID);
 	if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
 	if (!WasmUiVisibility::IsTeamVisible(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		result->error = nullptr;
+		std::memset(&result->resources, 0, sizeof(result->resources));
+		const char res = (query->resource != nullptr) ? query->resource[0] : '\0';
+		if (res == 'm') {
+			result->resources.metalCurrent = ts->metal;
+			result->resources.metalStorage = ts->metalStorage;
+			result->resources.metalPull = ts->metalPull;
+			result->resources.metalIncome = ts->metalIncome;
+			result->resources.metalExpense = ts->metalExpense;
+			result->resources.metalShared = ts->metalShare;
+			return;
+		}
+		if (res == 'e') {
+			result->resources.energyCurrent = ts->energy;
+			result->resources.energyStorage = ts->energyStorage;
+			result->resources.energyPull = ts->energyPull;
+			result->resources.energyIncome = ts->energyIncome;
+			result->resources.energyExpense = ts->energyExpense;
+			result->resources.energyShared = ts->energyShare;
+			return;
+		}
+		result->error = &INVALID_TEAM_ERROR;
+		return;
+	}
 
 	result->error = nullptr;
 	std::memset(&result->resources, 0, sizeof(result->resources));
@@ -443,6 +484,13 @@ static void NativeGetPlayerControlledUnit(const GetPlayerControlledUnitQuery* qu
 
 	const CPlayer* player = playerHandler.Player(query->playerID);
 	if (!IsPlayerVisible(player)) { result->error = &INVALID_PLAYER_ERROR; return; }
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = nullptr;
+		result->unitID = -1;
+		result->hasUnit = false;
+		return;
+	}
 
 	const CUnit* controllee = player->fpsController.GetControllee();
 	if (controllee != nullptr && !WasmUiVisibility::IsUnitAlly(controllee))

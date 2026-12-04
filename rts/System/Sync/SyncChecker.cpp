@@ -13,7 +13,7 @@
 unsigned CSyncChecker::g_checksum;
 unsigned CSyncChecker::g_engineChecksum;
 unsigned CSyncChecker::g_prevChecksum;
-int CSyncChecker::inSyncedCode;
+thread_local int CSyncChecker::inSyncedCode = 0;
 
 void CSyncChecker::NewFrame()
 {

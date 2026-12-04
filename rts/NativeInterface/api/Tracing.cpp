@@ -95,6 +95,23 @@ static void NativeTraceRayAllHits(const float3& pos, const float3& dir, float ma
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		std::int32_t hitUnitId = -1;
+		std::int32_t hitFeatureId = -1;
+		const bool testUnits = (std::strcmp(type, "unit") == 0 || std::strcmp(type, "both") == 0);
+		const bool testFeatures = (std::strcmp(type, "feature") == 0 || std::strcmp(type, "both") == 0);
+		const float dist = SimRenderBridge::GuiTraceRaySnapshot(
+			*snap, pos, dir, maxLength, hitUnitId, hitFeatureId, false, false, true);
+		if (testUnits && hitUnitId >= 0) {
+			traceHitStorage.push_back({.hitLength = dist, .objectID = hitUnitId, .objectType = 1});
+		} else if (testFeatures && hitFeatureId >= 0) {
+			traceHitStorage.push_back({.hitLength = dist, .objectID = hitFeatureId, .objectType = 2});
+		}
+		hits = traceHitStorage.empty() ? nullptr : traceHitStorage.data();
+		count = static_cast<uint32_t>(traceHitStorage.size());
+		return;
+	}
+
 	const bool testUnits = (std::strcmp(type, "unit") == 0 || std::strcmp(type, "both") == 0);
 	const bool testFeatures = (std::strcmp(type, "feature") == 0 || std::strcmp(type, "both") == 0);
 

@@ -33,6 +33,7 @@
 #include "Rendering/Textures/NamedTextures.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/LosHandler.h"
+#include "System/SimRenderBridge.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -1186,6 +1187,17 @@ bool CGuiHandler::TryTarget(const SCommandDescription& cmdDesc) const
 	if (selectedUnitsHandler.selectedUnits.empty())
 		return true;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const int unitID : selectedUnitsHandler.selectedUnits) {
+			const auto* u = snap->FindUnit(unitID);
+			if (u == nullptr || u->isDead)
+				continue;
+			if (u->unitDef != nullptr && (u->unitDef->canAttack || u->unitDef->canKamikaze || u->weaponCount > 0))
+				return true;
+		}
+		return false;
+	}
+
 	// get mouse-hovered map pos
 	const CUnit* targetUnit = nullptr;
 	const CFeature* targetFeature = nullptr;
@@ -1724,7 +1736,17 @@ int CGuiHandler::GetDefaultCommand(int x, int y, const float3& cameraPos, const 
 
 	int cmdID = -1;
 
-	{
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		std::int32_t hitUnitId = -1;
+		std::int32_t hitFeatureId = -1;
+		const float viewRange = camera->GetFarPlaneDist() * 1.4f;
+		const float dist = SimRenderBridge::GuiTraceRaySnapshot(
+			*snap, cameraPos, mouseDir, viewRange, hitUnitId, hitFeatureId, true, false, true);
+		const float3 hit = cameraPos + mouseDir * dist;
+		if (hitUnitId < 0 && hitFeatureId < 0 && !hit.IsInBounds())
+			return -1;
+		cmdID = selectedUnitsHandler.GetDefaultCmdSnapshot(hitUnitId, hitFeatureId);
+	} else {
 		const CUnit* unit = nullptr;
 		const CFeature* feature = nullptr;
 

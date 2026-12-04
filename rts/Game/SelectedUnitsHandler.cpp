@@ -454,6 +454,28 @@ void CSelectedUnitsHandler::HandleSingleUnitClickSelection(CUnit* unit, bool doI
 	Channels::UnitReply->PlayRandomSample(unit->unitDef->sounds.select, unit);
 }
 
+int CSelectedUnitsHandler::GetDefaultCmdSnapshot(int hitUnitID, int hitFeatureID)
+{
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	if (snap == nullptr || selectedUnits.empty())
+		return CMD_STOP;
+	if (hitUnitID >= 0) {
+		if (const auto* target = snap->FindUnit(hitUnitID); target != nullptr && !target->isDead) {
+			const bool allied = teamHandler.Ally(gu->myAllyTeam, target->allyTeam);
+			if (!allied)
+				return CMD_ATTACK;
+			if (target->health < target->maxHealth)
+				return CMD_REPAIR;
+			return CMD_GUARD;
+		}
+	}
+	if (hitFeatureID >= 0) {
+		if (const auto* f = snap->FindFeature(hitFeatureID); f != nullptr)
+			return CMD_RECLAIM;
+	}
+	return CMD_MOVE;
+}
+
 void CSelectedUnitsHandler::HandleSingleUnitClickSelectionSnapshot(int unitID, bool doInViewTest, bool selectType)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -494,6 +516,13 @@ void CSelectedUnitsHandler::HandleSingleUnitClickSelectionSnapshot(int unitID, b
 void CSelectedUnitsHandler::AddUnit(CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (unit == nullptr)
+		return;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* u = snap->FindUnit(unit->id))
+			AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+		return;
+	}
 	// if unit is being transported, we should not be able to select it
 	const CUnit* trans = unit->GetTransporter();
 
@@ -522,6 +551,12 @@ void CSelectedUnitsHandler::AddUnit(CUnit* unit)
 void CSelectedUnitsHandler::RemoveUnit(CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (unit == nullptr)
+		return;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		RemoveUnitSnapshot(unit->id);
+		return;
+	}
 	if (selectedUnits.erase(unit->id)) {
 		DeleteDeathDependence(unit, DEPENDENCE_SELECTED);
 
@@ -579,6 +614,12 @@ void CSelectedUnitsHandler::ClearSelected()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::DeferredRenderAction act;
+		act.kind = SimRenderBridge::DeferredRenderAction::Kind::ClearSelection;
+		SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+		return;
+	}
 	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		ClearSelectedSnapshot();
 		return;
@@ -666,6 +707,30 @@ void CSelectedUnitsHandler::SelectGroup(int num)
 void CSelectedUnitsHandler::SelectUnits(const std::string& line)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const std::string& arg : CSimpleParser::Tokenize(line, 0)) {
+			if (arg == "clear") {
+				ClearSelectedSnapshot();
+			} else if ((arg[0] == '+') || (arg[0] == '-')) {
+				char* endPtr;
+				const char* startPtr = arg.c_str() + 1;
+				const int unitIndex = strtol(startPtr, &endPtr, 10);
+				if (endPtr == startPtr)
+					continue;
+				const auto* u = snap->FindUnit(unitIndex);
+				if (u == nullptr || u->isDead)
+					continue;
+				if (!gu->spectatingFullSelect && (u->team != gu->myTeam))
+					continue;
+				if (arg[0] == '+') {
+					AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+				} else {
+					RemoveUnitSnapshot(u->id);
+				}
+			}
+		}
+		return;
+	}
 	for (const std::string& arg : CSimpleParser::Tokenize(line, 0)) {
 		if (arg == "clear") {
 			selectedUnitsHandler.ClearSelected();
@@ -702,6 +767,50 @@ void CSelectedUnitsHandler::SelectCycle(const std::string& command)
 	RECOIL_DETAILED_TRACY_ZONE;
 	static spring::unordered_set<int> unitIDs;
 	static int lastID = -1;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (command == "restore") {
+			ClearSelectedSnapshot();
+			for (const int unitID : unitIDs) {
+				if (const auto* u = snap->FindUnit(unitID); u != nullptr && !u->isDead)
+					AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+			}
+			return;
+		}
+		if (selectedUnits.size() >= 2) {
+			unitIDs.clear();
+			for (const int unitID : selectedUnits) {
+				if (const auto* u = snap->FindUnit(unitID); u != nullptr && !u->isDead)
+					unitIDs.insert(u->id);
+			}
+			ClearSelectedSnapshot();
+			if (!unitIDs.empty()) {
+				lastID = *unitIDs.begin();
+				if (const auto* u = snap->FindUnit(lastID); u != nullptr)
+					AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+			}
+			return;
+		}
+		spring::unordered_set<int> tmpSet;
+		for (const int unitID : unitIDs) {
+			if (const auto* u = snap->FindUnit(unitID); u != nullptr && !u->isDead)
+				tmpSet.insert(unitID);
+		}
+		unitIDs = std::move(tmpSet);
+		if (lastID >= 0 && snap->FindUnit(lastID) == nullptr)
+			lastID = -1;
+		ClearSelectedSnapshot();
+		if (unitIDs.empty())
+			return;
+		auto fit = unitIDs.find(lastID);
+		if (fit == unitIDs.end() || (++fit) == unitIDs.end())
+			lastID = *unitIDs.begin();
+		else
+			lastID = *fit;
+		if (const auto* u = snap->FindUnit(lastID); u != nullptr)
+			AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+		return;
+	}
 
 	if (command == "restore") {
 		ClearSelected();

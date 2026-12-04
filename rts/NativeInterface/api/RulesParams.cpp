@@ -221,6 +221,33 @@ static void NativeGetTeamRulesParam(const GetTeamRulesParamQuery* query, GetTeam
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* team = snap->FindTeam(query->teamID);
+		if (team == nullptr) {
+			result->error = &INVALID_ID_ERROR;
+			return;
+		}
+		const int allowedMask = TeamRulesParamMask(query->teamID);
+		const uint32_t end = team->rulesParamOffset + team->rulesParamCount;
+		for (uint32_t i = team->rulesParamOffset; i < end; ++i) {
+			const auto& p = snap->teamRulesParams[i];
+			if (p.name == query->paramName) {
+				if (WasmUiVisibility::RulesParamVisible(p.los, allowedMask)) {
+					if (p.kind == 0) { result->value.type = RULESPARAM_TYPE_FLOAT; result->value.floatValue = p.numVal; }
+					else if (p.kind == 1) { result->value.type = RULESPARAM_TYPE_BOOL; result->value.boolValue = p.boolVal; }
+					else if (p.kind == 2) {
+						result->value.type = RULESPARAM_TYPE_STRING;
+						result->value.stringValue = CopyString(p.strVal);
+					}
+					result->los = p.los;
+					result->exists = true;
+				}
+				break;
+			}
+		}
+		return;
+	}
+
 	const CTeam* team = teamHandler.IsValidTeam(query->teamID) ? teamHandler.Team(query->teamID) : nullptr;
 	if (team == nullptr) {
 		result->error = &INVALID_ID_ERROR;
@@ -248,6 +275,28 @@ static void NativeGetTeamRulesParams(const GetTeamRulesParamsQuery* query, GetTe
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* team = snap->FindTeam(query->teamID);
+		if (team == nullptr) {
+			result->error = &INVALID_ID_ERROR;
+			return;
+		}
+		visibleNameStorage.clear();
+		visibleNamePointers.clear();
+		const int allowedMask = TeamRulesParamMask(query->teamID);
+		const uint32_t end = team->rulesParamOffset + team->rulesParamCount;
+		for (uint32_t i = team->rulesParamOffset; i < end; ++i) {
+			const auto& p = snap->teamRulesParams[i];
+			if (WasmUiVisibility::RulesParamVisible(p.los, allowedMask))
+				visibleNameStorage.emplace_back(p.name);
+		}
+		for (const auto& name : visibleNameStorage)
+			visibleNamePointers.push_back(name.c_str());
+		result->names = visibleNamePointers.empty() ? nullptr : visibleNamePointers.data();
+		result->count = visibleNamePointers.size();
 		return;
 	}
 
@@ -334,20 +383,23 @@ static void NativeGetUnitRulesParam(const GetUnitRulesParamQuery* query, GetUnit
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) {
 			result->error = &INVALID_ID_ERROR;
 			return;
 		}
+		const int allowedMask = WasmUiVisibility::UnitRulesParamMask(*u, *snap);
 		if (const auto* p = snap->FindUnitRulesParam(*u, query->paramName)) {
-			if (p->kind == 0) { result->value.type = RULESPARAM_TYPE_FLOAT; result->value.floatValue = p->numVal; }
-			else if (p->kind == 1) { result->value.type = RULESPARAM_TYPE_BOOL; result->value.boolValue = p->boolVal; }
-			else if (p->kind == 2) {
-				result->value.type = RULESPARAM_TYPE_STRING;
-				result->value.stringValue = CopyString(p->strVal);
+			if (WasmUiVisibility::RulesParamVisible(p->los, allowedMask)) {
+				if (p->kind == 0) { result->value.type = RULESPARAM_TYPE_FLOAT; result->value.floatValue = p->numVal; }
+				else if (p->kind == 1) { result->value.type = RULESPARAM_TYPE_BOOL; result->value.boolValue = p->boolVal; }
+				else if (p->kind == 2) {
+					result->value.type = RULESPARAM_TYPE_STRING;
+					result->value.stringValue = CopyString(p->strVal);
+				}
+				result->los = p->los;
+				result->exists = true;
 			}
-			result->los = p->los;
-			result->exists = true;
 		}
 		return;
 	}
@@ -381,16 +433,20 @@ static void NativeGetUnitRulesParams(const GetUnitRulesParamsQuery* query, GetUn
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->unitID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) {
 			result->error = &INVALID_ID_ERROR;
 			return;
 		}
 		visibleNameStorage.clear();
 		visibleNamePointers.clear();
+		const int allowedMask = WasmUiVisibility::UnitRulesParamMask(*u, *snap);
 		const uint32_t end = u->rulesParamOffset + u->rulesParamCount;
-		for (uint32_t i = u->rulesParamOffset; i < end; ++i)
-			visibleNameStorage.emplace_back(snap->unitRulesParams[i].name);
+		for (uint32_t i = u->rulesParamOffset; i < end; ++i) {
+			const auto& p = snap->unitRulesParams[i];
+			if (WasmUiVisibility::RulesParamVisible(p.los, allowedMask))
+				visibleNameStorage.emplace_back(p.name);
+		}
 		for (const auto& name : visibleNameStorage)
 			visibleNamePointers.push_back(name.c_str());
 		result->names = visibleNamePointers.empty() ? nullptr : visibleNamePointers.data();
@@ -423,6 +479,33 @@ static void NativeGetFeatureRulesParam(const GetFeatureRulesParamQuery* query, G
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) {
+			result->error = &INVALID_ID_ERROR;
+			return;
+		}
+		const int allowedMask = WasmUiVisibility::FeatureRulesParamMask(*f, *snap);
+		const uint32_t end = f->rulesParamOffset + f->rulesParamCount;
+		for (uint32_t i = f->rulesParamOffset; i < end; ++i) {
+			const auto& p = snap->featureRulesParams[i];
+			if (p.name == query->paramName) {
+				if (WasmUiVisibility::RulesParamVisible(p.los, allowedMask)) {
+					if (p.kind == 0) { result->value.type = RULESPARAM_TYPE_FLOAT; result->value.floatValue = p.numVal; }
+					else if (p.kind == 1) { result->value.type = RULESPARAM_TYPE_BOOL; result->value.boolValue = p.boolVal; }
+					else if (p.kind == 2) {
+						result->value.type = RULESPARAM_TYPE_STRING;
+						result->value.stringValue = CopyString(p.strVal);
+					}
+					result->los = p.los;
+					result->exists = true;
+				}
+				break;
+			}
+		}
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_ID_ERROR;
@@ -452,6 +535,28 @@ static void NativeGetFeatureRulesParams(const GetFeatureRulesParamsQuery* query,
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) {
+			result->error = &INVALID_ID_ERROR;
+			return;
+		}
+		visibleNameStorage.clear();
+		visibleNamePointers.clear();
+		const int allowedMask = WasmUiVisibility::FeatureRulesParamMask(*f, *snap);
+		const uint32_t end = f->rulesParamOffset + f->rulesParamCount;
+		for (uint32_t i = f->rulesParamOffset; i < end; ++i) {
+			const auto& p = snap->featureRulesParams[i];
+			if (WasmUiVisibility::RulesParamVisible(p.los, allowedMask))
+				visibleNameStorage.emplace_back(p.name);
+		}
+		for (const auto& name : visibleNameStorage)
+			visibleNamePointers.push_back(name.c_str());
+		result->names = visibleNamePointers.empty() ? nullptr : visibleNamePointers.data();
+		result->count = visibleNamePointers.size();
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_ID_ERROR;
@@ -471,7 +576,7 @@ static void NativeSetGameRulesParam(const SetGameRulesParamQuery* query, SetGame
 	result->error = nullptr;
 	result->success = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -501,7 +606,7 @@ static void NativeSetTeamRulesParam(const SetTeamRulesParamQuery* query, SetTeam
 	result->error = nullptr;
 	result->success = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -536,7 +641,7 @@ static void NativeSetPlayerRulesParam(const SetPlayerRulesParamQuery* query, Set
 	result->error = nullptr;
 	result->success = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -571,7 +676,7 @@ static void NativeSetUnitRulesParam(const SetUnitRulesParamQuery* query, SetUnit
 	result->error = nullptr;
 	result->success = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -606,7 +711,7 @@ static void NativeSetFeatureRulesParam(const SetFeatureRulesParamQuery* query, S
 	result->error = nullptr;
 	result->success = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}

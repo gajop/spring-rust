@@ -6,6 +6,7 @@
 
 #include "GroundDecal.h"
 #include "GroundDecalHandler.h"
+#include "System/SimRenderBridge.h"
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/GameSetup.h"
@@ -749,6 +750,27 @@ void CGroundDecalHandler::DumpAtlasTextures(const std::string& fileExt)
 void CGroundDecalHandler::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+
+	// Drain explosion scars queued from the Sim thread during SimRenderOverlap
+	// and keep the decal vector compacted on the Render thread.
+	{
+		std::vector<AddExplosionInfo> queued;
+		{
+			std::lock_guard<std::mutex> lk(pendingExplosionsMutex);
+			if (!pendingExplosions.empty())
+				queued.swap(pendingExplosions);
+		}
+		for (auto& info : queued)
+			AddExplosion(std::move(info));
+	}
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const int bucket = snap->frameNum / 16;
+		if (bucket != lastCompactBucket) {
+			lastCompactBucket = bucket;
+			CompactDecalsVector(snap->frameNum);
+		}
+	}
+
 	if (!GetDrawDecals())
 		return;
 
@@ -1652,6 +1674,12 @@ void CGroundDecalHandler::GameFramePost(int frameNum)
 		);
 	}
 #endif
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		if (frameNum % 16 == 0)
+			CompactDecalsVector(frameNum);
+		return;
+	}
+
 	// can't call AddTrack() directly in the loop below as it messes with decalOwners iteration order
 	std::vector<const CUnit*> deferredTrackUpdate;
 
@@ -1716,14 +1744,20 @@ void CGroundDecalHandler::ExplosionOccurred(const CExplosionParams& event) {
 		float3{ event.weaponDef->visuals.scarProjVector } :
 		float3{ 0.0f, 0.0f, 0.0f };
 
-	AddExplosion(std::move(AddExplosionInfo{
+	AddExplosionInfo info{
 		event.pos,
 		decalDir,
 		event.damages.GetDefault(),
 		event.craterAreaOfEffect,
 		event.maxGroundDeformation,
 		event.weaponDef
-	}));
+	};
+	if (SimRenderBridge::IsSimThread()) {
+		std::lock_guard<std::mutex> lk(pendingExplosionsMutex);
+		pendingExplosions.emplace_back(std::move(info));
+		return;
+	}
+	AddExplosion(std::move(info));
 }
 
 void CGroundDecalHandler::ConfigNotify(const std::string& key, const std::string& value)

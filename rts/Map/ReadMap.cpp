@@ -719,25 +719,32 @@ void CReadMap::UpdateDraw(bool firstCall)
 {
 	SCOPED_TIMER("Update::ReadMap::UHM");
 
-	if (unsyncedHeightMapUpdates.empty())
-		return;
+	std::vector<SRectangle> batch;
+	{
+		std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
+		if (unsyncedHeightMapUpdates.empty())
+			return;
 
-	//optimize layout
-	unsyncedHeightMapUpdates.Process(firstCall);
+		//optimize layout
+		unsyncedHeightMapUpdates.Process(firstCall);
 
-	const int N = static_cast<int>(std::min(MAX_UHM_RECTS_PER_FRAME, unsyncedHeightMapUpdates.size()));
-
-	for (int i = 0; i < N; i++) {
-		UpdateHeightMapUnsynced(*(unsyncedHeightMapUpdates.begin() + i));
-	};
-	UpdateHeightMapUnsyncedPost();
-
-	for (int i = 0; i < N; i++) {
-		eventHandler.UnsyncedHeightMapUpdate(*(unsyncedHeightMapUpdates.begin() + i));
+		const int N = static_cast<int>(std::min(MAX_UHM_RECTS_PER_FRAME, unsyncedHeightMapUpdates.size()));
+		batch.reserve(N);
+		for (int i = 0; i < N; i++) {
+			batch.push_back(*(unsyncedHeightMapUpdates.begin() + i));
+		}
+		for (int i = 0; i < N; i++) {
+			unsyncedHeightMapUpdates.pop_front();
+		}
 	}
 
-	for (int i = 0; i < N; i++) {
-		unsyncedHeightMapUpdates.pop_front();
+	for (const SRectangle& rect : batch) {
+		UpdateHeightMapUnsynced(rect);
+	}
+	UpdateHeightMapUnsyncedPost();
+
+	for (const SRectangle& rect : batch) {
+		eventHandler.UnsyncedHeightMapUpdate(rect);
 	}
 }
 
@@ -768,6 +775,7 @@ void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 
 	// push the unsynced update; initial one without LOS check
 	if (initialize) {
+		std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
 		unsyncedHeightMapUpdates.push_back(cornerRect);
 	} else {
 		#ifdef USE_HEIGHTMAP_DIGESTS
@@ -1029,7 +1037,10 @@ void CReadMap::HeightMapUpdateLOSCheck(const SRectangle& hgtMapRect)
 	const auto PushRect = [&](SRectangle& subRect, int hmx, int hmz) {
 		if (subRect.GetArea() > 0) {
 			subRect.ClampIn(hgtMapRect);
-			unsyncedHeightMapUpdates.push_back(subRect);
+			{
+				std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
+				unsyncedHeightMapUpdates.push_back(subRect);
+			}
 
 			subRect = {hmx + losSqrSize, hmz,  hmx + losSqrSize, hmz + losSqrSize};
 		} else {

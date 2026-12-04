@@ -16,6 +16,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
@@ -32,6 +33,19 @@ const char* CUnitTracker::modeNames[TrackModeCount] = {
 
 bool IsInvalidUnitForSelection(int unitID) {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(unitID);
+		if (u == nullptr || u->isDead)
+			return true;
+		const int myAt = gu->myAllyTeam;
+		const std::uint64_t myBit = (myAt >= 0 && myAt < 64) ? (1ull << myAt) : 0ull;
+		const bool globalLos = (u->allyTeam >= 0 && static_cast<std::size_t>(u->allyTeam) < snap->globalLos.size()) && snap->globalLos[u->allyTeam];
+		const bool canSeeAndSelect =
+			(globalLos || (gu->spectating && gu->spectatingFullView) ||
+			(((u->inLosMask | u->contraRadarMask) & myBit) != 0)) &&
+			selectedUnitsHandler.CanISelectTeam(gu->GetMyPlayer(), u->team);
+		return !canSeeAndSelect;
+	}
 	CUnit* u = unitHandler.GetUnit(unitID);
 	if (!u)
 		return true;
@@ -107,8 +121,15 @@ void CUnitTracker::Track(std::vector<int>&& unitIDs)
 	if (!unitIDs.empty())
 		selectedUnitsHandler.ClearSelected();
 
-	for (int unitID : unitIDs) {
-		selectedUnitsHandler.AddUnit(unitHandler.GetUnit(unitID));
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (int unitID : unitIDs) {
+			if (const auto* u = snap->FindUnit(unitID); u != nullptr && !u->isDead)
+				selectedUnitsHandler.AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+		}
+	} else {
+		for (int unitID : unitIDs) {
+			selectedUnitsHandler.AddUnit(unitHandler.GetUnit(unitID));
+		}
 	}
 
 	const auto& su = selectedUnitsHandler.selectedUnits;
@@ -229,6 +250,17 @@ float3 CUnitTracker::CalcAveragePos() const
 	RECOIL_DETAILED_TRACY_ZONE;
 	float3 p;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		int count = 0;
+		for (const int unitID : trackedUnitIDs) {
+			if (const auto* u = snap->FindUnit(unitID); u != nullptr) {
+				p += u->drawPos;
+				++count;
+			}
+		}
+		return (count > 0) ? (p / static_cast<float>(count)) : ZeroVector;
+	}
+
 	for (const int unitID: trackedUnitIDs) {
 		p += unitHandler.GetUnitUnsafe(unitID)->drawPos;
 	}
@@ -242,6 +274,18 @@ float3 CUnitTracker::CalcExtentsPos() const
 	RECOIL_DETAILED_TRACY_ZONE;
 	float3 minPos(+1e9f, +1e9f, +1e9f);
 	float3 maxPos(-1e9f, -1e9f, -1e9f);
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		bool any = false;
+		for (const int unitID : trackedUnitIDs) {
+			if (const auto* u = snap->FindUnit(unitID); u != nullptr) {
+				minPos = float3::min(minPos, u->drawPos);
+				maxPos = float3::max(maxPos, u->drawPos);
+				any = true;
+			}
+		}
+		return any ? ((minPos + maxPos) * 0.5f) : ZeroVector;
+	}
 
 	for (const int unitID: trackedUnitIDs) {
 		const float3& p = unitHandler.GetUnitUnsafe(unitID)->drawPos;
@@ -259,6 +303,42 @@ float3 CUnitTracker::CalcExtentsPos() const
 void CUnitTracker::SetCam()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		CleanTrackGroup();
+		if (trackedUnitIDs.empty()) {
+			Disable();
+			return;
+		}
+		const auto* u = snap->FindUnit(trackUnit);
+		if (u == nullptr) {
+			Disable();
+			return;
+		}
+		if (lastFollowUnit != 0 && snap->FindUnit(lastFollowUnit) == nullptr) {
+			timeOut = 1;
+			lastFollowUnit = 0;
+		} else {
+			oldCamDir = camera->GetDir();
+			oldCamPos = camera->GetPos();
+		}
+		if (timeOut > 0) {
+			camera->SetDir(oldCamDir);
+			camera->SetPos(oldCamPos);
+			timeOut += 1;
+			timeOut *= (timeOut <= 15);
+			camHandler->UpdateTransition();
+		} else {
+			float3 pos;
+			switch (trackMode) {
+				case TrackAverage: pos = CalcAveragePos(); break;
+				case TrackExtents: pos = CalcExtentsPos(); break;
+				default: pos = u->drawMidPos; break;
+			}
+			camHandler->GetCurrentController().SetTrackingInfo(pos, u->radius * 2.7182818f);
+			camHandler->UpdateTransition();
+		}
+		return;
+	}
 	CUnit* u = GetTrackUnit();
 
 	if (u == nullptr) {
