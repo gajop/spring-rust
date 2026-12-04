@@ -511,6 +511,10 @@ private:
 
 	void HandleNativeCallError(const char* callin, const Error& error);
 
+	// Outside a match, Update's delta is the wall time since the previous Update, so a menu can
+	// animate; zero (not yet known) on the first.
+	spring_time m_lastUpdate = spring_notime;
+
 	// Function pointers to native module
 	fptr::InitializeNativeModuleFuncPtr m_InitializeNativeModuleFuncPtr = nullptr;
 	fptr::ActivateMenuFuncPtr m_ActivateMenuFuncPtr = nullptr;
