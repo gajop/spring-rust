@@ -326,8 +326,10 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			else if (callin == CoreCallinOf("FeatureDestroyed"))      queuePod(sizeof(FeatureDestroyedQuery));
 			else if (callin == CoreCallinOf("FeatureDamaged"))        queuePod(sizeof(FeatureDamagedQuery));
 			else if (callin == CoreCallinOf("FeatureMoved"))          queuePod(sizeof(FeatureMovedQuery));
-			else if (callin == CoreCallinOf("ProjectileCreated") || callin == CoreCallinOf("ProjectileDestroyed"))
-				queuePod(sizeof(ProjectileEventQuery));
+			else if (callin == CoreCallinOf("ProjectileCreated") || callin == CoreCallinOf("ProjectileDestroyed")) {
+				const auto* q = static_cast<const ProjectileEventQuery*>(query);
+				SimRenderBridge::QueueDeferredProjectileEvent(static_cast<std::uint32_t>(callin), q, sizeof(*q), q->projectileID);
+			}
 			else if (callin == CoreCallinOf("TeamDied"))              queuePod(sizeof(TeamDiedQuery));
 			else if (callin == CoreCallinOf("TeamChanged"))           queuePod(sizeof(TeamChangedQuery));
 			else if (callin == CoreCallinOf("PlayerChanged"))         queuePod(sizeof(PlayerChangedQuery));
@@ -811,6 +813,14 @@ void WasmInterfaceSystem::ReplayDeferredEvents(
 
 	std::string error;
 	for (const auto& ev : events) {
+		const auto callin = static_cast<WasmCoreCallin>(ev.callinOrdinal);
+		SimRenderBridge::ProjectileEventSnap projectile;
+		const bool hasProjectile = !ev.isSyncedMessage && ev.extraBytes.size() == sizeof(projectile) &&
+			(callin == CoreCallinOf("ProjectileCreated") || callin == CoreCallinOf("ProjectileDestroyed"));
+		if (hasProjectile)
+			std::memcpy(&projectile, ev.extraBytes.data(), sizeof(projectile));
+		const SimRenderBridge::ScopedWasmEventReplay replay(ev.frameNum, hasProjectile ? &projectile : nullptr);
+
 		if (ev.isSyncedMessage) {
 			std::string_view sv(
 				reinterpret_cast<const char*>(ev.extraBytes.data()),
@@ -822,7 +832,6 @@ void WasmInterfaceSystem::ReplayDeferredEvents(
 			continue;
 		}
 
-		const auto callin = static_cast<WasmCoreCallin>(ev.callinOrdinal);
 		if (callin == WasmCoreCallin::GameFrame) {
 			error.clear();
 			(void)ResetBudgetWindow(false, error);

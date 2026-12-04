@@ -109,8 +109,8 @@ IMPL_SIMPLE_QUERY(IsNoCostEnabled, GameReady(), result->enabled = (SimRenderBrid
 IMPL_SIMPLE_QUERY(AreHelperAIsEnabled, GameReady(), result->enabled = !(SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->noHelperAIs : gs->noHelperAIs))
 IMPL_SIMPLE_QUERY(FixedAllies, GameReady(), result->fixed = (gameSetup != nullptr) && gameSetup->fixedAllies)
 IMPL_SIMPLE_QUERY(IsGameOver, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); result->gameOver = s ? s->gameOver : game->IsGameOver(); })
-IMPL_SIMPLE_QUERY(GetGameFrame, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); const int f = s ? s->frameNum : gs->frameNum; result->low16 = (f & 0xFFFFu); result->high16 = (f >> 16); })
-IMPL_SIMPLE_QUERY(GetGameSeconds, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); const int f = s ? s->frameNum : gs->frameNum; result->seconds = f / static_cast<float>(GAME_SPEED); })
+IMPL_SIMPLE_QUERY(GetGameFrame, GameReady(), { const int f = SimRenderBridge::RenderGameFrame(); result->low16 = (f & 0xFFFFu); result->high16 = (f >> 16); })
+IMPL_SIMPLE_QUERY(GetGameSeconds, GameReady(), { const int f = SimRenderBridge::RenderGameFrame(); result->seconds = f / static_cast<float>(GAME_SPEED); })
 IMPL_SIMPLE_QUERY(GetGaiaTeamID, GameReady(), result->teamID = teamHandler.GaiaTeamID())
 IMPL_SIMPLE_QUERY(GetTidal, GameReady(), result->strength = (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->tidal : envResHandler.GetCurrentTidalStrength()))
 

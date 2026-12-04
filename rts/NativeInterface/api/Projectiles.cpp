@@ -427,8 +427,18 @@ static void NativeGetProjectileTimeToLive(const GetProjectileTimeToLiveQuery* qu
 	result->error = nullptr;
 	result->ttl = 0.0f;
 
-	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) {
+			result->error = &INVALID_PROJECTILE_ERROR;
+			return;
+		}
+		result->ttl = p->ttl;
 		return;
 	}
 

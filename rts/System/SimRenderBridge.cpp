@@ -12,6 +12,8 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <type_traits>
+#include <utility>
 #include <variant>
 
 #include "Game/Game.h"
@@ -74,6 +76,8 @@ namespace {
 
 thread_local bool g_isSimThread = false;
 thread_local const RenderSnapshot* g_renderSnapshot = nullptr;
+thread_local int g_replayFrame = -1;
+thread_local const ProjectileEventSnap* g_replayProjectile = nullptr;
 
 std::atomic<bool> g_running{false};
 std::atomic<bool> g_stopRequested{false};
@@ -86,6 +90,7 @@ std::mutex g_publishMutex;
 std::mutex g_simStepMutex;
 std::condition_variable g_lockstepCv;
 std::uint64_t g_completedRenderFrames = 0;
+std::uint64_t g_completedLockstepSteps = 0;
 std::array<RenderSnapshot, 3> g_slots;
 int g_simWriteIdx = 0;
 int g_readyIdx = -1;
@@ -488,6 +493,47 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	}
 }
 
+ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
+{
+	ProjectileSnap ps;
+	ps.id = p->id;
+	ps.ownerId = p->GetOwnerID();
+	ps.team = p->GetTeamID();
+	ps.allyTeam = p->GetAllyteamID();
+	ps.synced = p->synced;
+	ps.weapon = p->weapon;
+	ps.piece = p->piece;
+	ps.luaDraw = p->luaDraw;
+	ps.pos = p->pos;
+	ps.oldPos = p->pos - p->speed;
+	ps.speed = p->speed;
+	ps.dir = p->dir;
+	ps.mygravity = p->mygravity;
+
+	if (p->weapon) {
+		const auto* wp = static_cast<const CWeaponProjectile*>(p);
+		const WeaponDef* wd = wp->GetWeaponDef();
+		ps.weaponDefId = (wd != nullptr) ? wd->id : -1;
+		ps.intercepted = wp->IsBeingIntercepted();
+		ps.ttl = wp->GetTimeToLive();
+		const CWorldObject* target = wp->GetTargetObject();
+		if (target == nullptr) {
+			ps.targetType = 'g';
+			ps.targetPos = wp->GetTargetPos();
+		} else if (dynamic_cast<const CUnit*>(target) != nullptr) {
+			ps.targetType = 'u';
+			ps.targetId = target->id;
+		} else if (dynamic_cast<const CFeature*>(target) != nullptr) {
+			ps.targetType = 'f';
+			ps.targetId = target->id;
+		} else if (dynamic_cast<const CWeaponProjectile*>(target) != nullptr) {
+			ps.targetType = 'p';
+			ps.targetId = target->id;
+		}
+	}
+	return ps;
+}
+
 void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -667,43 +713,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		const std::int32_t idx = static_cast<std::int32_t>(out.projectiles.size());
 		out.projIdToIdx[p->id] = idx;
 
-		ProjectileSnap ps;
-		ps.id = p->id;
-		ps.ownerId = p->GetOwnerID();
-		ps.team = p->GetTeamID();
-		ps.allyTeam = p->GetAllyteamID();
-		ps.synced = p->synced;
-		ps.weapon = p->weapon;
-		ps.piece = p->piece;
-		ps.luaDraw = p->luaDraw;
-		ps.pos = p->pos;
-		ps.oldPos = p->pos - p->speed;
-		ps.speed = p->speed;
-		ps.dir = p->dir;
-		ps.mygravity = p->mygravity;
-
-		if (p->weapon) {
-			const auto* wp = static_cast<const CWeaponProjectile*>(p);
-			const WeaponDef* wd = wp->GetWeaponDef();
-			ps.weaponDefId = (wd != nullptr) ? wd->id : -1;
-			ps.intercepted = wp->IsBeingIntercepted();
-			const CWorldObject* target = wp->GetTargetObject();
-			if (target == nullptr) {
-				ps.targetType = 'g';
-				ps.targetPos = wp->GetTargetPos();
-			} else if (dynamic_cast<const CUnit*>(target) != nullptr) {
-				ps.targetType = 'u';
-				ps.targetId = target->id;
-			} else if (dynamic_cast<const CFeature*>(target) != nullptr) {
-				ps.targetType = 'f';
-				ps.targetId = target->id;
-			} else if (dynamic_cast<const CWeaponProjectile*>(target) != nullptr) {
-				ps.targetType = 'p';
-				ps.targetId = target->id;
-			}
-		}
-
-		out.projectiles.push_back(ps);
+		out.projectiles.push_back(CaptureProjectileSnap(p));
 	}
 
 	// Game rules params
@@ -774,6 +784,14 @@ void SimThreadMain(CGame* gamePtr)
 				++idleSpins;
 				const int sleepUs = curPaused ? 2000 : (idleSpins < 4 ? 500 : (idleSpins < 16 ? 1000 : 2000));
 				std::this_thread::sleep_for(std::chrono::microseconds(sleepUs));
+			}
+
+			if (recording) {
+				{
+					std::lock_guard lock(g_publishMutex);
+					g_completedLockstepSteps = lastLockstepSeq;
+				}
+				g_lockstepCv.notify_all();
 			}
 
 			prevPaused = curPaused;
@@ -935,6 +953,31 @@ std::unique_lock<std::mutex> LockSimThread()
 	if (IsRunning())
 		lock.lock();
 	return lock;
+}
+
+ScopedWasmEventReplay::ScopedWasmEventReplay(int frameNum, const ProjectileEventSnap* projectile)
+	: previousFrame(std::exchange(g_replayFrame, frameNum))
+	, previousProjectile(std::exchange(g_replayProjectile, projectile))
+{}
+
+ScopedWasmEventReplay::~ScopedWasmEventReplay()
+{
+	g_replayFrame = previousFrame;
+	g_replayProjectile = previousProjectile;
+}
+
+int RenderGameFrame()
+{
+	if (g_replayFrame >= 0)
+		return g_replayFrame;
+	const auto* snap = RenderSnapshotPtr();
+	return snap != nullptr ? snap->frameNum : gs->frameNum;
+}
+
+const ProjectileEventSnap* GetReplayProjectileEvent(int projectileId)
+{
+	return g_replayProjectile != nullptr && g_replayProjectile->projectile.id == projectileId
+		? g_replayProjectile : nullptr;
 }
 
 const RenderSnapshot* RenderSnapshotPtr()
@@ -1182,6 +1225,7 @@ void StartSimThread(CGame* gamePtr)
 		g_renderReadIdx = 1;
 		g_spareIdx = 2;
 		g_completedRenderFrames = 0;
+		g_completedLockstepSteps = 0;
 		g_simFrameEvents.clear();
 		for (auto& slot : g_slots)
 			slot.events.clear();
@@ -1390,7 +1434,7 @@ void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std:
 {
 	DeferredWasmEvent ev;
 	ev.callinOrdinal = callinOrdinal;
-	ev.isSyncedMessage = false;
+	ev.frameNum = gs->frameNum;
 	if (query != nullptr && querySize > 0) {
 		ev.queryBytes.resize(querySize);
 		std::memcpy(ev.queryBytes.data(), query, querySize);
@@ -1402,10 +1446,27 @@ void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std:
 	g_simFrameEvents.push_back(std::move(ev));
 }
 
+void QueueDeferredProjectileEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize, int projectileId)
+{
+	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(projectileId);
+	if (p == nullptr) {
+		QueueDeferredWasmEvent(callinOrdinal, query, querySize);
+		return;
+	}
+
+	static_assert(std::is_trivially_copyable_v<ProjectileEventSnap>);
+	ProjectileEventSnap event;
+	event.projectile = CaptureProjectileSnap(p);
+	for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at)
+		event.visible[at] = at == p->GetAllyteamID() || (losHandler != nullptr && losHandler->InLos(p->pos, at));
+	QueueDeferredWasmEvent(callinOrdinal, query, querySize, &event, sizeof(event));
+}
+
 void QueueDeferredSyncedMessage(std::string_view message)
 {
 	DeferredWasmEvent ev;
 	ev.isSyncedMessage = true;
+	ev.frameNum = gs->frameNum;
 	ev.extraBytes.resize(message.size());
 	if (!message.empty())
 		std::memcpy(ev.extraBytes.data(), message.data(), message.size());
@@ -1425,7 +1486,13 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 	}
 
 	{
-		std::lock_guard<std::mutex> lock(g_publishMutex);
+		std::unique_lock lock(g_publishMutex);
+		// Capture mode advances one sim step per rendered frame. Wait for
+		// that step even if it completed without publishing (e.g. paused).
+		g_lockstepCv.wait(lock, [] {
+			return !videoCapturing->AllowRecord() || g_readyIdx != -1 || g_completedLockstepSteps >= g_completedRenderFrames ||
+				g_stopRequested.load(std::memory_order_acquire) || g_hasSimThreadError.load(std::memory_order_acquire);
+		});
 		if (g_readyIdx != -1) {
 			g_spareIdx = g_renderReadIdx;
 			g_renderReadIdx = g_readyIdx;
@@ -1472,7 +1539,7 @@ void EndRenderFrame()
 		std::lock_guard<std::mutex> lock(g_publishMutex);
 		++g_completedRenderFrames;
 	}
-	g_lockstepCv.notify_one();
+	g_lockstepCv.notify_all();
 }
 
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId)

@@ -434,6 +434,9 @@ bool IsProjectileVisible(const SimRenderBridge::ProjectileSnap& projectile, cons
 
 const SimRenderBridge::ProjectileSnap* FindProjectileSnap(const SimRenderBridge::RenderSnapshot& snap, int projectileID)
 {
+	if (const auto* event = SimRenderBridge::GetReplayProjectileEvent(projectileID)) {
+		return (!Active() || FullRead() || event->visible.Contains(ReadAllyTeam())) ? &event->projectile : nullptr;
+	}
 	const auto* p = snap.FindProjectile(projectileID);
 	return (p != nullptr && (!Active() || IsProjectileVisible(*p, snap))) ? p : nullptr;
 }

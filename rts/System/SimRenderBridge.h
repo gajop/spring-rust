@@ -43,6 +43,7 @@ struct AllyTeamMask : std::bitset<MAX_TEAMS> {
 struct DeferredWasmEvent {
 	std::uint32_t callinOrdinal = 0;
 	bool isSyncedMessage = false;
+	int frameNum = -1;
 	std::vector<std::uint8_t> queryBytes;
 	std::vector<std::uint8_t> extraBytes;
 };
@@ -318,6 +319,7 @@ struct ProjectileSnap {
 	float3 speed = ZeroVector;
 	float3 dir = FwdVector;
 	float mygravity = 0.0f;
+	int ttl = 0;
 
 	std::uint8_t targetType = 0; // 0=none, 'g', 'u', 'f', 'p'
 	std::int32_t targetId = -1;
@@ -332,6 +334,29 @@ struct LosMapSnap {
 
 	bool InSight(const float3& p, int allyTeam) const;
 };
+
+struct ProjectileEventSnap {
+	ProjectileSnap projectile;
+	AllyTeamMask visible;
+};
+
+// Single-object queries during replay see the projectile as it was at the event,
+// even if it was updated, deleted, or its ID reused before snapshot adoption.
+class ScopedWasmEventReplay {
+public:
+	ScopedWasmEventReplay(int frameNum, const ProjectileEventSnap* projectile);
+	~ScopedWasmEventReplay();
+
+	ScopedWasmEventReplay(const ScopedWasmEventReplay&) = delete;
+	ScopedWasmEventReplay& operator=(const ScopedWasmEventReplay&) = delete;
+
+private:
+	int previousFrame;
+	const ProjectileEventSnap* previousProjectile;
+};
+
+int RenderGameFrame();
+const ProjectileEventSnap* GetReplayProjectileEvent(int projectileId);
 
 struct TeamSnap {
 	std::int32_t teamId = -1;
@@ -633,6 +658,7 @@ void MarkSimStateDirty();
 // Called on the Sim thread when WasmInterfaceSystem wants to defer an unsynced/UI event
 void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize,
 	const void* extra = nullptr, std::size_t extraSize = 0);
+void QueueDeferredProjectileEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize, int projectileId);
 void QueueDeferredSyncedMessage(std::string_view message);
 // Called on the Sim thread to defer Render/GL-thread-only side effects (CEndGameBox, selection clear, etc.)
 void QueueDeferredRenderAction(DeferredRenderAction action);
