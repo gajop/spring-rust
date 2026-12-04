@@ -16,6 +16,7 @@
 #include "ExternalAI/EngineOutHandler.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/Game.h"
+#include "Game/LoadScreen.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/Camera/CameraController.h"
@@ -3396,6 +3397,11 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 	const std::string scriptFullName = dataDirLocater.GetWriteDirPath() + "script.txt";
 
 	if (!newProcess) {
+		// One game at a time: not while one is still loading (CLoadScreen::GameLoadingBehindMenu).
+		if (CLoadScreen::GameLoadingBehindMenu()) {
+			LOG_L(L_WARNING, "[%s] refused: a game is still loading", __func__);
+			return 0;
+		}
 		// signal SpringApp
 		gameSetup->reloadScript = scriptText;
 		gu->globalReload = true;

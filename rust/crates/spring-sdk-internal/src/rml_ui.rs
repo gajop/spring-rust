@@ -52,9 +52,9 @@ pub use crate::owned::rml_ui::{
     event_get_target_element, event_get_type, event_is_immediate_propagating,
     event_is_interruptible, event_is_propagating, event_stop_immediate_propagation,
     event_stop_propagation, get_context, get_document_path_requests, get_version, is_ready,
-    load_font_face, regiser_event_type, register_event_type, remove_context,
-    remove_context_by_name, set_debug_context, set_debug_context_by_name, set_mouse_cursor_alias,
-    sol_lua_data_model_set_dirty, vector2f_new, vector2i_new,
+    load_font_face, load_font_face_with_options, regiser_event_type, register_event_type,
+    remove_context, remove_context_by_name, set_debug_context, set_debug_context_by_name,
+    set_mouse_cursor_alias, sol_lua_data_model_set_dirty, vector2f_new, vector2i_new,
 };
 
 use super::{ApiError, ErrorCode, Result, RetainedCallback};

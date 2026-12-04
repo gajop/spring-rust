@@ -47,8 +47,15 @@ namespace RmlGui
 
 	void Shutdown();
 	void Reload();
+	// A font face for RmlUi text, drawn from distance fields when `distance_field` unless the player's
+	// RmlDistanceFieldText chose one way for every face (FontEngineSelect).
+	bool LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field);
 	void ReleaseMatchCaches();
 	void SetMenuActive(bool active);
+	/// While a game started behind the menu loads, the menu's documents take their frame and
+	/// input inside this scope (CLuaMenuController::FrameWhileGameLoads) without switching the
+	/// phase the loading game's own contexts and assets belong to.
+	void SetMenuOverLoadingGame(bool over);
 	void SetCurrentContextOwner(void* owner, bool menuPhase);
 	void* GetCurrentContextOwner();
 	bool IsCurrentContextMenuPhase();

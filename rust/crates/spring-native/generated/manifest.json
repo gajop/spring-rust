@@ -160,8 +160,8 @@
     },
     {
       "name": "rml_ui_generated.rs",
-      "sha256": "6a64222fdaf78b7e0036fddc3fe6e86fb62fb408736ca25fc8c9d7c0ea04b950",
-      "bytes": 145863
+      "sha256": "ffbb9ebfcea9973719048d53a320decef726db2b4a14193b0922ef63b8855b7f",
+      "bytes": 147276
     },
     {
       "name": "rules_params_generated.rs",

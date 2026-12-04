@@ -47,7 +47,7 @@ draft = false
 	SaveFile=save.ssf;  // if set this game is a continuation of a saved game
 	EnforceArchiveChecks=0; // set to 1 to refuse mismatched map/game archives before loading
 	RecordDemo=1;       // set to 0 to disable demo file recording
-	BehindMenu=0;       // set to 1 for a local game the menu stays in front of (a live menu background): the menu's documents draw over it and take all input, the camera is the game's own
+	BehindMenu=0;       // set to 1 for a local game the menu stays in front of (a live menu background): the menu's documents draw over it and take all input, also while it loads (another start or reload is refused until it has loaded), the camera is the game's own
 
 	HostIP=xxx.xxx.xxx.xxx; // (optional) which IP to host on. omit or use an empty value to host on any local IP. see "IP Support" at the start of this document.
 	HostPort=xxx;       // (optional) default is 8452. where clients are going to connect to.

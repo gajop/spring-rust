@@ -30539,6 +30539,34 @@ pub mod rml_ui {
         }
     }
     impl<E: crate::capabilities::Session> RmlUi<'_, E> {
+        pub fn load_font_face_with_options(
+            &self,
+            file_path: &str,
+            options: RmlFontFaceOptions,
+        ) -> Result<bool> {
+            self._engine.check()?;
+            if (file_path).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                { crate::wasm::rml_ui::load_font_face_with_options(file_path, options) }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::rml_ui::load_font_face_with_options(
+                        &self._engine,
+                        self._native_api,
+                        file_path,
+                        options,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Session> RmlUi<'_, E> {
         pub fn regiser_event_type(
             &self,
             event_type: &str,

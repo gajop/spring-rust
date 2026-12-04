@@ -15077,6 +15077,13 @@ pub mod rml_ui {
         pub name: String,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct RmlFontFaceOptions {
+        pub fallback: bool,
+        pub weight: Option<i32>,
+        pub face_index: i32,
+        pub distance_field: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
     pub struct RmlGetContextQuery {
         pub name: String,
     }
@@ -15118,6 +15125,11 @@ pub mod rml_ui {
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct RmlLoadFontFaceResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct RmlLoadFontFaceWithOptionsQuery {
+        pub file_path: String,
+        pub options: RmlFontFaceOptions,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct RmlRegisterEventTypeOptions {

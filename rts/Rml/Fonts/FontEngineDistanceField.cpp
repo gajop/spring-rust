@@ -16,6 +16,7 @@
 #include <RmlUi/Core/MeshUtilities.h>
 #include <RmlUi/Core/PropertyDefinition.h>
 #include <RmlUi/Core/PropertyDictionary.h>
+#include <RmlUi/Core/PropertySpecification.h>
 #include <RmlUi/Core/StringUtilities.h>
 
 #include <ft2build.h>
@@ -59,10 +60,20 @@ public:
 	Kind kind = Kind::Outline;
 	Length width, blur, offset_x, offset_y;
 	Rml::Colourb shade;
+	// The same effect from RmlUi's own instancer, for faces the bitmap engine draws (FontEngineSelect):
+	// it makes their effect glyph textures. None for bevel and engrave, which bitmap text does not draw.
+	Rml::SharedPtr<Rml::FontEffect> bitmap;
 
-	bool HasUniqueTexture() const override { return false; }
-	bool GetGlyphMetrics(Rml::Vector2i&, Rml::Vector2i&, const Rml::FontGlyph&) const override { return false; }
-	void GenerateGlyphTexture(Rml::byte*, Rml::Vector2i, int, const Rml::FontGlyph&) const override {}
+	bool HasUniqueTexture() const override { return bitmap && bitmap->HasUniqueTexture(); }
+	bool GetGlyphMetrics(Rml::Vector2i& origin, Rml::Vector2i& dimensions, const Rml::FontGlyph& glyph) const override
+	{
+		return bitmap && bitmap->GetGlyphMetrics(origin, dimensions, glyph);
+	}
+	void GenerateGlyphTexture(Rml::byte* data, Rml::Vector2i dimensions, int stride, const Rml::FontGlyph& glyph) const override
+	{
+		if (bitmap)
+			bitmap->GenerateGlyphTexture(data, dimensions, stride, glyph);
+	}
 };
 
 DistanceFieldEffect::Length ReadLength(const Rml::PropertyDictionary& properties, Rml::PropertyId id)
@@ -75,9 +86,17 @@ DistanceFieldEffect::Length ReadLength(const Rml::PropertyDictionary& properties
 
 class DistanceFieldEffectInstancer final : public Rml::FontEffectInstancer {
 public:
+	// RmlUi's own instancer of the same name, whose effects draw bitmap faces; null for bevel and engrave.
+	Rml::FontEffectInstancer* bitmap_instancer = nullptr;
+
 	explicit DistanceFieldEffectInstancer(DistanceFieldEffect::Kind kind) : kind(kind)
 	{
 		using Kind = DistanceFieldEffect::Kind;
+		const auto RegisterProperty = [this](const char* name, const char* value, bool length) -> Rml::PropertyDefinition& {
+			auto& definition = Rml::FontEffectInstancer::RegisterProperty(name, value, length);
+			names.emplace_back(name, definition.GetId());
+			return definition;
+		};
 		switch (kind) {
 			case Kind::Outline:
 			case Kind::Blur:
@@ -110,7 +129,7 @@ public:
 		}
 	}
 
-	Rml::SharedPtr<Rml::FontEffect> InstanceFontEffect(const Rml::String&, const Rml::PropertyDictionary& properties) override
+	Rml::SharedPtr<Rml::FontEffect> InstanceFontEffect(const Rml::String& name, const Rml::PropertyDictionary& properties) override
 	{
 		using Kind = DistanceFieldEffect::Kind;
 		auto effect = Rml::MakeShared<DistanceFieldEffect>();
@@ -128,11 +147,25 @@ public:
 		effect->SetColour(properties.GetProperty(id_color)->Get<Rml::Colourb>());
 		const bool front = (kind == Kind::Bevel || kind == Kind::Engrave);
 		effect->SetLayer(front ? Rml::FontEffect::Layer::Front : Rml::FontEffect::Layer::Back);
+		if (bitmap_instancer != nullptr) {
+			// The same values under the bitmap instancer's own property ids.
+			const Rml::PropertySpecification& spec = bitmap_instancer->GetPropertySpecification();
+			Rml::PropertyDictionary values;
+			for (const auto& [property_name, id] : names) {
+				const Rml::Property* value = properties.GetProperty(id);
+				const Rml::PropertyDefinition* definition = spec.GetProperty(property_name);
+				if (value != nullptr && definition != nullptr)
+					values.SetProperty(definition->GetId(), *value);
+			}
+			spec.SetPropertyDefaults(values);
+			effect->bitmap = bitmap_instancer->InstanceFontEffect(name, values);
+		}
 		return effect;
 	}
 
 private:
 	DistanceFieldEffect::Kind kind;
+	std::vector<std::pair<Rml::String, Rml::PropertyId>> names;
 	Rml::PropertyId id_width = Rml::PropertyId::Invalid;
 	Rml::PropertyId id_blur = Rml::PropertyId::Invalid;
 	Rml::PropertyId id_offset_x = Rml::PropertyId::Invalid;
@@ -150,6 +183,9 @@ void RegisterInstancer(const char* name, DistanceFieldEffect::Kind kind)
 	auto& instancer = instancers[size_t(kind)];
 	if (!instancer)
 		instancer = std::make_unique<DistanceFieldEffectInstancer>(kind);
+	// RmlUi registers its own instancers anew at each Rml::Initialise; keep the current one.
+	if (Rml::FontEffectInstancer* previous = Rml::Factory::GetFontEffectInstancer(name); previous != instancer.get())
+		instancer->bitmap_instancer = previous;
 	Rml::Factory::RegisterFontEffectInstancer(name, instancer.get());
 }
 
@@ -224,6 +260,8 @@ struct Face {
 	Rml::Style::FontStyle style = Rml::Style::FontStyle::Normal;
 	Rml::Style::FontWeight weight = Rml::Style::FontWeight::Normal;
 	bool fallback = false;
+	// Only a source of glyphs other faces lack: its family is the bitmap engine's (FontEngineSelect).
+	bool glyphs_only = false;
 	float units_per_em = 1000.0f;
 
 	std::unordered_map<Rml::Character, Glyph> glyphs;
@@ -285,7 +323,7 @@ struct FontEngineDistanceField::Impl {
 	}
 
 	bool AddFace(std::vector<Rml::byte> bytes, int face_index, const Rml::String& family, Rml::Style::FontStyle style,
-		Rml::Style::FontWeight weight, bool fallback, const Rml::String& source)
+		Rml::Style::FontWeight weight, bool fallback, const Rml::String& source, bool glyphs_only = false)
 	{
 		if (library == nullptr && FT_Init_FreeType(&library) != 0) {
 			Rml::Log::Message(Rml::Log::LT_ERROR, "Distance-field fonts: FreeType did not initialise.");
@@ -308,9 +346,10 @@ struct FontEngineDistanceField::Impl {
 		face->style = family.empty() ? (italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal) : style;
 		face->weight = (weight == Rml::Style::FontWeight::Auto) ? FaceWeight(face->ft) : weight;
 		face->fallback = fallback;
+		face->glyphs_only = glyphs_only;
 		face->units_per_em = float(std::max<int>(face->ft->units_per_EM, 1));
 		Rml::Log::Message(Rml::Log::LT_INFO, "Distance-field font face '%s' (%s, weight %d)%s.", face->family.c_str(), source.c_str(),
-			int(face->weight), fallback ? ", fallback" : "");
+			int(face->weight), glyphs_only ? ", fallback glyphs only" : (fallback ? ", fallback" : ""));
 		faces.push_back(std::move(face));
 		return true;
 	}
@@ -524,6 +563,23 @@ void FontEngineDistanceField::Shutdown()
 
 bool FontEngineDistanceField::LoadFontFace(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight)
 {
+	return LoadFile(file_name, face_index, fallback_face, weight, false);
+}
+
+bool FontEngineDistanceField::LoadFallbackGlyphs(const Rml::String& file_name, int face_index)
+{
+	return LoadFile(file_name, face_index, true, Rml::Style::FontWeight::Auto, true);
+}
+
+bool FontEngineDistanceField::LoadFallbackGlyphs(Rml::Span<const Rml::byte> data, int face_index, const Rml::String& family,
+	Rml::Style::FontStyle style, Rml::Style::FontWeight weight)
+{
+	return impl->AddFace(std::vector<Rml::byte>(data.begin(), data.end()), face_index, family, style, weight, true, family, true);
+}
+
+bool FontEngineDistanceField::LoadFile(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight,
+	bool glyphs_only)
+{
 	Rml::FileInterface* files = Rml::GetFileInterface();
 	Rml::FileHandle file = files->Open(file_name);
 	if (!file) {
@@ -535,7 +591,7 @@ bool FontEngineDistanceField::LoadFontFace(const Rml::String& file_name, int fac
 	files->Close(file);
 	if (read != bytes.size())
 		return false;
-	return impl->AddFace(std::move(bytes), face_index, "", Rml::Style::FontStyle::Normal, weight, fallback_face, file_name);
+	return impl->AddFace(std::move(bytes), face_index, "", Rml::Style::FontStyle::Normal, weight, fallback_face, file_name, glyphs_only);
 }
 
 bool FontEngineDistanceField::LoadFontFace(Rml::Span<const Rml::byte> data, int face_index, const Rml::String& family,
@@ -552,7 +608,7 @@ Rml::FontFaceHandle FontEngineDistanceField::GetFontFaceHandle(const Rml::String
 	Face* best = nullptr;
 	int best_score = std::numeric_limits<int>::max();
 	for (auto& face : impl->faces) {
-		if (face->family != wanted)
+		if (face->glyphs_only || face->family != wanted)
 			continue;
 		const int score = (face->style == style ? 0 : 10000) + std::abs(int(face->weight) - wanted_weight);
 		if (score < best_score) {

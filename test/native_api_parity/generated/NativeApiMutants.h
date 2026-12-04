@@ -421,6 +421,7 @@ struct NativeApiMutants {
 		if (module=="unit_defs" && function=="GetUnitDefParamType") { table12.GetUnitDefParamType=noop ? Noop<GetUnitDefParamTypeQuery,GetUnitDefParamTypeResult> : Zero<GetUnitDefParamTypeQuery,GetUnitDefParamTypeResult>; return true; }
 		if (module=="unit_defs" && function=="GetUnitDefSpeed") { table12.GetUnitDefSpeed=noop ? Noop<GetUnitDefSpeedQuery,GetUnitDefSpeedResult> : Zero<GetUnitDefSpeedQuery,GetUnitDefSpeedResult>; return true; }
 		if (module=="unit_defs" && function=="GetUnitDefWeaponMounts") { table12.GetUnitDefWeaponMounts=noop ? Noop<GetUnitDefWeaponMountsQuery,GetUnitDefWeaponMountsResult> : Zero<GetUnitDefWeaponMountsQuery,GetUnitDefWeaponMountsResult>; return true; }
+		if (module=="unit_defs" && function=="PreloadUnitDefCollisionMesh") { table12.PreloadUnitDefCollisionMesh=noop ? Noop<PreloadUnitDefCollisionMeshQuery,PreloadUnitDefCollisionMeshResult> : Zero<PreloadUnitDefCollisionMeshQuery,PreloadUnitDefCollisionMeshResult>; return true; }
 		if (module=="unit_defs" && function=="ValidUnitDefID") { table12.ValidUnitDefID=noop ? Noop<ValidUnitDefIDQuery,ValidUnitDefIDResult> : Zero<ValidUnitDefIDQuery,ValidUnitDefIDResult>; return true; }
 		if (module=="feature_defs" && function=="GetFeatureDefByID") { table13.GetFeatureDefByID=noop ? Noop<GetFeatureDefByIDQuery,GetFeatureDefByIDResult> : Zero<GetFeatureDefByIDQuery,GetFeatureDefByIDResult>; return true; }
 		if (module=="feature_defs" && function=="GetFeatureDefCount") { table13.GetFeatureDefCount=noop ? Noop<GetFeatureDefCountQuery,GetFeatureDefCountResult> : Zero<GetFeatureDefCountQuery,GetFeatureDefCountResult>; return true; }
@@ -878,6 +879,7 @@ struct NativeApiMutants {
 		if (module=="gfx" && function=="DispatchCompute") { table55.DispatchCompute=noop ? Noop<GfxDispatchComputeQuery,GfxEmptyResult> : Zero<GfxDispatchComputeQuery,GfxEmptyResult>; return true; }
 		if (module=="gfx" && function=="DownloadVBO") { table55.DownloadVBO=noop ? Noop<GfxVBODownloadQuery,GfxVBODownloadResult> : Zero<GfxVBODownloadQuery,GfxVBODownloadResult>; return true; }
 		if (module=="gfx" && function=="DrawArraysVAO") { table55.DrawArraysVAO=noop ? Noop<GfxVAODrawArraysQuery,GfxEmptyResult> : Zero<GfxVAODrawArraysQuery,GfxEmptyResult>; return true; }
+		if (module=="gfx" && function=="DrawElementsIndirectVAO") { table55.DrawElementsIndirectVAO=noop ? Noop<GfxVAODrawElementsIndirectQuery,GfxEmptyResult> : Zero<GfxVAODrawElementsIndirectQuery,GfxEmptyResult>; return true; }
 		if (module=="gfx" && function=="DrawElementsVAO") { table55.DrawElementsVAO=noop ? Noop<GfxVAODrawElementsQuery,GfxEmptyResult> : Zero<GfxVAODrawElementsQuery,GfxEmptyResult>; return true; }
 		if (module=="gfx" && function=="DrawFuncAtUnit") { table55.DrawFuncAtUnit=noop ? Noop<GfxDrawFuncAtUnitQuery,GfxEmptyResult> : Zero<GfxDrawFuncAtUnitQuery,GfxEmptyResult>; return true; }
 		if (module=="gfx" && function=="DrawGroundCircle") { table55.DrawGroundCircle=noop ? Noop<GfxGroundCircleQuery,GfxEmptyResult> : Zero<GfxGroundCircleQuery,GfxEmptyResult>; return true; }
@@ -1133,10 +1135,12 @@ struct NativeApiMutants {
 		if (module=="profiling" && function=="GetLuaMemUsage") { table54.GetLuaMemUsage=noop ? Noop<GetLuaMemUsageQuery,GetLuaMemUsageResult> : Zero<GetLuaMemUsageQuery,GetLuaMemUsageResult>; return true; }
 		if (module=="profiling" && function=="GetProfilerRecordNames") { table54.GetProfilerRecordNames=noop ? Noop<GetProfilerRecordNamesQuery,GetProfilerRecordNamesResult> : Zero<GetProfilerRecordNamesQuery,GetProfilerRecordNamesResult>; return true; }
 		if (module=="profiling" && function=="GetProfilerTimeRecord") { table54.GetProfilerTimeRecord=noop ? Noop<GetProfilerTimeRecordQuery,GetProfilerTimeRecordResult> : Zero<GetProfilerTimeRecordQuery,GetProfilerTimeRecordResult>; return true; }
+		if (module=="profiling" && function=="GetRenderProfileFrame") { table54.GetRenderProfileFrame=noop ? Noop<GetRenderProfileFrameQuery,GetRenderProfileFrameResult> : Zero<GetRenderProfileFrameQuery,GetRenderProfileFrameResult>; return true; }
 		if (module=="profiling" && function=="GetSyncedGCInfo") { table54.GetSyncedGCInfo=noop ? Noop<GetSyncedGCInfoQuery,GetSyncedGCInfoResult> : Zero<GetSyncedGCInfoQuery,GetSyncedGCInfoResult>; return true; }
 		if (module=="profiling" && function=="GetTimer") { table54.GetTimer=noop ? Noop<GetTimerQuery,GetTimerResult> : Zero<GetTimerQuery,GetTimerResult>; return true; }
 		if (module=="profiling" && function=="GetTimerMicros") { table54.GetTimerMicros=noop ? Noop<GetTimerMicrosQuery,GetTimerMicrosResult> : Zero<GetTimerMicrosQuery,GetTimerMicrosResult>; return true; }
 		if (module=="profiling" && function=="GetVidMemUsage") { table54.GetVidMemUsage=noop ? Noop<GetVidMemUsageQuery,GetVidMemUsageResult> : Zero<GetVidMemUsageQuery,GetVidMemUsageResult>; return true; }
+		if (module=="profiling" && function=="SetRenderProfileEnabled") { table54.SetRenderProfileEnabled=noop ? Noop<SetRenderProfileEnabledQuery,SetRenderProfileEnabledResult> : Zero<SetRenderProfileEnabledQuery,SetRenderProfileEnabledResult>; return true; }
 		if (module=="rml_ui" && function=="AddTranslationString") { table19.AddTranslationString=noop ? Noop<RmlAddTranslationStringQuery,RmlAddTranslationStringResult> : Zero<RmlAddTranslationStringQuery,RmlAddTranslationStringResult>; return true; }
 		if (module=="rml_ui" && function=="ClearDocumentPathRequests") { table19.ClearDocumentPathRequests=noop ? Noop<RmlClearDocumentPathRequestsQuery,RmlClearDocumentPathRequestsResult> : Zero<RmlClearDocumentPathRequestsQuery,RmlClearDocumentPathRequestsResult>; return true; }
 		if (module=="rml_ui" && function=="ClearTranslations") { table19.ClearTranslations=noop ? Noop<RmlClearTranslationsQuery,RmlClearTranslationsResult> : Zero<RmlClearTranslationsQuery,RmlClearTranslationsResult>; return true; }
@@ -1311,6 +1315,7 @@ struct NativeApiMutants {
 		if (module=="rml_ui" && function=="GetVersion") { table19.GetVersion=noop ? Noop<RmlGetVersionQuery,RmlGetVersionResult> : Zero<RmlGetVersionQuery,RmlGetVersionResult>; return true; }
 		if (module=="rml_ui" && function=="IsReady") { table19.IsReady=noop ? Noop<RmlIsReadyQuery,RmlIsReadyResult> : Zero<RmlIsReadyQuery,RmlIsReadyResult>; return true; }
 		if (module=="rml_ui" && function=="LoadFontFace") { table19.LoadFontFace=noop ? Noop<RmlLoadFontFaceQuery,RmlLoadFontFaceResult> : Zero<RmlLoadFontFaceQuery,RmlLoadFontFaceResult>; return true; }
+		if (module=="rml_ui" && function=="LoadFontFaceWithOptions") { table19.LoadFontFaceWithOptions=noop ? Noop<RmlLoadFontFaceWithOptionsQuery,RmlLoadFontFaceResult> : Zero<RmlLoadFontFaceWithOptionsQuery,RmlLoadFontFaceResult>; return true; }
 		if (module=="rml_ui" && function=="RegiserEventType") { table19.RegiserEventType=noop ? Noop<RmlRegisterEventTypeQuery,RmlRegisterEventTypeResult> : Zero<RmlRegisterEventTypeQuery,RmlRegisterEventTypeResult>; return true; }
 		if (module=="rml_ui" && function=="RegisterEventType") { table19.RegisterEventType=noop ? Noop<RmlRegisterEventTypeQuery,RmlRegisterEventTypeResult> : Zero<RmlRegisterEventTypeQuery,RmlRegisterEventTypeResult>; return true; }
 		if (module=="rml_ui" && function=="RemoveContext") { table19.RemoveContext=noop ? Noop<RmlRemoveContextQuery,RmlRemoveContextResult> : Zero<RmlRemoveContextQuery,RmlRemoveContextResult>; return true; }
@@ -1368,6 +1373,7 @@ struct NativeApiMutants {
 		if (module=="vfs" && function=="PackU8") { table37.PackU8=noop ? Noop<PackU8Query,PackU8Result> : Zero<PackU8Query,PackU8Result>; return true; }
 		if (module=="vfs" && function=="ReadFile") { table37.ReadFile=noop ? Noop<ReadFileQuery,ReadFileResult> : Zero<ReadFileQuery,ReadFileResult>; return true; }
 		if (module=="vfs" && function=="ReadFileAsString") { table37.ReadFileAsString=noop ? Noop<ReadFileAsStringQuery,ReadFileAsStringResult> : Zero<ReadFileAsStringQuery,ReadFileAsStringResult>; return true; }
+		if (module=="vfs" && function=="ReadLuaTable") { table37.ReadLuaTable=noop ? Noop<ReadLuaTableQuery,ReadLuaTableResult> : Zero<ReadLuaTableQuery,ReadLuaTableResult>; return true; }
 		if (module=="vfs" && function=="ScanAllDirs") { table37.ScanAllDirs=noop ? Noop<ScanAllDirsQuery,ScanAllDirsResult> : Zero<ScanAllDirsQuery,ScanAllDirsResult>; return true; }
 		if (module=="vfs" && function=="SetMapSquareTexture") { table37.SetMapSquareTexture=noop ? Noop<SetMapSquareTextureQuery,SetMapSquareTextureResult> : Zero<SetMapSquareTextureQuery,SetMapSquareTextureResult>; return true; }
 		if (module=="vfs" && function=="SubDirs") { table37.SubDirs=noop ? Noop<SubDirsQuery,SubDirsResult> : Zero<SubDirsQuery,SubDirsResult>; return true; }
@@ -1641,5 +1647,5 @@ struct NativeApiMutants {
 		if (module=="object_rendering" && function=="SetPieceList") { table56.SetPieceList=noop ? Noop<SetObjectPieceListQuery,ObjectRenderingResult> : Zero<SetObjectPieceListQuery,ObjectRenderingResult>; return true; }
 		return false;
 	}
-	static constexpr unsigned FunctionCount=1450;
+	static constexpr unsigned FunctionCount=1456;
 };

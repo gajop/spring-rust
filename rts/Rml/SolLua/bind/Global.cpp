@@ -72,6 +72,11 @@
 			 return Rml::LoadFontFace(file, fallback, weight, face_index);
 		 }
 
+		 auto loadFontFace5(const Rml::String& file, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field)
+		 {
+			 return RmlGui::LoadFontFace(file, fallback, weight, face_index, distance_field);
+		 }
+
 		 auto registerEventType4(const Rml::String& type, bool interruptible, bool bubbles, Rml::DefaultActionPhase default_action_phase)
 		 {
 			 return Rml::RegisterEventType(type, interruptible, bubbles, default_action_phase);
@@ -177,13 +182,16 @@
 			  * @param fallback boolean?
 			  * @param weight RmlUi.font_weight?
 			  * @param face_index number? The index of the font face within a font collection.
+			  * @param distance_field boolean? Draw this face's text from distance fields: sharp at any size, scale or
+			  * transform, with bevel and engrave effects. The player's RmlDistanceFieldText setting can override it.
 			  * @return boolean success
 			  */
 			 "LoadFontFace", sol::overload(
 				 &functions::loadFontFace1,
 				 &functions::loadFontFace2,
 				 &functions::loadFontFace3,
-				 &functions::loadFontFace4
+				 &functions::loadFontFace4,
+				 &functions::loadFontFace5
 			 ),
 			 //"RegisterTag",
 			 /***
