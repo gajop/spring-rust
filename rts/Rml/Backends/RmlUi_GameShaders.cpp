@@ -19,9 +19,14 @@
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/StringUtilities.h>
 
+#include <RmlUi/Core/ObserverPtr.h>
+#include <RmlUi/Core/StyleSheetTypes.h>
+
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 #include <memory>
+#include <vector>
 
 namespace RmlGui {
 
@@ -164,15 +169,35 @@ private:
 	ShaderValues values;
 };
 
+// Elements whose `filter` has a glsl declaration with a barrel: the pointer is bent through them
+// (MapPointerThroughFilters). Entries whose element is gone or no longer has one are dropped there.
+std::vector<Rml::ObserverPtr<Rml::Element>> barrel_elements;
+
+void RememberBarrelElement(Rml::Element* element)
+{
+	for (const auto& known: barrel_elements) {
+		if (known.get() == element)
+			return;
+	}
+	barrel_elements.push_back(element->GetObserverPtr());
+}
+
 class GameShaderFilter : public Rml::Filter {
 public:
-	GameShaderFilter(ShaderValues&& values, Rml::NumericValue blur) : values(std::move(values)), blur(blur) {}
+	GameShaderFilter(ShaderValues&& values, Rml::NumericValue blur, bool has_barrel, Rml::Vector2f barrel)
+		: values(std::move(values)), blur(blur), has_barrel(has_barrel), barrel(barrel) {}
 
 	Rml::CompiledFilter CompileFilter(Rml::Element* element) const override
 	{
 		Rml::Dictionary dict = ShaderDictionary(values);
 		dict.emplace("blur", Rml::Variant(Blur(element)));
 		dict.emplace("dp", Rml::Variant(DensityRatio(element)));
+		dict.emplace("barrel", Rml::Variant(has_barrel ? barrel : Rml::Vector2f(0.0f)));
+		// The shader's u_rect is the element's border box (not the region the filter draws, which
+		// a blur or the screen's edge changes), so its picture and the bent pointer agree.
+		dict.emplace("element", Rml::Variant(static_cast<void*>(element)));
+		if (has_barrel)
+			RememberBarrelElement(element);
 		return element->GetRenderManager()->CompileFilter("glsl", dict);
 	}
 
@@ -191,6 +216,8 @@ private:
 
 	ShaderValues values;
 	Rml::NumericValue blur;
+	bool has_barrel;
+	Rml::Vector2f barrel;
 };
 
 std::unique_ptr<GameShaderDecoratorInstancer> decorator_instancer;
@@ -240,8 +267,27 @@ GameShaderFilterInstancer::GameShaderFilterInstancer()
 		param_ids[i] = RegisterProperty(name, "0").AddParser("number").GetId();
 		names += ", " + name;
 	}
+	// `barrel kx ky`: the keyword, then its two numbers; values fall through to the first
+	// property that parses them, so a keyword after fewer than eight numbers is still found.
+	barrel_id = RegisterProperty("barrel", "none").AddParser("keyword", "none, barrel").GetId();
+	barrel_x_id = RegisterProperty("barrel-x", "0").AddParser("number").GetId();
+	barrel_y_id = RegisterProperty("barrel-y", "0").AddParser("number").GetId();
 	blur_id = RegisterProperty("blur", "0px").AddParser("length").GetId();
-	RegisterShorthand("filter", names + ", blur", Rml::ShorthandType::FallThrough);
+	RegisterShorthand("filter", names + ", barrel, barrel-x, barrel-y, blur", Rml::ShorthandType::FallThrough);
+}
+
+bool GameShaderFilterInstancer::Barrel(const Rml::PropertyDictionary& properties, Rml::Vector2f& k) const
+{
+	const Rml::Property* keyword = properties.GetProperty(barrel_id);
+	if (keyword == nullptr || keyword->Get<int>() != 1)
+		return false;
+	const Rml::Property* x = properties.GetProperty(barrel_x_id);
+	const Rml::Property* y = properties.GetProperty(barrel_y_id);
+	k = Rml::Vector2f(x ? x->Get<float>() : 0.0f, y ? y->Get<float>() : 0.0f);
+	// Past -1 the formula folds the picture over itself; nothing maps back.
+	k.x = std::max(k.x, -0.9f);
+	k.y = std::max(k.y, -0.9f);
+	return true;
 }
 
 Rml::SharedPtr<Rml::Filter> GameShaderFilterInstancer::InstanceFilter(const Rml::String& /*name*/,
@@ -253,7 +299,62 @@ Rml::SharedPtr<Rml::Filter> GameShaderFilterInstancer::InstanceFilter(const Rml:
 		return nullptr;
 	ReadValues(properties, color_ids, param_ids, values);
 	const Rml::Property* blur = properties.GetProperty(blur_id);
-	return Rml::MakeShared<GameShaderFilter>(std::move(values), blur ? blur->GetNumericValue() : Rml::NumericValue());
+	Rml::Vector2f barrel;
+	const bool has_barrel = Barrel(properties, barrel);
+	return Rml::MakeShared<GameShaderFilter>(std::move(values), blur ? blur->GetNumericValue() : Rml::NumericValue(),
+		has_barrel, barrel);
+}
+
+Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2f point)
+{
+	if (barrel_elements.empty() || !filter_instancer)
+		return point;
+
+	struct Bend {
+		Rml::Element* element;
+		int depth;
+		Rml::Vector2f k;
+	};
+	std::vector<Bend> bends;
+	auto barrel_of = [](Rml::Element* element, Rml::Vector2f& k) {
+		// The element's `filter` now, not when it was compiled: a class change may have taken it off.
+		const Rml::Property* property = element->GetProperty(Rml::PropertyId::Filter);
+		if (property == nullptr || property->unit != Rml::Unit::FILTER)
+			return false;
+		const Rml::FiltersPtr& filters = property->value.GetReference<Rml::FiltersPtr>();
+		if (!filters)
+			return false;
+		for (const Rml::FilterDeclaration& declaration: filters->list) {
+			if (declaration.instancer == filter_instancer.get() && filter_instancer->Barrel(declaration.properties, k))
+				return true;
+		}
+		return false;
+	};
+	barrel_elements.erase(std::remove_if(barrel_elements.begin(), barrel_elements.end(), [&](const auto& observed) {
+		Rml::Element* element = observed.get();
+		Rml::Vector2f k;
+		if (element == nullptr || !barrel_of(element, k))
+			return true;
+		if (element->GetContext() == context && element->IsVisible(true)) {
+			int depth = 0;
+			for (const Rml::Element* parent = element->GetParentNode(); parent != nullptr; parent = parent->GetParentNode())
+				depth++;
+			bends.push_back({element, depth, k});
+		}
+		return false;
+	}), barrel_elements.end());
+
+	// An outer element's picture holds the inner one's: bend through the outer first.
+	std::stable_sort(bends.begin(), bends.end(), [](const Bend& a, const Bend& b) { return a.depth < b.depth; });
+	for (const Bend& bend: bends) {
+		const Rml::Vector2f origin = bend.element->GetAbsoluteOffset(Rml::BoxArea::Border);
+		const Rml::Vector2f size = bend.element->GetBox().GetSize(Rml::BoxArea::Border);
+		const Rml::Vector2f local = point - origin;
+		if (local.x < 0.0f || local.y < 0.0f || local.x > size.x || local.y > size.y)
+			continue;
+		point = origin + BarrelSource(local, size, bend.k);
+	}
+	return point;
 }
 
 void RegisterGameShaders()
@@ -268,6 +369,7 @@ void RegisterGameShaders()
 
 void ReleaseGameShaders()
 {
+	barrel_elements.clear();
 	decorator_instancer.reset();
 	filter_instancer.reset();
 }

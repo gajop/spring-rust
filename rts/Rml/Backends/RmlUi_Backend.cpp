@@ -33,6 +33,7 @@
 #include <RmlUi/Core/Profiling.h>
 #include <RmlUi/Debugger.h>
 #include <SDL.h>
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <ranges>
@@ -898,17 +899,17 @@ void RmlGui::RenderFrame()
 			glGenQueries(3, queries);
 		glBeginQuery(GL_TIME_ELAPSED, queries[frame % 3]);
 	}
-	{
-		// For game shaders that follow the pointer, wherever its events went.
-		int x = 0, y = 0;
-		SDL_GetMouseState(&x, &y);
-		state->render_interface.SetPointer(x, y);
-	}
+	// For game shaders that follow the pointer, wherever its events went; bent, in each context,
+	// as its events are (PointerIn).
+	int pointer_x = 0, pointer_y = 0;
+	SDL_GetMouseState(&pointer_x, &pointer_y);
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
 	for (auto& context: std::ranges::reverse_view(state->contexts)) {
 		if (IsContextActive(context)) {
 			ScopedContextOwner ownerScope(context);
+			const Rml::Vector2f pointer = RmlGui::MapPointerThroughFilters(context, Rml::Vector2f(float(pointer_x), float(pointer_y)));
+			state->render_interface.SetPointer(pointer.x, pointer.y);
 			context->Render();
 		}
 	}
@@ -940,6 +941,14 @@ void RmlGui::PresentFrame()
 	RMLUI_FrameMark;
 }
 
+// The window point a context hit-tests: bent through its `glsl` filters with a barrel, so a
+// click lands on what the bent picture shows there (RmlUi_GameShaders.h).
+static Rml::Vector2i PointerIn(const Rml::Context* context, int x, int y)
+{
+	const Rml::Vector2f point = RmlGui::MapPointerThroughFilters(context, Rml::Vector2f(float(x), float(y)));
+	return Rml::Vector2i(int(std::lround(point.x)), int(std::lround(point.y)));
+}
+
 /*
   Return true if the event was handled by rmlui
 */
@@ -965,7 +974,8 @@ bool RmlGui::ProcessMouseMove(int x, int y, int dx, int dy, int button)
 		if (!IsContextActive(context))
 			continue;
 		ScopedContextOwner ownerScope(context);
-		result |= !RmlSDLRecoil::EventMouseMove(context, x, y);
+		const Rml::Vector2i point = PointerIn(context, x, y);
+		result |= !RmlSDLRecoil::EventMouseMove(context, point.x, point.y);
 		if (result) break;
 	}
 	state->inputReceiver.setActive(result);
@@ -993,7 +1003,8 @@ bool RmlGui::ProcessMousePress(int x, int y, int button)
 		bool handled = false;
 
 		if (!result) {
-			handled = !RmlSDLRecoil::EventMousePress(context, x, y, button);
+			const Rml::Vector2i point = PointerIn(context, x, y);
+			handled = !RmlSDLRecoil::EventMousePress(context, point.x, point.y, button);
 			result |= handled;
 		}
 
@@ -1049,7 +1060,8 @@ bool RmlGui::ProcessMouseRelease(int x, int y, int button)
 		if (!IsContextActive(context))
 			continue;
 		ScopedContextOwner ownerScope(context);
-		result |= !RmlSDLRecoil::EventMouseRelease(context, x, y, button);
+		const Rml::Vector2i point = PointerIn(context, x, y);
+		result |= !RmlSDLRecoil::EventMouseRelease(context, point.x, point.y, button);
 		if (result) break;
 	}
 	state->inputReceiver.setActive(result);

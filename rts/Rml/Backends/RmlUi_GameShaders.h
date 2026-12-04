@@ -5,14 +5,17 @@
 #include <RmlUi/Core/Decorator.h>
 #include <RmlUi/Core/Filter.h>
 #include <RmlUi/Core/ID.h>
+#include <RmlUi/Core/Types.h>
 
 #include <array>
 
 // A game's own GLSL fragment shaders on RmlUi elements, read from the game's (or menu's) archive:
 //
 //   decorator: glsl("panel.glsl" [colour x0-4] [number x0-8]);
-//   filter: glsl("crt.glsl" [colour x0-4] [number x0-8] [blur length]);
+//   filter: glsl("crt.glsl" [colour x0-4] [number x0-8] [barrel kx ky] [blur length]);
 //   backdrop-filter: glsl(...);
+//
+// Game authors: doc/site/content/docs/guides/rendering/rmlui-game-shaders.md.
 //
 // The file is a path in the archives RmlUi reads, from their root (`ui/shaders/panel.glsl` in a game,
 // `<menu folder>/shaders/panel.glsl` in a menu archive). Colours come
@@ -21,6 +24,11 @@
 // without restyling the element. Uniforms and helpers each shader gets are in
 // `RenderInterface_GL3_Recoil` (`game_shader_header_*`); a filter's optional blur length adds a
 // blurred copy of its input as `u_blurred` (bloom, glow).
+//
+// `barrel kx ky` on a `filter` declares that the shader bends the element's picture: the content
+// shown at a point comes from `BarrelSource` of that point (the shader calls `rml_barrel`, the
+// same formula). The pointer the element's content is hit-tested with, and the `u_pointer` of
+// shaders inside it, are bent the same way, so clicks land on what is seen.
 namespace RmlGui {
 
 static constexpr int GameShaderColors = 4;
@@ -48,13 +56,36 @@ class GameShaderFilterInstancer : public Rml::FilterInstancer {
 public:
 	GameShaderFilterInstancer();
 	Rml::SharedPtr<Rml::Filter> InstanceFilter(const Rml::String& name, const Rml::PropertyDictionary& properties) override;
+	// The declaration's `barrel kx ky`; false when it has none.
+	bool Barrel(const Rml::PropertyDictionary& properties, Rml::Vector2f& k) const;
 
 private:
 	Rml::PropertyId path_id;
 	Rml::PropertyId blur_id;
+	Rml::PropertyId barrel_id;
+	Rml::PropertyId barrel_x_id;
+	Rml::PropertyId barrel_y_id;
 	std::array<Rml::PropertyId, GameShaderColors> color_ids;
 	std::array<Rml::PropertyId, GameShaderParams> param_ids;
 };
+
+// Radial (barrel) distortion of a box of `size`: the point, from the box's top-left, whose content
+// shows at `local`. With c the point in -1..1 across the box, c' = c (1 + k |c|^2) / (1 + k) per
+// axis: the middle of each edge stays on the edge and the corners fall outside (k > 0, a curved
+// screen) or inside (k < 0). The filter header's `rml_barrel` is the same formula.
+inline Rml::Vector2f BarrelSource(Rml::Vector2f local, Rml::Vector2f size, Rml::Vector2f k)
+{
+	if (size.x <= 0.0f || size.y <= 0.0f)
+		return local;
+	const Rml::Vector2f c = {local.x / size.x * 2.0f - 1.0f, local.y / size.y * 2.0f - 1.0f};
+	const float r2 = c.x * c.x + c.y * c.y;
+	const Rml::Vector2f bent = {c.x * (1.0f + k.x * r2) / (1.0f + k.x), c.y * (1.0f + k.y * r2) / (1.0f + k.y)};
+	return {(bent.x * 0.5f + 0.5f) * size.x, (bent.y * 0.5f + 0.5f) * size.y};
+}
+
+// The point in `context` (window pixels) whose content shows at `window_point`, through every
+// `glsl` filter with a barrel in it (outermost first). The point itself when there is none.
+Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2f window_point);
 
 // Registers `glsl` as a decorator and a filter; the instancers live until `ReleaseGameShaders`.
 void RegisterGameShaders();
