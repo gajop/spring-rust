@@ -37,6 +37,8 @@
 #include <RmlUi/Core/Types.h>
 #include <bitset>
 #include <cstdint>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 enum class ProgramId;
@@ -107,6 +109,9 @@ public:
 					  Rml::TextureHandle texture) override;
 	void ReleaseShader(Rml::CompiledShaderHandle effect_handle) override;
 
+	// The pointer in window pixels, for game shaders (`glsl` decorators and filters).
+	void SetPointer(int x, int y) { pointer = Rml::Vector2f(float(x), float(y)); }
+
 	// Can be passed to RenderGeometry() to enable texture rendering without changing the bound texture.
 	static constexpr Rml::TextureHandle TextureEnableWithoutBinding = Rml::TextureHandle(-1);
 	// Can be passed to RenderGeometry() to leave the bound texture and used program unchanged.
@@ -124,6 +129,12 @@ private:
 
 	void DrawFullscreenQuad();
 	void DrawFullscreenQuad(Rml::Vector2f uv_offset, Rml::Vector2f uv_scaling = Rml::Vector2f(1.f));
+
+	// A game's GLSL (`RmlUi_GameShaders.h`), compiled once per source text; null when it failed.
+	Shader::IProgramObject* GameProgram(const Rml::String& path, const Rml::String& source, bool filter);
+	std::unordered_map<std::string, Shader::IProgramObject*> game_programs;
+	int game_program_count = 0;
+	Rml::Vector2f pointer = {-1e6f, -1e6f};
 
 	void RenderBlur(float sigma, const Gfx::FramebufferData& source_destination, const Gfx::FramebufferData& temp, Rml::Rectanglei window_flipped);
 
@@ -197,6 +208,8 @@ private:
 		const Gfx::FramebufferData& GetPostprocessSecondary() { return EnsureFramebufferPostprocess(1); }
 		const Gfx::FramebufferData& GetPostprocessTertiary() { return EnsureFramebufferPostprocess(2); }
 		const Gfx::FramebufferData& GetBlendMask() { return EnsureFramebufferPostprocess(3); }
+		// Made on first use: a game filter's blurred input uses it with the tertiary one.
+		const Gfx::FramebufferData& GetPostprocessScratch() { return EnsureFramebufferPostprocess(4); }
 
 		void SwapPostprocessPrimarySecondary();
 

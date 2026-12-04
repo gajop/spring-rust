@@ -51,6 +51,7 @@
 #include "Rml/RmlInputReceiver.h"
 #include "Rml/SolLua/RmlSolLua.h"
 #include "RmlUi_Backend.h"
+#include "RmlUi_GameShaders.h"
 
 #include <cstdlib>
 #include "Rml/SVG/SVGPlugin.h"
@@ -304,6 +305,7 @@ bool RmlGui::Initialize()
 	state->svgPlugin = RmlGui::SVG::Initialise();
 	Rml::RegisterPlugin(state->svgPlugin);
 	Rml::RegisterPlugin(state.get());
+	RmlGui::RegisterGameShaders();
 
 	return true;
 }
@@ -391,6 +393,7 @@ void RmlGui::Shutdown()
 
 	// removes all contexts, interfaces must be alive at this point
 	Rml::Shutdown();
+	RmlGui::ReleaseGameShaders();
 
 	// interfaces within can now be destroyed
 	state.reset();
@@ -862,6 +865,12 @@ void RmlGui::RenderFrame()
 		if (queries[0] == 0)
 			glGenQueries(3, queries);
 		glBeginQuery(GL_TIME_ELAPSED, queries[frame % 3]);
+	}
+	{
+		// For game shaders that follow the pointer, wherever its events went.
+		int x = 0, y = 0;
+		SDL_GetMouseState(&x, &y);
+		state->render_interface.SetPointer(x, y);
 	}
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
