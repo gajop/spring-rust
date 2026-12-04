@@ -80,7 +80,8 @@ void SendSnapshotWaitCmd(const std::vector<int>& unitIDs, float code, std::uint3
 {
 	if (unitIDs.empty())
 		return;
-	Command waitCmd(CMD_WAIT, opts, code, std::bit_cast<float>(key));
+	Command waitCmd(CMD_WAIT, opts, code);
+	waitCmd.PushParam(std::bit_cast<float>(key));
 	selectedUnitsHandler.SendCommandsToUnits(unitIDs, {waitCmd});
 }
 
