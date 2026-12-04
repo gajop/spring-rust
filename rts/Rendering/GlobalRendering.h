@@ -385,6 +385,12 @@ public:
 		void* DwmGetWindowAttribute = nullptr;
 		void* DwmFlush = nullptr;
 	#endif
+	// A surface that presents nothing (SDL's offscreen driver, an EGL pbuffer) never makes the swap
+	// wait for the GPU: SwapBuffers then keeps at most this many frames queued with fences
+	// (GLsync), else an uncapped loop queues frames without bound and a readback waits behind them.
+	std::array<void*, 2> swapFences = {};
+	size_t swapFenceNext = 0;
+	int offscreenSurface = -1; // -1: not looked up yet for this window
 public:
 	SDL_Window* sdlWindow;
 	SDL_GLContext glContext;
