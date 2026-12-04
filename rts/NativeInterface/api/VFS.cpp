@@ -18,6 +18,7 @@
 #include "Map/SMF/SMFReadMap.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Rendering/GL/myGL.h"
+#include "Lua/LuaParser.h"
 #include "Lua/LuaZip.h"
 #include "Lua/LuaVFSDownload.h"
 #include "System/Log/ILog.h"
@@ -425,6 +426,122 @@ static void NativeReadFileAsString(const ReadFileAsStringQuery* query, ReadFileA
 	result->contentLength = static_cast<uint32_t>(content.size());
 }
 
+static void AppendJsonString(std::string& out, const std::string& text) {
+	out += '"';
+	for (const unsigned char c: text) {
+		switch (c) {
+			case '"': out += "\\\""; break;
+			case '\\': out += "\\\\"; break;
+			case '\n': out += "\\n"; break;
+			case '\r': out += "\\r"; break;
+			case '\t': out += "\\t"; break;
+			default:
+				if (c < 0x20) {
+					char escaped[8];
+					snprintf(escaped, sizeof(escaped), "\\u%04x", c);
+					out += escaped;
+				} else {
+					out += static_cast<char>(c);
+				}
+		}
+	}
+	out += '"';
+}
+
+// Lua's own text for a number (%.14g) is valid JSON, except for the non-finite ones.
+static void AppendJsonNumber(std::string& out, const std::string& text) {
+	const bool finite = !text.empty() && text.find_first_of("ni") == std::string::npos;
+	out += finite ? text : "null";
+}
+
+static bool AppendJsonTable(std::string& out, const LuaTable& table, int depth);
+
+template<typename Key>
+static void AppendJsonValue(std::string& out, const LuaTable& table, const Key& key, int depth) {
+	switch (table.GetType(key)) {
+		case LuaTable::NUMBER: AppendJsonNumber(out, table.Get(key, std::string())); break;
+		case LuaTable::STRING: AppendJsonString(out, table.Get(key, std::string())); break;
+		case LuaTable::BOOLEAN: out += table.Get(key, false) ? "true" : "false"; break;
+		case LuaTable::TABLE:
+			if (!AppendJsonTable(out, table.SubTable(key), depth + 1))
+				out += "null";
+			break;
+		default: out += "null"; break;
+	}
+}
+
+static bool AppendJsonTable(std::string& out, const LuaTable& table, int depth) {
+	// Definition tables are a few levels deep; a cycle or a hostile file stops here.
+	if (!table.IsValid() || depth > 32)
+		return false;
+	std::vector<int> numbers;
+	std::vector<std::string> names;
+	table.GetKeys(numbers);
+	table.GetKeys(names);
+	std::sort(numbers.begin(), numbers.end());
+	bool sequence = names.empty();
+	for (size_t i = 0; sequence && i < numbers.size(); ++i)
+		sequence = (numbers[i] == static_cast<int>(i) + 1);
+	if (sequence && !numbers.empty()) {
+		out += '[';
+		for (size_t i = 0; i < numbers.size(); ++i) {
+			if (i > 0)
+				out += ',';
+			AppendJsonValue(out, table, numbers[i], depth);
+		}
+		out += ']';
+		return true;
+	}
+	out += '{';
+	bool first = true;
+	for (const int key: numbers) {
+		out += first ? "" : ",";
+		first = false;
+		AppendJsonString(out, std::to_string(key));
+		out += ':';
+		AppendJsonValue(out, table, key, depth);
+	}
+	for (const std::string& key: names) {
+		out += first ? "" : ",";
+		first = false;
+		AppendJsonString(out, key);
+		out += ':';
+		AppendJsonValue(out, table, key, depth);
+	}
+	out += '}';
+	return true;
+}
+
+static void NativeReadLuaTable(const ReadLuaTableQuery* query, ReadLuaTableResult* result) {
+	bufferPos = 0;
+	result->json = nullptr;
+	result->jsonLength = 0;
+	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (query->path == nullptr || query->path[0] == '\0') { result->error = &INVALID_ARGUMENT_ERROR; return; }
+
+	const std::string mode = (query->mode != nullptr && query->mode[0] != '\0') ? query->mode : SPRING_VFS_ZIP;
+	if (!CFileHandler::FileExists(query->path, mode)) {
+		result->error = &FILE_NOT_FOUND_ERROR;
+		return;
+	}
+	LuaParser parser(query->path, mode, mode);
+	if (!parser.Execute()) {
+		LOG_L(L_WARNING, "[NativeVFS::ReadLuaTable] %s: %s", query->path, parser.GetErrorLog().c_str());
+		result->error = &READ_ERROR;
+		return;
+	}
+
+	static thread_local std::string json;
+	json.clear();
+	if (!AppendJsonTable(json, parser.GetRoot(), 0)) {
+		result->error = &READ_ERROR;
+		return;
+	}
+	result->error = nullptr;
+	result->json = json.c_str();
+	result->jsonLength = static_cast<uint32_t>(json.size());
+}
+
 static void NativeGetArchives(const GetArchivesQuery* query, GetArchivesResult* result) {
 	bufferPos = 0;
 	if (!IsArchiveScannerReady()) { result->error = &NOT_READY_ERROR; return; }
@@ -735,6 +852,9 @@ static void NativeGetAvailableAIs(const GetAvailableAIsQuery* query, GetAvailabl
 
 	vfsHandler->GrabLock();
 	vfsHandler->SetName("NativeArchiveVFS");
+	// Only what this call adds is taken away again: in a match the game is mapped already.
+	const bool addGame = !gameArchiveName.empty() && !vfsHandler->HasArchive(gameArchiveName);
+	const bool addMap = !mapArchiveName.empty() && !vfsHandler->HasArchive(mapArchiveName);
 	vfsHandler->UnMapArchives(false);
 
 	if (!gameArchiveName.empty())
@@ -761,6 +881,12 @@ static void NativeGetAvailableAIs(const GetAvailableAIsQuery* query, GetAvailabl
 		versions.push_back(aiKey.GetVersion());
 	}
 
+	// The archives were added for this look only, as UseArchive's are: left mapped, a menu saw
+	// the game's files from then on and could not map the game itself.
+	if (addMap)
+		vfsHandler->RemoveArchive(mapArchiveName);
+	if (addGame)
+		vfsHandler->RemoveArchive(gameArchiveName);
 	vfsHandler->ReMapArchives(false);
 	vfsHandler->SetName("SpringVFS");
 	vfsHandler->FreeLock();
@@ -1432,4 +1558,5 @@ const VFSApi VFS_API = {
 	.GameOutputOpen = NativeGameOutputOpen,
 	.GameOutputWrite = NativeGameOutputWrite,
 	.GameOutputClose = NativeGameOutputClose,
+	.ReadLuaTable = NativeReadLuaTable,
 };

@@ -30824,6 +30824,28 @@
       "required_mutants": [],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "vfs.ReadLuaTable": {
+      "level": "exempt",
+      "reason": "No Lua equivalent (unitsync's lpOpenFile/lpRootTable read the same): a definition file run by LuaParser, its table as JSON text. The engine's LuaParser is the only implementation, shared by native and Wasm, so there is no Lua state to compare.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {

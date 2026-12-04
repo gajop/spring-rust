@@ -15945,6 +15945,16 @@ pub mod vfs {
     pub struct ReadFileResult {
         pub data: Vec<u8>,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct ReadLuaTableQuery {
+        pub path: String,
+        pub mode: String,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct ReadLuaTableResult {
+        pub json: String,
+        pub json_length: u32,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct ScanAllDirsQuery {
         pub unused: u8,
@@ -16097,6 +16107,11 @@ pub mod vfs {
         pub square_size: i32,
         pub num_squares_x: i32,
         pub num_squares_z: i32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct ReadLuaTableValue {
+        pub json: String,
+        pub json_length: u32,
     }
 }
 pub mod unsynced_read {

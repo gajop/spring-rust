@@ -35727,7 +35727,7 @@ pub(crate) mod rml_ui {
 pub(crate) mod vfs {
     use crate::types::vfs::{
         AIInfoEntry, ArchiveInfoEntry, DirEntry, FileInfo, GetArchiveChecksumValue,
-        GetFileInfoValue, GetMapSquareTextureInfoValue,
+        GetFileInfoValue, GetMapSquareTextureInfoValue, ReadLuaTableValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -37164,6 +37164,39 @@ pub(crate) mod vfs {
             check_error(result.error)?;
         }
         Ok(unsafe { read_string(result.content, None)? })
+    }
+    pub(crate) fn read_lua_table(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::VFSApi>,
+        path: &str,
+        mode: &str,
+    ) -> Result<ReadLuaTableValue> {
+        let storage_path = std::ffi::CString::new(path)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_path = storage_path.as_ptr() as _;
+        let storage_mode = std::ffi::CString::new(mode)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_mode = storage_mode.as_ptr() as _;
+        let query = sys::ReadLuaTableQuery {
+            path: native_path,
+            mode: native_mode,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .ReadLuaTable
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ReadLuaTableResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(ReadLuaTableValue {
+            json: unsafe { read_string(result.json, None)? },
+            json_length: (result.jsonLength) as _,
+        })
     }
     pub(crate) fn scan_all_dirs(
         _engine: &crate::Backend<'_>,

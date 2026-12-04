@@ -1429,6 +1429,7 @@
   "vfs.PackU8": "generated",
   "vfs.ReadFile": "generated",
   "vfs.ReadFileAsString": "generated",
+  "vfs.ReadLuaTable": "generated",
   "vfs.ScanAllDirs": "generated",
   "vfs.SetMapSquareTexture": "generated",
   "vfs.SubDirs": "generated",

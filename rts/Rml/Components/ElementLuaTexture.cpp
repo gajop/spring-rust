@@ -150,6 +150,9 @@ void ElementLuaTexture::OnAttributeChange(const Rml::ElementAttributes& changed_
 		dirty_layout = true;
 	}
 
+	if (changed_attributes.find("flip") != changed_attributes.end())
+		geometry_dirty = true;
+
 	if (dirty_layout)
 		DirtyLayout();
 }
@@ -176,8 +179,10 @@ void ElementLuaTexture::OnPropertyChange(const Rml::PropertyIdSet& changed_prope
 {
 	Element::OnPropertyChange(changed_properties);
 
+	// The geometry is made again at the next render: properties change before the layout, and a
+	// quad made now would keep the size from before it (none, for a new element).
 	if (!(changed_properties & checked_properties).Empty()) {
-		GenerateGeometry();
+		geometry_dirty = true;
 	}
 }
 
@@ -225,6 +230,10 @@ void ElementLuaTexture::GenerateGeometry()
 		tex_coords[0] = Rml::Vector2f(0, 0);
 		tex_coords[1] = Rml::Vector2f(1, 1);
 	}
+	// flip="y": the texture's rows run bottom-up, as a render target's do (GL puts the origin at
+	// the bottom left); it is shown upright.
+	if (GetAttribute<Rml::String>("flip", "") == "y")
+		std::swap(tex_coords[0].y, tex_coords[1].y);
 
 	const Rml::ComputedValues& computed = GetComputedValues();
 

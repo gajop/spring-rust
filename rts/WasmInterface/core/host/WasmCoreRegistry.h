@@ -80,6 +80,12 @@ inline constexpr std::uint32_t UnsyncedEnvironmentMask =
 	(1u << static_cast<std::uint32_t>(WasmEnvironment::UI));
 inline constexpr std::uint32_t RmlEnvironmentMask = UnsyncedEnvironmentMask |
 	(1u << static_cast<std::uint32_t>(WasmEnvironment::Menu));
+// Drawing outside a match: the menu and intro may draw too, into the screen or a render target
+// of their own (the SDK's Render capability; the generated gfx imports use the same set). A call
+// that needs a unit stays with UnsyncedEnvironmentMask.
+inline constexpr std::uint32_t RenderEnvironmentMask = UnsyncedEnvironmentMask |
+	(1u << static_cast<std::uint32_t>(WasmEnvironment::Menu)) |
+	(1u << static_cast<std::uint32_t>(WasmEnvironment::Intro));
 
 inline constexpr ImportDescriptor kImports[] = {
 	{"spring:jobs", "submit", "i32,i32,i32,i32->i64", AllEnvironmentMask},
@@ -148,18 +154,18 @@ inline constexpr ImportDescriptor kImports[] = {
 	{SystemControlModule, "call-as-team", "i32,i32,i32->i64", SyncedEnvironmentMask},
 	{MathExtraModule, "normalize", "f32,f32,f32,i32->i32", AllEnvironmentMask},
 
-	{GfxModule, "vertex", "f32,f32,f32,f32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "begin-end", "i32,i32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "active-fbo", "i32,i32,i32,i32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "active-shader", "i32,i32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "create-list", "i32,i32->i64", UnsyncedEnvironmentMask},
+	{GfxModule, "vertex", "f32,f32,f32,f32,i32->i32", RenderEnvironmentMask},
+	{GfxModule, "begin-end", "i32,i32,i32->i32", RenderEnvironmentMask},
+	{GfxModule, "active-fbo", "i32,i32,i32,i32,i32->i32", RenderEnvironmentMask},
+	{GfxModule, "active-shader", "i32,i32,i32->i32", RenderEnvironmentMask},
+	{GfxModule, "create-list", "i32,i32->i64", RenderEnvironmentMask},
 	{GfxModule, "draw-func-at-unit", "i32,i32,i32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "push-pop-matrix", "i32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "render-to-texture", "i32,i32,i32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "run-query", "i32,i32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "unsafe-state", "i32,i32,i32,i32->i32", UnsyncedEnvironmentMask},
-	{GfxModule, "create-texture", "i32,i32,i32,i32,i32,i32->i64", UnsyncedEnvironmentMask},
-	{GfxModule, "create-texture-atlas", "i32,i32,i32,i32,i32->i64", UnsyncedEnvironmentMask},
+	{GfxModule, "push-pop-matrix", "i32,i32->i32", RenderEnvironmentMask},
+	{GfxModule, "render-to-texture", "i32,i32,i32,i32->i32", RenderEnvironmentMask},
+	{GfxModule, "run-query", "i32,i32,i32->i32", RenderEnvironmentMask},
+	{GfxModule, "unsafe-state", "i32,i32,i32,i32->i32", RenderEnvironmentMask},
+	{GfxModule, "create-texture", "i32,i32,i32,i32,i32,i32->i64", RenderEnvironmentMask},
+	{GfxModule, "create-texture-atlas", "i32,i32,i32,i32,i32->i64", RenderEnvironmentMask},
 
 	// RmlUi event transports retain a guest callback across the native call and
 	// are registered by hand in WasmCoreRmlUiBindings.cpp. The generic lowering

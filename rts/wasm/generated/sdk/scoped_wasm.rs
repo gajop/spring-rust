@@ -3700,7 +3700,7 @@ pub mod rml_ui {
     }
 }
 pub mod vfs {
-    use crate::types::vfs::GetArchiveChecksumValue;
+    use crate::types::vfs::{GetArchiveChecksumValue, ReadLuaTableValue};
     use alloc::vec::Vec;
     use crate::{Result, ApiError, ErrorCode};
     pub fn get_archive_checksum(archive_name: &str) -> Result<GetArchiveChecksumValue> {
@@ -3765,6 +3765,64 @@ pub mod vfs {
             let required = u32::from_le_bytes(descriptor[20..24].try_into().unwrap())
                 as usize;
             out1.resize(
+                required
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
+                0,
+            );
+        }
+    }
+    pub fn read_lua_table(path: &str, mode: &str) -> Result<ReadLuaTableValue> {
+        #[link(wasm_import_module = "spring:vfs")]
+        unsafe extern "C" {
+            #[link_name = "read-lua-table"]
+            fn raw(p0: i32, p1: i32) -> i32;
+        }
+        let mut input = super::Writer::default();
+        let mut blob0 = super::Writer::default();
+        blob0.u32(path.len() as u32);
+        blob0.bytes.extend_from_slice(path.as_bytes());
+        input.u32(blob0.bytes.as_ptr() as u32);
+        input.u32(blob0.bytes.len() as u32);
+        let mut blob1 = super::Writer::default();
+        blob1.u32(mode.len() as u32);
+        blob1.bytes.extend_from_slice(mode.as_bytes());
+        input.u32(blob1.bytes.as_ptr() as u32);
+        input.u32(blob1.bytes.len() as u32);
+        input.align(4);
+        let mut out0 = Vec::<u8>::new();
+        let mut descriptor = [0u8; 16];
+        loop {
+            descriptor[0..4].copy_from_slice(&(out0.as_mut_ptr() as u32).to_le_bytes());
+            descriptor[4..8].copy_from_slice(&((out0.len()) as u32).to_le_bytes());
+            let status = unsafe {
+                raw(input.bytes.as_ptr() as i32, descriptor.as_mut_ptr() as i32)
+            };
+            if status == 0 {
+                let required = (u32::from_le_bytes(descriptor[8..12].try_into().unwrap())
+                    as usize)
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?;
+                if required > out0.len() {
+                    return Err(ApiError::new(ErrorCode::InvalidState as i32));
+                }
+                out0.truncate(required);
+                let mut reader = super::Reader::new(&descriptor[12..]);
+                let value_json_length = {
+                    reader.align(4)?;
+                    u32::from_le_bytes(reader.take()?) as _
+                };
+                return Ok(ReadLuaTableValue {
+                    json: super::decode_string(out0),
+                    json_length: value_json_length,
+                });
+            }
+            if status != ErrorCode::BufferOverflow as i32 {
+                return Err(ApiError::new(status));
+            }
+            let required = u32::from_le_bytes(descriptor[8..12].try_into().unwrap())
+                as usize;
+            out0.resize(
                 required
                     .checked_mul(1)
                     .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
