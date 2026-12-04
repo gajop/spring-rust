@@ -132,6 +132,6 @@ it for an animated background (a skirmish replaying, a scene). While that game s
 the menu keeps drawing and taking input instead of a loading screen: its module's `Update` (with
 its own clock), `DrawScreen` and `DrawScreenPost` and its documents run between loading steps,
 so its frame rate follows how often loading lets the screen draw. Starting or reloading another
-game (`Spring.Reload`, `reload`) is refused, with a warning, until this one has loaded. With
+game (`Spring.Reload`, `reload`) is refused (an error result, logged) until this one has loaded; retry it. With
 `LoadingMT=1` the game's own loading screen is shown instead.
 See [start script format]({{% ref "/articles/start-script-format" %}}).
