@@ -54,6 +54,8 @@
 #include "RmlUi/Core/Core.h"
 #include "RmlUi/Core/SystemInterface.h"
 #include "RmlUi/Core/DecorationTypes.h"
+#include "RmlUi/Core/Element.h"
+#include "RmlUi/Core/ObserverPtr.h"
 
 // Determines the anti-aliasing quality when creating layers. Enables better-looking visuals, especially when transforms are applied.
 CONFIG(int, RmlMSAA)
@@ -411,7 +413,8 @@ static const char* game_shader_header_filter = RMLUI_SHADER_HEADER "#define RML_
 uniform sampler2D u_texture;
 uniform sampler2D u_blurred;
 uniform vec2 u_resolution;        // the screen in pixels
-uniform vec4 u_rect;              // the element: x, y, width, height in pixels from the screen's top-left
+uniform vec4 u_rect;              // the element's border box: x, y, width, height in pixels from the screen's top-left
+uniform vec2 u_barrel;            // the filter's `barrel kx ky`, 0 0 without one
 in vec2 fragTexCoord;
 out vec4 finalColor;
 vec2 rml_screen() { return vec2(gl_FragCoord.x, u_resolution.y - gl_FragCoord.y); }
@@ -419,6 +422,13 @@ vec2 rml_local() { return rml_screen() - u_rect.xy; }
 vec2 rml_uv(vec2 px) { return vec2(px.x, u_resolution.y - px.y) / u_resolution; }
 vec4 rml_sample(vec2 px) { return texture(u_texture, rml_uv(px)); }
 vec4 rml_sample_blurred(vec2 px) { return texture(u_blurred, rml_uv(px)); }
+// The screen pixel whose content shows at screen pixel `px` under the filter's barrel
+// (RmlGui::BarrelSource): sample there. The pointer and clicks are bent the same way.
+vec2 rml_barrel(vec2 px) {
+	vec2 c = (px - u_rect.xy) / u_rect.zw * 2.0 - 1.0;
+	c = c * (1.0 + dot(c, c) * u_barrel) / (1.0 + u_barrel);
+	return u_rect.xy + (c * 0.5 + 0.5) * u_rect.zw;
+}
 #line 1
 )";
 #undef GAME_SHADER_COMMON
@@ -1644,6 +1654,9 @@ struct GameShaderValues
 	float dp = 1.0f;
 	Rml::Vector2f dimensions;
 	const RmlGui::GameShaderLive* live = nullptr;
+	// A filter's: its barrel, and its element (whose border box is u_rect while it lives).
+	Rml::Vector2f barrel;
+	Rml::ObserverPtr<Rml::Element> element;
 };
 
 static void ReadGameShaderValues(GameShaderValues& out, const Rml::Dictionary& parameters)
@@ -1657,6 +1670,9 @@ static void ReadGameShaderValues(GameShaderValues& out, const Rml::Dictionary& p
 	out.dp = Rml::Get(parameters, "dp", 1.0f);
 	out.dimensions = Rml::Get(parameters, "dimensions", Rml::Vector2f(0.f));
 	out.live = static_cast<const RmlGui::GameShaderLive*>(Rml::Get(parameters, "live", static_cast<void*>(nullptr)));
+	out.barrel = Rml::Get(parameters, "barrel", Rml::Vector2f(0.f));
+	if (auto* element = static_cast<Rml::Element*>(Rml::Get(parameters, "element", static_cast<void*>(nullptr))))
+		out.element = element->GetObserverPtr();
 }
 
 static void SetGameShaderUniforms(Shader::IProgramObject* program, const GameShaderValues& values, Rml::Vector2f size,
@@ -2110,8 +2126,16 @@ void RenderInterface_GL3_Recoil::RenderFilters(Rml::Span<const Rml::CompiledFilt
 				program->SetUniform("u_texture", 0);
 				program->SetUniform("u_blurred", 1);
 				program->SetUniform("u_resolution", float(viewport_width), float(viewport_height));
-				program->SetUniform("u_rect", float(rect.Left()), float(rect.Top()), float(rect.Width()), float(rect.Height()));
-				SetGameShaderUniforms(program, filter.game, Rml::Vector2f(rect.Size()), pointer - Rml::Vector2f(rect.Position()));
+				// The element's border box when it is known, else the region drawn.
+				Rml::Vector2f box_origin = Rml::Vector2f(rect.Position());
+				Rml::Vector2f box_size = Rml::Vector2f(rect.Size());
+				if (Rml::Element* element = filter.game.element.get()) {
+					box_origin = element->GetAbsoluteOffset(Rml::BoxArea::Border);
+					box_size = element->GetBox().GetSize(Rml::BoxArea::Border);
+				}
+				program->SetUniform("u_rect", box_origin.x, box_origin.y, box_size.x, box_size.y);
+				program->SetUniform("u_barrel", filter.game.barrel.x, filter.game.barrel.y);
+				SetGameShaderUniforms(program, filter.game, box_size, pointer - box_origin);
 
 				glActiveTexture(GL_TEXTURE1);
 				Gfx::BindTexture(filter.sigma >= 0.5f ? blurred : source);
