@@ -220,6 +220,11 @@ bool CLoadScreen::Init()
 	if (mtLoading)
 		return true;
 
+	// The menu's module and RmlUi are not safe beside a loading thread, so only here.
+	menuInFront = MenuInFrontOfLoadingGame();
+	if (menuInFront)
+		RmlGui::SetMenuOverLoadingGame(true);
+
 	LOG("[LoadScreen::%s] single-threaded", __func__);
 	game->Load(mapFileName);
 	return false;
@@ -246,8 +251,10 @@ void CLoadScreen::Kill()
 	if (draws > 1) {
 		const int span = static_cast<int>(spring_tomsecs(spring_gettime() - firstDrawTime));
 		LOG("[LoadScreen::%s] %d draws in %dms (%s)", __func__, draws, span,
-			(!mtLoading && MenuInFrontOfLoadingGame()) ? "the menu in front" : "the loading screen");
+			menuInFront ? "the menu in front" : "the loading screen");
 	}
+	if (menuInFront)
+		RmlGui::SetMenuOverLoadingGame(false);
 
 	if (luaIntro != nullptr)
 		luaIntro->Shutdown();
@@ -342,6 +349,10 @@ void CLoadScreen::ResizeEvent()
 int CLoadScreen::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (menuInFront) {
+		luaMenuController->KeyPressedInFrontOfGame(keyCode, scanCode, isRepeat);
+		return 0;
+	}
 	//FIXME add mouse events
 	if (luaIntro != nullptr)
 		luaIntro->KeyPress(keyCode, scanCode, isRepeat);
@@ -352,9 +363,20 @@ int CLoadScreen::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 int CLoadScreen::KeyReleased(int keyCode, int scanCode)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (menuInFront) {
+		luaMenuController->KeyReleasedInFrontOfGame(keyCode, scanCode);
+		return 0;
+	}
 	if (luaIntro != nullptr)
 		luaIntro->KeyRelease(keyCode, scanCode);
 
+	return 0;
+}
+
+int CLoadScreen::TextInput(const std::string& utf8Text)
+{
+	if (menuInFront)
+		luaMenuController->TextInputInFrontOfGame(utf8Text);
 	return 0;
 }
 
@@ -453,10 +475,8 @@ bool CLoadScreen::Draw()
 	if (luaMenu != nullptr)
 		luaMenu->Update();
 
-	if (!mtLoading && MenuInFrontOfLoadingGame()) {
-		// Only when loading single-threaded (LoadingMT=0): the menu's module and RmlUi are not
-		// safe beside a loading thread, which then gets the game's own loading screen.
-		luaMenuController->FrameWhileGameLoads(true);
+	if (menuInFront) {
+		luaMenuController->FrameWhileGameLoads();
 	} else {
 		if (luaIntro != nullptr) {
 			luaIntro->Update();

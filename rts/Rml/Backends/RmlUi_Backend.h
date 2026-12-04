@@ -52,10 +52,12 @@ namespace RmlGui
 	bool LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field);
 	void ReleaseMatchCaches();
 	void SetMenuActive(bool active);
-	/// While a game started behind the menu loads, the menu's documents take their frame and
-	/// input inside this scope (CLuaMenuController::FrameWhileGameLoads) without switching the
-	/// phase the loading game's own contexts and assets belong to.
+	/// While a game started behind the menu loads (single-threaded, from the loading screen's
+	/// start to its end, and for each menu frame of the pregame), the menu's documents are the
+	/// ones RmlUi updates, draws and gives input to, without switching the phase the loading
+	/// game's own contexts and assets belong to (SetMenuActive).
 	void SetMenuOverLoadingGame(bool over);
+	bool IsMenuOverLoadingGame();
 	void SetCurrentContextOwner(void* owner, bool menuPhase);
 	void* GetCurrentContextOwner();
 	bool IsCurrentContextMenuPhase();

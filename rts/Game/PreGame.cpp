@@ -201,7 +201,7 @@ bool CPreGame::Draw()
 	// loop, keys below) while the server starts and the game's data arrives.
 	if (clientSetup->behindMenu) {
 		if (luaMenuController != nullptr && luaMenuController->CanStayInFrontOfLoadingGame())
-			luaMenuController->FrameWhileGameLoads(false);
+			luaMenuController->FrameWhileGameLoads();
 		else
 			ClearScreen();
 		return true;

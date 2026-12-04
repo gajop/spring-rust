@@ -3399,7 +3399,7 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 	if (!newProcess) {
 		// One game at a time: not while one is still loading (CLoadScreen::GameLoadingBehindMenu).
 		if (CLoadScreen::GameLoadingBehindMenu()) {
-			LOG_L(L_WARNING, "[%s] refused: a game is still loading", __func__);
+			LOG("[%s] refused: a game is still loading; the caller can try again once it has", __func__);
 			return 0;
 		}
 		// signal SpringApp
