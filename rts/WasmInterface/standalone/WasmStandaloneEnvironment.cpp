@@ -349,6 +349,21 @@ void WasmStandaloneEnvironment::Update()
 		m_wasmSystem->Update();
 }
 
+bool WasmStandaloneEnvironment::KeyPress(int keyCode, int scanCode, bool isRepeat)
+{
+	return m_eventClient && m_eventClient->KeyPress(keyCode, scanCode, isRepeat);
+}
+
+bool WasmStandaloneEnvironment::KeyRelease(int keyCode, int scanCode)
+{
+	return m_eventClient && m_eventClient->KeyRelease(keyCode, scanCode);
+}
+
+bool WasmStandaloneEnvironment::TextInput(const std::string& utf8Text)
+{
+	return m_eventClient && m_eventClient->TextInput(utf8Text);
+}
+
 bool WasmStandaloneEnvironment::HasModules(WasmEnvironment environment) const
 {
 	return m_wasmSystem && m_wasmSystem->HasModules(environment);

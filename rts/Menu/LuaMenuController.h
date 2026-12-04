@@ -41,6 +41,16 @@ public:
 	void ReloadWasmMenu();
 	void DispatchWasmActivateGame();
 
+	/// A game started with `GAME\BehindMenu=1` is running: the menu stays in front of it
+	/// (see CGameSetup::behindMenu) and takes the window's input.
+	static bool GameBehindMenu();
+	/// The menu's per-frame work while a game runs behind it (the game controller is active).
+	void UpdateInFrontOfGame();
+	/// Input while a game runs behind the menu: RmlUi first, then the menu's module only.
+	void KeyPressedInFrontOfGame(int keyCode, int scanCode, bool isRepeat);
+	void KeyReleasedInFrontOfGame(int keyCode, int scanCode);
+	void TextInputInFrontOfGame(const std::string& utf8Text);
+
 private:
 	void InitWasmMenu();
 	void DispatchWasmActivateMenu(const std::string& msg);

@@ -36,6 +36,7 @@ CR_REG_METADATA(CGameSetup, (
 
 	CR_IGNORED(onlyLocal),
 	CR_IGNORED(enforceArchiveChecks),
+	CR_IGNORED(behindMenu),
 	CR_IGNORED(hostDemo),
 	CR_IGNORED(recordDemo),
 
@@ -192,6 +193,7 @@ void CGameSetup::ResetState()
 
 	onlyLocal = false;
 	enforceArchiveChecks = false;
+	behindMenu = false;
 	hostDemo = false;
 	recordDemo = true;
 
@@ -639,6 +641,7 @@ bool CGameSetup::Init(const std::string& buf)
 	file.GetDef(waitForReady, "0", "GAME\\WaitForReady");
 
 	file.GetDef(enforceArchiveChecks, "0", "GAME\\EnforceArchiveChecks");
+	file.GetDef(behindMenu, "0", "GAME\\BehindMenu");
 	file.GetDef(recordDemo,          "1", "GAME\\RecordDemo");
 	file.GetDef(useLuaGaia,          "1", "GAME\\ModOptions\\LuaGaia");
 	file.GetDef(luaDevMode,          "0", "GAME\\ModOptions\\LuaDevMode");
