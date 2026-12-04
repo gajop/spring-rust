@@ -50,7 +50,7 @@ public:
 	 *
 	 * Returns ally at [a][b]
 	 */
-	bool Ally(int a, int b) const { return allyTeams[a].allies[b]; }
+	bool Ally(int a, int b) const;
 
 	/**
 	 * @brief ally team
@@ -75,7 +75,7 @@ public:
 	 *
 	 * Tests whether teams are allied
 	 */
-	bool AlliedTeams(int teamA, int teamB) const { return allyTeams[AllyTeam(teamA)].allies[AllyTeam(teamB)]; }
+	bool AlliedTeams(int teamA, int teamB) const { return Ally(AllyTeam(teamA), AllyTeam(teamB)); }
 
 	/**
 	 * @brief allied allyteams
@@ -85,7 +85,7 @@ public:
 	 *
 	 * Tests whether allyteams are allied
 	 */
-	bool AlliedAllyTeams(int allyA, int allyB) const { return allyTeams[allyA].allies[allyB]; }
+	bool AlliedAllyTeams(int allyA, int allyB) const { return Ally(allyA, allyB); }
 
 
 	/**

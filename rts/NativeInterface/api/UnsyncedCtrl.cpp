@@ -272,10 +272,8 @@ static void NativeSetUnitAlwaysUpdateMatrix(const SetUnitAlwaysUpdateMatrixQuery
 	result->error = nullptr;
 	result->success = false;
 
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		SimRenderBridge::SetRenderUnitAlwaysUpdateMat(query->unitID, query->alwaysUpdateMatrix);
-		result->success = true;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
 		return;
 	}
 	CUnit* unit = GetUnit(query);
@@ -337,13 +335,8 @@ static void NativeSetProjectileLuaDraw(const SetProjectileLuaDrawQuery* query, S
 	result->error = nullptr;
 	result->success = false;
 
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		if (snap->FindProjectile(query->projectileID) == nullptr) {
-			result->error = &INVALID_ARGUMENT_ERROR;
-			return;
-		}
-		SimRenderBridge::SetRenderProjectileLuaDraw(query->projectileID, query->luaDraw);
-		result->success = true;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
 		return;
 	}
 
@@ -1935,10 +1928,8 @@ static void NativeSetFeatureAlwaysUpdateMatrix(const SetFeatureAlwaysUpdateMatri
 	result->error = nullptr;
 	result->success = false;
 
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		if (snap->FindFeature(query->featureID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		SimRenderBridge::SetRenderFeatureAlwaysUpdateMat(query->featureID, query->enable);
-		result->success = true;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
 		return;
 	}
 	CFeature* feature = featureHandler.GetFeature(query->featureID);

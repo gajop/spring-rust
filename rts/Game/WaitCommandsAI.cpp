@@ -4,6 +4,7 @@
 #include "WaitCommandsAI.h"
 #include "SelectedUnitsHandler.h"
 #include "GameHelper.h"
+#include "NativeInterface/WasmUiVisibility.h"
 #include "GlobalUnsynced.h"
 #include "UI/CommandColors.h"
 #include "Rendering/LineDrawer.h"
@@ -24,6 +25,7 @@
 #include "System/creg/STL_Map.h"
 #include "System/creg/STL_Set.h"
 
+#include <bit>
 #include <cassert>
 
 CWaitCommandsAI waitCommandsAI;
@@ -39,9 +41,11 @@ struct SnapshotWaitEntry {
 	float code = 0.0f;
 	std::uint32_t key = 0;
 	int duration = 0;
-	int endFrame = -1;
 	int squadCount = 0;
-	bool enabled = false;
+	spring_time pendingUntil;
+	bool acknowledged = false;
+	bool followsFactory = false;
+	spring::unordered_map<int, int> endFrames;
 	std::vector<int> waitUnits;
 	std::vector<int> deathUnits;
 };
@@ -49,31 +53,22 @@ struct SnapshotWaitEntry {
 std::vector<SnapshotWaitEntry> g_snapWaits;
 std::uint32_t g_nextSnapWaitKey = 1;
 
-bool SnapUnitWaitingOn(const SimRenderBridge::RenderSnapshot& snap, const SimRenderBridge::UnitSnap& u, float code, std::uint32_t key)
+bool SnapCommandMatches(const SimRenderBridge::RenderSnapshot& snap, std::uint32_t index, const SnapshotWaitEntry& wait)
 {
-	if (u.commandCount == 0)
-		return false;
-	const auto& cmd = snap.unitCommands[u.commandOffset];
-	if (cmd.cmdID != CMD_WAIT || cmd.paramCount != 2)
-		return false;
-	const float p0 = snap.unitCommandParams[cmd.paramOffset];
-	const float p1 = snap.unitCommandParams[cmd.paramOffset + 1];
-	std::uint32_t k = 0;
-	std::memcpy(&k, &p1, sizeof(k));
-	return (p0 == code) && (k == key);
+	const auto& cmd = snap.unitCommands[index];
+	return cmd.cmdID == CMD_WAIT && cmd.paramCount == 2 &&
+		snap.unitCommandParams[cmd.paramOffset] == wait.code &&
+		std::bit_cast<std::uint32_t>(snap.unitCommandParams[cmd.paramOffset + 1]) == wait.key;
 }
 
-bool SnapUnitHasWaitQueued(const SimRenderBridge::RenderSnapshot& snap, const SimRenderBridge::UnitSnap& u, float code, std::uint32_t key)
+bool SnapUnitHasWaitQueued(const SimRenderBridge::RenderSnapshot& snap, const SimRenderBridge::UnitSnap& unit, const SnapshotWaitEntry& wait)
 {
-	for (std::uint32_t i = 0; i < u.commandCount; ++i) {
-		const auto& cmd = snap.unitCommands[u.commandOffset + i];
-		if (cmd.cmdID != CMD_WAIT || cmd.paramCount != 2)
-			continue;
-		const float p0 = snap.unitCommandParams[cmd.paramOffset];
-		const float p1 = snap.unitCommandParams[cmd.paramOffset + 1];
-		std::uint32_t k = 0;
-		std::memcpy(&k, &p1, sizeof(k));
-		if (p0 == code && k == key)
+	for (std::uint32_t i = 0; i < unit.commandCount; ++i) {
+		if (SnapCommandMatches(snap, unit.commandOffset + i, wait))
+			return true;
+	}
+	for (std::uint32_t i = 0; i < unit.factoryCmdCount; ++i) {
+		if (SnapCommandMatches(snap, unit.factoryCmdOffset + i, wait))
 			return true;
 	}
 	return false;
@@ -83,9 +78,7 @@ void SendSnapshotWaitCmd(const std::vector<int>& unitIDs, float code, std::uint3
 {
 	if (unitIDs.empty())
 		return;
-	float fkey = 0.0f;
-	std::memcpy(&fkey, &key, sizeof(fkey));
-	Command waitCmd(CMD_WAIT, opts, code, fkey);
+	Command waitCmd(CMD_WAIT, opts, code, std::bit_cast<float>(key));
 	selectedUnitsHandler.SendCommandsToUnits(unitIDs, {waitCmd});
 }
 
@@ -99,70 +92,75 @@ void SendSnapshotUnwaitCmd(const std::vector<int>& unitIDs)
 
 void UpdateSnapshotWaits(const SimRenderBridge::RenderSnapshot& snap)
 {
-	if ((snap.frameNum % updatePeriod) != 0 || g_snapWaits.empty())
+	if (g_snapWaits.empty())
 		return;
 
-	for (std::size_t idx = 0; idx < g_snapWaits.size(); ) {
-		auto& w = g_snapWaits[idx];
-		// Prune dead waitUnits
-		w.waitUnits.erase(std::remove_if(w.waitUnits.begin(), w.waitUnits.end(), [&](int uid) {
-			const auto* u = snap.FindUnit(uid);
-			return u == nullptr || u->isDead;
-		}), w.waitUnits.end());
+	const auto now = spring_gettime();
+	std::erase_if(g_snapWaits, [&](SnapshotWaitEntry& wait) {
+		const bool targetsDead = wait.code != CMD_WAITCODE_DEATHWAIT ||
+			std::ranges::all_of(wait.deathUnits, [&](int id) {
+				const auto* unit = snap.FindUnit(id);
+				return unit == nullptr || unit->isDead;
+			});
+		std::vector<int> ready;
+		std::vector<int> queued;
+		bool hasFactory = false;
+		auto collect = [&](const SimRenderBridge::UnitSnap& unit) {
+			if (unit.isDead || unit.team != gu->myTeam || !SnapUnitHasWaitQueued(snap, unit, wait))
+				return;
 
-		if (w.waitUnits.empty()) {
-			g_snapWaits.erase(g_snapWaits.begin() + idx);
-			continue;
-		}
-
-		bool done = false;
-		if (w.code == CMD_WAITCODE_TIMEWAIT) {
-			const auto* u = snap.FindUnit(w.waitUnits[0]);
-			if (u == nullptr || !SnapUnitHasWaitQueued(snap, *u, w.code, w.key)) {
-				done = true;
-			} else if (!w.enabled) {
-				if (SnapUnitWaitingOn(snap, *u, w.code, w.key)) {
-					w.enabled = true;
-					w.endFrame = snap.frameNum + w.duration;
-				}
-			} else if (snap.frameNum >= w.endFrame) {
-				SendSnapshotUnwaitCmd(w.waitUnits);
-				done = true;
+			hasFactory |= unit.isFactory;
+			if (unit.commandCount == 0 || !SnapCommandMatches(snap, unit.commandOffset, wait) ||
+			    (unit.isFactory && wait.code == CMD_WAITCODE_SQUADWAIT)) {
+				queued.push_back(unit.id);
+				return;
 			}
-		} else if (w.code == CMD_WAITCODE_DEATHWAIT) {
-			w.deathUnits.erase(std::remove_if(w.deathUnits.begin(), w.deathUnits.end(), [&](int uid) {
-				const auto* u = snap.FindUnit(uid);
-				return u == nullptr || u->isDead;
-			}), w.deathUnits.end());
-			if (w.deathUnits.empty()) {
-				std::vector<int> ready;
-				for (int uid : w.waitUnits) {
-					if (const auto* u = snap.FindUnit(uid); u != nullptr && SnapUnitWaitingOn(snap, *u, w.code, w.key))
-						ready.push_back(uid);
-				}
-				SendSnapshotUnwaitCmd(ready);
-				done = true;
-			}
-		} else if (w.code == CMD_WAITCODE_GATHERWAIT || w.code == CMD_WAITCODE_SQUADWAIT) {
-			std::vector<int> ready;
-			for (int uid : w.waitUnits) {
-				if (const auto* u = snap.FindUnit(uid); u != nullptr && SnapUnitWaitingOn(snap, *u, w.code, w.key))
-					ready.push_back(uid);
-			}
-			const std::size_t needed = (w.code == CMD_WAITCODE_SQUADWAIT && w.squadCount > 0)
-				? static_cast<std::size_t>(w.squadCount)
-				: w.waitUnits.size();
-			if (ready.size() >= needed) {
-				SendSnapshotUnwaitCmd(ready);
-				done = true;
+			ready.push_back(unit.id);
+		};
+		if (wait.followsFactory) {
+			for (auto index : snap.GetTeamUnitIndices(gu->myTeam))
+				collect(snap.units[index]);
+		} else {
+			for (int id : wait.waitUnits) {
+				if (const auto* unit = snap.FindUnit(id))
+					collect(*unit);
 			}
 		}
 
-		if (done)
-			g_snapWaits.erase(g_snapWaits.begin() + idx);
-		else
-			++idx;
-	}
+		wait.acknowledged |= !ready.empty() || !queued.empty();
+		if (!wait.acknowledged)
+			return now >= wait.pendingUntil;
+
+		if (wait.code == CMD_WAITCODE_TIMEWAIT) {
+			std::erase_if(wait.endFrames, [&](const auto& item) {
+				return std::ranges::find(ready, item.first) == ready.end();
+			});
+			std::erase_if(ready, [&](int id) {
+				const auto [entry, inserted] = wait.endFrames.try_emplace(id, snap.frameNum + wait.duration);
+				return inserted || snap.frameNum < entry->second;
+			});
+			SendSnapshotUnwaitCmd(ready);
+			return !hasFactory && queued.empty() && ready.size() == wait.endFrames.size();
+		}
+		if (!targetsDead || (wait.code == CMD_WAITCODE_GATHERWAIT && !queued.empty()))
+			return false;
+
+		if (wait.code == CMD_WAITCODE_SQUADWAIT && (hasFactory || ready.size() + queued.size() >= static_cast<std::size_t>(wait.squadCount))) {
+			if (ready.size() >= static_cast<std::size_t>(wait.squadCount)) {
+				ready.resize(wait.squadCount);
+				SendSnapshotUnwaitCmd(ready);
+			}
+			return false;
+		}
+		SendSnapshotUnwaitCmd(ready);
+		return queued.empty();
+	});
+}
+
+std::uint32_t NewSnapshotWaitKey()
+{
+	// The low byte identifies the issuing player, as it does for legacy waits.
+	return (g_nextSnapWaitKey++ << 8) | static_cast<std::uint8_t>(gu->myPlayerNum);
 }
 
 } // namespace
@@ -233,6 +231,13 @@ CWaitCommandsAI::~CWaitCommandsAI()
 }
 
 
+void CWaitCommandsAI::ClearSnapshotWaits()
+{
+	g_snapWaits.clear();
+	g_snapWaits.shrink_to_fit();
+	g_nextSnapWaitKey = 1;
+}
+
 void CWaitCommandsAI::Update()
 {
 	if (SimRenderBridge::IsSimThread())
@@ -294,11 +299,14 @@ void CWaitCommandsAI::AddTimeWait(const Command& cmd)
 			return;
 		const int duration = std::max(1, static_cast<int>(GAME_SPEED * cmd.GetParam(0)));
 		for (const int unitID : selectedUnitsHandler.selectedUnits) {
-			if (snap->FindUnit(unitID) == nullptr)
+			const auto* unit = snap->FindUnit(unitID);
+			if (unit == nullptr)
 				continue;
 			SnapshotWaitEntry e;
+			e.followsFactory = unit->isFactory;
 			e.code = CMD_WAITCODE_TIMEWAIT;
-			e.key = g_nextSnapWaitKey++;
+			e.key = NewSnapshotWaitKey();
+			e.pendingUntil = spring_gettime() + spring_secs(maxNetDelay);
 			e.duration = duration;
 			e.waitUnits.push_back(unitID);
 			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, cmd.GetOpts());
@@ -328,24 +336,30 @@ void CWaitCommandsAI::AddDeathWait(const Command& cmd)
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		SnapshotWaitEntry e;
 		e.code = CMD_WAITCODE_DEATHWAIT;
-		e.key = g_nextSnapWaitKey++;
+		e.key = NewSnapshotWaitKey();
+		e.pendingUntil = spring_gettime() + spring_secs(maxNetDelay);
 		for (const int unitID : selectedUnitsHandler.selectedUnits) {
 			if (snap->FindUnit(unitID) != nullptr)
 				e.waitUnits.push_back(unitID);
 		}
+		e.followsFactory = std::ranges::any_of(e.waitUnits, [&](int id) { return snap->FindUnit(id)->isFactory; });
 		if (cmd.GetNumParams() == 1) {
 			const int targetID = static_cast<int>(cmd.GetParam(0));
-			if (snap->FindUnit(targetID) != nullptr)
+			const auto* target = snap->FindUnit(targetID);
+			if (target != nullptr && WasmUiVisibility::IsUnitVisible(*target) && !selectedUnitsHandler.IsUnitSelected(targetID))
 				e.deathUnits.push_back(targetID);
 		} else if (cmd.GetNumParams() == 6) {
 			const float minX = std::min(cmd.GetParam(0), cmd.GetParam(3));
 			const float maxX = std::max(cmd.GetParam(0), cmd.GetParam(3));
 			const float minZ = std::min(cmd.GetParam(2), cmd.GetParam(5));
 			const float maxZ = std::max(cmd.GetParam(2), cmd.GetParam(5));
-			for (const auto& u : snap->units) {
-				if (!u.isDead && u.pos.x >= minX && u.pos.x <= maxX && u.pos.z >= minZ && u.pos.z <= maxZ)
+			snap->ForEachUnitInBox(minX, minZ, maxX, maxZ, [&](const auto& u) {
+				if (!u.isDead && !selectedUnitsHandler.IsUnitSelected(u.id) &&
+				    (gu->spectatingFullView || u.allyTeam == gu->myAllyTeam ||
+				     ((u.inLosMask | u.inRadarMask) & (1ull << gu->myAllyTeam)) != 0) &&
+				    u.pos.x >= minX && u.pos.x <= maxX && u.pos.z >= minZ && u.pos.z <= maxZ)
 					e.deathUnits.push_back(u.id);
-			}
+			});
 		}
 		if (!e.waitUnits.empty() && !e.deathUnits.empty()) {
 			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, cmd.GetOpts());
@@ -364,13 +378,15 @@ void CWaitCommandsAI::AddSquadWait(const Command& cmd)
 			return;
 		SnapshotWaitEntry e;
 		e.code = CMD_WAITCODE_SQUADWAIT;
-		e.key = g_nextSnapWaitKey++;
+		e.key = NewSnapshotWaitKey();
+		e.pendingUntil = spring_gettime() + spring_secs(maxNetDelay);
 		e.squadCount = static_cast<int>(cmd.GetParam(0));
 		for (const int unitID : selectedUnitsHandler.selectedUnits) {
 			if (snap->FindUnit(unitID) != nullptr)
 				e.waitUnits.push_back(unitID);
 		}
-		if (!e.waitUnits.empty() && e.squadCount > 1) {
+		e.followsFactory = std::ranges::any_of(e.waitUnits, [&](int id) { return snap->FindUnit(id)->isFactory; });
+		if (e.squadCount > 1 && (e.followsFactory || e.waitUnits.size() >= static_cast<std::size_t>(e.squadCount))) {
 			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, cmd.GetOpts());
 			g_snapWaits.push_back(std::move(e));
 		}
@@ -387,13 +403,15 @@ void CWaitCommandsAI::AddGatherWait(const Command& cmd)
 			return;
 		SnapshotWaitEntry e;
 		e.code = CMD_WAITCODE_GATHERWAIT;
-		e.key = g_nextSnapWaitKey++;
+		e.key = NewSnapshotWaitKey();
+		e.pendingUntil = spring_gettime() + spring_secs(maxNetDelay);
 		for (const int unitID : selectedUnitsHandler.selectedUnits) {
-			if (snap->FindUnit(unitID) != nullptr)
+			const auto* unit = snap->FindUnit(unitID);
+			if (unit != nullptr && !unit->isFactory && unit->unitDef != nullptr && unit->unitDef->canmove)
 				e.waitUnits.push_back(unitID);
 		}
 		if (e.waitUnits.size() >= 2) {
-			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, cmd.GetOpts());
+			SendSnapshotWaitCmd(e.waitUnits, e.code, e.key, SHIFT_KEY);
 			g_snapWaits.push_back(std::move(e));
 		}
 		return;

@@ -84,6 +84,74 @@ static bool IsTraceTypeValid(const char* type)
 	);
 }
 
+static void CollectSnapshotHits(const SimRenderBridge::RenderSnapshot& snap, const float3& pos,
+	const float3& dir, float maxLength, bool testUnits, bool testFeatures)
+{
+	if (dir == ZeroVector || !(maxLength > 0.0f))
+		return;
+
+	const float3 end = pos + dir * maxLength;
+	const auto test = [&](const auto& obj, int type) {
+		if (obj.isInVoid || (obj.collidableState & CSolidObject::CSTATE_BIT_QUADMAPRAYS) == 0)
+			return;
+
+		float distance;
+		if (SimRenderBridge::IntersectSnapshotObject(snap, obj, pos, dir, end, distance) && distance <= maxLength)
+			traceHitStorage.push_back({.hitLength = distance, .objectID = obj.id, .objectType = type});
+	};
+
+	if (testUnits) {
+		for (const auto& unit : snap.units) {
+			if (WasmUiVisibility::IsUnitInLos(unit))
+				test(unit, 1);
+		}
+	}
+	if (testFeatures) {
+		for (const auto& feature : snap.features) {
+			if (WasmUiVisibility::IsFeatureVisible(feature))
+				test(feature, 2);
+		}
+	}
+	std::stable_sort(traceHitStorage.begin(), traceHitStorage.end(), [](const auto& lhs, const auto& rhs) {
+		return lhs.hitLength < rhs.hitLength;
+	});
+}
+
+template <typename Result>
+static void TraceSnapshot(const SimRenderBridge::RenderSnapshot& snap, const float3& pos,
+	const float3& dir, float length, bool units, bool features, bool ground, Result* result)
+{
+	traceHitStorage.clear();
+	CollectSnapshotHits(snap, pos, dir, length, units, features);
+	const float groundDist = ground ? CGround::LineGroundCol(pos, dir, length, false) : -1.0f;
+	result->error = nullptr;
+	result->hit = false;
+	result->hitType = 0;
+	result->hitID = -1;
+	float distance;
+	if (!traceHitStorage.empty() && (groundDist < 0.0f || traceHitStorage.front().hitLength <= groundDist)) {
+		const auto& hit = traceHitStorage.front();
+		result->hitType = hit.objectType;
+		result->hitID = hit.objectID;
+		distance = hit.hitLength;
+	} else if (groundDist >= 0.0f) {
+		result->hitType = 3;
+		distance = groundDist;
+	} else {
+		return;
+	}
+
+	result->hit = true;
+	const float3 hitPos = pos + dir * distance;
+	result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
+	if constexpr (requires { result->hitNormal; }) {
+		if (result->hitType == 3) {
+			const auto& normal = CGround::GetNormal(hitPos.x, hitPos.z, false);
+			result->hitNormal = {normal.x, normal.y, normal.z};
+		}
+	}
+}
+
 static void NativeTraceRayAllHits(const float3& pos, const float3& dir, float maxLength, const char* type, const Error*& error, TraceRayHit*& hits, uint32_t& count)
 {
 	traceHitStorage.clear();
@@ -96,25 +164,15 @@ static void NativeTraceRayAllHits(const float3& pos, const float3& dir, float ma
 		return;
 	}
 
+	const bool testUnits = (std::strcmp(type, "unit") == 0 || std::strcmp(type, "both") == 0);
+	const bool testFeatures = (std::strcmp(type, "feature") == 0 || std::strcmp(type, "both") == 0);
+
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		std::int32_t hitUnitId = -1;
-		std::int32_t hitFeatureId = -1;
-		const bool testUnits = (std::strcmp(type, "unit") == 0 || std::strcmp(type, "both") == 0);
-		const bool testFeatures = (std::strcmp(type, "feature") == 0 || std::strcmp(type, "both") == 0);
-		const float dist = SimRenderBridge::GuiTraceRaySnapshot(
-			*snap, pos, dir, maxLength, hitUnitId, hitFeatureId, false, false, true);
-		if (testUnits && hitUnitId >= 0) {
-			traceHitStorage.push_back({.hitLength = dist, .objectID = hitUnitId, .objectType = 1});
-		} else if (testFeatures && hitFeatureId >= 0) {
-			traceHitStorage.push_back({.hitLength = dist, .objectID = hitFeatureId, .objectType = 2});
-		}
+		CollectSnapshotHits(*snap, pos, dir, maxLength, testUnits, testFeatures);
 		hits = traceHitStorage.empty() ? nullptr : traceHitStorage.data();
 		count = static_cast<uint32_t>(traceHitStorage.size());
 		return;
 	}
-
-	const bool testUnits = (std::strcmp(type, "unit") == 0 || std::strcmp(type, "both") == 0);
-	const bool testFeatures = (std::strcmp(type, "feature") == 0 || std::strcmp(type, "both") == 0);
 
 	QuadFieldQuery qfQuery;
 	quadField.GetQuadsOnRay(qfQuery, pos, dir, maxLength);
@@ -192,34 +250,7 @@ static void NativeTraceRay(const TraceRayQuery* query, TraceRayResult* result)
 	const float3 dir(ray.direction.x, ray.direction.y, ray.direction.z);
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		result->error = nullptr;
-		result->hit = false;
-		result->hitType = 0;
-		result->hitID = -1;
-		std::int32_t hitUnitId = -1;
-		std::int32_t hitFeatureId = -1;
-		const float dist = SimRenderBridge::GuiTraceRaySnapshot(
-			*snap, origin, dir, ray.length, hitUnitId, hitFeatureId, true, false, true);
-		if (hitUnitId >= 0) {
-			result->hit = true;
-			result->hitType = 1;
-			result->hitID = hitUnitId;
-			const float3 hitPos = origin + (dir * dist);
-			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
-		} else if (hitFeatureId >= 0) {
-			result->hit = true;
-			result->hitType = 2;
-			result->hitID = hitFeatureId;
-			const float3 hitPos = origin + (dir * dist);
-			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
-		} else if (dist > 0.0f) {
-			result->hit = true;
-			result->hitType = 3;
-			const float3 hitPos = origin + (dir * dist);
-			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
-			const float3 normal = CGround::GetNormal(hitPos.x, hitPos.z);
-			result->hitNormal = {normal.x, normal.y, normal.z};
-		}
+		TraceSnapshot(*snap, origin, dir, ray.length, true, true, true, result);
 		return;
 	}
 
@@ -267,7 +298,7 @@ static void NativeTraceRay(const TraceRayQuery* query, TraceRayResult* result)
 		result->hitPos.z = hitPos.z;
 
 		// Get ground normal
-		const float3 normal = CGround::GetNormal(hitPos.x, hitPos.z);
+		const float3 normal = CGround::GetNormal(hitPos.x, hitPos.z, SimRenderBridge::RenderSnapshotPtr() == nullptr);
 		result->hitNormal.x = normal.x;
 		result->hitNormal.y = normal.y;
 		result->hitNormal.z = normal.z;
@@ -284,40 +315,7 @@ static void NativeTraceRayUnits(const TraceRayUnitsQuery* query, TraceRayUnitsRe
 	const float3 dir(ray.direction.x, ray.direction.y, ray.direction.z);
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		result->error = nullptr;
-		result->hit = false;
-		result->hitType = 0;
-		result->hitID = -1;
-		const float dirLenSq = dir.SqLength();
-		if (dirLenSq <= 1e-12f || ray.length <= 0.0f)
-			return;
-		const float3 nDir = dir / std::sqrt(dirLenSq);
-		float bestT = ray.length;
-		int bestId = -1;
-		for (const auto& u : snap->units) {
-			if (u.isDead || u.isInVoid)
-				continue;
-			if (!WasmUiVisibility::IsUnitVisible(u))
-				continue;
-			const float3 oc = origin - u.drawMidPos;
-			const float b = oc.dot(nDir);
-			const float c = oc.SqLength() - u.radius * u.radius;
-			const float disc = b * b - c;
-			if (disc < 0.0f)
-				continue;
-			const float t = -b - std::sqrt(disc);
-			if (t >= 0.0f && t < bestT) {
-				bestT = t;
-				bestId = u.id;
-			}
-		}
-		if (bestId >= 0) {
-			const float3 hitPos = origin + nDir * bestT;
-			result->hit = true;
-			result->hitType = 1;
-			result->hitID = bestId;
-			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
-		}
+		TraceSnapshot(*snap, origin, dir, ray.length, true, false, false, result);
 		return;
 	}
 
@@ -353,40 +351,7 @@ static void NativeTraceRayFeatures(const TraceRayFeaturesQuery* query, TraceRayF
 	const float3 dir(ray.direction.x, ray.direction.y, ray.direction.z);
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		result->error = nullptr;
-		result->hit = false;
-		result->hitType = 0;
-		result->hitID = -1;
-		const float dirLenSq = dir.SqLength();
-		if (dirLenSq <= 1e-12f || ray.length <= 0.0f)
-			return;
-		const float3 nDir = dir / std::sqrt(dirLenSq);
-		float bestT = ray.length;
-		int bestId = -1;
-		for (const auto& f : snap->features) {
-			if (f.isInVoid)
-				continue;
-			if (!WasmUiVisibility::IsFeatureVisible(f))
-				continue;
-			const float3 oc = origin - f.drawMidPos;
-			const float b = oc.dot(nDir);
-			const float c = oc.SqLength() - f.radius * f.radius;
-			const float disc = b * b - c;
-			if (disc < 0.0f)
-				continue;
-			const float t = -b - std::sqrt(disc);
-			if (t >= 0.0f && t < bestT) {
-				bestT = t;
-				bestId = f.id;
-			}
-		}
-		if (bestId >= 0) {
-			const float3 hitPos = origin + nDir * bestT;
-			result->hit = true;
-			result->hitType = 2;
-			result->hitID = bestId;
-			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
-		}
+		TraceSnapshot(*snap, origin, dir, ray.length, false, true, false, result);
 		return;
 	}
 
@@ -480,7 +445,7 @@ static void NativeTraceRayGroundBetweenPositions(const TraceRayGroundBetweenPosi
 	result->hitPos.y = hitPos.y;
 	result->hitPos.z = hitPos.z;
 
-	const float3 normal = CGround::GetNormal(hitPos.x, hitPos.z);
+	const float3 normal = CGround::GetNormal(hitPos.x, hitPos.z, SimRenderBridge::RenderSnapshotPtr() == nullptr);
 	result->hitNormal.x = normal.x;
 	result->hitNormal.y = normal.y;
 	result->hitNormal.z = normal.z;
@@ -518,7 +483,7 @@ static void NativeTraceRayGroundInDirection(const TraceRayGroundInDirectionQuery
 	result->hitPos.y = hitPos.y;
 	result->hitPos.z = hitPos.z;
 
-	const float3 normal = CGround::GetNormal(hitPos.x, hitPos.z);
+	const float3 normal = CGround::GetNormal(hitPos.x, hitPos.z, SimRenderBridge::RenderSnapshotPtr() == nullptr);
 	result->hitNormal.x = normal.x;
 	result->hitNormal.y = normal.y;
 	result->hitNormal.z = normal.z;

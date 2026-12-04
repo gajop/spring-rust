@@ -689,6 +689,11 @@ bool S3DModelVAO::SubmitImmediatelyImpl(const TObj* obj, uint32_t indexStart, ui
 	return true;
 }
 
+bool S3DModelVAO::SubmitPieceImmediately(const S3DModel* model, const S3DModelPiece& piece, uint16_t paletteIndex)
+{
+	return SubmitImmediatelyImpl(model, piece.indxStart, piece.indxCount, paletteIndex, GL_TRIANGLES, false);
+}
+
 bool S3DModelVAO::SubmitImmediately(const S3DModel* model, uint16_t paletteIndex, GLenum mode, bool bindUnbind)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

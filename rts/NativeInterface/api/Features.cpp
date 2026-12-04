@@ -1002,7 +1002,7 @@ static void NativeGetFeatureLuaDraw(const GetFeatureLuaDrawQuery* query, GetFeat
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
 		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
-		result->luaDraw = SimRenderBridge::GetRenderFeatureLuaDraw(f->id, false);
+		result->luaDraw = SimRenderBridge::GetRenderFeatureLuaDraw(f->id, f->luaDraw);
 		return;
 	}
 
@@ -1083,7 +1083,7 @@ static void NativeGetFeatureAlwaysUpdateMatrix(const GetFeatureAlwaysUpdateMatri
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
 		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
-		result->update = SimRenderBridge::GetRenderFeatureAlwaysUpdateMat(f->id, false);
+		result->update = SimRenderBridge::GetRenderFeatureAlwaysUpdateMat(f->id, f->alwaysUpdateMat);
 		return;
 	}
 

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "NativeInterfaceSystem.h"
+#include "System/SimRenderBridge.h"
 #ifdef NATIVE_API_TEST_HOOKS
 #include "../../test/native_api_parity/generated/NativeApiMutants.h"
 #endif
@@ -423,11 +424,13 @@ public:
 
 	void Update() {
 		if (reloadRequested) {
+			const auto simLock = SimRenderBridge::LockSimThread();
 			reloadRequested = false;
 			ReloadNow();
 		}
 		wasmSystem->Update();
 		if (wasmReloadRequested) {
+			const auto simLock = SimRenderBridge::LockSimThread();
 			wasmReloadRequested = false;
 			std::string error;
 			const bool loaded = wasmSystem->ReloadLocalModules(wasmReloadSelection,

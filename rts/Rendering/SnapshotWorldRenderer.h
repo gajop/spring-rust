@@ -32,7 +32,7 @@ void DrawOpaqueFeatures(const SimRenderBridge::RenderSnapshot& snap);
 void DrawAlphaUnits(const SimRenderBridge::RenderSnapshot& snap);
 void DrawAlphaFeatures(const SimRenderBridge::RenderSnapshot& snap);
 
-std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u);
+std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u, int allyTeam, bool fullView);
 void ClearCaches();
 
 } // namespace SnapshotWorldRenderer

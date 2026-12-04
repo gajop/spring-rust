@@ -367,7 +367,9 @@ class CEventClient
 		virtual void DrawInMiniMapBackground() {}
 
 		virtual bool DrawUnit(const CUnit* unit) { return false; }
+		virtual bool DrawUnitByID(int id) { return false; }
 		virtual bool DrawFeature(const CFeature* feature) { return false; }
+		virtual bool DrawFeatureByID(int id) { return false; }
 		virtual bool DrawShield(const CUnit* unit, const CWeapon* weapon) { return false; }
 		virtual bool DrawProjectile(const CProjectile* projectile) { return false; }
 		virtual bool DrawMaterial(const LuaMaterial* material) { return false; }

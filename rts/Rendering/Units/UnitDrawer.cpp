@@ -576,6 +576,42 @@ void CUnitDrawerGLSL::DrawUnitMiniMapIcons(const MiniMapIconDrawParams& params) 
 		sortRecs.reserve(modelDrawerData->GetUnsortedObjects().size());
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto draw = [&](const SimRenderBridge::UnitSnap& unit) {
+			if (unit.isInVoid || SimRenderBridge::GetRenderUnitNoMinimap(unit.id, unit.noMinimap) ||
+				!SimRenderBridge::GetRenderUnitDrawIcon(unit.id, unit.drawIcon))
+				return;
+
+			const auto idx = SnapshotWorldRenderer::ResolveUnitIconIndex(unit, viewAllyTeam, isFullView);
+			if (idx == icon::INVALID_ICON_INDEX)
+				return;
+
+			const float3 pos = unit.drawMidPos + (isFullView ? ZeroVector : snap->GetUnitErrorVector(unit, viewAllyTeam));
+			if (pos.x < params.cullMinX || pos.x > params.cullMaxX || pos.z < params.cullMinZ || pos.z > params.cullMaxZ)
+				return;
+
+			const bool selected = params.highlightSelected && selectedUnitsHandler.IsUnitSelected(unit.id);
+			if (selected)
+				currentColor = color4::white;
+			else if (params.useSimpleColors)
+				currentColor = unit.team == gu->myTeam ? params.myColor
+					: (teamHandler.Ally(viewAllyTeam, unit.allyTeam) ? params.allyColor : params.enemyColor);
+			else
+				currentColor = teamHandler.Team(unit.team)->color;
+
+			const auto& data = icon::iconHandler.GetIconData(idx);
+			const float scale = data.GetSize() * (params.useIcons && data.GetRadiusAdjust()
+				? unit.radius / data.GetRadiusScale() : 1.0f);
+			if (!sortIcons) {
+				DrawUnitMiniMapIcon(rb, idx, scale, pos, currentColor, params);
+			} else {
+				entries.push_back({idx, scale, pos, currentColor});
+				sortRecs.push_back(MakeIconSortRec(data.GetDrawOrder(), sortDepth ? MiniMapIconSortDepth(pos, mmRotation) : 0.0f, entries.size() - 1));
+			}
+		};
+		for (const auto& unit : snap->units)
+			draw(unit);
+	} else {
 	for (auto* unit : modelDrawerData->GetUnsortedObjects()) {
 		if (unit->noMinimap)
 			continue;
@@ -681,6 +717,7 @@ void CUnitDrawerGLSL::DrawUnitMiniMapIcons(const MiniMapIconDrawParams& params) 
 				sortRecs.push_back(MakeIconSortRec(iconData.GetDrawOrder(), sortDepth ? MiniMapIconSortDepth(pos, mmRotation) : 0.0f, entries.size() - 1));
 			}
 		}
+	}
 	}
 
 	if (sortIcons) {
@@ -956,7 +993,7 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 		for (const auto& u : snap->units) {
 			if (!u.isIcon || u.isInVoid || SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw))
 				continue;
-			const size_t iconIdx = SnapshotWorldRenderer::ResolveUnitIconIndex(u);
+			const size_t iconIdx = SnapshotWorldRenderer::ResolveUnitIconIndex(u, myAllyTeam, isFullView);
 			if (iconIdx == icon::INVALID_ICON_INDEX)
 				continue;
 			if (!worldDrawBounds::Contains(u.drawPos))

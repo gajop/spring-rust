@@ -86,6 +86,7 @@ public:
 
 	void Submit(GLenum mode = GL_TRIANGLES, bool bindUnbind = false);
 
+	bool SubmitPieceImmediately(const S3DModel* model, const S3DModelPiece& piece, uint16_t paletteIndex);
 	bool SubmitImmediately(const S3DModel* model, uint16_t paletteIndex, GLenum mode = GL_TRIANGLES, bool bindUnbind = false);
 	bool SubmitImmediately(const CUnit* unit, GLenum mode = GL_TRIANGLES, bool bindUnbind = false);
 	bool SubmitImmediately(const CFeature* feature, GLenum mode = GL_TRIANGLES, bool bindUnbind = false);

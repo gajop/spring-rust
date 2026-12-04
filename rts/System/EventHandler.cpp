@@ -771,7 +771,29 @@ void CEventHandler::DrawInMiniMapBackground()
 
 
 DRAW_ENTITY_CALLIN(Unit, (const CUnit* unit), (unit))
+
+bool CEventHandler::DrawUnitByID(int id)
+{
+	bool handled = false;
+	for (std::size_t i = 0; i < listDrawUnit.size(); ) {
+		auto* client = listDrawUnit[i];
+		handled |= client->DrawUnitByID(id);
+		i += (i < listDrawUnit.size() && listDrawUnit[i] == client);
+	}
+	return handled;
+}
 DRAW_ENTITY_CALLIN(Feature, (const CFeature* feature), (feature))
+
+bool CEventHandler::DrawFeatureByID(int id)
+{
+	bool handled = false;
+	for (std::size_t i = 0; i < listDrawFeature.size(); ) {
+		auto* client = listDrawFeature[i];
+		handled |= client->DrawFeatureByID(id);
+		i += (i < listDrawFeature.size() && listDrawFeature[i] == client);
+	}
+	return handled;
+}
 DRAW_ENTITY_CALLIN(Shield, (const CUnit* unit, const CWeapon* weapon), (unit, weapon))
 DRAW_ENTITY_CALLIN(Projectile, (const CProjectile* projectile), (projectile))
 DRAW_ENTITY_CALLIN(Material, (const LuaMaterial* material), (material))

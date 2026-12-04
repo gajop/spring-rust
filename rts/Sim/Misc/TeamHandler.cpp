@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "TeamHandler.h"
+#include "System/SimRenderBridge.h"
 
 #include <cstring>
 
@@ -24,6 +25,14 @@ CR_REG_METADATA(CTeamHandler, (
 
 // needs to be available as early as PreGame
 CTeamHandler teamHandler;
+
+bool CTeamHandler::Ally(int a, int b) const
+{
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+		return static_cast<unsigned int>(a) < snap->alliances.size() &&
+			static_cast<unsigned int>(b) < snap->alliances[a].size() && snap->alliances[a][b];
+	return allyTeams[a].allies[b];
+}
 
 
 void CTeamHandler::LoadFromSetup(const CGameSetup* setup)

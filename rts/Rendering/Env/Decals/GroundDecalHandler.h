@@ -130,9 +130,6 @@ private:
 	void AddExplosion(AddExplosionInfo&& explInfo);
 	void MoveSolidObject(const CSolidObject* object, const float3& pos);
 
-	std::mutex pendingExplosionsMutex;
-	std::vector<AddExplosionInfo> pendingExplosions;
-	int lastCompactBucket = -1;
 public:
 	// CEventClient
 	bool WantsEvent(const std::string& eventName) override {

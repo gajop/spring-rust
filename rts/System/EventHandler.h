@@ -306,7 +306,9 @@ class CEventHandler
 		void DrawInMiniMapBackground();
 
 		bool DrawUnit(const CUnit* unit);
+		bool DrawUnitByID(int id);
 		bool DrawFeature(const CFeature* feature);
+		bool DrawFeatureByID(int id);
 		bool DrawShield(const CUnit* unit, const CWeapon* weapon);
 		bool DrawProjectile(const CProjectile* projectile);
 		bool DrawMaterial(const LuaMaterial* material);

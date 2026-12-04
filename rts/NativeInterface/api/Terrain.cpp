@@ -72,7 +72,7 @@ static void NativeGetGroundHeights(const GetGroundHeightsQuery* query, GetGround
 
 	heights.reserve(query->count / 2);
 	for (uint32_t i = 0; i < query->count; i += 2)
-		heights.push_back(CGround::GetHeightReal(query->positions[i], query->positions[i + 1]));
+		heights.push_back(CGround::GetHeightReal(query->positions[i], query->positions[i + 1], SimRenderBridge::RenderSnapshotPtr() == nullptr));
 
 	result->error = nullptr;
 	result->heights = heights.data();
@@ -89,7 +89,7 @@ static void NativeGetGroundHeight(const GetGroundHeightQuery* query, GetGroundHe
 	}
 
 	result->error = nullptr;
-	result->height = CGround::GetHeightReal(query->x, query->z);
+	result->height = CGround::GetHeightReal(query->x, query->z, SimRenderBridge::RenderSnapshotPtr() == nullptr);
 }
 
 static void NativeGetGroundOrigHeight(const GetGroundOrigHeightQuery* query, GetGroundOrigHeightResult* result)
@@ -109,7 +109,7 @@ static void NativeGetSmoothMeshHeight(const GetSmoothMeshHeightQuery* query, Get
 {
 	bufferPos = 0;
 
-	if (!MapReady()) {
+	if (!MapReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -153,9 +153,10 @@ static void NativeGetGroundNormal(const GetGroundNormalQuery* query, GetGroundNo
 		return;
 	}
 
+	const bool synced = SimRenderBridge::RenderSnapshotPtr() == nullptr;
 	const float3 normal = query->smoothed
-		? CGround::GetNormal(query->x, query->z, true)
-		: CGround::GetSmoothNormal(query->x, query->z, true);
+		? CGround::GetNormal(query->x, query->z, synced)
+		: CGround::GetSmoothNormal(query->x, query->z, synced);
 	result->error = nullptr;
 	result->normal.x = normal.x;
 	result->normal.y = normal.y;
@@ -167,7 +168,7 @@ static void NativeGetGroundInfo(const GetGroundInfoQuery* query, GetGroundInfoRe
 {
 	bufferPos = 0;
 
-	if (!MapReady()) {
+	if (!MapReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}

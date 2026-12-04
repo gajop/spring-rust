@@ -751,26 +751,6 @@ void CGroundDecalHandler::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
-	// Drain explosion scars queued from the Sim thread during SimRenderOverlap
-	// and keep the decal vector compacted on the Render thread.
-	{
-		std::vector<AddExplosionInfo> queued;
-		{
-			std::lock_guard<std::mutex> lk(pendingExplosionsMutex);
-			if (!pendingExplosions.empty())
-				queued.swap(pendingExplosions);
-		}
-		for (auto& info : queued)
-			AddExplosion(std::move(info));
-	}
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const int bucket = snap->frameNum / 16;
-		if (bucket != lastCompactBucket) {
-			lastCompactBucket = bucket;
-			CompactDecalsVector(snap->frameNum);
-		}
-	}
-
 	if (!GetDrawDecals())
 		return;
 
@@ -1736,6 +1716,9 @@ void CGroundDecalHandler::GhostCreated(const CSolidObject* object, const GhostSo
 
 
 void CGroundDecalHandler::ExplosionOccurred(const CExplosionParams& event) {
+	if (SimRenderBridge::IsSimThread())
+		return;
+
 	if ((event.weaponDef != nullptr) && !event.weaponDef->visuals.explosionScar)
 		return;
 
@@ -1752,14 +1735,6 @@ void CGroundDecalHandler::ExplosionOccurred(const CExplosionParams& event) {
 		event.maxGroundDeformation,
 		event.weaponDef
 	};
-	if (SimRenderBridge::IsSimThread()) {
-		if (!GetDrawDecals() || smfDrawer == nullptr || !smfDrawer->UseAdvShading())
-			return;
-		std::lock_guard<std::mutex> lk(pendingExplosionsMutex);
-		if (pendingExplosions.size() < 256)
-			pendingExplosions.emplace_back(std::move(info));
-		return;
-	}
 	AddExplosion(std::move(info));
 }
 

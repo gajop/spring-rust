@@ -377,7 +377,9 @@ public:
 	void DrawShadowUnitsLua() override;
 	void DrawShadowFeaturesLua() override;
 	bool DrawUnit(const CUnit* unit) override;
+	bool DrawUnitByID(int id) override;
 	bool DrawFeature(const CFeature* feature) override;
+	bool DrawFeatureByID(int id) override;
 	bool DrawShield(const CUnit* unit, const CWeapon* weapon) override;
 	bool DrawProjectile(const CProjectile* projectile) override;
 	bool DrawMaterial(const LuaMaterial* material) override;

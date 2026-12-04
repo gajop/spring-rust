@@ -21,6 +21,7 @@
 #include "System/GlobalConfig.h"
 #include "System/Misc/TracyDefs.h"
 #include "System/SafeUtil.h"
+#include "System/SimRenderBridge.h"
 
 
 DebugDrawerQuadField* DebugDrawerQuadField::instance = nullptr;
@@ -58,6 +59,8 @@ void DebugDrawerQuadField::DrawInMiniMapBackground()
 
 void DebugDrawerQuadField::DrawAll() const
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return;
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	DrawSelectionQuads();

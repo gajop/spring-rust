@@ -1,4 +1,5 @@
 #include "UniformConstants.h"
+#include "System/SimRenderBridge.h"
 
 #include <cassert>
 #include <stdint.h>
@@ -218,7 +219,9 @@ void UniformConstants::UpdateParamsImpl(UniformParamsBuffer* updateBuffer)
 	updateBuffer->renderCaps =
 		globalRendering->supportClipSpaceControl << 0;
 
-	updateBuffer->timeInfo = float4{(float)gs->frameNum, spring_tomsecs(globalRendering->grTime) * 0.001f, (gs->GetLuaSimFrame() + globalRendering->timeOffset) / GAME_SPEED, globalRendering->timeOffset}; //gameFrame, drawSeconds, interpolated(unsynced)GameSeconds(synced), frameTimeOffset
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	const int simFrame = snap != nullptr ? snap->frameNum : gs->frameNum;
+	updateBuffer->timeInfo = float4{static_cast<float>(simFrame), spring_tomsecs(globalRendering->grTime) * 0.001f, (std::max(0, simFrame) + globalRendering->timeOffset) / GAME_SPEED, globalRendering->timeOffset}; //gameFrame, drawSeconds, interpolated(unsynced)GameSeconds(synced), frameTimeOffset
 	updateBuffer->viewGeometry = float4{(float)globalRendering->viewSizeX, (float)globalRendering->viewSizeY, (float)globalRendering->viewPosX, (float)globalRendering->viewPosY}; //vsx, vsy, vpx, vpy
 	updateBuffer->mapSize = float4{(float)mapDims.mapx, (float)mapDims.mapy, (float)mapDims.pwr2mapx, (float)mapDims.pwr2mapy} *(float)SQUARE_SIZE; //xz, xzPO2
 	updateBuffer->mapHeight = float4{readMap->GetCurrMinHeight(), readMap->GetCurrMaxHeight(), readMap->GetInitMinHeight(), readMap->GetInitMaxHeight()};
@@ -275,21 +278,27 @@ void UniformConstants::UpdateParamsImpl(UniformParamsBuffer* updateBuffer)
 		const float3 camPos = camPlayer->GetPos();
 		const float3 pxlDir = camPlayer->CalcPixelDir(wx, wy);
 
-		// trace for player's allyteam
-		const float traceDist = TraceRay::GuiTraceRay(camPos, pxlDir, rawRange, nullptr, unit, feature, true, false, true);
+		float traceDist;
+		const float3* objectPos = nullptr;
+		if (snap != nullptr) {
+			int unitID = -1;
+			int featureID = -1;
+			traceDist = SimRenderBridge::GuiTraceRaySnapshot(*snap, camPos, pxlDir, rawRange, unitID, featureID, true, false, true);
+			if (const auto* u = snap->FindUnit(unitID))
+				objectPos = &u->drawPos;
+			else if (const auto* f = snap->FindFeature(featureID))
+				objectPos = &f->drawPos;
+		} else {
+			traceDist = TraceRay::GuiTraceRay(camPos, pxlDir, rawRange, nullptr, unit, feature, true, false, true);
+			if (unit != nullptr)
+				objectPos = &unit->drawPos;
+			else if (feature != nullptr)
+				objectPos = &feature->drawPos;
+		}
 
 		const float3 tracePos = camPos + (pxlDir * traceDist);
-
-		if (unit)
-			updateBuffer->mouseWorldPos = float4{ unit->drawPos, 1.0f };
-		else if (feature)
-			updateBuffer->mouseWorldPos = float4{ feature->drawPos, 1.0f };
-		else
-			updateBuffer->mouseWorldPos = float4{ tracePos, 1.0f };
-
-		if ((traceDist < 0.0f || traceDist > badRange) && unit == nullptr && feature == nullptr) {
-			updateBuffer->mouseWorldPos.w = 0.0f;
-		}
+		const bool hit = objectPos != nullptr || (traceDist >= 0.0f && traceDist <= badRange);
+		updateBuffer->mouseWorldPos = float4{objectPos != nullptr ? *objectPos : tracePos, hit ? 1.0f : 0.0f};
 	}
 
 	for (int teamID = 0; teamID < teamHandler.ActiveTeams(); ++teamID) {

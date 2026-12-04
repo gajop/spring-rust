@@ -24,6 +24,7 @@
 #include "Game/UI/MiniMap.h"
 #include "Map/MapInfo.h"
 #include "System/SimRenderBridge.h"
+#include "NativeInterface/WasmUiVisibility.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
@@ -5504,7 +5505,7 @@ static void UnitMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->value);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->value, WasmUiVisibility::UnitAccess::InLos);
 		if (u == nullptr) {
 			result->error = &NOT_FOUND_ERROR;
 			return;
@@ -5534,7 +5535,7 @@ static void UnitPieceMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult* re
 {
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* u = snap->FindUnit(query->objectID);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->objectID, WasmUiVisibility::UnitAccess::InLos);
 		if (u == nullptr || query->pieceID < 0 || static_cast<std::uint32_t>(query->pieceID) >= u->pieceCount) {
 			result->error = &NOT_FOUND_ERROR;
 			return;
@@ -5623,7 +5624,7 @@ static void FeatureMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* f = snap->FindFeature(query->value);
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->value);
 		if (f == nullptr) {
 			result->error = &NOT_FOUND_ERROR;
 			return;
@@ -5653,7 +5654,7 @@ static void FeaturePieceMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult*
 {
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* f = snap->FindFeature(query->objectID);
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->objectID);
 		if (f == nullptr || query->pieceID < 0 || static_cast<std::uint32_t>(query->pieceID) >= f->pieceCount) {
 			result->error = &NOT_FOUND_ERROR;
 			return;

@@ -3,6 +3,8 @@
 #ifndef _VIDEO_CAPTURING_H
 #define _VIDEO_CAPTURING_H
 
+#include <atomic>
+
 #include "System/Misc/NonCopyable.h"
 
 class IVideoCapturing : public spring::noncopyable {
@@ -47,7 +49,7 @@ protected:
 
 protected:
 	// (can also be) set by Lua; regulates framerate and timing interpolation
-	bool allowRecord = false;
+	std::atomic<bool> allowRecord{false};
 	// internal state
 	bool capturing = false;
 

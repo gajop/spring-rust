@@ -371,7 +371,7 @@ static void NativeGetUnitEngineDrawMask(const GetUnitEngineDrawMaskQuery* query,
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->engineDrawMask = SimRenderBridge::GetRenderUnitEngineDrawMask(u->id, 0xFFu);
+		result->engineDrawMask = SimRenderBridge::GetRenderUnitEngineDrawMask(u->id, u->engineDrawMask);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
@@ -397,7 +397,7 @@ static void NativeGetUnitAlwaysUpdateMatrix(const GetUnitAlwaysUpdateMatrixQuery
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->alwaysUpdateMatrix = SimRenderBridge::GetRenderUnitAlwaysUpdateMat(u->id, false);
+		result->alwaysUpdateMatrix = SimRenderBridge::GetRenderUnitAlwaysUpdateMat(u->id, u->alwaysUpdateMat);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
@@ -475,7 +475,7 @@ static void NativeGetUnitNoMinimap(const GetUnitNoMinimapQuery* query, GetUnitNo
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->noMinimap = SimRenderBridge::GetRenderUnitNoMinimap(u->id, false);
+		result->noMinimap = SimRenderBridge::GetRenderUnitNoMinimap(u->id, u->noMinimap);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);
@@ -501,7 +501,7 @@ static void NativeGetUnitNoGroup(const GetUnitNoGroupQuery* query, GetUnitNoGrou
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		result->noGroup = SimRenderBridge::GetRenderUnitNoGroup(u->id, false);
+		result->noGroup = SimRenderBridge::GetRenderUnitNoGroup(u->id, u->noGroup);
 		return;
 	}
 	const CUnit* unit = WasmUiVisibility::FindUnit(query->unitID, WasmUiVisibility::UnitAccess::Visible);

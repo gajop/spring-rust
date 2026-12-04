@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
@@ -19,6 +20,7 @@
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/SelectedUnitsHandler.h"
+#include "Game/WaitCommandsAI.h"
 #include "Game/UI/Groups/Group.h"
 #include "Game/UI/Groups/GroupHandler.h"
 #include "Lua/LuaHandleSynced.h"
@@ -36,6 +38,9 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/Wind.h"
+#include "Sim/Misc/ModInfo.h"
+#include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Projectiles/Projectile.h"
@@ -73,6 +78,7 @@ std::atomic<std::uint64_t> g_overlappedRenderFrames{0};
 
 std::thread g_simThread;
 std::mutex g_publishMutex;
+std::mutex g_simStepMutex;
 std::condition_variable g_lockstepCv;
 std::uint64_t g_completedRenderFrames = 0;
 std::array<RenderSnapshot, 3> g_slots;
@@ -299,8 +305,14 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSna
 	us.model = u->model;
 	us.unitDef = u->unitDef;
 	us.selectionVolume = u->selectionVolume;
+	us.collisionVolume = u->collisionVolume;
+	us.alwaysUpdateMat = u->alwaysUpdateMat;
+	us.engineDrawMask = u->engineDrawMask;
+	us.noMinimap = u->noMinimap;
+	us.noGroup = u->noGroup;
 	us.paletteIndex = u->paletteIndex;
 	us.currentIconIndex = u->currentIconIndex;
+	us.customIconIndex = u->customIconIndex;
 	us.iconRadius = u->iconRadius;
 	us.drawPos = u->pos;
 	us.drawMidPos = u->midPos;
@@ -309,7 +321,11 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, int myAllyTeam, RenderSna
 	if (arrays != nullptr) {
 		us.pieceOffset = static_cast<std::uint32_t>(arrays->pieces.size());
 		us.pieceCount = static_cast<std::uint32_t>(u->localModel.pieces.size());
+		const bool capturePieceVolumes = us.collisionVolume.DefaultToPieceTree() || us.selectionVolume.DefaultToPieceTree();
+		us.pieceVolumeOffset = static_cast<std::uint32_t>(arrays->pieceVolumes.size());
 		for (const auto& p : u->localModel.pieces) {
+			if (capturePieceVolumes)
+				arrays->pieceVolumes.push_back(*p.GetCollisionVolume());
 			PieceSnap ps;
 			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
 			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
@@ -416,6 +432,10 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.model = f->model;
 	fs.featureDef = f->def;
 	fs.selectionVolume = f->selectionVolume;
+	fs.collisionVolume = f->collisionVolume;
+	fs.alwaysUpdateMat = f->alwaysUpdateMat;
+	fs.engineDrawMask = f->engineDrawMask;
+	fs.luaDraw = f->luaDraw;
 	fs.paletteIndex = f->paletteIndex;
 	fs.drawPos = f->pos;
 	fs.drawMidPos = f->midPos;
@@ -424,7 +444,11 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	if (arrays != nullptr) {
 		fs.pieceOffset = static_cast<std::uint32_t>(arrays->pieces.size());
 		fs.pieceCount = static_cast<std::uint32_t>(f->localModel.pieces.size());
+		const bool capturePieceVolumes = fs.collisionVolume.DefaultToPieceTree() || fs.selectionVolume.DefaultToPieceTree();
+		fs.pieceVolumeOffset = static_cast<std::uint32_t>(arrays->pieceVolumes.size());
 		for (const auto& p : f->localModel.pieces) {
+			if (capturePieceVolumes)
+				arrays->pieceVolumes.push_back(*p.GetCollisionVolume());
 			PieceSnap ps;
 			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
 			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
@@ -447,9 +471,22 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.frameNum = (gs != nullptr) ? gs->frameNum : 0;
 	out.paused = (gs != nullptr) ? gs->paused : false;
 	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
+	out.cheatEnabled = gs->cheatEnabled;
+	out.godMode = gs->godMode;
+	out.editDefsEnabled = gs->editDefsEnabled;
+	out.noCost = unitDefHandler->GetNoCost();
+	out.noHelperAIs = gs->noHelperAIs;
+	out.tidal = envResHandler.GetCurrentTidalStrength();
+	out.wind = envResHandler.GetCurrentWindVec();
+	out.windStrength = envResHandler.GetCurrentWindStrength();
 	out.speedFactor = (gs != nullptr) ? gs->speedFactor : 1.0f;
 	out.wantedSpeedFactor = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
 	out.simTime = spring_gettime();
+
+	const int numAlliances = teamHandler.ActiveAllyTeams();
+	out.alliances.resize(numAlliances);
+	for (int allyTeam = 0; allyTeam < numAlliances; ++allyTeam)
+		out.alliances[allyTeam] = teamHandler.GetAllyTeam(allyTeam).allies;
 
 	out.globalLos.fill(false);
 	out.allyRadarErrorSize.fill(0.0f);
@@ -464,6 +501,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 	out.units.clear();
 	out.pieces.clear();
+	out.pieceVolumes.clear();
 	out.unitRulesParams.clear();
 	out.featureRulesParams.clear();
 	out.unitWeapons.clear();
@@ -533,6 +571,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 				CopyRulesParams(team->modParams, out.teamRulesParams);
 			ts.rulesParamCount = static_cast<std::uint32_t>(out.teamRulesParams.size()) - ts.rulesParamOffset;
 			ts.currentStats = team->GetCurrentStats();
+			ts.startPos = team->GetStartPos();
+			ts.hasValidStartPos = team->HasValidStartPos();
 		}
 	}
 
@@ -643,6 +683,9 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		CaptureLosType(losHandler->airLos, out.airLosMap);
 		CaptureLosType(losHandler->radar, out.radarMap);
 		CaptureLosType(losHandler->jammer, out.jammerMap);
+		CaptureLosType(losHandler->sonar, out.sonarMap);
+		CaptureLosType(losHandler->sonarJammer, out.sonarJammerMap);
+		out.separateJammers = modInfo.separateJammers;
 	}
 }
 
@@ -677,6 +720,7 @@ void SimThreadMain(CGame* gamePtr)
 				lastLockstepSeq = g_completedRenderFrames;
 			}
 
+			std::unique_lock stepLock(g_simStepMutex);
 			const int prevFrame = (gs != nullptr) ? gs->frameNum : -1;
 			gamePtr->StepSimThreadOnce();
 			const int currFrame = (gs != nullptr) ? gs->frameNum : -1;
@@ -694,6 +738,7 @@ void SimThreadMain(CGame* gamePtr)
 				CaptureAndPublishSimFrame(gamePtr);
 				idleSpins = 0;
 			} else if (!recording) {
+				stepLock.unlock();
 				++idleSpins;
 				const int sleepUs = curPaused ? 2000 : (idleSpins < 4 ? 500 : (idleSpins < 16 ? 1000 : 2000));
 				std::this_thread::sleep_for(std::chrono::microseconds(sleepUs));
@@ -729,6 +774,19 @@ void SimThreadMain(CGame* gamePtr)
 }
 
 } // namespace
+
+bool RenderSnapshot::InRadar(const float3& pos, int allyTeam) const
+{
+	const bool underwater = pos.y < 0.0f;
+	const auto& sensor = underwater ? sonarMap : radarMap;
+	const auto& interference = underwater ? sonarJammerMap : jammerMap;
+	return sensor.InSight(pos, allyTeam) && (separateJammers || !interference.InSight(pos, 0));
+}
+
+bool RenderSnapshot::InJammer(const float3& pos, int allyTeam) const
+{
+	return jammerMap.InSight(pos, separateJammers ? allyTeam : 0);
+}
 
 float3 RenderSnapshot::GetUnitErrorVector(const UnitSnap& u, int allyTeam) const
 {
@@ -778,8 +836,8 @@ void RenderSnapshot::EnsureSpatialGrid() const
 	unitCellHeads.assign(nCells, -1);
 	unitCellNext.assign(units.size(), -1);
 	for (std::int32_t i = 0; i < static_cast<std::int32_t>(units.size()); ++i) {
-		const int cx = std::clamp(static_cast<int>(units[i].pos.x * spatialInvCellSize), 0, spatialGridW - 1);
-		const int cz = std::clamp(static_cast<int>(units[i].pos.z * spatialInvCellSize), 0, spatialGridH - 1);
+		const int cx = SpatialCell(units[i].pos.x, spatialGridW);
+		const int cz = SpatialCell(units[i].pos.z, spatialGridH);
 		const int cell = cz * spatialGridW + cx;
 		unitCellNext[i] = unitCellHeads[cell];
 		unitCellHeads[cell] = i;
@@ -788,8 +846,8 @@ void RenderSnapshot::EnsureSpatialGrid() const
 	featureCellHeads.assign(nCells, -1);
 	featureCellNext.assign(features.size(), -1);
 	for (std::int32_t i = 0; i < static_cast<std::int32_t>(features.size()); ++i) {
-		const int cx = std::clamp(static_cast<int>(features[i].pos.x * spatialInvCellSize), 0, spatialGridW - 1);
-		const int cz = std::clamp(static_cast<int>(features[i].pos.z * spatialInvCellSize), 0, spatialGridH - 1);
+		const int cx = SpatialCell(features[i].pos.x, spatialGridW);
+		const int cz = SpatialCell(features[i].pos.z, spatialGridH);
 		const int cell = cz * spatialGridW + cx;
 		featureCellNext[i] = featureCellHeads[cell];
 		featureCellHeads[cell] = i;
@@ -837,6 +895,15 @@ bool IsRunning()
 bool IsSimThread()
 {
 	return g_isSimThread;
+}
+
+std::unique_lock<std::mutex> LockSimThread()
+{
+	assert(!IsSimThread());
+	std::unique_lock lock(g_simStepMutex, std::defer_lock);
+	if (IsRunning())
+		lock.lock();
+	return lock;
 }
 
 const RenderSnapshot* RenderSnapshotPtr()
@@ -908,6 +975,47 @@ static bool IntersectSnapVolume(
 	return true;
 }
 
+template <typename Object>
+static bool IntersectObjectVolume(const RenderSnapshot& snap, const Object& object,
+	const CollisionVolume& volume, const CMatrix44f& matrix, const float3& start,
+	const float3& dir, const float3& end, float& ingress, float& egress)
+{
+	if (!volume.DefaultToPieceTree())
+		return IntersectSnapVolume(volume, object.relMidPos, matrix, start, dir, end, ingress, egress);
+
+	float closest = std::numeric_limits<float>::infinity();
+	for (std::uint32_t i = 0; i < object.pieceCount; ++i) {
+		const auto& piece = snap.pieces[object.pieceOffset + i];
+		if (!piece.scriptVisible)
+			continue;
+		const auto& pieceVolume = snap.pieceVolumes[object.pieceVolumeOffset + i];
+		float pieceIngress, pieceEgress;
+		if (IntersectSnapVolume(pieceVolume, ZeroVector, matrix * piece.modelSpaceMatrix,
+			start, dir, end, pieceIngress, pieceEgress) && pieceIngress < closest) {
+			closest = pieceIngress;
+			ingress = pieceIngress;
+			egress = pieceEgress;
+		}
+	}
+	return std::isfinite(closest);
+}
+
+bool IntersectSnapshotObject(const RenderSnapshot& snap, const UnitSnap& object,
+	const float3& start, const float3& dir, const float3& end, float& distance)
+{
+	float egress;
+	return IntersectObjectVolume(snap, object, object.collisionVolume, object.currTra.ToMatrix(),
+		start, dir, end, distance, egress);
+}
+
+bool IntersectSnapshotObject(const RenderSnapshot& snap, const FeatureSnap& object,
+	const float3& start, const float3& dir, const float3& end, float& distance)
+{
+	float egress;
+	return IntersectObjectVolume(snap, object, object.collisionVolume, object.currTra.ToMatrix(),
+		start, dir, end, distance, egress);
+}
+
 float GuiTraceRaySnapshot(
 	const RenderSnapshot& snap,
 	const float3& start,
@@ -977,7 +1085,7 @@ float GuiTraceRaySnapshot(
 		const CMatrix44f mat(pickPos, u.rightdir, u.updir, u.frontdir);
 		float ingressDist = 0.0f;
 		float egressDist = 0.0f;
-		if (IntersectSnapVolume(cv, u.relMidPos, mat, start, dir, p1, ingressDist, egressDist)) {
+		if (IntersectObjectVolume(snap, u, cv, mat, start, dir, p1, ingressDist, egressDist)) {
 			const bool factoryUnderCursor = u.isFactory;
 			const bool factoryHitBeforeUnit = (hitFactory && ingressDist < minIngressDist) || (!hitFactory && egressDist < minIngressDist);
 			const bool unitHitInsideFactory = (hitFactory && ingressDist < minEgressDist) || (!hitFactory && ingressDist < minIngressDist);
@@ -1010,7 +1118,7 @@ float GuiTraceRaySnapshot(
 			const CMatrix44f mat(f.pos, f.rightdir, f.updir, f.frontdir);
 			float ingressDist = 0.0f;
 			float egressDist = 0.0f;
-			if (IntersectSnapVolume(f.selectionVolume, f.relMidPos, mat, start, dir, p1, ingressDist, egressDist)) {
+			if (IntersectObjectVolume(snap, f, f.selectionVolume, mat, start, dir, p1, ingressDist, egressDist)) {
 				if (ingressDist < minIngressDist) {
 					minIngressDist = ingressDist;
 					outHitFeatureId = f.id;
@@ -1101,6 +1209,7 @@ void StopSimThread()
 
 	g_running.store(false, std::memory_order_release);
 	g_renderSnapshot = nullptr;
+	waitCommandsAI.ClearSnapshotWaits();
 	g_simFrameEvents.clear();
 	g_simFrameEvents.shrink_to_fit();
 	g_simRenderActions.clear();

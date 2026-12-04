@@ -11,6 +11,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/Game.h"
+#include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Lua/LuaMaterial.h"
 #include "Map/Ground.h"
@@ -40,6 +41,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/Color.h"
+#include "System/EventHandler.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/GamePerformanceLog.h"
 #include "System/Misc/TracyDefs.h"
@@ -184,6 +186,21 @@ void DrawSnapshotPieces(
 		S3DModelHelpers::UnbindLegacyAttrVBOs();
 }
 
+void DrawSnapshotModelGL4(const SimRenderBridge::RenderSnapshot& snap, const S3DModel* model,
+	const CMatrix44f& transform, std::uint32_t offset, std::uint32_t count,
+	std::uint16_t palette, const IModelDrawerState& state)
+{
+	auto& vao = S3DModelVAO::GetInstance();
+	for (std::uint32_t i = offset; i < offset + count; ++i) {
+		const auto& piece = snap.pieces[i];
+		if (!piece.scriptVisible || piece.original == nullptr || !piece.original->HasGeometryData())
+			continue;
+		const CMatrix44f delta = piece.modelSpaceMatrix * piece.original->bposeTransform.ToMatrix().InvertAffine();
+		state.SetStaticModelMatrix(transform * delta);
+		vao.SubmitPieceImmediately(model, *piece.original, palette);
+	}
+}
+
 void DrawUnitSnapshotItem(
 	const SimRenderBridge::RenderSnapshot& snap,
 	const SimRenderBridge::UnitSnap& u,
@@ -191,6 +208,9 @@ void DrawUnitSnapshotItem(
 	const LuaMaterial* mat,
 	int& binTeam)
 {
+	if (SimRenderBridge::GetRenderUnitLuaDraw(u.id, u.luaDraw) && eventHandler.DrawUnitByID(u.id))
+		return;
+
 	const float unitAlpha = u.cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
 	if (mat != nullptr) {
 		const LuaMatShader& sh = mat->shaders[0];
@@ -235,6 +255,9 @@ void DrawFeatureSnapshotItem(
 	const LuaMaterial* mat,
 	int& binTeam)
 {
+	if (SimRenderBridge::GetRenderFeatureLuaDraw(f.id, f.luaDraw) && eventHandler.DrawFeatureByID(f.id))
+		return;
+
 	if (mat != nullptr) {
 		const LuaMatShader& sh = mat->shaders[0];
 		if (f.team != binTeam) {
@@ -311,7 +334,7 @@ void DrawBinnedUnits(
 		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
 		if (noDraw || u.isInVoid || u.model == nullptr)
 			continue;
-		if ((SimRenderBridge::GetRenderUnitEngineDrawMask(u.id, 0xFFu) & passMask) == 0)
+		if ((SimRenderBridge::GetRenderUnitEngineDrawMask(u.id, u.engineDrawMask) & passMask) == 0)
 			continue;
 		if (!shadowPass && u.isIcon)
 			continue;
@@ -486,14 +509,19 @@ void DrawBinnedUnits(
 				auto& smv = S3DModelVAO::GetInstance();
 				smv.Bind();
 				for (const auto* u : unbinned) {
+					if (SimRenderBridge::GetRenderUnitLuaDraw(u->id, u->luaDraw) && eventHandler.DrawUnitByID(u->id))
+						continue;
 					if (u->model == nullptr)
 						continue;
 					CModelDrawerHelper::PushModelRenderState(u->model->type);
 					CModelDrawerHelper::BindModelTypeTexture(u->model->type, u->model->textureType);
 					const float alpha = u->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
 					CUnitDrawer::SetTeamColor(u->team, alpha);
-					mds->SetStaticModelMatrix(u->drawTransform);
-					smv.SubmitImmediately(u->model, SimRenderBridge::GetRenderUnitPaletteIndex(u->id, u->paletteIndex));
+					const auto before = RenderProfile::ModelCommands();
+					DrawSnapshotModelGL4(snap, u->model, u->drawTransform, u->pieceOffset, u->pieceCount,
+						SimRenderBridge::GetRenderUnitPaletteIndex(u->id, u->paletteIndex), *mds);
+					if (RenderProfile::ModelCommands() != before)
+						RenderProfile::AddModel(RenderProfile::ModelKind::Unit, u->id, u->currentLod);
 					CModelDrawerHelper::PopModelRenderState(u->model->type);
 				}
 				smv.Unbind();
@@ -545,7 +573,7 @@ void DrawBinnedFeatures(
 		const bool noDraw = SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw);
 		if (noDraw || f.isInVoid || f.model == nullptr || f.drawAlpha <= 0.0f)
 			continue;
-		if ((SimRenderBridge::GetRenderFeatureEngineDrawMask(f.id, 0xFFu) & passMask) == 0)
+		if ((SimRenderBridge::GetRenderFeatureEngineDrawMask(f.id, f.engineDrawMask) & passMask) == 0)
 			continue;
 		const bool isAlpha = (f.drawAlpha < 0.99f);
 		if (alphaPass != isAlpha)
@@ -639,13 +667,18 @@ void DrawBinnedFeatures(
 				auto& smv = S3DModelVAO::GetInstance();
 				smv.Bind();
 				for (const auto* f : unbinned) {
+					if (SimRenderBridge::GetRenderFeatureLuaDraw(f->id, f->luaDraw) && eventHandler.DrawFeatureByID(f->id))
+						continue;
 					if (f->model == nullptr)
 						continue;
 					CModelDrawerHelper::PushModelRenderState(f->model->type);
 					CModelDrawerHelper::BindModelTypeTexture(f->model->type, f->model->textureType);
 					CUnitDrawer::SetTeamColor(f->team, f->drawAlpha);
-					mds->SetStaticModelMatrix(f->drawTransform);
-					smv.SubmitImmediately(f->model, SimRenderBridge::GetRenderFeaturePaletteIndex(f->id, f->paletteIndex));
+					const auto before = RenderProfile::ModelCommands();
+					DrawSnapshotModelGL4(snap, f->model, f->drawTransform, f->pieceOffset, f->pieceCount,
+						SimRenderBridge::GetRenderFeaturePaletteIndex(f->id, f->paletteIndex), *mds);
+					if (RenderProfile::ModelCommands() != before)
+						RenderProfile::AddModel(RenderProfile::ModelKind::Feature, f->id, f->currentLod);
 					CModelDrawerHelper::PopModelRenderState(f->model->type);
 				}
 				smv.Unbind();
@@ -717,7 +750,7 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 
 		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
 		const bool drawIcon = SimRenderBridge::GetRenderUnitDrawIcon(u.id, u.drawIcon);
-		const std::size_t iconIdx = ResolveUnitIconIndex(u);
+		const std::size_t iconIdx = ResolveUnitIconIndex(u, myAllyTeam, fullView);
 		if (!drawIcon || (game->hideInterface && iconHideWithUI) ||
 			iconIdx == icon::INVALID_ICON_INDEX || u.health <= 0.0f || u.beingBuilt || noDraw || u.isInVoid)
 		{
@@ -883,14 +916,23 @@ void DrawAlphaFeatures(const SimRenderBridge::RenderSnapshot& snap)
 	DrawBinnedFeatures(snap, LUAMAT_ALPHA, false, true);
 }
 
-std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u)
+std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u, int allyTeam, bool fullView)
 {
-	const std::size_t idx = SimRenderBridge::GetRenderUnitIcon(u.id, u.currentIconIndex);
-	if (idx != icon::INVALID_ICON_INDEX)
-		return idx;
-	if (u.unitDef != nullptr)
-		return icon::iconHandler.GetIconIdxOrDefault(u.unitDef->iconName);
-	return icon::INVALID_ICON_INDEX;
+	const std::uint64_t bit = allyTeam >= 0 && allyTeam < 64 ? 1ull << allyTeam : 0;
+	const bool inRadar = (u.inRadarMask & bit) != 0;
+	const bool previouslySeen = ((u.prevLosMask & u.contraRadarMask) & bit) != 0;
+	const bool ghost = gameSetup->ghostedBuildings && u.leavesGhost && (u.prevLosMask & bit) != 0;
+
+	if (fullView || (u.inLosMask & bit) != 0 || (inRadar && previouslySeen) || ghost) {
+		const auto overrideIcon = SimRenderBridge::GetRenderUnitIcon(u.id, u.customIconIndex);
+		if (overrideIcon != icon::INVALID_ICON_INDEX)
+			return overrideIcon;
+		const auto* def = (!fullView && u.allyTeam != allyTeam && u.unitDef != nullptr && u.unitDef->decoyDef != nullptr)
+			? u.unitDef->decoyDef : u.unitDef;
+		return def != nullptr ? icon::iconHandler.GetIconIdxOrDefault(def->iconName) : icon::INVALID_ICON_INDEX;
+	}
+	return inRadar ? icon::iconHandler.GetDefaultIconIdx() : icon::INVALID_ICON_INDEX;
+
 }
 
 void ClearCaches()

@@ -461,7 +461,7 @@ void WasmCoreHost::DeliverJobResults(std::span<const WasmSyncedJobs::Delivery> d
 			host->Fault("Wasm job result delivery budget exhausted");
 			continue;
 		}
-		const bool touchRml = !SimRenderBridge::IsSimThread() && !WasmEnvironmentMatrix::Policy(host->environment).synced;
+		const bool touchRml = !SimRenderBridge::IsSimThread();
 		struct Scope {
 			WasmExecutionBudget& budget;
 			bool touchRml;
@@ -947,7 +947,7 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 		if (registered->ResetBudgetImpl(error)) {
 			auto& budget = registered->backend->hot.budget;
 			if (budget.EnterCallback(true)) {
-				const bool touchRml = !SimRenderBridge::IsSimThread() && !WasmEnvironmentMatrix::Policy(environment).synced;
+				const bool touchRml = !SimRenderBridge::IsSimThread();
 				struct Scope {
 					WasmExecutionBudget& budget;
 					bool touchRml;
@@ -2029,7 +2029,7 @@ bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan
 	}
 #endif
 #if defined(RECOIL_WASMTIME_AVAILABLE)
-	const bool touchRml = !synced && !SimRenderBridge::IsSimThread();
+	const bool touchRml = !SimRenderBridge::IsSimThread();
 	void* previousOwner = touchRml ? RmlGui::GetCurrentContextOwner() : nullptr;
 	const bool previousMenuPhase = touchRml && RmlGui::IsCurrentContextMenuPhase();
 	if (touchRml && plan != nullptr && plan->host != nullptr)

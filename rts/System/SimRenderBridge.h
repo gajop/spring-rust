@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cstdint>
 #include <deque>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -110,6 +111,10 @@ struct UnitSnap {
 	bool isStunned = false;
 	bool luaDraw = false;
 	bool noSelect = false;
+	bool noMinimap = false;
+	bool noGroup = false;
+	bool alwaysUpdateMat = false;
+	std::uint8_t engineDrawMask = 0xFF;
 	bool drawIcon = true;
 	bool hasCommandAI = false;
 	bool isFactory = false;
@@ -187,7 +192,10 @@ struct UnitSnap {
 	const S3DModel* model = nullptr;
 	const UnitDef* unitDef = nullptr;
 	CollisionVolume selectionVolume;
+	CollisionVolume collisionVolume;
+	std::uint32_t pieceVolumeOffset = 0;
 	std::uint16_t paletteIndex = 0;
+	std::size_t customIconIndex = static_cast<std::size_t>(-1);
 	std::size_t currentIconIndex = 0;
 	float iconRadius = 0.0f;
 
@@ -225,6 +233,9 @@ struct FeatureSnap {
 	bool isInVoid = false;
 	bool noFade = false;
 	bool noSelect = false;
+	bool luaDraw = false;
+	bool alwaysUpdateMat = false;
+	std::uint8_t engineDrawMask = 0xFF;
 	bool blocking = false;
 	bool crushable = false;
 	bool blockEnemyPushing = false;
@@ -256,6 +267,8 @@ struct FeatureSnap {
 	const S3DModel* model = nullptr;
 	const FeatureDef* featureDef = nullptr;
 	CollisionVolume selectionVolume;
+	CollisionVolume collisionVolume;
+	std::uint32_t pieceVolumeOffset = 0;
 	std::uint16_t paletteIndex = 0;
 
 	std::uint32_t pieceOffset = 0;
@@ -310,6 +323,8 @@ struct TeamSnap {
 	std::int32_t allyTeam = 0;
 	bool isDead = false;
 	bool gaia = false;
+	bool hasValidStartPos = false;
+	float3 startPos = ZeroVector;
 	float metal = 0.0f;
 	float metalStorage = 0.0f;
 	float metalPull = 0.0f;
@@ -343,11 +358,20 @@ struct RenderSnapshot {
 	int frameNum = 0;
 	bool paused = false;
 	bool gameOver = false;
+	bool cheatEnabled = false;
+	int godMode = 0;
+	bool editDefsEnabled = false;
+	bool noCost = false;
+	bool noHelperAIs = false;
+	float tidal = 0.0f;
+	float3 wind = ZeroVector;
+	float windStrength = 0.0f;
 	float speedFactor = 1.0f;
 	float wantedSpeedFactor = 1.0f;
 	float baseRadarErrorSize = 0.0f;
 	spring_time simTime = spring_notime;
 	std::array<bool, 64> globalLos{};
+	std::vector<std::vector<bool>> alliances;
 	std::array<float, 64> allyRadarErrorSize{};
 
 	std::vector<UnitSnap> units;
@@ -369,6 +393,7 @@ struct RenderSnapshot {
 	std::vector<RulesParamSnap> playerRulesParams;
 
 	std::vector<PieceSnap> pieces;
+	std::vector<CollisionVolume> pieceVolumes;
 	std::vector<RulesParamSnap> unitRulesParams;
 	std::vector<RulesParamSnap> featureRulesParams;
 	std::vector<WeaponSnap> unitWeapons;
@@ -381,6 +406,12 @@ struct RenderSnapshot {
 	LosMapSnap airLosMap;
 	LosMapSnap radarMap;
 	LosMapSnap jammerMap;
+	LosMapSnap sonarMap;
+	LosMapSnap sonarJammerMap;
+	bool separateJammers = false;
+
+	bool InRadar(const float3& pos, int allyTeam) const;
+	bool InJammer(const float3& pos, int allyTeam) const;
 
 	std::vector<DeferredWasmEvent> events;
 	std::vector<DeferredRenderAction> renderActions;
@@ -413,15 +444,21 @@ struct RenderSnapshot {
 		return unitsByTeam[teamId];
 	}
 
+	int SpatialCell(float position, int count) const {
+		if (!(position > 0.0f))
+			return 0;
+		return static_cast<int>(std::min(position * spatialInvCellSize, static_cast<float>(count - 1)));
+	}
+
 	template <typename Fn>
 	void ForEachUnitInBox(float minX, float minZ, float maxX, float maxZ, Fn&& fn) const {
 		EnsureSpatialGrid();
 		if (spatialGridW <= 0 || spatialGridH <= 0)
 			return;
-		const int x0 = std::clamp(static_cast<int>(minX * spatialInvCellSize), 0, spatialGridW - 1);
-		const int x1 = std::clamp(static_cast<int>(maxX * spatialInvCellSize), 0, spatialGridW - 1);
-		const int z0 = std::clamp(static_cast<int>(minZ * spatialInvCellSize), 0, spatialGridH - 1);
-		const int z1 = std::clamp(static_cast<int>(maxZ * spatialInvCellSize), 0, spatialGridH - 1);
+		const int x0 = SpatialCell(minX, spatialGridW);
+		const int x1 = SpatialCell(maxX, spatialGridW);
+		const int z0 = SpatialCell(minZ, spatialGridH);
+		const int z1 = SpatialCell(maxZ, spatialGridH);
 		for (int cz = z0; cz <= z1; ++cz) {
 			const int rowOff = cz * spatialGridW;
 			for (int cx = x0; cx <= x1; ++cx) {
@@ -437,10 +474,10 @@ struct RenderSnapshot {
 		EnsureSpatialGrid();
 		if (spatialGridW <= 0 || spatialGridH <= 0)
 			return;
-		const int x0 = std::clamp(static_cast<int>(minX * spatialInvCellSize), 0, spatialGridW - 1);
-		const int x1 = std::clamp(static_cast<int>(maxX * spatialInvCellSize), 0, spatialGridW - 1);
-		const int z0 = std::clamp(static_cast<int>(minZ * spatialInvCellSize), 0, spatialGridH - 1);
-		const int z1 = std::clamp(static_cast<int>(maxZ * spatialInvCellSize), 0, spatialGridH - 1);
+		const int x0 = SpatialCell(minX, spatialGridW);
+		const int x1 = SpatialCell(maxX, spatialGridW);
+		const int z0 = SpatialCell(minZ, spatialGridH);
+		const int z1 = SpatialCell(maxZ, spatialGridH);
 		for (int cz = z0; cz <= z1; ++cz) {
 			const int rowOff = cz * spatialGridW;
 			for (int cx = x0; cx <= x1; ++cx) {
@@ -535,11 +572,18 @@ struct RenderSnapshot {
 bool IsEnabled();
 bool IsRunning();
 bool IsSimThread();
+// Pause simulation at a step boundary for rare render-thread lifecycle changes.
+std::unique_lock<std::mutex> LockSimThread();
 
 // Active immutable snapshot for the current Render frame (returns nullptr if inactive or on Sim thread)
 const RenderSnapshot* RenderSnapshotPtr();
 
 // Render-thread snapshot-backed GUI raycast (replaces TraceRay::GuiTraceRay during overlap)
+bool IntersectSnapshotObject(const RenderSnapshot& snap, const UnitSnap& object,
+	const float3& start, const float3& dir, const float3& end, float& distance);
+bool IntersectSnapshotObject(const RenderSnapshot& snap, const FeatureSnap& object,
+	const float3& start, const float3& dir, const float3& end, float& distance);
+
 float GuiTraceRaySnapshot(
 	const RenderSnapshot& snap,
 	const float3& start,

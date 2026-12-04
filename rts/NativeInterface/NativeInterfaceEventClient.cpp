@@ -828,8 +828,12 @@ DISPATCH_MINIMAP_DRAW_CALLIN(DrawInMiniMapBackground)
 #undef DISPATCH_MINIMAP_DRAW_CALLIN
 
 bool NativeInterfaceEventClient::DrawUnit(const CUnit* unit) {
+	return DrawUnitByID((unit != nullptr) ? unit->id : -1);
+}
+
+bool NativeInterfaceEventClient::DrawUnitByID(int id) {
 	DrawUnitQuery query = {
-		.unitID = (unit != nullptr) ? unit->id : -1,
+		.unitID = id,
 		.drawMode = (game != nullptr) ? static_cast<int>(game->GetDrawMode()) : 0,
 	};
 	bool wasmValue = false;
@@ -843,8 +847,12 @@ bool NativeInterfaceEventClient::DrawUnit(const CUnit* unit) {
 }
 
 bool NativeInterfaceEventClient::DrawFeature(const CFeature* feature) {
+	return DrawFeatureByID((feature != nullptr) ? feature->id : -1);
+}
+
+bool NativeInterfaceEventClient::DrawFeatureByID(int id) {
 	DrawFeatureQuery query = {
-		.featureID = (feature != nullptr) ? feature->id : -1,
+		.featureID = id,
 		.drawMode = (game != nullptr) ? static_cast<int>(game->GetDrawMode()) : 0,
 	};
 	bool wasmValue = false;

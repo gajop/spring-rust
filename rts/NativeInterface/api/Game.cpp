@@ -90,27 +90,29 @@ static const char* CopyScratchString(const std::string& value)
 		value; \
 	}
 
-IMPL_SIMPLE_QUERY(IsCheatingEnabled, GameReady(), result->enabled = gs->cheatEnabled)
+IMPL_SIMPLE_QUERY(IsCheatingEnabled, GameReady(), result->enabled = (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->cheatEnabled : gs->cheatEnabled))
 static void NativeIsGodModeEnabled(const IsGodModeEnabledQuery* /*query*/, IsGodModeEnabledResult* result) {
 	bufferPos = 0;
 	if (!GameReady()) { result->error = &GAME_NOT_READY_ERROR; return; }
 
 	result->error = nullptr;
-	result->enabled = gs->godMode != 0;
-	result->controlAllies = (gs->godMode & GODMODE_ATC_BIT) != 0;
-	result->controlEnemies = (gs->godMode & GODMODE_ETC_BIT) != 0;
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	const auto godMode = snap ? snap->godMode : gs->godMode;
+	result->enabled = godMode != 0;
+	result->controlAllies = (godMode & GODMODE_ATC_BIT) != 0;
+	result->controlEnemies = (godMode & GODMODE_ETC_BIT) != 0;
 }
 
 IMPL_SIMPLE_QUERY(IsDevLuaEnabled, GameReady(), result->enabled = CLuaHandle::GetDevMode())
-IMPL_SIMPLE_QUERY(IsEditDefsEnabled, GameReady(), result->enabled = gs->editDefsEnabled)
-IMPL_SIMPLE_QUERY(IsNoCostEnabled, GameReady(), result->enabled = unitDefHandler->GetNoCost())
-IMPL_SIMPLE_QUERY(AreHelperAIsEnabled, GameReady(), result->enabled = !gs->noHelperAIs)
+IMPL_SIMPLE_QUERY(IsEditDefsEnabled, GameReady(), result->enabled = (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->editDefsEnabled : gs->editDefsEnabled))
+IMPL_SIMPLE_QUERY(IsNoCostEnabled, GameReady(), result->enabled = (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->noCost : unitDefHandler->GetNoCost()))
+IMPL_SIMPLE_QUERY(AreHelperAIsEnabled, GameReady(), result->enabled = !(SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->noHelperAIs : gs->noHelperAIs))
 IMPL_SIMPLE_QUERY(FixedAllies, GameReady(), result->fixed = (gameSetup != nullptr) && gameSetup->fixedAllies)
 IMPL_SIMPLE_QUERY(IsGameOver, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); result->gameOver = s ? s->gameOver : game->IsGameOver(); })
 IMPL_SIMPLE_QUERY(GetGameFrame, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); const int f = s ? s->frameNum : gs->frameNum; result->low16 = (f & 0xFFFFu); result->high16 = (f >> 16); })
 IMPL_SIMPLE_QUERY(GetGameSeconds, GameReady(), { const auto* s = SimRenderBridge::RenderSnapshotPtr(); const int f = s ? s->frameNum : gs->frameNum; result->seconds = f / static_cast<float>(GAME_SPEED); })
 IMPL_SIMPLE_QUERY(GetGaiaTeamID, GameReady(), result->teamID = teamHandler.GaiaTeamID())
-IMPL_SIMPLE_QUERY(GetTidal, GameReady(), result->strength = envResHandler.GetCurrentTidalStrength())
+IMPL_SIMPLE_QUERY(GetTidal, GameReady(), result->strength = (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->tidal : envResHandler.GetCurrentTidalStrength()))
 
 static void NativeGetGameSetupInfo(const GetGameSetupInfoQuery* /*query*/, GetGameSetupInfoResult* result) {
 	bufferPos = 0;
@@ -308,14 +310,16 @@ static void NativeGetWind(const GetWindQuery* query, GetWindResult* result) {
 	result->error = nullptr;
 	result->data.min = envResHandler.GetMinWindStrength();
 	result->data.max = envResHandler.GetMaxWindStrength();
-	result->data.current = envResHandler.GetCurrentWindStrength();
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	result->data.current = snap != nullptr ? snap->windStrength : envResHandler.GetCurrentWindStrength();
 }
 
 static void NativeGetWindVector(const GetWindVectorQuery* query, GetWindVectorResult* result) {
 	bufferPos = 0;
 	if (!GameReady()) { result->error = &GAME_NOT_READY_ERROR; return; }
 	result->error = nullptr;
-	const float3& wind = envResHandler.GetCurrentWindVec();
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	const float3& wind = snap != nullptr ? snap->wind : envResHandler.GetCurrentWindVec();
 	result->vector = {wind.x, wind.y, wind.z};
 }
 
@@ -420,15 +424,16 @@ static void NativeGetTeamStartPosition(const GetTeamStartPositionQuery* query, G
 	if (!GameReady()) { result->error = &GAME_NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM; return; }
 
-	const CTeam* team = teamHandler.Team(query->teamID);
-	if (team == nullptr) { result->error = &INTERNAL; return; }
-
-	const float3& pos = team->GetStartPos();
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	const auto* snapshotTeam = snap != nullptr ? snap->FindTeam(query->teamID) : nullptr;
+	if (snap != nullptr && snapshotTeam == nullptr) { result->error = &INVALID_TEAM; return; }
+	const CTeam* team = snap == nullptr ? teamHandler.Team(query->teamID) : nullptr;
+	const float3& pos = snapshotTeam != nullptr ? snapshotTeam->startPos : team->GetStartPos();
 	result->error = nullptr;
 	result->position.x = pos.x;
 	result->position.y = pos.y;
 	result->position.z = pos.z;
-	result->valid = team->HasValidStartPos();
+	result->valid = snapshotTeam != nullptr ? snapshotTeam->hasValidStartPos : team->HasValidStartPos();
 }
 
 static void NativeGetMapStartPositions(const GetMapStartPositionsQuery* query, GetMapStartPositionsResult* result) {

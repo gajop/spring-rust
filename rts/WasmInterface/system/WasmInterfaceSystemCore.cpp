@@ -382,7 +382,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		bool success = system->DispatchIgnoredCallin(callin, route, query, reachable,
 			primary, handled, error);
 		spring::benchmark_callins::End(aggregationStage);
-		if (!SimRenderBridge::IsSimThread() && WasmCoreHost::PendingFaults() != 0)
+		if (!SimRenderBridge::IsRunning() && WasmCoreHost::PendingFaults() != 0)
 			system->RemoveFaultedModules();
 		return success;
 	}
@@ -429,7 +429,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	spring::benchmark_callins::End(aggregationStage);
 
 	// Faults are rare. Only pay for the sweep when one actually happened.
-	if (!SimRenderBridge::IsSimThread() && WasmCoreHost::PendingFaults() != 0)
+	if (!SimRenderBridge::IsRunning() && WasmCoreHost::PendingFaults() != 0)
 		system->RemoveFaultedModules();
 	return success;
 }
@@ -513,11 +513,7 @@ void WasmInterfaceSystem::RemoveFaultedModules()
 {
 	if (SimRenderBridge::IsSimThread())
 		return;
-	// While the Sim thread is running, do not unload or mutate coreModules /
-	// coreSubscribers concurrently. Faulted plans already have hot->faulted=true
-	// and are skipped immediately on both threads; full unload happens on teardown.
-	if (SimRenderBridge::IsRunning())
-		return;
+	const auto simLock = SimRenderBridge::LockSimThread();
 	if (unitScriptEngine != nullptr) {
 		for (const CoreModuleRecord& module : coreModules) {
 			if (WasmCoreHost::ModuleFaulted(module.descriptor.name))

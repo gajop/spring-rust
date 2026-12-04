@@ -912,7 +912,7 @@ const SimRenderBridge::UnitSnap* CMiniMap::GetSelectUnitSnapshot(const float3& p
 	snap.ForEachUnitInBox(pos.x - pad, pos.z - pad, pos.x + pad, pos.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
 		if (u.isDead || u.isInVoid)
 			return;
-		if (SimRenderBridge::GetRenderUnitNoMinimap(u.id, false))
+		if (SimRenderBridge::GetRenderUnitNoMinimap(u.id, u.noMinimap))
 			return;
 		const bool vis = fullView || ((u.inLosMask | u.inRadarMask) & myBit) != 0;
 		if (!vis)
@@ -2020,8 +2020,7 @@ void CMiniMap::DrawUnitIcons() const
 		params.cullMaxZ = viewRectangle.z1;
 	}
 
-	if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
-		unitDrawer->DrawUnitMiniMapIcons(params);
+	unitDrawer->DrawUnitMiniMapIcons(params);
 
 	glDisable(GL_TEXTURE_2D); //maybe later stages need it
 
