@@ -620,6 +620,10 @@ wasm_engine_t* NewEngine(const WasmRuntimeConfig& config, bool canonicalizeAll, 
 		wasmtime_config_debug_info_set(wasmtimeConfig, true);
 	}
 	wasmtime_config_consume_fuel_set(wasmtimeConfig, config.instructionFuel != 0);
+#if defined(__SANITIZE_THREAD__) && defined(WASMTIME_FEATURE_PARALLEL_COMPILATION)
+	// The prebuilt Rust compiler transfers allocations through uninstrumented Rayon atomics.
+	wasmtime_config_parallel_compilation_set(wasmtimeConfig, false);
+#endif
 	wasmtime_config_wasm_component_model_set(wasmtimeConfig, true);
 	// Component canonical lowering can execute guest realloc while a host
 	// import is active. Keep Wasmtime's native trap handler explicit here:
