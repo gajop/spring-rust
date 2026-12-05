@@ -97,6 +97,7 @@ void IWater::SetWater(int rendererMode)
 	if (water && water->GetID() == selectedRendererID)
 		return;
 
+	const auto simLock = SimRenderBridge::LockSimThread();
 	water = nullptr;
 	try {
 		switch (selectedRendererID)

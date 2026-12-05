@@ -83,7 +83,8 @@ void CGame::SendClientProcUsage()
 
 		if (playing) {
 			const float simProcUsage = (profiler.GetTimePercentage("Sim"));
-			const float drawProcUsage = (profiler.GetTimePercentage("Draw") / std::max(1.0f, globalRendering->FPS)) * globalConfig.minDrawFPS;
+			const float drawFPS = SimRenderBridge::IsSimThread() ? SimRenderBridge::DrawFPS() : globalRendering->FPS;
+			const float drawProcUsage = (profiler.GetTimePercentage("Draw") / std::max(1.0f, drawFPS)) * globalConfig.minDrawFPS;
 			// const float totalProcUsage = simProcUsage + drawProcUsage;
 
 			// SendCPUUsage(totalProcUsage) gets used by the lag protector to adjust the sim speed.
@@ -253,7 +254,8 @@ float CGame::GetNetMessageProcessingTimeLimit() const
 	//  -> use remaining 80% for reconnecting
 	// (maxSimFPS / minDrawFPS) is desired number of simframes per drawframe
 	const float maxSimFPS    = (1.0f - globalConfig.minSimDrawBalance) * 1000.0f / std::max(0.01f, gu->avgSimFrameTime);
-	const float minDrawFPS   =         globalConfig.minSimDrawBalance  * 1000.0f / std::max(0.01f, gu->avgDrawFrameTime);
+	const float drawFrameTime = SimRenderBridge::IsSimThread() ? SimRenderBridge::AverageDrawFrameTime() : gu->avgDrawFrameTime;
+	const float minDrawFPS   =         globalConfig.minSimDrawBalance  * 1000.0f / std::max(0.01f, drawFrameTime);
 	const float simDrawRatio = maxSimFPS / minDrawFPS;
 
 	return std::clamp(simDrawRatio * gu->avgSimFrameTime, 5.0f, 1000.0f / globalConfig.minDrawFPS);
@@ -450,6 +452,8 @@ bool CGame::ClientReadNet()
 
 				p->cpuUsage = *reinterpret_cast<const    float*>(&inbuf[2]);
 				p->ping     = *reinterpret_cast<const uint32_t*>(&inbuf[6]);
+				if (onSimThread)
+					SimRenderBridge::MarkSimStateDirty();
 
 				AddTraffic(playerNum, packetCode, dataLength);
 			} break;
@@ -1422,6 +1426,8 @@ bool CGame::ClientReadNet()
 					// FIXME NETMSG_ALLIANCE need to reset unit allyTeams
 					// FIXME NETMSG_ALLIANCE need a call-in for AIs
 					teamHandler.SetAlly(fromAllyTeam, whichAllyTeam, allied);
+					if (onSimThread)
+						SimRenderBridge::MarkSimStateDirty();
 
 					// inform the players (do integer promotion because uint8 gets printed as char)
 					std::ostringstream msg;

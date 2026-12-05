@@ -1282,6 +1282,13 @@ int CGame::TextEditing(const std::string& utf8Text, unsigned int start, unsigned
 }
 
 
+namespace {
+	struct ScopedSyncedCode {
+		ScopedSyncedCode() { ENTER_SYNCED_CODE(); }
+		~ScopedSyncedCode() { LEAVE_SYNCED_CODE(); }
+	};
+}
+
 void CGame::StepSimThreadOnce()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1292,7 +1299,7 @@ void CGame::StepSimThreadOnce()
 	if (playing && gameServer != nullptr && videoCapturing->AllowRecord())
 		gameServer->CreateNewFrame(false, true);
 
-	ENTER_SYNCED_CODE();
+	const ScopedSyncedCode syncedCode;
 	SendClientProcUsage();
 	ClientReadNet(); // issues new SimFrame()s
 	static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
@@ -1311,7 +1318,6 @@ void CGame::StepSimThreadOnce()
 			GameEnd({}, true);
 	}
 
-	LEAVE_SYNCED_CODE();
 }
 
 bool CGame::Update()
@@ -1401,7 +1407,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 		gu->gameTime += modGameDeltaTimeSecs;
 		gu->modGameTime += (modGameDeltaTimeSecs * curSpeedFactor * (1 - curPaused));
 
-		totalGameTime += (modGameDeltaTimeSecs * (playing && !gameOver));
+		totalGameTime += (modGameDeltaTimeSecs * (playing && !(renderSnap != nullptr ? renderSnap->gameOver : gameOver.load())));
 		updateDeltaSeconds = modGameDeltaTimeSecs;
 	}
 
@@ -1542,7 +1548,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	lastSimFrame = curFrameNum;
 
 	// set camera
-	camHandler->UpdateController(playerHandler.Player(gu->myPlayerNum), gu->fpsMode);
+	camHandler->UpdateController(gu->myPlayerNum, gu->fpsMode);
 
 	lineDrawer.UpdateLineStipple();
 
@@ -1691,7 +1697,8 @@ bool CGame::Draw() {
 					selectedUnitsHandler.possibleCommandsChanged |= (act.intArg < 0 ||
 						selectedUnitsHandler.selectedUnits.find(act.intArg) != selectedUnitsHandler.selectedUnits.end());
 					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating:
+				case SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating: {
+					const auto simLock = SimRenderBridge::LockSimThread();
 					gu->spectating = true;
 					gu->spectatingFullView = true;
 					gu->spectatingFullSelect = true;
@@ -1701,7 +1708,9 @@ bool CGame::Draw() {
 						readMap->BecomeSpectator();
 					unitTracker.Disable();
 					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam:
+				}
+				case SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam: {
+					const auto simLock = SimRenderBridge::LockSimThread();
 					gu->myPlayingTeam = gu->myTeam = act.intArg;
 					gu->myPlayingAllyTeam = gu->myAllyTeam = teamHandler.AllyTeam(gu->myTeam);
 					gu->spectating = false;
@@ -1711,6 +1720,7 @@ bool CGame::Draw() {
 					selectedUnitsHandler.ClearSelectedSnapshot();
 					unitTracker.Disable();
 					break;
+				}
 				case SimRenderBridge::DeferredRenderAction::Kind::FpsControlStart:
 					selectedUnitsHandler.ClearSelectedSnapshot();
 					gu->fpsMode = true;
@@ -1748,12 +1758,13 @@ bool CGame::Draw() {
 			waitCommandsAI.Update();
 			for (auto& grouphandler : uiGroupHandlers)
 				grouphandler.Update();
-			if (gu != nullptr && playerHandler.IsValidPlayer(gu->myPlayerNum)) {
-				if (CPlayer* p = playerHandler.Player(gu->myPlayerNum); p != nullptr)
-					p->fpsController.SendStateUpdate();
+			{
+				const auto simLock = SimRenderBridge::LockSimThread();
+				if (gu->fpsMode && playerHandler.IsValidPlayer(gu->myPlayerNum))
+					playerHandler.Player(gu->myPlayerNum)->fpsController.SendStateUpdate();
+				if (activeSnap != nullptr)
+					CTeamHighlight::Update(activeSnap->frameNum);
 			}
-			if (activeSnap != nullptr)
-				CTeamHighlight::Update(activeSnap->frameNum);
 		}
 	}
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
@@ -1794,6 +1805,7 @@ bool CGame::Draw() {
 	}
 
 	if (globalRendering->drawDebug) {
+		const auto simLock = SimRenderBridge::LockSimThread();
 		const float deltaFrameTime = (currentTimePreUpdate - lastSimFrameTime).toMilliSecsf();
 		const float deltaNetPacketProcTime  = (currentTimePreUpdate - lastNetPacketProcessTime ).toMilliSecsf();
 		const float deltaReceivedPacketTime = (currentTimePreUpdate - lastReceivedNetPacketTime).toMilliSecsf();
@@ -1898,6 +1910,8 @@ bool CGame::Draw() {
 	const spring_time currentTimePostDraw = spring_gettime();
 	const spring_time currentFrameDrawTime = currentTimePostDraw - currentTimePreDraw;
 	gu->avgDrawFrameTime = mix(gu->avgDrawFrameTime, currentFrameDrawTime.toMilliSecsf(), 0.05f);
+	if (activeSnap != nullptr)
+		SimRenderBridge::PublishDrawTiming(globalRendering->FPS, gu->avgDrawFrameTime);
 
 	eventHandler.DbgTimingInfo(TIMING_VIDEO, currentTimePreDraw, currentTimePostDraw);
 	globalRendering->SetGLTimeStamp(CGlobalRendering::FRAME_END_TIME_QUERY_IDX);
@@ -1954,7 +1968,8 @@ void CGame::DrawInterfaceWidgets()
 		static constexpr float4 white(0.9f, 0.9f, 0.9f, 1.0f);
 		smallFont->SetColors(&white, NULL);
 
-		const int seconds = (gs->frameNum / GAME_SPEED);
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		const int seconds = (snap != nullptr ? snap->frameNum : gs->frameNum) / GAME_SPEED;
 		if (seconds < 3600) {
 			smallFont->glFormat(0.99f, 0.94f, 1.0f, INF_FONT_FLAGS, "%02i:%02i", seconds / 60, seconds % 60);
 		} else {
@@ -1969,9 +1984,12 @@ void CGame::DrawInterfaceWidgets()
 	}
 
 	if (showSpeed) {
-		const float4 speedcol(1.0f, gs->speedFactor < gs->wantedSpeedFactor * 0.99f ? 0.25f : 1.0f, 0.25f, 1.0f);
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		const float speed = snap != nullptr ? snap->speedFactor : gs->speedFactor;
+		const float wanted = snap != nullptr ? snap->wantedSpeedFactor : gs->wantedSpeedFactor;
+		const float4 speedcol(1.0f, speed < wanted * 0.99f ? 0.25f : 1.0f, 0.25f, 1.0f);
 		smallFont->SetColors(&speedcol, NULL);
-		smallFont->glFormat(0.99f, 0.90f, 1.0f, INF_FONT_FLAGS, "%2.2f", gs->speedFactor);
+		smallFont->glFormat(0.99f, 0.90f, 1.0f, INF_FONT_FLAGS, "%2.2f", speed);
 	}
 
 	CPlayerRosterDrawer::Draw();
@@ -2032,16 +2050,28 @@ bool CGame::StartPlaying()
 	if (!SimRenderBridge::IsEnabled())
 		return false;
 	if (luaUI != nullptr || luaRules != nullptr || luaGaia != nullptr) {
-		LOG_L(L_WARNING, "SimRenderOverlap is unavailable while legacy Lua game handlers are loaded");
+		LOG("SimRenderOverlap is unavailable while legacy Lua game handlers are loaded");
 		return false;
 	}
+	if (nativeInterfaceSystem != nullptr && nativeInterfaceSystem->HasNativeLibrary()) {
+		LOG("SimRenderOverlap is unavailable while a native game library is loaded");
+		return false;
+	}
+	if (nativeInterfaceSystem != nullptr) {
+		auto* wasm = nativeInterfaceSystem->GetWasmInterfaceSystem();
+		if (wasm != nullptr && wasm->HasCoreModules(WasmEnvironment::All)) {
+			LOG("SimRenderOverlap is unavailable while a standalone Wasm game module is loaded");
+			return false;
+		}
+	}
+
 	return true;
 }
 
 static const char* const tracingSimFrameName = "SimFrame";
 
 void CGame::SimFrame() {
-	ENTER_SYNCED_CODE();
+	const ScopedSyncedCode syncedCode;
 	ASSERT_SYNCED(gsRNG.GetGenState());
 
 	DumpRNG(-1, -1);
@@ -2224,7 +2254,6 @@ void CGame::SimFrame() {
 	DumpState(-1, -1, 1, std::nullopt);
 
 	ASSERT_SYNCED(gsRNG.GetGenState());
-	LEAVE_SYNCED_CODE();
 }
 
 

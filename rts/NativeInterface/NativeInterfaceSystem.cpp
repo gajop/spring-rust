@@ -482,7 +482,15 @@ void NativeInterfaceSystem::ShutdownModules() {
 	pImpl->wasmSystem->UnloadAll();
 }
 
+bool NativeInterfaceSystem::HasNativeLibrary() const {
+	return pImpl->sharedLib != nullptr;
+}
+
 void NativeInterfaceSystem::Reload() {
+	if (SimRenderBridge::IsRunning()) {
+		LOG("Native module reload requires restarting the match with SimRenderOverlap disabled");
+		return;
+	}
 	pImpl->RequestReload();
 }
 

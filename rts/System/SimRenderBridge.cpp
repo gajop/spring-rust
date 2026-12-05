@@ -68,6 +68,10 @@
 #include "System/Log/ILog.h"
 #include "System/Misc/TracyDefs.h"
 #include "System/Sync/FPUCheck.h"
+#include "System/Sync/SyncChecker.h"
+#include "NativeInterface/NativeInterfaceSystem.h"
+#include "WasmInterface/system/WasmInterfaceSystem.h"
+#include "Rendering/GlobalRendering.h"
 #include "System/Threading/SpringThreading.h"
 
 CONFIG(bool, SimRenderOverlap).defaultValue(false).description(
@@ -88,11 +92,14 @@ std::atomic<bool> g_stopRequested{false};
 std::atomic<std::uint64_t> g_publishedSimFrames{0};
 std::atomic<std::uint64_t> g_adoptedRenderFrames{0};
 std::atomic<std::uint64_t> g_overlappedRenderFrames{0};
+std::atomic<float> g_drawFPS{0.0f};
+std::atomic<float> g_avgDrawFrameTime{0.001f};
 
 std::thread g_simThread;
 std::mutex g_publishMutex;
-std::mutex g_simStepMutex;
+std::recursive_mutex g_simStepMutex;
 std::condition_variable g_lockstepCv;
+bool g_simThreadExited = false; // guarded by g_publishMutex
 std::uint64_t g_completedRenderFrames = 0;
 std::uint64_t g_completedLockstepSteps = 0;
 std::array<RenderSnapshot, 3> g_slots;
@@ -540,6 +547,9 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.frameNum = (gs != nullptr) ? gs->frameNum : 0;
 	out.paused = (gs != nullptr) ? gs->paused : false;
 	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
+#ifdef SYNCCHECK
+	out.prevFrameChecksum = CSyncChecker::GetPrevChecksum();
+#endif
 	out.cheatEnabled = gs->cheatEnabled;
 	out.godMode = gs->godMode;
 	out.editDefsEnabled = gs->editDefsEnabled;
@@ -826,7 +836,6 @@ void SimThreadMain(CGame* gamePtr)
 			g_simThreadError = ex.what();
 		}
 		g_hasSimThreadError.store(true, std::memory_order_release);
-		g_lockstepCv.notify_all();
 	} catch (...) {
 		LOG_L(L_FATAL, "[SimRenderBridge] Unknown exception on SimThread");
 		{
@@ -834,8 +843,13 @@ void SimThreadMain(CGame* gamePtr)
 			g_simThreadError = "Unknown exception on SimThread";
 		}
 		g_hasSimThreadError.store(true, std::memory_order_release);
-		g_lockstepCv.notify_all();
 	}
+
+	{
+		std::lock_guard lock(g_publishMutex);
+		g_simThreadExited = true;
+	}
+	g_lockstepCv.notify_all();
 
 	isSimThread = false;
 	LOG("[SimRenderBridge] Dedicated Sim thread stopped (published=%llu adopted=%llu overlapped=%llu)",
@@ -961,13 +975,11 @@ bool IsEnabled()
 #endif
 }
 
-std::unique_lock<std::mutex> LockSimThread()
+std::unique_lock<std::recursive_mutex> LockSimThread()
 {
-	assert(!IsSimThread());
-	std::unique_lock lock(g_simStepMutex, std::defer_lock);
-	if (IsRunning())
-		lock.lock();
-	return lock;
+	if (IsRunning() && !isSimThread)
+		return std::unique_lock(g_simStepMutex);
+	return {};
 }
 
 ScopedWasmEventReplay::ScopedWasmEventReplay(int frameNum, const ProjectileEventSnap* projectile)
@@ -1243,6 +1255,8 @@ void StartSimThread(CGame* gamePtr)
 	g_publishedSimFrames.store(0);
 	g_adoptedRenderFrames.store(0);
 	g_overlappedRenderFrames.store(0);
+	g_drawFPS.store(globalRendering->FPS, std::memory_order_relaxed);
+	g_avgDrawFrameTime.store(gu->avgDrawFrameTime, std::memory_order_relaxed);
 
 	try {
 		// Keep the new thread parked at the step boundary until startup commits.
@@ -1251,11 +1265,16 @@ void StartSimThread(CGame* gamePtr)
 		g_readyIdx = -1;
 		g_renderReadIdx = 1;
 		g_spareIdx = 2;
+		g_simThreadExited = false;
 		g_completedRenderFrames = 0;
 		g_completedLockstepSteps = 0;
 		g_simFrameEvents.clear();
 		for (auto& slot : g_slots)
 			slot.events.clear();
+		if (auto* native = NativeInterfaceSystem::s_instance) {
+			if (auto* wasm = native->GetWasmInterfaceSystem())
+				wasm->PrepareOverlap();
+		}
 		g_internedParamKeys.emplace();
 		CaptureSnapshot(gamePtr, g_slots[g_renderReadIdx]);
 		// Seed render-thread material, piece-LOD, and group tables from any objects configured during GameStart.
@@ -1305,10 +1324,10 @@ void StartSimThread(CGame* gamePtr)
 		running.store(true, std::memory_order_release);
 	} catch (const std::exception& ex) {
 		ClearOverlapState();
-		LOG_L(L_WARNING, "SimRenderOverlap initialization failed, using normal simulation: %s", ex.what());
+		LOG("SimRenderOverlap initialization failed, using normal simulation: %s", ex.what());
 	} catch (...) {
 		ClearOverlapState();
-		LOG_L(L_WARNING, "SimRenderOverlap initialization failed, using normal simulation");
+		LOG("SimRenderOverlap initialization failed, using normal simulation");
 	}
 }
 
@@ -1317,14 +1336,28 @@ void StopSimThread()
 	if (!running.load() && !g_simThread.joinable())
 		return;
 
-	g_stopRequested.store(true, std::memory_order_release);
+	{
+		std::lock_guard lock(g_publishMutex);
+		g_stopRequested.store(true, std::memory_order_release);
+	}
 	g_lockstepCv.notify_all();
 	if (g_simThread.joinable())
 		g_simThread.join();
 
 	running.store(false, std::memory_order_release);
+	g_hasSimThreadError.store(false, std::memory_order_release);
+	g_simThreadError.clear();
 	ClearOverlapState();
 }
+
+void PublishDrawTiming(float fps, float avgFrameTime)
+{
+	g_drawFPS.store(fps, std::memory_order_relaxed);
+	g_avgDrawFrameTime.store(avgFrameTime, std::memory_order_relaxed);
+}
+
+float DrawFPS() { return g_drawFPS.load(std::memory_order_relaxed); }
+float AverageDrawFrameTime() { return g_avgDrawFrameTime.load(std::memory_order_relaxed); }
 
 void CheckSimThreadError()
 {
@@ -1517,7 +1550,7 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		// that step even if it completed without publishing (e.g. paused).
 		g_lockstepCv.wait(lock, [] {
 			return !videoCapturing->AllowRecord() || g_readyIdx != -1 || g_completedLockstepSteps >= g_completedRenderFrames ||
-				g_stopRequested.load(std::memory_order_acquire) || g_hasSimThreadError.load(std::memory_order_acquire);
+				g_stopRequested.load(std::memory_order_acquire) || g_simThreadExited;
 		});
 		if (g_readyIdx != -1) {
 			g_spareIdx = g_renderReadIdx;

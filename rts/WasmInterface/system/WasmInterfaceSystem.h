@@ -52,6 +52,7 @@ public:
 		std::string& error);
 	void UnloadAll();
 	void Update();
+	void PrepareOverlap();
 	// Advance every synced Core guest exactly once at the simulation frame
 	// boundary. This is separate from Update(), which runs on the unsynced
 	// render/update path and cannot drive deterministic CUS tasks.
@@ -137,13 +138,14 @@ private:
 	};
 
 	const CoreSubscriberIndex& Subscribers();
-	void InvalidateSubscribers() { coreSubscribersDirty = true; }
+	void InvalidateSubscribers();
 	bool DispatchIgnoredCallin(WasmCoreCallin callin,
 		const CoreSubscriberIndex::CallinRoute& route, const void* query,
 		std::uint32_t reachable, std::span<const WasmEnvironment> primary,
 		bool& handled, std::string& error);
 	bool ResetBudgetWindow(bool synced, std::string& error);
 	void RemoveFaultedModules();
+	void RemoveFaultedSyncedBackends();
 	void RemoveFaultedUnsyncedModules() { RemoveFaultedModules(); }
 
 	class CoreDispatchRegistration {

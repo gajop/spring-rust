@@ -102,6 +102,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 
+#include "System/SimRenderBridge.h"
 #include "System/EventHandler.h"
 #include "System/GlobalConfig.h"
 #include "System/SafeUtil.h"
@@ -748,6 +749,21 @@ public:
 
 		// XXX this code is duplicated in CGroup::CalculateCenter()
 		float3 pos;
+
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			std::size_t count = 0;
+			for (const int unitID : selUnits) {
+				if (const auto* unit = snap->FindUnit(unitID); unit != nullptr && !unit->isDead) {
+					pos += unit->midPos;
+					++count;
+				}
+			}
+			if (count == 0)
+				return false;
+			camHandler->CameraTransition(0.6f);
+			camHandler->GetCurrentController().SetPos(pos * (1.0f / count));
+			return true;
+		}
 
 		for (const int unitID: selUnits) {
 			pos += (unitHandler.GetUnit(unitID))->midPos;
@@ -2061,7 +2077,8 @@ public:
 			" The engine will try to simulate more frames per second") {}
 
 	bool Execute(const UnsyncedAction& action) const final {
-		float speed = gs->wantedSpeedFactor;
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		float speed = snap != nullptr ? snap->wantedSpeedFactor : gs->wantedSpeedFactor;
 		if (speed < 5) {
 			speed += (speed < 2) ? 0.1f : 0.2f;
 			float fPart = speed - (int)speed;
@@ -2089,7 +2106,8 @@ public:
 	bool Execute(const UnsyncedAction& action) const final {
 		int index = 0;
 
-		float speed = gs->wantedSpeedFactor;
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		float speed = snap != nullptr ? snap->wantedSpeedFactor : gs->wantedSpeedFactor;
 		float fract = 0.0f;
 
 		constexpr float range[] = {2.0f, 5.0f, 10.0f, std::numeric_limits<float>::max()};

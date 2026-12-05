@@ -85,7 +85,7 @@ public:
 	void Kill();
 	void InitControllers();
 	void KillControllers();
-	void UpdateController(CPlayer* player, bool fpsMode);
+	void UpdateController(int playerNum, bool fpsMode);
 
 	void SetCameraMode(unsigned int mode);
 	void SetCameraMode(const std::string& mode);

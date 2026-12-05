@@ -415,6 +415,7 @@ struct PlayerSnap {
 
 struct RenderSnapshot {
 	int frameNum = 0;
+	unsigned prevFrameChecksum = 0;
 	bool paused = false;
 	bool gameOver = false;
 	bool cheatEnabled = false;
@@ -640,7 +641,7 @@ struct RenderSnapshot {
 // Lifecycle & mode queries
 bool IsEnabled();
 // Pause simulation at a step boundary for rare render-thread lifecycle changes.
-std::unique_lock<std::mutex> LockSimThread();
+std::unique_lock<std::recursive_mutex> LockSimThread();
 
 // Render-thread snapshot-backed GUI raycast (replaces TraceRay::GuiTraceRay during overlap)
 bool IntersectSnapshotObject(const RenderSnapshot& snap, const UnitSnap& object,
@@ -685,6 +686,9 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 void EndRenderFrame();
 // Called on the Render/Main thread in CGame::Update() to surface any exception caught on the Sim thread
 void CheckSimThreadError();
+void PublishDrawTiming(float fps, float avgFrameTime);
+float DrawFPS();
+float AverageDrawFrameTime();
 
 // Render-thread-owned material & render-flag state (never touched by Sim thread)
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId);

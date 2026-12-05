@@ -22,6 +22,7 @@
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
+#include "System/SimRenderBridge.h"
 #include "System/Log/ILog.h"
 #include "System/Exceptions.h"
 
@@ -443,8 +444,11 @@ void CDynWater::Update()
 		float3 pos = camera->GetPos() + mouse->dir * (-camera->GetPos().y / mouse->dir.y);
 		AddSplash(pos, 20, 1);
 	}*/
-	AddShipWakes();
-	AddExplosions();
+	{
+		const auto simLock = SimRenderBridge::LockSimThread();
+		AddShipWakes();
+		AddExplosions();
+	}
 	DrawDetailNormalTex();
 	DrawWaves();
 

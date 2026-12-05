@@ -146,6 +146,20 @@ const WasmInterfaceSystem::CoreSubscriberIndex& WasmInterfaceSystem::Subscribers
 	return coreSubscribers;
 }
 
+void WasmInterfaceSystem::PrepareOverlap()
+{
+	(void)Subscribers();
+}
+
+void WasmInterfaceSystem::InvalidateSubscribers()
+{
+	coreSubscribersDirty = true;
+	// Overlap mutations are made with the sim parked. Publish the rebuilt
+	// index before allowing either reader back into core dispatch.
+	if (SimRenderBridge::IsRunning())
+		(void)Subscribers();
+}
+
 WasmInterfaceSystem::CoreDispatchRegistration::CoreDispatchRegistration(
 	WasmInterfaceSystem* system)
 	: owner(system)
@@ -250,15 +264,21 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	// On the dedicated Sim thread, queue unsynced-targeted HandleLuaMsg and the
 	// unsynced + UI half of synced broadcast events for replay on the Render thread,
 	// and dispatch ONLY synced worlds here.
-	if (onSimThread && !synced && callin == CoreCallinOf("HandleLuaMsg")) {
-		const CoreSubscriberIndex& subCheck = system->Subscribers();
-		const CoreSubscriberIndex::CallinRoute& routeCheck = subCheck.Route(callin);
-		if ((routeCheck.environmentMask & (unsyncedBits | uiBit)) != 0 && query != nullptr) {
-			const auto* q = static_cast<const HandleLuaMsgQuery*>(query);
-			const std::size_t extraLen = (q->data != nullptr && q->dataLength > 0)
-				? static_cast<std::size_t>(q->dataLength) : 0;
-			SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
-				q, sizeof(HandleLuaMsgQuery), q->data, extraLen);
+	if (onSimThread && !synced) {
+		const auto& route = system->Subscribers().Route(callin);
+		const auto ordinal = static_cast<std::uint32_t>(callin);
+		if ((route.environmentMask & (unsyncedBits | uiBit)) != 0 && query != nullptr) {
+			if (callin == CoreCallinOf("HandleLuaMsg")) {
+				const auto* q = static_cast<const HandleLuaMsgQuery*>(query);
+				const std::size_t extraLen = q->data != nullptr && q->dataLength > 0 ? q->dataLength : 0;
+				SimRenderBridge::QueueDeferredWasmEvent(ordinal, q, sizeof(*q), q->data, extraLen);
+			} else if (callin == CoreCallinOf("Pong")) {
+				SimRenderBridge::QueueDeferredWasmEvent(ordinal, query, sizeof(PongQuery));
+			} else if (callin == CoreCallinOf("GameProgress")) {
+				SimRenderBridge::QueueDeferredWasmEvent(ordinal, query, sizeof(GameProgressQuery));
+			} else if (callin == CoreCallinOf("RenderUnitDestroyed")) {
+				SimRenderBridge::QueueDeferredWasmEvent(ordinal, query, sizeof(RenderUnitDestroyedQuery));
+			}
 		}
 		spring::benchmark_callins::End(selectionStage);
 		return true;
@@ -282,7 +302,6 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			else if (callin == CoreCallinOf("GameFramePost"))         queuePod(sizeof(GameFramePostQuery));
 			else if (callin == CoreCallinOf("UnitCreated"))           queuePod(sizeof(UnitCreatedQuery));
 			else if (callin == CoreCallinOf("UnitDestroyed"))         queuePod(sizeof(UnitDestroyedQuery));
-			else if (callin == CoreCallinOf("RenderUnitDestroyed"))   queuePod(sizeof(RenderUnitDestroyedQuery));
 			else if (callin == CoreCallinOf("UnitDamaged"))           queuePod(sizeof(UnitDamagedQuery));
 			else if (callin == CoreCallinOf("UnitFinished"))          queuePod(sizeof(UnitFinishedQuery));
 			else if (callin == CoreCallinOf("UnitFromFactory"))       queuePod(sizeof(UnitFromFactoryQuery));
@@ -389,8 +408,12 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			primary, handled, error);
 		deferBroadcast();
 		spring::benchmark_callins::End(aggregationStage);
-		if (WasmCoreHost::PendingFaults() != 0 && !SimRenderBridge::IsRunning())
-			system->RemoveFaultedModules();
+		if (WasmCoreHost::PendingFaults() != 0) {
+			if (onSimThread)
+				system->RemoveFaultedSyncedBackends();
+			else if (!SimRenderBridge::IsRunning())
+				system->RemoveFaultedModules();
+		}
 		return success;
 	}
 
@@ -438,8 +461,12 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	spring::benchmark_callins::End(aggregationStage);
 
 	// Faults are rare. Only pay for the sweep when one actually happened.
-	if (WasmCoreHost::PendingFaults() != 0 && !SimRenderBridge::IsRunning())
-		system->RemoveFaultedModules();
+	if (WasmCoreHost::PendingFaults() != 0) {
+		if (onSimThread)
+			system->RemoveFaultedSyncedBackends();
+		else if (!SimRenderBridge::IsRunning())
+			system->RemoveFaultedModules();
+	}
 	return success;
 }
 
@@ -518,19 +545,38 @@ bool WasmInterfaceSystem::ResetBudgetWindow(bool synced, std::string& error)
 	return true;
 }
 
+void WasmInterfaceSystem::RemoveFaultedSyncedBackends()
+{
+	if (unitScriptEngine == nullptr)
+		return;
+	for (const CoreModuleRecord& module : coreModules) {
+		if (WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced &&
+			module.host != nullptr && unitScriptEngine->HasCusBackend(module.host) &&
+			WasmCoreHost::ModuleFaulted(module.descriptor.name))
+			unitScriptEngine->RemoveCusBackend(module.host);
+	}
+}
+
 void WasmInterfaceSystem::RemoveFaultedModules()
 {
 	if (SimRenderBridge::IsSimThread())
 		return;
 	const auto simLock = SimRenderBridge::LockSimThread();
-	if (unitScriptEngine != nullptr) {
+	const bool overlapping = SimRenderBridge::IsRunning();
+	const auto shouldRemove = [overlapping](const CoreModuleRecord& module) {
+		// Faulted synced hosts stay inert until teardown. Their CUS backends
+		// are retired on the worker at a synced dispatch boundary.
+		return (!overlapping || !WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced) &&
+			WasmCoreHost::ModuleFaulted(module.descriptor.name);
+	};
+	if (!overlapping && unitScriptEngine != nullptr) {
 		for (const CoreModuleRecord& module : coreModules) {
-			if (WasmCoreHost::ModuleFaulted(module.descriptor.name))
+			if (shouldRemove(module))
 				unitScriptEngine->RemoveCusBackend(module.host);
 		}
 	}
 	for (const CoreModuleRecord& module : coreModules) {
-		if (!WasmCoreHost::ModuleFaulted(module.descriptor.name))
+		if (!shouldRemove(module))
 			continue;
 		const std::string reason = WasmCoreHost::FaultReason(module.host);
 		LOG_L(L_WARNING, "Core Wasm module %s was deregistered due to fault: %s",
@@ -544,12 +590,12 @@ void WasmInterfaceSystem::RemoveFaultedModules()
 		}
 	}
 	for (const CoreModuleRecord& module : coreModules) {
-		if (WasmCoreHost::ModuleFaulted(module.descriptor.name) && module.host != nullptr)
+		if (shouldRemove(module) && module.host != nullptr)
 			deferredRmlOwners.push_back(module.host);
 	}
 	bool removed = false;
 	for (const CoreModuleRecord& module: coreModules) {
-		if (!WasmCoreHost::ModuleFaulted(module.descriptor.name))
+		if (!shouldRemove(module))
 			continue;
 		// Another system (notably Intro during threaded game loading) must not
 		// delete this system's cached handles while it is using them.

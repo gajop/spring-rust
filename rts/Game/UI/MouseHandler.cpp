@@ -801,8 +801,17 @@ std::string CMouseHandler::GetCurrentTooltip() const
 		std::int32_t hitFeatureId = -1;
 		dist = SimRenderBridge::GuiTraceRaySnapshot(*snap, camera->GetPos(), dir, range, hitUnitId, hitFeatureId, true, false, true);
 		if (hitUnitId >= 0) {
-			if (const auto* u = snap->FindUnit(hitUnitId); u != nullptr && u->unitDef != nullptr)
-				return u->unitDef->humanName;
+			if (const auto* u = snap->FindUnit(hitUnitId); u != nullptr && u->unitDef != nullptr) {
+				const int allyTeam = gu->myAllyTeam;
+				const bool enemy = !gu->spectatingFullView && u->allyTeam != allyTeam;
+				if (enemy && !u->inLosMask.Contains(allyTeam) &&
+					!(u->prevLosMask.Contains(allyTeam) && u->contraRadarMask.Contains(allyTeam)))
+					return "Enemy unit";
+
+				const UnitDef* definition = enemy && u->unitDef->decoyDef != nullptr
+					? u->unitDef->decoyDef : u->unitDef;
+				return definition->humanName;
+			}
 		}
 		if (hitFeatureId >= 0) {
 			if (const auto* f = snap->FindFeature(hitFeatureId); f != nullptr && f->featureDef != nullptr)

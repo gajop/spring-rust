@@ -214,12 +214,14 @@ void UniformConstants::UpdateMatricesImpl(UniformMatricesBuffer* updateBuffer)
 
 void UniformConstants::UpdateParamsImpl(UniformParamsBuffer* updateBuffer)
 {
-	updateBuffer->rndVec3 = guRNG.NextVector();
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	static CGlobalUnsyncedRNG renderRNG;
+	auto& drawRNG = snap != nullptr ? renderRNG : guRNG;
+	updateBuffer->rndVec3 = drawRNG.NextVector();
 	//TODO add something else
 	updateBuffer->renderCaps =
 		globalRendering->supportClipSpaceControl << 0;
 
-	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
 	const int simFrame = snap != nullptr ? snap->frameNum : gs->frameNum;
 	updateBuffer->timeInfo = float4{static_cast<float>(simFrame), spring_tomsecs(globalRendering->grTime) * 0.001f, (std::max(0, simFrame) + globalRendering->timeOffset) / GAME_SPEED, globalRendering->timeOffset}; //gameFrame, drawSeconds, interpolated(unsynced)GameSeconds(synced), frameTimeOffset
 	updateBuffer->viewGeometry = float4{(float)globalRendering->viewSizeX, (float)globalRendering->viewSizeY, (float)globalRendering->viewPosX, (float)globalRendering->viewPosY}; //vsx, vsy, vpx, vpy

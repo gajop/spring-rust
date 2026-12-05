@@ -1,5 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/SimRenderBridge.h"
+#include "Game/Players/PlayerHandler.h"
+
 #include <cmath>
 #include <cstring> // memset
 #include <cstdlib>
@@ -269,11 +272,10 @@ void CCameraHandler::ConfigNotify(const std::string& key, const std::string& val
 	}
 }
 
-void CCameraHandler::UpdateController(CPlayer* player, bool fpsMode)
+void CCameraHandler::UpdateController(int playerNum, bool fpsMode)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	CCameraController& camCon = GetCurrentController();
-	FPSUnitController& fpsCon = player->fpsController;
 
 	const bool fusEdgeMove = ( globalRendering->fullScreen && fullscreenEdgeMove);
 	const bool winEdgeMove = (!globalRendering->fullScreen && windowedEdgeMove);
@@ -285,9 +287,22 @@ void CCameraHandler::UpdateController(CPlayer* player, bool fpsMode)
 		UpdateTransition();
 	}
 
-	if (fpsCon.oldDCpos != ZeroVector) {
-		camCon.SetPos(fpsCon.oldDCpos);
-		fpsCon.oldDCpos = ZeroVector;
+	if (!SimRenderBridge::IsRunning()) {
+		auto& oldPos = playerHandler.Player(playerNum)->fpsController.oldDCpos;
+		if (oldPos != ZeroVector) {
+			camCon.SetPos(oldPos);
+			oldPos = ZeroVector;
+		}
+	} else if (fpsMode) {
+		float3 oldPos;
+		{
+			const auto simLock = SimRenderBridge::LockSimThread();
+			auto& fpsPos = playerHandler.Player(playerNum)->fpsController.oldDCpos;
+			oldPos = fpsPos;
+			fpsPos = ZeroVector;
+		}
+		if (oldPos != ZeroVector)
+			camCon.SetPos(oldPos);
 	}
 
 	if (!fpsMode)

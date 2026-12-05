@@ -330,6 +330,8 @@ void WasmInterfaceSystem::ProcessDeferredRmlCleanup()
 
 void WasmInterfaceSystem::Tick(std::uint32_t frame)
 {
+	if (WasmCoreHost::PendingFaults() != 0 && SimRenderBridge::IsSimThread())
+		RemoveFaultedSyncedBackends();
 	// A host the unit script engine drives is ticked there, before piece animations are
 	// integrated; ticking it here too ran every CUS script twice a frame.
 	for (const CoreModuleRecord& module : coreModules) {

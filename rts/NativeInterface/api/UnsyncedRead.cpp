@@ -804,7 +804,8 @@ static void NativeGetPrevFrameSyncChecksum(const GetPrevFrameSyncChecksumQuery* 
 
 	unsigned checksum = 0;
 #ifdef SYNCCHECK
-	checksum = CSyncChecker::GetPrevChecksum();
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	checksum = snap != nullptr ? snap->prevFrameChecksum : CSyncChecker::GetPrevChecksum();
 #endif
 
 	char checksumString[9];
