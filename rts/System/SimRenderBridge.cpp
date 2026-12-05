@@ -1827,6 +1827,9 @@ void CaptureDeferredEventObjects(int unitId, int otherUnitId, int attackerId, in
 		if (const auto* unit = unitHandler.GetUnit(unitIds[i]); unit != nullptr) {
 			auto captured = std::make_shared<UnitSnap>();
 			CaptureUnitSnap(unit, allyTeams, nullptr, *captured);
+			captured->rulesParamOffset = static_cast<std::uint32_t>(event.unitRulesParams.size());
+			CopyRulesParams(unit->modParams, event.unitRulesParams);
+			captured->rulesParamCount = static_cast<std::uint32_t>(event.unitRulesParams.size()) - captured->rulesParamOffset;
 			event.units[i] = std::move(captured);
 		}
 	}

@@ -63,6 +63,7 @@ struct LocalPerspective {
 
 struct UnitSnap;
 struct FeatureSnap;
+struct RulesParamSnap;
 
 struct DeferredWasmEvent {
 	std::uint32_t callinOrdinal = 0;
@@ -71,6 +72,8 @@ struct DeferredWasmEvent {
 	int frameNum = -1;
 	LocalPerspective perspective;
 	std::array<std::shared_ptr<const UnitSnap>, 3> units;
+	// Each event unit's parameter range points into this array.
+	std::vector<RulesParamSnap> unitRulesParams;
 	std::shared_ptr<const FeatureSnap> feature;
 	std::optional<AllyTeamMask> positionVisible;
 	float3 visiblePosition;
@@ -780,11 +783,20 @@ struct RenderSnapshot {
 		return (idx >= 0) ? &projectiles[idx] : nullptr;
 	}
 
-	const RulesParamSnap* FindUnitRulesParam(const UnitSnap& u, std::string_view name) const {
-		const std::uint32_t end = u.rulesParamOffset + u.rulesParamCount;
-		for (std::uint32_t i = u.rulesParamOffset; i < end; ++i) {
-			if (unitRulesParams[i].name == name)
-				return &unitRulesParams[i];
+	std::span<const RulesParamSnap> GetUnitRulesParams(const UnitSnap& unit) const {
+		if (const auto* event = GetReplayEvent()) {
+			for (const auto& captured : event->units) {
+				if (captured.get() == &unit)
+					return std::span(event->unitRulesParams).subspan(unit.rulesParamOffset, unit.rulesParamCount);
+			}
+		}
+		return std::span(unitRulesParams).subspan(unit.rulesParamOffset, unit.rulesParamCount);
+	}
+
+	const RulesParamSnap* FindUnitRulesParam(const UnitSnap& unit, std::string_view name) const {
+		for (const auto& param : GetUnitRulesParams(unit)) {
+			if (param.name == name)
+				return &param;
 		}
 		return nullptr;
 	}

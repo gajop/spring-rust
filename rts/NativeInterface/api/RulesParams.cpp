@@ -489,9 +489,7 @@ static void NativeGetUnitRulesParams(const GetUnitRulesParamsQuery* query, GetUn
 		visibleNameStorage.clear();
 		visibleNamePointers.clear();
 		const int allowedMask = WasmUiVisibility::UnitRulesParamMask(*u, *snap);
-		const uint32_t end = u->rulesParamOffset + u->rulesParamCount;
-		for (uint32_t i = u->rulesParamOffset; i < end; ++i) {
-			const auto& p = snap->unitRulesParams[i];
+		for (const auto& p : snap->GetUnitRulesParams(*u)) {
 			if (WasmUiVisibility::RulesParamVisible(p.los, allowedMask))
 				visibleNameStorage.emplace_back(p.name);
 		}
