@@ -195,6 +195,11 @@ static void NativeSetLODCount(const SetObjectLODCountQuery* query, ObjectRenderi
 		return;
 	}
 
+	if (query->lodCount > 1024) {
+		SetFailure(result, &INVALID_ARGUMENT_ERROR);
+		return;
+	}
+
 	LuaObjectDrawer::SetObjectLOD(object, ToLuaObjectType(query->objectType), query->lodCount);
 	result->success = true;
 }

@@ -2760,31 +2760,40 @@ void CLuaHandle::NanoParticleUpdate(const std::vector<NanoParticles::Event>& eve
 bool CLuaHandle::DefaultCommand(const CUnit* unit,
                                 const CFeature* feature, int& cmd)
 {
-	return DefaultCommandByID((unit != nullptr) ? unit->id : -1, (feature != nullptr) ? feature->id : -1, cmd);
-}
-
-bool CLuaHandle::DefaultCommandByID(int unitID, int featureID, int& cmd)
-{
 	RECOIL_DETAILED_TRACY_ZONE;
 	LUA_CALL_IN_CHECK(L, false);
 	luaL_checkstack(L, 5, __func__);
-	static const LuaHashString cmdStr("DefaultCommand");
+	static const LuaHashString cmdStr(__func__);
 	if (!cmdStr.GetGlobalFunc(L))
 		return false;
 
-	if (unitID >= 0) {
+	if (unit) {
 		LuaPushString(L, "unit");
-		lua_pushnumber(L, unitID);
+		lua_pushnumber(L, unit->id);
 	}
-	else if (featureID >= 0) {
+	else if (feature) {
 		LuaPushString(L, "feature");
-		lua_pushnumber(L, featureID);
+		lua_pushnumber(L, feature->id);
 	}
 	else {
 		lua_pushnil(L);
 		lua_pushnil(L);
 	}
 	lua_pushnumber(L, cmd);
+
+/* FIXME
+	else if (groundPos) {
+		LuaPushString(L, "ground");
+		lua_pushnumber(L, groundPos->x);
+		lua_pushnumber(L, groundPos->y);
+		lua_pushnumber(L, groundPos->z);
+		args = 4;
+	}
+	else {
+		LuaPushString(L, "selection");
+		args = 1;
+	}
+*/
 
 	// call the routine
 	if (!RunCallIn(L, cmdStr, 3, 1))

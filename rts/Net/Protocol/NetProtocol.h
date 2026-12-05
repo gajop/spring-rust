@@ -3,6 +3,8 @@
 #ifndef NET_PROTOCOL_H
 #define NET_PROTOCOL_H
 
+#include <mutex>
+
 #include <atomic>
 #include <string>
 
@@ -114,6 +116,7 @@ public:
 private:
 	std::atomic<bool> keepUpdating;
 
+	std::unique_lock<spring::spinlock> LockOverlappingServerConnection() const;
 	mutable spring::spinlock serverConnMutex;
 
 	uint8_t serverConnMem[1024];

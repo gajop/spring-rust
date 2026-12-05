@@ -499,7 +499,8 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 
 	// pre-destruction event; unit may be kept around for its death sequence
 	spring::game_perf::Count(spring::game_perf::Event::Destroyed);
-	SimRenderBridge::CaptureDyingUnit(this);
+	if (SimRenderBridge::IsSimThread())
+		SimRenderBridge::CaptureDyingUnit(this);
 	eventHandler.UnitDestroyed(this, attacker, weaponDefID);
 	eoh->UnitDestroyed(*this, attacker, weaponDefID);
 

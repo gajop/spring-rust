@@ -8,6 +8,8 @@
 
 #include "xsimd/xsimd.hpp"
 #include "ReadMap.h"
+
+#include "System/SimRenderBridge.h"
 #include "VisibleGridQuery.h"
 #include "MapDamage.h"
 #include "MapInfo.h"
@@ -720,8 +722,41 @@ void CReadMap::UpdateDraw(bool firstCall)
 {
 	SCOPED_TIMER("Update::ReadMap::UHM");
 
+	if (!SimRenderBridge::IsRunning()) {
+		if (unsyncedHeightMapUpdates.empty())
+			return;
+
+		//optimize layout
+		unsyncedHeightMapUpdates.Process(firstCall);
+
+		const int N = static_cast<int>(std::min(MAX_UHM_RECTS_PER_FRAME, unsyncedHeightMapUpdates.size()));
+
+		for (int i = 0; i < N; i++) {
+			UpdateHeightMapUnsynced(*(unsyncedHeightMapUpdates.begin() + i));
+		};
+		UpdateHeightMapUnsyncedPost();
+
+		for (int i = 0; i < N; i++) {
+			eventHandler.UnsyncedHeightMapUpdate(*(unsyncedHeightMapUpdates.begin() + i));
+		}
+
+		for (int i = 0; i < N; i++) {
+			unsyncedHeightMapUpdates.pop_front();
+		}
+		return;
+	}
+
+	// Sim steps publish height changes under the step lock. Use the same
+	// lock to copy their rectangles and the synced height data they refer to.
+	{
+		std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
+		if (unsyncedHeightMapUpdates.empty())
+			return;
+	}
+
 	std::vector<SRectangle> batch;
 	{
+		const auto simLock = SimRenderBridge::LockSimThread();
 		std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
 		if (unsyncedHeightMapUpdates.empty())
 			return;
@@ -734,15 +769,15 @@ void CReadMap::UpdateDraw(bool firstCall)
 		for (int i = 0; i < N; i++) {
 			batch.push_back(*(unsyncedHeightMapUpdates.begin() + i));
 		}
+		for (const SRectangle& rect : batch) {
+			UpdateHeightMapUnsynced(rect);
+		}
+		UpdateHeightMapUnsyncedPost();
+
 		for (int i = 0; i < N; i++) {
 			unsyncedHeightMapUpdates.pop_front();
 		}
 	}
-
-	for (const SRectangle& rect : batch) {
-		UpdateHeightMapUnsynced(rect);
-	}
-	UpdateHeightMapUnsyncedPost();
 
 	for (const SRectangle& rect : batch) {
 		eventHandler.UnsyncedHeightMapUpdate(rect);
@@ -776,7 +811,9 @@ void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 
 	// push the unsynced update; initial one without LOS check
 	if (initialize) {
-		std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
+		std::unique_lock<std::mutex> lock;
+		if (SimRenderBridge::IsRunning())
+			lock = std::unique_lock(unsyncedHeightMapMutex);
 		unsyncedHeightMapUpdates.push_back(cornerRect);
 	} else {
 		#ifdef USE_HEIGHTMAP_DIGESTS
@@ -1039,7 +1076,9 @@ void CReadMap::HeightMapUpdateLOSCheck(const SRectangle& hgtMapRect)
 		if (subRect.GetArea() > 0) {
 			subRect.ClampIn(hgtMapRect);
 			{
-				std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
+				std::unique_lock<std::mutex> lock;
+				if (SimRenderBridge::IsRunning())
+					lock = std::unique_lock(unsyncedHeightMapMutex);
 				unsyncedHeightMapUpdates.push_back(subRect);
 			}
 

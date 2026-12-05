@@ -259,7 +259,7 @@ float CGame::GetNetMessageProcessingTimeLimit() const
 	return std::clamp(simDrawRatio * gu->avgSimFrameTime, 5.0f, 1000.0f / globalConfig.minDrawFPS);
 }
 
-void CGame::ClientReadNet()
+bool CGame::ClientReadNet()
 {
 	// first look ahead so we can adapt consumeSpeedMult to network fluctuations
 	// (smooths simframes across each full second, and balances the time spent in
@@ -269,13 +269,12 @@ void CGame::ClientReadNet()
 
 	const spring_time msgProcEndTime = spring_gettime() + spring_msecs(GetNetMessageProcessingTimeLimit());
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	const bool haveServerDemo = (gameServer != nullptr && gameServer->GetDemoReader() != nullptr);
 	const bool haveClientDemo = (clientNet->GetDemoRecorder() != nullptr);
 
 	// now really process the messages
 	while (!gu->globalQuit) {
-		if (SimRenderBridge::IsRunning() && !SimRenderBridge::IsSimThread())
-			break;
 		if (msgProcTimeLeft <= 0.0f)
 			break;
 		if (spring_gettime() > msgProcEndTime)
@@ -357,12 +356,15 @@ void CGame::ClientReadNet()
 				ZoneScopedN("Net::StartPlaying");
 				const uint32_t timeToStart = *reinterpret_cast<const uint32_t*>(inbuf + 1);
 
-				AddTraffic(-1, packetCode, dataLength);
+				bool startOverlap = false;
 				if (timeToStart > 0) {
 					GameSetupDrawer::StartCountdown(timeToStart);
 				} else {
-					StartPlaying();
+					startOverlap = StartPlaying();
 				}
+				AddTraffic(-1, packetCode, dataLength);
+				if (startOverlap)
+					return true;
 			} break;
 
 			case NETMSG_PLAYERSTAT: {
@@ -710,7 +712,8 @@ void CGame::ClientReadNet()
 					}
 
 					selectedUnitsHandler.NetOrder(c, playerNum);
-					SimRenderBridge::MarkSimStateDirty();
+					if (onSimThread)
+						SimRenderBridge::MarkSimStateDirty();
 					AddTraffic(playerNum, packetCode, dataLength);
 				} catch (const netcode::UnpackPacketException& ex) {
 					LOG_L(L_ERROR, "[Game::%s][NETMSG_COMMAND] exception \"%s\"", __func__, ex.what());
@@ -1038,7 +1041,8 @@ void CGame::ClientReadNet()
 					if (NativeInterfaceSystem::s_instance)
 						NativeInterfaceSystem::s_instance->HandleLuaMsg(playerNum, script, mode, data);
 					CLuaHandle::HandleLuaMsg(playerNum, script, mode, data);
-					SimRenderBridge::MarkSimStateDirty();
+					if (onSimThread)
+						SimRenderBridge::MarkSimStateDirty();
 					AddTraffic(playerNum, packetCode, dataLength);
 				} catch (const netcode::UnpackPacketException& ex) {
 					LOG_L(L_ERROR, "[Game::%s][NETMSG_LUAMSG] exception \"%s\"", __func__, ex.what());
@@ -1610,4 +1614,5 @@ void CGame::ClientReadNet()
 			} break;
 		}
 	}
+	return false;
 }

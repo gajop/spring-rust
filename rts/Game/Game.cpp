@@ -1320,9 +1320,9 @@ bool CGame::Update()
 	good_fpu_control_registers("CGame::Update");
 
 	jobDispatcher.Update();
-	SimRenderBridge::CheckSimThreadError();
-
-	if (!SimRenderBridge::IsRunning()) {
+	if (SimRenderBridge::IsRunning()) {
+		SimRenderBridge::CheckSimThreadError();
+	} else {
 		clientNet->Update();
 
 		// When video recording do step by step simulation, so each simframe gets a corresponding videoframe
@@ -1332,26 +1332,27 @@ bool CGame::Update()
 
 		ENTER_SYNCED_CODE();
 		SendClientProcUsage();
-		ClientReadNet(); // issues new SimFrame()s
-		if (!SimRenderBridge::IsRunning()) {
-			static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
-			static bool perfUnpauseRequested = false;
-			if (!gs->paused) perfUnpauseRequested = false;
-			if (perfUnpaused && gs->paused && !perfUnpauseRequested) {
-				ActionPressed(Action("pause 0"), false);
-				perfUnpauseRequested = true;
-			}
+		const bool startOverlap = ClientReadNet(); // issues new SimFrame()s
+		static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
+		static bool perfUnpauseRequested = false;
+		if (!gs->paused) perfUnpauseRequested = false;
+		if (perfUnpaused && gs->paused && !perfUnpauseRequested) {
+			ActionPressed(Action("pause 0"), false);
+			perfUnpauseRequested = true;
+		}
 
-			if (!gameOver) {
-				if (clientNet->NeedsReconnect())
-					clientNet->AttemptReconnect(SpringVersion::GetSync(), Platform::GetPlatformStr());
+		if (!gameOver) {
+			if (clientNet->NeedsReconnect())
+				clientNet->AttemptReconnect(SpringVersion::GetSync(), Platform::GetPlatformStr());
 
-				if (clientNet->CheckTimeout(0, gs->PreSimFrame()))
-					GameEnd({}, true);
-			}
+			if (clientNet->CheckTimeout(0, gs->PreSimFrame()))
+				GameEnd({}, true);
 		}
 
 		LEAVE_SYNCED_CODE();
+
+		if (startOverlap)
+			SimRenderBridge::StartSimThread(this);
 	}
 
 	{
@@ -2006,7 +2007,7 @@ void CGame::DrawInputText()
 }
 
 
-void CGame::StartPlaying()
+bool CGame::StartPlaying()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!playing);
@@ -2028,11 +2029,13 @@ void CGame::StartPlaying()
 	if (saveFileHandler == nullptr)
 		eventHandler.GameStart();
 
-	if (SimRenderBridge::IsEnabled() && (luaUI != nullptr || luaRules != nullptr || luaGaia != nullptr)) {
+	if (!SimRenderBridge::IsEnabled())
+		return false;
+	if (luaUI != nullptr || luaRules != nullptr || luaGaia != nullptr) {
 		LOG_L(L_WARNING, "SimRenderOverlap is unavailable while legacy Lua game handlers are loaded");
-	} else {
-		SimRenderBridge::StartSimThread(this);
+		return false;
 	}
+	return true;
 }
 
 static const char* const tracingSimFrameName = "SimFrame";
@@ -2092,15 +2095,16 @@ void CGame::SimFrame() {
 	// stats are reliable when paused) but see LuaUser
 	spring_lua_alloc_update_stats((gs->frameNum % GAME_SPEED) == 0);
 
+	const bool overlapSim = SimRenderBridge::IsSimThread();
 	if (!skipping) {
-		// WaitCommandsAI manipulates UI selection; keep it on the Render thread during overlap.
-		if (!SimRenderBridge::IsSimThread())
+		if (!overlapSim)
 			waitCommandsAI.Update();
 		geometricObjects->Update();
+		if (!overlapSim)
+			sound->NewFrame();
 		eoh->Update();
 
-		if (!SimRenderBridge::IsSimThread()) {
-			sound->NewFrame();
+		if (!overlapSim) {
 
 			for (auto& grouphandler: uiGroupHandlers)
 				grouphandler.Update();
@@ -2165,7 +2169,7 @@ void CGame::SimFrame() {
 		// dead ghosts have to be updated in sim, after los,
 		// to make sure they represent the current knowledge correctly.
 		// should probably be split from drawer
-		if (!SimRenderBridge::IsSimThread())
+		if (!overlapSim)
 			CUnitDrawer::UpdateGhostedBuildings();
 		interceptHandler.Update(false);
 

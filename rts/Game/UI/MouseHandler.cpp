@@ -1,5 +1,7 @@
  /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <utility>
+
 #include "MouseHandler.h"
 
 #include "CommandColors.h"
@@ -535,9 +537,9 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const CUnit *_lastClicked = lastClicked;
-	const int _lastClickedUnitId = lastClickedUnitId;
 	lastClicked = nullptr;
-	lastClickedUnitId = -1;
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	const int previousSnapshotUnit = snap != nullptr ? std::exchange(lastClickedUnitId, -1) : -1;
 
 	if (button > NUM_BUTTONS)
 		return;
@@ -649,14 +651,14 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 			const float4 plane4(norm4, -(norm4.dot(camera->GetPos())));
 
 			selectedUnitsHandler.HandleUnitBoxSelection(plane1, plane2, plane3, plane4);
-		} else if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		} else if (snap != nullptr) {
 			std::int32_t hitUnitId = -1;
 			std::int32_t hitFeatureId = -1;
 			SimRenderBridge::GuiTraceRaySnapshot(
 				*snap, camera->GetPos(), dir, camera->GetFarPlaneDist() * 1.4f, hitUnitId, hitFeatureId, false, false, true);
 			lastClickedUnitId = hitUnitId;
 
-			const bool selectType = (bp.lastRelease >= (gu->gameTime - doubleClickTime) && hitUnitId >= 0 && hitUnitId == _lastClickedUnitId);
+			const bool selectType = (bp.lastRelease >= (gu->gameTime - doubleClickTime) && hitUnitId >= 0 && hitUnitId == previousSnapshotUnit);
 			selectedUnitsHandler.HandleSingleUnitClickSelectionSnapshot(hitUnitId, true, selectType);
 		} else {
 			const CUnit* unit = nullptr;

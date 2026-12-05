@@ -11,6 +11,7 @@
 #include "System/GlobalRNG.h"
 #include "System/StringHash.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderState.h"
 #include "System/Threading/SpringThreading.h"
 
 #ifdef THREADPOOL
@@ -23,7 +24,16 @@ using HashNamMutexType = spring::mutex; //spring::spinlock
 static ProfileMutexType profileMutex;
 static HashNamMutexType hashToNameMutex;
 static spring::unordered_map<unsigned, std::string> hashToName;
-static thread_local spring::unordered_map<unsigned, int> refCounters;
+static spring::unordered_map<unsigned, int> refCounters;
+
+static auto& GetTimerRefCounters()
+{
+	if (SimRenderBridge::IsSimThread()) {
+		static thread_local spring::unordered_map<unsigned, int> simRefCounters;
+		return simRefCounters;
+	}
+	return refCounters;
+}
 
 static CGlobalUnsyncedRNG profileColorRNG;
 
@@ -88,10 +98,11 @@ ScopedTimer::ScopedTimer(const unsigned _nameHash, bool _autoShowGraph, bool _sp
 	, autoShowGraph(_autoShowGraph)
 	, specialTimer(_specialTimer)
 {
-	auto iter = refCounters.find(nameHash);
+	auto& counters = GetTimerRefCounters();
+	auto iter = counters.find(nameHash);
 
-	if (iter == refCounters.end())
-		iter = refCounters.insert(std::pair<unsigned, int>(nameHash, 0)).first;
+	if (iter == counters.end())
+		iter = counters.insert(std::pair<unsigned, int>(nameHash, 0)).first;
 
 	++(iter->second);
 }
@@ -99,9 +110,10 @@ ScopedTimer::ScopedTimer(const unsigned _nameHash, bool _autoShowGraph, bool _sp
 ScopedTimer::~ScopedTimer()
 {
 	// no avoiding a second lookup since iterators can be invalidated with unordered_map
-	auto iter = refCounters.find(nameHash);
+	auto& counters = GetTimerRefCounters();
+	auto iter = counters.find(nameHash);
 
-	assert(iter != refCounters.end());
+	assert(iter != counters.end());
 	assert(iter->second > 0);
 
 	if (--(iter->second) == 0) {

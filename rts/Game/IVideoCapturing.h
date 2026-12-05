@@ -20,7 +20,7 @@ public:
 
 	virtual void RenderFrame() = 0;
 
-	void SetAllowRecord(bool enable) { allowRecord = enable; }
+	void SetAllowRecord(bool enable) { allowRecord.store(enable, std::memory_order_relaxed); }
 
 	void SetLastFrameTime(float time) { lastFrameTime = time; }
 	void SetTimeOffset(float offset) { timeOffset = offset; }
@@ -41,7 +41,7 @@ public:
 	 * @return	true if a video is currently being captured
 	 */
 	bool IsCapturing() const { return capturing; }
-	bool AllowRecord() const { return allowRecord; }
+	bool AllowRecord() const { return allowRecord.load(std::memory_order_relaxed); }
 
 protected:
 	virtual void StartCapturing() {}

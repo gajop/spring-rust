@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <optional>
+
 #include "System/SimRenderBridge.h"
 
 #include <algorithm>
@@ -73,14 +75,21 @@ CONFIG(bool, SimRenderOverlap).defaultValue(false).description(
 
 namespace SimRenderBridge {
 
+namespace detail {
+	std::atomic<bool> running{false};
+	thread_local bool isSimThread = false;
+	thread_local const RenderSnapshot* renderSnapshot = nullptr;
+}
+
 namespace {
 
-thread_local bool g_isSimThread = false;
-thread_local const RenderSnapshot* g_renderSnapshot = nullptr;
+using detail::running;
+using detail::isSimThread;
+using detail::renderSnapshot;
+
 thread_local int g_replayFrame = -1;
 thread_local const ProjectileEventSnap* g_replayProjectile = nullptr;
 
-std::atomic<bool> g_running{false};
 std::atomic<bool> g_stopRequested{false};
 std::atomic<std::uint64_t> g_publishedSimFrames{0};
 std::atomic<std::uint64_t> g_adoptedRenderFrames{0};
@@ -109,19 +118,10 @@ std::mutex g_simErrorMutex;
 std::string g_simThreadError;
 std::atomic<bool> g_hasSimThreadError{false};
 
-std::atomic<bool> g_configCached{false};
-std::atomic<bool> g_configOverlapEnabled{false};
-struct OverlapConfigObserver {
-	void ConfigNotify(const std::string& key, const std::string&) {
-		if (key == "SimRenderOverlap" && configHandler != nullptr)
-			g_configOverlapEnabled.store(configHandler->GetBool("SimRenderOverlap"), std::memory_order_relaxed);
-	}
-} g_overlapConfigObserver;
-
 // Sim-thread-owned append-only string intern table for RulesParam names.
 // std::deque never invalidates pointers/references on push_back, so string_views
 // into g_internedParamKeys stay valid across all snapshot slots until StopSimThread().
-std::deque<std::string> g_internedParamKeys;
+std::optional<std::deque<std::string>> g_internedParamKeys;
 spring::unordered_map<std::string, std::string_view> g_paramKeyMap;
 
 // Render-thread-only tables (never touched by Sim thread).
@@ -158,9 +158,9 @@ std::string_view InternParamKey(const std::string& key)
 	auto it = g_paramKeyMap.find(key);
 	if (it != g_paramKeyMap.end())
 		return it->second;
-	g_internedParamKeys.push_back(key);
-	std::string_view sv(g_internedParamKeys.back());
-	g_paramKeyMap.emplace(g_internedParamKeys.back(), sv);
+	g_internedParamKeys->push_back(key);
+	std::string_view sv(g_internedParamKeys->back());
+	g_paramKeyMap.emplace(g_internedParamKeys->back(), sv);
 	return sv;
 }
 
@@ -760,7 +760,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 void SimThreadMain(CGame* gamePtr)
 {
-	g_isSimThread = true;
+	isSimThread = true;
 	Threading::SetThreadName("SimThread");
 	good_fpu_control_registers("SimThread");
 
@@ -843,7 +843,7 @@ void SimThreadMain(CGame* gamePtr)
 		g_lockstepCv.notify_all();
 	}
 
-	g_isSimThread = false;
+	isSimThread = false;
 	LOG("[SimRenderBridge] Dedicated Sim thread stopped (published=%llu adopted=%llu overlapped=%llu)",
 		static_cast<unsigned long long>(g_publishedSimFrames.load()),
 		static_cast<unsigned long long>(g_adoptedRenderFrames.load()),
@@ -958,29 +958,13 @@ bool IsEnabled()
 #ifdef HEADLESS
 	return false;
 #else
-	static const bool envOn = []() {
-		const char* v = std::getenv("SPRING_SIM_RENDER_OVERLAP");
-		return (v != nullptr && std::string_view(v) == "1");
-	}();
-	if (envOn)
+	const char* value = std::getenv("SPRING_SIM_RENDER_OVERLAP");
+	if (value != nullptr && std::string_view(value) == "0")
+		return false;
+	if (value != nullptr && std::string_view(value) == "1")
 		return true;
-	if (!g_configCached.load(std::memory_order_acquire) && configHandler != nullptr) {
-		g_configOverlapEnabled.store(configHandler->GetBool("SimRenderOverlap"), std::memory_order_relaxed);
-		configHandler->NotifyOnChange(&g_overlapConfigObserver, {"SimRenderOverlap"});
-		g_configCached.store(true, std::memory_order_release);
-	}
-	return g_configOverlapEnabled.load(std::memory_order_relaxed);
+	return configHandler != nullptr && configHandler->GetBool("SimRenderOverlap");
 #endif
-}
-
-bool IsRunning()
-{
-	return g_running.load(std::memory_order_acquire);
-}
-
-bool IsSimThread()
-{
-	return g_isSimThread;
 }
 
 std::unique_lock<std::mutex> LockSimThread()
@@ -1005,21 +989,15 @@ ScopedWasmEventReplay::~ScopedWasmEventReplay()
 
 int RenderGameFrame()
 {
-	if (g_replayFrame >= 0)
-		return g_replayFrame;
-	const auto* snap = RenderSnapshotPtr();
-	return snap != nullptr ? snap->frameNum : gs->frameNum;
+	if (const auto* snap = RenderSnapshotPtr())
+		return g_replayFrame >= 0 ? g_replayFrame : snap->frameNum;
+	return gs->frameNum;
 }
 
 const ProjectileEventSnap* GetReplayProjectileEvent(int projectileId)
 {
-	return g_replayProjectile != nullptr && g_replayProjectile->projectile.id == projectileId
+	return IsRunning() && g_replayProjectile != nullptr && g_replayProjectile->projectile.id == projectileId
 		? g_replayProjectile : nullptr;
-}
-
-const RenderSnapshot* RenderSnapshotPtr()
-{
-	return g_renderSnapshot;
 }
 
 static bool IntersectSnapVolume(
@@ -1244,19 +1222,37 @@ float GuiTraceRaySnapshot(
 	return minRayLength;
 }
 
+static void ClearOverlapState()
+{
+	g_simStateDirty = false;
+	renderSnapshot = nullptr;
+	waitCommandsAI.ClearSnapshotWaits();
+	g_simFrameEvents.clear();
+	g_simFrameEvents.shrink_to_fit();
+	g_simRenderActions.clear();
+	g_simRenderActions.shrink_to_fit();
+	g_simDyingUnits.clear();
+	g_simDyingUnits.shrink_to_fit();
+	g_simDyingFeatures.clear();
+	g_simDyingFeatures.shrink_to_fit();
+	for (auto& slot : g_slots)
+		slot = RenderSnapshot{};
+	g_paramKeyMap.clear();
+	g_internedParamKeys.reset();
+	ClearRenderTables();
+	SnapshotWorldRenderer::ClearCaches();
+}
+
 void StartSimThread(CGame* gamePtr)
 {
-	if (!IsEnabled() || gamePtr == nullptr || g_running.load())
-		return;
-
 	g_stopRequested.store(false, std::memory_order_release);
 	g_publishedSimFrames.store(0);
 	g_adoptedRenderFrames.store(0);
 	g_overlappedRenderFrames.store(0);
 
-	// Capture initial frame snapshot synchronously before the Sim thread begins mutating state.
-	{
-		std::lock_guard<std::mutex> lock(g_publishMutex);
+	try {
+		// Keep the new thread parked at the step boundary until startup commits.
+		std::lock_guard stepLock(g_simStepMutex);
 		g_simWriteIdx = 0;
 		g_readyIdx = -1;
 		g_renderReadIdx = 1;
@@ -1266,11 +1262,8 @@ void StartSimThread(CGame* gamePtr)
 		g_simFrameEvents.clear();
 		for (auto& slot : g_slots)
 			slot.events.clear();
+		g_internedParamKeys.emplace();
 		CaptureSnapshot(gamePtr, g_slots[g_renderReadIdx]);
-		// Detach any pre-existing live CUnit death dependences from selectedUnitsHandler
-		// so the Sim thread never calls back into UI selection tables on unit death.
-		selectedUnitsHandler.DetachDeathDependencesForOverlap();
-
 		// Seed render-thread material, piece-LOD, and group tables from any objects configured during GameStart.
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			const auto* lmd = (u != nullptr) ? u->GetLuaMaterialData() : nullptr;
@@ -1305,16 +1298,29 @@ void StartSimThread(CGame* gamePtr)
 				}
 			}
 		}
-		g_renderSnapshot = &g_slots[g_renderReadIdx];
-	}
 
-	g_running.store(true, std::memory_order_release);
-	g_simThread = std::thread(SimThreadMain, gamePtr);
+		g_simThread = std::thread([gamePtr] {
+			{
+				std::lock_guard startupLock(g_simStepMutex);
+			}
+			SimThreadMain(gamePtr);
+		});
+		// No allocation or other fallible work after changing live selection.
+		selectedUnitsHandler.DetachDeathDependencesForOverlap();
+		renderSnapshot = &g_slots[g_renderReadIdx];
+		running.store(true, std::memory_order_release);
+	} catch (const std::exception& ex) {
+		ClearOverlapState();
+		LOG_L(L_WARNING, "SimRenderOverlap initialization failed, using normal simulation: %s", ex.what());
+	} catch (...) {
+		ClearOverlapState();
+		LOG_L(L_WARNING, "SimRenderOverlap initialization failed, using normal simulation");
+	}
 }
 
 void StopSimThread()
 {
-	if (!g_running.load() && !g_simThread.joinable())
+	if (!running.load() && !g_simThread.joinable())
 		return;
 
 	g_stopRequested.store(true, std::memory_order_release);
@@ -1322,23 +1328,8 @@ void StopSimThread()
 	if (g_simThread.joinable())
 		g_simThread.join();
 
-	g_running.store(false, std::memory_order_release);
-	g_renderSnapshot = nullptr;
-	waitCommandsAI.ClearSnapshotWaits();
-	g_simFrameEvents.clear();
-	g_simFrameEvents.shrink_to_fit();
-	g_simRenderActions.clear();
-	g_simRenderActions.shrink_to_fit();
-	g_simDyingUnits.clear();
-	g_simDyingUnits.shrink_to_fit();
-	g_simDyingFeatures.clear();
-	g_simDyingFeatures.shrink_to_fit();
-	for (auto& slot : g_slots)
-		slot = RenderSnapshot{};
-	g_paramKeyMap.clear();
-	g_internedParamKeys.clear();
-	ClearRenderTables();
-	SnapshotWorldRenderer::ClearCaches();
+	running.store(false, std::memory_order_release);
+	ClearOverlapState();
 }
 
 void CheckSimThreadError()
@@ -1357,13 +1348,14 @@ void CheckSimThreadError()
 
 void QueueDeferredRenderAction(DeferredRenderAction action)
 {
-	if (g_isSimThread)
-		g_simRenderActions.push_back(std::move(action));
+	assert(isSimThread);
+	g_simRenderActions.push_back(std::move(action));
 }
 
 void CaptureDyingUnit(const CUnit* unit)
 {
-	if (!g_isSimThread || unit == nullptr || unit->id < 0)
+	assert(isSimThread);
+	if (unit == nullptr || unit->id < 0)
 		return;
 	const int numAllyTeams = teamHandler.ActiveAllyTeams();
 	UnitSnap us;
@@ -1373,7 +1365,8 @@ void CaptureDyingUnit(const CUnit* unit)
 
 void CaptureDyingFeature(const CFeature* feature)
 {
-	if (!g_isSimThread || feature == nullptr || feature->id < 0)
+	assert(isSimThread);
+	if (feature == nullptr || feature->id < 0)
 		return;
 	const int numAllyTeams = teamHandler.ActiveAllyTeams();
 	FeatureSnap fs;
@@ -1383,13 +1376,13 @@ void CaptureDyingFeature(const CFeature* feature)
 
 void MarkSimStateDirty()
 {
-	if (g_isSimThread)
-		g_simStateDirty = true;
+	assert(isSimThread);
+	g_simStateDirty = true;
 }
 
 void CaptureAndPublishSimFrame(CGame* gamePtr)
 {
-	if (!g_running.load(std::memory_order_acquire))
+	if (!running.load(std::memory_order_acquire))
 		return;
 
 	RenderSnapshot& dst = g_slots[g_simWriteIdx];
@@ -1519,8 +1512,8 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 	outEvents.clear();
 	outActions.clear();
 
-	if (!g_running.load(std::memory_order_acquire)) {
-		g_renderSnapshot = nullptr;
+	if (!running.load(std::memory_order_acquire)) {
+		renderSnapshot = nullptr;
 		return;
 	}
 
@@ -1547,14 +1540,14 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		}
 	}
 
-	g_renderSnapshot = &g_slots[g_renderReadIdx];
+	renderSnapshot = &g_slots[g_renderReadIdx];
 
 	// Unconditionally prune dead unit IDs from selection and control groups on snapshot adoption,
 	// even when no Wasm modules are loaded to replay UnitDestroyed events.
-	if (gotNewSnapshot && g_renderSnapshot != nullptr) {
+	if (gotNewSnapshot && renderSnapshot != nullptr) {
 		std::vector<std::int32_t> deadSelected;
 		for (int uid : selectedUnitsHandler.selectedUnits) {
-			const auto* u = g_renderSnapshot->FindUnit(uid);
+			const auto* u = renderSnapshot->FindUnit(uid);
 			if (u == nullptr || u->isDead)
 				deadSelected.push_back(uid);
 		}
@@ -1563,10 +1556,10 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 
 		// Unconditionally clear render tables for EVERY dying unit/feature before replaying
 		// deferred events so a recycled ID created in the same snapshot never inherits stale state.
-		for (const auto& du : g_renderSnapshot->dyingUnits)
+		for (const auto& du : renderSnapshot->dyingUnits)
 			OnRenderUnitDestroyed(du.id);
 		g_dyingFeatureTransforms.clear();
-		for (const auto& df : g_renderSnapshot->dyingFeatures) {
+		for (const auto& df : renderSnapshot->dyingFeatures) {
 			if (const auto it = g_featureTransforms.find(df.id); it != g_featureTransforms.end())
 				g_dyingFeatureTransforms.emplace(df.id, it->second);
 			OnRenderFeatureDestroyed(df.id);
@@ -1576,7 +1569,7 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 
 void EndRenderFrame()
 {
-	if (!g_running.load(std::memory_order_acquire))
+	if (!running.load(std::memory_order_acquire))
 		return;
 	{
 		std::lock_guard<std::mutex> lock(g_publishMutex);
@@ -1587,7 +1580,7 @@ void EndRenderFrame()
 
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return nullptr;
 	auto& slot = g_unitMaterials[unitId];
 	if (!slot)
@@ -1608,7 +1601,7 @@ void EraseUnitMaterial(std::int32_t unitId)
 
 LuaObjectMaterialData* GetOrCreateFeatureMaterial(std::int32_t featureId)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return nullptr;
 	auto& slot = g_featureMaterials[featureId];
 	if (!slot)
@@ -1629,7 +1622,7 @@ void EraseFeatureMaterial(std::int32_t featureId)
 
 void SetRenderUnitNoDraw(std::int32_t unitId, bool noDraw)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitNoDraw[unitId] = noDraw;
 }
@@ -1641,7 +1634,7 @@ bool GetRenderUnitNoDraw(std::int32_t unitId, bool fallback)
 
 void SetRenderFeatureNoDraw(std::int32_t featureId, bool noDraw)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
 	g_featureNoDraw[featureId] = noDraw;
 }
@@ -1653,7 +1646,7 @@ bool GetRenderFeatureNoDraw(std::int32_t featureId, bool fallback)
 
 void SetRenderFeatureNoSelect(std::int32_t featureId, bool noSelect)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
 	g_featureNoSelect[featureId] = noSelect;
 }
@@ -1665,7 +1658,7 @@ bool GetRenderFeatureNoSelect(std::int32_t featureId, bool fallback)
 
 void SetRenderFeatureLuaDraw(std::int32_t featureId, bool luaDraw)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
 	g_featureLuaDraw[featureId] = luaDraw;
 }
@@ -1677,7 +1670,7 @@ bool GetRenderFeatureLuaDraw(std::int32_t featureId, bool fallback)
 
 void SetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t mask)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
 	g_featureEngineDrawMask[featureId] = mask;
 }
@@ -1689,7 +1682,7 @@ std::uint32_t GetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32
 
 void SetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool alwaysUpdate)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
 	g_featureAlwaysUpdateMat[featureId] = alwaysUpdate;
 }
@@ -1713,7 +1706,7 @@ CMatrix44f GetRenderFeatureTransform(int featureId, bool dying)
 
 void SetRenderFeatureFade(std::int32_t featureId, bool allowFade)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
 	g_featureFade[featureId] = allowFade;
 }
@@ -1725,7 +1718,7 @@ bool GetRenderFeatureFade(std::int32_t featureId, bool fallback)
 
 void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindProjectile(projId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindProjectile(projId) == nullptr)
 		return;
 	g_projectileLuaDraw[projId] = luaDraw;
 }
@@ -1742,7 +1735,7 @@ void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint
 {
 	if (lodIdx >= kMaxPieceLods || pieceIdx >= kMaxPiecesPerModel)
 		return;
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	auto& lods = g_unitPieceLists[unitId];
 	if (lods.size() <= lodIdx)
@@ -1765,7 +1758,7 @@ void SetRenderFeaturePieceList(std::int32_t featureId, std::uint32_t lodIdx, std
 {
 	if (lodIdx >= kMaxPieceLods || pieceIdx >= kMaxPiecesPerModel)
 		return;
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
 	auto& lods = g_featurePieceLists[featureId];
 	if (lods.size() <= lodIdx)
@@ -1786,7 +1779,7 @@ const std::vector<std::uint32_t>* GetRenderFeaturePieceLists(std::int32_t featur
 
 void SetRenderUnitDrawIcon(std::int32_t unitId, bool drawIcon)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitDrawIcon[unitId] = drawIcon;
 }
@@ -1799,7 +1792,7 @@ bool GetRenderUnitDrawIcon(std::int32_t unitId, bool fallback)
 
 void SetRenderUnitNoSelect(std::int32_t unitId, bool noSelect)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitNoSelect[unitId] = noSelect;
 }
@@ -1826,7 +1819,7 @@ std::int32_t GetRenderUnitGroup(std::int32_t unitId)
 
 void SetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t mask)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitEngineDrawMask[unitId] = mask;
 }
@@ -1838,7 +1831,7 @@ std::uint32_t GetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t fal
 
 void SetRenderUnitLuaDraw(std::int32_t unitId, bool luaDraw)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitLuaDraw[unitId] = luaDraw;
 }
@@ -1850,7 +1843,7 @@ bool GetRenderUnitLuaDraw(std::int32_t unitId, bool fallback)
 
 void SetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool alwaysUpdate)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitAlwaysUpdateMat[unitId] = alwaysUpdate;
 }
@@ -1862,7 +1855,7 @@ bool GetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool fallback)
 
 void SetRenderUnitNoMinimap(std::int32_t unitId, bool noMinimap)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitNoMinimap[unitId] = noMinimap;
 }
@@ -1874,7 +1867,7 @@ bool GetRenderUnitNoMinimap(std::int32_t unitId, bool fallback)
 
 void SetRenderUnitNoGroup(std::int32_t unitId, bool noGroup)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitNoGroup[unitId] = noGroup;
 }
@@ -1886,7 +1879,7 @@ bool GetRenderUnitNoGroup(std::int32_t unitId, bool fallback)
 
 void SetRenderUnitIcon(std::int32_t unitId, std::size_t iconIndex)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitIcon[unitId] = iconIndex;
 }
@@ -1898,7 +1891,7 @@ std::size_t GetRenderUnitIcon(std::int32_t unitId, std::size_t fallback)
 
 void SetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t paletteIndex)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindUnit(unitId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
 	g_unitPaletteIndex[unitId] = paletteIndex;
 }
@@ -1910,7 +1903,7 @@ std::uint16_t GetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t fallb
 
 void SetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t paletteIndex)
 {
-	if (g_renderSnapshot != nullptr && g_renderSnapshot->FindFeature(featureId) == nullptr)
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
 	g_featurePaletteIndex[featureId] = paletteIndex;
 }

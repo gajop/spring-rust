@@ -297,7 +297,7 @@ void UniformConstants::UpdateParamsImpl(UniformParamsBuffer* updateBuffer)
 		}
 
 		const float3 tracePos = camPos + (pxlDir * traceDist);
-		const bool hit = objectPos != nullptr || (traceDist >= 0.0f && traceDist <= badRange);
+		const bool hit = objectPos != nullptr || !(traceDist < 0.0f || traceDist > badRange);
 		updateBuffer->mouseWorldPos = float4{objectPos != nullptr ? *objectPos : tracePos, hit ? 1.0f : 0.0f};
 	}
 

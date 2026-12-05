@@ -828,7 +828,7 @@ DISPATCH_MINIMAP_DRAW_CALLIN(DrawInMiniMapBackground)
 #undef DISPATCH_MINIMAP_DRAW_CALLIN
 
 bool NativeInterfaceEventClient::DrawUnit(const CUnit* unit) {
-	return DrawUnitByID((unit != nullptr) ? unit->id : -1);
+	return NativeInterfaceEventClient::DrawUnitByID((unit != nullptr) ? unit->id : -1);
 }
 
 bool NativeInterfaceEventClient::DrawUnitByID(int id) {
@@ -847,7 +847,7 @@ bool NativeInterfaceEventClient::DrawUnitByID(int id) {
 }
 
 bool NativeInterfaceEventClient::DrawFeature(const CFeature* feature) {
-	return DrawFeatureByID((feature != nullptr) ? feature->id : -1);
+	return NativeInterfaceEventClient::DrawFeatureByID((feature != nullptr) ? feature->id : -1);
 }
 
 bool NativeInterfaceEventClient::DrawFeatureByID(int id) {
@@ -2448,7 +2448,7 @@ std::string NativeInterfaceEventClient::GetTooltip(int x, int y) {
 }
 
 bool NativeInterfaceEventClient::DefaultCommand(const CUnit* unit, const CFeature* feature, int& cmd) {
-	return DefaultCommandByID((unit != nullptr) ? unit->id : -1, (feature != nullptr) ? feature->id : -1, cmd);
+	return NativeInterfaceEventClient::DefaultCommandByID((unit != nullptr) ? unit->id : -1, (feature != nullptr) ? feature->id : -1, cmd);
 }
 
 bool NativeInterfaceEventClient::DefaultCommandByID(int unitID, int featureID, int& cmd) {

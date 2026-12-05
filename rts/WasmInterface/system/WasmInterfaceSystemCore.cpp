@@ -389,7 +389,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			primary, handled, error);
 		deferBroadcast();
 		spring::benchmark_callins::End(aggregationStage);
-		if (!SimRenderBridge::IsRunning() && WasmCoreHost::PendingFaults() != 0)
+		if (WasmCoreHost::PendingFaults() != 0 && !SimRenderBridge::IsRunning())
 			system->RemoveFaultedModules();
 		return success;
 	}
@@ -438,7 +438,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	spring::benchmark_callins::End(aggregationStage);
 
 	// Faults are rare. Only pay for the sweep when one actually happened.
-	if (!SimRenderBridge::IsRunning() && WasmCoreHost::PendingFaults() != 0)
+	if (WasmCoreHost::PendingFaults() != 0 && !SimRenderBridge::IsRunning())
 		system->RemoveFaultedModules();
 	return success;
 }

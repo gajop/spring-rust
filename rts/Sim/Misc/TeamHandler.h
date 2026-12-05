@@ -5,6 +5,8 @@
 #ifndef TEAMHANDLER_H
 #define TEAMHANDLER_H
 
+#include "System/SimRenderState.h"
+
 #include "System/creg/creg_cond.h"
 #include "Team.h"
 #include "AllyTeam.h"
@@ -50,7 +52,11 @@ public:
 	 *
 	 * Returns ally at [a][b]
 	 */
-	bool Ally(int a, int b) const;
+	bool Ally(int a, int b) const {
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+			return SnapshotAlly(*snap, a, b);
+		return allyTeams[a].allies[b];
+	}
 
 	/**
 	 * @brief ally team
@@ -161,6 +167,7 @@ public:
 	bool TransferTeamMaxUnits(CTeam* fromTeam, CTeam* toTeam, int transferAmnt);
 
 private:
+	static bool SnapshotAlly(const SimRenderBridge::RenderSnapshot& snap, int a, int b);
 	void HandleFrameExcess();
 
 	/**

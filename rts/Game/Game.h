@@ -147,11 +147,11 @@ private:
 	float GetNetMessageProcessingTimeLimit() const;
 
 	void SendClientProcUsage();
-	void ClientReadNet();
+	bool ClientReadNet();
 	void UpdateNumQueuedSimFrames();
 	void UpdateNetMessageProcessingTimeLeft();
 	void SimFrame();
-	void StartPlaying();
+	bool StartPlaying();
 
 public:
 	void StepSimThreadOnce();

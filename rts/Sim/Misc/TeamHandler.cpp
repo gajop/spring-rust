@@ -26,12 +26,10 @@ CR_REG_METADATA(CTeamHandler, (
 // needs to be available as early as PreGame
 CTeamHandler teamHandler;
 
-bool CTeamHandler::Ally(int a, int b) const
+bool CTeamHandler::SnapshotAlly(const SimRenderBridge::RenderSnapshot& snap, int a, int b)
 {
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
-		return static_cast<unsigned int>(a) < snap->alliances.size() &&
-			static_cast<unsigned int>(b) < snap->alliances[a].size() && snap->alliances[a][b];
-	return allyTeams[a].allies[b];
+	return static_cast<unsigned int>(a) < snap.alliances.size() &&
+		static_cast<unsigned int>(b) < snap.alliances[a].size() && snap.alliances[a][b];
 }
 
 

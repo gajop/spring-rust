@@ -277,7 +277,8 @@ bool CFeatureHandler::UpdateFeature(CFeature* feature)
 	if (feature->deleteMe) {
 		Sim::registry.destroy(feature->entityReference);
 
-		SimRenderBridge::CaptureDyingFeature(feature);
+		if (SimRenderBridge::IsSimThread())
+			SimRenderBridge::CaptureDyingFeature(feature);
 		eventHandler.RenderFeatureDestroyed(feature);
 		eventHandler.FeatureDestroyed(feature);
 

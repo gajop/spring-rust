@@ -393,9 +393,10 @@ static void NativeSetShareLevel(const SetShareLevelQuery* query, SetShareLevelRe
 	result->error = nullptr;
 	result->success = false;
 
-	const auto* snapShare = SimRenderBridge::RenderSnapshotPtr();
-	const bool preSimShare = snapShare ? (snapShare->frameNum < 0) : gs->PreSimFrame();
-	if (gu->spectating || gs->noHelperAIs || preSimShare) {
+	if (gu->spectating || gs->noHelperAIs || [&] {
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		return snap != nullptr ? snap->frameNum < 0 : gs->PreSimFrame();
+	}()) {
 		result->error = &NOT_AVAILABLE_ERROR;
 		return;
 	}
@@ -437,9 +438,10 @@ static void NativeShareResources(const ShareResourcesQuery* query, ShareResource
 	result->error = nullptr;
 	result->success = false;
 
-	const auto* snapRes = SimRenderBridge::RenderSnapshotPtr();
-	const bool preSimRes = snapRes ? (snapRes->frameNum < 0) : gs->PreSimFrame();
-	if (gu->spectating || gs->noHelperAIs || preSimRes) {
+	if (gu->spectating || gs->noHelperAIs || [&] {
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		return snap != nullptr ? snap->frameNum < 0 : gs->PreSimFrame();
+	}()) {
 		result->error = &NOT_AVAILABLE_ERROR;
 		return;
 	}

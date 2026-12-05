@@ -3,6 +3,8 @@
 #ifndef EVENT_HANDLER_H
 #define EVENT_HANDLER_H
 
+#include "System/SimRenderState.h"
+
 #include <string>
 #include <vector>
 
@@ -387,13 +389,9 @@ class CEventHandler
 
 extern CEventHandler eventHandler;
 
-namespace SimRenderBridge {
-bool IsSimThread();
-}
-
 inline bool SkipEventClientOnSimThread(const CEventClient* ec)
 {
-	return SimRenderBridge::IsSimThread() && !ec->GetSynced() && ec->GetName() != "[NativeInterfaceEventClient]";
+	return !ec->GetSynced() && ec->GetName() != "[NativeInterfaceEventClient]";
 }
 
 
@@ -404,9 +402,10 @@ inline bool SkipEventClientOnSimThread(const CEventClient* ec)
 //
 
 #define ITERATE_EVENTCLIENTLIST(name, ...)                         \
+	const bool onSimThread = SimRenderBridge::IsSimThread(); \
 	for (size_t i = 0; i < list##name.size(); ) {                  \
 		CEventClient* ec = list##name[i];                          \
-		if (SkipEventClientOnSimThread(ec)) { ++i; continue; }     \
+		if (onSimThread && SkipEventClientOnSimThread(ec)) { ++i; continue; }     \
 		ec->name(__VA_ARGS__);                                     \
                                                                    \
 		/* the call-in may remove itself from the list */          \
@@ -414,9 +413,10 @@ inline bool SkipEventClientOnSimThread(const CEventClient* ec)
 	}
 
 #define ITERATE_ALLYTEAM_EVENTCLIENTLIST(name, allyTeam, ...)      \
+	const bool onSimThread = SimRenderBridge::IsSimThread(); \
 	for (size_t i = 0; i < list##name.size(); ) {                  \
 		CEventClient* ec = list##name[i];                          \
-		if (SkipEventClientOnSimThread(ec)) { ++i; continue; }     \
+		if (onSimThread && SkipEventClientOnSimThread(ec)) { ++i; continue; }     \
                                                                    \
 		if (ec->CanReadAllyTeam(allyTeam))                         \
 			ec->name(__VA_ARGS__);                                 \
@@ -427,9 +427,10 @@ inline bool SkipEventClientOnSimThread(const CEventClient* ec)
 
 #define ITERATE_UNIT_ALLYTEAM_EVENTCLIENTLIST(name, unit, ...)     \
 	const auto unitAllyTeam = unit->allyteam;                      \
+	const bool onSimThread = SimRenderBridge::IsSimThread(); \
 	for (size_t i = 0; i < list##name.size(); ) {                  \
 		CEventClient* ec = list##name[i];                          \
-		if (SkipEventClientOnSimThread(ec)) { ++i; continue; }     \
+		if (onSimThread && SkipEventClientOnSimThread(ec)) { ++i; continue; }     \
                                                                    \
 		if (ec->CanReadAllyTeam(unitAllyTeam))                     \
 			ec->name(unit, __VA_ARGS__);                           \
@@ -453,9 +454,10 @@ inline void CEventHandler::UnitDestroyed(const CUnit* unit, const CUnit* attacke
 	inline void CEventHandler:: name (const CUnit* unit)           \
 	{                                                              \
 		const auto unitAllyTeam = unit->allyteam;                  \
+		const bool onSimThread = SimRenderBridge::IsSimThread(); \
 		for (size_t i = 0; i < list##name.size(); ) {              \
 			CEventClient* ec = list##name[i];                      \
-			if (SkipEventClientOnSimThread(ec)) { ++i; continue; } \
+			if (onSimThread && SkipEventClientOnSimThread(ec)) { ++i; continue; } \
                                                                    \
 			if (ec->CanReadAllyTeam(unitAllyTeam))                 \
 				ec->name(unit);                                    \
@@ -522,9 +524,10 @@ inline bool CEventHandler::UnitUnitCollision(const CUnit* collider, const CUnit*
 {
 	auto& clients = listUnitUnitCollision;
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < clients.size(); ) {
 		CEventClient* ec = clients[i];
-		if (SkipEventClientOnSimThread(ec)) { ++i; continue; }
+		if (onSimThread && SkipEventClientOnSimThread(ec)) { ++i; continue; }
 
 		// discard return-value from clients lacking full-read access
 		// (redundant for synced gadgets; watchWeaponDefs is checked)
@@ -544,9 +547,10 @@ inline bool CEventHandler::UnitFeatureCollision(const CUnit* collider, const CFe
 {
 	auto& clients = listUnitFeatureCollision;
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < clients.size(); ) {
 		CEventClient* ec = clients[i];
-		if (SkipEventClientOnSimThread(ec)) { ++i; continue; }
+		if (onSimThread && SkipEventClientOnSimThread(ec)) { ++i; continue; }
 
 		// discard return-value from clients lacking full-read access
 		// (redundant for synced gadgets; watch{U,F}*Defs is checked)
@@ -615,9 +619,10 @@ inline void CEventHandler::UnitLoaded(const CUnit* unit,
 {
 	const size_t count = listUnitLoaded.size();
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listUnitLoaded[i];
-		if (SkipEventClientOnSimThread(ec)) continue;
+		if (onSimThread && SkipEventClientOnSimThread(ec)) continue;
 		const int ecAllyTeam = ec->GetReadAllyTeam();
 		if (ec->GetFullRead() ||
 		    (ecAllyTeam == unit->allyteam) ||
@@ -633,9 +638,10 @@ inline void CEventHandler::UnitUnloaded(const CUnit* unit,
 {
 	const size_t count = listUnitUnloaded.size();
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listUnitUnloaded[i];
-		if (SkipEventClientOnSimThread(ec)) continue;
+		if (onSimThread && SkipEventClientOnSimThread(ec)) continue;
 		const int ecAllyTeam = ec->GetReadAllyTeam();
 		if (ec->GetFullRead() ||
 		    (ecAllyTeam == unit->allyteam) ||
@@ -650,9 +656,10 @@ inline void CEventHandler::FeatureCreated(const CFeature* feature)
 	const int featureAllyTeam = feature->allyteam;
 	const size_t count = listFeatureCreated.size();
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listFeatureCreated[i];
-		if (SkipEventClientOnSimThread(ec)) continue;
+		if (onSimThread && SkipEventClientOnSimThread(ec)) continue;
 
 		if ((featureAllyTeam < 0) || ec->CanReadAllyTeam(featureAllyTeam))
 			ec->FeatureCreated(feature);
@@ -664,9 +671,10 @@ inline void CEventHandler::FeatureDestroyed(const CFeature* feature)
 	const int featureAllyTeam = feature->allyteam;
 	const size_t count = listFeatureDestroyed.size();
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listFeatureDestroyed[i];
-		if (SkipEventClientOnSimThread(ec)) continue;
+		if (onSimThread && SkipEventClientOnSimThread(ec)) continue;
 
 		if ((featureAllyTeam < 0) || ec->CanReadAllyTeam(featureAllyTeam))
 			ec->FeatureDestroyed(feature);
@@ -683,9 +691,10 @@ inline void CEventHandler::FeatureDamaged(
 	const int featureAllyTeam = feature->allyteam;
 	const size_t count = listFeatureDamaged.size();
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listFeatureDamaged[i];
-		if (SkipEventClientOnSimThread(ec)) continue;
+		if (onSimThread && SkipEventClientOnSimThread(ec)) continue;
 
 		if (featureAllyTeam < 0 || ec->CanReadAllyTeam(featureAllyTeam))
 			ec->FeatureDamaged(feature, attacker, damage, weaponDefID, projectileID);
@@ -696,9 +705,10 @@ inline void CEventHandler::FeatureMoved(const CFeature* feature, const float3& o
 {
 	const int featureAllyTeam = feature->allyteam;
 	const size_t count = listFeatureMoved.size();
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listFeatureMoved[i];
-		if (SkipEventClientOnSimThread(ec)) continue;
+		if (onSimThread && SkipEventClientOnSimThread(ec)) continue;
 
 		if ((featureAllyTeam < 0) || ec->CanReadAllyTeam(featureAllyTeam))
 			ec->FeatureMoved(feature, oldpos);
@@ -709,9 +719,10 @@ inline void CEventHandler::FeatureMoved(const CFeature* feature, const float3& o
 inline void CEventHandler::ProjectileCreated(const CProjectile* proj, int allyTeam)
 {
 	const size_t count = listProjectileCreated.size();
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listProjectileCreated[i];
-		if (SkipEventClientOnSimThread(ec)) continue;
+		if (onSimThread && SkipEventClientOnSimThread(ec)) continue;
 		if ((allyTeam < 0) || // projectile had no owner at creation
 		    ec->CanReadAllyTeam(allyTeam)) {
 			ec->ProjectileCreated(proj);
@@ -724,9 +735,10 @@ inline void CEventHandler::ProjectileDestroyed(const CProjectile* proj, int ally
 {
 	const size_t count = listProjectileDestroyed.size();
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < count; i++) {
 		CEventClient* ec = listProjectileDestroyed[i];
-		if (SkipEventClientOnSimThread(ec)) continue;
+		if (onSimThread && SkipEventClientOnSimThread(ec)) continue;
 		if ((allyTeam < 0) || // projectile had no owner at creation
 		    ec->CanReadAllyTeam(allyTeam)) {
 			ec->ProjectileDestroyed(proj);
@@ -747,9 +759,10 @@ inline bool CEventHandler::Explosion(int weaponDefID, const WeaponDef* weaponDef
 {
 	auto& clients = listExplosion;
 
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < clients.size(); ) {
 		CEventClient* ec = clients[i];
-		if (SkipEventClientOnSimThread(ec)) { ++i; continue; }
+		if (onSimThread && SkipEventClientOnSimThread(ec)) { ++i; continue; }
 
 		// discard return-value from clients lacking full-read access
 		// (redundant for synced gadgets; watchWeaponDefs is checked)

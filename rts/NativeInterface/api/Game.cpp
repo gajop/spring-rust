@@ -426,8 +426,8 @@ static void NativeGetTeamStartPosition(const GetTeamStartPositionQuery* query, G
 
 	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
 	const auto* snapshotTeam = snap != nullptr ? snap->FindTeam(query->teamID) : nullptr;
-	if (snap != nullptr && snapshotTeam == nullptr) { result->error = &INVALID_TEAM; return; }
 	const CTeam* team = snap == nullptr ? teamHandler.Team(query->teamID) : nullptr;
+	if (snapshotTeam == nullptr && team == nullptr) { result->error = &INVALID_TEAM; return; }
 	const float3& pos = snapshotTeam != nullptr ? snapshotTeam->startPos : team->GetStartPos();
 	result->error = nullptr;
 	result->position.x = pos.x;

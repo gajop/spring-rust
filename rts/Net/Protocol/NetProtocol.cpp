@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 // included first due to "WinSock.h has already been included" error on Windows
+#include "System/SimRenderState.h"
+
 #include "System/Net/UDPConnection.h"
 #include "System/Net/LocalConnection.h"
 
@@ -49,9 +51,15 @@ CNetProtocol::~CNetProtocol()
 }
 
 
+inline std::unique_lock<spring::spinlock> CNetProtocol::LockOverlappingServerConnection() const
+{
+	if (SimRenderBridge::IsRunning())
+		return std::unique_lock(serverConnMutex);
+	return {};
+}
+
 void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const std::string& clientVersion, const std::string& clientPlatform)
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	userName = clientSetup->myPlayerName;
 	userPasswd = clientSetup->myPasswd;
 
@@ -65,7 +73,6 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 
 void CNetProtocol::InitLocalClient()
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	serverConnPtr = new (serverConnMem) netcode::CLocalConnection();
 	serverConnPtr->Flush();
 
@@ -75,7 +82,7 @@ void CNetProtocol::InitLocalClient()
 
 void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::string& myPlatform)
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	netcode::UDPConnection conn(*serverConnPtr);
 
 	conn.Unmute();
@@ -87,36 +94,36 @@ void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::str
 
 
 bool CNetProtocol::NeedsReconnect() {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	return serverConnPtr->NeedsReconnect();
 }
 
 bool CNetProtocol::CheckTimeout(int nsecs, bool initial) const {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	return serverConnPtr->CheckTimeout(nsecs, initial);
 }
 
 bool CNetProtocol::Connected() const
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	return (serverConnPtr->GetDataReceived() > 0);
 }
 
 std::string CNetProtocol::ConnectionStr() const
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	return serverConnPtr->GetFullAddress();
 }
 
 std::shared_ptr<const netcode::RawPacket> CNetProtocol::Peek(unsigned ahead) const
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	return serverConnPtr->Peek(ahead);
 }
 
 void CNetProtocol::DeleteBufferPacketAt(unsigned index)
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	return serverConnPtr->DeleteBufferPacketAt(index);
 }
 
@@ -189,12 +196,12 @@ void CNetProtocol::ResetDemoRecorder() { SetDemoRecorder({}); }
 
 unsigned int CNetProtocol::GetNumWaitingServerPackets() const
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	return (serverConnPtr->GetPacketQueueSize());
 }
 unsigned int CNetProtocol::GetNumWaitingPingPackets() const
 {
-	std::lock_guard<spring::spinlock> lock(serverConnMutex);
+	const auto lock = LockOverlappingServerConnection();
 	return (serverConnPtr->GetNumQueuedPings());
 }
 

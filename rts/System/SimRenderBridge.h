@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "System/SimRenderState.h"
+
 #include <array>
 #include <atomic>
 #include <bitset>
@@ -637,13 +639,8 @@ struct RenderSnapshot {
 
 // Lifecycle & mode queries
 bool IsEnabled();
-bool IsRunning();
-bool IsSimThread();
 // Pause simulation at a step boundary for rare render-thread lifecycle changes.
 std::unique_lock<std::mutex> LockSimThread();
-
-// Active immutable snapshot for the current Render frame (returns nullptr if inactive or on Sim thread)
-const RenderSnapshot* RenderSnapshotPtr();
 
 // Render-thread snapshot-backed GUI raycast (replaces TraceRay::GuiTraceRay during overlap)
 bool IntersectSnapshotObject(const RenderSnapshot& snap, const UnitSnap& object,

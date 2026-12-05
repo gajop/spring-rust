@@ -4,15 +4,11 @@
 #define SYNCCHECKER_H
 
 #include "System/SpringHash.h"
+#include "System/SimRenderState.h"
 
 #include <atomic>
 #include <cassert>
 #include <array>
-
-namespace SimRenderBridge {
-struct RenderSnapshot;
-const RenderSnapshot* RenderSnapshotPtr();
-}
 
 static constexpr size_t MAX_SYNC_HISTORY = 2500000; // 10MB, ~= 10 seconds of typical midgame
 static constexpr size_t MAX_SYNC_HISTORY_FRAMES = 1000;
@@ -29,9 +25,28 @@ class CSyncChecker {
 		/**
 		 * Whether one thread (doesn't have to be the current thread!!!) is currently processing a SimFrame.
 		 */
-		static bool InSyncedCode()    { return (SimRenderBridge::RenderSnapshotPtr() == nullptr) && (inSyncedCode.load(std::memory_order_relaxed) > 0); }
-		static void EnterSyncedCode() { inSyncedCode.fetch_add(1, std::memory_order_relaxed); }
-		static void LeaveSyncedCode() { assert(inSyncedCode.load(std::memory_order_relaxed) > 0); inSyncedCode.fetch_sub(1, std::memory_order_relaxed); }
+		static bool InSyncedCode() {
+			if (!SimRenderBridge::IsRunning())
+				return inSyncedCode > 0;
+			return SimRenderBridge::detail::renderSnapshot == nullptr &&
+				std::atomic_ref(inSyncedCode).load(std::memory_order_relaxed) > 0;
+		}
+		static void EnterSyncedCode() {
+			if (SimRenderBridge::IsRunning())
+				std::atomic_ref(inSyncedCode).fetch_add(1, std::memory_order_relaxed);
+			else
+				++inSyncedCode;
+		}
+		static void LeaveSyncedCode() {
+			if (SimRenderBridge::IsRunning()) {
+				auto counter = std::atomic_ref(inSyncedCode);
+				assert(counter.load(std::memory_order_relaxed) > 0);
+				counter.fetch_sub(1, std::memory_order_relaxed);
+			} else {
+				assert(inSyncedCode > 0);
+				--inSyncedCode;
+			}
+		}
 
 		/**
 		 * Keeps a running checksum over all assignments to synced variables.
@@ -82,7 +97,7 @@ class CSyncChecker {
 		 *
 		 * Whether one thread (doesn't have to current thread!!!) is currently processing a SimFrame.
 		 */
-		static std::atomic<int> inSyncedCode;
+		alignas(std::atomic_ref<int>::required_alignment) static int inSyncedCode;
 
 #ifdef SYNC_HISTORY
 		/**
