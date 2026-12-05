@@ -346,6 +346,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 				if constexpr (requires { value->unitID1; }) unit = value->unitID1;
 				if constexpr (requires { value->otherUnitID; }) other = value->otherUnitID;
 				if constexpr (requires { value->unitID2; }) other = value->unitID2;
+				if constexpr (requires { value->builderID; }) other = value->builderID;
 				if constexpr (requires { value->transportID; }) other = value->transportID;
 				if constexpr (requires { value->factoryID; }) other = value->factoryID;
 				if constexpr (requires { value->attackerID; }) attacker = value->attackerID;
@@ -355,6 +356,12 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			};
 			if (callin == WasmCoreCallin::GameFrame)                  queuePod(static_cast<const GameFrameQuery*>(query));
 			else if (callin == CoreCallinOf("GameFramePost"))         queuePod(static_cast<const GameFramePostQuery*>(query));
+			else if (callin == CoreCallinOf("CollectGarbage"))        queuePod(static_cast<const CollectGarbageQuery*>(query));
+			else if (callin == CoreCallinOf("GameID")) {
+				const auto* q = static_cast<const GameIDQuery*>(query);
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+					q, sizeof(*q), q->gameID, q->numBytes);
+			}
 			else if (callin == CoreCallinOf("UnitCreated"))           queuePod(static_cast<const UnitCreatedQuery*>(query));
 			else if (callin == CoreCallinOf("UnitDestroyed"))         queuePod(static_cast<const UnitDestroyedQuery*>(query));
 			else if (callin == CoreCallinOf("UnitDamaged"))           queuePod(static_cast<const UnitDamagedQuery*>(query));
@@ -955,11 +962,16 @@ void WasmInterfaceSystem::ReplayDeferredEvents(
 		}
 
 		const void* queryPtr = ev.queryBytes.empty() ? nullptr : ev.queryBytes.data();
+		GameIDQuery gameIdPatched{};
 		GameOverEventQuery gameOverPatched{};
 		HandleLuaMsgQuery luaMsgPatched{};
 		UnitCommandQuery unitCmdPatched{};
 		UnitCmdDoneQuery unitCmdDonePatched{};
-		if (callin == CoreCallinOf("GameOver") && ev.queryBytes.size() == sizeof(GameOverEventQuery)) {
+		if (callin == CoreCallinOf("GameID") && ev.queryBytes.size() == sizeof(GameIDQuery)) {
+			gameIdPatched.gameID = ev.extraBytes.empty() ? nullptr : ev.extraBytes.data();
+			gameIdPatched.numBytes = static_cast<std::uint32_t>(ev.extraBytes.size());
+			queryPtr = &gameIdPatched;
+		} else if (callin == CoreCallinOf("GameOver") && ev.queryBytes.size() == sizeof(GameOverEventQuery)) {
 			std::memcpy(&gameOverPatched, ev.queryBytes.data(), sizeof(GameOverEventQuery));
 			gameOverPatched.winningAllyTeams = ev.extraBytes.empty() ? nullptr : ev.extraBytes.data();
 			gameOverPatched.count = static_cast<std::uint32_t>(ev.extraBytes.size());

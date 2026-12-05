@@ -111,6 +111,9 @@ std::atomic<std::uint64_t> g_renderPerspective{0};
 std::uint64_t g_seenPerspective = 0;
 LocalPerspective g_simPerspective;
 std::uint64_t g_nextEventSequence = 0;
+#ifdef SIM_RENDER_OVERLAP_CHECKS
+std::uint64_t g_nextRenderEventSequence = 0;
+#endif
 std::atomic<int> g_keyPresses{0};
 std::atomic<int> g_mouseClicks{0};
 std::atomic<int> g_mousePixels{0};
@@ -1467,6 +1470,9 @@ static void ClearOverlapState()
 	g_movementOverlaySpeeds.clear();
 	g_nextBuildRequest = 1;
 	g_nextEventSequence = 0;
+#ifdef SIM_RENDER_OVERLAP_CHECKS
+	g_nextRenderEventSequence = 0;
+#endif
 	g_keyPresses = 0;
 	g_mouseClicks = 0;
 	g_mousePixels = 0;
@@ -1923,6 +1929,24 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 			append(snapshot.dyingUnits, batch.dyingUnits);
 			append(snapshot.dyingFeatures, batch.dyingFeatures);
 		}
+#ifdef SIM_RENDER_OVERLAP_CHECKS
+		// Wasm callbacks and native actions share one sequence, even across skipped snapshots.
+		auto wasm = outEvents.begin();
+		auto action = outActions.begin();
+		while (wasm != outEvents.end() || action != outActions.end()) {
+			const auto sequence = action == outActions.end() ||
+				(wasm != outEvents.end() && wasm->sequence < action->sequence)
+				? (wasm++)->sequence
+				: (action++)->sequence;
+			if (sequence != g_nextRenderEventSequence) {
+				LOG_L(L_FATAL, "[SimRenderBridge] expected event %llu, received %llu",
+					static_cast<unsigned long long>(g_nextRenderEventSequence),
+					static_cast<unsigned long long>(sequence));
+				std::abort();
+			}
+			++g_nextRenderEventSequence;
+		}
+#endif
 		for (std::size_t i = 0; i < snapshot.dyingUnits.size(); ++i)
 			snapshot.dyingUnitIdToIdx[snapshot.dyingUnits[i].id] = static_cast<std::int32_t>(i);
 		for (std::size_t i = 0; i < snapshot.dyingFeatures.size(); ++i)
