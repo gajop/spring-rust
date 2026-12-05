@@ -1850,7 +1850,11 @@ bool CGame::Draw() {
 		// (unlikely);
 		if (overlap) {
 			worldDrawer.UpdateEnvironmentTextures();
+			const bool profileCapture = RenderProfile::CollectOverlapStep();
+			const auto captureStart = profileCapture ? spring_gettime() : spring_time{};
 			worldDrawer.CaptureWorldDraw();
+			if (profileCapture)
+				RenderProfile::RecordOverlapCapture((spring_gettime() - captureStart).toMicroSecsi());
 		}
 		startSimStep();
 		worldDrawer.DrawShadows();

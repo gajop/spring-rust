@@ -70,6 +70,7 @@ namespace RenderProfile {
 	void CountDecals(uint64_t count);
 	void CountNanoParticles(uint64_t count);
 	void CountLegacyParticles(uint64_t count, bool shadow);
+	void RecordOverlapCapture(uint64_t captureUs);
 	void RecordOverlapStep(uint32_t simFrames, uint64_t stepUs, uint64_t publishUs, uint64_t joinUs);
 	bool CollectOverlapStep();
 
