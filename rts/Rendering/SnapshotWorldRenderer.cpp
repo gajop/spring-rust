@@ -608,6 +608,8 @@ void DrawBinnedUnits(
 
 	if (orderedBins.empty())
 		return;
+	ScopedModelDrawerImpl<CUnitDrawer> legacy(true, false, false);
+	LuaObjectDrawer::SetMaterialDrawState(LUAOBJ_UNIT, matType);
 	LuaObjectDrawer::PushMaterialState(alphaPass && !shadowPass);
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
 	if (matType == LUAMAT_OPAQUE && !deferredPass && !refract && g_cfgDepthPrepass)
@@ -748,6 +750,8 @@ void DrawBinnedFeatures(
 
 	if (orderedBins.empty())
 		return;
+	ScopedModelDrawerImpl<CFeatureDrawer> legacy(true, false, false);
+	LuaObjectDrawer::SetMaterialDrawState(LUAOBJ_FEATURE, matType);
 	LuaObjectDrawer::PushMaterialState(alphaPass && !shadowPass);
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
 	if (matType == LUAMAT_OPAQUE && !deferredPass && !refract && g_cfgDepthPrepass)

@@ -875,75 +875,56 @@ bool LuaObjectDrawer::AddShadowMaterialObject(CSolidObject* obj, LuaObjType objT
 
 
 
+void LuaObjectDrawer::SetMaterialDrawState(LuaObjType objType, LuaMatType matType)
+{
+	assert(objType == LUAOBJ_UNIT || objType == LUAOBJ_FEATURE);
+	const bool unit = objType == LUAOBJ_UNIT;
+	using DrawStateFunc = void (*)(unsigned int, bool);
+	DrawStateFunc setup;
+	DrawStateFunc reset;
+	switch (matType) {
+		case LUAMAT_OPAQUE:
+		case LUAMAT_OPAQUE_REFLECT:
+			setup = unit ? SetupOpaqueUnitDrawState : SetupOpaqueFeatureDrawState;
+			reset = unit ? ResetOpaqueUnitDrawState : ResetOpaqueFeatureDrawState;
+			break;
+		case LUAMAT_ALPHA:
+		case LUAMAT_ALPHA_REFLECT:
+			setup = unit ? SetupAlphaUnitDrawState : SetupAlphaFeatureDrawState;
+			reset = unit ? ResetAlphaUnitDrawState : ResetAlphaFeatureDrawState;
+			break;
+		case LUAMAT_SHADOW:
+			setup = unit ? SetupShadowUnitDrawState : SetupShadowFeatureDrawState;
+			reset = unit ? ResetShadowUnitDrawState : ResetShadowFeatureDrawState;
+			break;
+		default:
+			assert(false);
+			return;
+	}
+	for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; ++modelType) {
+		luaMatHandler.setupDrawStateFuncs[modelType] = setup;
+		luaMatHandler.resetDrawStateFuncs[modelType] = reset;
+	}
+}
+
 void LuaObjectDrawer::DrawOpaqueMaterialObjects(LuaObjType objType, bool deferredPass)
 {
-	switch (objType) {
-		case LUAOBJ_UNIT: {
-			for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
-				luaMatHandler.setupDrawStateFuncs[modelType] = SetupOpaqueUnitDrawState;
-				luaMatHandler.resetDrawStateFuncs[modelType] = ResetOpaqueUnitDrawState;
-			}
-		} break;
-		case LUAOBJ_FEATURE: {
-			for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
-				luaMatHandler.setupDrawStateFuncs[modelType] = SetupOpaqueFeatureDrawState;
-				luaMatHandler.resetDrawStateFuncs[modelType] = ResetOpaqueFeatureDrawState;
-			}
-		} break;
-		default: {
-			assert(false);
-		} break;
-	}
-
-	DrawMaterialBins(objType, GetDrawPassOpaqueMat(), deferredPass);
+	const auto matType = GetDrawPassOpaqueMat();
+	SetMaterialDrawState(objType, matType);
+	DrawMaterialBins(objType, matType, deferredPass);
 }
 
 void LuaObjectDrawer::DrawAlphaMaterialObjects(LuaObjType objType, bool)
 {
-	switch (objType) {
-		case LUAOBJ_UNIT: {
-			for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
-				luaMatHandler.setupDrawStateFuncs[modelType] = SetupAlphaUnitDrawState;
-				luaMatHandler.resetDrawStateFuncs[modelType] = ResetAlphaUnitDrawState;
-			}
-		} break;
-		case LUAOBJ_FEATURE: {
-			for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
-				luaMatHandler.setupDrawStateFuncs[modelType] = SetupAlphaFeatureDrawState;
-				luaMatHandler.resetDrawStateFuncs[modelType] = ResetAlphaFeatureDrawState;
-			}
-		} break;
-		default: {
-			assert(false);
-		} break;
-	}
-
-	// FIXME: deferred shading and transparency is a PITA
-	DrawMaterialBins(objType, GetDrawPassAlphaMat(), false);
+	const auto matType = GetDrawPassAlphaMat();
+	SetMaterialDrawState(objType, matType);
+	DrawMaterialBins(objType, matType, false);
 }
 
 void LuaObjectDrawer::DrawShadowMaterialObjects(LuaObjType objType, bool)
 {
-	switch (objType) {
-		case LUAOBJ_UNIT: {
-			for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
-				luaMatHandler.setupDrawStateFuncs[modelType] = SetupShadowUnitDrawState;
-				luaMatHandler.resetDrawStateFuncs[modelType] = ResetShadowUnitDrawState;
-			}
-		} break;
-		case LUAOBJ_FEATURE: {
-			for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
-				luaMatHandler.setupDrawStateFuncs[modelType] = SetupShadowFeatureDrawState;
-				luaMatHandler.resetDrawStateFuncs[modelType] = ResetShadowFeatureDrawState;
-			}
-		} break;
-		default: {
-			assert(false);
-		} break;
-	}
-
-	// we neither want nor need a deferred shadow
-	// pass for custom- or default-shader models!
-	DrawMaterialBins(objType, GetDrawPassShadowMat(), false);
+	const auto matType = GetDrawPassShadowMat();
+	SetMaterialDrawState(objType, matType);
+	DrawMaterialBins(objType, matType, false);
 }
 
