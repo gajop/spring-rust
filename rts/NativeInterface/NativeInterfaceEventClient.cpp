@@ -64,10 +64,12 @@
 
 #define LOAD_SYMBOL(SymbolName)                                                               \
 	{                                                                                           \
-		m_##SymbolName##FuncPtr = m_sharedLib->FindAddressTyped<fptr::SymbolName##FuncPtr>(      \
-			#SymbolName);                                                                          \
-		if (m_##SymbolName##FuncPtr == nullptr && !optionalCallins)                               \
-			LOG_L(L_ERROR, "Failed to load native module symbol " #SymbolName);                     \
+		if (!SkipRendererCallin(#SymbolName)) {                                                  \
+			m_##SymbolName##FuncPtr = m_sharedLib->FindAddressTyped<fptr::SymbolName##FuncPtr>(  \
+				#SymbolName);                                                                      \
+			if (m_##SymbolName##FuncPtr == nullptr && !optionalCallins)                           \
+				LOG_L(L_ERROR, "Failed to load native module symbol " #SymbolName);                 \
+		}                                                                                       \
 	}
 
 #define LOAD_OPTIONAL_SYMBOL(SymbolName)                                                      \
@@ -83,6 +85,16 @@
 	}
 
 namespace {
+	constexpr bool SkipRendererCallin([[maybe_unused]] std::string_view name)
+	{
+#ifdef HEADLESS
+		// Keep lifecycle and data-model callins, including Update, on both backends.
+		return name.starts_with("Draw");
+#else
+		return false;
+#endif
+	}
+
 	using NativeJobEntry = void(*)(void*);
 	using NativeJobBootstrap = bool(*)(NativeJobEntry, void*);
 
@@ -227,6 +239,8 @@ NativeInterfaceEventClient::NativeInterfaceEventClient(NativeInterface* nativeIn
 
 bool NativeInterfaceEventClient::WantsEvent(const std::string& eventName)
 {
+	if (SkipRendererCallin(eventName))
+		return false;
 	// A scoped DLL only participates in the events it implements. Registering
 	// every event would make default answers from unrelated clients take effect.
 	return m_wasmSystem != nullptr || m_sharedLib == nullptr ||
@@ -238,10 +252,7 @@ bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 #ifdef HEADLESS
-	// Headless builds keep the UI Wasm world alive for lifecycle and data-model
-	// work, but never deliver renderer draw callins to it.
-	const std::string_view callinName = recoil::wasm::core::CallinName(callin);
-	if (callinName.size() >= 4 && callinName.substr(0, 4) == "Draw")
+	if (SkipRendererCallin(recoil::wasm::core::CallinName(callin)))
 		return true;
 #endif
 #if defined(RECOIL_DETAILED_TRACY_ZONING) && defined(TRACY_ENABLE)
