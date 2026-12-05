@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <system_error>
+#include <thread>
 #include <utility>
 
 #include "NativeInterface/api/Constants.h"
@@ -81,6 +83,20 @@
 	}
 
 namespace {
+	using NativeJobEntry = void(*)(void*);
+	using NativeJobBootstrap = bool(*)(NativeJobEntry, void*);
+
+	bool BootstrapNativeJobs(NativeJobEntry entry, void* state) {
+		std::thread bootstrap;
+		try {
+			bootstrap = std::thread(entry, state);
+		} catch (const std::system_error&) {
+			return false;
+		}
+		bootstrap.join();
+		return true;
+	}
+
 	// The public native command-option ABI uses a compact bit layout which is
 	// intentionally different from Command's internal simulation bitfield.
 	// Constants.h exposes these names to C and bindgen, not to the C++ engine
@@ -689,12 +705,13 @@ void* NativeInterfaceEventClient::Initialize() {
 	query.hostVersionPatch = NATIVE_API_PATCH(NATIVE_API_CURRENT_VERSION);
 
 
-	// Optional native worker pools can share the engine's CPU budget.
-	// Set this before initialization, when a module may first use its pool.
-	using SetJobBudget = void(*)(std::uint32_t);
-	if (const auto setBudget = m_sharedLib->FindAddressTyped<SetJobBudget>("SetNativeModuleJobThreadBudget")) {
+	// The short-lived bootstrap thread keeps native worker runtimes from
+	// installing thread-exit destructors on the long-lived engine thread.
+	using ConfigureJobs = void(*)(std::uint32_t, NativeJobBootstrap);
+	if (const auto configureJobs = m_sharedLib->FindAddressTyped<ConfigureJobs>("ConfigureNativeModuleJobs")) {
 		const int available = Threading::GetLogicalCpuCores();
-		setBudget(static_cast<std::uint32_t>(std::max(0, available - ThreadPool::GetNumThreads())));
+		const int spare = std::max(0, available - ThreadPool::GetNumThreads());
+		configureJobs(static_cast<std::uint32_t>(spare), BootstrapNativeJobs);
 	}
 
 	InitializeNativeModuleResult result = {};

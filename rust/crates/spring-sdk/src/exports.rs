@@ -47,8 +47,8 @@ macro_rules! export_module {
         pub static NativeModuleApiVersion: [u32;3]=$crate::NATIVE_API_VERSION;
         #[cfg(not(target_arch="wasm32"))]
         #[unsafe(no_mangle)]
-        pub extern "C" fn SetNativeModuleJobThreadBudget(count: u32) {
-            $crate::module::set_native_job_worker_budget(count);
+        pub unsafe extern "C" fn ConfigureNativeModuleJobs(count: u32, bootstrap: $crate::module::NativeJobBootstrap) {
+            unsafe { $crate::module::configure_native_jobs(count, bootstrap); }
         }
         #[cfg(not(target_arch="wasm32"))]
         #[unsafe(no_mangle)]

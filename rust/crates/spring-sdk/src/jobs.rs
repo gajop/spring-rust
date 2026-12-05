@@ -531,13 +531,42 @@ pub(crate) mod native {
         threads: Vec<std::thread::JoinHandle<()>>,
     }
     impl Pool {
-        fn new(worker_budget: Option<u32>) -> Result<Self> {
-            let count = worker_budget
-                .map_or_else(
-                    || std::thread::available_parallelism().map_or(1, |n| n.get()),
-                    |count| count as usize,
-                )
-                .min(4);
+        fn new(config: Option<(u32, crate::module::NativeJobBootstrap)>) -> Result<Self> {
+            let Some((budget, bootstrap)) = config else {
+                let count = std::thread::available_parallelism()
+                    .map_or(1, |n| n.get())
+                    .min(4);
+                return Self::spawn(count);
+            };
+            if budget == 0 {
+                return Self::spawn(0);
+            }
+
+            struct Startup {
+                count: usize,
+                result: Option<Result<Pool>>,
+            }
+            unsafe extern "C" fn start(state: *mut core::ffi::c_void) {
+                // The host invokes this once and joins before the caller can
+                // access or release its stack-owned `Startup` again.
+                let state = unsafe { &mut *state.cast::<Startup>() };
+                state.result = std::panic::catch_unwind(|| Pool::spawn(state.count)).ok();
+            }
+            let mut state = Startup {
+                count: budget.min(4) as usize,
+                result: None,
+            };
+            fn assert_send(_: &impl Send) {}
+            assert_send(&state);
+            let launched = unsafe { bootstrap(start, (&raw mut state).cast()) };
+            if !launched {
+                return Err(ApiError::new(ErrorCode::InvalidState as i32));
+            }
+            state
+                .result
+                .unwrap_or_else(|| Err(ApiError::new(ErrorCode::InvalidState as i32)))
+        }
+        fn spawn(count: usize) -> Result<Self> {
             let mut pool = Self {
                 shared: Arc::new(Shared::default()),
                 threads: Vec::new(),
@@ -586,7 +615,7 @@ pub(crate) mod native {
         pending: Vec<(u32, JobId, Worker, Vec<u8>)>,
         active: Vec<(u64, JobId, mpsc::Receiver<Outcome>)>,
         pool: Option<Pool>,
-        worker_budget: Option<u32>,
+        worker_config: Option<(u32, crate::module::NativeJobBootstrap)>,
         bytes: usize,
         next_id: u32,
         tick: u64,
@@ -601,7 +630,7 @@ pub(crate) mod native {
                 pending: Vec::new(),
                 active: Vec::new(),
                 pool: None,
-                worker_budget: None,
+                worker_config: None,
                 bytes: 0,
                 next_id: 1,
                 tick: 0,
@@ -620,8 +649,12 @@ pub(crate) mod native {
         }
     }
     impl State {
-        pub(crate) fn set_worker_budget(&mut self, worker_budget: Option<u32>) {
-            self.worker_budget = worker_budget;
+        pub(crate) fn configure(
+            &mut self,
+            budget: u32,
+            bootstrap: crate::module::NativeJobBootstrap,
+        ) {
+            self.worker_config = Some((budget, bootstrap));
         }
         pub(crate) fn advancing(&self) -> bool {
             self.in_tick
@@ -668,7 +701,7 @@ pub(crate) mod native {
                 return Ok(Vec::new());
             }
             if self.pool.is_none() {
-                self.pool = Some(Pool::new(self.worker_budget)?);
+                self.pool = Some(Pool::new(self.worker_config)?);
             }
             self.batch_jobs += jobs.len();
             self.batch_bytes += input_bytes;
@@ -712,7 +745,7 @@ pub(crate) mod native {
                 return Err(ApiError::new(ErrorCode::InvalidState as i32));
             }
             if !self.pending.is_empty() && self.pool.is_none() {
-                self.pool = Some(Pool::new(self.worker_budget)?);
+                self.pool = Some(Pool::new(self.worker_config)?);
             }
             let now = self.tick;
             for (delay, id, worker, input) in self.pending.drain(..) {

@@ -37,15 +37,28 @@ struct Instance<E: Environment, T> {
     context: ModuleContext<E>,
     module: T,
 }
-#[cfg(not(target_arch = "wasm32"))]
-static NATIVE_JOB_WORKER_BUDGET: std::sync::atomic::AtomicU32 =
-    std::sync::atomic::AtomicU32::new(u32::MAX);
-
-/// Optional host hint supplied before starting a native module.
+/// A host service that runs an entry on a fresh thread and joins it before
+/// returning. A false result means the entry did not run.
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
-pub fn set_native_job_worker_budget(count: u32) {
-    NATIVE_JOB_WORKER_BUDGET.store(count, std::sync::atomic::Ordering::Relaxed);
+pub type NativeJobBootstrap = unsafe extern "C" fn(
+    unsafe extern "C" fn(*mut core::ffi::c_void),
+    *mut core::ffi::c_void,
+) -> bool;
+
+#[cfg(not(target_arch = "wasm32"))]
+static NATIVE_JOB_CONFIG: std::sync::Mutex<Option<(u32, NativeJobBootstrap)>> =
+    std::sync::Mutex::new(None);
+
+/// The native host supplies this budget and bootstrap before initialization.
+///
+/// # Safety
+/// Bootstrap must obey the synchronous lifetime and result contract of
+/// [`NativeJobBootstrap`] and remain callable until the module shuts down.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub unsafe fn configure_native_jobs(budget: u32, bootstrap: NativeJobBootstrap) {
+    *NATIVE_JOB_CONFIG.lock().unwrap() = Some((budget, bootstrap));
 }
 
 /// One module instance per engine thread, normally declared by `export_module!`.
@@ -83,12 +96,9 @@ impl<E: Environment, T: Module<E>> ModuleSlot<E, T> {
         let context = unsafe {
             ModuleContext::<E>::from_native_with_gate(interface, self.native_gate.borrow().clone())?
         };
-        let budget = NATIVE_JOB_WORKER_BUDGET.load(std::sync::atomic::Ordering::Relaxed);
-        context
-            .owner
-            .jobs
-            .borrow_mut()
-            .set_worker_budget((budget != u32::MAX).then_some(budget));
+        if let Some((budget, bootstrap)) = *NATIVE_JOB_CONFIG.lock().unwrap() {
+            context.owner.jobs.borrow_mut().configure(budget, bootstrap);
+        }
         self.initialize(context)?;
         Ok(self.identity())
     }
