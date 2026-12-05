@@ -940,7 +940,7 @@ static void Clear(const GfxClearQuery* query, GfxEmptyResult* result)
 }
 static void Flush(const GfxEmptyQuery*, GfxEmptyResult* result) { result->error = nullptr; glFlush(); }
 static void Finish(const GfxEmptyQuery*, GfxEmptyResult* result) { result->error = nullptr; glFinish(); }
-static void SwapBuffers(const GfxEmptyQuery*, GfxEmptyResult* result)
+static void NativeSwapBuffers(const GfxEmptyQuery*, GfxEmptyResult* result)
 {
 	result->error = nullptr;
 
@@ -5855,7 +5855,7 @@ const GfxApi GFX_API = {
 	.Clear = ProfiledHostCall<Clear>(),
 	.Flush = ProfiledHostCall<Flush>(),
 	.Finish = ProfiledHostCall<Finish>(),
-	.SwapBuffers = ProfiledHostCall<SwapBuffers>(),
+	.SwapBuffers = ProfiledHostCall<NativeSwapBuffers>(),
 	.ResetMatrices = ProfiledHostCall<ResetMatrices>(),
 	.DepthTest = ProfiledHostCall<DepthTest>(),
 	.DepthMask = ProfiledHostCall<DepthMask>(),

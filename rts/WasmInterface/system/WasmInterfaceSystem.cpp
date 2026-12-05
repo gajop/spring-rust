@@ -10,6 +10,7 @@
 #include "NativeInterface/api/Callins.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
+#include "System/MainDefines.h"
 #include "WasmCoreHost.h"
 #include "WasmInterface/core/host/WasmCoreValidation.h"
 #include "NativeInterface/api/RmlUi.h"
@@ -111,6 +112,8 @@ bool WasmInterfaceSystem::LoadModule(WasmModuleDescriptor descriptor, std::strin
 		std::erase_if(localReloadModules, [&](const auto& old) { return old.name == module.descriptor.name; });
 		localReloadModules.push_back(module.descriptor);
 	}
+	LOG("[Wasm] loaded %s (%s)", module.descriptor.name.c_str(),
+		WasmEnvironmentMatrix::Name(module.descriptor.environment));
 	coreModules.push_back(std::move(module));
 	std::stable_sort(coreModules.begin(), coreModules.end(),
 		[](const CoreModuleRecord& left, const CoreModuleRecord& right) {
@@ -292,7 +295,7 @@ bool WasmInterfaceSystem::ReloadLocalModules(WasmEnvironment selection,
 			"replacement failed; could not restore every previous module: ") + reloadError;
 		return false;
 	}
-	LOG_L(L_NOTICE, "[ReloadWasmModules] Reloaded %zu local module(s); guest state reinitialized", replacements.size());
+	LOG_L(L_NOTICE, "[ReloadWasmModules] Reloaded " _STPF_ " local module(s); guest state reinitialized", replacements.size());
 	return true;
 }
 

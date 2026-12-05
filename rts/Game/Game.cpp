@@ -155,6 +155,7 @@
 #include "fmt/ranges.h"
 
 #include "NativeInterface/NativeInterfaceSystem.h"
+#include "System/MainDefines.h"
 #include "NativeInterface/NativeModulePath.h"
 #include "WasmInterface/standalone/WasmDefsParser.h"
 #include "WasmSyncVerification.h"
@@ -1087,7 +1088,7 @@ void CGame::KillLua(bool dtor)
 		nativeInterfaceSystem->ShutdownModules();
 	// Output streams a module left open end with the game; what was written is on disk already.
 	if (const std::size_t closed = CloseGameOutputStreams(); closed > 0)
-		LOG("[Game::%s] closed %zu output stream(s) left open", __func__, closed);
+		LOG("[Game::%s] closed " _STPF_ " output stream(s) left open", __func__, closed);
 
 	// kill LuaUI here, various handler pointers are invalid in ~GuiHandler
 	LOG("[Game::%s][1] dtor=%d luaUI=%p", __func__, dtor, luaUI);

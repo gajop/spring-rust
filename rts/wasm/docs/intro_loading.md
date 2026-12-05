@@ -43,3 +43,10 @@ after Intro shuts down. The dated game report holds its selected screenshots and
 
 Implementation assistance: OpenAI Codex authored these Intro changes and the matching game
 loader. Automated engine checks do not imply human visual acceptance.
+
+
+## Backend choice
+
+A game can declare `nativeSyncedModule` and `nativeUnsyncedModules` in modinfo. The values are content-relative library stems. The engine adds its platform's library prefix and extension and checks each library's exported environment. The unsynced list covers rules-unsynced and UI. A game using the existing `nativeModule` field keeps its existing loader behavior.
+
+The host's `syncedmodulebackend` mod option selects the synced rules. The demo retains this option in its match script. The local `UnsyncedModuleBackend` config selects rules-unsynced, UI, intro and menu. Wasm manifests supply unselected scopes. The scoped native modules initialize, receive callbacks and shut down on the main thread, after the background loader completes the world and interface setup.
