@@ -598,6 +598,15 @@ endif()
 	set_tests_properties(test${test_name} PROPERTIES ENVIRONMENT "SPRING_ISOLATED=${CMAKE_BINARY_DIR}")
 
 ################################################################################
+### Snapshot mailbox
+	set(test_name SimRenderMailbox)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/testSimRenderMailbox.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
 ### ThreadPool
 	set(test_name ThreadPool)
 	set(test_src

@@ -10,7 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
-#include <list>
+#include <iterator>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
@@ -68,6 +68,7 @@
 #include "System/Log/FramePrefixer.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/TracyDefs.h"
+#include "System/SimRenderMailbox.h"
 #include "System/Sync/FPUCheck.h"
 #include "System/Sync/SyncChecker.h"
 #include "System/TimeProfiler.h"
@@ -99,14 +100,6 @@ bool g_simThreadExited = false;
 std::exception_ptr g_simError;
 float3 g_simStepCameraPos;
 
-// The worker fills its slot without holding the exchange mutex. At publish
-// and adoption only slot ownership and the queue of event batches move.
-std::array<RenderSnapshot, 3> g_slots;
-std::mutex g_snapshotMutex;
-int g_renderReadIdx = 0;
-int g_simWriteIdx = 1;
-int g_publishedIdx = 2;
-bool g_snapshotReady = false;
 std::uint64_t g_publishedSnapshots = 0;
 std::uint64_t g_completedSteps = 0;
 
@@ -117,9 +110,7 @@ struct SnapshotEvents {
 	std::vector<FeatureSnap> dyingFeatures;
 };
 
-// The snapshots can be replaced while render is busy, but each event still
-// has to reach the render thread. Keep event ownership separate from slots.
-std::list<SnapshotEvents> g_publishedEvents;
+SnapshotMailbox<RenderSnapshot, SnapshotEvents> g_snapshotMailbox;
 
 // Accumulated on the Sim thread between publishes.
 std::vector<DeferredWasmEvent> g_simFrameEvents;
@@ -786,9 +777,9 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 void PublishSnapshot(CGame* gamePtr)
 {
-	CaptureSnapshot(gamePtr, g_slots[g_simWriteIdx]);
+	CaptureSnapshot(gamePtr, g_snapshotMailbox.WriteBuffer());
 
-	std::list<SnapshotEvents> events;
+	decltype(g_snapshotMailbox)::EventQueue events;
 	if (!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
 		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
 		auto& batch = events.emplace_back();
@@ -798,12 +789,7 @@ void PublishSnapshot(CGame* gamePtr)
 		batch.dyingFeatures.swap(g_simDyingFeatures);
 	}
 
-	{
-		std::lock_guard lock(g_snapshotMutex);
-		g_publishedEvents.splice(g_publishedEvents.end(), events);
-		std::swap(g_publishedIdx, g_simWriteIdx);
-		g_snapshotReady = true;
-	}
+	g_snapshotMailbox.Publish(events);
 	++g_publishedSnapshots;
 }
 
@@ -1248,9 +1234,7 @@ static void ClearOverlapState()
 	g_simDyingUnits.shrink_to_fit();
 	g_simDyingFeatures.clear();
 	g_simDyingFeatures.shrink_to_fit();
-	g_publishedEvents.clear();
-	for (auto& slot : g_slots)
-		slot = RenderSnapshot{};
+	g_snapshotMailbox.Reset();
 	g_paramKeyMap.clear();
 	g_internedParamKeys.reset();
 	ClearRenderTables();
@@ -1262,10 +1246,6 @@ void StartSimThread(CGame* gamePtr)
 	g_stopRequested = false;
 	g_stepRequested = false;
 	g_simThreadExited = false;
-	g_snapshotReady = false;
-	g_renderReadIdx = 0;
-	g_simWriteIdx = 1;
-	g_publishedIdx = 2;
 	g_completedSteps = 0;
 	g_publishedSnapshots = 0;
 
@@ -1278,7 +1258,7 @@ void StartSimThread(CGame* gamePtr)
 			}
 		}
 		g_internedParamKeys.emplace();
-		CaptureSnapshot(gamePtr, g_slots[g_renderReadIdx]);
+		CaptureSnapshot(gamePtr, g_snapshotMailbox.ReadBuffer());
 		// Seed render-thread material, piece-LOD, and group tables from any objects configured during GameStart.
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
 			const auto* lmd = (u != nullptr) ? u->GetLuaMaterialData() : nullptr;
@@ -1317,7 +1297,7 @@ void StartSimThread(CGame* gamePtr)
 		g_simThread = std::thread(SimThreadMain, gamePtr);
 		// No allocation or other fallible work after changing live selection.
 		selectedUnitsHandler.DetachDeathDependencesForOverlap();
-		renderSnapshot = &g_slots[g_renderReadIdx];
+		renderSnapshot = &g_snapshotMailbox.ReadBuffer();
 		log_framePrefixer_setConcurrentFrame(gs->frameNum);
 		running.store(true, std::memory_order_release);
 	} catch (const std::exception& ex) {
@@ -1506,18 +1486,9 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		return;
 	}
 
-	std::list<SnapshotEvents> events;
-	{
-		std::lock_guard lock(g_snapshotMutex);
-		if (g_snapshotReady) {
-			std::swap(g_renderReadIdx, g_publishedIdx);
-			g_snapshotReady = false;
-			events.splice(events.end(), g_publishedEvents);
-			gotNewSnapshot = true;
-		}
-	}
-
-	auto& snapshot = g_slots[g_renderReadIdx];
+	decltype(g_snapshotMailbox)::EventQueue events;
+	gotNewSnapshot = g_snapshotMailbox.Adopt(events);
+	auto& snapshot = g_snapshotMailbox.ReadBuffer();
 	renderSnapshot = &snapshot;
 
 	// Unconditionally prune dead unit IDs from selection and control groups on snapshot adoption,
