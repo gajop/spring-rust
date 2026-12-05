@@ -1461,20 +1461,11 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	globalRendering->drawFrame = std::max(1U, globalRendering->drawFrame + 1);
 	globalRendering->lastFrameStart = currentTime;
 	// Update the interpolation coefficient (globalRendering->timeOffset)
-	if (renderSnap != nullptr) {
-		if (!curPaused && !curPreSim && !videoCapturing->AllowRecord()) {
-			globalRendering->weightedSpeedFactor = 0.001f * std::max(1.0f, simFPS);
-			globalRendering->lastTimeOffset = globalRendering->timeOffset;
-			globalRendering->timeOffset = std::clamp(
-				(currentTime - renderSnap->simTime).toMilliSecsf() * globalRendering->weightedSpeedFactor,
-				0.0f, 1.0f);
-		} else {
-			globalRendering->timeOffset = videoCapturing->GetTimeOffset();
-		}
-	} else if (!gs->paused && !IsSimLagging() && !gs->PreSimFrame() && !videoCapturing->AllowRecord()) {
+	if (!curPaused && !IsSimLagging() && !curPreSim && !videoCapturing->AllowRecord()) {
+		const spring_time simFrameStart = (renderSnap != nullptr) ? renderSnap->simTime : lastFrameTime;
 		globalRendering->weightedSpeedFactor = 0.001f * simFPS;
 		globalRendering->lastTimeOffset = globalRendering->timeOffset;
-		globalRendering->timeOffset = (currentTime - lastFrameTime).toMilliSecsf() * globalRendering->weightedSpeedFactor;
+		globalRendering->timeOffset = (currentTime - simFrameStart).toMilliSecsf() * globalRendering->weightedSpeedFactor;
 
 		int SmoothTimeOffset = configHandler->GetInt("SmoothTimeOffset");
 		float strictness = 0.9f; // This defines how strict we are going to be when trying to keep frame timings
@@ -1549,8 +1540,10 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	} else {
 		globalRendering->timeOffset = videoCapturing->GetTimeOffset();
 
-		lastSimFrameTime = currentTime;
-		lastFrameTime = currentTime;
+		if (renderSnap == nullptr) {
+			lastSimFrameTime = currentTime;
+			lastFrameTime = currentTime;
+		}
 	}
 
 	if ((currentTime - frameStartTime).toMilliSecsf() >= 1000.0f) {

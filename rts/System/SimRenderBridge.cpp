@@ -675,7 +675,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.windStrength = envResHandler.GetCurrentWindStrength();
 	out.speedFactor = (gs != nullptr) ? gs->speedFactor : 1.0f;
 	out.wantedSpeedFactor = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
-	out.simTime = spring_gettime();
+	out.simTime = (gamePtr != nullptr) ? gamePtr->lastFrameTime : spring_gettime();
 
 	const int numAlliances = teamHandler.ActiveAllyTeams();
 	out.alliances.resize(numAlliances);
