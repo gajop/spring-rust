@@ -38,7 +38,6 @@ public:
 	static const std::string& ActiveArchive();
 
 	bool HasWasmMenu() const;
-	void ReloadWasmMenu();
 	void DispatchWasmActivateGame();
 
 private:
@@ -47,7 +46,6 @@ private:
 	bool WasmAllowDraw();
 
 	std::string menuArchive;
-	bool preferredNative = false;
 	spring_time lastDrawFrameTime;
 
 	std::unique_ptr<WasmStandaloneEnvironment> m_wasmEnv;

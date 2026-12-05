@@ -26,6 +26,7 @@ public:
 
 	bool LoadManifest(const std::string& manifestPath);
 	bool TryLoadNativeDLL(const std::string& pathStem, bool intro = false);
+	void RestoreWasmAfterNativeFault(const std::string& manifestPath);
 	void DrawNativeLoadScreen();
 	void NativeLoadProgress(const std::string& message, bool replaceLastLine);
 
@@ -48,7 +49,7 @@ private:
 	std::unique_ptr<NativeInterface> m_nativeInterface;
 	std::unique_ptr<WasmInterfaceSystem> m_wasmSystem;
 	std::unique_ptr<NativeInterfaceEventClient> m_eventClient;
-	std::unique_ptr<SharedLib> m_sharedLib;
+	std::shared_ptr<SharedLib> m_sharedLib;
 	bool m_nativeModuleLoaded = false;
 	std::string m_lastError;
 };

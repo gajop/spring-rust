@@ -156,7 +156,7 @@ bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& s
 			return false;
 		}
 		for (auto& declaration : parsed) {
-			if ((environments & (1u << static_cast<unsigned>(declaration.environment))) == 0)
+			if ((environments & source.environments & (1u << static_cast<unsigned>(declaration.environment))) == 0)
 				continue;
 			if (std::any_of(declarations.begin(), declarations.end(), [&declaration](const auto& existing) {
 					return existing.name == declaration.name;

@@ -110,6 +110,16 @@ struct NativeContextRecord {
 	void* owner = nullptr;
 };
 static std::unordered_map<Rml::Context*, NativeContextRecord> nativeContexts;
+static std::unordered_map<void*, std::string> replacementContextPrefixes;
+static uint64_t nextReplacementContext = 0;
+
+static std::string NativeContextName(const char* name)
+{
+	const auto owner = replacementContextPrefixes.find(RmlGui::GetCurrentContextOwner());
+	if (owner == replacementContextPrefixes.end())
+		return name;
+	return owner->second + name;
+}
 static std::unordered_set<uint64_t> liveEventListeners;
 
 enum class NativeDataValueType { Bool, Int, Float, String, Color, Pixels, Percent };
@@ -687,14 +697,15 @@ static void NativeCreateContext(const RmlCreateContextQuery* query, RmlCreateCon
 	// A context queued for removal is still owned by its original module until
 	// the removal is committed, so another module must not reclaim its name in
 	// that window.
-	Rml::Context* existingContext = Rml::GetContext(query->name);
+	const auto name = NativeContextName(query->name);
+	Rml::Context* existingContext = Rml::GetContext(name);
 	if (existingContext != nullptr &&
 		RmlGui::GetContextOwner(existingContext) != RmlGui::GetCurrentContextOwner()) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
 
-	Rml::Context* context = RmlGui::GetOrCreateContext(query->name);
+	Rml::Context* context = RmlGui::GetOrCreateContext(name);
 	result->contextHandle = ToHandle(context);
 	result->success = (context != nullptr);
 	if (result->success) {
@@ -723,7 +734,7 @@ static void NativeGetContext(const RmlGetContextQuery* query, RmlGetContextResul
 		return;
 	}
 
-	Rml::Context* context = RmlGui::GetContext(query->name);
+	Rml::Context* context = RmlGui::GetContext(NativeContextName(query->name));
 	result->contextHandle = ToHandle(context);
 	result->exists = (context != nullptr);
 }
@@ -3765,6 +3776,7 @@ static void ClearContexts(ContextRemover removeContext, ContextScope scope)
 
 	if (scope == ContextScope::All) {
 		nativeContexts.clear();
+		replacementContextPrefixes.clear();
 		nativeDataModels.clear();
 		nativeDataVariableModels.clear();
 		nativeDataRowsModels.clear();
@@ -3794,8 +3806,17 @@ void ClearNonMenuContexts(ContextRemover removeContext)
 	ClearContexts(removeContext, ContextScope::NonMenu);
 }
 
+void IsolateReplacementContexts(void* owner)
+{
+	// Initialization may use the same public context names as the active
+	// module. A separate namespace keeps its documents and callbacks intact
+	// until the replacement has initialized successfully.
+	replacementContextPrefixes.emplace(owner, "recoil-reload-" + std::to_string(++nextReplacementContext) + ":");
+}
+
 void ClearOwnerContexts(void* owner, ContextRemover removeContext)
 {
+	replacementContextPrefixes.erase(owner);
 	for (auto it = nativeContexts.begin(); it != nativeContexts.end(); ) {
 		Rml::Context* context = it->first;
 		if (FromHandle(ToHandle(context)) == nullptr) {

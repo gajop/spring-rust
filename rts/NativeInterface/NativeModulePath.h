@@ -3,6 +3,9 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
+#include <span>
+#include <string_view>
 #include <vector>
 #include <string>
 
@@ -12,13 +15,17 @@ struct NativeModuleSource {
 	std::uint32_t allowedEnvironments = ~0u;
 };
 
-/// Resolve the selected game's native module, or an explicit development override.
-std::vector<NativeModuleSource> ResolveNativeModuleSources();
+struct NativeModuleSelection {
+	std::vector<NativeModuleSource> sources;
+	bool selectable = false;
+	bool nativeSynced = false;
+	bool valid = true;
+};
 
-// The synced choice comes from the host's start script and the recorded demo.
-// The unsynced choice belongs to the local client's configuration.
-bool HasSelectableGameModules();
-bool UsesNativeGameModules();
+/// Snapshot the host's synced choice and the local rendering choice at admission.
+NativeModuleSelection SelectGameModules();
 bool UseNativeUnsyncedModules();
-bool PreferNativeStandaloneModules();
-std::uint32_t GameWasmEnvironmentMask();
+
+class SharedLib;
+std::shared_ptr<SharedLib> LoadNativeModuleImage(
+	std::span<const char> bytes, std::string_view extension, bool reuseImage);

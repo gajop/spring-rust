@@ -15,6 +15,7 @@
 #include "Game/Game.h"
 #include "Game/Action.h"
 #include "Game/GameHelper.h"
+#include "Game/GlobalUnsynced.h"
 #include "Game/UI/KeySet.h"
 #include "Game/UI/MiniMap.h"
 #include "Rendering/GlobalRendering.h"
@@ -42,6 +43,7 @@
 #include "System/Platform/SDL1_keysym.h"
 #include "System/Platform/SharedLib.h"
 #include "System/Rectangle.h"
+#include "System/SpringExitCode.h"
 #include "System/float3.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "NativeInterface/WasmUiVisibility.h"
@@ -151,36 +153,50 @@ namespace {
 
 namespace {
 	template<typename Function, typename... Args>
-	void InvokeNative(const char* name, bool& loggedError, Function function, Args... args)
+	const Error* InvokeNative(Function function, Args... args)
 	{
 		spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 		function(args...);
-		const auto* result = std::get<sizeof...(args) - 1>(std::tie(args...));
-		if (result->error != nullptr && !loggedError) {
-			loggedError = true;
-			LOG_L(L_ERROR, "Native callin %s failed: %s", name, result->error->message);
-		}
+		return std::get<sizeof...(args) - 1>(std::tie(args...))->error;
+	}
+}
+
+[[gnu::cold]] void NativeInterfaceEventClient::HandleNativeCallError(const char* callin, const Error& error)
+{
+	if (m_loggedNativeError)
+		return;
+	m_loggedNativeError = true;
+	LOG_L(L_ERROR, "Native %s callin %s failed: %s",
+		m_nativeScope != nullptr ? m_nativeScope : "game", callin, error.message);
+	if (m_menuModule && m_initialized && !m_shuttingDown && gu != nullptr) {
+		spring::exitCode = spring::EXIT_CODE_FAILURE;
+		gu->globalQuit = true;
 	}
 }
 
 #define INVOKE_NATIVE(Function, Interface, ...) \
 	do { \
+		if (m_loggedNativeError && !m_shuttingDown) \
+			break; \
 		RECOIL_DETAILED_TRACY_ZONE; \
 		ScopedNativeContextOwner ownerScope(*this); \
 		++m_nativeCallDepth; \
-		InvokeNative(#Function, m_loggedNativeError, Function, Interface, __VA_ARGS__); \
+		if (const Error* error = InvokeNative(Function, Interface, __VA_ARGS__)) \
+			HandleNativeCallError(#Function, *error); \
 		--m_nativeCallDepth; \
 		if (!m_pendingCusCreates.empty()) \
 			FlushCusCreates(); \
 	} while (false)
 
 NativeInterfaceEventClient::NativeInterfaceEventClient(NativeInterface* nativeInterface,
-	SharedLib* sharedLib, WasmInterfaceSystem* wasmSystem, bool menuModule, bool syncedModule, int order)
+	SharedLib* sharedLib, WasmInterfaceSystem* wasmSystem, bool menuModule, bool syncedModule, int order,
+	const char* nativeScope)
 	: CEventClient("[NativeInterfaceEventClient]", order, syncedModule)
 	, m_nativeInterface(nativeInterface)
 	, m_sharedLib(sharedLib)
 	, m_wasmSystem(wasmSystem)
 	, m_menuModule(menuModule)
+	, m_nativeScope(nativeScope)
 {
 }
 
@@ -615,7 +631,7 @@ void NativeInterfaceEventClient::StartCreate(CNativeUnitScript* script)
 
 void NativeInterfaceEventClient::FlushCusCreates()
 {
-	if (m_nativeCallDepth != 0 || m_flushingCusCreates || m_moduleData == nullptr)
+	if (m_nativeCallDepth != 0 || m_flushingCusCreates || m_moduleData == nullptr || HasNativeFault())
 		return;
 
 	m_flushingCusCreates = true;
@@ -686,6 +702,8 @@ void NativeInterfaceEventClient::Shutdown() {
 		return;
 	}
 
+	// A shutdown failure cannot affect another callin or alter a requested exit.
+	m_shuttingDown = true;
 	if (m_ShutdownFuncPtr != nullptr) {
 		ShutdownQuery query = {};
 		ShutdownResult result = {};
@@ -698,6 +716,7 @@ void NativeInterfaceEventClient::Shutdown() {
 	// into the same instance twice.
 	m_moduleData = nullptr;
 	m_initialized = false;
+	m_shuttingDown = false;
 }
 
 static NativeCallinCommand ToNativeCallinCommand(const Command& command)
@@ -852,15 +871,16 @@ void NativeInterfaceEventClient::DrawGenesis() {
 	const auto wasmToken = spring::benchmark_callins::Begin("wasm", "DrawGenesis");
 	const auto dispatchStage = spring::benchmark_callins::BeginStage(
 		spring::benchmark_callins::Stage::NativeDispatch);
-	const GLint fboBefore = FBO::GetCurrentBoundFBO();
-	DispatchWasmCallin(CoreCallinOf("DrawGenesis"), &query, false);
-	const GLint fboAfter = FBO::GetCurrentBoundFBO();
-	const bool wasmWorldFBORequested = m_wasmSystem != nullptr &&
+	const bool wasmMayBind = m_wasmSystem != nullptr &&
 		(m_wasmSystem->HasCoreModules(WasmEnvironment::RulesUnsynced) ||
 		 m_wasmSystem->HasCoreModules(WasmEnvironment::GaiaUnsynced) ||
-		 m_wasmSystem->HasCoreModules(WasmEnvironment::UI) ||
-		 m_wasmSystem->HasCoreModules(WasmEnvironment::All)) &&
-		fboAfter != fboBefore && fboAfter != 0;
+		 m_wasmSystem->HasCoreModules(WasmEnvironment::All));
+	const bool nativeMayBind = m_DrawGenesisFuncPtr && !m_menuModule &&
+		(m_nativeScope == nullptr || std::string_view(m_nativeScope) == WasmEnvironmentMatrix::Name(WasmEnvironment::RulesUnsynced));
+	const GLint fboBefore = wasmMayBind || nativeMayBind ? FBO::GetCurrentBoundFBO() : 0;
+	DispatchWasmCallin(CoreCallinOf("DrawGenesis"), &query, false);
+	const GLint fboAfter = wasmMayBind ? FBO::GetCurrentBoundFBO() : fboBefore;
+	const bool wasmWorldFBORequested = wasmMayBind && fboAfter != fboBefore && fboAfter != 0;
 	m_wasmWorldFBO = wasmWorldFBORequested ? static_cast<std::uint32_t>(fboAfter) : 0;
 	spring::benchmark_callins::End(dispatchStage);
 	spring::benchmark_callins::End(wasmToken);
@@ -870,9 +890,11 @@ void NativeInterfaceEventClient::DrawGenesis() {
 		SimpleCallinResult result = {};
 		INVOKE_NATIVE(m_DrawGenesisFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		spring::benchmark_callins::End(nativeToken);
-		const GLint nativeFbo = FBO::GetCurrentBoundFBO();
-		if (nativeFbo != fboAfter && nativeFbo != 0)
-			m_wasmWorldFBO = static_cast<std::uint32_t>(nativeFbo);
+		if (nativeMayBind) {
+			const GLint nativeFbo = FBO::GetCurrentBoundFBO();
+			if (nativeFbo != fboAfter && nativeFbo != 0)
+				m_wasmWorldFBO = static_cast<std::uint32_t>(nativeFbo);
+		}
 	}
 }
 

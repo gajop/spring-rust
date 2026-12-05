@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
-#include <filesystem>
+#include <fstream>
+#include <memory>
+#include <random>
 
 #if defined BUILDING_AI
 #include "System/StringUtil.h"
@@ -49,20 +51,56 @@ SharedLib* SharedLib::Instantiate(const std::string& fileName)
 	return Instantiate(fileName.c_str());
 }
 
-SharedLib* SharedLib::InstantiateTemporary(const std::string& fileName)
+std::shared_ptr<SharedLib> SharedLib::InstantiateTemporary(
+	std::span<const char> bytes, std::string_view extension)
 {
-	auto* library = Instantiate(fileName);
-#ifdef _WIN32
-	if (library != nullptr) {
-		library->temporaryPath = fileName;
-		return library;
-	}
-#endif
-	std::error_code error;
-	std::filesystem::remove(fileName, error);
-	return library;
-}
+	namespace fs = std::filesystem;
+	struct TemporaryDirectory {
+		fs::path path;
+		~TemporaryDirectory()
+		{
+			if (!path.empty()) {
+				std::error_code error;
+				fs::remove_all(path, error);
+			}
+		}
+	} temporary;
 
+	try {
+		const auto root = fs::temp_directory_path();
+		std::random_device random;
+		for (unsigned attempt = 0; attempt < 10 && temporary.path.empty(); ++attempt) {
+			auto directory = root / ("recoil-module-" + std::to_string(random()) + "-" + std::to_string(random()));
+			if (fs::create_directory(directory))
+				temporary.path = std::move(directory);
+		}
+		if (temporary.path.empty()) {
+			reportError("Could not create a temporary library directory");
+			return nullptr;
+		}
+
+		const auto path = temporary.path / ("module" + std::string(extension));
+		std::ofstream output(path, std::ios::binary | std::ios::trunc);
+		output.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+		output.close();
+		if (!output) {
+			reportError("Could not write the temporary library copy");
+			return nullptr;
+		}
+
+		auto library = std::make_shared<SL_IMPL_CLS>(path.c_str());
+		if (library->LoadFailed())
+			return nullptr;
+#ifdef _WIN32
+		// Windows holds the file open until FreeLibrary.
+		library->temporaryPath.swap(temporary.path);
+#endif
+		return library;
+	} catch (const std::exception& error) {
+		reportError(error.what());
+		return nullptr;
+	}
+}
 
 const char* SharedLib::GetLibExtension() 
 {
@@ -96,7 +134,7 @@ SharedLib::~SharedLib()
 	// The derived destructor closes the DLL before Windows allows deletion.
 	if (!temporaryPath.empty()) {
 		std::error_code error;
-		std::filesystem::remove(temporaryPath, error);
+		std::filesystem::remove_all(temporaryPath, error);
 	}
 #endif
 }

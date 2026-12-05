@@ -12,9 +12,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <optional>
-#include <random>
 #include <utility>
 
 #include "NativeInterface.h"
@@ -22,8 +20,10 @@
 #include "NativeModulePath.h"
 #include "NativeInterface/api/RmlUi.h"
 #include "Game/GameSetup.h"
+#include "Game/GlobalUnsynced.h"
 #include "Lua/LuaHandle.h"
 #include "Lua/LuaRules.h"
+#include "Menu/LuaMenuController.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Units/Scripts/UnitScriptFactory.h"
 #include "Sim/Units/Scripts/NativeUnitScript.h"
@@ -36,11 +36,13 @@
 #include "Rml/Backends/RmlUi_Backend.h"
 
 #include "System/EventHandler.h"
+#include "System/FileSystem/ArchiveScanner.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 #include "System/Platform/SharedLib.h"
+#include "System/SpringExitCode.h"
 
 namespace fs = std::filesystem;
 
@@ -90,60 +92,30 @@ namespace {
 			reinterpret_cast<Rml::Context*>(static_cast<uintptr_t>(contextHandle)));
 	}
 
-	std::string GenerateRandomName(int length) {
-		const char charset[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-		const int charset_size = sizeof(charset) - 1;
-
-		std::random_device rd;
-		std::mt19937 gen(rd());
-		std::uniform_int_distribution<> dis(0, charset_size - 1);
-
-		std::string result;
-		result.reserve(length);
-		for (int i = 0; i < length; ++i) {
-			result += charset[dis(gen)];
-		}
-		return result;
-	}
-
-	std::optional<fs::path> CopyFileToTemp(const NativeModuleSource& source) {
-		try {
-			const std::string extension = fs::path(source.path).extension().string();
-			std::string random_name = GenerateRandomName(10) + extension;
-			fs::path temp_dir = fs::temp_directory_path();
-			fs::path dest_path = temp_dir / random_name;
-
-			if (source.isVfsFile) {
-				CFileHandler moduleFile(source.path, SPRING_VFS_MOD);
-				std::string moduleData;
-				if (!moduleFile.FileExists() || !moduleFile.LoadStringData(moduleData)) {
-					LOG_L(L_ERROR, "Native module does not exist in the selected game: %s", source.path.c_str());
-					return std::nullopt;
-				}
-
-				std::ofstream output(dest_path, std::ios::binary | std::ios::trunc);
-				output.write(moduleData.data(), static_cast<std::streamsize>(moduleData.size()));
-				if (!output) {
-					LOG_L(L_ERROR, "Failed to extract native module to: %s", dest_path.string().c_str());
-					return std::nullopt;
-				}
-			} else {
-				if (!fs::exists(source.path)) {
-					LOG_L(L_ERROR, "Native module source does not exist: %s", source.path.c_str());
-					return std::nullopt;
-				}
-				fs::copy_file(source.path, dest_path, fs::copy_options::overwrite_existing);
+	std::shared_ptr<SharedLib> LoadLibrary(const NativeModuleSource& source)
+	{
+		std::vector<std::uint8_t> bytes;
+		if (source.isVfsFile) {
+			if (vfsHandler == nullptr || vfsHandler->LoadFileFromArchive(modInfo.humanNameVersioned, source.path,
+					bytes, CVFSHandler::Section::Mod) != 1) {
+				LOG_L(L_ERROR, "Native module is missing from the selected game archive: %s", source.path.c_str());
+				return nullptr;
 			}
-
-			return dest_path;
-		} catch (const fs::filesystem_error& e) {
-			LOG_L(L_ERROR, "Failed to prepare native module: %s", e.what());
-			return std::nullopt;
-		} catch (const std::exception& e) {
-			LOG_L(L_ERROR, "Failed to prepare native module: %s", e.what());
-			return std::nullopt;
+		} else {
+			std::ifstream input(fs::path(source.path), std::ios::binary);
+			if (!input) {
+				LOG_L(L_ERROR, "Native module source does not exist: %s", source.path.c_str());
+				return nullptr;
+			}
+			bytes.assign(std::istreambuf_iterator<char>(input), {});
 		}
+		const auto view = std::span(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+		auto library = LoadNativeModuleImage(view, fs::path(source.path).extension().string(), source.isVfsFile);
+		if (!library)
+			LOG_L(L_ERROR, "Failed to extract or open native module %s", source.path.c_str());
+		return library;
 	}
+
 }
 
 /**
@@ -153,20 +125,24 @@ class NativeInterfaceSystem::Impl {
 public:
 	struct ScopedModule {
 		WasmEnvironment environment;
-		std::unique_ptr<SharedLib> library;
+		std::shared_ptr<SharedLib> library;
 		std::unique_ptr<NativeInterfaceEventClient> client;
+		NativeModuleSource source;
 	};
 
 	NativeInterface nativeInterface;
 #ifdef NATIVE_API_TEST_HOOKS
 	std::unique_ptr<NativeApiMutants> testApi;
 #endif
-	std::unique_ptr<SharedLib> sharedLib;
+	std::shared_ptr<SharedLib> sharedLib;
 	std::unique_ptr<NativeInterfaceEventClient> eventClient;
 	std::vector<std::unique_ptr<NativeInterfaceEventClient>> benchmarkEventClients;
 	std::unique_ptr<WasmInterfaceSystem> wasmSystem;
 	std::vector<ScopedModule> scopedModules;
-	bool loadedNativeModules = false;
+	NativeInterfaceEventClient* initializingSyncedClient = nullptr;
+	std::uint32_t replacedEnvironments = 0;
+	bool nativeSynced = false;
+	bool admitted = false;
 
 	NativeInterfaceEventClient* ScopedClient(WasmEnvironment environment) const {
 		for (const auto& module : scopedModules) {
@@ -301,19 +277,12 @@ public:
 		}
 	}
 
-	bool LoadDLL(const NativeModuleSource& source) {
-		// Copy to temp location for hot reload support
-		auto temp_path = CopyFileToTemp(source);
-		if (!temp_path.has_value()) {
-			LOG_L(L_ERROR, "Failed to copy plugin to temp location");
+	bool LoadDLL(const NativeModuleSource& source, ScopedModule* replacement = nullptr) {
+		auto library = LoadLibrary(source);
+		if (!library)
 			return false;
-		}
-
-		auto library = std::unique_ptr<SharedLib>(SharedLib::InstantiateTemporary(temp_path->string()));
-		if (!library) {
-			LOG_L(L_ERROR, "Failed to open plugin %s", temp_path->string().c_str());
-			return false;
-		}
+		if (replacement != nullptr && library == replacement->library)
+			return true;
 
 		LOG("Successfully opened native module %s", source.path.c_str());
 
@@ -362,31 +331,54 @@ public:
 					LOG_L(L_ERROR, "Native module %s does not match its declared scope", source.path.c_str());
 					return false;
 				}
-				if (ScopedClient(environment) != nullptr || sharedLib != nullptr) {
+				if ((replacement == nullptr && ScopedClient(environment) != nullptr) ||
+					(replacement != nullptr && replacement->environment != environment) || sharedLib != nullptr) {
 					LOG_L(L_ERROR, "Duplicate or conflicting native module environment in %s", source.path.c_str());
 					return false;
 				}
 
 				const bool synced = environment == WasmEnvironment::RulesSynced;
 				auto client = std::make_unique<NativeInterfaceEventClient>(&nativeInterface, library.get(),
-					nullptr, false, synced, 23254 + static_cast<int>(environment));
+					nullptr, false, synced, 23254 + static_cast<int>(environment),
+					WasmEnvironmentMatrix::Name(environment));
 				client->LoadSymbols();
+				if (replacement != nullptr)
+					NativeRmlUi::IsolateReplacementContexts(client->ContextOwner());
+				if (synced) {
+					initializingSyncedClient = client.get();
+					if (unitScriptEngine != nullptr)
+						unitScriptEngine->AddCusBackend(client->CusBackend());
+				}
 				client->Initialize();
-				if (!client->IsInitialized()) {
+				initializingSyncedClient = nullptr;
+				if (!client->IsInitialized() || client->HasNativeFault()) {
+					if (synced && unitScriptEngine != nullptr) {
+						unitScriptEngine->CancelCusBackend(client->CusBackend());
+						unitScriptEngine->RemoveCusBackend(client->CusBackend());
+					}
+					client->Shutdown();
 					NativeRmlUi::ClearOwnerContexts(client->ContextOwner(), RemoveNativeRmlContext);
 					return false;
 				}
-				if (synced && unitScriptEngine != nullptr)
-					unitScriptEngine->AddCusBackend(client->CusBackend());
-				eventHandler.AddClient(client.get());
-				scopedModules.push_back({environment, std::move(library), std::move(client)});
+				if (replacement != nullptr) {
+					eventHandler.RemoveClient(replacement->client.get());
+					replacement->client->Shutdown();
+					NativeRmlUi::ClearOwnerContexts(replacement->client->ContextOwner(), RemoveNativeRmlContext);
+					replacement->client = std::move(client);
+					replacement->library = std::move(library);
+					eventHandler.AddClient(replacement->client.get());
+				} else {
+					eventHandler.AddClient(client.get());
+					scopedModules.push_back({environment, std::move(library), std::move(client), source});
+					replacedEnvironments |= *marker;
+				}
 				LOG("[Native] loaded %s (%s)", source.path.c_str(), WasmEnvironmentMatrix::Name(environment));
 				return true;
 			}
 			LOG_L(L_ERROR, "Unsupported native in-game environment %u in %s", *marker, source.path.c_str());
 			return false;
 		}
-		if (source.allowedEnvironments != ~0u || sharedLib != nullptr || !scopedModules.empty()) {
+		if (replacement != nullptr || source.allowedEnvironments != ~0u || sharedLib != nullptr || !scopedModules.empty()) {
 			LOG_L(L_ERROR, "Native All module must be the only game library: %s", source.path.c_str());
 			return false;
 		}
@@ -395,14 +387,18 @@ public:
 		// Create event client, load symbols, and register with event handler
 		eventClient = std::make_unique<NativeInterfaceEventClient>(&nativeInterface, sharedLib.get(), wasmSystem.get(), false);
 		eventClient->LoadSymbols();
+		initializingSyncedClient = eventClient.get();
+		if (unitScriptEngine != nullptr)
+			unitScriptEngine->AddCusBackend(eventClient->CusBackend());
 		eventClient->Initialize();
-		if (!eventClient->IsInitialized()) {
+		initializingSyncedClient = nullptr;
+		if (!eventClient->IsInitialized() || eventClient->HasNativeFault()) {
+			if (unitScriptEngine != nullptr)
+				unitScriptEngine->CancelCusBackend(eventClient->CusBackend());
 			UnloadEventClients();
 			sharedLib.reset();
 			return false;
 		}
-		if (unitScriptEngine != nullptr)
-			unitScriptEngine->AddCusBackend(eventClient->CusBackend());
 		eventHandler.AddClient(eventClient.get());
 
 		// The normal native integration has one module instance. The benchmark
@@ -451,34 +447,60 @@ public:
 		eventHandler.AddClient(eventClient.get());
 	}
 
-	void RequestReload() {
-		if (eventClient || !scopedModules.empty()) {
-			reloadRequested = true;
-			return;
+	bool LoadNativeModules(const NativeModuleSelection& selection) {
+		nativeSynced = selection.nativeSynced;
+		if (!selection.valid)
+			return false;
+		for (const auto& source : selection.sources) {
+			if (LoadDLL(source))
+				continue;
+			if ((source.allowedEnvironments & WasmEnvironmentMatrix::ApiMask(WasmEnvironment::RulesSynced)) != 0)
+				return false;
+			LOG("Using the available Wasm providers after native load failed: %s", source.path.c_str());
 		}
-		ReloadNow();
+		return true;
 	}
 
-	void ReloadNow() {
-		UnloadEventClients();
-		sharedLib.reset();
-		const auto sources = ResolveNativeModuleSources();
-		loadedNativeModules = !sources.empty();
-		for (const auto& source : sources) {
-			if (!LoadDLL(source)) {
-				loadedNativeModules = false;
-				UnloadEventClients();
-				break;
-			}
-		}
-		if (scopedModules.empty() || HasSelectableGameModules())
-			EnsureWasmEventClient();
+	std::uint32_t WasmMask(bool primaryArchive) const {
+		auto replaced = primaryArchive ? replacedEnvironments : 0u;
+		if (nativeSynced)
+			replaced |= WasmEnvironmentMatrix::ApiMask(WasmEnvironment::RulesSynced);
+		return ~replaced;
 	}
 
 	void Update() {
+		if ((sharedLib && eventClient->HasNativeFault()) ||
+			std::any_of(scopedModules.begin(), scopedModules.end(), [](const auto& module) {
+				return module.client->HasNativeFault();
+			})) {
+			// Called after event dispatch. Never leave a poisoned synced guest or
+			// its pending Killed scripts running for another simulation tick.
+			if (unitScriptEngine != nullptr) {
+				if (eventClient && sharedLib)
+					unitScriptEngine->CancelCusBackend(eventClient->CusBackend());
+				if (auto* synced = ScopedClient(WasmEnvironment::RulesSynced))
+					unitScriptEngine->CancelCusBackend(synced->CusBackend());
+			}
+			UnloadEventClients();
+			LOG_L(L_ERROR, "Ending the match after a native module fault");
+			if (luaMenuController != nullptr && luaMenuController->Valid()) {
+				gameSetup->reloadScript.clear();
+				gu->globalReload = true;
+			} else {
+				spring::exitCode = spring::EXIT_CODE_FAILURE;
+				gu->globalQuit = true;
+			}
+			return;
+		}
 		if (reloadRequested) {
 			reloadRequested = false;
-			ReloadNow();
+			for (auto& module : scopedModules) {
+				if (module.environment == WasmEnvironment::RulesSynced)
+					continue;
+				if (!LoadDLL(module.source, &module))
+					LOG_L(L_ERROR, "Native reload failed; keeping the active %s module",
+						WasmEnvironmentMatrix::Name(module.environment));
+			}
 		}
 		wasmSystem->Update();
 		if (wasmReloadRequested) {
@@ -533,16 +555,41 @@ void NativeInterfaceSystem::ShutdownModules() {
 	pImpl->wasmSystem->UnloadAll();
 }
 
-bool NativeInterfaceSystem::HasNativeGameModules() const {
-	return pImpl->loadedNativeModules;
+bool NativeInterfaceSystem::LoadNativeModules(const NativeModuleSelection& selection) {
+	return pImpl->LoadNativeModules(selection);
 }
 
-bool NativeInterfaceSystem::HasScopedGameModules() const {
-	return !pImpl->scopedModules.empty();
+bool NativeInterfaceSystem::AllowsWasmManifests(const NativeModuleSelection& selection) const {
+	return selection.selectable ||
+		(pImpl->scopedModules.empty() && (selection.sources.empty() || selection.sources.front().isVfsFile));
 }
 
-void NativeInterfaceSystem::Reload() {
-	pImpl->RequestReload();
+bool NativeInterfaceSystem::FinalizeModuleAdmission(const NativeModuleSelection& selection)
+{
+	if (selection.selectable || selection.nativeSynced) {
+		const bool wasmRules = pImpl->wasmSystem->HasCoreModules(WasmEnvironment::RulesSynced) ||
+			pImpl->wasmSystem->HasCoreModules(WasmEnvironment::All);
+		const bool nativeRules = pImpl->ScopedClient(WasmEnvironment::RulesSynced) != nullptr;
+		if (nativeRules != selection.nativeSynced || wasmRules == nativeRules)
+			return false;
+	}
+	if (pImpl->wasmSystem->ModuleCount() != 0)
+		pImpl->EnsureWasmEventClient();
+	pImpl->admitted = true;
+	return true;
+}
+
+bool NativeInterfaceSystem::ReloadLocalNativeModules()
+{
+	const bool local = std::any_of(pImpl->scopedModules.begin(), pImpl->scopedModules.end(), [](const auto& module) {
+		return module.environment != WasmEnvironment::RulesSynced;
+	});
+	if (!pImpl->admitted || !local) {
+		LOG("[ReloadNativeModules] No local native modules to reload. Synced modules require a new match.");
+		return false;
+	}
+	pImpl->reloadRequested = true;
+	return true;
 }
 
 bool NativeInterfaceSystem::ReloadWasmModules(std::string_view selection)
@@ -688,7 +735,9 @@ bool NativeInterfaceSystem::LoadWasmManifest(std::string_view manifestPath,
 				error = "could not read Wasm manifest " + path + " from archive " + archive;
 				return false;
 			}
-			sources.push_back({archive, std::string(bytes.begin(), bytes.end())});
+			const bool primary = section == CVFSHandler::Section::Mod &&
+				archiveScanner->ArchiveFromName(archive) == archiveScanner->ArchiveFromName(modInfo.humanNameVersioned);
+			sources.push_back({archive, std::string(bytes.begin(), bytes.end()), pImpl->WasmMask(primary)});
 		}
 		if (!sources.empty()) {
 			const bool loaded = pImpl->wasmSystem->LoadManifests(sources,
@@ -706,7 +755,7 @@ bool NativeInterfaceSystem::LoadWasmManifest(std::string_view manifestPath,
 						return false;
 					}
 					return true;
-				}, error, GameWasmEnvironmentMask());
+				}, error);
 			if (!loaded)
 				error = "failed to load Wasm manifests from " + path + ": " + error;
 			return loaded;
@@ -739,7 +788,7 @@ bool NativeInterfaceSystem::LoadWasmManifest(std::string_view manifestPath,
 			}
 			bytes.assign(data.begin(), data.end());
 			return true;
-		}, error, GameWasmEnvironmentMask());
+		}, error, pImpl->WasmMask(section == CVFSHandler::Section::Mod));
 	if (!loaded)
 		error = "failed to load Wasm manifest " + path + ": " + error;
 	return loaded;
@@ -769,8 +818,10 @@ std::uint32_t NativeInterfaceSystem::WasmWorldFBO() const
 bool NativeInterfaceSystem::AttachCusScript(int unitID, std::uint32_t instanceID,
 	std::uint64_t capabilities)
 {
-	auto* client = pImpl->ScopedClient(WasmEnvironment::RulesSynced);
+	auto* client = pImpl->initializingSyncedClient;
 	if (client == nullptr)
+		client = pImpl->ScopedClient(WasmEnvironment::RulesSynced);
+	if (client == nullptr && pImpl->sharedLib)
 		client = pImpl->eventClient.get();
 	if (client == nullptr)
 		return false;

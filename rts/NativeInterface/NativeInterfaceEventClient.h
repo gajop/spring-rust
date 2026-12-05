@@ -235,13 +235,14 @@ class NativeInterfaceEventClient : public CEventClient, public NativeUnitScriptB
 public:
 	NativeInterfaceEventClient(NativeInterface* nativeInterface, SharedLib* sharedLib,
 		WasmInterfaceSystem* wasmSystem = nullptr, bool menuModule = false,
-		bool syncedModule = false, int order = 23253);
+		bool syncedModule = false, int order = 23253, const char* nativeScope = nullptr);
 
 	// Load symbols from DLL
 	void LoadSymbols();
 
 	// Initialize the native module
 	void* Initialize();
+	bool HasNativeFault() const { return m_loggedNativeError; }
 	bool IsInitialized() const { return m_initialized; }
 	bool IsMenuModule() const { return m_menuModule; }
 	void ActivateMenu(const std::string& message);
@@ -487,11 +488,15 @@ private:
 	void* m_moduleData = nullptr;
 	bool m_initialized = false;
 	bool m_menuModule = false;
+	bool m_loggedNativeError = false;
+	bool m_shuttingDown = false;
+	const char* m_nativeScope = nullptr;
+
+	void HandleNativeCallError(const char* callin, const Error& error);
 
 	// Function pointers to native module
 	fptr::InitializeNativeModuleFuncPtr m_InitializeNativeModuleFuncPtr = nullptr;
 	fptr::ActivateMenuFuncPtr m_ActivateMenuFuncPtr = nullptr;
-	bool m_loggedNativeError = false;
 	fptr::ActivateGameFuncPtr m_ActivateGameFuncPtr = nullptr;
 	fptr::DrawLoadScreenFuncPtr m_DrawLoadScreenFuncPtr = nullptr;
 	fptr::LoadProgressFuncPtr m_LoadProgressFuncPtr = nullptr;

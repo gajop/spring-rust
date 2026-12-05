@@ -8,6 +8,8 @@
 #include <vector>
 #include <memory>
 
+#include "NativeInterface/NativeModulePath.h"
+
 #include "GameController.h"
 #include "GameJobDispatcher.h"
 #include "GameInputReceiver.h"
@@ -245,6 +247,7 @@ private:
 
 	// NativeInterfaceSystem - owned by Game, accessed globally via s_instance
 	std::unique_ptr<NativeInterfaceSystem> nativeInterfaceSystem;
+	NativeModuleSelection nativeModuleSelection;
 };
 
 

@@ -543,6 +543,7 @@ void CLoadScreen::DispatchWasmDrawLoadScreen()
 	// Establish the same screen state as LuaIntro, even when no Lua loader ran.
 	LuaOpenGL::EnableDrawScreenCommon();
 	m_wasmEnv->DrawNativeLoadScreen();
+	m_wasmEnv->RestoreWasmAfterNativeFault("WasmIntro/manifest.json");
 	SimpleCallinQuery query = {};
 	bool handled = false;
 	std::string error;
@@ -559,6 +560,7 @@ void CLoadScreen::DispatchWasmLoadProgress(const std::string& msg, bool replaceL
 	if (!HasWasmIntro())
 		return;
 	m_wasmEnv->NativeLoadProgress(msg, replaceLastLine);
+	m_wasmEnv->RestoreWasmAfterNativeFault("WasmIntro/manifest.json");
 	LoadProgressQuery query = {
 		.message = msg.c_str(),
 		.messageLength = static_cast<uint32_t>(msg.size()),

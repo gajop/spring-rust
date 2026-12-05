@@ -4,6 +4,8 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <map>
+#include <mutex>
 #include <string_view>
 
 #include "Game/GameSetup.h"
@@ -11,6 +13,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
 #include "System/Log/ILog.h"
+#include "System/Platform/SharedLib.h"
 
 namespace fs = std::filesystem;
 
@@ -35,43 +38,15 @@ namespace {
 	{
 		const auto& options = CGameSetup::GetModOptions();
 		const auto backend = options.find("syncedmodulebackend");
-		return !modInfo.nativeSyncedModule.empty() && backend != options.end() &&
-			backend->second == "native";
+		return backend != options.end() && backend->second == "native";
 	}
-}
-
-bool HasSelectableGameModules()
-{
-	return !modInfo.nativeSyncedModule.empty() || !modInfo.nativeUnsyncedModules.empty();
 }
 
 bool UseNativeUnsyncedModules()
 {
-	if (HasSelectableGameModules())
-		return !modInfo.nativeUnsyncedModules.empty() &&
-			configHandler->GetString("UnsyncedModuleBackend") == "native";
-	return PreferNativeStandaloneModules();
-}
-
-bool PreferNativeStandaloneModules()
-{
-	return configHandler->GetString("UnsyncedModuleBackend") != "wasm";
-}
-
-bool UsesNativeGameModules()
-{
-	return NativeModuleOverride() != nullptr || !modInfo.nativeModule.empty() || UseNativeSyncedModules() ||
-		(!modInfo.nativeUnsyncedModules.empty() && UseNativeUnsyncedModules());
-}
-
-std::uint32_t GameWasmEnvironmentMask()
-{
-	std::uint32_t mask = ~0u;
-	if (UseNativeSyncedModules())
-		mask &= ~SYNCED;
-	if (!modInfo.nativeUnsyncedModules.empty() && UseNativeUnsyncedModules())
-		mask &= ~UNSYNCED;
-	return mask;
+	const auto preference = configHandler->GetString("UnsyncedModuleBackend");
+	return preference == "native" ||
+		(preference == "auto" && modInfo.nativeSyncedModule.empty() && modInfo.nativeUnsyncedModules.empty());
 }
 
 namespace {
@@ -95,13 +70,20 @@ namespace {
 	}
 }
 
-std::vector<NativeModuleSource> ResolveNativeModuleSources()
+NativeModuleSelection SelectGameModules()
 {
-	if (const char* overridePath = NativeModuleOverride())
-		return {{overridePath, false}};
+	NativeModuleSelection selection;
+	selection.selectable = !modInfo.nativeSyncedModule.empty() || !modInfo.nativeUnsyncedModules.empty();
+	selection.nativeSynced = UseNativeSyncedModules();
+	if (const char* overridePath = NativeModuleOverride()) {
+		if (gameSetup->allowNativeOverride && !selection.selectable && !selection.nativeSynced) {
+			selection.sources.push_back({overridePath, false});
+			return selection;
+		}
+		LOG("Ignoring SPRING_NATIVE_MODULE outside a legacy offline development match");
+	}
 
-	std::vector<NativeModuleSource> sources;
-	const auto append = [&sources](std::string_view paths, std::uint32_t environments) {
+	const auto append = [&selection](std::string_view paths, std::uint32_t environments) {
 		while (!paths.empty()) {
 			const auto comma = paths.find(',');
 			const fs::path moduleStem(paths.substr(0, comma));
@@ -111,16 +93,47 @@ std::vector<NativeModuleSource> ResolveNativeModuleSources()
 					moduleStem.string().c_str());
 				return false;
 			}
-			sources.push_back({PlatformLibraryPath(normalized.generic_string()), true, environments});
+			selection.sources.push_back({PlatformLibraryPath(normalized.generic_string()), true, environments});
 			if (comma == std::string_view::npos)
 				break;
 			paths.remove_prefix(comma + 1);
 		}
 		return true;
 	};
-	if (!append(modInfo.nativeModule, ~0u) ||
-		(UseNativeSyncedModules() && !append(modInfo.nativeSyncedModule, SYNCED)) ||
-		(UseNativeUnsyncedModules() && !append(modInfo.nativeUnsyncedModules, UNSYNCED)))
-		return {};
-	return sources;
+	if (selection.selectable || selection.nativeSynced) {
+		if (selection.nativeSynced &&
+			(modInfo.nativeSyncedModule.empty() || modInfo.nativeSyncedModule.find(',') != std::string::npos)) {
+			LOG_L(L_ERROR, "A native synced match requires exactly one declared native rules library");
+			selection.valid = false;
+		}
+		selection.valid = selection.valid && (!selection.nativeSynced || append(modInfo.nativeSyncedModule, SYNCED));
+		if (UseNativeUnsyncedModules())
+			append(modInfo.nativeUnsyncedModules, UNSYNCED);
+	} else {
+		selection.valid = append(modInfo.nativeModule, ~0u);
+	}
+	return selection;
+}
+
+std::shared_ptr<SharedLib> LoadNativeModuleImage(
+	std::span<const char> bytes, std::string_view extension, [[maybe_unused]] bool reuseImage)
+{
+#ifdef __GLIBC__
+	// glibc retains images with registered TLS destructors after dlclose. Reuse
+	// the library for identical archive bytes, with a fresh match instance.
+	if (reuseImage) {
+		static std::mutex mutex;
+		static std::map<sha512::raw_digest, std::shared_ptr<SharedLib>> images;
+		sha512::raw_digest digest;
+		sha512::calc_digest(reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size(), digest.data());
+		const std::lock_guard lock(mutex);
+		if (const auto image = images.find(digest); image != images.end())
+			return image->second;
+		auto library = SharedLib::InstantiateTemporary(bytes, extension);
+		if (library != nullptr)
+			images.emplace(digest, library);
+		return library;
+	}
+#endif
+	return SharedLib::InstantiateTemporary(bytes, extension);
 }

@@ -3,7 +3,11 @@
 #ifndef SHAREDLIB_H
 #define SHAREDLIB_H
 
+#include <filesystem>
+#include <memory>
+#include <span>
 #include <string>
+#include <string_view>
 
 /**
  * @brief shared library loader base
@@ -31,7 +35,8 @@ public:
 	static SharedLib* Instantiate(const std::string& fileName);
 
 	// Takes ownership of an extracted copy of a library and removes it when safe.
-	static SharedLib* InstantiateTemporary(const std::string& fileName);
+	static std::shared_ptr<SharedLib> InstantiateTemporary(
+		std::span<const char> bytes, std::string_view extension);
 
 	/**
 	 * Explicitly unload this shared library
@@ -75,7 +80,7 @@ protected:
 
 #ifdef _WIN32
 private:
-	std::string temporaryPath;
+	std::filesystem::path temporaryPath;
 #endif
 };
 

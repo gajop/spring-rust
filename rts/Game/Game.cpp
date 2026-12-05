@@ -208,6 +208,7 @@ CR_REG_METADATA(CGame, (
 	CR_IGNORED(loadDone),
 	CR_IGNORED(gameOver),
 	CR_IGNORED(nativeInterfaceSystem),
+	CR_IGNORED(nativeModuleSelection),
 
 	CR_IGNORED(gameDrawMode),
 	CR_MEMBER(showFPS),
@@ -292,6 +293,7 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 	envResHandler.ResetState();
 
 	modInfo.Init(modFileName);
+	nativeModuleSelection = SelectGameModules();
 
 	// needed for LuaIntro (pushes LuaConstGame)
 	assert(mapInfo == nullptr);
@@ -495,7 +497,7 @@ void CGame::Load(const std::string& mapFileName)
 
 	// Native scoped callbacks can own thread-local and non-Send state. Join the
 	// loader before initializing them so preload, play and shutdown share a thread.
-	if (!forcedQuit && !Threading::IsMainThread() && UsesNativeGameModules()) {
+	if (!forcedQuit && !Threading::IsMainThread() && !nativeModuleSelection.sources.empty()) {
 		Watchdog::DeregisterThread(WDT_LOAD);
 		deferredLoad = true;
 		return;
@@ -520,7 +522,6 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 	// native modules observe the same lifecycle boundary as Lua handles.
 	if (!forcedQuit) {
 		nativeInterfaceSystem = std::make_unique<NativeInterfaceSystem>();
-		NativeInterfaceSystem::s_instance->Reload();
 
 		// Rules modules come from the game VFS and Gaia modules from the map VFS,
 		// matching the corresponding Lua loader namespaces. Every manifest is
@@ -531,16 +532,20 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 		// rules, UI and job modules alike. The LuaRules/ and LuaUI/ manifests are
 		// still read, as before, for games that keep them there.
 		std::string wasmError;
-		if (UsesNativeGameModules() && !nativeInterfaceSystem->HasNativeGameModules()) {
-			contentErrors.emplace_back("The selected game's native modules failed to load");
+		if (!nativeInterfaceSystem->LoadNativeModules(nativeModuleSelection)) {
+			LOG_L(L_ERROR, "The selected game's native simulation failed to load");
 			forcedQuit = true;
-		} else if ((!nativeInterfaceSystem->HasScopedGameModules() || HasSelectableGameModules()) &&
+		} else if (nativeInterfaceSystem->AllowsWasmManifests(nativeModuleSelection) &&
 			(!nativeInterfaceSystem->LoadWasmManifest("wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
 			 !nativeInterfaceSystem->LoadWasmManifest("LuaRules/wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
 			 !nativeInterfaceSystem->LoadWasmManifest("LuaGaia/wasm/manifest.txt", SPRING_VFS_MAP, wasmError) ||
 			 !nativeInterfaceSystem->LoadWasmManifest("LuaUI/wasm/manifest.txt", SPRING_VFS_MOD, wasmError))) {
 			contentErrors.emplace_back(wasmError);
 			nativeInterfaceSystem->UnloadAllWasmModules();
+			forcedQuit = true;
+		}
+		if (!forcedQuit && !nativeInterfaceSystem->FinalizeModuleAdmission(nativeModuleSelection)) {
+			LOG_L(L_ERROR, "The selected synced module backend is unavailable or conflicts with a Wasm provider");
 			forcedQuit = true;
 		}
 	}
