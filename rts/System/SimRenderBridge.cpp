@@ -368,7 +368,7 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 	us.updir = u->updir;
 	us.rightdir = u->rightdir;
 	us.preFrameTra = u->preFrameTra;
-	us.currTra = Transform{CQuaternion::MakeFrom(u->GetTransformMatrix(true)), u->pos};
+	us.currTra = Transform::FromMatrix(u->GetTransformMatrix(true));
 
 	us.radius = u->radius;
 	us.drawRadius = u->GetDrawRadius();
@@ -538,7 +538,7 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.updir = f->updir;
 	fs.rightdir = f->rightdir;
 	fs.preFrameTra = f->preFrameTra;
-	fs.currTra = Transform{CQuaternion::MakeFrom(f->GetTransformMatrix(true)), f->pos};
+	fs.currTra = Transform::FromMatrix(f->GetTransformMatrix(true));
 	fs.radius = f->radius;
 	fs.drawRadius = f->GetDrawRadius();
 	fs.health = f->health;
@@ -1317,7 +1317,9 @@ bool IntersectSnapshotObject(const RenderSnapshot& snap, const UnitSnap& object,
 	const float3& start, const float3& dir, const float3& end, float& distance)
 {
 	float egress;
-	return IntersectObjectVolume(snap, object, object.collisionVolume, object.currTra.ToMatrix(),
+	// Traces use the simulation basis directly, as CUnit::GetTransformMatrix(true) does.
+	const CMatrix44f matrix(object.pos, -object.rightdir, object.updir, object.frontdir);
+	return IntersectObjectVolume(snap, object, object.collisionVolume, matrix,
 		start, dir, end, distance, egress);
 }
 
@@ -1325,7 +1327,8 @@ bool IntersectSnapshotObject(const RenderSnapshot& snap, const FeatureSnap& obje
 	const float3& start, const float3& dir, const float3& end, float& distance)
 {
 	float egress;
-	return IntersectObjectVolume(snap, object, object.collisionVolume, object.currTra.ToMatrix(),
+	const CMatrix44f matrix(object.pos, -object.rightdir, object.updir, object.frontdir);
+	return IntersectObjectVolume(snap, object, object.collisionVolume, matrix,
 		start, dir, end, distance, egress);
 }
 
