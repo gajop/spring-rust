@@ -160,7 +160,8 @@ static void NativeGetAllUnits(const GetAllUnitsQuery* query, GetAllUnitsResult* 
 			return;
 		uint32_t count = 0;
 		for (const auto& u : snap->units) {
-			if (!u.isDead && WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
+			// The active list retains units while their death animation runs.
+			if (WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
 				units[count++] = u.id;
 		}
 		result->units = (count == 0) ? nullptr : units;

@@ -2,14 +2,18 @@
 
 
 #include "LargeBeamLaserProjectile.h"
+
+#include <cmath>
+#include <cstring>
+
 #include "Game/Camera.h"
-#include "Game/GlobalUnsynced.h"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/RenderBuffers.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
-#include <cstring> //memset
 
 #include "System/Misc/TracyDefs.h"
 
@@ -112,7 +116,11 @@ void CLargeBeamLaserProjectile::Draw()
 	float3 pos1 = startPos;
 	float3 pos2 = targetPos;
 
-	const float startTex = 1.0f - ((gu->modGameTime * scrollspeed) - int(gu->modGameTime * scrollspeed));
+	// The scroll phase also determines the number of submitted beam tiles.
+	// Use the same simulation clock as the projectile's other animation.
+	const float drawSeconds = (gs->frameNum + globalRendering->timeOffset) / GAME_SPEED;
+	const float scrollPhase = drawSeconds * scrollspeed;
+	const float startTex = 1.0f - (scrollPhase - std::trunc(scrollPhase));
 	const float texSizeX = weaponDef->visuals.texture1->xend - weaponDef->visuals.texture1->xstart;
 
 	const float beamEdgeSize = thickness;
@@ -242,7 +250,8 @@ void CLargeBeamLaserProjectile::Draw()
 		);
 	}
 
-	float pulseStartTime = (gu->modGameTime * pulseSpeed) - int(gu->modGameTime * pulseSpeed);
+	const float pulsePhase = drawSeconds * pulseSpeed;
+	float pulseStartTime = pulsePhase - std::trunc(pulsePhase);
 	float muzzleEdgeSize = thickness * flaresize * pulseStartTime;
 	float muzzleCoreSize = muzzleEdgeSize * 0.6f;
 

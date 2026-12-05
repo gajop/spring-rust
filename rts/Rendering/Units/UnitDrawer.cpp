@@ -915,10 +915,19 @@ float CUnitDrawerGLSL::DrawUnitIcon(TypedRenderBuffer<VA_TYPE_TC3>& rb, size_t i
 	return scale;
 }
 
+static const SimRenderBridge::RenderSnapshot* GetIconDrawSnapshot()
+{
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	// The worker can already be on the next frame when screen drawing begins.
+	if (snapshot != nullptr && (SimRenderBridge::IsDrawingWorld() || snapshot->frameNum != gs->frameNum))
+		return snapshot;
+	return nullptr;
+}
+
 void CUnitDrawerGLSL::DrawUnitIcons() const
 {
 	ZoneScoped;
-	if (SimRenderBridge::IsDrawingWorld()) {
+	if (GetIconDrawSnapshot() != nullptr) {
 		DrawUnitIconsScreen();
 		return;
 	}
@@ -965,7 +974,7 @@ void CUnitDrawerGLSL::DrawUnitIcons() const
 			unit->GetObjDrawMidPos();
 
 		// use white for selected units
-		const auto& iconColor = unit->isSelected ? color4::white : teamHandler.Team(unit->team)->color;
+		const auto& iconColor = selectedUnitsHandler.IsUnitSelected(unit) ? color4::white : teamHandler.Team(unit->team)->color;
 
 		// negated distance: within equal drawOrder farther icons are drawn first (back-to-front)
 		if (!sortIcons) {
@@ -1096,7 +1105,7 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 	static std::vector<uint64_t> sortRecs;
 	entries.clear();
 	sortRecs.clear();
-	if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
+	if (const auto* snap = GetIconDrawSnapshot()) {
 		if (sortIcons) {
 			entries.reserve(snap->units.size());
 			sortRecs.reserve(snap->units.size());
@@ -1162,7 +1171,7 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 		if (pos.z > 1.0f || pos.z < 0.0f)
 			continue;
 
-		if (selectedUnitsHandler.IsUnitSelected(unit->id)) {
+		if (selectedUnitsHandler.IsUnitSelected(unit)) {
 			currentColor = color4::white; // selected color
 		}
 		else {
