@@ -21,6 +21,18 @@ macro_rules! export_module {
     ($slot:ident, $environment:ty, $module:ty) => {
         #[cfg(not(target_arch="wasm32"))]
         static $slot: $crate::module::NativeSlot<$environment,$module> = const { $crate::module::NativeSlot::new() };
+        $crate::export_module!(@exports $slot, $environment, $module);
+    };
+    // A module whose entire lifecycle stays on its engine thread can own !Send state.
+    ($slot:ident, $environment:ty, $module:ty, thread_bound) => {
+        #[cfg(not(target_arch="wasm32"))]
+        static $slot: $crate::module::ThreadBoundSlot<$environment,$module> = {
+            std::thread_local! { static LOCAL: $crate::module::ModuleSlot<$environment,$module> = const { $crate::module::ModuleSlot::new() }; }
+            $crate::module::ThreadBoundSlot::new(&LOCAL)
+        };
+        $crate::export_module!(@exports $slot, $environment, $module);
+    };
+    (@exports $slot:ident, $environment:ty, $module:ty) => {
         #[cfg(target_arch="wasm32")]
         std::thread_local! { static $slot: $crate::module::ModuleSlot<$environment,$module> = const { $crate::module::ModuleSlot::new() }; }
         $crate::export_callbacks!();

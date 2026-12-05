@@ -415,3 +415,25 @@ impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
         call(slot)
     }
 }
+
+// A scoped engine module stays on the thread that initialized it. Thread-local
+// storage keeps non-Send add-ons and their retained state on that thread.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub struct ThreadBoundSlot<E: Environment, T: 'static> {
+    local: &'static std::thread::LocalKey<ModuleSlot<E, T>>,
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl<E: Environment, T: Module<E>> ThreadBoundSlot<E, T> {
+    pub const fn new(local: &'static std::thread::LocalKey<ModuleSlot<E, T>>) -> Self {
+        Self { local }
+    }
+    pub fn with<R>(&self, call: impl FnOnce(&ModuleSlot<E, T>) -> R) -> R {
+        self.local.with(call)
+    }
+    /// # Safety
+    /// The host must complete the module lifecycle on the initializing thread.
+    pub unsafe fn with_host<R>(&self, call: impl FnOnce(&ModuleSlot<E, T>) -> R) -> R {
+        self.local.with(call)
+    }
+}

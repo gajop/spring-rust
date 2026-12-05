@@ -29,6 +29,8 @@ void CModInfo::ResetState()
 	mutator.clear();
 	description.clear();
 	nativeModule.clear();
+	nativeSyncedModule.clear();
+	nativeUnsyncedModules.clear();
 
 	{
 		allowAircraftToLeaveMap    = true;
@@ -184,6 +186,8 @@ void CModInfo::Init(const std::string& modFileName)
 		mutator     = md.GetMutator();
 		description = md.GetDescription();
 		nativeModule = md.GetNativeModule();
+		nativeSyncedModule = md.GetNativeSyncedModule();
+		nativeUnsyncedModules = md.GetNativeUnsyncedModules();
 	}
 
 	LuaParser parser("gamedata/modrules.lua", SPRING_VFS_MOD_BASE, SPRING_VFS_ZIP);

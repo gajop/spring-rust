@@ -77,6 +77,8 @@ private:
 
 public:
 	bool IsDoneLoading() const { return loadDone; }
+	bool HasDeferredLoad() const { return deferredLoad; }
+	void FinishLoadOnMainThread();
 	bool IsClientPaused() const { return paused; }
 	bool IsSimLagging(float maxLatency = 500.0f) const;
 	bool IsSavedGame() const { return (saveFileHandler != nullptr); }
@@ -236,7 +238,9 @@ private:
 
 	CGameInputReceiver gameInputReceiver;
 
+	void FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit);
 	std::atomic<bool> loadDone = {false};
+	std::atomic<bool> deferredLoad = {false};
 	std::atomic<bool> gameOver = {false};
 
 	// NativeInterfaceSystem - owned by Game, accessed globally via s_instance

@@ -364,6 +364,10 @@ public:
 			for (const auto environment : {WasmEnvironment::RulesSynced, WasmEnvironment::RulesUnsynced, WasmEnvironment::UI}) {
 				if (*marker != WasmEnvironmentMatrix::ApiMask(environment))
 					continue;
+				if ((source.allowedEnvironments & *marker) == 0) {
+					LOG_L(L_ERROR, "Native module %s does not match its declared scope", source.path.c_str());
+					return false;
+				}
 				if (ScopedClient(environment) != nullptr || sharedLib != nullptr) {
 					LOG_L(L_ERROR, "Duplicate or conflicting native module environment in %s", source.path.c_str());
 					return false;
@@ -388,7 +392,7 @@ public:
 			LOG_L(L_ERROR, "Unsupported native in-game environment %u in %s", *marker, source.path.c_str());
 			return false;
 		}
-		if (sharedLib != nullptr || !scopedModules.empty()) {
+		if (source.allowedEnvironments != ~0u || sharedLib != nullptr || !scopedModules.empty()) {
 			LOG_L(L_ERROR, "Native All module must be the only game library: %s", source.path.c_str());
 			return false;
 		}
@@ -474,7 +478,7 @@ public:
 				break;
 			}
 		}
-		if (scopedModules.empty())
+		if (scopedModules.empty() || HasSelectableGameModules())
 			EnsureWasmEventClient();
 	}
 
@@ -709,7 +713,7 @@ bool NativeInterfaceSystem::LoadWasmManifest(std::string_view manifestPath,
 						return false;
 					}
 					return true;
-				}, error);
+				}, error, GameWasmEnvironmentMask());
 			if (!loaded)
 				error = "failed to load Wasm manifests from " + path + ": " + error;
 			return loaded;
@@ -742,7 +746,7 @@ bool NativeInterfaceSystem::LoadWasmManifest(std::string_view manifestPath,
 			}
 			bytes.assign(data.begin(), data.end());
 			return true;
-		}, error);
+		}, error, GameWasmEnvironmentMask());
 	if (!loaded)
 		error = "failed to load Wasm manifest " + path + ": " + error;
 	return loaded;

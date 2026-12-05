@@ -16,6 +16,7 @@
 #include "Lua/LuaOpenGL.h"
 #include "Menu/LuaMenuController.h"
 #include "NativeInterface/api/Callins.h"
+#include "NativeInterface/NativeModulePath.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
@@ -152,11 +153,6 @@ bool CLoadScreen::Init()
 		game = nullptr;
 		throw;
 	}
-
-	// Scoped native games keep addon state and loading callins on the same
-	// thread as the match. The loading pump still draws the intro.
-	if (!modInfo.nativeModule.empty())
-		mtLoading = false;
 
 	CglFont::sync.SetThreadSafety(mtLoading);
 	CLoadLock::SetThreadSafety(mtLoading);
@@ -361,6 +357,15 @@ bool CLoadScreen::Update()
 
 	DeliverMessages();
 
+	if (game->HasDeferredLoad()) {
+		gameLoadThread.join();
+		mtLoading = false;
+		CFontTexture::sync.SetThreadSafety(false);
+		CLoadLock::SetThreadSafety(false);
+		globalRendering->MakeCurrentContext(false);
+		game->FinishLoadOnMainThread();
+	}
+
 	if (game->IsDoneLoading()) {
 		CLoadScreen::DeleteInstance();
 		FinishedLoading();
@@ -522,7 +527,7 @@ void CLoadScreen::SetLoadProgress(const std::string& text)
 void CLoadScreen::InitWasmIntro()
 {
 	m_wasmEnv = WasmStandaloneEnvironment::Create();
-	if (!m_wasmEnv->TryLoadNativeDLL("WasmIntro/NativeIntro", true))
+	if (!UseNativeUnsyncedModules() || !m_wasmEnv->TryLoadNativeDLL("WasmIntro/NativeIntro", true))
 		m_wasmEnv->LoadManifest("WasmIntro/manifest.json");
 }
 

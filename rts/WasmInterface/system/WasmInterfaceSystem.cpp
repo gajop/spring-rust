@@ -121,7 +121,7 @@ bool WasmInterfaceSystem::LoadModule(WasmModuleDescriptor descriptor, std::strin
 }
 
 bool WasmInterfaceSystem::LoadManifest(std::string_view manifest,
-	const ModuleBytesProvider& bytesProvider, std::string& error)
+	const ModuleBytesProvider& bytesProvider, std::string& error, std::uint32_t environments)
 {
 	if (!bytesProvider) {
 		error = "Wasm module bytes provider is empty";
@@ -131,11 +131,11 @@ bool WasmInterfaceSystem::LoadManifest(std::string_view manifest,
 		[&bytesProvider](std::string_view, std::string_view path,
 			std::vector<std::uint8_t>& bytes, std::string& providerError) {
 			return bytesProvider(path, bytes, providerError);
-		}, error);
+		}, error, environments);
 }
 
 bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& sources,
-	const ArchiveModuleBytesProvider& bytesProvider, std::string& error)
+	const ArchiveModuleBytesProvider& bytesProvider, std::string& error, std::uint32_t environments)
 {
 	if (!bytesProvider) {
 		error = "Wasm archive module bytes provider is empty";
@@ -153,6 +153,8 @@ bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& s
 			return false;
 		}
 		for (auto& declaration : parsed) {
+			if ((environments & (1u << static_cast<unsigned>(declaration.environment))) == 0)
+				continue;
 			if (std::any_of(declarations.begin(), declarations.end(), [&declaration](const auto& existing) {
 					return existing.name == declaration.name;
 				})) {

@@ -2,6 +2,7 @@
 
 #pragma once
 
+#ifdef RECOIL_FRAME_STAGE_PROFILE
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -9,9 +10,9 @@
 #include <fstream>
 #include <utility>
 
-namespace spring::frame_stage {
+#endif
 
-using Clock = std::chrono::steady_clock;
+namespace spring::frame_stage {
 
 // Inclusive intervals. The names are stable keys in the opt-in frame log.
 #define FRAME_STAGE_NAMES(X) \
@@ -30,6 +31,9 @@ using Clock = std::chrono::steady_clock;
 #define FRAME_STAGE_ENUM(name) name,
 enum class Stage { FRAME_STAGE_NAMES(FRAME_STAGE_ENUM) Count };
 #undef FRAME_STAGE_ENUM
+#ifdef RECOIL_FRAME_STAGE_PROFILE
+using Clock = std::chrono::steady_clock;
+
 #define FRAME_STAGE_NAME(name) #name,
 inline constexpr std::array names{ FRAME_STAGE_NAMES(FRAME_STAGE_NAME) };
 #undef FRAME_STAGE_NAME
@@ -190,5 +194,14 @@ auto ProfiledHostCall()
 {
 	return OutputPath() == nullptr ? Function : &HostCall<Function>::Invoke;
 }
+
+#else
+struct Frame { constexpr Frame(Stage, int) {} };
+struct Measure { constexpr explicit Measure(Stage, bool = false) {} };
+enum class Crossing { Callin, Script, Host };
+struct Boundary { constexpr explicit Boundary(Crossing) {} };
+template<auto Function>
+constexpr auto ProfiledHostCall() { return Function; }
+#endif
 
 } // namespace spring::frame_stage

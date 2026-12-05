@@ -155,6 +155,7 @@
 #include "fmt/ranges.h"
 
 #include "NativeInterface/NativeInterfaceSystem.h"
+#include "NativeInterface/NativeModulePath.h"
 #include "WasmInterface/standalone/WasmDefsParser.h"
 #include "WasmSyncVerification.h"
 #include "WasmCoreHost.h"
@@ -491,6 +492,29 @@ void CGame::Load(const std::string& mapFileName)
 		}
 	}
 
+	// Native scoped callbacks can own thread-local and non-Send state. Join the
+	// loader before initializing them so preload, play and shutdown share a thread.
+	if (!forcedQuit && !Threading::IsMainThread() && UsesNativeGameModules()) {
+		Watchdog::DeregisterThread(WDT_LOAD);
+		deferredLoad = true;
+		return;
+	}
+	FinishLoad(std::move(contentErrors), forcedQuit);
+}
+
+void CGame::FinishLoadOnMainThread()
+{
+	assert(Threading::IsMainThread() && deferredLoad);
+	deferredLoad = false;
+	Threading::SetGameLoadThread();
+	Watchdog::RegisterThread(WDT_LOAD);
+	FinishLoad({}, false);
+}
+
+void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
+{
+	auto& globalQuit = gu->globalQuit;
+
 	// Register native event clients before save-game loading or GamePreload so
 	// native modules observe the same lifecycle boundary as Lua handles.
 	if (!forcedQuit) {
@@ -506,10 +530,10 @@ void CGame::Load(const std::string& mapFileName)
 		// rules, UI and job modules alike. The LuaRules/ and LuaUI/ manifests are
 		// still read, as before, for games that keep them there.
 		std::string wasmError;
-		if (!modInfo.nativeModule.empty() && !nativeInterfaceSystem->HasNativeGameModules()) {
+		if (UsesNativeGameModules() && !nativeInterfaceSystem->HasNativeGameModules()) {
 			contentErrors.emplace_back("The selected game's native modules failed to load");
 			forcedQuit = true;
-		} else if (!nativeInterfaceSystem->HasScopedGameModules() &&
+		} else if ((!nativeInterfaceSystem->HasScopedGameModules() || HasSelectableGameModules()) &&
 			(!nativeInterfaceSystem->LoadWasmManifest("wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
 			 !nativeInterfaceSystem->LoadWasmManifest("LuaRules/wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
 			 !nativeInterfaceSystem->LoadWasmManifest("LuaGaia/wasm/manifest.txt", SPRING_VFS_MAP, wasmError) ||
@@ -1603,8 +1627,11 @@ bool CGame::Draw() {
 	RmlGui::Update();
 	const spring_time currentTimePreDraw = spring_gettime();
 
+
+#ifdef RECOIL_FRAME_STAGE_PROFILE
 	if (spring::frame_stage::OutputPath() != nullptr)
 		spring::frame_stage::Measure::phase = globalRendering->drawFrame;
+#endif
 	spring::frame_stage::Frame drawProfile(spring::frame_stage::Stage::Draw, globalRendering->drawFrame);
 	SCOPED_SPECIAL_TIMER("Draw");
 	SCOPED_GL_DEBUGGROUP("Draw");
@@ -1947,8 +1974,10 @@ void CGame::SimFrame() {
 		using spring::frame_stage::Frame;
 		using spring::frame_stage::Measure;
 		using spring::frame_stage::Stage;
+#ifdef RECOIL_FRAME_STAGE_PROFILE
 		if (spring::frame_stage::OutputPath() != nullptr)
 			Measure::phase = gs->frameNum;
+#endif
 		Frame simProfile(Stage::Sim, gs->frameNum);
 		SCOPED_SPECIAL_TIMER("Sim");
 

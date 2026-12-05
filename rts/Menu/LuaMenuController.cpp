@@ -17,6 +17,7 @@
 #include "System/LogOutput.h"
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
+#include "NativeInterface/NativeModulePath.h"
 #include "WasmInterface/standalone/WasmStandaloneEnvironment.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 
@@ -86,6 +87,10 @@ bool CLuaMenuController::Reset()
 bool CLuaMenuController::Activate(const std::string& msg)
 {
 	LOG("[LuaMenuController::%s(msg=\"%s\")] luaMenu=%p", __func__, msg.c_str(), luaMenu);
+
+	RmlGui::SetMenuActive(true);
+	if (m_wasmEnv != nullptr && preferredNative != PreferNativeStandaloneModules())
+		ReloadWasmMenu();
 
 	// LuaMenu might have failed to load, making the controller deadweight
 	if (luaMenu == nullptr && !HasWasmMenu())
@@ -211,9 +216,8 @@ int CLuaMenuController::TextEditing(const std::string& utf8Text, unsigned int st
 void CLuaMenuController::InitWasmMenu()
 {
 	m_wasmEnv = WasmStandaloneEnvironment::Create();
-	// Prefer the native menu when both package forms are present. Loading both
-	// would dispatch every menu event twice and create duplicate Rml contexts.
-	if (!m_wasmEnv->TryLoadNativeDLL("WasmMenu/NativeMenu"))
+	preferredNative = PreferNativeStandaloneModules();
+	if (!preferredNative || !m_wasmEnv->TryLoadNativeDLL("WasmMenu/NativeMenu"))
 		m_wasmEnv->LoadManifest("WasmMenu/manifest.json");
 	m_wasmEnv->EnsureEventClient();
 }

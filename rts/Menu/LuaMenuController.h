@@ -47,6 +47,7 @@ private:
 	bool WasmAllowDraw();
 
 	std::string menuArchive;
+	bool preferredNative = false;
 	spring_time lastDrawFrameTime;
 
 	std::unique_ptr<WasmStandaloneEnvironment> m_wasmEnv;

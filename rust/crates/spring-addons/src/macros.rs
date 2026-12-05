@@ -95,7 +95,7 @@ macro_rules! __addon_module {
                 Ok(())
             }
         }
-        $crate::reexports::export_module!(HANDLER, $environment, __SpringAddonModule);
+        $crate::reexports::export_module!(HANDLER, $environment, __SpringAddonModule, thread_bound);
         #[allow(dead_code)]
         pub fn $with_handler<R>(
             f: impl FnOnce(
