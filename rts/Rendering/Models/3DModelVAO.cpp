@@ -20,6 +20,7 @@
 #include "System/StringUtil.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 
 #include <cstdlib>
 #include <string_view>
@@ -522,7 +523,10 @@ bool S3DModelVAO::AddToSubmission(const CUnit* unit)
 	const S3DModel* model = unit->model;
 	assert(model);
 
-	return AddToSubmissionImpl(unit, model->indxStart, model->indxCount, unit->paletteIndex);
+	const auto palette = SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderUnitPaletteIndex(unit->id, unit->paletteIndex)
+		: unit->paletteIndex;
+	return AddToSubmissionImpl(unit, model->indxStart, model->indxCount, palette);
 }
 
 bool S3DModelVAO::AddToSubmission(const CFeature* feature)
@@ -533,7 +537,10 @@ bool S3DModelVAO::AddToSubmission(const CFeature* feature)
 	const S3DModel* model = feature->model;
 	assert(model);
 
-	return AddToSubmissionImpl(feature, model->indxStart, model->indxCount, feature->paletteIndex);
+	const auto palette = SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderFeaturePaletteIndex(feature->id, feature->paletteIndex)
+		: feature->paletteIndex;
+	return AddToSubmissionImpl(feature, model->indxStart, model->indxCount, palette);
 }
 
 bool S3DModelVAO::AddToSubmission(const UnitDef* unitDef, uint16_t paletteIndex)
@@ -731,7 +738,10 @@ bool S3DModelVAO::SubmitImmediately(const CUnit* unit, const GLenum mode, bool b
 	const S3DModel* model = unit->model;
 	assert(model);
 
-	return SubmitImmediatelyImpl(unit, model->indxStart, model->indxCount, unit->paletteIndex, mode, bindUnbind);
+	const auto palette = SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderUnitPaletteIndex(unit->id, unit->paletteIndex)
+		: unit->paletteIndex;
+	return SubmitImmediatelyImpl(unit, model->indxStart, model->indxCount, palette, mode, bindUnbind);
 }
 
 bool S3DModelVAO::SubmitImmediately(const CFeature* feature, GLenum mode, bool bindUnbind)
@@ -742,7 +752,10 @@ bool S3DModelVAO::SubmitImmediately(const CFeature* feature, GLenum mode, bool b
 	const S3DModel* model = feature->model;
 	assert(model);
 
-	return SubmitImmediatelyImpl(feature, model->indxStart, model->indxCount, feature->paletteIndex, mode, bindUnbind);
+	const auto palette = SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderFeaturePaletteIndex(feature->id, feature->paletteIndex)
+		: feature->paletteIndex;
+	return SubmitImmediatelyImpl(feature, model->indxStart, model->indxCount, palette, mode, bindUnbind);
 }
 
 bool S3DModelVAO::SubmitImmediately(const UnitDef* unitDef, int teamID, GLenum mode, bool bindUnbind)
