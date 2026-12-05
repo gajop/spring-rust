@@ -25,6 +25,12 @@ namespace {
 	constexpr auto UNSYNCED = WasmEnvironmentMatrix::ApiMask(WasmEnvironment::RulesUnsynced) |
 		WasmEnvironmentMatrix::ApiMask(WasmEnvironment::UI);
 
+	const char* NativeModuleOverride()
+	{
+		const char* path = std::getenv("SPRING_NATIVE_MODULE");
+		return (path != nullptr && path[0] != '\0') ? path : nullptr;
+	}
+
 	bool UseNativeSyncedModules()
 	{
 		const auto& options = CGameSetup::GetModOptions();
@@ -54,7 +60,7 @@ bool PreferNativeStandaloneModules()
 
 bool UsesNativeGameModules()
 {
-	return !modInfo.nativeModule.empty() || UseNativeSyncedModules() ||
+	return NativeModuleOverride() != nullptr || !modInfo.nativeModule.empty() || UseNativeSyncedModules() ||
 		(!modInfo.nativeUnsyncedModules.empty() && UseNativeUnsyncedModules());
 }
 
@@ -91,8 +97,7 @@ namespace {
 
 std::vector<NativeModuleSource> ResolveNativeModuleSources()
 {
-	const char* overridePath = std::getenv("SPRING_NATIVE_MODULE");
-	if (overridePath != nullptr && overridePath[0] != '\0')
+	if (const char* overridePath = NativeModuleOverride())
 		return {{overridePath, false}};
 
 	std::vector<NativeModuleSource> sources;
