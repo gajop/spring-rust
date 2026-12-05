@@ -16,15 +16,6 @@ void CaptureModelPasses(const SimRenderBridge::RenderSnapshot& snap);
 
 bool HasShadowReceivers(const SimRenderBridge::RenderSnapshot& snap);
 
-bool ComputeShadowReceiverBounds(
-	const SimRenderBridge::RenderSnapshot& snap,
-	const CCamera* playerCam,
-	const CMatrix44f& lightViewMat,
-	float minRecvPixels,
-	float& xMin, float& xMax,
-	float& yMin, float& yMax,
-	float& zMin, float& zMax);
-
 void DrawShadowUnits(const SimRenderBridge::RenderSnapshot& snap);
 void DrawShadowFeatures(const SimRenderBridge::RenderSnapshot& snap);
 

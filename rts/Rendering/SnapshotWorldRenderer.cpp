@@ -472,7 +472,8 @@ void DrawBinnedUnits(
 			SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) ||
 			(!alphaPass && !shadowPass && controllee == u.id))
 			continue;
-		if (shadowPass && !ShadowCasters::WantedSnapshot(u.drawMidPos, u.drawRadius, u.isIcon, u.inView))
+		if (shadowPass && !ShadowCasters::WantedSnapshot(u.drawMidPos, u.drawRadius, u.isIcon,
+			(u.drawFlag & (DrawFlags::SO_OPAQUE_FLAG | DrawFlags::SO_ALPHAF_FLAG)) != 0))
 			continue;
 
 		LuaObjectMaterialData* matData = SimRenderBridge::FindUnitMaterial(u.id);
@@ -614,7 +615,8 @@ void DrawBinnedFeatures(
 		if (f.model == nullptr || (f.drawFlag & passMask) == 0 ||
 			SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw))
 			continue;
-		if (shadowPass && !ShadowCasters::WantedSnapshot(f.drawMidPos, f.drawRadius, false, f.inView && f.drawAlpha > 0.0f))
+		if (shadowPass && !ShadowCasters::WantedSnapshot(f.drawMidPos, f.drawRadius, false,
+			(f.drawFlag & (DrawFlags::SO_OPAQUE_FLAG | DrawFlags::SO_ALPHAF_FLAG)) != 0))
 			continue;
 
 		LuaObjectMaterialData* matData = SimRenderBridge::FindFeatureMaterial(f.id);
@@ -835,13 +837,15 @@ void CaptureLivePoses(const SimRenderBridge::RenderSnapshot& snap)
 	// The worker is parked. Use the same per-view placement and icon
 	// decision that the serial model drawers just produced.
 	for (const auto& u : snap.units) {
-		if (const auto* unit = unitHandler.GetUnit(u.id); unit != nullptr && unit->model != nullptr) {
+		if (auto* unit = unitHandler.GetUnit(u.id); unit != nullptr && unit->model != nullptr) {
 			u.drawPos = unit->drawPos;
 			u.drawMidPos = unit->drawMidPos;
 			u.drawTransform = unit->GetTransformMatrix();
 			u.inView = camera->InView(u.drawMidPos, u.drawRadius);
-			u.isIcon = unit->GetIsIcon();
-			u.drawIconRadius = unit->iconRadius;
+			// Draw-time icon overrides are render-owned. Carry the adopted
+			// icon decision into the shared culling and GPU upload path.
+			unit->SetIsIcon(u.isIcon);
+			unit->iconRadius = u.drawIconRadius;
 		}
 	}
 	for (const auto& f : snap.features) {
@@ -897,62 +901,6 @@ bool HasShadowReceivers(const SimRenderBridge::RenderSnapshot& snap)
 			return true;
 	}
 	return false;
-}
-
-bool ComputeShadowReceiverBounds(
-	const SimRenderBridge::RenderSnapshot& snap,
-	const CCamera* playerCam,
-	const CMatrix44f& lightViewMat,
-	float minRecvPixels,
-	float& xMin, float& xMax,
-	float& yMin, float& yMax,
-	float& zMin, float& zMax)
-{
-	const float3 xDir = lightViewMat.GetX();
-	const float3 yDir = lightViewMat.GetY();
-	const float3 zDir = lightViewMat.GetZ();
-	const float camLpp = playerCam->GetLPPScale();
-
-	bool any = false;
-	auto addZ = [&](const float3& p, float r) {
-		const float z = p.dot(zDir);
-		zMin = std::min(zMin, z - r);
-		zMax = std::max(zMax, z + r);
-	};
-	auto addReceiver = [&](const float3& p, float r) {
-		if (!playerCam->InView(p, r))
-			return;
-		if (minRecvPixels > 0.0f) {
-			const float pixel = std::max(playerCam->ProjectedDistance(p), 0.0f) * camLpp;
-			if (2.0f * r < minRecvPixels * pixel)
-				return;
-		}
-		const float x = p.dot(xDir);
-		const float y = p.dot(yDir);
-		xMin = std::min(xMin, x - r);
-		xMax = std::max(xMax, x + r);
-		yMin = std::min(yMin, y - r);
-		yMax = std::max(yMax, y + r);
-		any = true;
-	};
-
-	for (const auto& u : snap.units) {
-		if (SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) || u.isInVoid)
-			continue;
-		addZ(u.drawMidPos, u.drawRadius);
-		if (u.isIcon || !UnitVisibleToViewer(u))
-			continue;
-		addReceiver(u.drawMidPos, u.drawRadius);
-	}
-	for (const auto& f : snap.features) {
-		if (SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw) || f.isInVoid || f.drawAlpha <= 0.0f)
-			continue;
-		addZ(f.drawMidPos, f.drawRadius);
-		if (!FeatureVisibleToViewer(f))
-			continue;
-		addReceiver(f.drawMidPos, f.drawRadius);
-	}
-	return any;
 }
 
 void DrawShadowUnits(const SimRenderBridge::RenderSnapshot& snap)

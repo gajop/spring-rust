@@ -191,19 +191,15 @@ void ShadowCasters::Begin()
 
 	LightBasis();
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const bool fullView = gu->spectatingFullView;
-		const int myAllyTeam = gu->myAllyTeam;
+		constexpr uint8_t receiverPasses = DrawFlags::SO_OPAQUE_FLAG | DrawFlags::SO_ALPHAF_FLAG;
 		for (const auto& u : snap->units) {
-			if (u.isIcon || !u.inView || u.isInVoid || SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw))
-				continue;
-			if (!fullView && !u.inLosMask.Contains(myAllyTeam))
+			if (u.isIcon || (u.drawFlag & receiverPasses) == 0 ||
+				SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw))
 				continue;
 			AddReceiverPoint(u.drawMidPos, u.drawRadius);
 		}
 		for (const auto& f : snap->features) {
-			if (!f.inView || f.isInVoid || f.drawAlpha <= 0.0f || SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw))
-				continue;
-			if (!fullView && !f.inLosMask.Contains(myAllyTeam))
+			if ((f.drawFlag & receiverPasses) == 0 || SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw))
 				continue;
 			AddReceiverPoint(f.drawMidPos, f.drawRadius);
 		}

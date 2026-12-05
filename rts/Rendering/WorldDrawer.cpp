@@ -227,8 +227,10 @@ void CWorldDrawer::UpdatePoses()
 	readMapDrawUpdated = true;
 	CUnitDrawer::UpdatePosesStatic();
 	CFeatureDrawer::UpdatePosesStatic();
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		SnapshotWorldRenderer::UpdatePoses(*snap);
 		SnapshotWorldRenderer::CaptureLivePoses(*snap);
+	}
 }
 
 void CWorldDrawer::Update(bool newSimFrame)

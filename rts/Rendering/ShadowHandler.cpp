@@ -1046,32 +1046,27 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 		any = true;
 	};
 
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		any = SnapshotWorldRenderer::ComputeShadowReceiverBounds(
-			*snap, playerCam, lightViewMat, minRecvPixels,
-			xbounds.x, xbounds.y, ybounds.x, ybounds.y, zbounds.x, zbounds.y);
-	} else {
-		for (const CUnit* u : unitHandler.GetActiveUnits()) {
-			if (u->noDraw || u->IsInVoid())
-				continue;
-			const float r = u->GetDrawRadius();
-			addZ(u->drawMidPos, r);
-			if (u->GetIsIcon())
-				continue;
-			if (!fullView && !(u->losStatus[myAllyTeam] & LOS_INLOS))
-				continue;
-			addReceiver(u->drawMidPos, r);
-		}
-		for (const int id : featureHandler.GetActiveFeatureIDs()) {
-			const CFeature* f = featureHandler.GetFeature(id);
-			if (f == nullptr || f->noDraw || f->IsInVoid() || f->drawAlpha <= 0.0f)
-				continue;
-			const float r = f->GetDrawRadius();
-			addZ(f->drawMidPos, r);
-			if (!fullView && !f->IsInLosForAllyTeam(myAllyTeam))
-				continue;
-			addReceiver(f->drawMidPos, r);
-		}
+	// The fit is prepared before world draw starts the simulation worker.
+	for (const CUnit* u : unitHandler.GetActiveUnits()) {
+		if (u->noDraw || u->IsInVoid())
+			continue;
+		const float r = u->GetDrawRadius();
+		addZ(u->drawMidPos, r);
+		if (u->GetIsIcon())
+			continue;
+		if (!fullView && !(u->losStatus[myAllyTeam] & LOS_INLOS))
+			continue;
+		addReceiver(u->drawMidPos, r);
+	}
+	for (const int id : featureHandler.GetActiveFeatureIDs()) {
+		const CFeature* f = featureHandler.GetFeature(id);
+		if (f == nullptr || f->noDraw || f->IsInVoid() || f->drawAlpha <= 0.0f)
+			continue;
+		const float r = f->GetDrawRadius();
+		addZ(f->drawMidPos, r);
+		if (!fullView && !f->IsInLosForAllyTeam(myAllyTeam))
+			continue;
+		addReceiver(f->drawMidPos, r);
 	}
 
 	if (!any)
