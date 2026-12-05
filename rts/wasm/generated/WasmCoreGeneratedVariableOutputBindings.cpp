@@ -22,11 +22,11 @@ bool DefineGeneratedVariableOutput(wasmtime_linker_t* linker, const char* module
     const char* functionName, wasm_functype_t* type,
     wasmtime_func_unchecked_callback_t callback, HostState* state, std::string& error)
 {
-    wasmtime_error_t* defineError = wasmtime_linker_define_func_unchecked(
+    wasmtime_error_t* defineError = DefineCoreImport(
         linker,
         moduleName, std::char_traits<char>::length(moduleName),
         functionName, std::char_traits<char>::length(functionName),
-        type, callback, state, nullptr);
+        type, callback, state);
     wasm_functype_delete(type);
     if (defineError == nullptr)
         return true;

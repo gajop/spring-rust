@@ -700,6 +700,8 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 		error = "Core Wasm host could not create a linker";
 		return false;
 	}
+	backend->bindings.Host().restrictWorldDraw = !synced &&
+		(SimRenderBridge::IsRunning() || SimRenderBridge::IsEnabled());
 	if (!backend->bindings.RegisterImports(backend->linker, error)) {
 		error = "Core Wasm import registration failed: " + error;
 		return false;
@@ -1023,6 +1025,16 @@ bool WasmCoreHost::AnyActive(WasmEnvironment environment)
 bool WasmCoreHost::HasModule(std::string_view moduleName)
 {
 	return Find(moduleName) != nullptr;
+}
+
+bool WasmCoreHost::SupportsOverlap(const WasmCoreHost* host)
+{
+#if defined(RECOIL_WASMTIME_AVAILABLE)
+	return host == nullptr || WasmEnvironmentMatrix::Policy(host->environment).synced ||
+		host->backend->bindings.Host().restrictWorldDraw;
+#else
+	return host == nullptr;
+#endif
 }
 
 bool WasmCoreHost::ModuleFaulted(std::string_view moduleName)

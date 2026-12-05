@@ -162,9 +162,9 @@ wasm_trap_t* DiffTimers(void* environment, wasmtime_caller_t*,
 bool Define(wasmtime_linker_t* linker, const char* name, wasm_functype_t* type,
 	wasmtime_func_unchecked_callback_t callback, HostState* state, std::string& error)
 {
-	wasmtime_error_t* defineError = wasmtime_linker_define_func_unchecked(
+	wasmtime_error_t* defineError = DefineCoreImport(
 		linker, "spring:desync", 13,
-		name, std::char_traits<char>::length(name), type, callback, state, nullptr);
+		name, std::char_traits<char>::length(name), type, callback, state);
 	wasm_functype_delete(type);
 	if (defineError == nullptr)
 		return true;

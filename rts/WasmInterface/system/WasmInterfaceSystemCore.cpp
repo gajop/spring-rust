@@ -146,9 +146,14 @@ const WasmInterfaceSystem::CoreSubscriberIndex& WasmInterfaceSystem::Subscribers
 	return coreSubscribers;
 }
 
-void WasmInterfaceSystem::PrepareOverlap()
+bool WasmInterfaceSystem::PrepareOverlap()
 {
+	for (const CoreModuleRecord& module : coreModules) {
+		if (!WasmCoreHost::SupportsOverlap(module.host))
+			return false;
+	}
 	(void)Subscribers();
+	return true;
 }
 
 void WasmInterfaceSystem::InvalidateSubscribers()

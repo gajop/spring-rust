@@ -137,8 +137,8 @@ bool RegisterJobsImports(wasmtime_linker_t* linker, HostState* state, std::strin
 	};
 	for (const auto& [name, arity, callback]: imports) {
 		auto* type = MakeFuncType(params, arity, results, 1);
-		auto* failure = wasmtime_linker_define_func_unchecked(linker, "spring:jobs", 11,
-			name.data(), name.size(), type, callback, state, nullptr);
+		auto* failure = DefineCoreImport(linker, "spring:jobs", 11,
+			name.data(), name.size(), type, callback, state);
 		wasm_functype_delete(type);
 		if (failure) {
 			error = ErrorMessage(failure);

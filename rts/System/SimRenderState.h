@@ -12,6 +12,7 @@ struct RenderSnapshot;
 namespace detail {
 	extern std::atomic<bool> running;
 	extern thread_local bool isSimThread;
+	extern thread_local bool drawingWorld;
 	extern thread_local const RenderSnapshot* renderSnapshot;
 }
 
@@ -28,6 +29,17 @@ inline bool IsSimThread()
 {
 	return IsRunning() && detail::isSimThread;
 }
+
+inline bool IsDrawingWorld()
+{
+	return IsRunning() && detail::drawingWorld;
+}
+
+#ifdef SIM_RENDER_OVERLAP_CHECKS
+void CheckSimAccess(const char* accessor = __builtin_FUNCTION());
+#else
+inline void CheckSimAccess() {}
+#endif
 
 inline const RenderSnapshot* RenderSnapshotPtr()
 {

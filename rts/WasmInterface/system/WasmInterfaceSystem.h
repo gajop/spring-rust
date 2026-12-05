@@ -52,7 +52,7 @@ public:
 		std::string& error);
 	void UnloadAll();
 	void Update();
-	void PrepareOverlap();
+	bool PrepareOverlap();
 	// Advance every synced Core guest exactly once at the simulation frame
 	// boundary. This is separate from Update(), which runs on the unsynced
 	// render/update path and cannot drive deterministic CUS tasks.

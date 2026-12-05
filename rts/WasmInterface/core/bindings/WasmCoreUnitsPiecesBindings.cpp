@@ -197,9 +197,9 @@ bool RegisterUnitsPiecesImports(wasmtime_linker_t* linker, HostState* state,
 	wasm_functype_t* type = MakeFuncType(params, 6, results, 1);
 	constexpr char module[] = "spring:units-pieces";
 	constexpr char name[] = "get-unit-script-names-flat";
-	wasmtime_error_t* defineError = wasmtime_linker_define_func_unchecked(
+	wasmtime_error_t* defineError = DefineCoreImport(
 		linker, module, sizeof(module) - 1, name, sizeof(name) - 1,
-		type, GetUnitScriptNames, state, nullptr);
+		type, GetUnitScriptNames, state);
 	wasm_functype_delete(type);
 	if (defineError == nullptr)
 		return true;

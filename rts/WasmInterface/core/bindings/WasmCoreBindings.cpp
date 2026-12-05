@@ -3,6 +3,7 @@
 #include "WasmCoreBindings.h"
 
 #include "System/BenchmarkCallins.h"
+#include "System/SimRenderBridge.h"
 #include "Sim/Units/Scripts/UnitScriptFactory.h"
 #include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Scripts/NativeUnitScript.h"
@@ -312,11 +313,11 @@ bool DefineUnchecked(wasmtime_linker_t* linker, const char* moduleName,
 	const char* functionName, wasm_functype_t* type, wasmtime_func_unchecked_callback_t callback,
 	HostState* state, std::string& error)
 {
-	wasmtime_error_t* defineError = wasmtime_linker_define_func_unchecked(
+	wasmtime_error_t* defineError = DefineCoreImport(
 		linker,
 		moduleName, std::char_traits<char>::length(moduleName),
 		functionName, std::char_traits<char>::length(functionName),
-		type, callback, state, nullptr);
+		type, callback, state);
 	wasm_functype_delete(type);
 	if (defineError == nullptr)
 		return true;
@@ -442,6 +443,108 @@ wasm_trap_t* CusAnimationActive(void* environment, wasmtime_caller_t*,
 }
 
 } // namespace
+
+namespace {
+
+bool CanImportInWorldDraw(std::string_view module, std::string_view name)
+{
+	// Render resources, snapshot-backed queries, and immutable definitions.
+	// For mixed interfaces, explicitly admit the calls with safe draw paths.
+	if (module == "spring:gfx")
+		return name != "draw-mini-map" && name != "config-mini-map" && name != "slave-mini-map" &&
+			name != "instance-data-from-unit-defs-vbo" && name != "instance-data-from-feature-defs-vbo" &&
+			name != "add-unit-defs-to-submission-vao" && name != "add-feature-defs-to-submission-vao";
+	if (module == "spring:config")
+		return name != "set-log-section-filter-level";
+	if (module == "spring:camera")
+		return name.starts_with("get-") || name == "world-to-screen-coords";
+	if (module == "spring:display")
+		return name != "set-team-color";
+	if (module == "spring:game")
+		return name == "get-game-frame" || name == "get-game-map-info" ||
+			name == "is-cheating-enabled" || name == "get-map-option" || name == "get-mod-option";
+	if (module == "spring:messages")
+		return name == "log" || name == "echo";
+	if (module == "spring:player")
+		return name == "get-spectating-state" || name.starts_with("get-local-");
+	if (module == "spring:profiling")
+		return name == "get-timer" || name == "get-timer-micros" || name == "diff-timers" ||
+			name == "get-frame-timer" || name == "get-draw-seconds" || name == "get-vid-mem-usage";
+	if (module == "spring:terrain")
+		return name == "get-ground-height" || name == "get-ground-heights" ||
+			name == "get-ground-normal" || name == "get-height-map-size";
+	if (module == "spring:unit-rendering")
+		return name.starts_with("get-") || name.starts_with("is-") ||
+			name == "set-unit-no-draw" || name == "set-unit-engine-draw-mask" || name == "set-unit-lua-draw";
+	if (module == "spring:unsynced-read")
+		return name == "get-game-seconds-interpolated" || name.starts_with("get-visible-") ||
+			name == "is-unit-visible" || name == "is-unit-in-view" || name == "is-unit-icon";
+	if (module == "spring:units-info")
+		return name == "get-unit-def-id" || name == "get-unit-team" ||
+			name == "get-unit-position" || name == "get-unit-velocity" ||
+			name == "get-unit-radius" || name == "get-unit-is-dead" || name == "get-unit-position-columns";
+	if (module == "spring:units-pieces")
+		return name == "get-unit-piece-map" || name == "get-unit-piece-position" ||
+			name == "get-unit-piece-pos-dir";
+	if (module == "spring:units-query")
+		return name == "get-all-units" || name == "get-render-units" ||
+			name == "get-units-in-sphere" || name == "get-units-in-cylinder";
+	if (module == "spring:rules-params")
+		return name.starts_with("get-");
+	if (module == "spring:unit-defs")
+		return name == "get-unit-def-name" || name == "get-unit-def-id-by-name" ||
+			name == "get-unit-def-by-id" || name == "get-unit-def-custom-param" ||
+			name == "get-unit-def-param-float";
+	if (module == "spring:feature-defs")
+		return name == "get-feature-def-name" || name == "get-feature-def-custom-param";
+	if (module == "spring:weapon-defs")
+		return name == "get-weapon-def-name";
+
+	return module == "spring:platform" ||
+		module == "spring:features" || module == "spring:projectiles" ||
+		module == "spring:los" || module == "spring:object-rendering" ||
+		module == "spring:columns" || module == "spring:encoding" || module == "spring:math-extra";
+}
+
+struct WorldDrawImport {
+	HostState* host;
+	wasmtime_func_unchecked_callback_t callback;
+	std::string error;
+
+	static wasm_trap_t* Call(void* environment, wasmtime_caller_t* caller,
+		wasmtime_val_raw_t* slots, std::size_t count)
+	{
+		const auto& import = *static_cast<const WorldDrawImport*>(environment);
+		if (SimRenderBridge::IsDrawingWorld())
+			return Trap(import.error);
+		return import.callback(import.host, caller, slots, count);
+	}
+
+	static void Delete(void* environment)
+	{
+		delete static_cast<WorldDrawImport*>(environment);
+	}
+};
+
+} // namespace
+
+wasmtime_error_t* DefineCoreImport(wasmtime_linker_t* linker,
+	const char* moduleName, std::size_t moduleLength, const char* name, std::size_t nameLength,
+	const wasm_functype_t* type, wasmtime_func_unchecked_callback_t callback, HostState* state)
+{
+	const std::string_view module(moduleName, moduleLength);
+	const std::string_view function(name, nameLength);
+	if (!state->restrictWorldDraw || CanImportInWorldDraw(module, function)) {
+		return wasmtime_linker_define_func_unchecked(linker, moduleName, moduleLength,
+			name, nameLength, type, callback, state, nullptr);
+	}
+
+	auto* import = new WorldDrawImport{state, callback,
+		"SimRenderOverlap refused " + std::string(module) + "/" + std::string(function) +
+			" during overlapping world draw"};
+	return wasmtime_linker_define_func_unchecked(linker, moduleName, moduleLength,
+		name, nameLength, type, WorldDrawImport::Call, import, WorldDrawImport::Delete);
+}
 
 bool RegisterFastImports(wasmtime_linker_t* linker, HostState* state, std::string& error)
 {

@@ -7,6 +7,7 @@
 #include <string>
 
 #include "NativeInterface/NativeInterface.h"
+#include "System/SimRenderState.h"
 #include "WasmCoreAbi.h"
 #include "WasmEnvironment.h"
 #include "WasmResources.h"
@@ -27,6 +28,7 @@ struct HostState {
 	WasmEnvironment environment = WasmEnvironment::RulesSynced;
 	std::uint32_t maxValueNodes = 1u << 20;
 	bool fixedMemory = false;
+	bool restrictWorldDraw = false;
 	wasmtime_context_t* context = nullptr;
 	wasmtime_func_t callbackDispatch{};
 	bool callbackDispatchBound = false;
@@ -38,6 +40,11 @@ struct HostState {
 		}
 	}
 };
+
+// All engine imports register here, including the generated transports.
+wasmtime_error_t* DefineCoreImport(wasmtime_linker_t* linker,
+	const char* moduleName, std::size_t moduleLength, const char* name, std::size_t nameLength,
+	const wasm_functype_t* type, wasmtime_func_unchecked_callback_t callback, HostState* state);
 
 #if __has_include("../wasm/generated/WasmCoreGeneratedBindings.h")
 #define RECOIL_WASM_CORE_GENERATED_BINDINGS 1
@@ -296,6 +303,7 @@ public:
 	bool HasDrawWorld() const { return drawWorld.Present(); }
 
 	HostState& Host() { return host; }
+	const HostState& Host() const { return host; }
 
 private:
 	HostState host;

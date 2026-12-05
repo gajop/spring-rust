@@ -511,8 +511,8 @@ bool Define(wasmtime_linker_t* linker, const char* name, std::size_t params,
 		kinds[i] = WASM_I32;
 	const wasm_valkind_t results[] = {WASM_I64};
 	auto* type = MakeFuncType(kinds, params, results, 1);
-	auto* failure = wasmtime_linker_define_func_unchecked(linker, "spring:columns", 14,
-		name, std::char_traits<char>::length(name), type, callback, state, nullptr);
+	auto* failure = DefineCoreImport(linker, "spring:columns", 14,
+		name, std::char_traits<char>::length(name), type, callback, state);
 	wasm_functype_delete(type);
 	if (failure) {
 		error = ErrorMessage(failure);
