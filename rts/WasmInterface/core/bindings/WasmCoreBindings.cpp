@@ -454,6 +454,8 @@ bool CanImportInWorldDraw(std::string_view module, std::string_view name)
 		return name != "draw-mini-map" && name != "config-mini-map" && name != "slave-mini-map" &&
 			name != "instance-data-from-unit-defs-vbo" && name != "instance-data-from-feature-defs-vbo" &&
 			name != "add-unit-defs-to-submission-vao" && name != "add-feature-defs-to-submission-vao";
+	if (module == "spring:columns")
+		return name == "get-units" || name == "get-units-rules-param";
 	if (module == "spring:config")
 		return name != "set-log-section-filter-level";
 	if (module == "spring:camera")
@@ -503,7 +505,7 @@ bool CanImportInWorldDraw(std::string_view module, std::string_view name)
 	return module == "spring:platform" ||
 		module == "spring:features" || module == "spring:projectiles" ||
 		module == "spring:los" || module == "spring:object-rendering" ||
-		module == "spring:columns" || module == "spring:encoding" || module == "spring:math-extra";
+		module == "spring:encoding" || module == "spring:math-extra";
 }
 
 struct WorldDrawImport {

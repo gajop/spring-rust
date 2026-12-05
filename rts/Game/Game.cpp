@@ -1845,8 +1845,12 @@ bool CGame::Draw() {
 		// note: neither this call nor DrawWorld can be made conditional on minimap->GetMaximized()
 		// minimap never covers entire screen when maximized unless map aspect-ratio matches screen
 		// (unlikely);
+		if (overlap)
+			worldDrawer.UpdateEnvironmentTextures();
 		startSimStep();
-		worldDrawer.GenerateIBLTextures();
+		worldDrawer.DrawShadows();
+		if (!overlap)
+			worldDrawer.UpdateEnvironmentTextures();
 
 		// A Core-Wasm DrawGenesis callback may bind a render target for the
 		// world pass. Keep it bound through worldDrawer.Draw(), then restore the
