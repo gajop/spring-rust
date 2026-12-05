@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 
 #include "GroundDecal.h"
 #include "GroundDecalHandler.h"
+#include "GroundDecalSnapshot.h"
 #include "System/SimRenderBridge.h"
 #include "Rendering/RenderProfile.h"
 #include "Game/Camera.h"
@@ -748,6 +750,100 @@ void CGroundDecalHandler::DumpAtlasTextures(const std::string& fileExt)
 	atlasTex->DumpTexture(fileExt);
 }
 
+std::shared_ptr<const GroundDecalSnapshot> CGroundDecalHandler::CaptureDrawState()
+{
+	if (publishedDecals != nullptr && !decalsUpdateList.NeedUpdate())
+		return publishedDecals;
+
+	auto state = std::make_shared<GroundDecalSnapshot>();
+	state->decals = decals;
+	for (const auto& [owner, index] : decalOwners) {
+		if (decals[index].info.type != static_cast<uint8_t>(GroundDecal::Type::DECAL_PLATE))
+			continue;
+		using Owner = GroundDecalSnapshot::Plate::Owner;
+		if (const auto* object = std::get_if<const CSolidObject*>(&owner)) {
+			const auto kind = dynamic_cast<const CUnit*>(*object) != nullptr ? Owner::Unit : Owner::Feature;
+			state->plates.push_back({index, kind, (*object)->id});
+		} else {
+			state->plates.push_back({index, Owner::Ghost, std::get<const GhostSolidObject*>(owner)->team});
+		}
+	}
+	for (const auto& [id, info] : idToCmInfo) {
+		const auto it = idToPos.find(id);
+		if (it != idToPos.end())
+			state->glows.push_back({it->second, std::get<const CColorMap*>(info)});
+	}
+	decalsUpdateList.ResetNeedUpdateAll();
+	publishedDecals = std::move(state);
+	return publishedDecals;
+}
+
+void CGroundDecalHandler::ApplyDrawState(const SimRenderBridge::RenderSnapshot& snapshot)
+{
+	const auto& state = snapshot.groundDecals;
+	if (appliedDecals != state) {
+		const auto previousSize = drawDecals.size();
+		drawDecals.resize(state->decals.size());
+		if (drawDecalUpdates.Size() != drawDecals.size())
+			drawDecalUpdates.Resize(drawDecals.size());
+		for (std::size_t i = 0; i < drawDecals.size(); ++i) {
+			auto next = state->decals[i];
+			auto& previous = drawDecals[i];
+			if (i < previousSize && previous.infoRep == next.infoRep && next.info.type == static_cast<uint8_t>(GroundDecal::Type::DECAL_PLATE))
+				next.visMult = previous.visMult;
+			if (std::memcmp(&next, &previous, sizeof(GroundDecal)) != 0) {
+				previous = next;
+				drawDecalUpdates.SetUpdate(i);
+			}
+		}
+		appliedDecals = state;
+	}
+
+	const int ally = gu->myAllyTeam;
+	for (const auto& plate : state->plates) {
+		auto& decal = drawDecals[plate.index];
+		float visibility = 0.0f;
+		using Owner = GroundDecalSnapshot::Plate::Owner;
+		switch (plate.owner) {
+			case Owner::Unit: {
+				const auto* unit = snapshot.FindUnit(plate.id);
+				if (unit != nullptr && !unit->isIcon && (gu->spectatingFullView || unit->inLosMask.Contains(ally)))
+					visibility = std::clamp(unit->buildProgress, 0.0f, 1.0f);
+			} break;
+			case Owner::Feature: {
+				const auto* feature = snapshot.FindFeature(plate.id);
+				if (feature != nullptr && feature->inLosMask.Contains(ally))
+					visibility = std::clamp(feature->drawAlpha, 0.0f, 1.0f);
+			} break;
+			case Owner::Ghost: {
+				const bool visible = !teamHandler.Ally(ally, snapshot.teams[plate.id].allyTeam);
+				if (std::signbit(decal.visMult) == visible) {
+					decal.visMult = std::copysign(decal.visMult, visible ? 1.0f : -1.0f);
+					drawDecalUpdates.SetUpdate(plate.index);
+				}
+				continue;
+			}
+		}
+		if (math::fabs(visibility - decal.visMult) > 0.05f) {
+			decal.visMult = visibility;
+			drawDecalUpdates.SetUpdate(plate.index);
+		}
+	}
+
+	for (const auto& glow : state->glows) {
+		auto& decal = drawDecals[glow.index];
+		const float alpha = decal.alpha - (preparedDecalFrame - decal.createFrameMax) * decal.alphaFalloff;
+		if (alpha <= 0.0f)
+			continue;
+		const auto [first, second] = glow.colors->GetIndices(alpha);
+		const std::array colors = {glow.colors->GetColor(first), glow.colors->GetColor(second)};
+		if (std::memcmp(colors.data(), decal.glowColorMap.data(), sizeof(colors)) != 0) {
+			decal.glowColorMap = colors;
+			drawDecalUpdates.SetUpdate(glow.index);
+		}
+	}
+}
+
 void CGroundDecalHandler::PrepareDraw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -759,44 +855,52 @@ void CGroundDecalHandler::PrepareDraw()
 	if (!smfDrawer->UseAdvShading())
 		return;
 
-	if (decals.empty())
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	const bool useSnapshot = snapshot != nullptr && snapshot->groundDecals != nullptr;
+	const auto& drawableDecals = useSnapshot ? drawDecals : decals;
+	auto& uploads = useSnapshot ? drawDecalUpdates : decalsUpdateList;
+	preparedDecalFrame = std::max(SimRenderBridge::RenderGameFrame(), 0) + globalRendering->timeOffset;
+	if (useSnapshot)
+		ApplyDrawState(*snapshot);
+
+	if (drawableDecals.empty())
 		return;
 
 	if (!atlasTex->CreateAtlasTexture())
 		return;
 
-	UpdateDecalsVisibility();
+	if (!useSnapshot)
+		UpdateDecalsVisibility();
 
-	if (instVBO.GetSize() < decals.size() * sizeof(GroundDecal)) {
+	if (instVBO.GetSize() < drawableDecals.size() * sizeof(GroundDecal)) {
 		vao.Bind();
 
 		instVBO.Bind();
-		instVBO.New(decals.capacity() * sizeof(GroundDecal), GL_STREAM_DRAW);
+		instVBO.New(drawableDecals.capacity() * sizeof(GroundDecal), GL_STREAM_DRAW);
 		BindVertexAttributes();
 
 		vao.Unbind();
 
 		UnbindVertexAttributes();
 		instVBO.Unbind();
-		decalsUpdateList.SetNeedUpdateAll();
+		uploads.SetNeedUpdateAll();
 	}
 
-	if (decalsUpdateList.NeedUpdate()) {
+	if (uploads.NeedUpdate()) {
 		instVBO.Bind();
 
-		for (auto itPair = decalsUpdateList.GetNext(); itPair.has_value(); itPair = decalsUpdateList.GetNext(itPair)) {
-			auto offSize = decalsUpdateList.GetOffsetAndSize(itPair.value());
+		for (auto itPair = uploads.GetNext(); itPair.has_value(); itPair = uploads.GetNext(itPair)) {
+			auto offSize = uploads.GetOffsetAndSize(itPair.value());
 			GLintptr byteOffset = offSize.first  * sizeof(GroundDecal);
 			GLintptr byteSize   = offSize.second * sizeof(GroundDecal);
-			instVBO.SetBufferSubData(byteOffset, byteSize, decals.data() + offSize.first/* in elements */);
+			instVBO.SetBufferSubData(byteOffset, byteSize, drawableDecals.data() + offSize.first);
 		}
 
 		instVBO.Unbind();
-		decalsUpdateList.ResetNeedUpdateAll();
+		uploads.ResetNeedUpdateAll();
 	}
 
-	preparedDecalCount = decals.size();
-	preparedDecalFrame = std::max(gs->frameNum, 0) + globalRendering->timeOffset;
+	preparedDecalCount = drawableDecals.size();
 	if (decalShader->IsReloadRequested()) {
 		ReloadDecalShaders();
 		decalShader->SetReloadComplete();
@@ -806,8 +910,7 @@ void CGroundDecalHandler::PrepareDraw()
 void CGroundDecalHandler::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!SimRenderBridge::IsDrawingWorld())
-		PrepareDraw();
+	PrepareDraw();
 	if (preparedDecalCount == 0)
 		return;
 
@@ -976,6 +1079,8 @@ void CGroundDecalHandler::RemoveSolidObject(const CSolidObject* object, const Gh
 	if (gb) {
 		// gb is the new owner
 		decalOwners.emplace(gb, pos);
+		if (SimRenderBridge::IsRunning())
+			decalsUpdateList.SetUpdate(pos);
 		return;
 	}
 

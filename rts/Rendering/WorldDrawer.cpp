@@ -285,8 +285,6 @@ void CWorldDrawer::CaptureWorldDraw() const
 {
 	projectileDrawer->CaptureWorldDraw(globalRendering->drawGround, globalRendering->drawWater && readMap->HasVisibleWater());
 	NanoParticles::PrepareDraw();
-	if (globalRendering->drawGround)
-		groundDecals->PrepareDraw();
 	selectedUnitsHandler.CaptureDraw();
 	commandDrawer->BeginCapture();
 	commandDrawer->DrawLuaQueuedUnitSetCommands();

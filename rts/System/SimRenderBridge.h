@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <deque>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -34,6 +35,7 @@ struct S3DModel;
 struct S3DModelPiece;
 struct UnitDef;
 struct FeatureDef;
+struct GroundDecalSnapshot;
 class WasmInterfaceSystem;
 
 namespace SimRenderBridge {
@@ -502,6 +504,7 @@ struct RenderSnapshot {
 	std::vector<NanoParticles::ParticleDrawState> nanoParticles;
 	std::uint32_t nanoParticleGeneration = 0;
 	std::vector<std::vector<GhostSnap>> ghostsByAllyTeam;
+	std::shared_ptr<const GroundDecalSnapshot> groundDecals;
 
 	std::vector<TeamSnap> teams;
 	std::vector<UnitDefCostsSnap> unitDefCosts;

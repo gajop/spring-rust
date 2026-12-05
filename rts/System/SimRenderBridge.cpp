@@ -32,6 +32,7 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Net/Protocol/NetProtocol.h"
+#include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "Rendering/RenderProfile.h"
 #include "Rendering/Models/3DModel.hpp"
@@ -759,6 +760,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	}
 
 	CUnitDrawer::CaptureGhostState(out);
+	out.groundDecals = groundDecals->CaptureDrawState();
 
 	// Synced Projectiles
 	const auto& activeProjs = projectileHandler.GetActiveProjectiles(true);

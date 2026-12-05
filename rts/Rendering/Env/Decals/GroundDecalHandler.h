@@ -31,6 +31,10 @@ class CSMFGroundDrawer;
 class GhostSolidObject;
 class CColorMap;
 
+namespace SimRenderBridge {
+	struct RenderSnapshot;
+}
+
 namespace Shader {
 	struct IProgramObject;
 }
@@ -174,6 +178,7 @@ public:
 	void DumpAtlasTextures(const std::string& fileExt) override;
 
 	void PrepareDraw() override;
+	std::shared_ptr<const GroundDecalSnapshot> CaptureDrawState() override;
 	void Draw() override;
 
 	uint32_t GetTexID() const override;
@@ -200,6 +205,10 @@ public:
 private:
 	size_t preparedDecalCount = 0;
 	float preparedDecalFrame = 0.0f;
+	std::shared_ptr<const GroundDecalSnapshot> publishedDecals;
+	std::shared_ptr<const GroundDecalSnapshot> appliedDecals;
+	std::vector<GroundDecal> drawDecals;
+	UpdateList drawDecalUpdates;
 
 	static void BindVertexAttributes();
 	static void UnbindVertexAttributes();
@@ -218,6 +227,7 @@ private:
 	void CompactDecalsVector(int frameNum);
 
 	void UpdateDecalsVisibility();
+	void ApplyDrawState(const SimRenderBridge::RenderSnapshot& snapshot);
 
 	void AddBuildingDecalTextures();
 	void AddTexturesFromTable();

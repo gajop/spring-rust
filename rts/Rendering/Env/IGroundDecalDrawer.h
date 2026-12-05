@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <optional>
 
 #include "Decals/GroundDecal.h"
@@ -10,6 +11,7 @@
 
 class CSolidObject;
 class GhostSolidObject;
+struct GroundDecalSnapshot;
 
 class IGroundDecalDrawer
 {
@@ -25,6 +27,7 @@ public:
 	virtual void DumpAtlasTextures(const std::string& fileExt = "png") = 0;
 
 	virtual void PrepareDraw() {}
+	virtual std::shared_ptr<const GroundDecalSnapshot> CaptureDrawState() { return {}; }
 	virtual void Draw() = 0;
 
 	virtual uint32_t GetTexID() const = 0;
