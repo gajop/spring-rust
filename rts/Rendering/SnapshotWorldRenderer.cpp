@@ -842,10 +842,15 @@ void CaptureLivePoses(const SimRenderBridge::RenderSnapshot& snap)
 			u.drawMidPos = unit->drawMidPos;
 			u.drawTransform = unit->GetTransformMatrix();
 			u.inView = camera->InView(u.drawMidPos, u.drawRadius);
-			// Draw-time icon overrides are render-owned. Carry the adopted
-			// icon decision into the shared culling and GPU upload path.
-			unit->SetIsIcon(u.isIcon);
-			unit->iconRadius = u.drawIconRadius;
+			if (SimRenderBridge::GetRenderUnitIcon(u.id, u.customIconIndex) != u.customIconIndex) {
+				// Draw-time icon overrides are render-owned. Carry the overridden
+				// decision into the shared culling and GPU upload path.
+				unit->SetIsIcon(u.isIcon);
+				unit->iconRadius = u.drawIconRadius;
+			} else {
+				u.isIcon = unit->GetIsIcon();
+				u.drawIconRadius = unit->iconRadius;
+			}
 		}
 	}
 	for (const auto& f : snap.features) {
