@@ -57,6 +57,7 @@ public:
 			(eventName == "RenderProjectileCreated") ||
 			(eventName == "RenderProjectileDestroyed");
 	}
+	bool CanRunOnSimThread() const override { return true; }
 	bool GetFullRead() const { return true; }
 	int GetReadAllyTeam() const { return AllAccessTeam; }
 

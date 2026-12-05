@@ -392,7 +392,7 @@ extern CEventHandler eventHandler;
 
 inline bool SkipEventClientOnSimThread(const CEventClient* ec)
 {
-	return !ec->GetSynced() && ec->GetName() != "[NativeInterfaceEventClient]";
+	return !ec->CanRunOnSimThread();
 }
 
 

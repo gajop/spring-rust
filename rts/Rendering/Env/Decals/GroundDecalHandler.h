@@ -148,6 +148,7 @@ public:
 
 	void ConfigNotify(const std::string& key, const std::string& value);
 
+	bool CanRunOnSimThread() const override { return true; }
 	bool GetFullRead() const override { return true; }
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 

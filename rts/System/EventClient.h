@@ -68,6 +68,10 @@ class CEventClient
 		inline int                GetOrder()  const { return order;  }
 		inline bool               GetSynced() const { return synced_; }
 
+		// CPU-only event clients can maintain the live records that the
+		// renderer snapshots between simulation requests.
+		virtual bool CanRunOnSimThread() const { return GetSynced(); }
+
 		/**
 		 * Used by the eventHandler to register
 		 * call-ins when an EventClient is being added.

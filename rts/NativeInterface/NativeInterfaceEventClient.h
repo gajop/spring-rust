@@ -252,6 +252,7 @@ public:
 	bool WantsEvent(const std::string& eventName) override {
 		return true;
 	}
+	bool CanRunOnSimThread() const override { return true; }
 	bool GetFullRead() const override { return true; }
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 

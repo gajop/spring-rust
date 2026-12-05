@@ -503,7 +503,7 @@ template<typename T, typename F, typename... A> void IterateEventClientList(T& l
 	for (size_t i = 0; i < list.size(); ) {
 		CEventClient* ec = list[i];
 
-		if (onSimThread && !ec->GetSynced() && ec->GetName() != "[NativeInterfaceEventClient]") {
+		if (onSimThread && SkipEventClientOnSimThread(ec)) {
 			++i;
 			continue;
 		}

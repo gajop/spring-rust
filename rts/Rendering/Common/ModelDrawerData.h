@@ -34,6 +34,7 @@ public:
 		autoLinkedEvents.clear();
 	};
 public:
+	bool CanRunOnSimThread() const override { return true; }
 	bool GetFullRead() const override { return true; }
 	int  GetReadAllyTeam() const override { return AllAccessTeam; }
 protected:
