@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "SolidObjectDef.h"
+#include "System/SimRenderState.h"
 #include "Sim/Misc/CollisionMesh.h"
 #include "Lua/LuaParser.h"
 #include "Rendering/Models/IModelParser.h"
@@ -78,6 +79,10 @@ void SolidObjectDef::PreloadModel() const
 S3DModel* SolidObjectDef::LoadModel() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// World draw uses the model loader's synchronized cache. The simulation
+	// can populate this definition's lazy pointer during the same frame.
+	if (SimRenderBridge::IsDrawingWorld())
+		return modelLoader.LoadModel(modelName);
 	if (model != nullptr)
 		return model;
 	if (modelName.empty())
@@ -89,7 +94,8 @@ S3DModel* SolidObjectDef::LoadModel() const
 float SolidObjectDef::GetModelRadius() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return ((LoadModel() != nullptr)? model->GetDrawRadius(): 0.0f);
+	const auto* loadedModel = LoadModel();
+	return loadedModel != nullptr ? loadedModel->GetDrawRadius() : 0.0f;
 }
 
 

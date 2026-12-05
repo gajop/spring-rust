@@ -43,7 +43,6 @@
 #include "Rendering/Textures/S3OTextureHandler.h"
 #include "Rendering/Common/ModelDrawerHelpers.h"
 #include "Rendering/Models/3DModelVAO.hpp"
-#include "Rendering/Models/IModelParser.h"
 #include "Rendering/Models/ModelsMemStorage.h"
 
 #include "Sim/Features/Feature.h"
@@ -1699,9 +1698,7 @@ void CUnitDrawerGLSL::DrawIndividualNoTrans(const CUnit* unit, bool noLuaCall) c
 void CUnitDrawerGLSL::DrawIndividualDefOpaque(const SolidObjectDef* objectDef, int teamID, bool rawState, bool toScreen) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const S3DModel* model = SimRenderBridge::IsDrawingWorld()
-		? modelLoader.LoadModel(objectDef->modelName)
-		: objectDef->LoadModel();
+	const S3DModel* model = objectDef->LoadModel();
 
 	if (model == nullptr)
 		return;
@@ -1734,9 +1731,7 @@ void CUnitDrawerGLSL::DrawIndividualDefOpaque(const SolidObjectDef* objectDef, i
 void CUnitDrawerGLSL::DrawIndividualDefAlpha(const SolidObjectDef* objectDef, int teamID, bool rawState, bool toScreen) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const S3DModel* model = SimRenderBridge::IsDrawingWorld()
-		? modelLoader.LoadModel(objectDef->modelName)
-		: objectDef->LoadModel();
+	const S3DModel* model = objectDef->LoadModel();
 
 	if (model == nullptr)
 		return;
