@@ -188,6 +188,7 @@ endmacro()
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/WasmInterface/TestWasmColumns.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreColumnsBindings.cpp"
+		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreImport.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/host/WasmCoreAbi.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/host/WasmCoreState.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/runtime/WasmEnvironment.cpp"
