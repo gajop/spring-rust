@@ -2,7 +2,7 @@
 
 #pragma once
 
-#include <optional>
+#include <vector>
 #include <string>
 
 struct NativeModuleSource {
@@ -11,4 +11,4 @@ struct NativeModuleSource {
 };
 
 /// Resolve the selected game's native module, or an explicit development override.
-std::optional<NativeModuleSource> ResolveNativeModuleSource();
+std::vector<NativeModuleSource> ResolveNativeModuleSources();

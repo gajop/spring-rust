@@ -20,6 +20,7 @@
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
 #include "WasmInterface/standalone/WasmStandaloneEnvironment.h"
+#include "Sim/Misc/ModInfo.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Fonts/glFont.h"
@@ -151,6 +152,11 @@ bool CLoadScreen::Init()
 		game = nullptr;
 		throw;
 	}
+
+	// Scoped native games keep addon state and loading callins on the same
+	// thread as the match. The loading pump still draws the intro.
+	if (!modInfo.nativeModule.empty())
+		mtLoading = false;
 
 	CglFont::sync.SetThreadSafety(mtLoading);
 	CLoadLock::SetThreadSafety(mtLoading);
@@ -516,13 +522,13 @@ void CLoadScreen::SetLoadProgress(const std::string& text)
 void CLoadScreen::InitWasmIntro()
 {
 	m_wasmEnv = WasmStandaloneEnvironment::Create();
-	m_wasmEnv->LoadManifest("WasmIntro/manifest.json");
-	m_wasmEnv->TryLoadNativeDLL("WasmIntro/NativeIntro");
+	if (!m_wasmEnv->TryLoadNativeDLL("WasmIntro/NativeIntro", true))
+		m_wasmEnv->LoadManifest("WasmIntro/manifest.json");
 }
 
 bool CLoadScreen::HasWasmIntro() const
 {
-	return m_wasmEnv && m_wasmEnv->HasModules(WasmEnvironment::Intro);
+	return m_wasmEnv && (m_wasmEnv->HasNativeModule() || m_wasmEnv->HasModules(WasmEnvironment::Intro));
 }
 
 void CLoadScreen::DispatchWasmDrawLoadScreen()
@@ -531,6 +537,7 @@ void CLoadScreen::DispatchWasmDrawLoadScreen()
 		return;
 	// Establish the same screen state as LuaIntro, even when no Lua loader ran.
 	LuaOpenGL::EnableDrawScreenCommon();
+	m_wasmEnv->DrawNativeLoadScreen();
 	SimpleCallinQuery query = {};
 	bool handled = false;
 	std::string error;
@@ -546,6 +553,7 @@ void CLoadScreen::DispatchWasmLoadProgress(const std::string& msg, bool replaceL
 {
 	if (!HasWasmIntro())
 		return;
+	m_wasmEnv->NativeLoadProgress(msg, replaceLastLine);
 	LoadProgressQuery query = {
 		.message = msg.c_str(),
 		.messageLength = static_cast<uint32_t>(msg.size()),

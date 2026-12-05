@@ -48,7 +48,7 @@ public:
 	std::string version;
 	std::string mutator;
 	std::string description;
-	/// Platform-neutral VFS path stem declared by the selected game's modinfo.lua.
+	/// Comma-separated, platform-neutral VFS path stems from the selected game's modinfo.lua.
 	std::string nativeModule;
 
 	// Movement behaviour

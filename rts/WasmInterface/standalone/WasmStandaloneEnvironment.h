@@ -25,7 +25,9 @@ public:
 	static std::unique_ptr<WasmStandaloneEnvironment> Create();
 
 	bool LoadManifest(const std::string& manifestPath);
-	bool TryLoadNativeDLL(const std::string& pathStem);
+	bool TryLoadNativeDLL(const std::string& pathStem, bool intro = false);
+	void DrawNativeLoadScreen();
+	void NativeLoadProgress(const std::string& message, bool replaceLastLine);
 
 	void EnsureEventClient();
 	void RemoveEventClient();

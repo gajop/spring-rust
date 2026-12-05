@@ -213,12 +213,12 @@ bool WasmStandaloneEnvironment::LoadManifest(const std::string& manifestPath)
 	return true;
 }
 
-bool WasmStandaloneEnvironment::TryLoadNativeDLL(const std::string& pathStem)
+bool WasmStandaloneEnvironment::TryLoadNativeDLL(const std::string& pathStem, bool intro)
 {
 	std::string resolvedPath = PlatformLibraryPath(pathStem);
 	// Menu modules live in the menu archive. Extract from the active menu VFS
 	// before falling back to a process-filesystem path for developer installs.
-	auto tempPath = CopyToTemp(resolvedPath, SPRING_VFS_MENU_BASE);
+	auto tempPath = CopyToTemp(resolvedPath, intro ? SPRING_VFS_MOD : SPRING_VFS_MENU_BASE);
 	if (!tempPath.has_value())
 		tempPath = CopyToTemp(resolvedPath, nullptr);
 	if (!tempPath.has_value()) {
@@ -265,12 +265,11 @@ bool WasmStandaloneEnvironment::TryLoadNativeDLL(const std::string& pathStem)
 		return false;
 	}
 
-	// Marked SDK modules must match this standalone menu environment. Legacy
-	// modules have no marker and keep their existing loading contract.
+	const auto expected = intro ? WasmEnvironment::Intro : WasmEnvironment::Menu;
 	if (const auto* environment = static_cast<const uint32_t*>(lib->FindAddress("NativeModuleEnvironment"));
-		environment != nullptr && *environment != (1u << 5)) {
-		LOG_L(L_ERROR, "Native module environment %u is not menu", *environment);
-		m_lastError += resolvedPath + ": not a menu module\n";
+		environment != nullptr && *environment != WasmEnvironmentMatrix::ApiMask(expected)) {
+		LOG_L(L_ERROR, "Native module environment %u is not %s", *environment, WasmEnvironmentMatrix::Name(expected));
+		m_lastError += resolvedPath + ": wrong standalone module environment\n";
 		return false;
 	}
 
@@ -281,19 +280,32 @@ bool WasmStandaloneEnvironment::TryLoadNativeDLL(const std::string& pathStem)
 	LOG("Successfully loaded native module %s", resolvedPath.c_str());
 
 	m_eventClient = std::make_unique<NativeInterfaceEventClient>(
-		m_nativeInterface.get(), m_sharedLib.get(), m_wasmSystem.get(), true);
+		m_nativeInterface.get(), m_sharedLib.get(), m_wasmSystem.get(), !intro);
 	m_eventClient->LoadSymbols();
 	m_eventClient->Initialize();
 	if (!m_eventClient->IsInitialized()) {
-		LOG_L(L_ERROR, "Native menu module failed to initialize: %s", resolvedPath.c_str());
+		LOG_L(L_ERROR, "Native standalone module failed to initialize: %s", resolvedPath.c_str());
 		m_lastError += resolvedPath + ": failed to initialize\n";
 		RemoveEventClient();
 		m_sharedLib.reset();
 		return false;
 	}
-	eventHandler.AddClient(m_eventClient.get());
+	if (!intro)
+		eventHandler.AddClient(m_eventClient.get());
 
 	return true;
+}
+
+void WasmStandaloneEnvironment::DrawNativeLoadScreen()
+{
+	if (m_nativeModuleLoaded)
+		m_eventClient->DrawLoadScreen();
+}
+
+void WasmStandaloneEnvironment::NativeLoadProgress(const std::string& message, bool replaceLastLine)
+{
+	if (m_nativeModuleLoaded)
+		m_eventClient->LoadProgress(message, replaceLastLine);
 }
 
 void WasmStandaloneEnvironment::EnsureEventClient()

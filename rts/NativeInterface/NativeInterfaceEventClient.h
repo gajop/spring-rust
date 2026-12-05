@@ -197,6 +197,9 @@ namespace fptr {
 	using DefaultCommandFuncPtr = void(*)(NativeInterface*, void*, const DefaultCommandQuery*, DefaultCommandResult*);
 	using MapDrawCmdFuncPtr = void(*)(NativeInterface*, void*, const MapDrawCmdQuery*, BoolCallinResult*);
 	using ArchiveCallinFuncPtr = void(*)(NativeInterface*, void*, const ArchiveCallinQuery*, ArchiveCallinResult*);
+	using DrawLoadScreenFuncPtr = SimpleCallinFuncPtr;
+	using LoadProgressFuncPtr = void(*)(NativeInterface*, void*, const LoadProgressQuery*, LoadProgressResult*);
+	using RecvFromSyncedFuncPtr = void(*)(NativeInterface*, void*, const RecvFromSyncedQuery*, RecvFromSyncedResult*);
 	using LoadFuncPtr = ArchiveCallinFuncPtr;
 	using SaveFuncPtr = ArchiveCallinFuncPtr;
 	using UnitUnitCollisionFuncPtr = void(*)(NativeInterface*, void*, const UnitUnitCollisionQuery*, BoolCallinResult*);
@@ -231,7 +234,8 @@ namespace fptr {
 class NativeInterfaceEventClient : public CEventClient, public NativeUnitScriptBackend {
 public:
 	NativeInterfaceEventClient(NativeInterface* nativeInterface, SharedLib* sharedLib,
-		WasmInterfaceSystem* wasmSystem = nullptr, bool menuModule = false);
+		WasmInterfaceSystem* wasmSystem = nullptr, bool menuModule = false,
+		bool syncedModule = false, int order = 23253);
 
 	// Load symbols from DLL
 	void LoadSymbols();
@@ -247,11 +251,12 @@ public:
 	// Release module-owned state before its shared object is unloaded. Must be
 	// called after the event client is unregistered and while m_sharedLib is valid.
 	void Shutdown();
+	void DrawLoadScreen();
+	void LoadProgress(const std::string& message, bool replaceLastLine);
+	void RecvFromSynced(std::string_view message);
 
 	// CEventClient interface
-	bool WantsEvent(const std::string& eventName) override {
-		return true;
-	}
+	bool WantsEvent(const std::string& eventName) override;
 	bool GetFullRead() const override { return true; }
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 
@@ -474,7 +479,11 @@ private:
 	// Function pointers to native module
 	fptr::InitializeNativeModuleFuncPtr m_InitializeNativeModuleFuncPtr = nullptr;
 	fptr::ActivateMenuFuncPtr m_ActivateMenuFuncPtr = nullptr;
+	bool m_loggedNativeError = false;
 	fptr::ActivateGameFuncPtr m_ActivateGameFuncPtr = nullptr;
+	fptr::DrawLoadScreenFuncPtr m_DrawLoadScreenFuncPtr = nullptr;
+	fptr::LoadProgressFuncPtr m_LoadProgressFuncPtr = nullptr;
+	fptr::RecvFromSyncedFuncPtr m_RecvFromSyncedFuncPtr = nullptr;
 	fptr::DownloadFailedFuncPtr m_DownloadFailedFuncPtr = nullptr;
 	fptr::DownloadFinishedFuncPtr m_DownloadFinishedFuncPtr = nullptr;
 	fptr::DownloadProgressFuncPtr m_DownloadProgressFuncPtr = nullptr;

@@ -2,6 +2,8 @@
 
 #include "NativeInterfaceEventClient.h"
 
+#include <tuple>
+
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -146,21 +148,42 @@ namespace {
 	};
 }
 
-#define INVOKE_NATIVE(Function, ...) \
+namespace {
+	template<typename Function, typename... Args>
+	void InvokeNative(const char* name, bool& loggedError, Function function, Args... args)
+	{
+		function(args...);
+		const auto* result = std::get<sizeof...(args) - 1>(std::tie(args...));
+		if (result->error != nullptr && !loggedError) {
+			loggedError = true;
+			LOG_L(L_ERROR, "Native callin %s failed: %s", name, result->error->message);
+		}
+	}
+}
+
+#define INVOKE_NATIVE(Function, Interface, ...) \
 	do { \
 		RECOIL_DETAILED_TRACY_ZONE; \
 		ScopedNativeContextOwner ownerScope(*this); \
-		(Function)(__VA_ARGS__); \
+		InvokeNative(#Function, m_loggedNativeError, Function, Interface, __VA_ARGS__); \
 	} while (false)
 
 NativeInterfaceEventClient::NativeInterfaceEventClient(NativeInterface* nativeInterface,
-	SharedLib* sharedLib, WasmInterfaceSystem* wasmSystem, bool menuModule)
-	: CEventClient("[NativeInterfaceEventClient]", 23253, false)
+	SharedLib* sharedLib, WasmInterfaceSystem* wasmSystem, bool menuModule, bool syncedModule, int order)
+	: CEventClient("[NativeInterfaceEventClient]", order, syncedModule)
 	, m_nativeInterface(nativeInterface)
 	, m_sharedLib(sharedLib)
 	, m_wasmSystem(wasmSystem)
 	, m_menuModule(menuModule)
 {
+}
+
+bool NativeInterfaceEventClient::WantsEvent(const std::string& eventName)
+{
+	// A scoped DLL only participates in the events it implements. Registering
+	// every event would make default answers from unrelated clients take effect.
+	return m_wasmSystem != nullptr || m_sharedLib == nullptr ||
+		m_sharedLib->FindAddress(eventName.c_str()) != nullptr;
 }
 
 bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
@@ -259,6 +282,9 @@ void NativeInterfaceEventClient::LoadSymbols() {
 		LOG_L(L_ERROR, "Scoped native module is missing InitializeNativeModule");
 	LOAD_OPTIONAL_SYMBOL(ActivateMenu);
 	LOAD_OPTIONAL_SYMBOL(ActivateGame);
+	LOAD_OPTIONAL_SYMBOL(DrawLoadScreen);
+	LOAD_OPTIONAL_SYMBOL(LoadProgress);
+	LOAD_OPTIONAL_SYMBOL(RecvFromSynced);
 	LOAD_SYMBOL(Load);
 	LOAD_SYMBOL(DownloadFailed);
 	LOAD_SYMBOL(DownloadFinished);
@@ -452,6 +478,37 @@ void NativeInterfaceEventClient::ActivateGame()
 	INVOKE_NATIVE(m_ActivateGameFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	if (result.error != nullptr)
 		LOG_L(L_ERROR, "Native menu ActivateGame failed: %s", result.error->message);
+}
+
+void NativeInterfaceEventClient::DrawLoadScreen()
+{
+	if (m_DrawLoadScreenFuncPtr == nullptr || !m_initialized)
+		return;
+	const SimpleCallinQuery query = {};
+	SimpleCallinResult result = {};
+	INVOKE_NATIVE(m_DrawLoadScreenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+}
+
+void NativeInterfaceEventClient::LoadProgress(const std::string& message, bool replaceLastLine)
+{
+	if (m_LoadProgressFuncPtr == nullptr || !m_initialized)
+		return;
+	const LoadProgressQuery query = {
+		.message = message.c_str(),
+		.messageLength = static_cast<uint32_t>(message.size()),
+		.replaceLastLine = static_cast<uint8_t>(replaceLastLine),
+	};
+	LoadProgressResult result = {};
+	INVOKE_NATIVE(m_LoadProgressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+}
+
+void NativeInterfaceEventClient::RecvFromSynced(std::string_view message)
+{
+	if (m_RecvFromSyncedFuncPtr == nullptr || !m_initialized)
+		return;
+	const RecvFromSyncedQuery query = {message.data(), static_cast<uint32_t>(message.size())};
+	RecvFromSyncedResult result = {};
+	INVOKE_NATIVE(m_RecvFromSyncedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 }
 
 bool NativeInterfaceEventClient::Invoke(uint32_t instanceId, NativeUnitScriptCall call,
@@ -768,6 +825,9 @@ void NativeInterfaceEventClient::DrawGenesis() {
 		SimpleCallinResult result = {};
 		INVOKE_NATIVE(m_DrawGenesisFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		spring::benchmark_callins::End(nativeToken);
+		const GLint nativeFbo = FBO::GetCurrentBoundFBO();
+		if (nativeFbo != fboAfter && nativeFbo != 0)
+			m_wasmWorldFBO = static_cast<std::uint32_t>(nativeFbo);
 	}
 }
 

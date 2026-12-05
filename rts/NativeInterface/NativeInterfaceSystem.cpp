@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
 #include <random>
 #include <utility>
 
@@ -30,6 +31,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
+#include "WasmInterface/runtime/WasmEnvironment.h"
 
 #include "Rml/Backends/RmlUi_Backend.h"
 
@@ -149,6 +151,12 @@ namespace {
  */
 class NativeInterfaceSystem::Impl {
 public:
+	struct ScopedModule {
+		WasmEnvironment environment;
+		std::unique_ptr<SharedLib> library;
+		std::unique_ptr<NativeInterfaceEventClient> client;
+	};
+
 	NativeInterface nativeInterface;
 #ifdef NATIVE_API_TEST_HOOKS
 	std::unique_ptr<NativeApiMutants> testApi;
@@ -157,6 +165,22 @@ public:
 	std::unique_ptr<NativeInterfaceEventClient> eventClient;
 	std::vector<std::unique_ptr<NativeInterfaceEventClient>> benchmarkEventClients;
 	std::unique_ptr<WasmInterfaceSystem> wasmSystem;
+	std::vector<ScopedModule> scopedModules;
+	bool loadedNativeModules = false;
+
+	NativeInterfaceEventClient* ScopedClient(WasmEnvironment environment) const {
+		for (const auto& module : scopedModules) {
+			if (module.environment == environment)
+				return module.client.get();
+		}
+		return nullptr;
+	}
+
+	NativeInterfaceEventClient* InputClient() const {
+		if (auto* ui = ScopedClient(WasmEnvironment::UI))
+			return ui;
+		return eventClient.get();
+	}
 
 	Impl() {
 		// Initialize all API pointers
@@ -239,6 +263,16 @@ public:
 	}
 
 	void UnloadEventClients() {
+		for (auto& module : scopedModules) {
+			eventHandler.RemoveClient(module.client.get());
+			if (unitScriptEngine != nullptr && module.environment == WasmEnvironment::RulesSynced)
+				unitScriptEngine->RemoveCusBackend(module.client->CusBackend());
+		}
+		for (auto iter = scopedModules.rbegin(); iter != scopedModules.rend(); ++iter) {
+			iter->client->Shutdown();
+			NativeRmlUi::ClearOwnerContexts(iter->client->ContextOwner(), RemoveNativeRmlContext);
+		}
+		scopedModules.clear();
 		if (unitScriptEngine != nullptr) {
 			if (eventClient)
 				unitScriptEngine->RemoveCusBackend(eventClient->CusBackend());
@@ -267,41 +301,33 @@ public:
 		}
 	}
 
-	void LoadDLL(const NativeModuleSource& source) {
-		// Stop callbacks, then let the old module release resources before its
-		// shared object is unloaded. This is essential for module-owned RmlUi
-		// contexts and other host resources.
-		UnloadEventClients();
-
-		sharedLib.reset();
-
+	bool LoadDLL(const NativeModuleSource& source) {
 		// Copy to temp location for hot reload support
 		auto temp_path = CopyFileToTemp(source);
 		if (!temp_path.has_value()) {
 			LOG_L(L_ERROR, "Failed to copy plugin to temp location");
-			return;
+			return false;
 		}
 
-		sharedLib.reset(SharedLib::Instantiate(temp_path->string()));
+		auto library = std::unique_ptr<SharedLib>(SharedLib::Instantiate(temp_path->string()));
 #ifndef _WIN32
 		{
 			std::error_code ec;
 			fs::remove(*temp_path, ec);
 		}
 #endif
-		if (!sharedLib) {
+		if (!library) {
 			LOG_L(L_ERROR, "Failed to open plugin %s", temp_path->string().c_str());
-			return;
+			return false;
 		}
 
 		LOG("Successfully opened native module %s", source.path.c_str());
 
 		// Check module API version BEFORE calling any module code
-		uint32_t* moduleVersion = static_cast<uint32_t*>(sharedLib->FindAddress("NativeModuleApiVersion"));
+		uint32_t* moduleVersion = static_cast<uint32_t*>(library->FindAddress("NativeModuleApiVersion"));
 		if (moduleVersion == nullptr) {
 			LOG_L(L_ERROR, "Module does not export NativeModuleApiVersion symbol - incompatible module");
-			sharedLib.reset();
-			return;
+			return false;
 		}
 
 		// Extract version components
@@ -323,24 +349,50 @@ public:
 			LOG_L(L_ERROR, "Incompatible API version: module v%u.%u.%u, host v%u.%u.%u (major version mismatch)",
 				moduleMajor, moduleMinor, modulePatch,
 				hostMajor, hostMinor, hostPatch);
-			sharedLib.reset();
-			return;
+			return false;
 		}
 
 		if (moduleMinor > hostMinor) {
 			LOG_L(L_ERROR, "Incompatible API version: module v%u.%u.%u, host v%u.%u.%u (module requires newer minor version)",
 				moduleMajor, moduleMinor, modulePatch,
 				hostMajor, hostMinor, hostPatch);
-			sharedLib.reset();
-			return;
+			return false;
 		}
 
-		if (const auto* environment = static_cast<const uint32_t*>(sharedLib->FindAddress("NativeModuleEnvironment"));
-			environment != nullptr && *environment != 127u) {
-			LOG_L(L_ERROR, "Native in-game SDK modules must use the All environment");
-			sharedLib.reset();
-			return;
+		const auto* marker = static_cast<const uint32_t*>(library->FindAddress("NativeModuleEnvironment"));
+		if (marker != nullptr && *marker != WasmEnvironmentMatrix::ApiMask(WasmEnvironment::All)) {
+			for (const auto environment : {WasmEnvironment::RulesSynced, WasmEnvironment::RulesUnsynced, WasmEnvironment::UI}) {
+				if (*marker != WasmEnvironmentMatrix::ApiMask(environment))
+					continue;
+				if (ScopedClient(environment) != nullptr || sharedLib != nullptr) {
+					LOG_L(L_ERROR, "Duplicate or conflicting native module environment in %s", source.path.c_str());
+					return false;
+				}
+
+				const bool synced = environment == WasmEnvironment::RulesSynced;
+				auto client = std::make_unique<NativeInterfaceEventClient>(&nativeInterface, library.get(),
+					nullptr, false, synced, 23254 + static_cast<int>(environment));
+				client->LoadSymbols();
+				client->Initialize();
+				if (!client->IsInitialized()) {
+					NativeRmlUi::ClearOwnerContexts(client->ContextOwner(), RemoveNativeRmlContext);
+					return false;
+				}
+				if (synced && unitScriptEngine != nullptr)
+					unitScriptEngine->AddCusBackend(client->CusBackend());
+				eventHandler.AddClient(client.get());
+				scopedModules.push_back({environment, std::move(library), std::move(client)});
+				LOG("[Native] loaded %s (%s)", source.path.c_str(), WasmEnvironmentMatrix::Name(environment));
+				return true;
+			}
+			LOG_L(L_ERROR, "Unsupported native in-game environment %u in %s", *marker, source.path.c_str());
+			return false;
 		}
+		if (sharedLib != nullptr || !scopedModules.empty()) {
+			LOG_L(L_ERROR, "Native All module must be the only game library: %s", source.path.c_str());
+			return false;
+		}
+		sharedLib = std::move(library);
 
 		// Create event client, load symbols, and register with event handler
 		eventClient = std::make_unique<NativeInterfaceEventClient>(&nativeInterface, sharedLib.get(), wasmSystem.get(), false);
@@ -350,7 +402,7 @@ public:
 			UnloadEventClients();
 			// Loading-thread TLS destructors may still point into this library.
 			// Keep it loaded until a later reload or normal game teardown.
-			return;
+			return false;
 		}
 		if (unitScriptEngine != nullptr)
 			unitScriptEngine->AddCusBackend(eventClient->CusBackend());
@@ -385,6 +437,7 @@ public:
 			eventHandler.AddClient(client.get());
 			benchmarkEventClients.push_back(std::move(client));
 		}
+		return true;
 	}
 
 	void EnsureWasmEventClient() {
@@ -402,7 +455,7 @@ public:
 	}
 
 	void RequestReload() {
-		if (eventClient) {
+		if (eventClient || !scopedModules.empty()) {
 			reloadRequested = true;
 			return;
 		}
@@ -410,14 +463,18 @@ public:
 	}
 
 	void ReloadNow() {
-		const auto source = ResolveNativeModuleSource();
-		if (!source.has_value()) {
-			EnsureWasmEventClient();
-			return;
+		UnloadEventClients();
+		sharedLib.reset();
+		const auto sources = ResolveNativeModuleSources();
+		loadedNativeModules = !sources.empty();
+		for (const auto& source : sources) {
+			if (!LoadDLL(source)) {
+				loadedNativeModules = false;
+				UnloadEventClients();
+				break;
+			}
 		}
-
-		LoadDLL(*source);
-		if (!eventClient)
+		if (scopedModules.empty())
 			EnsureWasmEventClient();
 	}
 
@@ -479,6 +536,14 @@ void NativeInterfaceSystem::ShutdownModules() {
 	pImpl->wasmSystem->UnloadAll();
 }
 
+bool NativeInterfaceSystem::HasNativeGameModules() const {
+	return pImpl->loadedNativeModules;
+}
+
+bool NativeInterfaceSystem::HasScopedGameModules() const {
+	return !pImpl->scopedModules.empty();
+}
+
 void NativeInterfaceSystem::Reload() {
 	pImpl->RequestReload();
 }
@@ -516,52 +581,73 @@ void NativeInterfaceSystem::Tick(std::uint32_t frame)
 }
 
 bool NativeInterfaceSystem::KeyPress(int keyCode, int scanCode, bool isRepeat) {
-	if (!pImpl->eventClient)
+	auto* client = pImpl->InputClient();
+	if (client == nullptr)
 		return false;
 
-	const bool handled = pImpl->eventClient->KeyPress(keyCode, scanCode, isRepeat);
+	const bool handled = client->KeyPress(keyCode, scanCode, isRepeat);
 	if (!handled)
-		pImpl->eventClient->SuppressNextKeyPress();
+		client->SuppressNextKeyPress();
 	return handled;
 }
 
 bool NativeInterfaceSystem::KeyRelease(int keyCode, int scanCode) {
-	if (!pImpl->eventClient)
+	auto* client = pImpl->InputClient();
+	if (client == nullptr)
 		return false;
 
-	const bool handled = pImpl->eventClient->KeyRelease(keyCode, scanCode);
+	const bool handled = client->KeyRelease(keyCode, scanCode);
 	if (!handled)
-		pImpl->eventClient->SuppressNextKeyRelease();
+		client->SuppressNextKeyRelease();
 	return handled;
 }
 
 void NativeInterfaceSystem::CancelKeyPressPreDispatch() {
-	if (pImpl->eventClient)
-		pImpl->eventClient->CancelSuppressedKeyPress();
+	if (auto* client = pImpl->InputClient())
+		client->CancelSuppressedKeyPress();
 }
 
 void NativeInterfaceSystem::CancelKeyReleasePreDispatch() {
-	if (pImpl->eventClient)
-		pImpl->eventClient->CancelSuppressedKeyRelease();
+	if (auto* client = pImpl->InputClient())
+		client->CancelSuppressedKeyRelease();
 }
 
 void NativeInterfaceSystem::HandleLuaMsg(int playerID, int script, int mode, const std::vector<std::uint8_t>& data) {
 	if (pImpl->eventClient)
 		pImpl->eventClient->HandleLuaMsg(playerID, script, mode, data);
+	const auto environment = script == LUA_HANDLE_ORDER_RULES ? WasmEnvironment::RulesSynced : WasmEnvironment::UI;
+	if (script != LUA_HANDLE_ORDER_GAIA) {
+		if (auto* client = pImpl->ScopedClient(environment))
+			client->HandleLuaMsg(playerID, script, mode, data);
+	}
 }
 
 void NativeInterfaceSystem::HandleLuaCall(const char* msg, size_t msgLength, bool synced) {
 	if (pImpl->eventClient)
 		pImpl->eventClient->HandleLuaCall(msg, msgLength, synced);
+	for (auto& module : pImpl->scopedModules) {
+		if (synced == (module.environment == WasmEnvironment::RulesSynced))
+			module.client->HandleLuaCall(msg, msgLength, synced);
+	}
 }
 
 bool NativeInterfaceSystem::GotChatMsg(const std::string& msg, int playerID) {
-	return pImpl->eventClient != nullptr && pImpl->eventClient->GotChatMsg(msg, playerID);
+	if (pImpl->eventClient != nullptr && pImpl->eventClient->GotChatMsg(msg, playerID))
+		return true;
+	for (auto& module : pImpl->scopedModules) {
+		if (module.client->GotChatMsg(msg, playerID))
+			return true;
+	}
+	return false;
 }
 
 bool NativeInterfaceSystem::DispatchWasmSyncedMessage(std::string_view message,
 	std::string& error)
 {
+	for (auto& module : pImpl->scopedModules) {
+		if (module.environment != WasmEnvironment::RulesSynced)
+			module.client->RecvFromSynced(message);
+	}
 	return pImpl->wasmSystem->DispatchSyncedMessage(message, error);
 }
 
@@ -676,20 +762,27 @@ WasmInterfaceSystem* NativeInterfaceSystem::GetWasmInterfaceSystem() {
 
 std::uint32_t NativeInterfaceSystem::WasmWorldFBO() const
 {
+	for (const auto& module : pImpl->scopedModules) {
+		if (auto fbo = module.client->WasmWorldFBO(); fbo != 0)
+			return fbo;
+	}
 	return pImpl->eventClient != nullptr ? pImpl->eventClient->WasmWorldFBO() : 0;
 }
 
 bool NativeInterfaceSystem::AttachCusScript(int unitID, std::uint32_t instanceID,
 	std::uint64_t capabilities)
 {
-	if (pImpl->eventClient == nullptr)
+	auto* client = pImpl->ScopedClient(WasmEnvironment::RulesSynced);
+	if (client == nullptr)
+		client = pImpl->eventClient.get();
+	if (client == nullptr)
 		return false;
 	CUnit* unit = unitID >= 0 ? unitHandler.GetUnit(static_cast<unsigned int>(unitID)) : nullptr;
 	if (unit == nullptr)
 		return false;
 
 	CUnitScript* script = CUnitScriptFactory::AttachCusScript(
-		unit, pImpl->eventClient->CusBackend(), instanceID, capabilities);
+		unit, client->CusBackend(), instanceID, capabilities);
 	if (script == nullptr)
 		return false;
 	script->Create();

@@ -4,6 +4,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <string_view>
 
 #include "Sim/Misc/ModInfo.h"
 #include "System/Log/ILog.h"
@@ -31,26 +32,28 @@ namespace {
 	}
 }
 
-std::optional<NativeModuleSource> ResolveNativeModuleSource()
+std::vector<NativeModuleSource> ResolveNativeModuleSources()
 {
 	const char* overridePath = std::getenv("SPRING_NATIVE_MODULE");
 	if (overridePath != nullptr && overridePath[0] != '\0')
-		return NativeModuleSource{overridePath, false};
+		return {{overridePath, false}};
 
-	if (modInfo.nativeModule.empty())
-		return std::nullopt;
+	std::vector<NativeModuleSource> sources;
+	std::string_view paths = modInfo.nativeModule;
+	while (!paths.empty()) {
+		const auto comma = paths.find(',');
+		const fs::path moduleStem(paths.substr(0, comma));
+		const fs::path normalized = moduleStem.lexically_normal();
+		if (moduleStem.is_absolute() || normalized.empty() || *normalized.begin() == "..") {
+			LOG_L(L_ERROR, "Game nativeModule must be a relative VFS path inside its archive: %s",
+				moduleStem.string().c_str());
+			return {};
+		}
 
-	const fs::path moduleStem(modInfo.nativeModule);
-	if (moduleStem.is_absolute()) {
-		LOG_L(L_ERROR, "Game nativeModule must be a relative VFS path: %s", modInfo.nativeModule.c_str());
-		return std::nullopt;
+		sources.push_back({PlatformLibraryPath(normalized.generic_string()), true});
+		if (comma == std::string_view::npos)
+			break;
+		paths.remove_prefix(comma + 1);
 	}
-
-	const fs::path normalized = moduleStem.lexically_normal();
-	if (normalized.empty() || *normalized.begin() == "..") {
-		LOG_L(L_ERROR, "Game nativeModule must remain inside its archive: %s", modInfo.nativeModule.c_str());
-		return std::nullopt;
-	}
-
-	return NativeModuleSource{PlatformLibraryPath(normalized.generic_string()), true};
+	return sources;
 }

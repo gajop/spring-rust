@@ -505,14 +505,14 @@ void CGame::Load(const std::string& mapFileName)
 		// rules, UI and job modules alike. The LuaRules/ and LuaUI/ manifests are
 		// still read, as before, for games that keep them there.
 		std::string wasmError;
-		if (!nativeInterfaceSystem->LoadWasmManifest(
-				"wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
-			!nativeInterfaceSystem->LoadWasmManifest(
-				"LuaRules/wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
-			!nativeInterfaceSystem->LoadWasmManifest(
-				"LuaGaia/wasm/manifest.txt", SPRING_VFS_MAP, wasmError) ||
-			!nativeInterfaceSystem->LoadWasmManifest(
-				"LuaUI/wasm/manifest.txt", SPRING_VFS_MOD, wasmError)) {
+		if (!modInfo.nativeModule.empty() && !nativeInterfaceSystem->HasNativeGameModules()) {
+			contentErrors.emplace_back("The selected game's native modules failed to load");
+			forcedQuit = true;
+		} else if (!nativeInterfaceSystem->HasScopedGameModules() &&
+			(!nativeInterfaceSystem->LoadWasmManifest("wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
+			 !nativeInterfaceSystem->LoadWasmManifest("LuaRules/wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
+			 !nativeInterfaceSystem->LoadWasmManifest("LuaGaia/wasm/manifest.txt", SPRING_VFS_MAP, wasmError) ||
+			 !nativeInterfaceSystem->LoadWasmManifest("LuaUI/wasm/manifest.txt", SPRING_VFS_MOD, wasmError))) {
 			contentErrors.emplace_back(wasmError);
 			nativeInterfaceSystem->UnloadAllWasmModules();
 			forcedQuit = true;
