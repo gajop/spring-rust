@@ -226,13 +226,7 @@ bool WasmStandaloneEnvironment::TryLoadNativeDLL(const std::string& pathStem, bo
 		return false;
 	}
 
-	auto lib = std::unique_ptr<SharedLib>(SharedLib::Instantiate(tempPath->string()));
-#ifndef _WIN32
-	{
-		std::error_code ec;
-		fs::remove(*tempPath, ec);
-	}
-#endif
+	auto lib = std::unique_ptr<SharedLib>(SharedLib::InstantiateTemporary(tempPath->string()));
 	if (!lib) {
 		LOG_L(L_ERROR, "Failed to open native module %s", tempPath->string().c_str());
 		// An antivirus program can refuse a library written to the temp folder.

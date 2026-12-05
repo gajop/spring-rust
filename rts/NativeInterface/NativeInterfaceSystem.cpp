@@ -309,13 +309,7 @@ public:
 			return false;
 		}
 
-		auto library = std::unique_ptr<SharedLib>(SharedLib::Instantiate(temp_path->string()));
-#ifndef _WIN32
-		{
-			std::error_code ec;
-			fs::remove(*temp_path, ec);
-		}
-#endif
+		auto library = std::unique_ptr<SharedLib>(SharedLib::InstantiateTemporary(temp_path->string()));
 		if (!library) {
 			LOG_L(L_ERROR, "Failed to open plugin %s", temp_path->string().c_str());
 			return false;
@@ -404,8 +398,7 @@ public:
 		eventClient->Initialize();
 		if (!eventClient->IsInitialized()) {
 			UnloadEventClients();
-			// Loading-thread TLS destructors may still point into this library.
-			// Keep it loaded until a later reload or normal game teardown.
+			sharedLib.reset();
 			return false;
 		}
 		if (unitScriptEngine != nullptr)

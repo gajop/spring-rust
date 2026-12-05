@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <filesystem>
+
 #if defined BUILDING_AI
 #include "System/StringUtil.h"
 #else // defined BUILDING_AI
@@ -47,6 +49,20 @@ SharedLib* SharedLib::Instantiate(const std::string& fileName)
 	return Instantiate(fileName.c_str());
 }
 
+SharedLib* SharedLib::InstantiateTemporary(const std::string& fileName)
+{
+	auto* library = Instantiate(fileName);
+#ifdef _WIN32
+	if (library != nullptr) {
+		library->temporaryPath = fileName;
+		return library;
+	}
+#endif
+	std::error_code error;
+	std::filesystem::remove(fileName, error);
+	return library;
+}
+
 
 const char* SharedLib::GetLibExtension() 
 {
@@ -74,7 +90,16 @@ void SharedLib::reportError(const char* errorMsg, const char* fileName, int line
 #endif // defined BUILDING_AI
 }
 
-SharedLib::~SharedLib() = default; // subclasses will call Unload in their destructors.
+SharedLib::~SharedLib()
+{
+#ifdef _WIN32
+	// The derived destructor closes the DLL before Windows allows deletion.
+	if (!temporaryPath.empty()) {
+		std::error_code error;
+		std::filesystem::remove(temporaryPath, error);
+	}
+#endif
+}
 
 #undef SL_IMPL_CLS
 #undef SL_IMPL_EXT

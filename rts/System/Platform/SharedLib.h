@@ -30,6 +30,9 @@ public:
 	 */
 	static SharedLib* Instantiate(const std::string& fileName);
 
+	// Takes ownership of an extracted copy of a library and removes it when safe.
+	static SharedLib* InstantiateTemporary(const std::string& fileName);
+
 	/**
 	 * Explicitly unload this shared library
 	 * @brief unload
@@ -69,6 +72,11 @@ public:
 
 protected:
 	static void reportError(const char* errorMsg, const char* fileName = "???", int lineNumber = -1, const char* function = "???");
+
+#ifdef _WIN32
+private:
+	std::string temporaryPath;
+#endif
 };
 
 #endif // SHAREDLIB_H
