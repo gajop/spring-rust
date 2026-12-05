@@ -467,7 +467,8 @@ bool CanImportInWorldDraw(std::string_view module, std::string_view name)
 		return name != "set-team-color";
 	if (module == "spring:game")
 		return name == "get-game-frame" || name == "get-game-map-info" ||
-			name == "is-cheating-enabled" || name == "get-map-option" || name == "get-mod-option";
+			name == "is-cheating-enabled" || name == "get-map-option" || name == "get-mod-option" ||
+			name == "get-mod-options" || name == "get-global-los" || name == "get-gaia-team-id";
 	if (module == "spring:messages")
 		return name == "log" || name == "echo";
 	if (module == "spring:player")
@@ -477,8 +478,12 @@ bool CanImportInWorldDraw(std::string_view module, std::string_view name)
 			name == "get-frame-timer" || name == "get-draw-seconds" || name == "get-vid-mem-usage";
 	if (module == "spring:selection")
 		return name == "get-selected-units";
+	if (module == "spring:system-control")
+		return name == "is-replay";
+	if (module == "spring:teams")
+		return name == "are-teams-allied";
 	if (module == "spring:tracing")
-		return name == "trace-ray-units";
+		return name == "trace-ray-units" || name == "trace-ray-between-positions";
 	if (module == "spring:terrain")
 		return name == "get-ground-height" || name == "get-ground-heights" ||
 			name == "get-ground-normal" || name == "get-height-map-size";
@@ -492,17 +497,21 @@ bool CanImportInWorldDraw(std::string_view module, std::string_view name)
 		return name == "get-unit-def-id" || name == "get-unit-team" ||
 			name == "get-unit-position" || name == "get-unit-velocity" ||
 			name == "get-unit-radius" || name == "get-unit-is-dead" ||
-			name == "get-unit-health" || name == "get-unit-vectors" || name == "get-unit-position-columns";
+			name == "get-unit-health" || name == "get-unit-vectors" || name == "get-unit-position-columns" ||
+			name == "get-unit-ally-team" || name == "get-unit-collision-volume-data" ||
+			name == "get-unit-shield-state" || name == "get-unit-sensor-radius";
 	if (module == "spring:units-pieces")
 		return name == "get-unit-piece-map" || name == "get-unit-piece-position" ||
-			name == "get-unit-piece-pos-dir";
+			name == "get-unit-piece-pos-dir" || name == "get-unit-piece-matrix" ||
+			name == "get-feature-piece-map" || name == "get-feature-piece-matrix";
 	if (module == "spring:units-query")
 		return name == "get-all-units" || name == "get-render-units" ||
 			name == "get-units-in-sphere" || name == "get-units-in-cylinder";
 	if (module == "spring:units-weapons")
-		return name == "get-unit-weapon-target" || name == "get-unit-weapon-vectors";
+		return name == "get-unit-weapon-target" || name == "get-unit-weapon-vectors" ||
+			name == "get-unit-weapon-count";
 	if (module == "spring:unsynced-ctrl")
-		return name == "set-feature-fade";
+		return name == "set-feature-fade" || name == "set-projectile-lua-draw";
 	if (module == "spring:utils")
 		return name == "get-unit-def-dimensions" || name == "get-feature-def-dimensions";
 	if (module == "spring:rules-params")
@@ -510,9 +519,13 @@ bool CanImportInWorldDraw(std::string_view module, std::string_view name)
 	if (module == "spring:unit-defs")
 		return name == "get-unit-def-name" || name == "get-unit-def-id-by-name" ||
 			name == "get-unit-def-by-id" || name == "get-unit-def-custom-param" ||
-			name == "get-unit-def-param-float";
+			name == "get-unit-def-param-float" || name == "get-unit-def-costs" ||
+			name == "get-unit-def-health" || name == "get-unit-def-human-name";
 	if (module == "spring:feature-defs")
 		return name == "get-feature-def-name" || name == "get-feature-def-custom-param";
+	if (module == "spring:vfs")
+		return name == "file-exists" || name == "get-file-size" ||
+			name == "load-file" || name == "load-file-range" || name == "read-file-as-string";
 	if (module == "spring:weapon-defs")
 		return name == "get-weapon-def-name";
 

@@ -396,6 +396,18 @@ static void NativeGetAllyTeamInfo(const GetAllyTeamInfoQuery* query, GetAllyTeam
 
 static void NativeAreTeamsAllied(const AreTeamsAlliedQuery* query, AreTeamsAlliedResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (SimRenderBridge::IsDrawingWorld()) {
+		const auto& snap = *SimRenderBridge::RenderSnapshotPtr();
+		const auto* team1 = snap.FindTeam(query->teamID1);
+		const auto* team2 = snap.FindTeam(query->teamID2);
+		if (team1 == nullptr || team2 == nullptr) {
+			result->error = &INVALID_TEAM_ERROR;
+			return;
+		}
+		result->error = nullptr;
+		result->allied = teamHandler.Ally(team1->allyTeam, team2->allyTeam);
+		return;
+	}
 	if (!teamHandler.IsValidTeam(query->teamID1) || !teamHandler.IsValidTeam(query->teamID2)) {
 		result->error = &INVALID_TEAM_ERROR;
 		return;

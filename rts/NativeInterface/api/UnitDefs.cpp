@@ -575,6 +575,14 @@ static void NativeGetUnitDefCosts(const GetUnitDefCostsQuery* query, GetUnitDefC
 		return;
 	}
 
+	if (SimRenderBridge::IsDrawingWorld()) {
+		const auto& costs = SimRenderBridge::RenderSnapshotPtr()->unitDefCosts[query->unitDefID];
+		result->costs.metalCost = costs.metalCost;
+		result->costs.energyCost = costs.energyCost;
+		result->costs.buildTime = costs.buildTime;
+		return;
+	}
+
 	result->costs.metalCost = ud->cost.metal;
 	result->costs.energyCost = ud->cost.energy;
 	result->costs.buildTime = ud->buildTime;
