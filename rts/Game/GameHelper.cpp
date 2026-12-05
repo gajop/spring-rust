@@ -41,7 +41,6 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Weapons/Weapon.h"
-#include "System/SimRenderBridge.h"
 #include "System/EventHandler.h"
 #include "System/SpringMath.h"
 #include "System/Sound/ISoundChannels.h"
@@ -1332,9 +1331,6 @@ CGameHelper::BuildSquareStatus CGameHelper::TestUnitBuildSquare(
 	int threadOwner
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	std::unique_lock<std::recursive_mutex> simLock;
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
-		simLock = SimRenderBridge::LockSimThread();
 	feature = nullptr;
 
 	const int xsize = buildInfo.GetXSize();

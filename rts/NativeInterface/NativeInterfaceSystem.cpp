@@ -424,13 +424,11 @@ public:
 
 	void Update() {
 		if (reloadRequested) {
-			const auto simLock = SimRenderBridge::LockSimThread();
 			reloadRequested = false;
 			ReloadNow();
 		}
 		wasmSystem->Update();
 		if (wasmReloadRequested) {
-			const auto simLock = SimRenderBridge::LockSimThread();
 			wasmReloadRequested = false;
 			std::string error;
 			const bool loaded = wasmSystem->ReloadLocalModules(wasmReloadSelection,

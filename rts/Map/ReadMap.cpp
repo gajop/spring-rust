@@ -4,7 +4,6 @@
 #include <cstdlib>
 #include <atomic>
 #include <cstring> // memcpy
-#include <mutex>
 
 #include "xsimd/xsimd.hpp"
 #include "ReadMap.h"
@@ -131,7 +130,6 @@ CR_REG_METADATA(CReadMap, (
 
 // initialized in CGame::LoadMap
 CReadMap* readMap = nullptr;
-std::mutex CReadMap::unsyncedHeightMapMutex;
 
 MapDimensions mapDims;
 
@@ -496,7 +494,7 @@ void CReadMap::GridVisibility(CCamera* cam, IQuadDrawer* qd, float maxDist, int 
 		// recently had Update() called on it
 		cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_VISCUL);
 		// for other cameras, KISS and just assume caller has done this
-		cam->CalcFrustumLines(GetCurrMinHeight() - 100.0f, GetCurrMaxHeight() + 100.0f, SQUARE_SIZE);
+		cam->CalcFrustumLines(GetDrawMinHeight() - 100.0f, GetDrawMaxHeight() + 100.0f, SQUARE_SIZE);
 	}
 
 	// figure out the camera's own quad
@@ -722,65 +720,25 @@ void CReadMap::UpdateDraw(bool firstCall)
 {
 	SCOPED_TIMER("Update::ReadMap::UHM");
 
-	if (!SimRenderBridge::IsRunning()) {
-		if (unsyncedHeightMapUpdates.empty())
-			return;
-
-		//optimize layout
-		unsyncedHeightMapUpdates.Process(firstCall);
-
-		const int N = static_cast<int>(std::min(MAX_UHM_RECTS_PER_FRAME, unsyncedHeightMapUpdates.size()));
-
-		for (int i = 0; i < N; i++) {
-			UpdateHeightMapUnsynced(*(unsyncedHeightMapUpdates.begin() + i));
-		};
-		UpdateHeightMapUnsyncedPost();
-
-		for (int i = 0; i < N; i++) {
-			eventHandler.UnsyncedHeightMapUpdate(*(unsyncedHeightMapUpdates.begin() + i));
-		}
-
-		for (int i = 0; i < N; i++) {
-			unsyncedHeightMapUpdates.pop_front();
-		}
+	if (unsyncedHeightMapUpdates.empty())
 		return;
+
+	//optimize layout
+	unsyncedHeightMapUpdates.Process(firstCall);
+
+	const int N = static_cast<int>(std::min(MAX_UHM_RECTS_PER_FRAME, unsyncedHeightMapUpdates.size()));
+
+	for (int i = 0; i < N; i++) {
+		UpdateHeightMapUnsynced(*(unsyncedHeightMapUpdates.begin() + i));
+	};
+	UpdateHeightMapUnsyncedPost();
+
+	for (int i = 0; i < N; i++) {
+		eventHandler.UnsyncedHeightMapUpdate(*(unsyncedHeightMapUpdates.begin() + i));
 	}
 
-	// Sim steps publish height changes under the step lock. Use the same
-	// lock to copy their rectangles and the synced height data they refer to.
-	{
-		std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
-		if (unsyncedHeightMapUpdates.empty())
-			return;
-	}
-
-	std::vector<SRectangle> batch;
-	{
-		const auto simLock = SimRenderBridge::LockSimThread();
-		std::lock_guard<std::mutex> lk(unsyncedHeightMapMutex);
-		if (unsyncedHeightMapUpdates.empty())
-			return;
-
-		//optimize layout
-		unsyncedHeightMapUpdates.Process(firstCall);
-
-		const int N = static_cast<int>(std::min(MAX_UHM_RECTS_PER_FRAME, unsyncedHeightMapUpdates.size()));
-		batch.reserve(N);
-		for (int i = 0; i < N; i++) {
-			batch.push_back(*(unsyncedHeightMapUpdates.begin() + i));
-		}
-		for (const SRectangle& rect : batch) {
-			UpdateHeightMapUnsynced(rect);
-		}
-		UpdateHeightMapUnsyncedPost();
-
-		for (int i = 0; i < N; i++) {
-			unsyncedHeightMapUpdates.pop_front();
-		}
-	}
-
-	for (const SRectangle& rect : batch) {
-		eventHandler.UnsyncedHeightMapUpdate(rect);
+	for (int i = 0; i < N; i++) {
+		unsyncedHeightMapUpdates.pop_front();
 	}
 }
 
@@ -811,9 +769,6 @@ void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 
 	// push the unsynced update; initial one without LOS check
 	if (initialize) {
-		std::unique_lock<std::mutex> lock;
-		if (SimRenderBridge::IsRunning())
-			lock = std::unique_lock(unsyncedHeightMapMutex);
 		unsyncedHeightMapUpdates.push_back(cornerRect);
 	} else {
 		#ifdef USE_HEIGHTMAP_DIGESTS
@@ -1075,12 +1030,7 @@ void CReadMap::HeightMapUpdateLOSCheck(const SRectangle& hgtMapRect)
 	const auto PushRect = [&](SRectangle& subRect, int hmx, int hmz) {
 		if (subRect.GetArea() > 0) {
 			subRect.ClampIn(hgtMapRect);
-			{
-				std::unique_lock<std::mutex> lock;
-				if (SimRenderBridge::IsRunning())
-					lock = std::unique_lock(unsyncedHeightMapMutex);
-				unsyncedHeightMapUpdates.push_back(subRect);
-			}
+			unsyncedHeightMapUpdates.push_back(subRect);
 
 			subRect = {hmx + losSqrSize, hmz,  hmx + losSqrSize, hmz + losSqrSize};
 		} else {
@@ -1215,6 +1165,20 @@ void CReadMap::CopySyncedToUnsynced()
 		CopySyncedToUnsyncedImpl(centerNormalsSynced, centerNormalsUnsynced);
 	}
 	eventHandler.UnsyncedHeightMapUpdate(SRectangle{ 0, 0, mapDims.mapx, mapDims.mapy });
+}
+
+float CReadMap::GetDrawMinHeight() const
+{
+	if (SimRenderBridge::IsDrawingWorld())
+		return SimRenderBridge::RenderSnapshotPtr()->minHeight;
+	return GetCurrMinHeight();
+}
+
+float CReadMap::GetDrawMaxHeight() const
+{
+	if (SimRenderBridge::IsDrawingWorld())
+		return SimRenderBridge::RenderSnapshotPtr()->maxHeight;
+	return GetCurrMaxHeight();
 }
 
 bool CReadMap::HasVisibleWater()  const { return (!mapRendering->voidWater && !IsAboveWater()); }

@@ -351,6 +351,14 @@ static void NativeGetTeamColor(const GetTeamColorQuery* query, GetTeamColorResul
 {
 	bufferPos = 0;
 
+	if (SimRenderBridge::IsDrawingWorld()) {
+		const auto* team = SimRenderBridge::RenderSnapshotPtr()->FindTeam(query->teamID);
+		const auto color = team != nullptr ? team->color : std::array<std::uint8_t, 4>{255, 255, 255, 255};
+		result->error = nullptr;
+		result->color = {color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, color[3] / 255.0f};
+		return;
+	}
+
 	if (!teamHandler.IsValidTeam(query->teamID)) {
 		result->error = nullptr;
 		result->color.r = 1.0f;
@@ -373,6 +381,14 @@ static void NativeGetTeamColor(const GetTeamColorQuery* query, GetTeamColorResul
 static void NativeGetTeamOrigColor(const GetTeamOrigColorQuery* query, GetTeamOrigColorResult* result)
 {
 	bufferPos = 0;
+
+	if (SimRenderBridge::IsDrawingWorld()) {
+		const auto* team = SimRenderBridge::RenderSnapshotPtr()->FindTeam(query->teamID);
+		const auto color = team != nullptr ? team->origColor : std::array<std::uint8_t, 4>{255, 255, 255, 255};
+		result->error = nullptr;
+		result->color = {color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, color[3] / 255.0f};
+		return;
+	}
 
 	if (!teamHandler.IsValidTeam(query->teamID)) {
 		result->error = nullptr;

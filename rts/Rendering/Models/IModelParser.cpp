@@ -6,6 +6,7 @@
 #include <fmt/printf.h>
 
 #include "IModelParser.h"
+#include "System/SimRenderBridge.h"
 #include "3DOParser.h"
 #include "S3OParser.h"
 #include "AssParser.h"
@@ -577,7 +578,7 @@ void CModelLoader::Upload(S3DModel* model) const {
 		CheckPieceNormals(model, model->GetRootPiece());
 
 	model->uploaded = true;
-	model->uploadFrame = (gs != nullptr)? gs->frameNum: -1;
+	model->uploadFrame = (gs != nullptr) ? SimRenderBridge::RenderGameFrame() : -1;
 }
 
 void CModelLoader::LogModels() const

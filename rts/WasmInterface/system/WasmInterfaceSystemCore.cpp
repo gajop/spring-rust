@@ -566,7 +566,6 @@ void WasmInterfaceSystem::RemoveFaultedModules()
 {
 	if (SimRenderBridge::IsSimThread())
 		return;
-	const auto simLock = SimRenderBridge::LockSimThread();
 	const bool overlapping = SimRenderBridge::IsRunning();
 	const auto shouldRemove = [overlapping](const CoreModuleRecord& module) {
 		// Faulted synced hosts stay inert until teardown. Their CUS backends

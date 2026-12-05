@@ -6,7 +6,6 @@
 #include "Game/GameSetup.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/Log/ILog.h"
-#include "System/SimRenderBridge.h"
 
 SaveFileData globalSaveFileData;
 
@@ -37,7 +36,6 @@ bool ILoadSaveHandler::CreateSave(
 		return false;
 	}
 
-	const auto simLock = SimRenderBridge::LockSimThread();
 	ILoadSaveHandler* ls = CreateHandler(saveFile);
 
 	ls->SaveInfo(gameSetup->mapName, gameSetup->mapName);

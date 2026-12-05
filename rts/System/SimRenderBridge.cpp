@@ -5,7 +5,6 @@
 #include "System/SimRenderBridge.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdlib>
@@ -21,7 +20,6 @@
 #include "Game/Game.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/GlobalUnsynced.h"
-#include "Game/IVideoCapturing.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -74,7 +72,7 @@
 #include "System/Threading/SpringThreading.h"
 
 CONFIG(bool, SimRenderOverlap).defaultValue(false).description(
-	"Run single-threaded simulation on a dedicated thread overlapping with snapshot-backed rendering.");
+	"Run simulation on a dedicated thread during snapshot-backed world draw.");
 
 namespace SimRenderBridge {
 
@@ -87,26 +85,20 @@ using detail::renderSnapshot;
 thread_local int g_replayFrame = -1;
 thread_local const ProjectileEventSnap* g_replayProjectile = nullptr;
 
-std::atomic<bool> g_stopRequested{false};
-std::atomic<std::uint64_t> g_publishedSimFrames{0};
-std::atomic<std::uint64_t> g_adoptedRenderFrames{0};
-std::atomic<std::uint64_t> g_overlappedRenderFrames{0};
-std::atomic<float> g_drawFPS{0.0f};
-std::atomic<float> g_avgDrawFrameTime{0.001f};
-std::atomic<float> g_gameTime{0.0f};
-
 std::thread g_simThread;
-std::mutex g_publishMutex;
-std::recursive_mutex g_simStepMutex;
-std::condition_variable g_lockstepCv;
-bool g_simThreadExited = false; // guarded by g_publishMutex
-std::uint64_t g_completedRenderFrames = 0;
-std::uint64_t g_completedLockstepSteps = 0;
-std::array<RenderSnapshot, 3> g_slots;
-int g_simWriteIdx = 0;
-int g_readyIdx = -1;
-int g_renderReadIdx = 1;
-int g_spareIdx = 2;
+std::mutex g_simMutex;
+std::condition_variable g_simCv;
+bool g_stopRequested = false;
+bool g_stepRequested = false;
+bool g_simThreadExited = false;
+std::exception_ptr g_simError;
+
+// The worker owns the write slot until the main thread waits for the step.
+std::array<RenderSnapshot, 2> g_slots;
+int g_renderReadIdx = 0;
+bool g_snapshotReady = false;
+std::uint64_t g_publishedSnapshots = 0;
+std::uint64_t g_completedSteps = 0;
 
 // Accumulated on the Sim thread between publishes.
 std::vector<DeferredWasmEvent> g_simFrameEvents;
@@ -114,10 +106,6 @@ std::vector<DeferredRenderAction> g_simRenderActions;
 std::vector<UnitSnap> g_simDyingUnits;
 std::vector<FeatureSnap> g_simDyingFeatures;
 bool g_simStateDirty = false;
-
-std::mutex g_simErrorMutex;
-std::string g_simThreadError;
-std::atomic<bool> g_hasSimThreadError{false};
 
 // Sim-thread-owned append-only string intern table for RulesParam names.
 // std::deque never invalidates pointers/references on push_back, so string_views
@@ -547,6 +535,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.frameNum = (gs != nullptr) ? gs->frameNum : 0;
 	out.paused = (gs != nullptr) ? gs->paused : false;
 	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
+	out.minHeight = readMap->GetCurrMinHeight();
+	out.maxHeight = readMap->GetCurrMaxHeight();
 #ifdef SYNCCHECK
 	out.prevFrameChecksum = CSyncChecker::GetPrevChecksum();
 #endif
@@ -554,6 +544,12 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.godMode = gs->godMode;
 	out.editDefsEnabled = gs->editDefsEnabled;
 	out.noCost = unitDefHandler->GetNoCost();
+	const auto& defs = unitDefHandler->GetUnitDefsVec();
+	out.unitDefCosts.resize(defs.size());
+	for (std::size_t i = 0; i < defs.size(); ++i) {
+		const auto& def = defs[i];
+		out.unitDefCosts[i] = {def.cost.metal, def.cost.energy, def.buildTime, def.upkeep.metal, def.upkeep.energy};
+	}
 	out.noHelperAIs = gs->noHelperAIs;
 	out.tidal = envResHandler.GetCurrentTidalStrength();
 	out.wind = envResHandler.GetCurrentWindVec();
@@ -649,6 +645,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		TeamSnap& ts = out.teams[t];
 		ts.teamId = t;
 		if (team != nullptr) {
+			std::copy_n(team->color, ts.color.size(), ts.color.begin());
+			std::copy_n(team->origColor, ts.origColor.size(), ts.origColor.begin());
 			ts.allyTeam = teamHandler.AllyTeam(t);
 			ts.isDead = team->isDead;
 			ts.gaia = team->gaia;
@@ -762,100 +760,79 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	}
 }
 
+void PublishSnapshot(CGame* gamePtr)
+{
+	RenderSnapshot& dst = g_slots[1 - g_renderReadIdx];
+	CaptureSnapshot(gamePtr, dst);
+
+	dst.events = std::move(g_simFrameEvents);
+	dst.renderActions = std::move(g_simRenderActions);
+	dst.dyingUnits = std::move(g_simDyingUnits);
+	dst.dyingFeatures = std::move(g_simDyingFeatures);
+	dst.dyingUnitIdToIdx.clear();
+	for (std::size_t i = 0; i < dst.dyingUnits.size(); ++i)
+		dst.dyingUnitIdToIdx[dst.dyingUnits[i].id] = static_cast<std::int32_t>(i);
+	dst.dyingFeatureIdToIdx.clear();
+	for (std::size_t i = 0; i < dst.dyingFeatures.size(); ++i)
+		dst.dyingFeatureIdToIdx[dst.dyingFeatures[i].id] = static_cast<std::int32_t>(i);
+	g_simFrameEvents.clear();
+	g_simRenderActions.clear();
+	g_simDyingUnits.clear();
+	g_simDyingFeatures.clear();
+
+	g_snapshotReady = true;
+	++g_publishedSnapshots;
+}
+
 void SimThreadMain(CGame* gamePtr)
 {
 	isSimThread = true;
 	Threading::SetThreadName("SimThread");
 	good_fpu_control_registers("SimThread");
-
 	LOG("[SimRenderBridge] Dedicated Sim thread started");
 
-	try {
-		std::uint64_t lastLockstepSeq = 0;
-		bool prevPaused = (gs != nullptr) ? gs->paused : false;
-		float prevSpeed = (gs != nullptr) ? gs->speedFactor : 1.0f;
-		float prevWantedSpeed = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
-		int idleSpins = 0;
+	std::unique_lock lock(g_simMutex);
+	while (true) {
+		g_simCv.wait(lock, [] { return g_stopRequested || g_stepRequested; });
+		if (g_stopRequested)
+			break;
+		lock.unlock();
 
-		while (!g_stopRequested.load(std::memory_order_acquire) && !gu->globalQuit) {
-			const bool recording = (videoCapturing != nullptr && videoCapturing->AllowRecord());
-			if (recording) {
-				std::unique_lock<std::mutex> lock(g_publishMutex);
-				g_lockstepCv.wait_for(lock, std::chrono::milliseconds(2), [&] {
-					return g_stopRequested.load(std::memory_order_acquire) || gu->globalQuit ||
-						!videoCapturing->AllowRecord() ||
-						(g_readyIdx == -1 && g_completedRenderFrames > lastLockstepSeq);
-				});
-				if (g_stopRequested.load(std::memory_order_acquire) || gu->globalQuit)
-					break;
-				if (videoCapturing->AllowRecord() && (g_readyIdx != -1 || g_completedRenderFrames <= lastLockstepSeq))
-					continue;
-				lastLockstepSeq = g_completedRenderFrames;
-			}
+		try {
+			const int prevFrame = gs->frameNum;
+			const bool prevPaused = gs->paused;
+			const float prevSpeed = gs->speedFactor;
+			const float prevWantedSpeed = gs->wantedSpeedFactor;
 
-			std::unique_lock stepLock(g_simStepMutex);
-			const int prevFrame = (gs != nullptr) ? gs->frameNum : -1;
+			// ClientReadNet applies the normal pacing and may advance several
+			// simulation frames in one request. Publish once for the burst.
 			gamePtr->StepSimThreadOnce();
-			const int currFrame = (gs != nullptr) ? gs->frameNum : -1;
-			const bool curPaused = (gs != nullptr) ? gs->paused : prevPaused;
-			const float curSpeed = (gs != nullptr) ? gs->speedFactor : prevSpeed;
-			const float curWantedSpeed = (gs != nullptr) ? gs->wantedSpeedFactor : prevWantedSpeed;
-
-			const bool stateChanged = (currFrame != prevFrame) || g_simStateDirty ||
-				!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
-				!g_simDyingUnits.empty() || !g_simDyingFeatures.empty() ||
-				curPaused != prevPaused || curSpeed != prevSpeed || curWantedSpeed != prevWantedSpeed;
-
-			if (stateChanged) {
+			if (gs->frameNum != prevFrame || gs->paused != prevPaused ||
+				gs->speedFactor != prevSpeed || gs->wantedSpeedFactor != prevWantedSpeed ||
+				g_simStateDirty || !g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
+				!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
 				g_simStateDirty = false;
-				CaptureAndPublishSimFrame(gamePtr);
-				idleSpins = 0;
-			} else if (!recording) {
-				stepLock.unlock();
-				++idleSpins;
-				const int sleepUs = curPaused ? 2000 : (idleSpins < 4 ? 500 : (idleSpins < 16 ? 1000 : 2000));
-				std::this_thread::sleep_for(std::chrono::microseconds(sleepUs));
+				PublishSnapshot(gamePtr);
 			}
+			++g_completedSteps;
+		} catch (...) {
+			lock.lock();
+			g_simError = std::current_exception();
+			break;
+		}
 
-			if (recording) {
-				{
-					std::lock_guard lock(g_publishMutex);
-					g_completedLockstepSteps = lastLockstepSeq;
-				}
-				g_lockstepCv.notify_all();
-			}
-
-			prevPaused = curPaused;
-			prevSpeed = curSpeed;
-			prevWantedSpeed = curWantedSpeed;
-		}
-	} catch (const std::exception& ex) {
-		LOG_L(L_FATAL, "[SimRenderBridge] Unhandled exception on SimThread: %s", ex.what());
-		{
-			std::lock_guard<std::mutex> lock(g_simErrorMutex);
-			g_simThreadError = ex.what();
-		}
-		g_hasSimThreadError.store(true, std::memory_order_release);
-	} catch (...) {
-		LOG_L(L_FATAL, "[SimRenderBridge] Unknown exception on SimThread");
-		{
-			std::lock_guard<std::mutex> lock(g_simErrorMutex);
-			g_simThreadError = "Unknown exception on SimThread";
-		}
-		g_hasSimThreadError.store(true, std::memory_order_release);
+		lock.lock();
+		g_stepRequested = false;
+		g_simCv.notify_one();
 	}
 
-	{
-		std::lock_guard lock(g_publishMutex);
-		g_simThreadExited = true;
-	}
-	g_lockstepCv.notify_all();
-
+	g_stepRequested = false;
+	g_simThreadExited = true;
+	g_simCv.notify_one();
 	isSimThread = false;
-	LOG("[SimRenderBridge] Dedicated Sim thread stopped (published=%llu adopted=%llu overlapped=%llu)",
-		static_cast<unsigned long long>(g_publishedSimFrames.load()),
-		static_cast<unsigned long long>(g_adoptedRenderFrames.load()),
-		static_cast<unsigned long long>(g_overlappedRenderFrames.load()));
+	LOG("[SimRenderBridge] Dedicated Sim thread stopped (steps=%llu published=%llu)",
+		static_cast<unsigned long long>(g_completedSteps),
+		static_cast<unsigned long long>(g_publishedSnapshots));
 }
 
 } // namespace
@@ -973,13 +950,6 @@ bool IsEnabled()
 		return true;
 	return configHandler != nullptr && configHandler->GetBool("SimRenderOverlap");
 #endif
-}
-
-std::unique_lock<std::recursive_mutex> LockSimThread()
-{
-	if (IsRunning() && !isSimThread)
-		return std::unique_lock(g_simStepMutex);
-	return {};
 }
 
 ScopedWasmEventReplay::ScopedWasmEventReplay(int frameNum, const ProjectileEventSnap* projectile)
@@ -1250,30 +1220,23 @@ static void ClearOverlapState()
 
 void StartSimThread(CGame* gamePtr)
 {
-	g_stopRequested.store(false, std::memory_order_release);
-	g_publishedSimFrames.store(0);
-	g_adoptedRenderFrames.store(0);
-	g_overlappedRenderFrames.store(0);
-	g_drawFPS.store(globalRendering->FPS, std::memory_order_relaxed);
-	g_avgDrawFrameTime.store(gu->avgDrawFrameTime, std::memory_order_relaxed);
-	PublishGameTime(gu->gameTime);
+	g_stopRequested = false;
+	g_stepRequested = false;
+	g_simThreadExited = false;
+	g_snapshotReady = false;
+	g_renderReadIdx = 0;
+	g_completedSteps = 0;
+	g_publishedSnapshots = 0;
 
 	try {
-		// Keep the new thread parked at the step boundary until startup commits.
-		std::lock_guard stepLock(g_simStepMutex);
-		g_simWriteIdx = 0;
-		g_readyIdx = -1;
-		g_renderReadIdx = 1;
-		g_spareIdx = 2;
-		g_simThreadExited = false;
-		g_completedRenderFrames = 0;
-		g_completedLockstepSteps = 0;
 		g_simFrameEvents.clear();
 		for (auto& slot : g_slots)
 			slot.events.clear();
 		if (auto* native = NativeInterfaceSystem::s_instance) {
-			if (auto* wasm = native->GetWasmInterfaceSystem())
-				wasm->PrepareOverlap();
+			if (auto* wasm = native->GetWasmInterfaceSystem(); wasm != nullptr && !wasm->PrepareOverlap()) {
+				LOG("SimRenderOverlap is unavailable because the match's Wasm imports were linked with the setting off");
+				return;
+			}
 		}
 		g_internedParamKeys.emplace();
 		CaptureSnapshot(gamePtr, g_slots[g_renderReadIdx]);
@@ -1312,12 +1275,7 @@ void StartSimThread(CGame* gamePtr)
 			}
 		}
 
-		g_simThread = std::thread([gamePtr] {
-			{
-				std::lock_guard startupLock(g_simStepMutex);
-			}
-			SimThreadMain(gamePtr);
-		});
+		g_simThread = std::thread(SimThreadMain, gamePtr);
 		// No allocation or other fallible work after changing live selection.
 		selectedUnitsHandler.DetachDeathDependencesForOverlap();
 		renderSnapshot = &g_slots[g_renderReadIdx];
@@ -1333,54 +1291,49 @@ void StartSimThread(CGame* gamePtr)
 
 void StopSimThread()
 {
-	if (!running.load() && !g_simThread.joinable())
+	if (!g_simThread.joinable())
 		return;
 
 	{
-		std::lock_guard lock(g_publishMutex);
-		g_stopRequested.store(true, std::memory_order_release);
+		std::lock_guard lock(g_simMutex);
+		g_stopRequested = true;
 	}
-	g_lockstepCv.notify_all();
-	if (g_simThread.joinable())
-		g_simThread.join();
+	g_simCv.notify_one();
+	g_simThread.join();
 
 	running.store(false, std::memory_order_release);
-	g_hasSimThreadError.store(false, std::memory_order_release);
-	g_simThreadError.clear();
+	g_simError = nullptr;
 	ClearOverlapState();
 }
 
-void PublishDrawTiming(float fps, float avgFrameTime)
+void BeginWorldDraw()
 {
-	g_drawFPS.store(fps, std::memory_order_relaxed);
-	g_avgDrawFrameTime.store(avgFrameTime, std::memory_order_relaxed);
+	assert(IsRunning() && !IsDrawingWorld());
+	detail::drawingWorld = true;
+	{
+		std::lock_guard lock(g_simMutex);
+		assert(!g_stepRequested && !g_simThreadExited);
+		g_stepRequested = true;
+	}
+	g_simCv.notify_one();
 }
 
-float DrawFPS() { return g_drawFPS.load(std::memory_order_relaxed); }
-float AverageDrawFrameTime() { return g_avgDrawFrameTime.load(std::memory_order_relaxed); }
-
-void PublishGameTime(float gameTime)
+void EndWorldDraw()
 {
-	g_gameTime.store(gameTime, std::memory_order_relaxed);
-}
+	if (!IsDrawingWorld())
+		return;
 
-float PublishedGameTime()
-{
-	return g_gameTime.load(std::memory_order_relaxed);
+	std::unique_lock lock(g_simMutex);
+	g_simCv.wait(lock, [] { return !g_stepRequested; });
+	detail::drawingWorld = false;
 }
 
 void CheckSimThreadError()
 {
-	if (!g_hasSimThreadError.load(std::memory_order_acquire))
-		return;
-	std::string msg;
-	{
-		std::lock_guard<std::mutex> lock(g_simErrorMutex);
-		msg = std::move(g_simThreadError);
+	if (auto error = g_simError) {
+		StopSimThread();
+		std::rethrow_exception(error);
 	}
-	g_hasSimThreadError.store(false, std::memory_order_release);
-	StopSimThread();
-	throw std::runtime_error("SimThread error: " + msg);
 }
 
 void QueueDeferredRenderAction(DeferredRenderAction action)
@@ -1415,87 +1368,6 @@ void MarkSimStateDirty()
 {
 	assert(isSimThread);
 	g_simStateDirty = true;
-}
-
-void CaptureAndPublishSimFrame(CGame* gamePtr)
-{
-	if (!running.load(std::memory_order_acquire))
-		return;
-
-	RenderSnapshot& dst = g_slots[g_simWriteIdx];
-	CaptureSnapshot(gamePtr, dst);
-
-	{
-		std::lock_guard<std::mutex> lock(g_publishMutex);
-		if (g_readyIdx != -1) {
-			auto& olderSlot = g_slots[g_readyIdx];
-			if (!olderSlot.events.empty()) {
-				olderSlot.events.insert(olderSlot.events.end(),
-					std::make_move_iterator(g_simFrameEvents.begin()),
-					std::make_move_iterator(g_simFrameEvents.end()));
-				dst.events = std::move(olderSlot.events);
-				olderSlot.events.clear();
-			} else {
-				dst.events = std::move(g_simFrameEvents);
-			}
-			if (!olderSlot.renderActions.empty()) {
-				olderSlot.renderActions.insert(olderSlot.renderActions.end(),
-					std::make_move_iterator(g_simRenderActions.begin()),
-					std::make_move_iterator(g_simRenderActions.end()));
-				dst.renderActions = std::move(olderSlot.renderActions);
-				olderSlot.renderActions.clear();
-			} else {
-				dst.renderActions = std::move(g_simRenderActions);
-			}
-			if (!olderSlot.dyingUnits.empty()) {
-				olderSlot.dyingUnits.insert(olderSlot.dyingUnits.end(),
-					std::make_move_iterator(g_simDyingUnits.begin()),
-					std::make_move_iterator(g_simDyingUnits.end()));
-				dst.dyingUnits = std::move(olderSlot.dyingUnits);
-				olderSlot.dyingUnits.clear();
-				olderSlot.dyingUnitIdToIdx.clear();
-			} else {
-				dst.dyingUnits = std::move(g_simDyingUnits);
-			}
-			if (!olderSlot.dyingFeatures.empty()) {
-				olderSlot.dyingFeatures.insert(olderSlot.dyingFeatures.end(),
-					std::make_move_iterator(g_simDyingFeatures.begin()),
-					std::make_move_iterator(g_simDyingFeatures.end()));
-				dst.dyingFeatures = std::move(olderSlot.dyingFeatures);
-				olderSlot.dyingFeatures.clear();
-				olderSlot.dyingFeatureIdToIdx.clear();
-			} else {
-				dst.dyingFeatures = std::move(g_simDyingFeatures);
-			}
-			dst.dyingUnitIdToIdx.clear();
-			for (std::size_t i = 0; i < dst.dyingUnits.size(); ++i)
-				dst.dyingUnitIdToIdx[dst.dyingUnits[i].id] = static_cast<std::int32_t>(i);
-			dst.dyingFeatureIdToIdx.clear();
-			for (std::size_t i = 0; i < dst.dyingFeatures.size(); ++i)
-				dst.dyingFeatureIdToIdx[dst.dyingFeatures[i].id] = static_cast<std::int32_t>(i);
-			std::swap(g_readyIdx, g_simWriteIdx);
-		} else {
-			dst.events = std::move(g_simFrameEvents);
-			dst.renderActions = std::move(g_simRenderActions);
-			dst.dyingUnits = std::move(g_simDyingUnits);
-			dst.dyingFeatures = std::move(g_simDyingFeatures);
-			dst.dyingUnitIdToIdx.clear();
-			for (std::size_t i = 0; i < dst.dyingUnits.size(); ++i)
-				dst.dyingUnitIdToIdx[dst.dyingUnits[i].id] = static_cast<std::int32_t>(i);
-			dst.dyingFeatureIdToIdx.clear();
-			for (std::size_t i = 0; i < dst.dyingFeatures.size(); ++i)
-				dst.dyingFeatureIdToIdx[dst.dyingFeatures[i].id] = static_cast<std::int32_t>(i);
-			g_readyIdx = g_simWriteIdx;
-			g_simWriteIdx = g_spareIdx;
-			g_spareIdx = -1;
-		}
-		g_simFrameEvents.clear();
-		g_simRenderActions.clear();
-		g_simDyingUnits.clear();
-		g_simDyingFeatures.clear();
-	}
-
-	g_publishedSimFrames.fetch_add(1, std::memory_order_relaxed);
 }
 
 void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize,
@@ -1554,27 +1426,12 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		return;
 	}
 
-	{
-		std::unique_lock lock(g_publishMutex);
-		// Capture mode advances one sim step per rendered frame. Wait for
-		// that step even if it completed without publishing (e.g. paused).
-		g_lockstepCv.wait(lock, [] {
-			return !videoCapturing->AllowRecord() || g_readyIdx != -1 || g_completedLockstepSteps >= g_completedRenderFrames ||
-				g_stopRequested.load(std::memory_order_acquire) || g_simThreadExited;
-		});
-		if (g_readyIdx != -1) {
-			g_spareIdx = g_renderReadIdx;
-			g_renderReadIdx = g_readyIdx;
-			g_readyIdx = -1;
-			outEvents = std::move(g_slots[g_renderReadIdx].events);
-			g_slots[g_renderReadIdx].events.clear();
-			outActions = std::move(g_slots[g_renderReadIdx].renderActions);
-			g_slots[g_renderReadIdx].renderActions.clear();
-			gotNewSnapshot = true;
-			g_adoptedRenderFrames.fetch_add(1, std::memory_order_relaxed);
-		} else {
-			g_overlappedRenderFrames.fetch_add(1, std::memory_order_relaxed);
-		}
+	if (g_snapshotReady) {
+		g_renderReadIdx = 1 - g_renderReadIdx;
+		g_snapshotReady = false;
+		outEvents.swap(g_slots[g_renderReadIdx].events);
+		outActions.swap(g_slots[g_renderReadIdx].renderActions);
+		gotNewSnapshot = true;
 	}
 
 	renderSnapshot = &g_slots[g_renderReadIdx];
@@ -1602,17 +1459,6 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 			OnRenderFeatureDestroyed(df.id);
 		}
 	}
-}
-
-void EndRenderFrame()
-{
-	if (!running.load(std::memory_order_acquire))
-		return;
-	{
-		std::lock_guard<std::mutex> lock(g_publishMutex);
-		++g_completedRenderFrames;
-	}
-	g_lockstepCv.notify_all();
 }
 
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId)
@@ -2032,8 +1878,5 @@ void ClearRenderTables()
 	g_featurePieceLists.clear();
 }
 
-std::uint64_t GetPublishedSimFrames() { return g_publishedSimFrames.load(std::memory_order_relaxed); }
-std::uint64_t GetAdoptedRenderFrames() { return g_adoptedRenderFrames.load(std::memory_order_relaxed); }
-std::uint64_t GetOverlappedRenderFrames() { return g_overlappedRenderFrames.load(std::memory_order_relaxed); }
 
 } // namespace SimRenderBridge

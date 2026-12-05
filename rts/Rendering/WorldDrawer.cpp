@@ -363,6 +363,13 @@ void CWorldDrawer::Draw(unsigned int worldFBO) const
 	}
 
 
+	// Build-placement previews and other interface overlays can consult live sim state.
+	if (SimRenderBridge::IsDrawingWorld()) {
+		SimRenderBridge::EndWorldDraw();
+		SimRenderBridge::CheckSimThreadError();
+		if (globalRendering->drawGround)
+			smoothHeightMeshDrawer->Draw(1.0f);
+	}
 	DrawMiscObjects();
 	DrawBelowWaterOverlay();
 
@@ -399,7 +406,8 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			RenderProfile::Scope renderProfile(RenderProfile::Pass::Foliage);
 			grassDrawer->Draw();
 		}
-		smoothHeightMeshDrawer->Draw(1.0f);
+		if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
+			smoothHeightMeshDrawer->Draw(1.0f);
 	} else {
 		// No terrain (a space game): soft particles must not read a copy that was never
 		// made, whose contents are undefined and on some drivers fade every particle out.

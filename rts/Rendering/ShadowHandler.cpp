@@ -1098,7 +1098,7 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 	// Union the active unit/feature light-space Z envelope with the full map-centered
 	// +/-mapBoundingRadius slab so neither elevated receivers near map corners nor
 	// lightward projectiles/custom-callin casters clip.
-	const float3 mapCenter(mapDims.mapx * SQUARE_SIZE * 0.5f, readMap->GetCurrAvgHeight(), mapDims.mapy * SQUARE_SIZE * 0.5f);
+	const float3 mapCenter(mapDims.mapx * SQUARE_SIZE * 0.5f, (readMap->GetDrawMinHeight() + readMap->GetDrawMaxHeight()) * 0.5f, mapDims.mapy * SQUARE_SIZE * 0.5f);
 	const float mapZ = mapCenter.dot(zDir);
 	const float mapRadius = readMap->GetBoundingRadius();
 	zbounds.x = std::min(zbounds.x, mapZ - mapRadius);
@@ -1121,8 +1121,8 @@ float3 CShadowHandler::CalcShadowProjectionPos(CCamera* playerCam, float3* frust
 		frustumPoints[i] = playerCam->GetFrustumVert(i);
 
 	const std::initializer_list<float4> clipPlanes = {
-		float4{-UpVector,  (readMap->GetCurrMaxHeight() + T1) },
-		float4{ UpVector, -(readMap->GetCurrMinHeight() - T1) },
+		float4{-UpVector,  (readMap->GetDrawMaxHeight() + T1) },
+		float4{ UpVector, -(readMap->GetDrawMinHeight() - T1) },
 	};
 
 	for (int i = 0; i < 4; ++i) {

@@ -83,7 +83,7 @@ void CGame::SendClientProcUsage()
 
 		if (playing) {
 			const float simProcUsage = (profiler.GetTimePercentage("Sim"));
-			const float drawFPS = SimRenderBridge::IsSimThread() ? SimRenderBridge::DrawFPS() : globalRendering->FPS;
+			const float drawFPS = globalRendering->FPS;
 			const float drawProcUsage = (profiler.GetTimePercentage("Draw") / std::max(1.0f, drawFPS)) * globalConfig.minDrawFPS;
 			// const float totalProcUsage = simProcUsage + drawProcUsage;
 
@@ -254,7 +254,7 @@ float CGame::GetNetMessageProcessingTimeLimit() const
 	//  -> use remaining 80% for reconnecting
 	// (maxSimFPS / minDrawFPS) is desired number of simframes per drawframe
 	const float maxSimFPS    = (1.0f - globalConfig.minSimDrawBalance) * 1000.0f / std::max(0.01f, gu->avgSimFrameTime);
-	const float drawFrameTime = SimRenderBridge::IsSimThread() ? SimRenderBridge::AverageDrawFrameTime() : gu->avgDrawFrameTime;
+	const float drawFrameTime = gu->avgDrawFrameTime;
 	const float minDrawFPS   =         globalConfig.minSimDrawBalance  * 1000.0f / std::max(0.01f, drawFrameTime);
 	const float simDrawRatio = maxSimFPS / minDrawFPS;
 

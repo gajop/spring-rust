@@ -4,6 +4,7 @@
  * @brief extended bump-mapping water shader
  */
 
+#include "System/SimRenderBridge.h"
 #include "BumpWater.h"
 
 #include "ISky.h"
@@ -930,7 +931,7 @@ void CBumpWater::Draw()
 
 	waterShader->Enable();
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);
-	waterShader->SetUniform("frame", (gs->frameNum + globalRendering->timeOffset) / 15000.0f);
+	waterShader->SetUniform("frame", (SimRenderBridge::RenderGameFrame() + globalRendering->timeOffset) / 15000.0f);
 
 	if (shadowHandler.ShadowsLoaded()) {
 		waterShader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
@@ -939,7 +940,7 @@ void CBumpWater::Draw()
 		glActiveTexture(GL_TEXTURE11); glBindTexture(GL_TEXTURE_2D, shadowHandler.GetColorTextureID());
 	}
 
-	const int causticTexNum = (gs->frameNum % caustTextures.size());
+	const int causticTexNum = (SimRenderBridge::RenderGameFrame() % caustTextures.size());
 	glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, readMap->GetShadingTexture());
 	glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, caustTextures[causticTexNum]);
 	glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, foamTexture);

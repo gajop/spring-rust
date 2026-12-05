@@ -2,6 +2,10 @@
 
 #include "Config.h"
 
+#include <functional>
+
+#include "System/SimRenderState.h"
+
 #include "System/Config/ConfigHandler.h"
 #include "System/Config/ConfigVariable.h"
 #include "System/GlobalConfig.h"
@@ -186,6 +190,29 @@ static void NativeGetConfigParams(const GetConfigParamsQuery* query, GetConfigPa
 	result->count = configParamBuffer.size();
 }
 
+// Config writes from a draw callback become visible after the sim step.
+static std::vector<std::function<void()>> worldConfigWrites;
+
+template<typename Value>
+static void ApplyConfigValue(const std::string& key, const Value& value, bool useOverlay)
+{
+	configHandler->EnableWriting(globalConfig.luaWritableConfigFile);
+	configHandler->Set(key, value, useOverlay);
+	configHandler->EnableWriting(true);
+}
+
+template<typename Value>
+static void SetConfigValue(const char* key, Value value, bool useOverlay)
+{
+	if (SimRenderBridge::IsDrawingWorld()) {
+		worldConfigWrites.emplace_back([key = std::string(key), value = std::move(value), useOverlay] {
+			ApplyConfigValue(key, value, useOverlay);
+		});
+		return;
+	}
+	ApplyConfigValue(key, value, useOverlay);
+}
+
 // Set config
 static void NativeSetConfigInt(const SetConfigIntQuery* query, SetConfigIntResult* result)
 {
@@ -201,9 +228,7 @@ static void NativeSetConfigInt(const SetConfigIntQuery* query, SetConfigIntResul
 		return;
 	}
 
-	configHandler->EnableWriting(globalConfig.luaWritableConfigFile);
-	configHandler->Set(query->key, query->value, query->useOverlay);
-	configHandler->EnableWriting(true);
+	SetConfigValue(query->key, query->value, query->useOverlay);
 	result->error = nullptr;
 	result->success = true;
 }
@@ -222,9 +247,7 @@ static void NativeSetConfigFloat(const SetConfigFloatQuery* query, SetConfigFloa
 		return;
 	}
 
-	configHandler->EnableWriting(globalConfig.luaWritableConfigFile);
-	configHandler->Set(query->key, query->value, query->useOverlay);
-	configHandler->EnableWriting(true);
+	SetConfigValue(query->key, query->value, query->useOverlay);
 	result->error = nullptr;
 	result->success = true;
 }
@@ -243,9 +266,7 @@ static void NativeSetConfigString(const SetConfigStringQuery* query, SetConfigSt
 		return;
 	}
 
-	configHandler->EnableWriting(globalConfig.luaWritableConfigFile);
-	configHandler->SetString(query->key, query->value, query->useOverlay);
-	configHandler->EnableWriting(true);
+	SetConfigValue(query->key, std::string(query->value), query->useOverlay);
 	result->error = nullptr;
 	result->success = true;
 }
@@ -285,6 +306,13 @@ static void NativeSetLogSectionFilterLevel(const SetLogSectionFilterLevelQuery* 
 }
 
 } // namespace
+
+void ApplyWorldDrawConfigWrites()
+{
+	for (const auto& apply : worldConfigWrites)
+		apply();
+	worldConfigWrites.clear();
+}
 
 const ConfigApi CONFIG_API = {
 	.GetConfigInt = NativeGetConfigInt,

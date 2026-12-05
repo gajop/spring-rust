@@ -444,11 +444,8 @@ void CDynWater::Update()
 		float3 pos = camera->GetPos() + mouse->dir * (-camera->GetPos().y / mouse->dir.y);
 		AddSplash(pos, 20, 1);
 	}*/
-	{
-		const auto simLock = SimRenderBridge::LockSimThread();
-		AddShipWakes();
-		AddExplosions();
-	}
+	AddShipWakes();
+	AddExplosions();
 	DrawDetailNormalTex();
 	DrawWaves();
 
@@ -788,7 +785,7 @@ void CDynWater::DrawWaterSurface()
 	va->Initialize();
 
 	CCamera* cam = CCameraHandler::GetActiveCamera();
-	cam->CalcFrustumLines(readMap->GetCurrMinHeight() - 100.0f, readMap->GetCurrMaxHeight() + 100.0f, SQUARE_SIZE);
+	cam->CalcFrustumLines(readMap->GetDrawMinHeight() - 100.0f, readMap->GetDrawMaxHeight() + 100.0f, SQUARE_SIZE);
 
 	camPosBig2.x = std::floor(std::max((float)WH_SIZE, std::min((float)mapDims.mapx*SQUARE_SIZE - WH_SIZE, cam->GetPos().x))/(W_SIZE*16))*(W_SIZE*16);
 	camPosBig2.z = std::floor(std::max((float)WH_SIZE, std::min((float)mapDims.mapy*SQUARE_SIZE - WH_SIZE, cam->GetPos().z))/(W_SIZE*16))*(W_SIZE*16);
@@ -984,7 +981,7 @@ void CDynWater::DrawDetailNormalTex()
 	float swh = 0.05f; // height of detail normal waves
 	float lwh = 1.0f;  // height of larger ambient waves
 
-	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 9, gs->frameNum, 0, 0, 0);
+	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 9, SimRenderBridge::RenderGameFrame(), 0, 0, 0);
 	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 10, 5, 0, 0, 1.0f/120);			//controls the position and speed of the waves
 	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 11, 14, 0, 0, 1.0f/90);
 	glProgramEnvParameter4fARB(GL_VERTEX_PROGRAM_ARB, 12, 29, 0, 0, 1.0f/55);

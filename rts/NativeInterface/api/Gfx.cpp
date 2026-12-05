@@ -45,6 +45,7 @@
 #include "Rendering/Common/ModelDrawerHelpers.h"
 #include "Rendering/Features/FeatureDrawer.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/IModelParser.h"
 #include "Rendering/Models/3DModelVAO.hpp"
 #include "Rendering/Models/3DModelMisc.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
@@ -5347,17 +5348,21 @@ static void ObjectTextures(const CSolidObject* obj, bool push, GfxEmptyResult* r
 
 static void ObjectShapeTextures(const SolidObjectDef* def, bool push, GfxEmptyResult* result)
 {
-	if (def == nullptr || def->LoadModel() == nullptr) {
+	const auto* model = def == nullptr ? nullptr :
+		(SimRenderBridge::IsDrawingWorld() ? modelLoader.LoadModel(def->modelName) : def->LoadModel());
+	if (model == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
 
-	push ? CModelDrawerHelper::PushModelRenderState(def->model) : CModelDrawerHelper::PopModelRenderState(def->model);
+	push ? CModelDrawerHelper::PushModelRenderState(model) : CModelDrawerHelper::PopModelRenderState(model);
 }
 
 static void ObjectShape(const SolidObjectDef* def, const GfxObjectShapeQuery* query, GfxEmptyResult* result)
 {
-	if (def == nullptr || def->LoadModel() == nullptr || unitDrawer == nullptr) {
+	if (def == nullptr ||
+		(SimRenderBridge::IsDrawingWorld() ? def->modelName.empty() : def->LoadModel() == nullptr) ||
+		unitDrawer == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}

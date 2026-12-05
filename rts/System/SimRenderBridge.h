@@ -9,7 +9,6 @@
 #include <bitset>
 #include <cstdint>
 #include <deque>
-#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -368,7 +367,17 @@ private:
 int RenderGameFrame();
 const ProjectileEventSnap* GetReplayProjectileEvent(int projectileId);
 
+struct UnitDefCostsSnap {
+	float metalCost;
+	float energyCost;
+	float buildTime;
+	float metalUpkeep;
+	float energyUpkeep;
+};
+
 struct TeamSnap {
+	std::array<std::uint8_t, 4> color{};
+	std::array<std::uint8_t, 4> origColor{};
 	std::int32_t teamId = -1;
 	std::int32_t allyTeam = 0;
 	bool isDead = false;
@@ -418,6 +427,8 @@ struct RenderSnapshot {
 	unsigned prevFrameChecksum = 0;
 	bool paused = false;
 	bool gameOver = false;
+	float minHeight = 0.0f;
+	float maxHeight = 0.0f;
 	bool cheatEnabled = false;
 	int godMode = 0;
 	bool editDefsEnabled = false;
@@ -454,6 +465,7 @@ struct RenderSnapshot {
 	std::vector<std::int32_t> projIdToIdx;
 
 	std::vector<TeamSnap> teams;
+	std::vector<UnitDefCostsSnap> unitDefCosts;
 	std::vector<RulesParamSnap> teamRulesParams;
 	std::vector<PlayerSnap> players;
 	std::vector<RulesParamSnap> playerRulesParams;
@@ -640,9 +652,6 @@ struct RenderSnapshot {
 
 // Lifecycle & mode queries
 bool IsEnabled();
-// Pause simulation at a step boundary for rare render-thread lifecycle changes.
-std::unique_lock<std::recursive_mutex> LockSimThread();
-
 // Render-thread snapshot-backed GUI raycast (replaces TraceRay::GuiTraceRay during overlap)
 bool IntersectSnapshotObject(const RenderSnapshot& snap, const UnitSnap& object,
 	const float3& start, const float3& dir, const float3& end, float& distance);
@@ -664,8 +673,11 @@ float GuiTraceRaySnapshot(
 void StartSimThread(CGame* game);
 void StopSimThread();
 
-// Called at the end of CGame::SimFrame() on the Sim thread (or synchronously for frame 0)
-void CaptureAndPublishSimFrame(CGame* game);
+// The main thread starts one net/simulation burst and waits before leaving world draw.
+void BeginWorldDraw();
+void EndWorldDraw();
+void CheckSimThreadError();
+
 // Called on the Sim thread when a net command mutates sim state outside SimFrame (e.g. while paused)
 void MarkSimStateDirty();
 
@@ -683,14 +695,7 @@ void CaptureDyingFeature(const CFeature* feature);
 // Called at the start of CGame::Draw() on the Render/Main thread
 void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents,
 	std::vector<DeferredRenderAction>& outActions);
-void EndRenderFrame();
-// Called on the Render/Main thread in CGame::Update() to surface any exception caught on the Sim thread
-void CheckSimThreadError();
-void PublishDrawTiming(float fps, float avgFrameTime);
-float DrawFPS();
-float AverageDrawFrameTime();
-void PublishGameTime(float gameTime);
-float PublishedGameTime();
+
 
 // Render-thread-owned material & render-flag state (never touched by Sim thread)
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId);
@@ -756,8 +761,5 @@ void OnRenderProjectileDestroyed(std::int32_t projId);
 void ClearRenderTables();
 
 // Stats for diagnostics / logging
-std::uint64_t GetPublishedSimFrames();
-std::uint64_t GetAdoptedRenderFrames();
-std::uint64_t GetOverlappedRenderFrames();
 
 } // namespace SimRenderBridge

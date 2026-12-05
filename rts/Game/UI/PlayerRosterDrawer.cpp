@@ -15,7 +15,6 @@
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "System/GlobalConfig.h"
-#include "System/SimRenderBridge.h"
 #include "System/Misc/SpringTime.h"
 #include "System/SpringMath.h"
 
@@ -33,7 +32,6 @@ void CPlayerRosterDrawer::Draw()
 	if (!modInfo.allowEnginePlayerlist)
 		return;
 
-	const auto simLock = SimRenderBridge::LockSimThread();
 	const unsigned currentTime = spring_now().toSecsi();
 
 	const char* prefix = "";

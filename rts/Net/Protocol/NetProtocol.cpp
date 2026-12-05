@@ -134,7 +134,7 @@ float CNetProtocol::GetPacketTime(int frameNum) const
 {
 	// startTime is not yet defined pre-simframe
 	if (frameNum < 0)
-		return SimRenderBridge::IsSimThread() ? SimRenderBridge::PublishedGameTime() : gu->gameTime;
+		return gu->gameTime;
 
 	return (gu->startTime + frameNum * INV_GAME_SPEED);
 }

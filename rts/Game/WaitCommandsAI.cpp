@@ -167,7 +167,6 @@ void CWaitCommandsAI::DrawCommands() const
 void CWaitCommandsAI::AddTimeWait(const Command& cmd)
 {
 	if (SimRenderBridge::IsRunning()) {
-		const auto simLock = SimRenderBridge::LockSimThread();
 		CUnitSet activeUnits;
 		for (const int unitID : GetWaitSelection(activeUnits))
 			InsertWaitObject(TimeWait::New(cmd, unitHandler.GetUnit(unitID)));
@@ -192,21 +191,18 @@ void CWaitCommandsAI::AddTimeWait(const Command& cmd)
 
 void CWaitCommandsAI::AddDeathWait(const Command& cmd)
 {
-	const auto simLock = SimRenderBridge::LockSimThread();
 	InsertWaitObject(DeathWait::New(cmd));
 }
 
 
 void CWaitCommandsAI::AddSquadWait(const Command& cmd)
 {
-	const auto simLock = SimRenderBridge::LockSimThread();
 	InsertWaitObject(SquadWait::New(cmd));
 }
 
 
 void CWaitCommandsAI::AddGatherWait(const Command& cmd)
 {
-	const auto simLock = SimRenderBridge::LockSimThread();
 	InsertWaitObject(GatherWait::New(cmd));
 }
 

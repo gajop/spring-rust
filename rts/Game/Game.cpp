@@ -1294,21 +1294,8 @@ void CGame::StepSimThreadOnce()
 	RECOIL_DETAILED_TRACY_ZONE;
 	good_fpu_control_registers("CGame::StepSimThreadOnce");
 
-	clientNet->Update();
-
-	if (playing && gameServer != nullptr && videoCapturing->AllowRecord())
-		gameServer->CreateNewFrame(false, true);
-
 	const ScopedSyncedCode syncedCode;
-	SendClientProcUsage();
 	ClientReadNet(); // issues new SimFrame()s
-	static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
-	static bool perfUnpauseRequested = false;
-	if (!gs->paused) perfUnpauseRequested = false;
-	if (perfUnpaused && gs->paused && !perfUnpauseRequested) {
-		ActionPressed(Action("pause 0"), false);
-		perfUnpauseRequested = true;
-	}
 
 	if (!gameOver) {
 		if (clientNet->NeedsReconnect())
@@ -1327,7 +1314,15 @@ bool CGame::Update()
 
 	jobDispatcher.Update();
 	if (SimRenderBridge::IsRunning()) {
-		SimRenderBridge::CheckSimThreadError();
+		clientNet->Update();
+		SendClientProcUsage();
+		static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
+		static bool perfUnpauseRequested = false;
+		if (!gs->paused) perfUnpauseRequested = false;
+		if (perfUnpaused && gs->paused && !perfUnpauseRequested) {
+			ActionPressed(Action("pause 0"), false);
+			perfUnpauseRequested = true;
+		}
 	} else {
 		clientNet->Update();
 
@@ -1405,8 +1400,6 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 		gu->avgFrameTime = mix(gu->avgFrameTime, deltaDrawFrameTime.toMilliSecsf(), 0.05f);
 		gu->gameTime += modGameDeltaTimeSecs;
-		if (renderSnap != nullptr)
-			SimRenderBridge::PublishGameTime(gu->gameTime);
 		gu->modGameTime += (modGameDeltaTimeSecs * curSpeedFactor * (1 - curPaused));
 
 		totalGameTime += (modGameDeltaTimeSecs * (playing && !(renderSnap != nullptr ? renderSnap->gameOver : gameOver.load())));
@@ -1565,8 +1558,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 		lastUnsyncedUpdateTime = currentTime;
 
 		// TODO: should be moved to WorldDrawer::Update
-		if (renderSnap == nullptr)
-			infoTextureHandler->Update();
+		infoTextureHandler->Update();
 		// TODO call only when camera changed
 		sound->UpdateListener(camera->GetPos(), camera->GetDir(), camera->GetUp());
 	}
@@ -1598,8 +1590,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	mouse->Update();
 	mouse->UpdateCursors();
 	guihandler->Update();
-	if (renderSnap == nullptr)
-		commandDrawer->Update();
+	commandDrawer->Update();
 
 	{
 		SCOPED_TIMER("Update::EventHandler");
@@ -1664,15 +1655,26 @@ bool CGame::Draw() {
 	if (!HeadlessDrawDue())
 		return false;
 #endif
-	struct EndRenderFrameGuard {
-		bool active = false;
-		~EndRenderFrameGuard() {
-			if (active)
-				SimRenderBridge::EndRenderFrame();
-		}
-	} endRenderGuard{SimRenderBridge::IsRunning()};
+	const bool overlap = SimRenderBridge::IsRunning();
+	struct WorldDrawScope {
+		~WorldDrawScope() { SimRenderBridge::EndWorldDraw(); }
+	} worldDrawScope;
+	const auto startSimStep = [&] {
+		if (!overlap)
+			return;
+		if (playing && gameServer != nullptr && videoCapturing->AllowRecord())
+			gameServer->CreateNewFrame(false, true);
+		SimRenderBridge::BeginWorldDraw();
+	};
+	const auto finishSimStep = [&] {
+		if (!overlap)
+			return;
+		SimRenderBridge::EndWorldDraw();
+		SimRenderBridge::CheckSimThreadError();
+		ApplyWorldDrawConfigWrites();
+	};
 
-	if (endRenderGuard.active) {
+	if (overlap) {
 		bool gotNewSnapshot = false;
 		static std::vector<SimRenderBridge::DeferredWasmEvent> deferredEvents;
 		static std::vector<SimRenderBridge::DeferredRenderAction> deferredActions;
@@ -1700,7 +1702,6 @@ bool CGame::Draw() {
 						selectedUnitsHandler.selectedUnits.find(act.intArg) != selectedUnitsHandler.selectedUnits.end());
 					break;
 				case SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating: {
-					const auto simLock = SimRenderBridge::LockSimThread();
 					gu->spectating = true;
 					gu->spectatingFullView = true;
 					gu->spectatingFullSelect = true;
@@ -1712,7 +1713,6 @@ bool CGame::Draw() {
 					break;
 				}
 				case SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam: {
-					const auto simLock = SimRenderBridge::LockSimThread();
 					gu->myPlayingTeam = gu->myTeam = act.intArg;
 					gu->myPlayingAllyTeam = gu->myAllyTeam = teamHandler.AllyTeam(gu->myTeam);
 					gu->spectating = false;
@@ -1759,13 +1759,9 @@ bool CGame::Draw() {
 			sound->NewFrame();
 			for (auto& grouphandler : uiGroupHandlers)
 				grouphandler.Update();
-			{
-				const auto simLock = SimRenderBridge::LockSimThread();
-				if (gu->fpsMode && playerHandler.IsValidPlayer(gu->myPlayerNum))
-					playerHandler.Player(gu->myPlayerNum)->fpsController.SendStateUpdate();
-				if (activeSnap != nullptr)
-					CTeamHighlight::Update(activeSnap->frameNum);
-			}
+			if (gu->fpsMode && playerHandler.IsValidPlayer(gu->myPlayerNum))
+				playerHandler.Player(gu->myPlayerNum)->fpsController.SendStateUpdate();
+			CTeamHighlight::Update(gs->frameNum);
 		}
 	}
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
@@ -1773,8 +1769,11 @@ bool CGame::Draw() {
 	spring::game_perf::Frame perfFrame("draw", drawSimFrame);
 	const spring_time currentTimePreUpdate = spring_gettime();
 
-	if (UpdateUnsynced(currentTimePreUpdate))
+	if (UpdateUnsynced(currentTimePreUpdate)) {
+		startSimStep();
+		finishSimStep();
 		return false;
+	}
 
 	RmlGui::Update();
 	const spring_time currentTimePreDraw = spring_gettime();
@@ -1801,12 +1800,14 @@ bool CGame::Draw() {
 		// return early if and only if less than 30K milliseconds have passed since last draw-frame
 		// so we force render two frames per minute when minimized to clear batches and free memory
 		// don't need to mess with globalRendering->active since only mouse-input code depends on it
-		if ((currentTimePreDraw - lastDrawFrameTime).toSecsi() < 30)
+		if ((currentTimePreDraw - lastDrawFrameTime).toSecsi() < 30) {
+			startSimStep();
+			finishSimStep();
 			return false;
+		}
 	}
 
 	if (globalRendering->drawDebug) {
-		const auto simLock = SimRenderBridge::LockSimThread();
 		const float deltaFrameTime = (currentTimePreUpdate - lastSimFrameTime).toMilliSecsf();
 		const float deltaNetPacketProcTime  = (currentTimePreUpdate - lastNetPacketProcessTime ).toMilliSecsf();
 		const float deltaReceivedPacketTime = (currentTimePreUpdate - lastReceivedNetPacketTime).toMilliSecsf();
@@ -1839,12 +1840,12 @@ bool CGame::Draw() {
 	//FIXME move both to UpdateUnsynced?
 	CTeamHighlight::Enable(spring_tomsecs(currentTimePreDraw));
 	{
-		if (activeSnap == nullptr)
-			minimap->Update();
+		minimap->Update();
 
 		// note: neither this call nor DrawWorld can be made conditional on minimap->GetMaximized()
 		// minimap never covers entire screen when maximized unless map aspect-ratio matches screen
 		// (unlikely);
+		startSimStep();
 		worldDrawer.GenerateIBLTextures();
 
 		// A Core-Wasm DrawGenesis callback may bind a render target for the
@@ -1857,6 +1858,7 @@ bool CGame::Draw() {
 		camera->LoadViewport();
 
 		worldDrawer.Draw(wasmWorldFBO);
+		finishSimStep();
 		if (wasmWorldFBO != 0)
 			FBO::Unbind();
 		worldDrawer.ResetMVPMatrices();
@@ -1911,8 +1913,6 @@ bool CGame::Draw() {
 	const spring_time currentTimePostDraw = spring_gettime();
 	const spring_time currentFrameDrawTime = currentTimePostDraw - currentTimePreDraw;
 	gu->avgDrawFrameTime = mix(gu->avgDrawFrameTime, currentFrameDrawTime.toMilliSecsf(), 0.05f);
-	if (activeSnap != nullptr)
-		SimRenderBridge::PublishDrawTiming(globalRendering->FPS, gu->avgDrawFrameTime);
 
 	eventHandler.DbgTimingInfo(TIMING_VIDEO, currentTimePreDraw, currentTimePostDraw);
 	globalRendering->SetGLTimeStamp(CGlobalRendering::FRAME_END_TIME_QUERY_IDX);
@@ -2322,8 +2322,7 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 	const int numPlayers = playerHandler.ActivePlayers();
 	const int numTeams = teamHandler.ActiveTeams() - int(gs->useLuaGaia);
 
-	const float demoGameTime = SimRenderBridge::IsSimThread() ? SimRenderBridge::PublishedGameTime() : gu->gameTime;
-	record->SetTime(gs->frameNum / GAME_SPEED, static_cast<int>(demoGameTime));
+	record->SetTime(gs->frameNum / GAME_SPEED, static_cast<int>(gu->gameTime));
 	record->InitializeStats(numPlayers, numTeams);
 	// pass the list of winners
 	record->SetWinningAllyTeams(winningAllyTeams);

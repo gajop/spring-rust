@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 
+#include "System/SimRenderBridge.h"
 #include "AdvWater.h"
 #include "ISky.h"
 #include "WaterRendering.h"
@@ -127,6 +128,7 @@ void CAdvWater::Draw()
 
 void CAdvWater::Draw(bool useBlending)
 {
+	const int drawSimFrame = SimRenderBridge::RenderGameFrame();
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!waterRendering->forceRendering && !readMap->HasVisibleWater())
 		return;
@@ -205,7 +207,7 @@ void CAdvWater::Draw(bool useBlending)
 				dir.ANormalize();
 
 				zpos = camera->GetPos() + dir * (camera->GetPos().y / -dir.y);
-				zpos.y = fastmath::sin(zpos.z * 0.1f + gs->frameNum * 0.06f) * 0.06f + 0.05f;
+				zpos.y = fastmath::sin(zpos.z * 0.1f + drawSimFrame * 0.06f) * 0.06f + 0.05f;
 
 				col[3] = (unsigned char)((0.8f + 0.7f * dir.y) * 255);
 				va->AddVertexQTC(zpos, x * (1.0f / numDivs), screenY - yInc, col);
@@ -214,7 +216,7 @@ void CAdvWater::Draw(bool useBlending)
 				dir.ANormalize();
 
 				zpos = camera->GetPos() + dir * (camera->GetPos().y / -dir.y);
-				zpos.y = fastmath::sin(zpos.z * 0.1f + gs->frameNum * 0.06f) * 0.06f + 0.05f;
+				zpos.y = fastmath::sin(zpos.z * 0.1f + drawSimFrame * 0.06f) * 0.06f + 0.05f;
 
 				col[3] = (unsigned char)((0.8f + 0.7f * dir.y) * 255);
 				va->AddVertexQTC(zpos, x * (1.0f / numDivs), screenY, col);
@@ -281,20 +283,20 @@ void CAdvWater::UpdateWater(const CGame* game)
 
 		glBindTexture(GL_TEXTURE_2D, rawBumpTexture[0]);
 
-		va->AddVertexQT(ZeroVector, 0, 0 + gs->frameNum*0.0046f);
-		va->AddVertexQT(  UpVector, 0, 2 + gs->frameNum*0.0046f);
-		va->AddVertexQT(  XYVector, 2, 2 + gs->frameNum*0.0046f);
-		va->AddVertexQT( RgtVector, 2, 0 + gs->frameNum*0.0046f);
+		va->AddVertexQT(ZeroVector, 0, 0 + SimRenderBridge::RenderGameFrame()*0.0046f);
+		va->AddVertexQT(  UpVector, 0, 2 + SimRenderBridge::RenderGameFrame()*0.0046f);
+		va->AddVertexQT(  XYVector, 2, 2 + SimRenderBridge::RenderGameFrame()*0.0046f);
+		va->AddVertexQT( RgtVector, 2, 0 + SimRenderBridge::RenderGameFrame()*0.0046f);
 
-		va->AddVertexQT(ZeroVector, 0, 0 + gs->frameNum*0.0026f);
-		va->AddVertexQT(  UpVector, 0, 4 + gs->frameNum*0.0026f);
-		va->AddVertexQT(  XYVector, 2, 4 + gs->frameNum*0.0026f);
-		va->AddVertexQT( RgtVector, 2, 0 + gs->frameNum*0.0026f);
+		va->AddVertexQT(ZeroVector, 0, 0 + SimRenderBridge::RenderGameFrame()*0.0026f);
+		va->AddVertexQT(  UpVector, 0, 4 + SimRenderBridge::RenderGameFrame()*0.0026f);
+		va->AddVertexQT(  XYVector, 2, 4 + SimRenderBridge::RenderGameFrame()*0.0026f);
+		va->AddVertexQT( RgtVector, 2, 0 + SimRenderBridge::RenderGameFrame()*0.0026f);
 
-		va->AddVertexQT(ZeroVector, 0, 0 + gs->frameNum*0.0012f);
-		va->AddVertexQT(  UpVector, 0, 8 + gs->frameNum*0.0012f);
-		va->AddVertexQT(  XYVector, 2, 8 + gs->frameNum*0.0012f);
-		va->AddVertexQT( RgtVector, 2, 0 + gs->frameNum*0.0012f);
+		va->AddVertexQT(ZeroVector, 0, 0 + SimRenderBridge::RenderGameFrame()*0.0012f);
+		va->AddVertexQT(  UpVector, 0, 8 + SimRenderBridge::RenderGameFrame()*0.0012f);
+		va->AddVertexQT(  XYVector, 2, 8 + SimRenderBridge::RenderGameFrame()*0.0012f);
+		va->AddVertexQT( RgtVector, 2, 0 + SimRenderBridge::RenderGameFrame()*0.0012f);
 
 		va->DrawArrayT(GL_QUADS);
 
@@ -302,10 +304,10 @@ void CAdvWater::UpdateWater(const CGame* game)
 		va->Initialize();
 		glBindTexture(GL_TEXTURE_2D, rawBumpTexture[1]);
 
-		va->AddVertexQT(ZeroVector, 0, 0 + gs->frameNum*0.0036f);
-		va->AddVertexQT(  UpVector, 0, 1 + gs->frameNum*0.0036f);
-		va->AddVertexQT(  XYVector, 1, 1 + gs->frameNum*0.0036f);
-		va->AddVertexQT( RgtVector, 1, 0 + gs->frameNum*0.0036f);
+		va->AddVertexQT(ZeroVector, 0, 0 + SimRenderBridge::RenderGameFrame()*0.0036f);
+		va->AddVertexQT(  UpVector, 0, 1 + SimRenderBridge::RenderGameFrame()*0.0036f);
+		va->AddVertexQT(  XYVector, 1, 1 + SimRenderBridge::RenderGameFrame()*0.0036f);
+		va->AddVertexQT( RgtVector, 1, 0 + SimRenderBridge::RenderGameFrame()*0.0036f);
 
 		va->DrawArrayT(GL_QUADS);
 
@@ -313,10 +315,10 @@ void CAdvWater::UpdateWater(const CGame* game)
 		va->Initialize();
 		glBindTexture(GL_TEXTURE_2D, rawBumpTexture[2]);
 
-		va->AddVertexQT(ZeroVector, 0, 0 + gs->frameNum*0.0082f);
-		va->AddVertexQT(  UpVector, 0, 1 + gs->frameNum*0.0082f);
-		va->AddVertexQT(  XYVector, 1, 1 + gs->frameNum*0.0082f);
-		va->AddVertexQT( RgtVector, 1, 0 + gs->frameNum*0.0082f);
+		va->AddVertexQT(ZeroVector, 0, 0 + SimRenderBridge::RenderGameFrame()*0.0082f);
+		va->AddVertexQT(  UpVector, 0, 1 + SimRenderBridge::RenderGameFrame()*0.0082f);
+		va->AddVertexQT(  XYVector, 1, 1 + SimRenderBridge::RenderGameFrame()*0.0082f);
+		va->AddVertexQT( RgtVector, 1, 0 + SimRenderBridge::RenderGameFrame()*0.0082f);
 
 		va->DrawArrayT(GL_QUADS);
 

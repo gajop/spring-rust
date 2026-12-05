@@ -2,6 +2,7 @@
 
 #include "UnitDefs.h"
 
+#include "System/SimRenderBridge.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
@@ -283,6 +284,23 @@ static void NativeGetUnitDefParamFloat(const GetUnitDefParamFloatQuery* query, G
 		result->error = &INVALID_UNITDEF_PARAM_ERROR;
 		return;
 	}
+	if (SimRenderBridge::IsDrawingWorld()) {
+		const auto& costs = SimRenderBridge::RenderSnapshotPtr()->unitDefCosts[query->unitDefID];
+		const std::string_view key(query->key);
+		if (key == "metalCost")
+			result->value = costs.metalCost;
+		else if (key == "energyCost")
+			result->value = costs.energyCost;
+		else if (key == "buildTime")
+			result->value = costs.buildTime;
+		else if (key == "metalUpkeep")
+			result->value = costs.metalUpkeep;
+		else if (key == "energyUpkeep")
+			result->value = costs.energyUpkeep;
+		else
+			result->value = *reinterpret_cast<const float*>(ParamAddress(ud, elem));
+		return;
+	}
 	result->value = *reinterpret_cast<const float*>(ParamAddress(ud, elem));
 }
 
@@ -408,9 +426,16 @@ static void NativeGetUnitDefByID(const GetUnitDefByIDQuery* query, GetUnitDefByI
 	bufferPos += tooltipLen + 1;
 
 	// Costs
-	result->costs.metalCost = ud->cost.metal;
-	result->costs.energyCost = ud->cost.energy;
-	result->costs.buildTime = ud->buildTime;
+	if (SimRenderBridge::IsDrawingWorld()) {
+		const auto& costs = SimRenderBridge::RenderSnapshotPtr()->unitDefCosts[query->unitDefID];
+		result->costs.metalCost = costs.metalCost;
+		result->costs.energyCost = costs.energyCost;
+		result->costs.buildTime = costs.buildTime;
+	} else {
+		result->costs.metalCost = ud->cost.metal;
+		result->costs.energyCost = ud->cost.energy;
+		result->costs.buildTime = ud->buildTime;
+	}
 
 	// Physics
 	result->physics.mass = ud->mass;

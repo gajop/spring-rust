@@ -1,6 +1,5 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
-#include "System/SimRenderBridge.h"
 #include "Game/Players/PlayerHandler.h"
 
 #include <cmath>
@@ -287,22 +286,10 @@ void CCameraHandler::UpdateController(int playerNum, bool fpsMode)
 		UpdateTransition();
 	}
 
-	if (!SimRenderBridge::IsRunning()) {
-		auto& oldPos = playerHandler.Player(playerNum)->fpsController.oldDCpos;
-		if (oldPos != ZeroVector) {
-			camCon.SetPos(oldPos);
-			oldPos = ZeroVector;
-		}
-	} else if (fpsMode) {
-		float3 oldPos;
-		{
-			const auto simLock = SimRenderBridge::LockSimThread();
-			auto& fpsPos = playerHandler.Player(playerNum)->fpsController.oldDCpos;
-			oldPos = fpsPos;
-			fpsPos = ZeroVector;
-		}
-		if (oldPos != ZeroVector)
-			camCon.SetPos(oldPos);
+	auto& oldPos = playerHandler.Player(playerNum)->fpsController.oldDCpos;
+	if (oldPos != ZeroVector) {
+		camCon.SetPos(oldPos);
+		oldPos = ZeroVector;
 	}
 
 	if (!fpsMode)

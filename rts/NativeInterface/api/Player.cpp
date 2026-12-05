@@ -98,7 +98,7 @@ static void NativeGetPlayerRoster(const GetPlayerRosterQuery* query, GetPlayerRo
 {
 	bufferPos = 0;
 
-	if (!PlayerSystemReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (!PlayerSystemReady() || SimRenderBridge::IsDrawingWorld()) {
 		result->error = &PLAYER_NOT_AVAILABLE_ERROR;
 		return;
 	}
@@ -147,7 +147,7 @@ static void NativeGetPlayerTraffic(const GetPlayerTrafficQuery* query, GetPlayer
 {
 	bufferPos = 0;
 
-	if (!PlayerSystemReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (!PlayerSystemReady() || SimRenderBridge::IsDrawingWorld()) {
 		result->error = &PLAYER_NOT_AVAILABLE_ERROR;
 		return;
 	}
@@ -192,7 +192,7 @@ static void NativeGetPlayerStatistics(const GetPlayerStatisticsQuery* query, Get
 {
 	bufferPos = 0;
 
-	if (!PlayerSystemReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (!PlayerSystemReady() || SimRenderBridge::IsDrawingWorld()) {
 		result->error = &PLAYER_NOT_AVAILABLE_ERROR;
 		return;
 	}
