@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "UnitsQuery.h"
 #include "NativeInterface/ResultStorage.h"
 
@@ -819,32 +821,34 @@ static void NativeGetRenderUnitsDrawFlagChanged(const GetRenderUnitsDrawFlagChan
 
 } // namespace
 
+using spring::frame_stage::ProfiledHostCall;
+
 const UnitsQueryApi UNITS_QUERY_API = {
-	.ValidUnitID = NativeValidUnitID,
+	.ValidUnitID = ProfiledHostCall<NativeValidUnitID>(),
 
-	.GetAllUnits = NativeGetAllUnits,
+	.GetAllUnits = ProfiledHostCall<NativeGetAllUnits>(),
 
-	.GetTeamUnits = NativeGetTeamUnits,
-	.GetTeamUnitsSorted = NativeGetTeamUnitsSorted,
-	.GetTeamUnitsCounts = NativeGetTeamUnitsCounts,
-	.GetTeamUnitsByDefs = NativeGetTeamUnitsByDefs,
-	.GetTeamUnitDefCount = NativeGetTeamUnitDefCount,
-	.GetTeamUnitCount = NativeGetTeamUnitCount,
+	.GetTeamUnits = ProfiledHostCall<NativeGetTeamUnits>(),
+	.GetTeamUnitsSorted = ProfiledHostCall<NativeGetTeamUnitsSorted>(),
+	.GetTeamUnitsCounts = ProfiledHostCall<NativeGetTeamUnitsCounts>(),
+	.GetTeamUnitsByDefs = ProfiledHostCall<NativeGetTeamUnitsByDefs>(),
+	.GetTeamUnitDefCount = ProfiledHostCall<NativeGetTeamUnitDefCount>(),
+	.GetTeamUnitCount = ProfiledHostCall<NativeGetTeamUnitCount>(),
 
-	.GetUnitsInRectangle = NativeGetUnitsInRectangle,
-	.GetUnitsInBox = NativeGetUnitsInBox,
-	.GetUnitsInPlanes = NativeGetUnitsInPlanes,
-	.GetUnitsInSphere = NativeGetUnitsInSphere,
-	.GetUnitsInCylinder = NativeGetUnitsInCylinder,
+	.GetUnitsInRectangle = ProfiledHostCall<NativeGetUnitsInRectangle>(),
+	.GetUnitsInBox = ProfiledHostCall<NativeGetUnitsInBox>(),
+	.GetUnitsInPlanes = ProfiledHostCall<NativeGetUnitsInPlanes>(),
+	.GetUnitsInSphere = ProfiledHostCall<NativeGetUnitsInSphere>(),
+	.GetUnitsInCylinder = ProfiledHostCall<NativeGetUnitsInCylinder>(),
 
-	.GetUnitArrayCentroid = NativeGetUnitArrayCentroid,
-	.GetUnitMapCentroid = NativeGetUnitMapCentroid,
+	.GetUnitArrayCentroid = ProfiledHostCall<NativeGetUnitArrayCentroid>(),
+	.GetUnitMapCentroid = ProfiledHostCall<NativeGetUnitMapCentroid>(),
 
-	.GetUnitNearestAlly = NativeGetUnitNearestAlly,
-	.GetUnitNearestEnemy = NativeGetUnitNearestEnemy,
-	.GetClosestEnemyUnit = NativeGetClosestEnemyUnit,
+	.GetUnitNearestAlly = ProfiledHostCall<NativeGetUnitNearestAlly>(),
+	.GetUnitNearestEnemy = ProfiledHostCall<NativeGetUnitNearestEnemy>(),
+	.GetClosestEnemyUnit = ProfiledHostCall<NativeGetClosestEnemyUnit>(),
 
-	.GetUnitSeparation = NativeGetUnitSeparation,
-	.GetRenderUnits = NativeGetRenderUnits,
-	.GetRenderUnitsDrawFlagChanged = NativeGetRenderUnitsDrawFlagChanged,
+	.GetUnitSeparation = ProfiledHostCall<NativeGetUnitSeparation>(),
+	.GetRenderUnits = ProfiledHostCall<NativeGetRenderUnits>(),
+	.GetRenderUnitsDrawFlagChanged = ProfiledHostCall<NativeGetRenderUnitsDrawFlagChanged>(),
 };

@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "NativeUnitScript.h"
 
 #include <cassert>
@@ -183,10 +185,12 @@ void NativeUnitScriptBackend::StartCreate(CNativeUnitScript* script)
 		script->Create();
 }
 
+using spring::frame_stage::ProfiledHostCall;
+
 const CusApi CUS_API = {
-	.Attach = &AttachCusScript,
-	.Operation = &CusOperationCall,
-	.AnimationActive = &CusAnimationActive,
+	.Attach = ProfiledHostCall<AttachCusScript>(),
+	.Operation = ProfiledHostCall<CusOperationCall>(),
+	.AnimationActive = ProfiledHostCall<CusAnimationActive>(),
 };
 
 CNativeUnitScript::CNativeUnitScript()

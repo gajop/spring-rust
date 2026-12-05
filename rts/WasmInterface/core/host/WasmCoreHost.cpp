@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include "WasmCoreHost.h"
 #include "System/GamePerformanceLog.h"
 #include "System/TimeProfiler.h"
@@ -1172,6 +1173,7 @@ bool WasmCoreHost::CallCus(std::uint32_t instanceId, NativeUnitScriptCall call,
 	std::span<const float> floatArgs, std::span<const std::int32_t> intArgs,
 	NativeUnitScriptCallResult& result)
 {
+	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Script);
 	const bool success = CallCusGuest(instanceId, call, floatArgs, intArgs, result);
 	busyCusCall = false;
 	FlushPendingCusCalls();
@@ -1463,6 +1465,7 @@ void WasmCoreHost::DetachGuest(std::uint32_t instanceId)
 
 void WasmCoreHost::Tick(std::uint32_t frame)
 {
+	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 	TickGuest(frame);
 	FlushPendingCusCalls();
 }
@@ -2009,6 +2012,7 @@ void WasmCoreHost::FaultHost(WasmCoreHost* host, std::string reason)
 bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan,
 	const void* query, void* result, std::string& error)
 {
+	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 	spring::game_perf::Scope perfScope(spring::game_perf::Kind::Wasm);
 	static TimerNameRegistrar syncedTimer("Wasm::Callins::Synced");
 	static TimerNameRegistrar unsyncedTimer("Wasm::Callins::Unsynced");

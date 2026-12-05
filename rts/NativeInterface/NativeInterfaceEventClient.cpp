@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include "NativeInterfaceEventClient.h"
 
 #include <tuple>
@@ -152,6 +153,7 @@ namespace {
 	template<typename Function, typename... Args>
 	void InvokeNative(const char* name, bool& loggedError, Function function, Args... args)
 	{
+		spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 		function(args...);
 		const auto* result = std::get<sizeof...(args) - 1>(std::tie(args...));
 		if (result->error != nullptr && !loggedError) {
@@ -519,6 +521,7 @@ bool NativeInterfaceEventClient::Invoke(uint32_t instanceId, NativeUnitScriptCal
 	std::span<const float> floatArgs, std::span<const int32_t> intArgs,
 	NativeUnitScriptCallResult& result)
 {
+	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Script);
 	result = {};
 	if (m_CusInvokeFuncPtr == nullptr || m_moduleData == nullptr)
 		return false;

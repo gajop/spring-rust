@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "LOS.h"
 
 #include "NativeInterface/WasmUiVisibility.h"
@@ -210,15 +212,17 @@ static void NativeGetClosestValidPosition(const GetClosestValidPositionQuery* qu
 
 } // namespace
 
+using spring::frame_stage::ProfiledHostCall;
+
 const LOSApi LOS_API = {
-	.GetPositionLosState = NativeGetPositionLosState,
-	.IsPosInLos = NativeIsPosInLos,
-	.IsPosInRadar = NativeIsPosInRadar,
-	.IsPosInAirLos = NativeIsPosInAirLos,
-	.IsUnitInLos = NativeIsUnitInLos,
-	.IsUnitInAirLos = NativeIsUnitInAirLos,
-	.IsUnitInRadar = NativeIsUnitInRadar,
-	.IsUnitInJammer = NativeIsUnitInJammer,
-	.GetRadarErrorParams = NativeGetRadarErrorParams,
-	.GetClosestValidPosition = NativeGetClosestValidPosition,
+	.GetPositionLosState = ProfiledHostCall<NativeGetPositionLosState>(),
+	.IsPosInLos = ProfiledHostCall<NativeIsPosInLos>(),
+	.IsPosInRadar = ProfiledHostCall<NativeIsPosInRadar>(),
+	.IsPosInAirLos = ProfiledHostCall<NativeIsPosInAirLos>(),
+	.IsUnitInLos = ProfiledHostCall<NativeIsUnitInLos>(),
+	.IsUnitInAirLos = ProfiledHostCall<NativeIsUnitInAirLos>(),
+	.IsUnitInRadar = ProfiledHostCall<NativeIsUnitInRadar>(),
+	.IsUnitInJammer = ProfiledHostCall<NativeIsUnitInJammer>(),
+	.GetRadarErrorParams = ProfiledHostCall<NativeGetRadarErrorParams>(),
+	.GetClosestValidPosition = ProfiledHostCall<NativeGetClosestValidPosition>(),
 };

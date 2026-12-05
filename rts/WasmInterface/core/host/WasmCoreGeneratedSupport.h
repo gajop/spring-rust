@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "System/FrameStageProfile.h"
 #include <array>
 #include "System/GamePerformanceLog.h"
 #include <cstdint>
@@ -26,6 +27,7 @@ inline std::int32_t NativeErrorCode(const Error* error)
 }
 
 class ImportGuard {
+	spring::frame_stage::Boundary boundary{spring::frame_stage::Crossing::Host};
 	WasmFloatEnvironment floatEnvironment;
 	spring::game_perf::Scope perfScope{spring::game_perf::Kind::Import};
 public:

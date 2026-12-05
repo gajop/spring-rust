@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include <algorithm>
 
 #include "Projectile.h"
@@ -165,6 +166,7 @@ static void MAPPOS_SANITY_CHECK(const float3 v)
 template<bool synced>
 void CProjectileHandler::UpdateProjectilesImpl()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileUpdate);
 	SCOPED_TIMER("Sim::Projectiles::Update");
 
 	auto& pc = projectiles[synced];
@@ -199,6 +201,7 @@ void CProjectileHandler::UpdateProjectilesImpl()
 	if constexpr (synced) {
 
 		SCOPED_TIMER("Sim::Projectiles::UpdateSyncedST");
+		spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileSyncedUpdate);
 		for (size_t i = 0; i < pc.size(); ++i) {
 			CProjectile* p = pc[i];
 			assert(p != nullptr);
@@ -327,6 +330,7 @@ uint32_t CProjectileHandler::SyncedRandInt  (uint32_t N) { return gsRNG.NextInt(
 
 void CProjectileHandler::Update()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::Projectiles);
 	{
 		SCOPED_TIMER("Sim::Projectiles");
 
@@ -584,11 +588,11 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		const float3 ppos1 = p->pos + p->speed;
 		// const float3 ppos1 = p->pos + p->dir * (p->speed.w + p->radius);
 
-		quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures, &tempRepulsers);
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileBroadPhase, true); quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures, &tempRepulsers); }
 
-		CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1); tempRepulsers.clear();
-		CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1); tempUnits.clear();
-		CheckFeatureCollisions(p, tempFeatures , ppos0, ppos1); tempFeatures.clear();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileShieldCollision, true); CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1); } tempRepulsers.clear();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileUnitCollision, true); CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1); } tempUnits.clear();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileFeatureCollision, true); CheckFeatureCollisions(p, tempFeatures , ppos0, ppos1); } tempFeatures.clear();
 	}
 }
 
@@ -647,13 +651,14 @@ void CProjectileHandler::CheckGroundCollisions(bool synced)
 
 void CProjectileHandler::CheckCollisions()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileCollisions);
 	SCOPED_TIMER("Sim::Projectiles::Collisions");
 
 	CheckUnitFeatureCollisions(true ); // changes simulation state
 	CheckUnitFeatureCollisions(false); // does not change simulation state
 
-	CheckGroundCollisions(true ); // changes simulation state
-	CheckGroundCollisions(false); // does not change simulation state
+	{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileGroundCollision); CheckGroundCollisions(true ); } // changes simulation state
+	{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileGroundCollision); CheckGroundCollisions(false); } // does not change simulation state
 }
 
 

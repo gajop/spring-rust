@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include "Rendering/GL/myGL.h"
 
 #include <Rml/Backends/RmlUi_Backend.h>
@@ -1602,6 +1603,9 @@ bool CGame::Draw() {
 	RmlGui::Update();
 	const spring_time currentTimePreDraw = spring_gettime();
 
+	if (spring::frame_stage::OutputPath() != nullptr)
+		spring::frame_stage::Measure::phase = globalRendering->drawFrame;
+	spring::frame_stage::Frame drawProfile(spring::frame_stage::Stage::Draw, globalRendering->drawFrame);
 	SCOPED_SPECIAL_TIMER("Draw");
 	SCOPED_GL_DEBUGGROUP("Draw");
 	RenderProfile::Frame renderProfile(globalRendering->drawFrame, gs->frameNum);
@@ -1940,15 +1944,24 @@ void CGame::SimFrame() {
 
 	// everything from here is simulation
 	{
+		using spring::frame_stage::Frame;
+		using spring::frame_stage::Measure;
+		using spring::frame_stage::Stage;
+		if (spring::frame_stage::OutputPath() != nullptr)
+			Measure::phase = gs->frameNum;
+		Frame simProfile(Stage::Sim, gs->frameNum);
 		SCOPED_SPECIAL_TIMER("Sim");
 
 		// Lua unit scripts change piece positions and orientations in eventHandler.GameFrame(gs->frameNum);
 		// so we need to save the previous unit state before it happened
-		unitHandler.UpdatePreFrame();
-		featureHandler.UpdatePreFrame();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::PreFrame);
+			unitHandler.UpdatePreFrame();
+			featureHandler.UpdatePreFrame();
+		}
 
 		{
 			SCOPED_TIMER("Sim::GameFrame");
+			spring::frame_stage::Measure measure(spring::frame_stage::Stage::GameFrame);
 
 			// keep garbage-collection rate tied to sim-speed
 			// (fixed 30Hz gc is not enough while catching up)
@@ -1957,17 +1970,19 @@ void CGame::SimFrame() {
 
 			eventHandler.GameFrame(gs->frameNum);
 		}
-		WasmCoreHost::FlushSyncedJobs();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::Jobs); WasmCoreHost::FlushSyncedJobs(); }
 
-		helper->Update();
-		readMap->Update();
-		smoothGround.UpdateSmoothMesh();
-		mapDamage->Update();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::MapAndTerrain);
+			helper->Update();
+			readMap->Update();
+			smoothGround.UpdateSmoothMesh();
+			mapDamage->Update();
+		}
 		unitHandler.Update();
-		pathManager->Update();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::Path); pathManager->Update(); }
 		projectileHandler.Update();
-		NanoParticles::system.Update();
-		featureHandler.Update();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::NanoParticles); NanoParticles::system.Update(); }
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::Features); featureHandler.Update(); }
 		{
 			/* The default GAME_SPEED is 30, which doesn't divide 1000 well,
 			 * so scripts will perceive 990ms per second. But this is fine,
@@ -1978,25 +1993,32 @@ void CGame::SimFrame() {
 			static constexpr int tickMs = 1000 / GAME_SPEED;
 
 			SCOPED_TIMER("Sim::Script");
+			spring::frame_stage::Measure measure(spring::frame_stage::Stage::Scripts);
 			unitScriptEngine->Tick(tickMs);
 
 			unitHandler.UpdatePostAnimation();
 		}
 		if (nativeInterfaceSystem != nullptr)
 			nativeInterfaceSystem->Tick(gs->frameNum);
-		envResHandler.Update();
-		losHandler->Update();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::Environment); envResHandler.Update(); }
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::LosRadar); losHandler->Update(); }
 		// dead ghosts have to be updated in sim, after los,
 		// to make sure they represent the current knowledge correctly.
 		// should probably be split from drawer
-		CUnitDrawer::UpdateGhostedBuildings();
-		interceptHandler.Update(false);
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::GhostsAndIntercept);
+			CUnitDrawer::UpdateGhostedBuildings();
+			interceptHandler.Update(false);
+		}
 
-		teamHandler.GameFrame(gs->frameNum);
-		playerHandler.GameFrame(gs->frameNum);
-		eventHandler.GameFramePost(gs->frameNum);
-		WasmCoreHost::EndSyncedJobsFrame();
-		WasmSyncVerification::EndFrame(gs->frameNum);
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::TeamsPlayers);
+			teamHandler.GameFrame(gs->frameNum);
+			playerHandler.GameFrame(gs->frameNum);
+		}
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::PostFrame);
+			eventHandler.GameFramePost(gs->frameNum);
+			WasmCoreHost::EndSyncedJobsFrame();
+			WasmSyncVerification::EndFrame(gs->frameNum);
+		}
 	}
 
 	if (spring::game_perf::Enabled()) {
