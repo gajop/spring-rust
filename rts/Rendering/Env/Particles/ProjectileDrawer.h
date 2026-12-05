@@ -151,6 +151,7 @@ private:
 		int drawId;
 		uint8_t drawFlags;
 		bool recursive;
+		bool synced;
 		bool scriptedDraw;
 	};
 	static void DrawProjectileModel(const CProjectile* projectile);

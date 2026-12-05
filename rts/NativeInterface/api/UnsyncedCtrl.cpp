@@ -335,8 +335,13 @@ static void NativeSetProjectileLuaDraw(const SetProjectileLuaDrawQuery* query, S
 	result->error = nullptr;
 	result->success = false;
 
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		result->error = &NOT_AVAILABLE_ERROR;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snapshot->FindProjectile(query->projectileID) == nullptr) {
+			result->error = &INVALID_ARGUMENT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderProjectileLuaDraw(query->projectileID, query->luaDraw);
+		result->success = true;
 		return;
 	}
 

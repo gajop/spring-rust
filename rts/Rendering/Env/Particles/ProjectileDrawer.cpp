@@ -978,6 +978,7 @@ void CProjectileDrawer::CaptureWorldDraw(bool drawGround, bool drawWater)
 				model.team = projectile->GetTeamID();
 				model.drawId = projectile->id;
 				model.drawFlags = projectile->drawFlag;
+				model.synced = projectile->synced;
 				model.scriptedDraw = projectile->luaDraw;
 				if (projectile->weapon) {
 					const auto* weapon = static_cast<const CWeaponProjectile*>(projectile);
@@ -1359,7 +1360,10 @@ void CProjectileDrawer::DrawProjectileModel(const ModelProjectile& projectile)
 	if (projectile.piece != nullptr)
 		glRotatef(projectile.spinAngle, projectile.spinAxis.x, projectile.spinAxis.y, projectile.spinAxis.z);
 
-	if (projectile.scriptedDraw && eventHandler.DrawProjectileByID(projectile.drawId))
+	const bool scriptedDraw = projectile.synced
+		? SimRenderBridge::GetRenderProjectileLuaDraw(projectile.drawId, projectile.scriptedDraw)
+		: projectile.scriptedDraw;
+	if (scriptedDraw && eventHandler.DrawProjectileByID(projectile.drawId))
 		return;
 
 	if (projectile.piece == nullptr) {
