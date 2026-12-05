@@ -139,6 +139,7 @@
 #include "System/FileSystem/VFSModes.h"
 #include "System/LoadSave/LoadSaveHandler.h"
 #include "System/LoadSave/DemoRecorder.h"
+#include "System/Log/FramePrefixer.h"
 #include "System/Log/ILog.h"
 #include "System/Platform/Misc.h"
 #include "System/Platform/Watchdog.h"
@@ -2099,6 +2100,8 @@ void CGame::SimFrame() {
 
 	// note: starts at -1, first actual frame is 0
 	gs->frameNum += 1;
+	if (SimRenderBridge::IsSimThread())
+		log_framePrefixer_setConcurrentFrame(gs->frameNum);
 	spring::game_perf::Frame perfFrame("sim", gs->frameNum);
 	for (const auto& [frame, command]: spring::game_perf::Inputs()) {
 		if (frame > gs->frameNum) break;

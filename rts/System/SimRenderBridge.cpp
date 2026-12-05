@@ -62,6 +62,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/GlobalConfig.h"
+#include "System/Log/FramePrefixer.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/TracyDefs.h"
 #include "System/Sync/FPUCheck.h"
@@ -1234,7 +1235,7 @@ void StartSimThread(CGame* gamePtr)
 			slot.events.clear();
 		if (auto* native = NativeInterfaceSystem::s_instance) {
 			if (auto* wasm = native->GetWasmInterfaceSystem(); wasm != nullptr && !wasm->PrepareOverlap()) {
-				LOG("SimRenderOverlap is unavailable because the match's Wasm imports were linked with the setting off");
+				LOG("SimRenderOverlap is unavailable for the match's loaded Wasm modules");
 				return;
 			}
 		}
@@ -1279,6 +1280,7 @@ void StartSimThread(CGame* gamePtr)
 		// No allocation or other fallible work after changing live selection.
 		selectedUnitsHandler.DetachDeathDependencesForOverlap();
 		renderSnapshot = &g_slots[g_renderReadIdx];
+		log_framePrefixer_setConcurrentFrame(gs->frameNum);
 		running.store(true, std::memory_order_release);
 	} catch (const std::exception& ex) {
 		ClearOverlapState();
@@ -1302,6 +1304,7 @@ void StopSimThread()
 	g_simThread.join();
 
 	running.store(false, std::memory_order_release);
+	log_framePrefixer_clearConcurrentFrame();
 	g_simError = nullptr;
 	ClearOverlapState();
 }
