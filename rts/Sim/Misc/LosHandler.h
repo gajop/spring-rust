@@ -4,6 +4,7 @@
 #define LOS_HANDLER_H
 
 #include "System/SimRenderState.h"
+#include <atomic>
 #include <vector>
 #include <deque>
 
@@ -167,9 +168,9 @@ public:
 	LosType type = LOS_TYPE_LOS;
 	LosAlgoType algoType = LOS_ALGO_RAYCAST;
 
-	static size_t cacheFails;
-	static size_t cacheHits;
-	static size_t cacheRefs;
+	static std::atomic<size_t> cacheFails;
+	static std::atomic<size_t> cacheHits;
+	static std::atomic<size_t> cacheRefs;
 
 	spring::unordered_map<int, std::vector<SLosInstance*> > instanceHashes;
 

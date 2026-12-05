@@ -60,7 +60,7 @@ CR_REG_METADATA(CGlobalUnsynced, (
 
 void CGlobalUnsynced::ResetState()
 {
-	simFPS = 0.0f;
+	simFPS.store(0.0f, std::memory_order_relaxed);
 
 	avgSimFrameTime = 0.001f;
 	avgDrawFrameTime = 0.001f;

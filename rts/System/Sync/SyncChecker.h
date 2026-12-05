@@ -26,26 +26,15 @@ class CSyncChecker {
 		 * Whether one thread (doesn't have to be the current thread!!!) is currently processing a SimFrame.
 		 */
 		static bool InSyncedCode() {
-			if (!SimRenderBridge::IsRunning())
-				return inSyncedCode > 0;
-			return SimRenderBridge::detail::renderSnapshot == nullptr &&
-				std::atomic_ref(inSyncedCode).load(std::memory_order_relaxed) > 0;
+			return inSyncedCode.load(std::memory_order_relaxed) > 0 &&
+				SimRenderBridge::detail::renderSnapshot == nullptr;
 		}
 		static void EnterSyncedCode() {
-			if (SimRenderBridge::IsRunning())
-				std::atomic_ref(inSyncedCode).fetch_add(1, std::memory_order_relaxed);
-			else
-				++inSyncedCode;
+			inSyncedCode.fetch_add(1, std::memory_order_relaxed);
 		}
 		static void LeaveSyncedCode() {
-			if (SimRenderBridge::IsRunning()) {
-				auto counter = std::atomic_ref(inSyncedCode);
-				assert(counter.load(std::memory_order_relaxed) > 0);
-				counter.fetch_sub(1, std::memory_order_relaxed);
-			} else {
-				assert(inSyncedCode > 0);
-				--inSyncedCode;
-			}
+			assert(inSyncedCode.load(std::memory_order_relaxed) > 0);
+			inSyncedCode.fetch_sub(1, std::memory_order_relaxed);
 		}
 
 		/**
@@ -97,7 +86,7 @@ class CSyncChecker {
 		 *
 		 * Whether one thread (doesn't have to current thread!!!) is currently processing a SimFrame.
 		 */
-		alignas(std::atomic_ref<int>::required_alignment) static int inSyncedCode;
+		static std::atomic<int> inSyncedCode;
 
 #ifdef SYNC_HISTORY
 		/**

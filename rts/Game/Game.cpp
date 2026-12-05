@@ -1416,7 +1416,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 		const float diffMilliSecs = (currentTime - lsft).toMilliSecsf();
 
 		if (diffMilliSecs >= 1000.0f) {
-			gu->simFPS = (curFrameNum - lsf) / (diffMilliSecs * 0.001f);
+			gu->simFPS.store((curFrameNum - lsf) / (diffMilliSecs * 0.001f), std::memory_order_relaxed);
 			lsft = currentTime;
 			lsf = curFrameNum;
 		}
@@ -1434,13 +1434,14 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	}
 
 	const bool newSimFrame = (lastSimFrame != curFrameNum);
+	const float simFPS = gu->simFPS.load(std::memory_order_relaxed);
 	numDrawFrames++;
 	globalRendering->drawFrame = std::max(1U, globalRendering->drawFrame + 1);
 	globalRendering->lastFrameStart = currentTime;
 	// Update the interpolation coefficient (globalRendering->timeOffset)
 	if (renderSnap != nullptr) {
 		if (!curPaused && !curPreSim && !videoCapturing->AllowRecord()) {
-			globalRendering->weightedSpeedFactor = 0.001f * std::max(1.0f, gu->simFPS);
+			globalRendering->weightedSpeedFactor = 0.001f * std::max(1.0f, simFPS);
 			globalRendering->lastTimeOffset = globalRendering->timeOffset;
 			globalRendering->timeOffset = std::clamp(
 				(currentTime - renderSnap->simTime).toMilliSecsf() * globalRendering->weightedSpeedFactor,
@@ -1449,7 +1450,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 			globalRendering->timeOffset = videoCapturing->GetTimeOffset();
 		}
 	} else if (!gs->paused && !IsSimLagging() && !gs->PreSimFrame() && !videoCapturing->AllowRecord()) {
-		globalRendering->weightedSpeedFactor = 0.001f * gu->simFPS;
+		globalRendering->weightedSpeedFactor = 0.001f * simFPS;
 		globalRendering->lastTimeOffset = globalRendering->timeOffset;
 		globalRendering->timeOffset = (currentTime - lastFrameTime).toMilliSecsf() * globalRendering->weightedSpeedFactor;
 
@@ -1464,7 +1465,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 		// This makes the calculation of the timeOffset of the next draw frame after simframe incorrect (too small),
 		// if the previous draw frame had a large timeOffset
 
-		float drawsimratio = gu->simFPS * gu->avgFrameTime * 0.001f; // This should be like 0.5 for 60hz draw 30hz sim
+		float drawsimratio = simFPS * gu->avgFrameTime * 0.001f; // This should be like 0.5 for 60hz draw 30hz sim
 		float LTO = globalRendering->lastTimeOffset;
 		float CTO = globalRendering->timeOffset;
 

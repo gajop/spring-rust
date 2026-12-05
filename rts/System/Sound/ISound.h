@@ -69,7 +69,7 @@ public:
 
 	bool LoadSoundDefs(LuaParser* defsParser);
 
-	virtual const float3& GetListenerPos() const = 0;
+	virtual float3 GetListenerPos() const = 0;
 
 	virtual std::vector<std::string> GetSoundDevices() = 0;
 public:

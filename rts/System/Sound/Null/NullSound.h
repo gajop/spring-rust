@@ -44,7 +44,7 @@ public:
 	bool CanLoadSoundDefs() const override { return true; }
 	bool LoadSoundDefsImpl(LuaParser* defsParser) override { return false; }
 
-	const float3& GetListenerPos() const override { return ZeroVector; }
+	float3 GetListenerPos() const override { return ZeroVector; }
 
 	std::vector<std::string> GetSoundDevices() override { return std::vector<std::string>(); };
 };

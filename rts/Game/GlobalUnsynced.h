@@ -56,7 +56,7 @@ public:
 	 * simFPS ~= GAME_SPEED * gs->wantedSpeedFactor;
 	 * Only differs if the client lags or reconnects.
 	 */
-	float simFPS = 0.0f;
+	std::atomic<float> simFPS{0.0f};
 
 	/**
 	 * @brief average frame time (in ms)

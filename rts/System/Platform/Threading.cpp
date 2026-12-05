@@ -14,6 +14,7 @@
 #endif
 
 #include <functional>
+#include <atomic>
 #include <memory>
 #include <numeric>
 #include <cinttypes>
@@ -81,7 +82,7 @@ namespace Threading {
 	thread_local std::shared_ptr<ThreadControls> localThreadControls;
 #endif
 
-	static NativeThreadId nativeThreadIDs[THREAD_IDX_LAST] = {};
+	static std::atomic<NativeThreadId> nativeThreadIDs[THREAD_IDX_LAST] = {};
 	static Error threadError;
 
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__OpenBSD__)
@@ -465,7 +466,7 @@ namespace Threading {
 		//   (threads are joined and respawned when reloading, so KISS here)
 		//   other threads never call Set*Thread more than once, no need for
 		//   caching
-		nativeThreadIDs[threadIndex] = Threading::GetCurrentThreadId();
+		nativeThreadIDs[threadIndex].store(Threading::GetCurrentThreadId(), std::memory_order_relaxed);
 
 		switch (threadIndex) {
 			case THREAD_IDX_LOAD: {
@@ -491,19 +492,19 @@ namespace Threading {
 	void  SetFileSysThread() { SetThreadID(THREAD_IDX_VFSI); }
 	void SetWatchDogThread() { SetThreadID(THREAD_IDX_WDOG); }
 
-	bool IsMainThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_MAIN]); }
+	bool IsMainThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_MAIN].load(std::memory_order_relaxed)); }
 	bool IsMainThread(                       ) { return IsMainThread(Threading::GetCurrentThreadId()); }
 
-	bool IsGameLoadThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_LOAD]); }
+	bool IsGameLoadThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_LOAD].load(std::memory_order_relaxed)); }
 	bool IsGameLoadThread(                       ) { return IsGameLoadThread(Threading::GetCurrentThreadId()); }
 
-	bool IsAudioThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_SND]); }
+	bool IsAudioThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_SND].load(std::memory_order_relaxed)); }
 	bool IsAudioThread(                       ) { return IsAudioThread(Threading::GetCurrentThreadId()); }
 
-	bool IsFileSysThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_VFSI]); }
+	bool IsFileSysThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_VFSI].load(std::memory_order_relaxed)); }
 	bool IsFileSysThread(                       ) { return IsFileSysThread(Threading::GetCurrentThreadId()); }
 
-	bool IsWatchDogThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_WDOG]); }
+	bool IsWatchDogThread(NativeThreadId threadID) { return NativeThreadIdsEqual(threadID, nativeThreadIDs[THREAD_IDX_WDOG].load(std::memory_order_relaxed)); }
 	bool IsWatchDogThread(                       ) { return IsWatchDogThread(Threading::GetCurrentThreadId()); }
 
 	void SetThreadName(const std::string& newname)
