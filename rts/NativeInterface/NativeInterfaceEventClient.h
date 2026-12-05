@@ -451,11 +451,23 @@ public:
 		std::span<const float> args, std::span<float> retValues,
 		uint32_t& retCount, bool& found) override;
 	void Detach(uint32_t instanceId) override;
+	void StartCreate(CNativeUnitScript* script) override;
 	void Tick(uint32_t frame) override;
 
 	NativeUnitScriptBackend* CusBackend() { return this; }
 
 private:
+	void FlushCusCreates();
+
+	struct PendingCusCreate {
+		int unitID;
+		std::uint32_t instanceID;
+	};
+
+	std::vector<PendingCusCreate> m_pendingCusCreates;
+	std::uint32_t m_nativeCallDepth = 0;
+	bool m_flushingCusCreates = false;
+
 	// Dispatch a native query to the Core guest set. `nativeResult`, when
 	// supplied, points at the generated native result struct for result-bearing
 	// callins.

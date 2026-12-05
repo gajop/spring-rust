@@ -785,7 +785,6 @@ bool NativeInterfaceSystem::AttachCusScript(int unitID, std::uint32_t instanceID
 		unit, client->CusBackend(), instanceID, capabilities);
 	if (script == nullptr)
 		return false;
-	script->Create();
-	unit->RefreshWeaponPieces();
+	client->StartCreate(static_cast<CNativeUnitScript*>(script));
 	return true;
 }

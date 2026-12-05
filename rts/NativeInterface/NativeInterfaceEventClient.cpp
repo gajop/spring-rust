@@ -165,7 +165,11 @@ namespace {
 	do { \
 		RECOIL_DETAILED_TRACY_ZONE; \
 		ScopedNativeContextOwner ownerScope(*this); \
+		++m_nativeCallDepth; \
 		InvokeNative(#Function, m_loggedNativeError, Function, Interface, __VA_ARGS__); \
+		--m_nativeCallDepth; \
+		if (!m_pendingCusCreates.empty()) \
+			FlushCusCreates(); \
 	} while (false)
 
 NativeInterfaceEventClient::NativeInterfaceEventClient(NativeInterface* nativeInterface,
@@ -594,6 +598,43 @@ void NativeInterfaceEventClient::Detach(uint32_t instanceId)
 		LOG_L(L_ERROR, "CUS detach failed: %s", result.error->message);
 }
 
+void NativeInterfaceEventClient::StartCreate(CNativeUnitScript* script)
+{
+	if (script == nullptr || script->GetUnit() == nullptr)
+		return;
+
+	// The attaching module can install its instance state after Attach returns.
+	// Wait for the outer entry before the same Create and piece refresh that
+	// Core-Wasm performs on return from its guest.
+	m_pendingCusCreates.push_back({script->GetUnit()->id, script->GetInstanceId()});
+	FlushCusCreates();
+}
+
+void NativeInterfaceEventClient::FlushCusCreates()
+{
+	if (m_nativeCallDepth != 0 || m_flushingCusCreates || m_moduleData == nullptr)
+		return;
+
+	m_flushingCusCreates = true;
+	while (!m_pendingCusCreates.empty()) {
+		std::vector<PendingCusCreate> ready;
+		ready.swap(m_pendingCusCreates);
+		for (const auto& pending : ready) {
+			auto* script = FindNativeUnitScript(pending.unitID, pending.instanceID);
+			if (script == nullptr)
+				continue;
+
+			if (script->HasCapability(CUS_CAP_CREATE))
+				script->Create();
+
+			// Create can replace its script or destroy its unit.
+			if (auto* live = FindNativeUnitScript(pending.unitID, pending.instanceID); live != nullptr)
+				live->GetUnit()->RefreshWeaponPieces();
+		}
+	}
+	m_flushingCusCreates = false;
+}
+
 void NativeInterfaceEventClient::Tick(uint32_t frame)
 {
 	if (m_CusTickFuncPtr == nullptr || m_moduleData == nullptr)
@@ -633,6 +674,7 @@ void* NativeInterfaceEventClient::Initialize() {
 
 	m_moduleData = result.moduleData;
 	m_initialized = true;
+	FlushCusCreates();
 	return m_moduleData;
 }
 
