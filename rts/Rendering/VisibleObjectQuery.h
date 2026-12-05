@@ -36,7 +36,7 @@ bool CollectSpatial(Drawer& drawer, size_t population)
 		return false;
 
 	CCamera* cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_VISCUL);
-	cam->CalcFrustumLines(readMap->GetCurrMinHeight() - 100.0f, readMap->GetCurrMaxHeight() + 100.0f, SQUARE_SIZE);
+	cam->CalcFrustumLines(readMap->GetDrawMinHeight() - 100.0f, readMap->GetDrawMaxHeight() + 100.0f, SQUARE_SIZE);
 
 	// Mirror GridVisibility's maxDist=1e9, extraSize=0 row bounds. Ordinary
 	// terrain maps keep that original implementation and incur no budgets.
