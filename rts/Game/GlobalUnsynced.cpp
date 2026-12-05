@@ -62,7 +62,7 @@ void CGlobalUnsynced::ResetState()
 {
 	simFPS.store(0.0f, std::memory_order_relaxed);
 
-	avgSimFrameTime = 0.001f;
+	avgSimFrameTime.store(0.001f, std::memory_order_relaxed);
 	avgDrawFrameTime = 0.001f;
 	avgFrameTime = 0.001f;
 

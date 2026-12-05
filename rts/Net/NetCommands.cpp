@@ -253,12 +253,13 @@ float CGame::GetNetMessageProcessingTimeLimit() const
 	//  -> try to spend minimum 20% of the time in drawing
 	//  -> use remaining 80% for reconnecting
 	// (maxSimFPS / minDrawFPS) is desired number of simframes per drawframe
-	const float maxSimFPS    = (1.0f - globalConfig.minSimDrawBalance) * 1000.0f / std::max(0.01f, gu->avgSimFrameTime);
+	const float simFrameTime = gu->avgSimFrameTime.load(std::memory_order_relaxed);
+	const float maxSimFPS    = (1.0f - globalConfig.minSimDrawBalance) * 1000.0f / std::max(0.01f, simFrameTime);
 	const float drawFrameTime = gu->avgDrawFrameTime;
 	const float minDrawFPS   =         globalConfig.minSimDrawBalance  * 1000.0f / std::max(0.01f, drawFrameTime);
 	const float simDrawRatio = maxSimFPS / minDrawFPS;
 
-	return std::clamp(simDrawRatio * gu->avgSimFrameTime, 5.0f, 1000.0f / globalConfig.minDrawFPS);
+	return std::clamp(simDrawRatio * simFrameTime, 5.0f, 1000.0f / globalConfig.minDrawFPS);
 }
 
 bool CGame::ClientReadNet()

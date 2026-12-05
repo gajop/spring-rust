@@ -980,7 +980,7 @@ void CGameServer::LagProtection()
 #else
 		const float invSimDrawFract = 1.0f - globalConfig.minSimDrawBalance;
 #endif
-		const float maxSimFrameRate = (1000.0f / gu->avgSimFrameTime) * invSimDrawFract;
+		const float maxSimFrameRate = (1000.0f / gu->avgSimFrameTime.load(std::memory_order_relaxed)) * invSimDrawFract;
 
 		const float maxNewSpeed = std::max(0.1f, ((maxSimFrameRate / GAME_SPEED) + internalSpeed) * 0.5f);
 		newSpeed = std::clamp(newSpeed, 0.1f, maxNewSpeed);

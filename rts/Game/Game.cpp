@@ -2249,8 +2249,8 @@ void CGame::SimFrame() {
 	if (spring::game_perf::StopFrame() >= 0 && gs->frameNum >= spring::game_perf::StopFrame())
 		gu->globalQuit = true;
 	lastSimFrameTime = spring_gettime();
-	gu->avgSimFrameTime = mix(gu->avgSimFrameTime, (lastSimFrameTime - lastFrameTime).toMilliSecsf(), 0.05f);
-	gu->avgSimFrameTime = std::max(gu->avgSimFrameTime, 0.01f);
+	const float avgSimFrameTime = mix(gu->avgSimFrameTime.load(std::memory_order_relaxed), (lastSimFrameTime - lastFrameTime).toMilliSecsf(), 0.05f);
+	gu->avgSimFrameTime.store(std::max(avgSimFrameTime, 0.01f), std::memory_order_relaxed);
 
 	eventHandler.DbgTimingInfo(TIMING_SIM, lastFrameTime, lastSimFrameTime);
 

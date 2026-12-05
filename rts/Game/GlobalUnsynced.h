@@ -61,7 +61,7 @@ public:
 	/**
 	 * @brief average frame time (in ms)
 	 */
-	float avgSimFrameTime = 0.001f;
+	std::atomic<float> avgSimFrameTime{0.001f};
 	float avgDrawFrameTime = 0.001f;
 	float avgFrameTime = 0.001f;
 
