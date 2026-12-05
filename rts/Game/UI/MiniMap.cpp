@@ -9,6 +9,8 @@
 #include "CommandColors.h"
 #include "GuiHandler.h"
 #include "MiniMap.h"
+
+#include "Game/Game.h"
 #include "MouseHandler.h"
 #include "TooltipConsole.h"
 #include "Game/Camera.h"
@@ -1187,6 +1189,13 @@ void CMiniMap::Update()
 
 	if (!renderToTexture)
 		return;
+
+	// The native minimap is part of the interface. Slaved and dual-screen
+	// minimaps can still be drawn while the interface is hidden.
+	if (game->hideInterface && !slaveDrawMode && !globalRendering->dualScreenMode) {
+		viewNeedsUpdate = true;
+		return;
+	}
 
 	static spring_time nextDrawScreen = spring_gettime();
 
