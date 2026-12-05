@@ -696,7 +696,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 	out.units.clear();
 	out.quadStride = quadField.GetNumQuadsX();
-	out.unitQuads.clear();
+	out.unitQuadRanges.clear();
+	out.quadUnitIndices.clear();
 	out.pieces.clear();
 	out.pieceVolumes.clear();
 	out.unitRulesParams.clear();
@@ -739,9 +740,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 		UnitSnap us;
 		CaptureUnitSnap(u, numAllyTeams, &out, us);
-		us.quadOffset = out.unitQuads.size();
-		us.quadCount = u->quads.size();
-		out.unitQuads.insert(out.unitQuads.end(), u->quads.begin(), u->quads.end());
+		for (const int quad : u->quads)
+			out.unitQuadRanges.emplace(quad, std::pair{0u, 0u});
 		if (const auto* ai = u->commandAI; ai != nullptr) {
 			us.commandPage = ai->lastSelectedCommandPage;
 			us.commandDescOffset = out.unitCommandDescIndices.size();
@@ -754,6 +754,18 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			us.commandDescCount = out.unitCommandDescIndices.size() - us.commandDescOffset;
 		}
 		out.units.push_back(std::move(us));
+	}
+	// Preserve the simulation's traversal order within each occupied quad.
+	for (auto& [quadId, range] : out.unitQuadRanges) {
+		const auto offset = static_cast<std::uint32_t>(out.quadUnitIndices.size());
+		for (const auto* unit : quadField.GetQuad(quadId).units) {
+			if (unit->id < 0 || static_cast<std::size_t>(unit->id) >= out.unitIdToIdx.size())
+				continue;
+			const auto index = out.unitIdToIdx[unit->id];
+			if (index >= 0)
+				out.quadUnitIndices.push_back(index);
+		}
+		range = {offset, static_cast<std::uint32_t>(out.quadUnitIndices.size() - offset)};
 	}
 
 	// Teams
@@ -1038,16 +1050,6 @@ float3 RenderSnapshot::GetUnitErrorVector(const UnitSnap& u, int allyTeam) const
 	if (u.inRadarMask.Contains(allyTeam))
 		return u.posErrorVector * allyRadarErrorSize[allyTeam];
 	return u.posErrorVector * (baseRadarErrorSize * 2.0f);
-}
-
-void RenderSnapshot::EnsureUnitQuadCounts() const
-{
-	if (unitQuadCountsBuilt)
-		return;
-	unitQuadCounts.clear();
-	for (const int quad : unitQuads)
-		++unitQuadCounts[quad];
-	unitQuadCountsBuilt = true;
 }
 
 void RenderSnapshot::EnsureTeamIndex() const

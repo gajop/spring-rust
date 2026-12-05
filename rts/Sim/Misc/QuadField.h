@@ -94,6 +94,10 @@ public:
 	void GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const float3& dir, float length);
 	void GetQuadsOnWideRay(QuadFieldQuery& qfq, const float3& start, const float3& dir, float length, float width);
 
+	// Geometry-only queries, with caller-owned storage for snapshot readers.
+	void CollectQuads(std::vector<int>& quads, float3 pos, float radius) const;
+	void CollectQuadsOnRay(std::vector<int>& quads, const float3& start, const float3& dir, float length) const;
+
 	void GetUnitsAndFeaturesColVol(
 		const float3& pos,
 		const float radius,

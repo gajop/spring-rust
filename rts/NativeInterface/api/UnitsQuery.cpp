@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -750,16 +751,34 @@ static void NativeGetUnitsInSphere(const GetUnitsInSphereQuery* query, GetUnitsI
 	const float radiusSq = query->radius * query->radius;
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const float pad = query->radius + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
 		std::vector<int32_t> hits;
-		snap->ForEachUnitInBox(center.x - pad, center.z - pad, center.x + pad, center.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
-			if (!SnapMatchesAllegiance(u, query->allegiance) ||
-				!WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
-				return;
-			const float3 pos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
-			if (pos.SqDistance(center) <= radiusSq)
-				hits.push_back(u.id);
-		});
+		if (WasmUiVisibility::Active() && !WasmUiVisibility::FullRead()) {
+			const float pad = query->radius + std::max(64.0f, snap->baseRadarErrorSize * 2.0f);
+			snap->ForEachUnitInBox(center.x - pad, center.z - pad, center.x + pad, center.z + pad, [&](const SimRenderBridge::UnitSnap& u) {
+				if (!SnapMatchesAllegiance(u, query->allegiance) ||
+					!WasmUiVisibility::UnitPasses(u, WasmUiVisibility::UnitAccess::Visible))
+					return;
+				const float3 pos = u.pos + WasmUiVisibility::EffectiveUnitErrorVector(u, *snap);
+				if (pos.SqDistance(center) <= radiusSq)
+					hits.push_back(u.id);
+			});
+		} else {
+			static thread_local std::vector<int> quads;
+			static thread_local std::vector<std::uint8_t> seen;
+			quadField.CollectQuads(quads, center, query->radius);
+			seen.assign(snap->units.size(), 0);
+			for (const int quad : quads) {
+				for (const auto index : snap->GetQuadUnitIndices(quad)) {
+					if (std::exchange(seen[index], 1) != 0)
+						continue;
+					const auto& unit = snap->units[index];
+					const float distSq = unit.pos.SqDistance(center);
+					const float reach = query->radius + unit.radius;
+					if (distSq < reach * reach && distSq <= radiusSq && SnapMatchesAllegiance(unit, query->allegiance))
+						hits.push_back(unit.id);
+				}
+			}
+		}
 		int32_t* units = AllocateResult<int32_t>(hits.size(), result->error);
 		if (result->error != nullptr)
 			return;

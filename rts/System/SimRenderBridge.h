@@ -275,8 +275,6 @@ struct UnitSnap {
 	std::optional<unsigned int> activeBuildCommandTag;
 	std::uint32_t commandDescOffset = 0;
 	std::uint32_t commandDescCount = 0;
-	std::uint32_t quadOffset = 0;
-	std::uint32_t quadCount = 0;
 	int commandPage = 0;
 	std::uint32_t factoryCmdOffset = 0;
 	std::uint32_t factoryCmdCount = 0;
@@ -562,9 +560,8 @@ struct RenderSnapshot {
 	std::vector<UnitSnap> units;
 	std::vector<std::int32_t> unitIdToIdx;
 	int quadStride = 0;
-	std::vector<int> unitQuads;
-	mutable bool unitQuadCountsBuilt = false;
-	mutable spring::unordered_map<int, std::size_t> unitQuadCounts;
+	spring::unordered_map<int, std::pair<std::uint32_t, std::uint32_t>> unitQuadRanges;
+	std::vector<std::uint32_t> quadUnitIndices;
 	std::vector<UnitSnap> dyingUnits;
 	spring::unordered_map<std::int32_t, std::int32_t> dyingUnitIdToIdx;
 
@@ -649,11 +646,17 @@ struct RenderSnapshot {
 	void ClearLazyIndices() const {
 		teamIndexBuilt = false;
 		spatialGridBuilt = false;
-		unitQuadCountsBuilt = false;
 	}
 	void EnsureTeamIndex() const;
-	void EnsureUnitQuadCounts() const;
 	void EnsureSpatialGrid() const;
+
+	std::span<const std::uint32_t> GetQuadUnitIndices(int quad) const {
+		const auto it = unitQuadRanges.find(quad);
+		if (it == unitQuadRanges.end())
+			return {};
+		const auto [offset, count] = it->second;
+		return std::span(quadUnitIndices).subspan(offset, count);
+	}
 
 	const std::vector<std::uint32_t>& GetTeamUnitIndices(int teamId) const {
 		EnsureTeamIndex();

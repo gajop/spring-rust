@@ -281,9 +281,15 @@ void CQuadField::GetQuads(QuadFieldQuery& qfq, float3 pos, float radius)
 {
 	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
+	qfq.quads = tempQuads[qfq.threadOwner].ReserveVector();
+	CollectQuads(*qfq.quads, pos, radius);
+}
+
+void CQuadField::CollectQuads(std::vector<int>& quads, float3 pos, float radius) const
+{
+	quads.clear();
 	pos.AssertNaNs();
 	pos.ClampInBounds();
-	qfq.quads = tempQuads[qfq.threadOwner].ReserveVector();
 
 	const int2 min = WorldPosToQuadField(pos - radius);
 	const int2 max = WorldPosToQuadField(pos + radius);
@@ -300,7 +306,7 @@ void CQuadField::GetQuads(QuadFieldQuery& qfq, float3 pos, float radius)
 			assert(z < numQuadsZ);
 			const float3 quadPos = float3(x * quadSizeX + quadSizeX * 0.5f, 0, z * quadSizeZ + quadSizeZ * 0.5f);
 			if (pos.SqDistance2D(quadPos) < maxSqLength) {
-				qfq.quads->push_back(z * numQuadsX + x);
+				quads.push_back(z * numQuadsX + x);
 			}
 		}
 	}
@@ -340,6 +346,13 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 {
 	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
+	qfq.quads = tempQuads[qfq.threadOwner].ReserveVector();
+	CollectQuadsOnRay(*qfq.quads, start, dir, length);
+}
+
+void CQuadField::CollectQuadsOnRay(std::vector<int>& queryQuads, const float3& start, const float3& dir, float length) const
+{
+	queryQuads.clear();
 	dir.AssertNaNs();
 	start.AssertNaNs();
 
@@ -353,8 +366,6 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 		length = 0.0f;
 	}
 
-	auto& queryQuads = *(qfq.quads = tempQuads[qfq.threadOwner].ReserveVector());
-
 	const float3 to = start + (dir * length);
 
 	const bool noXdir = (math::floor(start.x * invQuadSize.x) == math::floor(to.x * invQuadSize.x));
@@ -364,7 +375,7 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 	// special case
 	if (noXdir && noZdir) {
 		queryQuads.push_back(WorldPosToQuadFieldIdx(start));
-		assert(static_cast<unsigned>(queryQuads.back()) < baseQuads.size());
+		assert(static_cast<unsigned>(queryQuads.back()) < static_cast<unsigned>(numQuadsX * numQuadsZ));
 		return;
 	}
 
@@ -382,7 +393,7 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 
 		for (unsigned x = startX; x <= finalX; x++) {
 			queryQuads.push_back(row + x);
-			assert(static_cast<unsigned>(queryQuads.back()) < baseQuads.size());
+			assert(static_cast<unsigned>(queryQuads.back()) < static_cast<unsigned>(numQuadsX * numQuadsZ));
 		}
 
 		return;
@@ -399,7 +410,7 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 	const int startZ = std::clamp <int> (startZuc, 0, numQuadsZ - 1);
 	const int finalZ = std::clamp <int> (finalZuc, 0, numQuadsZ - 1);
 
-	assert(finalZ < quadSizeZ);
+	assert(finalZ < numQuadsZ);
 
 	const float invDirZ = 1.0f / dir.z;
 
@@ -428,7 +439,7 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 
 		for (unsigned x = startX; x <= finalX; x++) {
 			queryQuads.push_back(row + x);
-			assert(static_cast<unsigned>(queryQuads.back()) < baseQuads.size());
+			assert(static_cast<unsigned>(queryQuads.back()) < static_cast<unsigned>(numQuadsX * numQuadsZ));
 		}
 	}
 }

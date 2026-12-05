@@ -320,7 +320,38 @@ static void NativeTraceRayUnits(const TraceRayUnitsQuery* query, TraceRayUnitsRe
 	const float3 dir(ray.direction.x, ray.direction.y, ray.direction.z);
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		TraceSnapshot(*snap, origin, dir, ray.length, true, false, false, result);
+		result->error = nullptr;
+		result->hit = false;
+		result->hitType = 0;
+		result->hitID = -1;
+		if (dir == ZeroVector || !(ray.length > 0.0f))
+			return;
+
+		// Match TraceRay's iteration and shortening of the segment after each hit.
+		static thread_local std::vector<int> quads;
+		quadField.CollectQuadsOnRay(quads, origin, dir, ray.length);
+		float length = ray.length;
+		for (const int quad : quads) {
+			for (const auto index : snap->GetQuadUnitIndices(quad)) {
+				const auto& unit = snap->units[index];
+				if (unit.isInVoid || (unit.collidableState & CSolidObject::CSTATE_BIT_QUADMAPRAYS) == 0 ||
+					!WasmUiVisibility::IsUnitInLos(unit))
+					continue;
+
+				float distance;
+				if (!SimRenderBridge::IntersectSnapshotObject(*snap, unit, origin, dir, origin + dir * length, distance) ||
+					distance >= length)
+					continue;
+				length = distance;
+				result->hitID = unit.id;
+			}
+		}
+		if (result->hitID >= 0) {
+			result->hit = true;
+			result->hitType = 1;
+			const float3 hitPos = origin + dir * length;
+			result->hitPos = {hitPos.x, hitPos.y, hitPos.z};
+		}
 		return;
 	}
 

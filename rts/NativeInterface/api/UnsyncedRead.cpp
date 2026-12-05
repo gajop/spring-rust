@@ -201,18 +201,28 @@ public:
 	{
 		ResetState();
 		snap = &snapshot;
-		snap->EnsureUnitQuadCounts();
 		const bool spatial = visibleobjects::CollectSpatial(*this, snap->units.size());
 		snap = nullptr;
 		return spatial;
 	}
 
-	bool Contains(const SimRenderBridge::RenderSnapshot& snapshot, const SimRenderBridge::UnitSnap& u) const
+	template<typename Visitor>
+	void Visit(const SimRenderBridge::RenderSnapshot& snapshot, Visitor visit)
 	{
-		const auto begin = snapshot.unitQuads.begin() + u.quadOffset;
-		return std::any_of(begin, begin + u.quadCount, [&](int quad) {
-			return std::binary_search(quads.begin(), quads.end(), quad);
-		});
+		if (!CollectVisible(snapshot)) {
+			for (const auto& unit : snapshot.units)
+				visit(unit);
+			return;
+		}
+		seen.assign(snapshot.units.size(), 0);
+		for (const auto units : quads) {
+			for (const auto index : units) {
+				if (seen[index] != 0)
+					continue;
+				seen[index] = 1;
+				visit(snapshot.units[index]);
+			}
+		}
 	}
 
 	void ResetState() override {
@@ -222,18 +232,18 @@ public:
 
 	void DrawQuad(int x, int y) override {
 		const int id = y * snap->quadStride + x;
-		const auto it = snap->unitQuadCounts.find(id);
-		if (it != snap->unitQuadCounts.end()) {
-			quads.push_back(id);
-			objectCount += it->second;
+		const auto units = snap->GetQuadUnitIndices(id);
+		if (!units.empty()) {
+			quads.push_back(units);
+			objectCount += units.size();
 		}
 	}
 
 	std::size_t GetObjectCount() const { return objectCount; }
 
 private:
-	// The shared visibility query visits quads in row order.
-	std::vector<int> quads;
+	std::vector<std::span<const std::uint32_t>> quads;
+	std::vector<std::uint8_t> seen;
 	const SimRenderBridge::RenderSnapshot* snap = nullptr;
 	std::size_t objectCount = 0;
 };
@@ -932,28 +942,25 @@ static void NativeGetVisibleUnits(const GetVisibleUnitsQuery* query, GetVisibleU
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		static CVisSnapshotUnitQuads visibleQuads;
-		const bool spatial = visibleQuads.CollectVisible(*snap);
 		visibleIDs.clear();
-		for (const auto& u : snap->units) {
-			if (spatial && !visibleQuads.Contains(*snap, u))
-				continue;
+		visibleQuads.Visit(*snap, [&](const auto& u) {
 			if (SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) || u.isInVoid)
-				continue;
+				return;
 			if (!includeIcons && u.isIcon)
-				continue;
+				return;
 			switch (query->teamID) {
 				case ALL_UNITS: break;
-				case MY_UNITS:    if (readTeam < 0 || u.team != readTeam) continue; break;
-				case ALLY_UNITS:  if (readAllyTeam < 0 || u.allyTeam != readAllyTeam) continue; break;
-				case ENEMY_UNITS: if (readAllyTeam < 0 || u.allyTeam == readAllyTeam) continue; break;
-				default:          if (query->teamID >= 0 && u.team != query->teamID) continue; break;
+				case MY_UNITS:    if (readTeam < 0 || u.team != readTeam) return; break;
+				case ALLY_UNITS:  if (readAllyTeam < 0 || u.allyTeam != readAllyTeam) return; break;
+				case ENEMY_UNITS: if (readAllyTeam < 0 || u.allyTeam == readAllyTeam) return; break;
+				default:          if (query->teamID >= 0 && u.team != query->teamID) return; break;
 			}
 			if (!fullView && !u.inLosMask.Contains(readAllyTeam))
-				continue;
+				return;
 			if (!camera->InView(u.drawMidPos, testRadius + (useUnitRadius ? u.drawRadius : 0.0f)))
-				continue;
+				return;
 			visibleIDs.push_back(u.id);
-		}
+		});
 		result->unitIDs = visibleIDs.empty() ? nullptr : visibleIDs.data();
 		result->count = visibleIDs.size();
 		return;
