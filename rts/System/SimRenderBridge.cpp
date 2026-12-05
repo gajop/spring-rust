@@ -75,12 +75,6 @@ CONFIG(bool, SimRenderOverlap).defaultValue(false).description(
 
 namespace SimRenderBridge {
 
-namespace detail {
-	std::atomic<bool> running{false};
-	thread_local bool isSimThread = false;
-	thread_local const RenderSnapshot* renderSnapshot = nullptr;
-}
-
 namespace {
 
 using detail::running;

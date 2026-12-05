@@ -288,6 +288,7 @@ endif()
 	set(test_src
 			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Sync/TestSyncedPrimitive.cpp"
 			"${ENGINE_SOURCE_DIR}/System/Sync/SyncChecker.cpp"
+			"${ENGINE_SOURCE_DIR}/System/SimRenderState.cpp"
 			${test_Catch_main}
 		)
 
