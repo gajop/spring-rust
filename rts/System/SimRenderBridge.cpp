@@ -77,6 +77,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/GlobalConfig.h"
+#include "System/LoadSave/LoadSaveHandler.h"
 #include "System/Log/FramePrefixer.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/TracyDefs.h"
@@ -131,6 +132,8 @@ struct WaitCommandRequest {
 };
 std::vector<WaitCommandRequest> g_waitCommands;
 std::optional<std::pair<int, int>> g_pendingParticleLimits;
+std::vector<SaveFileData> g_pendingSaves;
+std::atomic<bool> g_saveReady{false};
 HandoffMutex g_cameraMutex;
 float3 g_renderCameraPos;
 float3 g_simCameraPos;
@@ -954,6 +957,11 @@ void SimThreadMain(CGame* gamePtr)
 	g_simCv.wait(lock, [] { return g_stopRequested || IsRunning(); });
 	LOG("[SimRenderBridge] Dedicated Sim thread started");
 	while (!g_stopRequested) {
+		if (!g_pendingSaves.empty()) {
+			g_saveReady.store(true, std::memory_order_release);
+			g_simCv.wait(lock, [] { return g_stopRequested || !g_saveReady.load(std::memory_order_relaxed); });
+			continue;
+		}
 		lock.unlock();
 		const int previousFrame = gs->frameNum;
 		try {
@@ -980,7 +988,7 @@ void SimThreadMain(CGame* gamePtr)
 			break;
 		}
 		lock.lock();
-		if (!g_stopRequested && gs->frameNum == previousFrame)
+		if (!g_stopRequested && g_pendingSaves.empty() && gs->frameNum == previousFrame)
 			g_simCv.wait_for(lock, std::chrono::milliseconds(1));
 	}
 	isSimThread = false;
@@ -1568,6 +1576,8 @@ void StopSimThread()
 	g_simulationActions.clear();
 	g_waitCommands.clear();
 	g_pendingParticleLimits.reset();
+	g_pendingSaves.clear();
+	g_saveReady.store(false, std::memory_order_relaxed);
 	ClearOverlapState();
 }
 
@@ -1607,7 +1617,8 @@ void QueueSimulationAction(std::string action)
 void QueueWaitCommand(const Command& command)
 {
 	const auto* snapshot = RenderSnapshotPtr();
-	assert(snapshot != nullptr);
+	if (snapshot == nullptr)
+		return;
 	WaitCommandRequest request;
 	request.command = command;
 	for (const int id : selectedUnitsHandler.selectedUnits) {
@@ -1668,6 +1679,48 @@ void QueueParticleLimits(int particles, int nanoParticles)
 		g_pendingParticleLimits.emplace(particles, nanoParticles);
 	}
 	NotifySimWorker();
+}
+
+void QueueSave(std::string path, std::string args)
+{
+	{
+		std::lock_guard lock(g_simMutex);
+		g_pendingSaves.push_back({std::move(path), std::move(args)});
+	}
+	NotifySimWorker();
+}
+
+bool SaveReady()
+{
+	return g_saveReady.load(std::memory_order_acquire);
+}
+
+void WritePendingSaves()
+{
+	assert(SaveReady() && IsRenderThread());
+	// The worker is at a frame boundary. The save includes main-thread
+	// state such as groups as well as the live simulation.
+	std::vector<SaveFileData> saves;
+	{
+		std::lock_guard lock(g_simMutex);
+		saves.swap(g_pendingSaves);
+	}
+	struct ResumeWorker {
+		~ResumeWorker()
+		{
+			detail::serializingSave = false;
+			{
+				std::lock_guard lock(g_simMutex);
+				g_saveReady.store(false, std::memory_order_relaxed);
+			}
+			g_simCv.notify_one();
+		}
+	} resumeWorker;
+	detail::serializingSave = true;
+	TimingInterval timing("save");
+	for (auto& save : saves)
+		ILoadSaveHandler::CreateSave(std::move(save));
+	timing.Finish(gs->frameNum);
 }
 
 void QueueWaterExplosion(const float3& pos, float strength, float size)

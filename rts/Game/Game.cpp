@@ -962,12 +962,14 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 
 	CSplitLuaHandle* handles[] = {luaRules, luaGaia};
 	decltype(&CLuaRules::LoadFreeHandler) loaders[] = {CLuaRules::LoadFreeHandler, CLuaGaia::LoadFreeHandler};
+	decltype(&CLuaRules::FreeHandler) unloaders[] = {CLuaRules::FreeHandler, CLuaGaia::FreeHandler};
 
 	for (int i = 0; i < 2; i++) {
 		loadscreen->SetLoadMessage("Loading " + prefix + names[i]);
 
 		if (onlyUnsynced && handles[i] != nullptr) {
-			handles[i]->InitUnsynced();
+			if (!handles[i]->InitUnsynced())
+				unloaders[i]();
 		} else {
 			loaders[i](dryRun);
 		}
@@ -1676,6 +1678,8 @@ void CGame::BeginOverlapRenderFrame()
 		return;
 	SimRenderBridge::CheckSimThreadError();
 	SimRenderBridge::TimingInterval apply("apply");
+	// Observe the park before adopting the scene so its events are applied before saving.
+	const bool saveReady = SimRenderBridge::SaveReady();
 	bool gotNewSnapshot = false;
 	static std::vector<SimRenderBridge::DeferredWasmEvent> deferredEvents;
 	static std::vector<SimRenderBridge::DeferredRenderAction> deferredActions;
@@ -1783,6 +1787,8 @@ void CGame::BeginOverlapRenderFrame()
 	}
 	if (gotNewSnapshot)
 		apply.Finish(activeSnap->frameNum);
+	if (saveReady)
+		SimRenderBridge::WritePendingSaves();
 }
 
 bool CGame::Draw() {
@@ -2620,6 +2626,10 @@ bool CGame::IsSimLagging(float maxLatency) const
 void CGame::Save(std::string&& fileName, std::string&& saveArgs)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsRunning()) {
+		SimRenderBridge::QueueSave(std::move(fileName), std::move(saveArgs));
+		return;
+	}
 	globalSaveFileData.name = std::move(fileName);
 	globalSaveFileData.args = std::move(saveArgs);
 }

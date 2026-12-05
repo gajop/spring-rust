@@ -13,6 +13,7 @@ namespace detail {
 	extern std::atomic<bool> running;
 	extern thread_local bool isSimThread;
 	extern thread_local bool isSimTask;
+	extern thread_local bool serializingSave;
 	extern thread_local const RenderSnapshot* renderSnapshot;
 }
 

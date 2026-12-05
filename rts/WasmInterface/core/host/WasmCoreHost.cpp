@@ -271,7 +271,8 @@ WasmCoreHost::~WasmCoreHost()
 	// The host owns the backend object, so every script must stop referring to
 	// it before the backend member is destroyed. This also covers direct host
 	// registry teardown paths which do not pass through WasmInterfaceSystem.
-	if (unitScriptEngine != nullptr)
+	// Overlap removes render hosts from the script engine before starting the worker.
+	if (unitScriptEngine != nullptr && !SimRenderBridge::IsRenderThread())
 		unitScriptEngine->RemoveCusBackend(this);
 	pendingCusCalls.clear();
 }

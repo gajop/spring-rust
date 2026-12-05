@@ -8,7 +8,7 @@
 
 void SimRenderBridge::CheckSimAccess(const char* accessor)
 {
-	if (!IsRenderThread())
+	if (!IsRenderThread() || detail::serializingSave)
 		return;
 
 	std::fprintf(stderr, "SimRenderOverlap: live simulation access from the render thread: %s\n", accessor);
@@ -21,6 +21,7 @@ namespace SimRenderBridge::detail {
 constinit std::atomic<bool> running{false};
 constinit thread_local bool isSimThread = false;
 constinit thread_local bool isSimTask = false;
+constinit thread_local bool serializingSave = false;
 constinit thread_local const RenderSnapshot* renderSnapshot = nullptr;
 
 }

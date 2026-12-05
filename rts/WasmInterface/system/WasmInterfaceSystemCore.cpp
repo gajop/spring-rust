@@ -175,6 +175,10 @@ bool WasmInterfaceSystem::PrepareOverlap()
 			copy.identity = module.identity;
 			copy.host = module.host;
 			simModules.push_back(std::move(copy));
+		} else if (unitScriptEngine != nullptr) {
+			// An overlapping unsynced module has no CUS transport and can be
+			// unloaded on the render thread. Retire it from the sim tick list.
+			unitScriptEngine->RemoveCusBackend(module.host);
 		}
 	}
 	simSubscribers.Rebuild(simModules);

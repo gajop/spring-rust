@@ -75,9 +75,12 @@ public:
 
 	static void InitStatic();
 	static void KillStatic(bool reload);
-	static void UpdateStatic() {
+	static void UpdateImplementation() {
 		SelectImplementation(reselectionRequested);
 		reselectionRequested = false;
+	}
+	static void UpdateStatic() {
+		UpdateImplementation();
 		modelDrawer->Update();
 	}
 public:

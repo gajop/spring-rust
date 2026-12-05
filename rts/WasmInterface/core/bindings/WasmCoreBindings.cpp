@@ -549,14 +549,13 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name == "get-unit-def-param-float" || name == "get-unit-def-costs" ||
 			name == "get-unit-def-health" || name == "get-unit-def-human-name" || name == "get-unit-def-count" ||
 			name == "get-unit-def-i-ds" || name == "get-unit-def-param-string";
-	if (module == "spring:feature-defs")
-		return name == "get-feature-def-name" || name == "get-feature-def-custom-param";
 	if (module == "spring:vfs")
 		return name == "file-exists" || name == "get-file-size" ||
 			name == "load-file" || name == "load-file-range" || name == "read-file-as-string" ||
 			name == "set-map-square-texture";
-	if (module == "spring:weapon-defs")
-		return name == "get-weapon-def-name";
+	// These queries read loaded definitions and use thread-local output buffers.
+	if (module == "spring:feature-defs" || module == "spring:weapon-defs")
+		return true;
 
 	return module == "spring:rml-ui" || module == "spring:platform" ||
 		module == "spring:features" || module == "spring:projectiles" ||
