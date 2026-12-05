@@ -438,7 +438,7 @@ void Renderer::DrawOnMinimap() const
 	 * ally/LOS work done, so this costs one walk and no visibility tests. The
 	 * data can be a frame stale, which a minimap cannot show. */
 	const RenderConfig& rc = GetConfig().render;
-	const float animationFrame = gs->frameNum + globalRendering->timeOffset;
+	const float animationFrame = SimRenderBridge::RenderGameFrame() + globalRendering->timeOffset;
 	const bool drawStreaks = (rc.minimapStreakFrames > 0.0f);
 
 	auto& pointsRB = CProjectile::GetMiniMapPointsRB();
@@ -483,7 +483,7 @@ void Renderer::DrawInstances() const
 }
 
 
-Renderer::InstanceVertex Renderer::MakeVertex(const Particle& particle)
+Renderer::InstanceVertex Renderer::MakeVertex(const ParticleDrawState& particle)
 {
 	return InstanceVertex{
 		particle.startPos,
@@ -498,13 +498,16 @@ Renderer::InstanceVertex Renderer::MakeVertex(const Particle& particle)
 	};
 }
 
-void Renderer::RebuildAllyVisibility()
+void Renderer::RebuildAllyVisibility(const SimRenderBridge::RenderSnapshot* snapshot)
 {
-	const bool validViewer = teamHandler.IsValidAllyTeam(syncedAllyTeam);
+	const int allyTeamCount = snapshot != nullptr ? snapshot->alliances.size() : teamHandler.ActiveAllyTeams();
+	const bool validViewer = syncedAllyTeam >= 0 && syncedAllyTeam < allyTeamCount;
 
-	everythingVisible = syncedFullView || (validViewer && losHandler->GetGlobalLOS(syncedAllyTeam));
+	everythingVisible = syncedFullView || (validViewer && (snapshot != nullptr
+		? snapshot->globalLos.Contains(syncedAllyTeam)
+		: losHandler->GetGlobalLOS(syncedAllyTeam)));
 
-	allyVisible.assign(std::max(0, teamHandler.ActiveAllyTeams()), std::uint8_t{0});
+	allyVisible.assign(allyTeamCount, std::uint8_t{0});
 
 	if (!validViewer)
 		return;
@@ -513,10 +516,10 @@ void Renderer::RebuildAllyVisibility()
 		allyVisible[allyTeam] = teamHandler.Ally(static_cast<int>(allyTeam), syncedAllyTeam);
 }
 
-void Renderer::SyncPersistentBuffer()
+void Renderer::SyncPersistentBuffer(const SimRenderBridge::RenderSnapshot* snapshot, int frame)
 {
 	ZoneScopedN("NanoParticles::Draw:Sync");
-	const std::uint32_t generation = system.GetGeneration();
+	const std::uint32_t generation = snapshot != nullptr ? snapshot->nanoParticleGeneration : system.GetGeneration();
 	const int allyTeam = gu->myAllyTeam;
 	const bool fullView = gu->spectatingFullView;
 	const bool viewChanged = (syncedAllyTeam != allyTeam || syncedFullView != fullView);
@@ -524,22 +527,18 @@ void Renderer::SyncPersistentBuffer()
 	if (!viewChanged && uploadedGeneration == generation)
 		return;
 
-	const int frame = gs->frameNum;
 	if (!viewChanged && frame < nextSyncFrame)
 		return;
 
 	syncedAllyTeam = allyTeam;
 	syncedFullView = fullView;
 
-	RebuildAllyVisibility();
-
-	const auto& particles = system.GetParticles();
+	RebuildAllyVisibility(snapshot);
 
 	persistentVertices.clear();
-	persistentVertices.reserve(particles.size());
 	enemyParticles.clear();
 
-	for (const Particle& particle : particles) {
+	const auto addParticle = [&](const ParticleDrawState& particle) {
 		const bool visible = everythingVisible
 			|| (static_cast<unsigned>(particle.allyTeam) < allyVisible.size() && allyVisible[particle.allyTeam] != 0);
 
@@ -547,6 +546,16 @@ void Renderer::SyncPersistentBuffer()
 			persistentVertices.emplace_back(MakeVertex(particle));
 		else
 			enemyParticles.emplace_back(particle);
+	};
+	if (snapshot != nullptr) {
+		persistentVertices.reserve(snapshot->nanoParticles.size());
+		for (const auto& particle : snapshot->nanoParticles)
+			addParticle(particle);
+	} else {
+		const auto& particles = system.GetParticles();
+		persistentVertices.reserve(particles.size());
+		for (const auto& particle : particles)
+			addParticle(particle);
 	}
 
 	BuildEnemyCells(frame);
@@ -574,7 +583,7 @@ void Renderer::BuildEnemyCells(int frame)
 	const float lookaheadFrames = static_cast<float>(rc.bufferSyncIntervalFrames + 1);
 
 	for (std::uint32_t particleIndex = 0; particleIndex < enemyParticles.size(); ++particleIndex) {
-		const Particle& particle = enemyParticles[particleIndex];
+		const ParticleDrawState& particle = enemyParticles[particleIndex];
 		const float3 currentPos = particle.startPos + particle.velocity * static_cast<float>(frame - particle.baseFrame);
 		const int cellX = static_cast<int>(std::floor(currentPos.x / rc.enemyCellSize));
 		const int cellZ = static_cast<int>(std::floor(currentPos.z / rc.enemyCellSize));
@@ -605,7 +614,7 @@ void Renderer::BuildEnemyCells(int frame)
 	}
 }
 
-void Renderer::GatherVisibleEnemies(int frame)
+void Renderer::GatherVisibleEnemies(const SimRenderBridge::RenderSnapshot* snapshot, int frame)
 {
 	ZoneScopedN("NanoParticles::Draw:Enemies");
 	transientVertices.clear();
@@ -614,13 +623,18 @@ void Renderer::GatherVisibleEnemies(int frame)
 		return;
 
 	const int allyTeam = gu->myAllyTeam;
-	if (!teamHandler.IsValidAllyTeam(allyTeam))
+	const int allyTeamCount = snapshot != nullptr ? snapshot->alliances.size() : teamHandler.ActiveAllyTeams();
+	if (allyTeam < 0 || allyTeam >= allyTeamCount)
 		return;
 
 	const float cullRadius = GetConfig().render.cullRadius;
-	const bool globalLos = losHandler->GetGlobalLOS(allyTeam);
-	const ILosType& los = losHandler->los;
-	const CLosMap& losMap = los.losMaps[allyTeam];
+	const bool globalLos = snapshot != nullptr ? snapshot->globalLos.Contains(allyTeam) : losHandler->GetGlobalLOS(allyTeam);
+	const ILosType* los = snapshot == nullptr ? &losHandler->los : nullptr;
+	const auto inLos = [&](const float3& pos) {
+		if (snapshot != nullptr)
+			return snapshot->losMap.InSight(pos, allyTeam);
+		return los->losMaps[allyTeam].At(los->PosToSquare(pos)) != 0;
+	};
 	const CCamera::Frustum& frustum = camera->GetFrustum();
 
 	for (std::uint32_t cellIndex = 0; cellIndex < enemyCellCount; ++cellIndex) {
@@ -632,7 +646,7 @@ void Renderer::GatherVisibleEnemies(int frame)
 			continue;
 
 		for (const std::uint32_t particleIndex : cell.particleIndices) {
-			const Particle& particle = enemyParticles[particleIndex];
+			const ParticleDrawState& particle = enemyParticles[particleIndex];
 
 			if (frame >= particle.deathFrame)
 				continue;
@@ -641,7 +655,7 @@ void Renderer::GatherVisibleEnemies(int frame)
 			if (!frustum.IntersectSphere(simPos, cullRadius, FRUSTUM_TEST_MASK))
 				continue;
 
-			if (!globalLos && losMap.At(los.PosToSquare(simPos)) == 0 && losMap.At(los.PosToSquare(simPos + particle.velocity)) == 0)
+			if (!globalLos && !inLos(simPos) && !inLos(simPos + particle.velocity))
 				continue;
 
 			transientVertices.emplace_back(MakeVertex(particle));
@@ -659,16 +673,17 @@ void Renderer::PrepareDraw()
 	if (uniformGeneration != cfg.generation)
 		SetShaderConfigUniforms();
 
-	preparedFrame = gs->frameNum;
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	preparedFrame = snapshot != nullptr ? snapshot->frameNum : gs->frameNum;
 	const int camType = camera->GetCamType();
 
-	SyncPersistentBuffer();
+	SyncPersistentBuffer(snapshot, preparedFrame);
 
 	/* Reuse the gathered enemy set across passes that share a camera: the
 	 * above- and below-water passes differ only by clip plane and would
 	 * otherwise redo the cull and the upload for identical vertex data. */
 	if (!gatheredValid || gatheredDrawFrame != globalRendering->drawFrame || gatheredCamType != camType) {
-		GatherVisibleEnemies(preparedFrame);
+		GatherVisibleEnemies(snapshot, preparedFrame);
 		Upload(persistentDirty);
 
 		persistentDirty = false;
@@ -695,8 +710,7 @@ void Renderer::Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflectio
 	if ((drawReflection || drawRefraction) && !GetConfig().render.drawInWaterPasses)
 		return;
 
-	if (!SimRenderBridge::IsDrawingWorld())
-		PrepareDraw();
+	PrepareDraw();
 
 
 	if (instanceBuffer.count == 0)

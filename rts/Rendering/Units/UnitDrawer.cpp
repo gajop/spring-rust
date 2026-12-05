@@ -200,49 +200,48 @@ namespace {
 	// Grouped by model, whether a ghost is dead, and its last radar status.
 	using GhostBin = std::tuple<int, int, int>;
 	std::map<GhostBin, std::vector<GhostDraw>> ghostDrawBins;
+	std::vector<ScopedTransformMemAlloc> ghostTransforms;
 }
 
-void CUnitDrawer::CaptureGhosts()
+void CUnitDrawer::CaptureGhosts(const SimRenderBridge::RenderSnapshot& snapshot)
 {
 	for (auto& [key, ghosts] : ghostDrawBins)
 		ghosts.clear();
-	if (gu->spectatingFullView)
+
+	const int ally = gu->myAllyTeam;
+	if (gu->spectatingFullView || static_cast<std::size_t>(ally) >= snapshot.ghostsByAllyTeam.size())
 		return;
 
 	const bool legacy = modelDrawerState->IsLegacy();
-	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
-	const auto capture = [&](const S3DModel* model, const float3& pos, int facing, int team,
-		uint16_t palette, size_t transform, int group) {
-		if (!legacy && transform == TransformsMemStorage::INVALID_INDEX)
-			return;
-		ghostDrawBins[{model->type, group, model->textureType}].push_back({model, pos, facing, team, palette,
-			static_cast<uint32_t>(transform), static_cast<uint32_t>(modelUniformsStorage.GetObjOffset(model)),
-			static_cast<uint32_t>(transformsUploader.GetElemOffset(model))});
-	};
+	std::size_t transformCount = 0;
+	for (const auto& ghost : snapshot.ghostsByAllyTeam[ally]) {
+		const bool dead = ghost.unitId < 0;
+		const auto* unit = dead ? nullptr : snapshot.FindUnit(ghost.unitId);
+		if (!dead && unit == nullptr)
+			continue;
+		const auto* model = ghost.model;
+		const auto& drawPos = dead ? ghost.pos : unit->drawPos;
+		if (!worldDrawBounds::Contains(drawPos))
+			continue;
+		const float drawRadius = dead ? model->GetDrawRadius() : unit->model->GetDrawRadius();
+		if ((dead || !legacy) && !camera->InView(ghost.pos, drawRadius))
+			continue;
 
-	for (int type = MODELTYPE_3DO; type < MODELTYPE_CNT; ++type) {
-		for (const auto* ghost : modelDrawerData->GetDeadGhostBuildings(gu->myAllyTeam, type)) {
-			const auto* model = ghost->GetModel();
-			if (!worldDrawBounds::Contains(ghost->pos) || !camera->InView(ghost->pos, model->GetDrawRadius()))
-				continue;
-			capture(model, ghost->pos, ghost->facing, ghost->team, ghost->paletteIndex,
-				ghost->worldTransformAlloc.GetOffset(false), 0);
+		uint32_t transform = ~0u;
+		if (!legacy) {
+			if (transformCount == ghostTransforms.size())
+				ghostTransforms.emplace_back(1);
+			auto& slot = ghostTransforms[transformCount++];
+			slot.UpdateIfChanged(0, GhostSolidObject::WorldTransform(ghost.pos, ghost.facing));
+			transform = slot.GetOffset();
 		}
 
-		for (const auto& ghost : modelDrawerData->GetLiveGhostBuildings(gu->myAllyTeam, type)) {
-			const CUnit* unit = ghost.unit;
-			const auto* snapUnit = snapshot != nullptr ? snapshot->FindUnit(unit->id) : nullptr;
-			const float3& drawPos = snapUnit != nullptr ? snapUnit->drawPos : unit->drawPos;
-			if (!worldDrawBounds::Contains(drawPos) || (!legacy && !camera->InView(unit->pos, unit->model->GetDrawRadius())))
-				continue;
-			const auto* decoy = unit->unitDef->decoyDef;
-			const auto* model = decoy == nullptr ? unit->model : decoy->LoadModel();
-			if (model->type != type)
-				continue;
-			const bool radar = (unit->losStatus[gu->myAllyTeam] & LOS_CONTRADAR) != 0;
-			capture(model, drawPos, unit->buildFacing, ghost.team, ghost.paletteIndex,
-				modelDrawerData->GetLiveGhostTransform(unit), radar ? 2 : 1);
-		}
+		const int group = dead ? 0 : (unit->contraRadarMask.Contains(ally) ? 2 : 1);
+		ghostDrawBins[{model->type, group, model->textureType}].push_back({
+			model, drawPos, ghost.facing, ghost.team, ghost.palette, transform,
+			static_cast<uint32_t>(modelUniformsStorage.GetObjOffset(model)),
+			static_cast<uint32_t>(transformsUploader.GetElemOffset(model)),
+		});
 	}
 }
 
@@ -296,6 +295,7 @@ void CUnitDrawer::DrawCapturedGhosts() const
 void CUnitDrawer::KillStatic(bool reload)
 {
 	ghostDrawBins.clear();
+	ghostTransforms.clear();
 	CModelDrawerBase<CUnitDrawerData, CUnitDrawer>::KillStatic(reload);
 
 	shaderHandler->ReleaseProgramObjects("[Icons]");
@@ -696,8 +696,9 @@ void CUnitDrawerGLSL::DrawUnitMiniMapIcons(const MiniMapIconDrawParams& params) 
 				!SimRenderBridge::GetRenderUnitDrawIcon(unit.id, unit.drawIcon))
 				return;
 
-			const auto idx = SnapshotWorldRenderer::ResolveUnitIconIndex(unit, viewAllyTeam, isFullView);
-			if (idx == icon::INVALID_ICON_INDEX)
+			const auto viewerIcon = SnapshotWorldRenderer::ResolveUnitIconIndex(unit, viewAllyTeam, isFullView);
+			const auto idx = params.useIcons ? viewerIcon : defIconIdx;
+			if (viewerIcon == icon::INVALID_ICON_INDEX || idx == icon::INVALID_ICON_INDEX)
 				return;
 
 			const float3 pos = unit.drawMidPos + (isFullView ? ZeroVector : snap->GetUnitErrorVector(unit, viewAllyTeam));
@@ -711,7 +712,7 @@ void CUnitDrawerGLSL::DrawUnitMiniMapIcons(const MiniMapIconDrawParams& params) 
 				currentColor = unit.team == gu->myTeam ? params.myColor
 					: (teamHandler.Ally(viewAllyTeam, unit.allyTeam) ? params.allyColor : params.enemyColor);
 			else
-				currentColor = teamHandler.Team(unit.team)->color;
+				currentColor = snap->teams[unit.team].color.data();
 
 			const auto& data = icon::iconHandler.GetIconData(idx);
 			const float scale = data.GetSize() * (params.useIcons && data.GetRadiusAdjust()
@@ -1196,35 +1197,44 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 			sortRecs.push_back(MakeIconSortRec(icon::iconHandler.GetIconData(unit->currentIconIndex).GetDrawOrder(), sortDepth ? -camera->GetPos().SqDistance(worldPos) : 0.0f, entries.size() - 1));
 		}
 	}
+	}
 
 	if (!isFullView && ghostIconDimming > 0.0f) {
-		for (auto* ghost : modelDrawerData->GetDeadGhostBuildings(gu->myAllyTeam)) {
-			if (!worldDrawBounds::Contains(ghost->midPos))
-				continue;
+		const auto emitGhost = [&](const float3& midPos, std::size_t iconIndex, float radius, const SColor& color) {
+			if (!worldDrawBounds::Contains(midPos))
+				return;
 
-			float3 pos = camera->CalcViewPortCoordinates(ghost->midPos);
+			float3 pos = camera->CalcViewPortCoordinates(midPos);
 			if (pos.z > 1.0f || pos.z < 0.0f)
-				continue;
-
-			const auto& iconIndex = ghost->currentIconIndex;
+				return;
 
 			assert(iconIndex != icon::INVALID_ICON_INDEX);
 			if (iconIndex == icon::INVALID_ICON_INDEX)
-				continue;
+				return;
 
-			currentColor = teamHandler.Team(ghost->team)->color;
+			currentColor = color;
 			currentColor.r *= ghostIconDimming;
 			currentColor.g *= ghostIconDimming;
 			currentColor.b *= ghostIconDimming;
 
 			if (!sortIcons) {
-				DrawUnitIconScreen(rb, iconIndex, pos, currentColor, ghost->radius, false);
+				DrawUnitIconScreen(rb, iconIndex, pos, currentColor, radius, false);
 			} else {
-				entries.push_back({ iconIndex, pos, currentColor, ghost->radius, false });
-				sortRecs.push_back(MakeIconSortRec(icon::iconHandler.GetIconData(iconIndex).GetDrawOrder(), sortDepth ? -camera->GetPos().SqDistance(ghost->midPos) : 0.0f, entries.size() - 1));
+				entries.push_back({ iconIndex, pos, currentColor, radius, false });
+				sortRecs.push_back(MakeIconSortRec(icon::iconHandler.GetIconData(iconIndex).GetDrawOrder(), sortDepth ? -camera->GetPos().SqDistance(midPos) : 0.0f, entries.size() - 1));
 			}
+		};
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			if (static_cast<std::size_t>(myAllyTeam) < snap->ghostsByAllyTeam.size()) {
+				for (const auto& ghost : snap->ghostsByAllyTeam[myAllyTeam]) {
+					if (ghost.unitId < 0)
+						emitGhost(ghost.midPos, ghost.icon, ghost.radius, snap->teams[ghost.team].color.data());
+				}
+			}
+		} else {
+			for (const auto* ghost : modelDrawerData->GetDeadGhostBuildings(myAllyTeam))
+				emitGhost(ghost->midPos, ghost->currentIconIndex, ghost->radius, teamHandler.Team(ghost->team)->color);
 		}
-	}
 	}
 
 	if (sortIcons) {

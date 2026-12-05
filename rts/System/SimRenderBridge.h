@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "Lua/LuaObjectMaterial.h"
+#include "Rendering/Env/NanoParticles/NanoParticleDefs.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamStatistics.h"
@@ -352,6 +353,18 @@ struct ProjectileSnap {
 	float3 targetPos = ZeroVector;
 };
 
+struct GhostSnap {
+	const S3DModel* model = nullptr;
+	float3 pos = ZeroVector;
+	float3 midPos = ZeroVector;
+	float radius = 0.0f;
+	std::size_t icon = 0;
+	int unitId = -1; // negative for a dead ghost
+	int facing = 0;
+	std::uint8_t team = 0;
+	std::uint16_t palette = 0;
+};
+
 struct LosMapSnap {
 	int sizeX = 0;
 	int sizeY = 0;
@@ -486,6 +499,9 @@ struct RenderSnapshot {
 
 	std::vector<ProjectileSnap> projectiles;
 	std::vector<std::int32_t> projIdToIdx;
+	std::vector<NanoParticles::ParticleDrawState> nanoParticles;
+	std::uint32_t nanoParticleGeneration = 0;
+	std::vector<std::vector<GhostSnap>> ghostsByAllyTeam;
 
 	std::vector<TeamSnap> teams;
 	std::vector<UnitDefCostsSnap> unitDefCosts;

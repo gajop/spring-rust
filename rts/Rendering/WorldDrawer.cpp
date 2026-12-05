@@ -254,8 +254,7 @@ void CWorldDrawer::Update(bool newSimFrame)
 	// lineDrawer.UpdateLineStipple();
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		SnapshotWorldRenderer::CaptureModelPasses(*snap);
-		CUnitDrawer::UpdateLiveGhostTransforms();
-		CUnitDrawer::CaptureGhosts();
+		CUnitDrawer::CaptureGhosts(*snap);
 	} else {
 		CUnitDrawer::UpdateStatic();
 		CFeatureDrawer::UpdateStatic();

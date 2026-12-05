@@ -32,6 +32,7 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Net/Protocol/NetProtocol.h"
+#include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "Rendering/RenderProfile.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/LocalModel.hpp"
@@ -559,6 +560,12 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
 	out.minHeight = readMap->GetCurrMinHeight();
 	out.maxHeight = readMap->GetCurrMaxHeight();
+	const auto nanoGeneration = NanoParticles::system.GetGeneration();
+	if (out.nanoParticleGeneration != nanoGeneration) {
+		const auto& particles = NanoParticles::system.GetParticles();
+		out.nanoParticles.assign(particles.begin(), particles.end());
+		out.nanoParticleGeneration = nanoGeneration;
+	}
 #ifdef SYNCCHECK
 	out.prevFrameChecksum = CSyncChecker::GetPrevChecksum();
 #endif
@@ -750,6 +757,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		CaptureFeatureSnap(f, numAllyTeams, &out, fs);
 		out.features.push_back(std::move(fs));
 	}
+
+	CUnitDrawer::CaptureGhostState(out);
 
 	// Synced Projectiles
 	const auto& activeProjs = projectileHandler.GetActiveProjectiles(true);

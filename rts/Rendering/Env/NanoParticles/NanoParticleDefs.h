@@ -12,13 +12,10 @@ class CUnit;
 namespace NanoParticles {
 
 /*
- * A nano particle is a pure render-side POD: it never enters the projectile
- * containers, has no id in the projectile handler, and is not visible to Lua as
- * a projectile. Motion is analytic, so the shader reconstructs the position
- * from `startPos + velocity * (frame - baseFrame)` and the CPU only touches a
- * particle when it homes or has to clear terrain.
+ * Motion is analytic. The shader reconstructs the position from
+ * startPos + velocity * (frame - baseFrame).
  */
-struct Particle {
+struct ParticleDrawState {
 	/// Position the particle occupied at `baseFrame`.
 	float3 startPos;
 	/// Elmos per frame.
@@ -34,6 +31,12 @@ struct Particle {
 	int baseFrame = 0;
 	int createFrame = 0;
 	int deathFrame = 0;
+	int allyTeam = -1;
+	/// Frames over which the shader fades the particle before death.
+	float fadeFrames = 0.0f;
+};
+
+struct Particle : ParticleDrawState {
 	/*
 	 * Frame the spray would land on its target. Homing and ground clamp pace
 	 * their re-aims against this rather than deathFrame: a target-lost fade
@@ -44,16 +47,8 @@ struct Particle {
 
 	/// Unique and negative, so it cannot be confused with a projectile id. Also the LuaUI light id.
 	int id = -1;
-	int allyTeam = -1;
 	/// buildSpeed of the emitting builder; passed through to LuaUI for light sizing.
 	float builderBuildSpeed = 0.0f;
-
-	/*
-	 * Frames the shader ramps alpha and size down over before `deathFrame`.
-	 * Starts at the appearance default; a target-lost fade shortens the
-	 * particle's life and widens this so the whole remainder is the ramp.
-	 */
-	float fadeFrames = 0.0f;
 
 	// --- target (the unit this particle is bound to) -----------------------
 	/*
