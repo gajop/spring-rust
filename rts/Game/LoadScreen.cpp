@@ -267,6 +267,9 @@ static void FinishedLoading()
 	// NB: sound is initialized at this point, but EFX support is *not* guaranteed
 	efx.CommitEffects(mapInfo->efxprops);
 	#endif
+
+	if (game->IsSavedGame())
+		game->StartOverlapAfterLoad();
 }
 
 

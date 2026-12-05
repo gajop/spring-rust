@@ -51,6 +51,7 @@ public:
 
 public:
 	void Load(const std::string& mapName);
+	void StartOverlapAfterLoad();
 
 	/// show GameEnd-window, calculate mouse movement etc.
 	void GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool timeout = false);
@@ -152,6 +153,7 @@ private:
 	void UpdateNetMessageProcessingTimeLeft();
 	void SimFrame();
 	bool StartPlaying();
+	bool ShouldStartOverlap() const;
 
 public:
 	void StepSimThreadOnce();

@@ -2046,6 +2046,18 @@ bool CGame::StartPlaying()
 	if (saveFileHandler == nullptr)
 		eventHandler.GameStart();
 
+	return ShouldStartOverlap();
+}
+
+void CGame::StartOverlapAfterLoad()
+{
+	// A running save restores the server's frame and skips NETMSG_STARTPLAYING.
+	if (playing && !gs->PreSimFrame() && ShouldStartOverlap())
+		SimRenderBridge::StartSimThread(this);
+}
+
+bool CGame::ShouldStartOverlap() const
+{
 	if (!SimRenderBridge::IsEnabled())
 		return false;
 	if (luaUI != nullptr || luaRules != nullptr || luaGaia != nullptr) {
