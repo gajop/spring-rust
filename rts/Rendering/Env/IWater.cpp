@@ -162,25 +162,25 @@ void IWater::DrawReflections(const double* clipPlaneEqs, bool drawGround, bool d
 
 		// rest needs the plane in model-space; V is combined with P
 		SetModelClippingPlane(&clipPlaneEqs[4]);
-		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		if (snap != nullptr) {
 			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
 			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
-			projectileDrawer->DrawOpaque(true, false);
+		} else {
+			unitDrawer->Draw(true, false);
+			featureDrawer->Draw(true, false);
+		}
+		projectileDrawer->DrawOpaque(true, false);
+
+		if (snap != nullptr) {
 			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
 			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
-			projectileDrawer->DrawAlpha(true, false, true, false);
-			NanoParticles::Draw(true, false, true, false);
 		} else {
-			unitDrawer->Draw(true);
-			featureDrawer->Draw(true);
-			projectileDrawer->DrawOpaque(true);
-
-			// transparent
-			unitDrawer->DrawAlphaPass(true);
-			featureDrawer->DrawAlphaPass(true);
-			projectileDrawer->DrawAlpha(true, false, true, false);
-			NanoParticles::Draw(true, false, true, false);
+			unitDrawer->DrawAlphaPass(true, false);
+			featureDrawer->DrawAlphaPass(true, false);
 		}
+		projectileDrawer->DrawAlpha(true, false, true, false);
+		NanoParticles::Draw(true, false, true, false);
 		// sun-disc does not blend well with water
 
 		eventHandler.DrawWorldReflection();
@@ -215,25 +215,26 @@ void IWater::DrawRefractions(const double* clipPlaneEqs, bool drawGround, bool d
 
 
 		SetModelClippingPlane(&clipPlaneEqs[4]);
-		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		if (snap != nullptr) {
 			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
 			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
-			projectileDrawer->DrawOpaque(false, true);
-			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
-			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
-			projectileDrawer->DrawAlpha(false, true, false, true);
-			NanoParticles::Draw(false, true, false, true);
 		} else {
 			unitDrawer->Draw(false, true);
 			featureDrawer->Draw(false, true);
-			projectileDrawer->DrawOpaque(false, true);
+		}
+		projectileDrawer->DrawOpaque(false, true);
 
-			// transparent
+		if (snap != nullptr) {
+			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+		} else {
 			unitDrawer->DrawAlphaPass(false, true);
 			featureDrawer->DrawAlphaPass(false, true);
-			projectileDrawer->DrawAlpha(false, true, false, true);
-			NanoParticles::Draw(false, true, false, true);
 		}
+		projectileDrawer->DrawAlpha(false, true, false, true);
+		NanoParticles::Draw(false, true, false, true);
+
 
 		eventHandler.DrawWorldRefraction();
 		glDisable(GL_CLIP_PLANE2);

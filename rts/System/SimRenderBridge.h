@@ -72,6 +72,8 @@ struct DeferredRenderAction {
 
 struct PieceSnap {
 	CMatrix44f modelSpaceMatrix;
+	Transform previousTransform;
+	Transform currentTransform;
 	float3 emitPos = ZeroVector;
 	float3 emitDir = FwdVector;
 	const S3DModelPiece* original = nullptr;
@@ -110,6 +112,7 @@ struct WeaponSnap {
 
 struct UnitSnap {
 	std::int32_t id = -1;
+	std::int64_t lifetime = 0;
 	std::int32_t unitDefId = -1;
 	std::int32_t decoyDefId = -1;
 	std::int32_t team = 0;
@@ -119,6 +122,7 @@ struct UnitSnap {
 	bool isDead = false;
 	bool noDraw = false;
 	bool isInVoid = false;
+	bool isInWater = false;
 	bool cloaked = false;
 	bool leavesGhost = false;
 	bool beingBuilt = false;
@@ -175,6 +179,7 @@ struct UnitSnap {
 	float3 pos = ZeroVector;
 	float3 oldPos = ZeroVector;
 	float3 speed = ZeroVector;
+	float speedMagnitude = 0.0f;
 	float3 midPos = ZeroVector;
 	float3 relMidPos = ZeroVector;
 	float3 modelMidOffset = ZeroVector;
@@ -255,12 +260,14 @@ struct UnitSnap {
 
 struct FeatureSnap {
 	std::int32_t id = -1;
+	std::int64_t lifetime = 0;
 	std::int32_t featureDefId = -1;
 	std::int32_t team = 0;
 	std::int32_t allyTeam = 0;
 
 	bool noDraw = false;
 	bool isInVoid = false;
+	bool isInWater = false;
 	bool noFade = false;
 	bool noSelect = false;
 	bool luaDraw = false;
@@ -276,6 +283,7 @@ struct FeatureSnap {
 
 	float3 pos = ZeroVector;
 	float3 speed = ZeroVector;
+	float speedMagnitude = 0.0f;
 	float3 midPos = ZeroVector;
 	float3 relMidPos = ZeroVector;
 	float3 modelMidOffset = ZeroVector;
@@ -433,6 +441,7 @@ struct PlayerSnap {
 
 struct RenderSnapshot {
 	int frameNum = 0;
+	std::uint64_t publication = 0;
 	unsigned prevFrameChecksum = 0;
 	bool paused = false;
 	bool gameOver = false;

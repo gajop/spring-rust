@@ -20,6 +20,7 @@
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/ShadowCasters.h"
+#include "Rendering/SnapshotWorldRenderer.h"
 #include "Sim/Misc/GlobalConstants.h" // MAX_TEAMS
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Features/Feature.h"
@@ -709,16 +710,20 @@ void LuaObjectDrawer::DrawDeferredPass(LuaObjType objType)
 	if (bufferClearFlags[objType])
 		geomBuffer->Clear();
 
-	switch (objType) {
-		case LUAOBJ_UNIT: {
-			unitDrawer->DrawOpaquePass(true, false, false);
-		} break;
-		case LUAOBJ_FEATURE: {
-			featureDrawer->DrawOpaquePass(true, false, false);
-		} break;
-		default: {
-			assert(false);
-		} break;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		SnapshotWorldRenderer::DrawDeferredModels(*snap, objType);
+	} else {
+		switch (objType) {
+			case LUAOBJ_UNIT:
+				unitDrawer->DrawOpaquePass(true, false, false);
+				break;
+			case LUAOBJ_FEATURE:
+				featureDrawer->DrawOpaquePass(true, false, false);
+				break;
+			default:
+				assert(false);
+				break;
+		}
 	}
 
 	geomBuffer->SetDepthRange(0.0f, 1.0f);

@@ -227,32 +227,12 @@ void CWorldDrawer::UpdatePoses()
 	// raycasts them for icon zoom distance.
 	readMap->UpdateDraw(numUpdates == 0);
 	readMapDrawUpdated = true;
-	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
-	if (snap != nullptr) {
-		// The simulation is parked. Give the shared cullers the same render
-		// parameters as the snapshot, including changes from texture streaming.
-		for (auto* unit : CUnitDrawer::GetUnsortedUnits()) {
-			unit->noDraw = SimRenderBridge::GetRenderUnitNoDraw(unit->id, unit->noDraw);
-			unit->drawIcon = SimRenderBridge::GetRenderUnitDrawIcon(unit->id, unit->drawIcon);
-			unit->luaDraw = SimRenderBridge::GetRenderUnitLuaDraw(unit->id, unit->luaDraw);
-			unit->engineDrawMask = SimRenderBridge::GetRenderUnitEngineDrawMask(unit->id, unit->engineDrawMask);
-			const auto icon = SimRenderBridge::GetRenderUnitIcon(unit->id, unit->customIconIndex);
-			if (icon != unit->customIconIndex) {
-				unit->customIconIndex = icon;
-				CUnitDrawer::UpdateCurrentUnitIcon(unit);
-			}
-		}
-		for (auto* feature : CFeatureDrawer::GetUnsortedFeatures()) {
-			feature->noDraw = SimRenderBridge::GetRenderFeatureNoDraw(feature->id, feature->noDraw);
-			feature->alphaFade = SimRenderBridge::GetRenderFeatureFade(feature->id, feature->alphaFade);
-			feature->luaDraw = SimRenderBridge::GetRenderFeatureLuaDraw(feature->id, feature->luaDraw);
-			feature->engineDrawMask = SimRenderBridge::GetRenderFeatureEngineDrawMask(feature->id, feature->engineDrawMask);
-		}
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		SnapshotWorldRenderer::UpdatePoses(*snap, true);
+	} else {
+		CUnitDrawer::UpdatePosesStatic();
+		CFeatureDrawer::UpdatePosesStatic();
 	}
-	CUnitDrawer::UpdatePosesStatic();
-	CFeatureDrawer::UpdatePosesStatic();
-	if (snap != nullptr)
-		SnapshotWorldRenderer::CaptureLivePoses(*snap);
 }
 
 void CWorldDrawer::Update(bool newSimFrame)
@@ -272,10 +252,14 @@ void CWorldDrawer::Update(bool newSimFrame)
 	// (it updates unitdrawpos which is used for maximized minimap too)
 	// unitDrawer->Update();
 	// lineDrawer.UpdateLineStipple();
-	CUnitDrawer::UpdateStatic();
-	CFeatureDrawer::UpdateStatic();
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		SnapshotWorldRenderer::CaptureModelPasses(*snap);
+		CUnitDrawer::UpdateLiveGhostTransforms();
+		CUnitDrawer::CaptureGhosts();
+	} else {
+		CUnitDrawer::UpdateStatic();
+		CFeatureDrawer::UpdateStatic();
+	}
 	projectileDrawer->UpdateDrawFlags();
 
 	if (newSimFrame) {
@@ -305,7 +289,6 @@ void CWorldDrawer::CaptureWorldDraw() const
 	if (globalRendering->drawGround)
 		groundDecals->PrepareDraw();
 	selectedUnitsHandler.CaptureDraw();
-	CUnitDrawer::CaptureGhosts();
 	commandDrawer->BeginCapture();
 	commandDrawer->DrawLuaQueuedUnitSetCommands();
 	if (configHandler->GetBool("DrawSelectedCommandQueues") &&
@@ -483,7 +466,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 				glGenQueries(2, queries);
 			glBeginQuery(GL_SAMPLES_PASSED, queries[frame & 1]);
 		}
-		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 			{
 				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
 				SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
@@ -555,7 +538,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 		}
 
 		// draw alpha-objects below water surface (farthest)
-		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 			{
 				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
 				SnapshotWorldRenderer::DrawAlphaUnits(*snap);
@@ -615,7 +598,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 		glEnable(GL_CLIP_PLANE3);
 
 		// draw alpha-objects above water surface (closest)
-		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 			{
 				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
 				SnapshotWorldRenderer::DrawAlphaUnits(*snap);

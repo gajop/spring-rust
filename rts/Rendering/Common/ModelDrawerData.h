@@ -10,6 +10,7 @@
 
 #include "System/EventClient.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderState.h"
 #include "System/ContainerUtil.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/Threading/ThreadPool.h"
@@ -128,6 +129,8 @@ inline void CModelDrawerDataBase<T>::AddObject(const T* co, bool add)
 		return;
 
 	unsortedObjects.emplace_back(o);
+	if (SimRenderBridge::IsRunning())
+		return;
 
 	const uint32_t numMatrices = ((o->model ? o->model->numPieces : 0) + 1u) * 2;
 	scTransMemAllocMap.emplace(o, ScopedTransformMemAlloc(numMatrices));
@@ -146,7 +149,7 @@ inline void CModelDrawerDataBase<T>::DelObject(const T* co, bool del)
 		modelRenderers[MDL_TYPE(o)].DelObject(o);
 	}
 
-	if (del && spring::VectorErase(unsortedObjects, o)) {
+	if (del && spring::VectorErase(unsortedObjects, o) && !SimRenderBridge::IsRunning()) {
 		scTransMemAllocMap.erase(o);
 		lastSyncedFrameUpload.erase(o);
 		modelUniformsStorage.DelObject(co);

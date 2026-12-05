@@ -79,7 +79,7 @@ extern TransformsMemStorage transformsMemStorage;
 
 class ScopedTransformMemAlloc {
 public:
-	ScopedTransformMemAlloc() : ScopedTransformMemAlloc(0u) {};
+	ScopedTransformMemAlloc() = default;
 	ScopedTransformMemAlloc(std::size_t numElems_)
 		: numElems{numElems_}
 	{
@@ -166,6 +166,9 @@ public:
 	const MyType& GetObjUniformsArray(const CWorldObject* o) const;
 	MyType& GetObjUniformsArray(const CWorldObject* o);
 	void   DelObject(const CWorldObject* o);
+	size_t Allocate();
+	void Free(size_t offset);
+	MyType& Edit(size_t offset);
 
 	size_t AddObject(const SolidObjectDef* o) { return INVALID_INDEX; }
 	size_t GetObjOffset(const SolidObjectDef* o) { return INVALID_INDEX; }

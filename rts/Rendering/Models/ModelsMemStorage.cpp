@@ -28,9 +28,14 @@ void ModelUniformsStorage::Kill()
 size_t ModelUniformsStorage::AddObject(const CWorldObject* o)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const size_t idx = storage.Add(ModelUniformData());
+	const size_t idx = Allocate();
 	objectsMap[const_cast<CWorldObject*>(o)] = idx;
+	return idx;
+}
 
+size_t ModelUniformsStorage::Allocate()
+{
+	const size_t idx = storage.Add(ModelUniformData());
 	if (storage.size() > updateList.Size()) {
 		//new item got added to the end of storage
 		updateList.EmplaceBackUpdate();
@@ -51,19 +56,23 @@ void ModelUniformsStorage::DelObject(const CWorldObject* o)
 	if (it == objectsMap.end())
 		return;
 
-	storage.Del(it->second);
+	Free(it->second);
+	objectsMap.erase(it);
+}
+
+void ModelUniformsStorage::Free(size_t offset)
+{
+	storage.Del(offset);
 
 	if (storage.size() < updateList.Size()) {
 		// storage got one element shorter, trim updateList as well
-		updateList.Trim(it->second);
+		updateList.Trim(offset);
 	} else {
 		// storage got updated somewhere in the middle, use updateList.SetUpdate()
-		updateList.SetUpdate(it->second);
+		updateList.SetUpdate(offset);
 	}
 
 	assert(storage.size() == updateList.Size());
-
-	objectsMap.erase(it);
 }
 
 size_t ModelUniformsStorage::GetObjOffset(const CWorldObject* o)
@@ -97,7 +106,11 @@ const ModelUniformsStorage::MyType& ModelUniformsStorage::GetObjUniformsArray(co
 ModelUniformsStorage::MyType& ModelUniformsStorage::GetObjUniformsArray(const CWorldObject* o)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	size_t offset = GetObjOffset(o);
+	return Edit(GetObjOffset(o));
+}
+
+ModelUniformsStorage::MyType& ModelUniformsStorage::Edit(size_t offset)
+{
 	updateList.SetUpdate(offset);
 	return storage[offset];
 }

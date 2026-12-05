@@ -10,8 +10,7 @@ class CMatrix44f;
 
 namespace SnapshotWorldRenderer {
 
-void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap);
-void CaptureLivePoses(const SimRenderBridge::RenderSnapshot& snap);
+void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force = false);
 void CaptureModelPasses(const SimRenderBridge::RenderSnapshot& snap);
 
 bool HasShadowReceivers(const SimRenderBridge::RenderSnapshot& snap);
@@ -19,6 +18,7 @@ bool HasShadowReceivers(const SimRenderBridge::RenderSnapshot& snap);
 void DrawShadowUnits(const SimRenderBridge::RenderSnapshot& snap);
 void DrawShadowFeatures(const SimRenderBridge::RenderSnapshot& snap);
 
+void DrawDeferredModels(const SimRenderBridge::RenderSnapshot& snap, LuaObjType type);
 void DrawOpaqueUnits(const SimRenderBridge::RenderSnapshot& snap);
 void DrawOpaqueFeatures(const SimRenderBridge::RenderSnapshot& snap);
 

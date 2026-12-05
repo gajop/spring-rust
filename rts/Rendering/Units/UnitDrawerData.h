@@ -216,6 +216,7 @@ public:
 	float iconFadeVanish = 1000.0f;
 
 	void ConfigNotify(const std::string& key, const std::string& value);
+	void UpdateLiveGhostTransforms();
 private:
 	SavedData savedData;
 
@@ -226,7 +227,6 @@ private:
 
 	// rebuilds the per-unit world transform slots for live ghost buildings of the local allyTeam.
 	// scan-based so it self-heals across savegame load, allyTeam/spectator changes and leavesGhost toggles.
-	void UpdateLiveGhostTransforms();
 	// maps unit -> { RAII-owned world transform slot, last sweep stamp seen }
 	spring::unordered_map<const CUnit*, std::pair<ScopedTransformMemAlloc, int>> liveGhostTransforms;
 	int liveGhostSweepStamp = 0;

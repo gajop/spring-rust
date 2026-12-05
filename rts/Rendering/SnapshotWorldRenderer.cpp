@@ -7,7 +7,9 @@
 #include <cstring>
 #include <limits>
 #include <map>
+#include <memory>
 #include <type_traits>
+#include <unordered_map>
 #include <vector>
 
 #include "Game/Camera.h"
@@ -20,6 +22,7 @@
 #include "Map/ReadMap.h"
 #include "Rendering/Common/ModelDrawerHelpers.h"
 #include "Rendering/Common/ModelDrawerState.hpp"
+#include "Rendering/Env/IWater.h"
 #include "Rendering/Features/FeatureDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/myGL.h"
@@ -44,11 +47,9 @@
 #include "Game/WorldDrawBounds.h"
 #include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/Feature.h"
-#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/Unit.h"
-#include "Sim/Units/UnitHandler.h"
 #include "System/Color.h"
 #include "System/EventHandler.h"
 #include "System/Config/ConfigHandler.h"
@@ -77,6 +78,24 @@ struct FeatureDrawItem {
 	spring::unordered_map<const LuaMatBin*, std::vector<FeatureDrawItem>> g_featureBinMap;
 	std::vector<const LuaMatBin*> g_featureOrderedBins;
 	std::vector<const SimRenderBridge::FeatureSnap*> g_featureUnbinned;
+
+#ifndef HEADLESS
+	struct ModelUpload {
+		ModelUpload(const S3DModel* model, std::int64_t lifetime)
+			: model(model), lifetime(lifetime), transforms((model->numPieces + 1) * 2), uniforms(modelUniformsStorage.Allocate()) {}
+		~ModelUpload() { modelUniformsStorage.Free(uniforms); }
+
+		const S3DModel* model;
+		std::int64_t lifetime;
+		ScopedTransformMemAlloc transforms;
+		std::size_t uniforms;
+		std::uint64_t lastPublication = std::numeric_limits<std::uint64_t>::max();
+	};
+
+	using ModelUploads = std::unordered_map<int, std::unique_ptr<ModelUpload>>;
+	ModelUploads g_unitUploads;
+	ModelUploads g_featureUploads;
+#endif
 
 	// Deduplication cache for UpdatePoses within the same render frame.
 	const SimRenderBridge::RenderSnapshot* g_lastPosesSnap = nullptr;
@@ -248,24 +267,24 @@ void DrawUnitSnapshotItem(
 	const SimRenderBridge::UnitSnap& u,
 	const LuaObjectLODMaterial* lodMat,
 	const LuaMaterial* mat,
-	int& binTeam)
+	int& binTeam, bool deferredPass = false)
 {
 	if (SimRenderBridge::GetRenderUnitLuaDraw(u.id, u.luaDraw) && eventHandler.DrawUnitByID(u.id))
 		return;
 
 	const float unitAlpha = u.cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
 	if (mat != nullptr) {
-		const LuaMatShader& sh = mat->shaders[0];
+		const LuaMatShader& sh = mat->shaders[deferredPass];
 		if (u.team != binTeam || u.cloaked) {
 			if (sh.IsCustomType()) {
-				mat->ExecuteInstanceTeamColor(CModelDrawerHelper::GetTeamColor(u.team, unitAlpha), false);
+				mat->ExecuteInstanceTeamColor(CModelDrawerHelper::GetTeamColor(u.team, unitAlpha), deferredPass);
 			} else if (sh.IsEngineType()) {
 				CUnitDrawer::SetTeamColor(u.team, unitAlpha);
 			}
 			binTeam = u.team;
 		}
 		if (sh.IsCustomType()) {
-			mat->ExecuteInstanceUniforms(u.id, LUAOBJ_UNIT, false);
+			mat->ExecuteInstanceUniforms(u.id, LUAOBJ_UNIT, deferredPass);
 		}
 	}
 
@@ -295,23 +314,23 @@ void DrawFeatureSnapshotItem(
 	const SimRenderBridge::FeatureSnap& f,
 	const LuaObjectLODMaterial* lodMat,
 	const LuaMaterial* mat,
-	int& binTeam)
+	int& binTeam, bool deferredPass = false)
 {
 	if (SimRenderBridge::GetRenderFeatureLuaDraw(f.id, f.luaDraw) && eventHandler.DrawFeatureByID(f.id))
 		return;
 
 	if (mat != nullptr) {
-		const LuaMatShader& sh = mat->shaders[0];
+		const LuaMatShader& sh = mat->shaders[deferredPass];
 		if (f.team != binTeam) {
 			if (sh.IsCustomType()) {
-				mat->ExecuteInstanceTeamColor(CModelDrawerHelper::GetTeamColor(f.team, f.drawAlpha), false);
+				mat->ExecuteInstanceTeamColor(CModelDrawerHelper::GetTeamColor(f.team, f.drawAlpha), deferredPass);
 			} else if (sh.IsEngineType()) {
 				CUnitDrawer::SetTeamColor(f.team, f.drawAlpha);
 			}
 			binTeam = f.team;
 		}
 		if (sh.IsCustomType()) {
-			mat->ExecuteInstanceUniforms(f.id, LUAOBJ_FEATURE, false);
+			mat->ExecuteInstanceUniforms(f.id, LUAOBJ_FEATURE, deferredPass);
 		}
 	}
 
@@ -445,15 +464,37 @@ bool FeatureVisibleToViewer(const SimRenderBridge::FeatureSnap& f)
 	return f.inLosMask.Contains(at);
 }
 
+float GetLodScale(LuaObjType objectType, bool shadow, bool reflect, bool refract)
+{
+	if (shadow)
+		return LuaObjectDrawer::GetLODScaleShadow(objectType);
+	if (reflect)
+		return LuaObjectDrawer::GetLODScaleReflection(objectType);
+	if (refract)
+		return LuaObjectDrawer::GetLODScaleRefraction(objectType);
+	return LuaObjectDrawer::GetLODScale(objectType);
+}
+
+std::uint8_t GetPassMask(bool shadow, bool alpha, bool reflect, bool refract)
+{
+	if (shadow)
+		return alpha ? DrawFlags::SO_SHTRAN_FLAG : DrawFlags::SO_SHOPAQ_FLAG;
+	if (reflect)
+		return DrawFlags::SO_REFLEC_FLAG;
+	if (refract)
+		return DrawFlags::SO_REFRAC_FLAG;
+	return alpha ? DrawFlags::SO_ALPHAF_FLAG : DrawFlags::SO_OPAQUE_FLAG;
+}
+
 void DrawBinnedUnits(
 	const SimRenderBridge::RenderSnapshot& snap,
 	LuaMatType matType,
 	bool shadowPass,
-	bool alphaPass)
+	bool alphaPass, bool deferredPass = false)
 {
-	const float lodScale = shadowPass
-		? (LuaObjectDrawer::GetLODScaleShadow(LUAOBJ_UNIT) * camera->GetLPPScale())
-		: (LuaObjectDrawer::GetLODScale(LUAOBJ_UNIT) * camera->GetLPPScale());
+	const bool reflect = IWater::GetWater()->DrawReflectionPass();
+	const bool refract = IWater::GetWater()->DrawRefractionPass();
+	const float lodScale = GetLodScale(LUAOBJ_UNIT, shadowPass, reflect, refract) * camera->GetLPPScale();
 
 	auto& binMap = g_unitBinMap;
 	auto& orderedBins = g_unitOrderedBins;
@@ -465,12 +506,13 @@ void DrawBinnedUnits(
 
 	const auto* player = snap.FindPlayer(gu->myPlayerNum);
 	const int controllee = player != nullptr ? player->controlledUnitId : -1;
-	const std::uint32_t passMask = shadowPass ? (alphaPass ? DrawFlags::SO_SHTRAN_FLAG : DrawFlags::SO_SHOPAQ_FLAG) : (alphaPass ? DrawFlags::SO_ALPHAF_FLAG : DrawFlags::SO_OPAQUE_FLAG);
+	const auto passMask = GetPassMask(shadowPass, alphaPass, reflect, refract);
 
 	for (const auto& u : snap.units) {
 		if (u.model == nullptr || (u.drawFlag & passMask) == 0 ||
 			SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) ||
-			(!alphaPass && !shadowPass && controllee == u.id))
+			(!alphaPass && !shadowPass && !reflect && controllee == u.id) ||
+			((reflect || refract) && (u.drawFlag & (alphaPass ? DrawFlags::SO_OPAQUE_FLAG : DrawFlags::SO_ALPHAF_FLAG)) != 0))
 			continue;
 		if (shadowPass && !ShadowCasters::WantedSnapshot(u.drawMidPos, u.drawRadius, u.isIcon,
 			(u.drawFlag & (DrawFlags::SO_OPAQUE_FLAG | DrawFlags::SO_ALPHAF_FLAG)) != 0))
@@ -540,7 +582,7 @@ void DrawBinnedUnits(
 			if (alphaPass)
 				unitDrawer->SetupAlphaDrawing(false);
 			else
-				unitDrawer->SetupOpaqueDrawing(false);
+				unitDrawer->SetupOpaqueDrawing(deferredPass);
 			if (state != nullptr && !state->IsLegacy()) {
 				DrawBatchedModels(unbinned, *state, false, alphaPass);
 			} else {
@@ -560,7 +602,7 @@ void DrawBinnedUnits(
 			if (alphaPass)
 				unitDrawer->ResetAlphaDrawing(false);
 			else
-				unitDrawer->ResetOpaqueDrawing(false);
+				unitDrawer->ResetOpaqueDrawing(deferredPass);
 		}
 	}
 
@@ -568,19 +610,23 @@ void DrawBinnedUnits(
 		return;
 	LuaObjectDrawer::PushMaterialState(alphaPass && !shadowPass);
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
-	if (!shadowPass && !alphaPass && g_cfgDepthPrepass)
+	if (matType == LUAMAT_OPAQUE && !deferredPass && !refract && g_cfgDepthPrepass)
 		DrawDepthPrepass(snap, orderedBins, binMap, prevMat);
 	for (const LuaMatBin* bin : orderedBins) {
-		bin->Execute(*prevMat, false);
+		bin->Execute(*prevMat, deferredPass);
 		prevMat = bin;
+		if (deferredPass && !bin->shaders[deferredPass].ValidForPass(LuaMatShader::LUASHADER_PASS_DFR))
+			continue;
+		if (bin->HasDrawCall() && eventHandler.DrawMaterial(bin))
+			continue;
 		int binTeam = -1;
 		for (const auto& item : binMap[bin]) {
-			DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, binTeam);
+			DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, binTeam, deferredPass);
 		}
 	}
 
 	if (prevMat != &LuaMaterial::defMat) {
-		LuaMaterial::defMat.Execute(*prevMat, false);
+		LuaMaterial::defMat.Execute(*prevMat, deferredPass);
 		prevMat = &LuaMaterial::defMat;
 	}
 	LuaObjectDrawer::PopMaterialState();
@@ -590,11 +636,11 @@ void DrawBinnedFeatures(
 	const SimRenderBridge::RenderSnapshot& snap,
 	LuaMatType matType,
 	bool shadowPass,
-	bool alphaPass)
+	bool alphaPass, bool deferredPass = false)
 {
-	const float lodScale = shadowPass
-		? (LuaObjectDrawer::GetLODScaleShadow(LUAOBJ_FEATURE) * camera->GetLPPScale())
-		: (LuaObjectDrawer::GetLODScale(LUAOBJ_FEATURE) * camera->GetLPPScale());
+	const bool reflect = IWater::GetWater()->DrawReflectionPass();
+	const bool refract = IWater::GetWater()->DrawRefractionPass();
+	const float lodScale = GetLodScale(LUAOBJ_FEATURE, shadowPass, reflect, refract) * camera->GetLPPScale();
 
 	auto& binMap = g_featureBinMap;
 	auto& orderedBins = g_featureOrderedBins;
@@ -604,11 +650,12 @@ void DrawBinnedFeatures(
 	orderedBins.clear();
 	unbinned.clear();
 
-	const std::uint32_t passMask = shadowPass ? (alphaPass ? DrawFlags::SO_SHTRAN_FLAG : DrawFlags::SO_SHOPAQ_FLAG) : (alphaPass ? DrawFlags::SO_ALPHAF_FLAG : DrawFlags::SO_OPAQUE_FLAG);
+	const auto passMask = GetPassMask(shadowPass, alphaPass, reflect, refract);
 
 	for (const auto& f : snap.features) {
 		if (f.model == nullptr || (f.drawFlag & passMask) == 0 ||
-			SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw))
+			SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw) ||
+			((reflect || refract) && (f.drawFlag & (alphaPass ? DrawFlags::SO_OPAQUE_FLAG : DrawFlags::SO_ALPHAF_FLAG)) != 0))
 			continue;
 		if (shadowPass && !ShadowCasters::WantedSnapshot(f.drawMidPos, f.drawRadius, false,
 			(f.drawFlag & (DrawFlags::SO_OPAQUE_FLAG | DrawFlags::SO_ALPHAF_FLAG)) != 0))
@@ -676,7 +723,7 @@ void DrawBinnedFeatures(
 			if (alphaPass)
 				featureDrawer->SetupAlphaDrawing(false);
 			else
-				featureDrawer->SetupOpaqueDrawing(false);
+				featureDrawer->SetupOpaqueDrawing(deferredPass);
 			if (state != nullptr && !state->IsLegacy()) {
 				DrawBatchedModels(unbinned, *state, false, alphaPass);
 			} else {
@@ -695,7 +742,7 @@ void DrawBinnedFeatures(
 			if (alphaPass)
 				featureDrawer->ResetAlphaDrawing(false);
 			else
-				featureDrawer->ResetOpaqueDrawing(false);
+				featureDrawer->ResetOpaqueDrawing(deferredPass);
 		}
 	}
 
@@ -703,32 +750,36 @@ void DrawBinnedFeatures(
 		return;
 	LuaObjectDrawer::PushMaterialState(alphaPass && !shadowPass);
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
-	if (!shadowPass && !alphaPass && g_cfgDepthPrepass)
+	if (matType == LUAMAT_OPAQUE && !deferredPass && !refract && g_cfgDepthPrepass)
 		DrawDepthPrepass(snap, orderedBins, binMap, prevMat);
 	for (const LuaMatBin* bin : orderedBins) {
-		bin->Execute(*prevMat, false);
+		bin->Execute(*prevMat, deferredPass);
 		prevMat = bin;
+		if (deferredPass && !bin->shaders[deferredPass].ValidForPass(LuaMatShader::LUASHADER_PASS_DFR))
+			continue;
+		if (bin->HasDrawCall() && eventHandler.DrawMaterial(bin))
+			continue;
 		int binTeam = -1;
 		for (const auto& item : binMap[bin]) {
-			DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, binTeam);
+			DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, binTeam, deferredPass);
 		}
 	}
 
 	if (prevMat != &LuaMaterial::defMat) {
-		LuaMaterial::defMat.Execute(*prevMat, false);
+		LuaMaterial::defMat.Execute(*prevMat, deferredPass);
 	}
 	LuaObjectDrawer::PopMaterialState();
 }
 
 } // namespace
 
-void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
+void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
-	const float timeOffset = std::clamp(globalRendering->timeOffset, 0.0f, 1.3f);
+	const float timeOffset = globalRendering->timeOffset;
 	const CMatrix44f& vp = camera->GetViewProjectionMatrix();
-	if (g_lastPosesSnap == &snap && g_lastPosesFrame == snap.frameNum &&
+	if (!force && g_lastPosesSnap == &snap && g_lastPosesFrame == snap.frameNum &&
 	    g_lastPosesTimeOffset == timeOffset &&
 	    std::memcmp(g_lastPosesVP.m, vp.m, sizeof(vp.m)) == 0)
 		return;
@@ -752,21 +803,40 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 	if (dist < 0.0f)
 		dist = std::max(0.0f, CGround::LinePlaneCol(camPos, camDir, 150000.0f, (snap.minHeight + snap.maxHeight) * 0.5f));
 	const float iconZoomDist = dist;
+	CUnitDrawer::SetIconCamera(iconSizeBase, iconZoomDist);
+	const bool useScreenIcons = CUnitDrawer::UseScreenIcons();
+	const bool useGroundDistance = camHandler->GetCurrentController().GetUseDistToGroundForIcons();
+	const float groundDistance = camera->GetPos().y - (snap.minHeight + snap.maxHeight) * 0.5f;
+	const float iconDistance = CUnitDrawer::GetUnitIconDist(0.0f);
 
 	const UnitIconProjection iconProjection(camera->GetViewProjectionMatrix(), camera->GetRight(), camera->viewport[2]);
 	const int myAllyTeam = gu->myAllyTeam;
 	const bool fullView = gu->spectatingFullView;
 
 	for (const auto& u : snap.units) {
-		const Transform interp = Transform::Lerp(u.preFrameTra, u.currTra, timeOffset);
-		u.drawPos = interp.t;
-		u.drawTransform = interp.ToMatrix();
+		const auto* transporter = snap.FindUnit(u.transporterId);
+		u.drawPos = transporter != nullptr
+			? u.preFrameTra.t + (transporter->pos - transporter->preFrameTra.t) * timeOffset
+			: mix(u.preFrameTra.t, u.pos, timeOffset);
+		const float3 error = fullView ? ZeroVector : snap.GetUnitErrorVector(u, myAllyTeam);
+		u.drawTransform = CMatrix44f(u.drawPos + error, -u.rightdir, u.updir, u.frontdir);
 		u.drawMidPos = u.drawPos + u.modelMidOffset;
 		u.inView = camera->InView(u.drawMidPos, u.drawRadius);
 
 		const bool noDraw = SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw);
 		const bool drawIcon = SimRenderBridge::GetRenderUnitDrawIcon(u.id, u.drawIcon);
 		const std::size_t iconIdx = ResolveUnitIconIndex(u, myAllyTeam, fullView);
+		const bool inLos = fullView || u.inLosMask.Contains(myAllyTeam);
+		const bool inRadar = u.inRadarMask.Contains(myAllyTeam);
+		if (!useScreenIcons) {
+			u.isIcon = false;
+			if (iconIdx == icon::INVALID_ICON_INDEX)
+				continue;
+			const float distance = useGroundDistance ? groundDistance * groundDistance : u.pos.SqDistance(camera->GetPos());
+			const float threshold = iconDistance * iconDistance * 750.0f * icon::iconHandler.GetIconData(iconIdx).GetDistanceSq();
+			u.isIcon = inLos ? (!noDraw && !u.isInVoid && distance > threshold && u.inView) : inRadar;
+			continue;
+		}
 		if (!drawIcon || (game->hideInterface && iconHideWithUI) ||
 			iconIdx == icon::INVALID_ICON_INDEX || u.health <= 0.0f || u.beingBuilt || noDraw || u.isInVoid)
 		{
@@ -782,15 +852,13 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 		mult = mult * 0.75f + 0.25f;
 
 		const float limit = (iconSizeBase * 0.5f) * mult;
-		const float projectedRadius = std::max(iconProjection.GetProjectedRadius(u.pos, u.radius), 1e-4f);
-		u.drawIconRadius = u.radius * ((limit * 0.9f) / projectedRadius);
+		const float projectedRadius = iconProjection.GetProjectedRadius(u.pos, u.radius);
+		u.drawIconRadius = u.radius * ((limit * 0.9) / projectedRadius);
 
-		const bool inLos = fullView || u.inLosMask.Contains(myAllyTeam);
-		const bool inRadar = u.inRadarMask.Contains(myAllyTeam);
 		if (!inLos) {
 			u.isIcon = inRadar;
 		} else {
-			u.isIcon = (iconZoomDist / mult > iconFadeStart) && (projectedRadius < limit * 0.9f);
+			u.isIcon = (iconZoomDist / mult > iconFadeStart) && (projectedRadius < limit * 0.9);
 		}
 	}
 
@@ -799,9 +867,8 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 	const float3 playerCamPos = camera->GetPos();
 
 	for (const auto& f : snap.features) {
-		const Transform interp = Transform::Lerp(f.preFrameTra, f.currTra, timeOffset);
-		f.drawPos = interp.t;
-		f.drawTransform = interp.ToMatrix();
+		f.drawPos = mix(f.preFrameTra.t, f.pos, timeOffset);
+		f.drawTransform = CMatrix44f(f.drawPos, -f.rightdir, f.updir, f.frontdir);
 		f.drawMidPos = f.drawPos + f.modelMidOffset;
 		f.inView = camera->InView(f.drawMidPos, f.drawRadius);
 
@@ -823,57 +890,86 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 	}
 }
 
-void CaptureLivePoses(const SimRenderBridge::RenderSnapshot& snap)
-{
-	EnsureRenderConfigCached();
-	// The worker is parked. Use the same per-view placement and icon
-	// decision that the serial model drawers just produced.
-	for (const auto& u : snap.units) {
-		if (auto* unit = unitHandler.GetUnit(u.id); unit != nullptr && unit->model != nullptr) {
-			u.drawPos = unit->drawPos;
-			u.drawMidPos = unit->drawMidPos;
-			u.drawTransform = unit->GetTransformMatrix();
-			u.inView = camera->InView(u.drawMidPos, u.drawRadius);
-			u.isIcon = unit->GetIsIcon();
-			u.drawIconRadius = unit->iconRadius;
-		}
-	}
-	for (const auto& f : snap.features) {
-		if (const auto* feature = featureHandler.GetFeature(f.id); feature != nullptr && feature->model != nullptr) {
-			f.drawPos = feature->drawPos;
-			f.drawMidPos = feature->drawMidPos;
-			f.inView = camera->InView(f.drawMidPos, f.drawRadius);
-			f.drawAlpha = feature->drawAlpha;
-		}
-	}
-}
-
 void CaptureModelPasses(const SimRenderBridge::RenderSnapshot& snap)
 {
-	const auto capture = [](const auto& snapshot, const auto* object) {
-		snapshot.drawFlag = object->drawFlag;
-#ifndef HEADLESS
-		// These offsets refer to the completed GPU upload for this frame.
-		// The worker can change the CPU-side allocations for the next upload.
-		if ((snapshot.drawFlag & ~DrawFlags::SO_DRICON_FLAG) != 0) {
-			snapshot.worldTransformOffset = transformsUploader.GetElemOffset(object);
-			snapshot.uniformOffset = modelUniformsStorage.GetObjOffset(object);
-			snapshot.bindPoseOffset = transformsUploader.GetElemOffset(object->model);
+	const auto* reflectionCamera = IWater::GetWater()->CanDrawReflectionPass()
+		? CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL) : nullptr;
+	const auto* shadowCamera = (shadowHandler.shadowGenBits & CShadowHandler::SHADOWGEN_BIT_MODEL) != 0
+		? CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW) : nullptr;
+	const auto selectPasses = [&](const auto& object, bool alpha, bool reflect, bool refract) {
+		if (object.inView) {
+			object.drawFlag |= alpha ? DrawFlags::SO_ALPHAF_FLAG : DrawFlags::SO_OPAQUE_FLAG;
+			if (refract)
+				object.drawFlag |= DrawFlags::SO_REFRAC_FLAG;
 		}
-#endif
+		if (reflect && reflectionCamera != nullptr &&
+		    reflectionCamera->InView(object.drawMidPos, object.drawRadius) &&
+		    CModelDrawerHelper::ObjectVisibleReflection(object.drawMidPos, reflectionCamera->GetPos(), object.drawRadius))
+			object.drawFlag |= DrawFlags::SO_REFLEC_FLAG;
+		if (shadowCamera != nullptr && shadowCamera->InView(object.drawMidPos, object.drawRadius))
+			object.drawFlag |= alpha ? DrawFlags::SO_SHTRAN_FLAG : DrawFlags::SO_SHOPAQ_FLAG;
 	};
 
 	for (const auto& u : snap.units) {
-		if (const auto* unit = unitHandler.GetUnit(u.id); unit != nullptr && unit->model != nullptr)
-			capture(u, unit);
+		u.drawFlag = u.isIcon ? DrawFlags::SO_DRICON_FLAG : DrawFlags::SO_NODRAW_FLAG;
+		if (u.model != nullptr && !u.isIcon && !u.isInVoid && UnitVisibleToViewer(u) &&
+		    !SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw) && worldDrawBounds::Contains(u.drawPos))
+			selectPasses(u, u.cloaked, true, u.isInWater);
 	}
+
 	for (const auto& f : snap.features) {
-		if (const auto* feature = featureHandler.GetFeature(f.id); feature != nullptr && feature->model != nullptr) {
-			capture(f, feature);
-			f.drawTransform = feature->GetTransformMatrixRef();
-			SimRenderBridge::SetRenderFeatureTransform(f.id, f.drawTransform);
-		}
+		f.drawFlag = DrawFlags::SO_NODRAW_FLAG;
+		if (f.model != nullptr && f.drawAlpha > 0.0f && !f.isInVoid && FeatureVisibleToViewer(f) &&
+		    !SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw) && worldDrawBounds::Contains(f.drawPos))
+			selectPasses(f, f.drawAlpha < 1.0f, f.inView, f.isInWater && SimRenderBridge::GetRenderFeatureFade(f.id, !f.noFade));
+		SimRenderBridge::SetRenderFeatureTransform(f.id, f.drawTransform);
 	}
+
+#ifndef HEADLESS
+	if (globalRendering->haveGL4) {
+		const auto upload = [&](const auto& object, bool visible, bool force, ModelUploads& uploads) {
+			object.worldTransformOffset = ~0u;
+			object.uniformOffset = ~0u;
+			object.bindPoseOffset = ~0u;
+			if (object.model == nullptr || (!force && (object.drawFlag & ~DrawFlags::SO_DRICON_FLAG) == 0))
+				return;
+			auto& entry = uploads[object.id];
+			if (entry == nullptr || entry->model != object.model || entry->lifetime != object.lifetime)
+				entry = std::make_unique<ModelUpload>(object.model, object.lifetime);
+			if (entry->lastPublication != snap.publication) {
+				entry->transforms.UpdateIfChanged(0, object.preFrameTra);
+				entry->transforms.UpdateIfChanged(1, object.currTra);
+				for (std::size_t i = 0; i < object.pieceCount; ++i) {
+					const auto& piece = snap.pieces[object.pieceOffset + i];
+					entry->transforms.UpdateIfChanged(2 * i + 2, piece.scriptVisible ? piece.previousTransform : Transform::Zero());
+					entry->transforms.UpdateIfChanged(2 * i + 3, piece.scriptVisible ? piece.currentTransform : Transform::Zero());
+				}
+				entry->lastPublication = snap.publication;
+			}
+
+			auto& uniform = modelUniformsStorage.Edit(entry->uniforms);
+			uniform.drawFlag = object.drawFlag;
+			if (visible) {
+				uniform.id = object.id;
+				uniform.teamID = object.team;
+				uniform.drawPos = float4{object.drawPos, object.heading * math::PI / SPRING_MAX_HEADING};
+				uniform.speed = float4{object.speed, object.speedMagnitude};
+				uniform.maxHealth = object.maxHealth;
+				uniform.health = object.health;
+			}
+			object.worldTransformOffset = entry->transforms.GetOffset();
+			object.uniformOffset = entry->uniforms;
+			object.bindPoseOffset = transformsUploader.GetElemOffset(object.model);
+		};
+
+		std::erase_if(g_unitUploads, [&](const auto& item) { return snap.FindUnit(item.first) == nullptr; });
+		std::erase_if(g_featureUploads, [&](const auto& item) { return snap.FindFeature(item.first) == nullptr; });
+		for (const auto& u : snap.units)
+			upload(u, UnitVisibleToViewer(u), SimRenderBridge::GetRenderUnitAlwaysUpdateMat(u.id, u.alwaysUpdateMat), g_unitUploads);
+		for (const auto& f : snap.features)
+			upload(f, FeatureVisibleToViewer(f), SimRenderBridge::GetRenderFeatureAlwaysUpdateMat(f.id, f.alwaysUpdateMat), g_featureUploads);
+	}
+#endif
 }
 
 bool HasShadowReceivers(const SimRenderBridge::RenderSnapshot& snap)
@@ -905,31 +1001,43 @@ void DrawShadowFeatures(const SimRenderBridge::RenderSnapshot& snap)
 	DrawBinnedFeatures(snap, LUAMAT_SHADOW, true, false);
 }
 
+void DrawDeferredModels(const SimRenderBridge::RenderSnapshot& snap, LuaObjType type)
+{
+	if (type == LUAOBJ_UNIT)
+		DrawBinnedUnits(snap, LUAMAT_OPAQUE, false, false, true);
+	else
+		DrawBinnedFeatures(snap, LUAMAT_OPAQUE, false, false, true);
+}
+
 void DrawOpaqueUnits(const SimRenderBridge::RenderSnapshot& snap)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (CUnitDrawer::DrawDeferred() && !IWater::GetWater()->DrawReflectionPass() && !IWater::GetWater()->DrawRefractionPass())
+		LuaObjectDrawer::DrawDeferredPass(LUAOBJ_UNIT);
 	if (CUnitDrawer::DrawForward())
-		DrawBinnedUnits(snap, LUAMAT_OPAQUE, false, false);
+		DrawBinnedUnits(snap, IWater::GetWater()->DrawReflectionPass() ? LUAMAT_OPAQUE_REFLECT : LUAMAT_OPAQUE, false, false);
 }
 
 void DrawOpaqueFeatures(const SimRenderBridge::RenderSnapshot& snap)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (CFeatureDrawer::DrawDeferred() && !IWater::GetWater()->DrawReflectionPass() && !IWater::GetWater()->DrawRefractionPass())
+		LuaObjectDrawer::DrawDeferredPass(LUAOBJ_FEATURE);
 	if (CFeatureDrawer::DrawForward())
-		DrawBinnedFeatures(snap, LUAMAT_OPAQUE, false, false);
+		DrawBinnedFeatures(snap, IWater::GetWater()->DrawReflectionPass() ? LUAMAT_OPAQUE_REFLECT : LUAMAT_OPAQUE, false, false);
 }
 
 void DrawAlphaUnits(const SimRenderBridge::RenderSnapshot& snap)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	DrawBinnedUnits(snap, LUAMAT_ALPHA, false, true);
+	DrawBinnedUnits(snap, IWater::GetWater()->DrawReflectionPass() ? LUAMAT_ALPHA_REFLECT : LUAMAT_ALPHA, false, true);
 	unitDrawer->DrawCapturedGhosts();
 }
 
 void DrawAlphaFeatures(const SimRenderBridge::RenderSnapshot& snap)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	DrawBinnedFeatures(snap, LUAMAT_ALPHA, false, true);
+	DrawBinnedFeatures(snap, IWater::GetWater()->DrawReflectionPass() ? LUAMAT_ALPHA_REFLECT : LUAMAT_ALPHA, false, true);
 }
 
 std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u, int allyTeam, bool fullView)
@@ -952,6 +1060,10 @@ std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u, int allyTea
 
 void ClearCaches()
 {
+#ifndef HEADLESS
+	g_unitUploads.clear();
+	g_featureUploads.clear();
+#endif
 	g_lastPosesSnap = nullptr;
 	g_lastPosesFrame = -1;
 	g_lastPosesTimeOffset = -1.0f;

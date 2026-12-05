@@ -218,6 +218,7 @@ void CaptureLosType(const ILosType& src, LosMapSnap& dst)
 void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, UnitSnap& us)
 {
 	us.id = u->id;
+	us.lifetime = u->GetSyncID();
 	us.unitDefId = (u->unitDef != nullptr) ? u->unitDef->id : -1;
 	us.decoyDefId = (u->unitDef != nullptr && u->unitDef->decoyDef != nullptr)
 		? u->unitDef->decoyDef->id : us.unitDefId;
@@ -283,6 +284,7 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 	us.pos = u->pos;
 	us.oldPos = u->preFrameTra.t;
 	us.speed = u->speed;
+	us.speedMagnitude = u->speed.w;
 	us.midPos = u->midPos;
 	us.relMidPos = u->relMidPos;
 	us.modelMidOffset = u->GetObjectSpaceVec(WORLD_TO_OBJECT_SPACE * u->localModel.GetRelMidPos());
@@ -323,6 +325,7 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 	}
 
 	us.model = u->model;
+	us.isInWater = u->IsInWater();
 	us.unitDef = u->unitDef;
 	us.selectionVolume = u->selectionVolume;
 	us.collisionVolume = u->collisionVolume;
@@ -357,6 +360,8 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 			}
 			PieceSnap ps;
 			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
+			ps.currentTransform = p.GetModelSpaceTransform();
+			ps.previousTransform = p.GetEffectivePrevModelSpaceTransform();
 			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
 			ps.original = p.original;
 			ps.scriptVisible = p.GetScriptVisible();
@@ -419,6 +424,7 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arrays, FeatureSnap& fs)
 {
 	fs.id = f->id;
+	fs.lifetime = f->GetSyncID();
 	fs.featureDefId = (f->def != nullptr) ? f->def->id : -1;
 	fs.team = f->team;
 	fs.allyTeam = f->allyteam;
@@ -435,6 +441,7 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.drawAlpha = f->drawAlpha;
 	fs.pos = f->pos;
 	fs.speed = f->speed;
+	fs.speedMagnitude = f->speed.w;
 	fs.midPos = f->midPos;
 	fs.relMidPos = f->relMidPos;
 	fs.modelMidOffset = f->GetObjectSpaceVec(WORLD_TO_OBJECT_SPACE * f->localModel.GetRelMidPos());
@@ -456,6 +463,7 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 		fs.inLosMask[at] = f->IsInLosForAllyTeam(at);
 
 	fs.model = f->model;
+	fs.isInWater = f->IsInWater();
 	fs.featureDef = f->def;
 	fs.selectionVolume = f->selectionVolume;
 	fs.collisionVolume = f->collisionVolume;
@@ -486,6 +494,8 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 			}
 			PieceSnap ps;
 			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
+			ps.currentTransform = p.GetModelSpaceTransform();
+			ps.previousTransform = p.GetEffectivePrevModelSpaceTransform();
 			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
 			ps.original = p.original;
 			ps.scriptVisible = p.GetScriptVisible();
@@ -777,7 +787,9 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 void PublishSnapshot(CGame* gamePtr)
 {
-	CaptureSnapshot(gamePtr, g_snapshotMailbox.WriteBuffer());
+	auto& snapshot = g_snapshotMailbox.WriteBuffer();
+	CaptureSnapshot(gamePtr, snapshot);
+	snapshot.publication = g_publishedSnapshots + 1;
 
 	decltype(g_snapshotMailbox)::EventQueue events;
 	if (!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||

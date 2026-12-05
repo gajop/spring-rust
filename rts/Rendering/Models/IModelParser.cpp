@@ -561,6 +561,7 @@ void CModelLoader::Upload(S3DModel* model) const {
 		return;
 
 	assert(Threading::IsMainThread() || Threading::IsGameLoadThread());
+	model->AllocateBindPose();
 
 	{
 		auto lock = CLoadLock::GetUniqueLock(); //mostly needed to support calls from CFeatureHandler::LoadFeaturesFromMap()

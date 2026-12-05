@@ -210,6 +210,7 @@ void CUnitDrawer::CaptureGhosts()
 		return;
 
 	const bool legacy = modelDrawerState->IsLegacy();
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
 	const auto capture = [&](const S3DModel* model, const float3& pos, int facing, int team,
 		uint16_t palette, size_t transform, int group) {
 		if (!legacy && transform == TransformsMemStorage::INVALID_INDEX)
@@ -230,14 +231,16 @@ void CUnitDrawer::CaptureGhosts()
 
 		for (const auto& ghost : modelDrawerData->GetLiveGhostBuildings(gu->myAllyTeam, type)) {
 			const CUnit* unit = ghost.unit;
-			if (!worldDrawBounds::Contains(unit->drawPos) || (!legacy && !camera->InView(unit->pos, unit->model->GetDrawRadius())))
+			const auto* snapUnit = snapshot != nullptr ? snapshot->FindUnit(unit->id) : nullptr;
+			const float3& drawPos = snapUnit != nullptr ? snapUnit->drawPos : unit->drawPos;
+			if (!worldDrawBounds::Contains(drawPos) || (!legacy && !camera->InView(unit->pos, unit->model->GetDrawRadius())))
 				continue;
 			const auto* decoy = unit->unitDef->decoyDef;
 			const auto* model = decoy == nullptr ? unit->model : decoy->LoadModel();
 			if (model->type != type)
 				continue;
 			const bool radar = (unit->losStatus[gu->myAllyTeam] & LOS_CONTRADAR) != 0;
-			capture(model, unit->drawPos, unit->buildFacing, ghost.team, ghost.paletteIndex,
+			capture(model, drawPos, unit->buildFacing, ghost.team, ghost.paletteIndex,
 				modelDrawerData->GetLiveGhostTransform(unit), radar ? 2 : 1);
 		}
 	}
@@ -915,19 +918,10 @@ float CUnitDrawerGLSL::DrawUnitIcon(TypedRenderBuffer<VA_TYPE_TC3>& rb, size_t i
 	return scale;
 }
 
-static const SimRenderBridge::RenderSnapshot* GetIconDrawSnapshot()
-{
-	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
-	// The worker can already be on the next frame when screen drawing begins.
-	if (snapshot != nullptr && (SimRenderBridge::IsDrawingWorld() || snapshot->frameNum != gs->frameNum))
-		return snapshot;
-	return nullptr;
-}
-
 void CUnitDrawerGLSL::DrawUnitIcons() const
 {
 	ZoneScoped;
-	if (GetIconDrawSnapshot() != nullptr) {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		DrawUnitIconsScreen();
 		return;
 	}
@@ -1105,32 +1099,38 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 	static std::vector<uint64_t> sortRecs;
 	entries.clear();
 	sortRecs.clear();
-	if (const auto* snap = GetIconDrawSnapshot()) {
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		if (sortIcons) {
 			entries.reserve(snap->units.size());
 			sortRecs.reserve(snap->units.size());
 		}
 		for (const auto& u : snap->units) {
-			if (!u.isIcon || u.isInVoid || SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw))
+			if (!SimRenderBridge::GetRenderUnitDrawIcon(u.id, u.drawIcon) || u.isInVoid)
 				continue;
 			const size_t iconIdx = SnapshotWorldRenderer::ResolveUnitIconIndex(u, myAllyTeam, isFullView);
 			if (iconIdx == icon::INVALID_ICON_INDEX)
 				continue;
 			if (!worldDrawBounds::Contains(u.drawPos))
 				continue;
-			const bool inLos = isFullView || u.inLosMask.Contains(myAllyTeam);
 			const bool inRadar = u.inRadarMask.Contains(myAllyTeam);
-			if (!inLos && !inRadar)
-				continue;
 			const float3 worldPos = (!isFullView)
 				? (u.drawMidPos + snap->GetUnitErrorVector(u, myAllyTeam))
 				: u.drawMidPos;
 			float3 pos = camera->CalcViewPortCoordinates(worldPos);
 			if (pos.z > 1.0f || pos.z < 0.0f)
 				continue;
-			currentColor = selectedUnitsHandler.IsUnitSelected(u.id)
-				? SColor(color4::white)
-				: SColor(teamHandler.Team(u.team)->color);
+			if (selectedUnitsHandler.IsUnitSelected(u.id)) {
+				currentColor = color4::white;
+			} else {
+				currentColor = snap->teams[u.team].color.data();
+				if (!isFullView && !inRadar) {
+					if (ghostIconDimming == 0.0f)
+						continue;
+					currentColor.r *= ghostIconDimming;
+					currentColor.g *= ghostIconDimming;
+					currentColor.b *= ghostIconDimming;
+				}
+			}
 			if (!sortIcons) {
 				DrawUnitIconScreen(rb, iconIdx, pos, currentColor, u.radius, u.isIcon);
 			} else {
