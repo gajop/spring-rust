@@ -841,6 +841,10 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 			backend->cusCallNamed.Present() || backend->cusTick.Present() ||
 			backend->cusDetach.Present();
 		if (hasTransport) {
+			if (!synced && SimRenderBridge::IsRunning()) {
+				error = "Unsynced Core Wasm unit script transport is unavailable during SimRenderOverlap";
+				return false;
+			}
 			if (!backend->cusInit.Present() || !backend->cusBuffer.Present() ||
 				!backend->cusBufferSize.Present()) {
 				error = "Core Wasm CUS exports are incomplete; expected init, buffer, "
@@ -1031,7 +1035,7 @@ bool WasmCoreHost::SupportsOverlap(const WasmCoreHost* host)
 {
 #if defined(RECOIL_WASMTIME_AVAILABLE)
 	return host == nullptr || WasmEnvironmentMatrix::Policy(host->environment).synced ||
-		host->backend->bindings.Host().restrictWorldDraw;
+		(!host->backend->hasCus && host->backend->bindings.Host().restrictWorldDraw);
 #else
 	return host == nullptr;
 #endif
@@ -1050,9 +1054,13 @@ void WasmCoreHost::Fault(std::string reason)
 		return;
 	backend->hot.faulted = true;
 	backend->faultReason = reason.empty() ? "Core Wasm module faulted" : std::move(reason);
-	DropPendingCusCalls();
-	if (unitScriptEngine != nullptr)
-		unitScriptEngine->CancelCusBackend(this);
+	// An overlapping draw can fault an unsynced host. Its teardown runs in
+	// Update with the sim parked, including any unit-script cleanup.
+	if (!SimRenderBridge::IsDrawingWorld()) {
+		DropPendingCusCalls();
+		if (unitScriptEngine != nullptr)
+			unitScriptEngine->CancelCusBackend(this);
+	}
 	++PendingFaultCount();
 }
 

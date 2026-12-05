@@ -460,6 +460,9 @@ bool CanImportInWorldDraw(std::string_view module, std::string_view name)
 		return name != "set-log-section-filter-level";
 	if (module == "spring:camera")
 		return name.starts_with("get-") || name == "world-to-screen-coords";
+	if (module == "spring:desync")
+		return name == "get-timer" || name == "get-timer-micros" ||
+			name == "try-get-timer" || name == "try-get-timer-micros" || name == "diff-timers";
 	if (module == "spring:display")
 		return name != "set-team-color";
 	if (module == "spring:game")
