@@ -3,6 +3,7 @@
 #ifndef LOS_HANDLER_H
 #define LOS_HANDLER_H
 
+#include "System/SimRenderState.h"
 #include <vector>
 #include <deque>
 
@@ -218,6 +219,7 @@ public:
 	// the Interface
 	bool InLos(const CUnit* unit, int allyTeam) const;
 	bool InLos(const CWorldObject* obj, int allyTeam) const {
+		SimRenderBridge::CheckSimAccess();
 		if (obj->alwaysVisible || globalLOS[allyTeam])
 			return true;
 		if (obj->useAirLos)
@@ -229,6 +231,7 @@ public:
 		return (los.InSight(obj->pos, allyTeam) || los.InSight(obj->pos + obj->speed, allyTeam));
 	}
 	bool InLos(const float3 pos, int allyTeam) const {
+		SimRenderBridge::CheckSimAccess();
 		if (globalLOS[allyTeam])
 			return true;
 		return los.InSight(pos, allyTeam);
@@ -237,12 +240,14 @@ public:
 
 	bool InAirLos(const CUnit* unit, int allyTeam) const;
 	bool InAirLos(const CWorldObject* obj, int allyTeam) const {
+		SimRenderBridge::CheckSimAccess();
 		if (obj->alwaysVisible || globalLOS[allyTeam])
 			return true;
 
 		return airLos.InSight(obj->pos, allyTeam);
 	}
 	bool InAirLos(const float3 pos, int allyTeam) const {
+		SimRenderBridge::CheckSimAccess();
 		if (globalLOS[allyTeam])
 			return true;
 		return airLos.InSight(pos, allyTeam);
@@ -265,6 +270,7 @@ public:
 
 
 	bool InSeismicDistance(const CUnit* unit, int allyTeam) const {
+		SimRenderBridge::CheckSimAccess();
 		return seismic.InSight(unit->pos, allyTeam);
 	}
 
@@ -275,7 +281,7 @@ public:
 
 	// API functions
 	void SetAllyTeamRadarErrorSize(int allyTeam, float size) { radarErrorSizes[allyTeam] = size; }
-	float GetAllyTeamRadarErrorSize(int allyTeam) const { return radarErrorSizes[allyTeam]; }
+	float GetAllyTeamRadarErrorSize(int allyTeam) const { SimRenderBridge::CheckSimAccess(); return radarErrorSizes[allyTeam]; }
 
 	void SetBaseRadarErrorSize(float size) { baseRadarErrorSize = size; }
 	void SetBaseRadarErrorMult(float mult) { baseRadarErrorMult = mult; }
@@ -284,7 +290,7 @@ public:
 
 	void FlipGlobalLOS(const int allyTeamId) { SetGlobalLOS(allyTeamId, !globalLOS[allyTeamId]); }
 	void SetGlobalLOS(const int allyTeamId, const bool newState);
-	bool GetGlobalLOS(const int allyTeamId) const { return globalLOS[allyTeamId]; }
+	bool GetGlobalLOS(const int allyTeamId) const { SimRenderBridge::CheckSimAccess(); return globalLOS[allyTeamId]; }
 
 public:
 	// CEventClient interface

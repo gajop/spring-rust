@@ -3,6 +3,7 @@
 #ifndef _FEATURE_HANDLER_H
 #define _FEATURE_HANDLER_H
 
+#include "System/SimRenderState.h"
 #include <vector>
 
 #include "System/SpringMath.h"
@@ -52,7 +53,7 @@ public:
 
 	CFeature* LoadFeature(const FeatureLoadParams& params);
 	CFeature* CreateWreckage(const FeatureLoadParams& params);
-	CFeature* GetFeature(unsigned int id) { return ((id < features.size())? features[id]: nullptr); }
+	CFeature* GetFeature(unsigned int id) { SimRenderBridge::CheckSimAccess(); return ((id < features.size())? features[id]: nullptr); }
 
 	void UpdatePreFrame();
 	void Update();
@@ -69,7 +70,7 @@ public:
 	void MarkRestless(CFeature* feature);
 	void TerrainChanged(int x1, int y1, int x2, int y2);
 
-	const spring::unordered_set<int>& GetActiveFeatureIDs() const { return activeFeatureIDs; }
+	const spring::unordered_set<int>& GetActiveFeatureIDs() const { SimRenderBridge::CheckSimAccess(); return activeFeatureIDs; }
 
 private:
 	bool CanAddFeature(int id) const {

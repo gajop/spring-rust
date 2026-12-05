@@ -247,6 +247,11 @@ if    (NOT "${LOG_LEVEL}" STREQUAL "DEFAULT")
 	add_definitions(-D_LOG_LEVEL_MIN=LOG_LEVEL_${LOG_LEVEL})
 endif (NOT "${LOG_LEVEL}" STREQUAL "DEFAULT")
 
+option(SIM_RENDER_OVERLAP_CHECKS "Assert on live sim access during overlapping world draw" OFF)
+if (SIM_RENDER_OVERLAP_CHECKS)
+	add_compile_definitions(SIM_RENDER_OVERLAP_CHECKS)
+endif ()
+
 option(SYNCCHECK "Check sync during gameplay (Required for online play!)" TRUE)
 if    (SYNCCHECK)
 	add_definitions(-DSYNCCHECK)

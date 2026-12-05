@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "System/SimRenderState.h"
 #include <functional>
 #include <vector>
 
@@ -82,7 +83,7 @@ public:
 	std::vector<Command> GetOverlapQueued(const Command& c) const;
 	std::vector<Command> GetOverlapQueued(const Command& c, const CCommandQueue& queue) const;
 
-	const std::vector<const SCommandDescription*>& GetPossibleCommands() const { return possibleCommands; }
+	const std::vector<const SCommandDescription*>& GetPossibleCommands() const { SimRenderBridge::CheckSimAccess(); return possibleCommands; }
 
 	/**
 	 * @brief Causes this CommandAI to execute the attack order c

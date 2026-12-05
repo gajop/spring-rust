@@ -39,6 +39,7 @@ public:
 	 */
 	CTeam* Team(int i)
 	{
+		SimRenderBridge::CheckSimAccess();
 		assert(i >=            0);
 		assert(i <  teams.size());
 		return &teams[i];
@@ -65,8 +66,8 @@ public:
 	 *
 	 * returns the team2ally at given index
 	 */
-	int AllyTeam(int team) const { return teams[team].teamAllyteam; }
-	::AllyTeam& GetAllyTeam(size_t id) { return allyTeams[id]; };
+	int AllyTeam(int team) const { SimRenderBridge::CheckSimAccess(); return teams[team].teamAllyteam; }
+	::AllyTeam& GetAllyTeam(size_t id) { SimRenderBridge::CheckSimAccess(); return allyTeams[id]; };
 
 	bool ValidAllyTeam(size_t id) const
 	{
@@ -147,6 +148,7 @@ public:
 		return ((id >= 0) && (id < ActiveTeams()));
 	}
 	bool IsActiveTeam(int id) const {
+		SimRenderBridge::CheckSimAccess();
 		return (IsValidTeam(id) && !teams[id].isDead);
 	}
 

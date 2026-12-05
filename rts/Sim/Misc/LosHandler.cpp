@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/SimRenderState.h"
 #include "LosHandler.h"
 
 #include "Sim/Units/Unit.h"
@@ -871,6 +872,7 @@ void CLosHandler::UpdateHeightMapSynced(SRectangle rect)
 
 bool CLosHandler::InLos(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	// NOTE: units are treated differently than world objects in two ways:
 	//   1. they can be cloaked (has to be checked BEFORE all other cases)
@@ -909,6 +911,7 @@ bool CLosHandler::InLos(const CUnit* unit, int allyTeam) const
 
 bool CLosHandler::InAirLos(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	// NOTE: units are treated differently than world objects in two ways:
 	//   1. they can be cloaked (has to be checked BEFORE all other cases)
@@ -943,6 +946,7 @@ bool CLosHandler::InAirLos(const CUnit* unit, int allyTeam) const
 
 bool CLosHandler::InRadar(const float3 pos, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	// position is underwater, only sonar can see it
 	// note: only check jammers when we have a common jammer map, else jammers only apply to objects!
@@ -955,6 +959,7 @@ bool CLosHandler::InRadar(const float3 pos, int allyTeam) const
 
 bool CLosHandler::InRadar(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	// first attempt to discover with sonar:
 	// unit is discoverable by sonar only if not sonarStealth or not sonarJammed
@@ -980,6 +985,7 @@ bool CLosHandler::InRadar(const CUnit* unit, int allyTeam) const
 
 bool CLosHandler::InJammer(const float3 pos, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int jammerAlly = modInfo.separateJammers ? allyTeam : 0;
 
@@ -988,6 +994,7 @@ bool CLosHandler::InJammer(const float3 pos, int allyTeam) const
 
 bool CLosHandler::InJammer(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (allyTeam == unit->allyteam)
 		return false;
@@ -1000,6 +1007,7 @@ bool CLosHandler::InJammer(const CUnit* unit, int allyTeam) const
 
 bool CLosHandler::InSonarJammer(const float3 pos, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int jammerAlly = modInfo.separateJammers ? allyTeam : 0;
 
@@ -1008,6 +1016,7 @@ bool CLosHandler::InSonarJammer(const float3 pos, int allyTeam) const
 
 bool CLosHandler::InSonarJammer(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (allyTeam == unit->allyteam)
 		return false;

@@ -3,6 +3,7 @@
 #ifndef QUAD_FIELD_H
 #define QUAD_FIELD_H
 
+#include "System/SimRenderState.h"
 #include <algorithm>
 #include <array>
 #include <vector>
@@ -254,10 +255,12 @@ public:
 	};
 
 	const Quad& GetQuad(unsigned i) const {
+		SimRenderBridge::CheckSimAccess();
 		assert(i < baseQuads.size());
 		return baseQuads[i];
 	}
 	const Quad& GetQuadAt(unsigned x, unsigned z) const {
+		SimRenderBridge::CheckSimAccess();
 		assert(unsigned(numQuadsX * z + x) < baseQuads.size() || baseQuads.IsSparse());
 		return baseQuads[numQuadsX * z + x];
 	}
@@ -269,7 +272,7 @@ public:
 	// A conservative high-water bound; features may enlarge it too. It only
 	// changes query work, never the result or quad membership.
 	void TrackSolidMidPosOffset(const float3& offset) { maxSolidMidPosOffsetSq = std::max(maxSolidMidPosOffsetSq, offset.SqLength()); }
-	float GetMaxSolidMidPosOffset() const { return math::sqrt(maxSolidMidPosOffsetSq); }
+	float GetMaxSolidMidPosOffset() const { SimRenderBridge::CheckSimAccess(); return math::sqrt(maxSolidMidPosOffsetSq); }
 
 	int GetQuadSizeX() const { return quadSizeX; }
 	int GetQuadSizeZ() const { return quadSizeZ; }

@@ -3,6 +3,7 @@
 #ifndef PROJECTILE_HANDLER_H
 #define PROJECTILE_HANDLER_H
 
+#include "System/SimRenderState.h"
 #include <array>
 #include <vector>
 
@@ -41,6 +42,7 @@ public:
 	CProjectile* GetProjectileByUnsyncedID(int id) { return GetProjectileByID<false>(id); }
 
 	const auto& GetActiveProjectiles(bool synced) const {
+		SimRenderBridge::CheckSimAccess();
 		return projectiles[synced];
 	}
 
@@ -129,6 +131,7 @@ private:
 template<bool synced>
 inline CProjectile* CProjectileHandler::GetProjectileByID(int id)
 {
+	SimRenderBridge::CheckSimAccess();
 	size_t pos = projectiles[synced].Find(id);
 	if (pos == size_t(-1))
 		return nullptr;

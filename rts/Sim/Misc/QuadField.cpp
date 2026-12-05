@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/SimRenderState.h"
 #include <algorithm>
 #include <cmath>
 
@@ -278,6 +279,7 @@ int CQuadField::WorldPosToQuadFieldIdx(const float3 p) const
 
 void CQuadField::GetQuads(QuadFieldQuery& qfq, float3 pos, float radius)
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	pos.AssertNaNs();
 	pos.ClampInBounds();
@@ -309,6 +311,7 @@ void CQuadField::GetQuads(QuadFieldQuery& qfq, float3 pos, float radius)
 
 void CQuadField::GetQuadsRectangle(QuadFieldQuery& qfq, const float3& mins, const float3& maxs)
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	mins.AssertNaNs();
 	maxs.AssertNaNs();
@@ -335,6 +338,7 @@ void CQuadField::GetQuadsRectangle(QuadFieldQuery& qfq, const float3& mins, cons
 /// note: this function got an UnitTest, check the tests/ folder!
 void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const float3& dir, float length)
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	dir.AssertNaNs();
 	start.AssertNaNs();
@@ -433,6 +437,7 @@ void CQuadField::GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const f
 // Test with wide ray that also extends width at the extremes.
 void CQuadField::GetQuadsOnWideRay(QuadFieldQuery& qfq, const float3& start, const float3& dir, float length, float width)
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	dir.AssertNaNs();
 	start.AssertNaNs();
