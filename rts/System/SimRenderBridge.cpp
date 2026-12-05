@@ -25,7 +25,6 @@
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/SelectedUnitsHandler.h"
-#include "Game/WaitCommandsAI.h"
 #include "Game/UI/Groups/Group.h"
 #include "Game/UI/Groups/GroupHandler.h"
 #include "Lua/LuaHandleSynced.h"
@@ -1232,7 +1231,6 @@ static void ClearOverlapState()
 {
 	g_simStateDirty = false;
 	renderSnapshot = nullptr;
-	waitCommandsAI.ClearSnapshotWaits();
 	g_simFrameEvents.clear();
 	g_simFrameEvents.shrink_to_fit();
 	g_simRenderActions.clear();

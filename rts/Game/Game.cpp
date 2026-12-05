@@ -1755,7 +1755,6 @@ bool CGame::Draw() {
 		}
 		if (gotNewSnapshot && !skipping) {
 			sound->NewFrame();
-			waitCommandsAI.Update();
 			for (auto& grouphandler : uiGroupHandlers)
 				grouphandler.Update();
 			{
@@ -2127,8 +2126,7 @@ void CGame::SimFrame() {
 
 	const bool overlapSim = SimRenderBridge::IsSimThread();
 	if (!skipping) {
-		if (!overlapSim)
-			waitCommandsAI.Update();
+		waitCommandsAI.Update();
 		geometricObjects->Update();
 		if (!overlapSim)
 			sound->NewFrame();

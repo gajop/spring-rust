@@ -73,6 +73,7 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 
 void CNetProtocol::InitLocalClient()
 {
+	const auto lock = LockOverlappingServerConnection();
 	serverConnPtr = new (serverConnMem) netcode::CLocalConnection();
 	serverConnPtr->Flush();
 

@@ -32,7 +32,6 @@ class CWaitCommandsAI {
 		~CWaitCommandsAI();
 
 		void Update();
-		void ClearSnapshotWaits();
 		void DrawCommands() const;
 
 		// called from SelectedUnits
