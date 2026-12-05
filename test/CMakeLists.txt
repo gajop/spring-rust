@@ -74,7 +74,9 @@ list(APPEND test_Common_sources
 	${test_Catch_main}
 )
 
+add_library(test_sim_render_state STATIC "${ENGINE_SOURCE_DIR}/System/SimRenderState.cpp")
 set(test_common_libraries
+	test_sim_render_state
 	Tracy::TracyClient
 	Catch2
 	fmt::fmt
@@ -288,7 +290,6 @@ endif()
 	set(test_src
 			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Sync/TestSyncedPrimitive.cpp"
 			"${ENGINE_SOURCE_DIR}/System/Sync/SyncChecker.cpp"
-			"${ENGINE_SOURCE_DIR}/System/SimRenderState.cpp"
 			${test_Catch_main}
 		)
 
