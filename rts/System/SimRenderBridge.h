@@ -500,9 +500,6 @@ struct RenderSnapshot {
 	bool InRadar(const float3& pos, int allyTeam) const;
 	bool InJammer(const float3& pos, int allyTeam) const;
 
-	std::vector<DeferredWasmEvent> events;
-	std::vector<DeferredRenderAction> renderActions;
-
 	// Lazy render-thread-only acceleration structures (built on first query, cleared in CaptureSnapshot).
 	mutable bool teamIndexBuilt = false;
 	mutable std::vector<std::vector<std::uint32_t>> unitsByTeam;

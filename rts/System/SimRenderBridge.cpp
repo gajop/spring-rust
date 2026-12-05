@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <list>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
@@ -98,12 +99,27 @@ bool g_simThreadExited = false;
 std::exception_ptr g_simError;
 float3 g_simStepCameraPos;
 
-// The worker owns the write slot until the main thread waits for the step.
-std::array<RenderSnapshot, 2> g_slots;
+// The worker fills its slot without holding the exchange mutex. At publish
+// and adoption only slot ownership and the queue of event batches move.
+std::array<RenderSnapshot, 3> g_slots;
+std::mutex g_snapshotMutex;
 int g_renderReadIdx = 0;
+int g_simWriteIdx = 1;
+int g_publishedIdx = 2;
 bool g_snapshotReady = false;
 std::uint64_t g_publishedSnapshots = 0;
 std::uint64_t g_completedSteps = 0;
+
+struct SnapshotEvents {
+	std::vector<DeferredWasmEvent> events;
+	std::vector<DeferredRenderAction> actions;
+	std::vector<UnitSnap> dyingUnits;
+	std::vector<FeatureSnap> dyingFeatures;
+};
+
+// The snapshots can be replaced while render is busy, but each event still
+// has to reach the render thread. Keep event ownership separate from slots.
+std::list<SnapshotEvents> g_publishedEvents;
 
 // Accumulated on the Sim thread between publishes.
 std::vector<DeferredWasmEvent> g_simFrameEvents;
@@ -767,25 +783,24 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 void PublishSnapshot(CGame* gamePtr)
 {
-	RenderSnapshot& dst = g_slots[1 - g_renderReadIdx];
-	CaptureSnapshot(gamePtr, dst);
+	CaptureSnapshot(gamePtr, g_slots[g_simWriteIdx]);
 
-	dst.events = std::move(g_simFrameEvents);
-	dst.renderActions = std::move(g_simRenderActions);
-	dst.dyingUnits = std::move(g_simDyingUnits);
-	dst.dyingFeatures = std::move(g_simDyingFeatures);
-	dst.dyingUnitIdToIdx.clear();
-	for (std::size_t i = 0; i < dst.dyingUnits.size(); ++i)
-		dst.dyingUnitIdToIdx[dst.dyingUnits[i].id] = static_cast<std::int32_t>(i);
-	dst.dyingFeatureIdToIdx.clear();
-	for (std::size_t i = 0; i < dst.dyingFeatures.size(); ++i)
-		dst.dyingFeatureIdToIdx[dst.dyingFeatures[i].id] = static_cast<std::int32_t>(i);
-	g_simFrameEvents.clear();
-	g_simRenderActions.clear();
-	g_simDyingUnits.clear();
-	g_simDyingFeatures.clear();
+	std::list<SnapshotEvents> events;
+	if (!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
+		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
+		auto& batch = events.emplace_back();
+		batch.events.swap(g_simFrameEvents);
+		batch.actions.swap(g_simRenderActions);
+		batch.dyingUnits.swap(g_simDyingUnits);
+		batch.dyingFeatures.swap(g_simDyingFeatures);
+	}
 
-	g_snapshotReady = true;
+	{
+		std::lock_guard lock(g_snapshotMutex);
+		g_publishedEvents.splice(g_publishedEvents.end(), events);
+		std::swap(g_publishedIdx, g_simWriteIdx);
+		g_snapshotReady = true;
+	}
 	++g_publishedSnapshots;
 }
 
@@ -1230,6 +1245,7 @@ static void ClearOverlapState()
 	g_simDyingUnits.shrink_to_fit();
 	g_simDyingFeatures.clear();
 	g_simDyingFeatures.shrink_to_fit();
+	g_publishedEvents.clear();
 	for (auto& slot : g_slots)
 		slot = RenderSnapshot{};
 	g_paramKeyMap.clear();
@@ -1245,13 +1261,13 @@ void StartSimThread(CGame* gamePtr)
 	g_simThreadExited = false;
 	g_snapshotReady = false;
 	g_renderReadIdx = 0;
+	g_simWriteIdx = 1;
+	g_publishedIdx = 2;
 	g_completedSteps = 0;
 	g_publishedSnapshots = 0;
 
 	try {
 		g_simFrameEvents.clear();
-		for (auto& slot : g_slots)
-			slot.events.clear();
 		if (auto* native = NativeInterfaceSystem::s_instance) {
 			if (auto* wasm = native->GetWasmInterfaceSystem(); wasm != nullptr && !wasm->PrepareOverlap()) {
 				LOG("SimRenderOverlap is unavailable for the match's loaded Wasm modules");
@@ -1486,19 +1502,45 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		return;
 	}
 
-	if (g_snapshotReady) {
-		g_renderReadIdx = 1 - g_renderReadIdx;
-		g_snapshotReady = false;
-		outEvents.swap(g_slots[g_renderReadIdx].events);
-		outActions.swap(g_slots[g_renderReadIdx].renderActions);
-		gotNewSnapshot = true;
+	std::list<SnapshotEvents> events;
+	{
+		std::lock_guard lock(g_snapshotMutex);
+		if (g_snapshotReady) {
+			std::swap(g_renderReadIdx, g_publishedIdx);
+			g_snapshotReady = false;
+			events.splice(events.end(), g_publishedEvents);
+			gotNewSnapshot = true;
+		}
 	}
 
-	renderSnapshot = &g_slots[g_renderReadIdx];
+	auto& snapshot = g_slots[g_renderReadIdx];
+	renderSnapshot = &snapshot;
 
 	// Unconditionally prune dead unit IDs from selection and control groups on snapshot adoption,
 	// even when no Wasm modules are loaded to replay UnitDestroyed events.
-	if (gotNewSnapshot && renderSnapshot != nullptr) {
+	if (gotNewSnapshot) {
+		snapshot.dyingUnits.clear();
+		snapshot.dyingFeatures.clear();
+		snapshot.dyingUnitIdToIdx.clear();
+		snapshot.dyingFeatureIdToIdx.clear();
+		for (auto& batch : events) {
+			const auto append = [](auto& dst, auto& src) {
+				if (dst.empty()) {
+					dst.swap(src);
+				} else {
+					dst.insert(dst.end(), std::make_move_iterator(src.begin()), std::make_move_iterator(src.end()));
+				}
+			};
+			append(outEvents, batch.events);
+			append(outActions, batch.actions);
+			append(snapshot.dyingUnits, batch.dyingUnits);
+			append(snapshot.dyingFeatures, batch.dyingFeatures);
+		}
+		for (std::size_t i = 0; i < snapshot.dyingUnits.size(); ++i)
+			snapshot.dyingUnitIdToIdx[snapshot.dyingUnits[i].id] = static_cast<std::int32_t>(i);
+		for (std::size_t i = 0; i < snapshot.dyingFeatures.size(); ++i)
+			snapshot.dyingFeatureIdToIdx[snapshot.dyingFeatures[i].id] = static_cast<std::int32_t>(i);
+
 		std::vector<std::int32_t> deadSelected;
 		for (int uid : selectedUnitsHandler.selectedUnits) {
 			const auto* u = renderSnapshot->FindUnit(uid);
