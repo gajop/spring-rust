@@ -190,7 +190,7 @@ void ShadowCasters::Begin()
 		return;
 
 	LightBasis();
-	if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		constexpr uint8_t receiverPasses = DrawFlags::SO_OPAQUE_FLAG | DrawFlags::SO_ALPHAF_FLAG;
 		for (const auto& u : snap->units) {
 			if (u.isIcon || (u.drawFlag & receiverPasses) == 0 ||

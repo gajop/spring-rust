@@ -28,7 +28,7 @@ struct HostState {
 	WasmEnvironment environment = WasmEnvironment::RulesSynced;
 	std::uint32_t maxValueNodes = 1u << 20;
 	bool fixedMemory = false;
-	bool restrictWorldDraw = false;
+	bool restrictRenderAccess = false;
 	wasmtime_context_t* context = nullptr;
 	wasmtime_func_t callbackDispatch{};
 	bool callbackDispatchBound = false;

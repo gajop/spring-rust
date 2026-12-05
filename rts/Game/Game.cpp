@@ -162,6 +162,7 @@
 #include "Rendering/SnapshotWorldRenderer.h"
 #include "System/SimRenderBridge.h"
 #include "System/SimRenderBuildPlacement.h"
+#include "System/SimRenderTiming.h"
 
 #undef CreateDirectory
 
@@ -348,13 +349,8 @@ void CGame::AddTimedJobs()
 		JobDispatcher::Job j;
 
 		j.f = [this]() -> bool {
-			const float simFrameDeltaTime = (spring_gettime() - lastSimFrameNetPacketTime).toMilliSecsf();
-			const float gcForcedDeltaTime = (5.0f * 1000.0f) / (GAME_SPEED * gs->speedFactor);
-
-			// SimFrame handles gc when not paused, this all other cases
-			// do not check the global synced state, never true in demos
-			if (luaGCControl == 1 || simFrameDeltaTime > gcForcedDeltaTime)
-				eventHandler.CollectGarbage(false);
+			if (!SimRenderBridge::IsRunning())
+				CollectIdleGarbage(spring_gettime());
 
 			CInputReceiver::CollectGarbage();
 			return true;
@@ -1298,11 +1294,19 @@ void CGame::StepSimThreadOnce()
 	good_fpu_control_registers("CGame::StepSimThreadOnce");
 
 	clientNet->FlushClientSends();
+	clientNet->Update();
 	const ScopedSyncedCode syncedCode;
 	SimRenderBridge::ApplyLocalPerspective();
+	SimRenderBridge::ApplySimulationActions(this);
 	SimRenderBridge::ApplyInputStats();
 	SimRenderBridge::ApplyBuildPlacementRequests();
 	ClientReadNet(); // issues new SimFrame()s
+	static spring_time lastIdleGarbageCollection = spring_notime;
+	const spring_time now = spring_gettime();
+	if ((now - lastIdleGarbageCollection).toMilliSecsf() >= 1000.0f / GAME_SPEED) {
+		lastIdleGarbageCollection = now;
+		CollectIdleGarbage(now);
+	}
 
 	if (!gameOver) {
 		if (clientNet->NeedsReconnect())
@@ -1314,6 +1318,14 @@ void CGame::StepSimThreadOnce()
 
 }
 
+void CGame::CollectIdleGarbage(spring_time now)
+{
+	// SimFrame normally handles GC. This also covers pauses and network stalls.
+	const float sinceFrame = (now - lastSimFrameNetPacketTime).toMilliSecsf();
+	if (luaGCControl == 1 || sinceFrame > 5000.0f / (GAME_SPEED * gs->speedFactor))
+		eventHandler.CollectGarbage(false);
+}
+
 bool CGame::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -1321,15 +1333,17 @@ bool CGame::Update()
 
 	jobDispatcher.Update();
 	if (SimRenderBridge::IsRunning()) {
-		clientNet->Update();
+		SimRenderBridge::CheckSimThreadError();
 		SendClientProcUsage();
+		const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
 		static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
 		static bool perfUnpauseRequested = false;
-		if (!gs->paused) perfUnpauseRequested = false;
-		if (perfUnpaused && gs->paused && !perfUnpauseRequested) {
+		if (!snapshot->paused) perfUnpauseRequested = false;
+		if (perfUnpaused && snapshot->paused && !perfUnpauseRequested) {
 			ActionPressed(Action("pause 0"), false);
 			perfUnpauseRequested = true;
 		}
+		ApplyWorldDrawConfigWrites();
 	} else {
 		clientNet->Update();
 
@@ -1656,138 +1670,140 @@ bool CGame::HeadlessDrawDue()
 	return false;
 }
 
+void CGame::BeginOverlapRenderFrame()
+{
+	if (!SimRenderBridge::IsRunning())
+		return;
+	SimRenderBridge::CheckSimThreadError();
+	SimRenderBridge::TimingInterval apply("apply");
+	bool gotNewSnapshot = false;
+	static std::vector<SimRenderBridge::DeferredWasmEvent> deferredEvents;
+	static std::vector<SimRenderBridge::DeferredRenderAction> deferredActions;
+	SimRenderBridge::BeginRenderFrame(gotNewSnapshot, deferredEvents, deferredActions);
+	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
+	// Update poses before replaying deferred events so handlers see valid draw positions/icon state.
+	if (activeSnap != nullptr && gotNewSnapshot)
+		SnapshotWorldRenderer::UpdatePoses(*activeSnap);
+	auto* wasm = nativeInterfaceSystem == nullptr ? nullptr : nativeInterfaceSystem->GetWasmInterfaceSystem();
+	std::span<const SimRenderBridge::DeferredWasmEvent> events(deferredEvents);
+	for (const auto& act : deferredActions) {
+		const auto next = std::ranges::lower_bound(events, act.sequence, {}, &SimRenderBridge::DeferredWasmEvent::sequence);
+		if (wasm != nullptr)
+			wasm->ReplayDeferredEvents({events.begin(), next});
+		events = {next, events.end()};
+		switch (act.kind) {
+			case SimRenderBridge::DeferredRenderAction::Kind::CreateEndGameBox:
+				CEndGameBox::Create(act.byteArgs);
+				break;
+			case SimRenderBridge::DeferredRenderAction::Kind::ClearSelection:
+				selectedUnitsHandler.ClearSelectedSnapshot();
+				break;
+			case SimRenderBridge::DeferredRenderAction::Kind::RemoveSelectedUnit:
+				selectedUnitsHandler.RemoveUnitSnapshot(act.intArg);
+				break;
+			case SimRenderBridge::DeferredRenderAction::Kind::DestroyUnitRenderState:
+				SimRenderBridge::OnRenderUnitDestroyed(act.intArg);
+				break;
+			case SimRenderBridge::DeferredRenderAction::Kind::ClearUnitGroup:
+				SimRenderBridge::RemoveRenderUnitFromGroup(act.intArg);
+				break;
+			case SimRenderBridge::DeferredRenderAction::Kind::PossibleCommandChange:
+				selectedUnitsHandler.possibleCommandsChanged |= (act.intArg < 0 ||
+					selectedUnitsHandler.selectedUnits.find(act.intArg) != selectedUnitsHandler.selectedUnits.end());
+				break;
+			case SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating: {
+				gu->spectating = true;
+				gu->spectatingFullView = true;
+				gu->spectatingFullSelect = true;
+				CLuaUI::UpdateTeams();
+				selectedUnitsHandler.ClearSelectedSnapshot();
+				unitTracker.Disable();
+				break;
+			}
+			case SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam: {
+				gu->myPlayingTeam = gu->myTeam = act.intArg;
+				gu->myPlayingAllyTeam = gu->myAllyTeam = act.secondIntArg;
+				gu->spectating = false;
+				gu->spectatingFullView = false;
+				gu->spectatingFullSelect = false;
+				CLuaUI::UpdateTeams();
+				selectedUnitsHandler.ClearSelectedSnapshot();
+				unitTracker.Disable();
+				break;
+			}
+			case SimRenderBridge::DeferredRenderAction::Kind::FpsControlStart:
+				selectedUnitsHandler.ClearSelectedSnapshot();
+				gu->fpsMode = true;
+				if (mouse != nullptr) {
+					mouse->wasLocked = mouse->locked;
+					if (!mouse->locked) {
+						mouse->locked = true;
+						mouse->HideMouse();
+					}
+				}
+				if (camHandler != nullptr) {
+					camHandler->PushMode();
+					camHandler->SetCameraMode(0);
+				}
+				break;
+			case SimRenderBridge::DeferredRenderAction::Kind::FpsControlStop:
+				selectedUnitsHandler.ClearSelectedSnapshot();
+				gu->fpsMode = false;
+				if (camHandler != nullptr)
+					camHandler->PopMode();
+				if (mouse != nullptr && mouse->locked && !mouse->wasLocked) {
+					mouse->locked = false;
+					mouse->ShowMouse();
+				}
+				break;
+			case SimRenderBridge::DeferredRenderAction::Kind::UpdateWordCompletion: {
+				const std::string word(act.byteArgs.begin(), act.byteArgs.end());
+				if (act.intArg != 0)
+					wordCompletion.RemoveWord(word);
+				else
+					wordCompletion.AddWord(word, false, false, false);
+				break;
+			}
+			case SimRenderBridge::DeferredRenderAction::Kind::MapPointNotification:
+				inMapDrawer->NotifyPoint(act.position, std::string(act.byteArgs.begin(), act.byteArgs.end()));
+				break;
+		}
+	}
+	if (wasm != nullptr)
+		wasm->ReplayDeferredEvents(events);
+	deferredEvents.clear();
+	deferredActions.clear();
+	SimRenderBridge::PublishLocalPerspective();
+	if (gotNewSnapshot && !skipping) {
+		sound->NewFrame();
+		for (auto& grouphandler : uiGroupHandlers)
+			grouphandler.Update();
+		renderFpsController.SendStateUpdate();
+		CTeamHighlight::Update(activeSnap->frameNum);
+	}
+	if (gotNewSnapshot)
+		apply.Finish(activeSnap->frameNum);
+}
+
 bool CGame::Draw() {
 #ifdef HEADLESS
 	if (!HeadlessDrawDue())
 		return false;
 #endif
 	const bool overlap = SimRenderBridge::IsRunning();
-	struct WorldDrawScope {
-		~WorldDrawScope() { SimRenderBridge::EndWorldDraw(); }
-	} worldDrawScope;
-	const auto queueVideoFrame = [&] {
-		if (playing && gameServer != nullptr && videoCapturing->AllowRecord())
-			gameServer->CreateNewFrame(false, true);
-	};
-	const auto finishSimStep = [&](bool overlapped) {
-		if (!overlap)
-			return;
-		if (overlapped) {
-			SimRenderBridge::EndWorldDraw();
-		} else if (clientNet->HasPendingClientSends() || SimRenderBridge::HasPendingBuildPlacementRequests() ||
-			clientNet->GetNumWaitingServerPackets() != 0 ||
-			(!gameOver && (clientNet->NeedsReconnect() || clientNet->CheckTimeout(0, gs->PreSimFrame())))) {
-			SimRenderBridge::StepWhileParked();
-		}
-		SimRenderBridge::CheckSimThreadError();
-		ApplyWorldDrawConfigWrites();
-	};
 
-	if (overlap) {
-		bool gotNewSnapshot = false;
-		static std::vector<SimRenderBridge::DeferredWasmEvent> deferredEvents;
-		static std::vector<SimRenderBridge::DeferredRenderAction> deferredActions;
-		SimRenderBridge::BeginRenderFrame(gotNewSnapshot, deferredEvents, deferredActions);
-		const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
-		// Update poses before replaying deferred events so handlers see valid draw positions/icon state.
-		if (activeSnap != nullptr && gotNewSnapshot)
-			SnapshotWorldRenderer::UpdatePoses(*activeSnap);
-		auto* wasm = nativeInterfaceSystem == nullptr ? nullptr : nativeInterfaceSystem->GetWasmInterfaceSystem();
-		std::span<const SimRenderBridge::DeferredWasmEvent> events(deferredEvents);
-		for (const auto& act : deferredActions) {
-			const auto next = std::ranges::lower_bound(events, act.sequence, {}, &SimRenderBridge::DeferredWasmEvent::sequence);
-			if (wasm != nullptr)
-				wasm->ReplayDeferredEvents({events.begin(), next});
-			events = {next, events.end()};
-			switch (act.kind) {
-				case SimRenderBridge::DeferredRenderAction::Kind::CreateEndGameBox:
-					CEndGameBox::Create(act.byteArgs);
-					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::ClearSelection:
-					selectedUnitsHandler.ClearSelectedSnapshot();
-					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::RemoveSelectedUnit:
-					selectedUnitsHandler.RemoveUnitSnapshot(act.intArg);
-					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::DestroyUnitRenderState:
-					SimRenderBridge::OnRenderUnitDestroyed(act.intArg);
-					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::ClearUnitGroup:
-					SimRenderBridge::RemoveRenderUnitFromGroup(act.intArg);
-					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::PossibleCommandChange:
-					selectedUnitsHandler.possibleCommandsChanged |= (act.intArg < 0 ||
-						selectedUnitsHandler.selectedUnits.find(act.intArg) != selectedUnitsHandler.selectedUnits.end());
-					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating: {
-					gu->spectating = true;
-					gu->spectatingFullView = true;
-					gu->spectatingFullSelect = true;
-					CLuaUI::UpdateTeams();
-					selectedUnitsHandler.ClearSelectedSnapshot();
-					unitTracker.Disable();
-					break;
-				}
-				case SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam: {
-					gu->myPlayingTeam = gu->myTeam = act.intArg;
-					gu->myPlayingAllyTeam = gu->myAllyTeam = act.secondIntArg;
-					gu->spectating = false;
-					gu->spectatingFullView = false;
-					gu->spectatingFullSelect = false;
-					CLuaUI::UpdateTeams();
-					selectedUnitsHandler.ClearSelectedSnapshot();
-					unitTracker.Disable();
-					break;
-				}
-				case SimRenderBridge::DeferredRenderAction::Kind::FpsControlStart:
-					selectedUnitsHandler.ClearSelectedSnapshot();
-					gu->fpsMode = true;
-					if (mouse != nullptr) {
-						mouse->wasLocked = mouse->locked;
-						if (!mouse->locked) {
-							mouse->locked = true;
-							mouse->HideMouse();
-						}
-					}
-					if (camHandler != nullptr) {
-						camHandler->PushMode();
-						camHandler->SetCameraMode(0);
-					}
-					break;
-				case SimRenderBridge::DeferredRenderAction::Kind::FpsControlStop:
-					selectedUnitsHandler.ClearSelectedSnapshot();
-					gu->fpsMode = false;
-					if (camHandler != nullptr)
-						camHandler->PopMode();
-					if (mouse != nullptr && mouse->locked && !mouse->wasLocked) {
-						mouse->locked = false;
-						mouse->ShowMouse();
-					}
-					break;
-			}
-		}
-		if (wasm != nullptr)
-			wasm->ReplayDeferredEvents(events);
-		SimRenderBridge::PublishLocalPerspective();
-		if (gotNewSnapshot && !skipping) {
-			sound->NewFrame();
-			for (auto& grouphandler : uiGroupHandlers)
-				grouphandler.Update();
-			renderFpsController.SendStateUpdate();
-			CTeamHighlight::Update(activeSnap->frameNum);
-		}
-	}
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
 	const int drawSimFrame = (activeSnap != nullptr) ? activeSnap->frameNum : gs->frameNum;
+	if (activeSnap != nullptr && playing && gameServer != nullptr && videoCapturing->AllowRecord() &&
+		!activeSnap->paused && lastSimFrame == drawSimFrame) {
+		gameServer->AdvanceVideoFrame(drawSimFrame);
+		return false;
+	}
 	spring::game_perf::Frame perfFrame("draw", drawSimFrame);
 	const spring_time currentTimePreUpdate = spring_gettime();
 
-	if (UpdateUnsynced(currentTimePreUpdate)) {
-		if (overlap)
-			queueVideoFrame();
-		finishSimStep(false);
+	if (UpdateUnsynced(currentTimePreUpdate))
 		return false;
-	}
 
 	RmlGui::Update();
 	const spring_time currentTimePreDraw = spring_gettime();
@@ -1814,15 +1830,11 @@ bool CGame::Draw() {
 		// return early if and only if less than 30K milliseconds have passed since last draw-frame
 		// so we force render two frames per minute when minimized to clear batches and free memory
 		// don't need to mess with globalRendering->active since only mouse-input code depends on it
-		if ((currentTimePreDraw - lastDrawFrameTime).toSecsi() < 30) {
-			if (overlap)
-				queueVideoFrame();
-			finishSimStep(false);
+		if ((currentTimePreDraw - lastDrawFrameTime).toSecsi() < 30)
 			return false;
-		}
 	}
 
-	if (globalRendering->drawDebug) {
+	if (globalRendering->drawDebug && activeSnap == nullptr) {
 		const float deltaFrameTime = (currentTimePreUpdate - lastSimFrameTime).toMilliSecsf();
 		const float deltaNetPacketProcTime  = (currentTimePreUpdate - lastNetPacketProcessTime ).toMilliSecsf();
 		const float deltaReceivedPacketTime = (currentTimePreUpdate - lastReceivedNetPacketTime).toMilliSecsf();
@@ -1860,20 +1872,12 @@ bool CGame::Draw() {
 		// note: neither this call nor DrawWorld can be made conditional on minimap->GetMaximized()
 		// minimap never covers entire screen when maximized unless map aspect-ratio matches screen
 		// (unlikely);
-		if (overlap)
-			queueVideoFrame();
-		const bool overlapWorld = overlap && !gs->paused && clientNet->GetNumWaitingServerPackets() != 0;
-		if (overlapWorld) {
+		if (overlap) {
 			worldDrawer.UpdateEnvironmentTextures();
-			const bool profileCapture = RenderProfile::CollectOverlapStep();
-			const auto captureStart = profileCapture ? spring_gettime() : spring_time{};
 			worldDrawer.CaptureWorldDraw();
-			if (profileCapture)
-				RenderProfile::RecordOverlapCapture((spring_gettime() - captureStart).toMicroSecsi());
-			SimRenderBridge::BeginWorldDraw();
 		}
 		worldDrawer.DrawShadows();
-		if (!overlapWorld)
+		if (!overlap)
 			worldDrawer.UpdateEnvironmentTextures();
 
 		// A Core-Wasm DrawGenesis callback may bind a render target for the
@@ -1886,7 +1890,6 @@ bool CGame::Draw() {
 		camera->LoadViewport();
 
 		worldDrawer.Draw(wasmWorldFBO);
-		finishSimStep(overlapWorld);
 		if (wasmWorldFBO != 0)
 			FBO::Unbind();
 		worldDrawer.ResetMVPMatrices();
@@ -1946,6 +1949,8 @@ bool CGame::Draw() {
 	const spring_time currentTimePostDraw = spring_gettime();
 	const spring_time currentFrameDrawTime = currentTimePostDraw - currentTimePreDraw;
 	gu->avgDrawFrameTime = mix(gu->avgDrawFrameTime, currentFrameDrawTime.toMilliSecsf(), 0.05f);
+	if (overlap)
+		SimRenderBridge::PublishRenderTiming(camera->GetPos(), gu->avgDrawFrameTime, gu->gameTime);
 
 	eventHandler.DbgTimingInfo(TIMING_VIDEO, currentTimePreDraw, currentTimePostDraw);
 	globalRendering->SetGLTimeStamp(CGlobalRendering::FRAME_END_TIME_QUERY_IDX);
@@ -1953,7 +1958,6 @@ bool CGame::Draw() {
 
 	lastDrawFrameTime = currentTimePostDraw;
 
-	// EndRenderFrame is invoked via endRenderGuard RAII on all return paths.
 	return true;
 }
 
@@ -2117,6 +2121,7 @@ bool CGame::ShouldStartOverlap() const
 static const char* const tracingSimFrameName = "SimFrame";
 
 void CGame::SimFrame() {
+	SimRenderBridge::TimingInterval simWork("sim");
 	const ScopedSyncedCode syncedCode;
 	ASSERT_SYNCED(gsRNG.GetGenState());
 
@@ -2281,6 +2286,7 @@ void CGame::SimFrame() {
 	eventHandler.DbgTimingInfo(TIMING_SIM, lastFrameTime, lastSimFrameTime);
 
 	FrameMarkEnd(tracingSimFrameName);
+	simWork.Finish(gs->frameNum);
 
 	#ifdef HEADLESS
 	{
@@ -2330,7 +2336,6 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 		clientNet->Send(CBaseNetProtocol::Get().SendGameOver(gu->myPlayerNum, winningAllyTeams));
 	}
 
-
 	gameOver = true;
 	eventHandler.GameOver(winningAllyTeams);
 
@@ -2356,7 +2361,7 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 	const int numPlayers = playerHandler.ActivePlayers();
 	const int numTeams = teamHandler.ActiveTeams() - int(gs->useLuaGaia);
 
-	record->SetTime(gs->frameNum / GAME_SPEED, static_cast<int>(gu->gameTime));
+	record->SetTime(gs->frameNum / GAME_SPEED, static_cast<int>(SimRenderBridge::IsSimThread() ? SimRenderBridge::PublishedGameTime() : gu->gameTime));
 	record->InitializeStats(numPlayers, numTeams);
 	// pass the list of winners
 	record->SetWinningAllyTeams(winningAllyTeams);
@@ -2602,6 +2607,9 @@ void CGame::ReloadCOB(const string& msg, int player)
 bool CGame::IsSimLagging(float maxLatency) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return !snapshot->paused && (spring_gettime() - snapshot->simTime).toMilliSecsf() > maxLatency / snapshot->speedFactor;
+
 	const float deltaTime = spring_tomsecs(spring_gettime() - lastFrameTime);
 	const float sfLatency = maxLatency / gs->speedFactor;
 
@@ -2673,6 +2681,13 @@ void CGame::ActionReceived(const Action& action, int playerID)
 bool CGame::ActionPressed(const Action& action, bool isRepeat)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsRenderThread() &&
+		(action.command == "aikill" || action.command == "aireload" || action.command == "aicontrol" ||
+		 action.command == "ailist" || action.command == "savereplay" ||
+		 action.command == "maxparticles" || action.command == "maxnanoparticles" || action.command == "clearmapmarks")) {
+		SimRenderBridge::QueueSimulationAction(action.rawline);
+		return true;
+	}
 	if (unsyncedGameCommands->ActionPressed(action, isRepeat))
 		return true;
 

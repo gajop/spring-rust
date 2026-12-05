@@ -5016,15 +5016,13 @@ static void NativeSetMapSquareTerrainType(const SetMapSquareTerrainTypeQuery* qu
 	}
 
 	if (readMap != nullptr) {
-		uint8_t* typeMap = readMap->GetTypeMapSynced();
 		const int hx = query->x / SQUARE_SIZE;
 		const int hz = query->z / SQUARE_SIZE;
 
 		if (hx >= 0 && hx < mapDims.mapx && hz >= 0 && hz < mapDims.mapy) {
 			const int tx = hx >> 1;
 			const int tz = hz >> 1;
-			const int idx = tz * mapDims.hmapx + tx;
-			typeMap[idx] = std::clamp(query->terrainType, 0, CMapInfo::NUM_TERRAIN_TYPES - 1);
+			readMap->SetTerrainType(tx, tz, std::clamp(query->terrainType, 0, CMapInfo::NUM_TERRAIN_TYPES - 1));
 			pathManager->TerrainChange(hx, hz, hx + 1, hz + 1, TERRAINCHANGE_SQUARE_TYPEMAP_INDEX);
 			result->success = true;
 		}

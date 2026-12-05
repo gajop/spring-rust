@@ -74,7 +74,6 @@ std::array<Work, static_cast<size_t>(WorkPass::Count)> extraWork;
 uint64_t decals = 0;
 uint64_t nanoParticles = 0;
 std::array<uint64_t, 2> legacyParticles;
-uint64_t overlapCaptureUs = 0;
 
 std::array<Pass, PassCount> stack;
 size_t depth = 0;
@@ -205,27 +204,6 @@ void CountLegacyParticles(uint64_t count, bool shadow)
 		legacyParticles[shadow] += count;
 }
 
-bool CollectOverlapStep()
-{
-	return extraStats;
-}
-
-void RecordOverlapCapture(uint64_t captureUs)
-{
-	overlapCaptureUs = captureUs;
-}
-
-void RecordOverlapStep(uint32_t simFrames, uint64_t stepUs, uint64_t publishUs, uint64_t joinUs)
-{
-	if (!extraStats)
-		return;
-
-	LOG("[overlap-step] draw=%u sim=%d capture_us=%llu steps=%u step_us=%llu publish_us=%llu join_us=%llu",
-		frame->sample.drawFrame, frame->sample.simFrame, static_cast<unsigned long long>(overlapCaptureUs),
-		simFrames, static_cast<unsigned long long>(stepUs),
-		static_cast<unsigned long long>(publishUs), static_cast<unsigned long long>(joinUs));
-}
-
 bool SetEnabled(bool enable)
 {
 	if (!Threading::IsMainThread())
@@ -257,7 +235,6 @@ Frame::Frame(uint32_t drawFrame, int32_t simFrame) : started(false)
 	decals = 0;
 	nanoParticles = 0;
 	legacyParticles = {};
-	overlapCaptureUs = 0;
 	frame = &pending[(pendingStart + pendingCount) % PendingLimit];
 	frame->sample.sequence = sequence;
 	frame->sample.drawFrame = drawFrame;

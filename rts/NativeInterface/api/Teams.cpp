@@ -79,6 +79,17 @@ static void NativeGetTeamList(const GetTeamListQuery* query, GetTeamListResult* 
 
 	teamIDs.clear();
 
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& team : snapshot->teams) {
+			if (query->allyTeamID < 0 || query->allyTeamID == team.allyTeam)
+				teamIDs.push_back(team.teamId);
+		}
+		result->error = nullptr;
+		result->teams = teamIDs.empty() ? nullptr : teamIDs.data();
+		result->count = teamIDs.size();
+		return;
+	}
+
 	for (int t = 0; t < teamHandler.ActiveTeams(); t++) {
 		if (teamHandler.Team(t) != nullptr) {
 			if (query->allyTeamID >= 0 && query->allyTeamID != teamHandler.AllyTeam(t)) {
@@ -109,6 +120,22 @@ static void NativeGetAllyTeamList(const GetAllyTeamListQuery* query, GetAllyTeam
 
 static void NativeGetTeamInfo(const GetTeamInfoQuery* query, GetTeamInfoResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* team = snapshot->FindTeam(query->teamID);
+		if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		const auto& color = team->color;
+		result->error = nullptr;
+		result->info.teamID = team->teamId;
+		result->info.allyTeamID = team->allyTeam;
+		result->info.leaderID = team->leader;
+		result->info.isDead = team->isDead;
+		result->info.side = team->side.c_str();
+		result->info.color = (std::uint32_t(color[0]) << 24) | (std::uint32_t(color[1]) << 16) | (std::uint32_t(color[2]) << 8) | color[3];
+		if (query->getTeamKeys)
+			teamOptionsJson = EncodeCustomOptions(team->options);
+		result->info.customKeys = query->getTeamKeys ? teamOptionsJson.c_str() : nullptr;
+		return;
+	}
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
 	const CTeam* team = teamHandler.Team(query->teamID);
@@ -118,12 +145,7 @@ static void NativeGetTeamInfo(const GetTeamInfoQuery* query, GetTeamInfoResult* 
 	result->info.teamID = team->teamNum;
 	result->info.allyTeamID = teamHandler.AllyTeam(team->teamNum);
 	result->info.leaderID = team->GetLeader();
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* ts = snap->FindTeam(query->teamID);
-		result->info.isDead = (ts != nullptr) ? ts->isDead : team->isDead;
-	} else {
-		result->info.isDead = team->isDead;
-	}
+	result->info.isDead = team->isDead;
 	result->info.side = team->GetSideName();
 
 	const unsigned char* c = team->color;
@@ -162,6 +184,13 @@ static void NativeGetTeamMaxUnits(const GetTeamMaxUnitsQuery* query, GetTeamMaxU
 
 static void NativeGetTeamLuaAI(const GetTeamLuaAIQuery* query, GetTeamLuaAIResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* team = snapshot->FindTeam(query->teamID);
+		if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		result->error = nullptr;
+		result->luaAI = team->luaAI.empty() ? nullptr : team->luaAI.c_str();
+		return;
+	}
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
 	result->error = nullptr;
@@ -396,7 +425,7 @@ static void NativeGetAllyTeamInfo(const GetAllyTeamInfoQuery* query, GetAllyTeam
 
 static void NativeAreTeamsAllied(const AreTeamsAlliedQuery* query, AreTeamsAlliedResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
-	if (SimRenderBridge::IsDrawingWorld()) {
+	if (SimRenderBridge::IsRenderThread()) {
 		const auto& snap = *SimRenderBridge::RenderSnapshotPtr();
 		const auto* team1 = snap.FindTeam(query->teamID1);
 		const auto* team2 = snap.FindTeam(query->teamID2);

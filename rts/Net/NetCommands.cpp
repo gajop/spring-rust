@@ -23,6 +23,7 @@
 #include "Lua/LuaHandle.h"
 #include "NativeInterface/NativeInterfaceSystem.h"
 #include "Net/Protocol/NetProtocol.h"
+#include "System/SimRenderBuildPlacement.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -50,6 +51,21 @@ CONFIG(bool, LogClientData).defaultValue(false);
 LOG_REGISTER_SECTION_GLOBAL(LOG_SECTION_NET)
 
 static spring::unordered_map<int32_t, uint32_t> localSyncChecksums;
+
+static void UpdateWordCompletion(const std::string& word, bool remove = false)
+{
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::DeferredRenderAction action;
+		action.kind = SimRenderBridge::DeferredRenderAction::Kind::UpdateWordCompletion;
+		action.intArg = remove;
+		action.byteArgs.assign(word.begin(), word.end());
+		SimRenderBridge::QueueDeferredRenderAction(std::move(action));
+	} else if (remove) {
+		wordCompletion.RemoveWord(word);
+	} else {
+		wordCompletion.AddWord(word, false, false, false);
+	}
+}
 
 
 void CGame::AddTraffic(int playerID, int packetCode, int length)
@@ -255,7 +271,7 @@ float CGame::GetNetMessageProcessingTimeLimit() const
 	// (maxSimFPS / minDrawFPS) is desired number of simframes per drawframe
 	const float simFrameTime = gu->avgSimFrameTime.load(std::memory_order_relaxed);
 	const float maxSimFPS    = (1.0f - globalConfig.minSimDrawBalance) * 1000.0f / std::max(0.01f, simFrameTime);
-	const float drawFrameTime = gu->avgDrawFrameTime;
+	const float drawFrameTime = SimRenderBridge::IsSimThread() ? SimRenderBridge::PublishedDrawTime() : gu->avgDrawFrameTime;
 	const float minDrawFPS   =         globalConfig.minSimDrawBalance  * 1000.0f / std::max(0.01f, drawFrameTime);
 	const float simDrawRatio = maxSimFPS / minDrawFPS;
 
@@ -273,7 +289,6 @@ bool CGame::ClientReadNet()
 	const spring_time msgProcEndTime = spring_gettime() + spring_msecs(GetNetMessageProcessingTimeLimit());
 
 	const bool onSimThread = SimRenderBridge::IsSimThread();
-	const int firstSimFrame = gs->frameNum;
 	const bool haveServerDemo = (gameServer != nullptr && gameServer->GetDemoReader() != nullptr);
 	const bool haveClientDemo = (clientNet->GetDemoRecorder() != nullptr);
 
@@ -296,12 +311,6 @@ bool CGame::ClientReadNet()
 			// when playing the copied demo this would cause desync warning spam,
 			// so alter all source demo response packets before saving them again
 			std::shared_ptr<const netcode::RawPacket> peekPacket = clientNet->Peek(0);
-
-			// Always allow the first queued frame so a short or minimized draw
-			// cannot starve simulation. Keep later frame packets in order.
-			if (onSimThread && gs->frameNum != firstSimFrame && SimRenderBridge::WorldDrawFinished() &&
-				peekPacket != nullptr && (peekPacket->data[0] == NETMSG_NEWFRAME || peekPacket->data[0] == NETMSG_KEYFRAME))
-				break;
 
 			if (peekPacket != nullptr && peekPacket->data[0] == NETMSG_SYNCRESPONSE) {
 				if (haveServerDemo && haveClientDemo && gs->godMode != 0) {
@@ -358,6 +367,8 @@ bool CGame::ClientReadNet()
 
 				playerHandler.PlayerLeft(playerNum, inbuf[2]);
 				eventHandler.PlayerRemoved(playerNum, inbuf[2]);
+				if (onSimThread)
+					SimRenderBridge::MarkSimStateDirty();
 
 				AddTraffic(playerNum, packetCode, dataLength);
 			} break;
@@ -483,7 +494,7 @@ bool CGame::ClientReadNet()
 					player->SetReadyToStart(gameSetup->startPosType != CGameSetup::StartPos_ChooseInGame);
 					player->active = true;
 
-					wordCompletion.AddWord(player->name, false, false, false); // required?
+					UpdateWordCompletion(player->name);
 					AddTraffic(playerID, packetCode, dataLength);
 				} catch (const netcode::UnpackPacketException& ex) {
 					LOG_L(L_ERROR, "[Game::%s][NETMSG_PLAYERNAME] exception \"%s\"", __func__, ex.what());
@@ -655,6 +666,14 @@ bool CGame::ClientReadNet()
 				if ((gs->frameNum & 4095) == 0)
 					CSyncChecker::NewFrame();
 #endif
+				if (onSimThread) {
+					SimRenderBridge::ApplyLocalPerspective();
+					SimRenderBridge::ApplySimulationActions(this);
+					SimRenderBridge::ApplyBuildPlacementRequests();
+					SimRenderBridge::ApplyInputStats();
+					clientNet->FlushClientSends();
+					SimRenderBridge::PublishSimBoundary(this);
+				}
 				AddTraffic(-1, packetCode, dataLength);
 			} break;
 
@@ -1317,7 +1336,7 @@ bool CGame::ClientReadNet()
 							#endif
 						} else {
 							// we will end up here for local AIs defined mid-game, eg. with /aicontrol
-							wordCompletion.AddWord(aiData.name + " ", false, false, false);
+							UpdateWordCompletion(aiData.name + " ");
 							skirmishAIHandler.AddSkirmishAI(aiData, aiNum);
 						}
 					} else {
@@ -1327,7 +1346,7 @@ bool CGame::ClientReadNet()
 						aiData.name       = aiName;
 						aiData.shortName  = "n/a"; // determines validity for GetSkirmishAI
 
-						wordCompletion.AddWord(aiData.name + " ", false, false, false);
+						UpdateWordCompletion(aiData.name + " ");
 						skirmishAIHandler.AddSkirmishAI(aiData, aiNum);
 					}
 
@@ -1393,7 +1412,7 @@ bool CGame::ClientReadNet()
 
 						LOG("[Game::%s] %s skirmish AI \"%s\" (ID: %i) being removed from team %i", __func__, types[isLocal], aiData->name.c_str(), aiNum, aiTeamId);
 
-						wordCompletion.RemoveWord(aiData->name + " ");
+						UpdateWordCompletion(aiData->name + " ", true);
 						skirmishAIHandler.RemoveSkirmishAI(aiNum);
 
 						CPlayer::UpdateControlledTeams();
@@ -1439,9 +1458,10 @@ bool CGame::ClientReadNet()
 
 					// inform the players (do integer promotion because uint8 gets printed as char)
 					std::ostringstream msg;
-					if (fromAllyTeam == gu->myAllyTeam) {
+					const int localAlly = SimRenderBridge::SimulationPerspective().allyTeam;
+					if (fromAllyTeam == localAlly) {
 						msg << "Alliance: you have " << (allied ? "allied" : "unallied") << " allyteam " << +whichAllyTeam << ".";
-					} else if (whichAllyTeam == gu->myAllyTeam) {
+					} else if (whichAllyTeam == localAlly) {
 						msg << "Alliance: allyteam " << +whichAllyTeam << " has " << (allied ? "allied" : "unallied") <<  " with you.";
 					} else {
 						/* Don't print other alliances, it is up to the game whether they should be revealed.
@@ -1543,6 +1563,8 @@ bool CGame::ClientReadNet()
 					// add the new player
 					playerHandler.AddPlayer(player);
 					eventHandler.PlayerAdded(player.playerNum);
+					if (onSimThread)
+						SimRenderBridge::MarkSimStateDirty();
 
 					LOG("[Game::%s] added new player %s with number %d to team %d", __func__, name.c_str(), player.playerNum, player.team);
 

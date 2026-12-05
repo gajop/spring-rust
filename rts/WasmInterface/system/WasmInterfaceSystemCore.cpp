@@ -16,7 +16,6 @@
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
-#include "WasmCoreUiCallinFilter.h"
 #include "wasm/generated/WasmCallinRegistry.h"
 
 namespace {
@@ -340,7 +339,9 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin), value, sizeof(Query));
 				int unit = -1, other = -1, attacker = -1, feature = -1;
 				if constexpr (requires { value->unitID; }) unit = value->unitID;
+				if constexpr (requires { value->unitID1; }) unit = value->unitID1;
 				if constexpr (requires { value->otherUnitID; }) other = value->otherUnitID;
+				if constexpr (requires { value->unitID2; }) other = value->unitID2;
 				if constexpr (requires { value->transportID; }) other = value->transportID;
 				if constexpr (requires { value->factoryID; }) other = value->factoryID;
 				if constexpr (requires { value->attackerID; }) attacker = value->attackerID;
@@ -360,12 +361,14 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
 					q, sizeof(UnitCommandQuery),
 					q->command.params, q->command.numParams * sizeof(float));
+				SimRenderBridge::CaptureDeferredEventObjects(q->unitID, -1, -1, -1);
 			}
 			else if (callin == CoreCallinOf("UnitCmdDone")) {
 				const auto* q = static_cast<const UnitCmdDoneQuery*>(query);
 				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
 					q, sizeof(UnitCmdDoneQuery),
 					q->command.params, q->command.numParams * sizeof(float));
+				SimRenderBridge::CaptureDeferredEventObjects(q->unitID, -1, -1, -1);
 			}
 			else if (callin == CoreCallinOf("UnitGiven"))             queuePod(static_cast<const UnitGivenQuery*>(query));
 			else if (callin == CoreCallinOf("UnitTaken"))             queuePod(static_cast<const UnitTakenQuery*>(query));

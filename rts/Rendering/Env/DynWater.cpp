@@ -1053,68 +1053,43 @@ void CDynWater::AddShipWakes()
 	CVertexArray* va2 = GetVertexArray(); // never try to get more than 2 at once
 	va2->Initialize();
 
-	{
-		const auto& units = CUnitDrawer::GetUnsortedUnits();
-		const int nadd = units.size() * 4;
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	const int numVertices = 4 * (snapshot != nullptr ? snapshot->units.size() : CUnitDrawer::GetUnsortedUnits().size());
+	va->EnlargeArrays(numVertices, 0, VA_SIZE_TN);
+	va2->EnlargeArrays(numVertices, 0, VA_SIZE_TN);
 
-		va->EnlargeArrays(nadd, 0, VA_SIZE_TN);
-		va2->EnlargeArrays(nadd, 0, VA_SIZE_TN);
+	const auto addWake = [&](int moveClass, const float3& pos, const float3& front, const float3& right,
+			float radius, float mass, const float3& speed, bool onWater) {
+		if (std::fabs(pos.x - camPosBig.x) > (WH_SIZE - 50) ||
+			std::fabs(pos.z - camPosBig.z) > (WH_SIZE - 50))
+			return;
 
-		for (const CUnit* unit: units) {
-			const MoveDef* moveDef = unit->moveDef;
+		const bool hover = moveClass == MoveDef::Hover;
+		if (hover ? (pos.y <= -4.0f || pos.y >= 4.0f) : (moveClass != MoveDef::Ship || !onWater))
+			return;
 
-			if (moveDef == NULL)
-				continue;
+		auto* vertices = hover ? va2 : va;
+		const float3 frontAdd = front * radius * 0.75f;
+		const float3 sideAdd = right * radius * (hover ? 0.75f : 0.18f);
+		const float depth = std::sqrt(std::sqrt(mass)) * (hover ? 0.4f : 1.0f);
+		const float3 normal(depth, (hover ? 0.05f : 0.04f * speed.Length2D()) * depth, depth);
+		vertices->AddVertexQTN(pos + frontAdd + sideAdd, 0, 0, normal);
+		vertices->AddVertexQTN(pos + frontAdd - sideAdd, 1, 0, normal);
+		vertices->AddVertexQTN(pos - frontAdd - sideAdd, 1, 1, normal);
+		vertices->AddVertexQTN(pos - frontAdd + sideAdd, 0, 1, normal);
+	};
 
-			if (moveDef->speedModClass == MoveDef::Hover) {
-				// hovercraft
-				const float3& pos = unit->pos;
-
-				if ((std::fabs(pos.x - camPosBig.x) > (WH_SIZE - 50)) ||
-					(std::fabs(pos.z - camPosBig.z) > (WH_SIZE - 50)))
-				{
-					continue;
-				}
-				if (!(unit->losStatus[gu->myAllyTeam] & LOS_INLOS) && !gu->spectatingFullView)
-					continue;
-
-				if ((pos.y > -4.0f) && (pos.y < 4.0f)) {
-					const float3 frontAdd = unit->frontdir * unit->radius * 0.75f;
-					const float3 sideAdd = unit->rightdir * unit->radius * 0.75f;
-					const float depth = std::sqrt(std::sqrt(unit->mass)) * 0.4f;
-					const float3 n(depth, 0.05f * depth, depth);
-
-					va2->AddVertexQTN(pos + frontAdd + sideAdd, 0, 0, n);
-					va2->AddVertexQTN(pos + frontAdd - sideAdd, 1, 0, n);
-					va2->AddVertexQTN(pos - frontAdd - sideAdd, 1, 1, n);
-					va2->AddVertexQTN(pos - frontAdd + sideAdd, 0, 1, n);
-				}
-			} else if (moveDef->speedModClass == MoveDef::Ship) {
-				// surface ship
-				const float3& pos = unit->pos;
-
-				if ((std::fabs(pos.x - camPosBig.x) > (WH_SIZE - 50)) ||
-					(std::fabs(pos.z - camPosBig.z) > (WH_SIZE - 50)))
-				{
-					continue;
-				}
-				if (!(unit->losStatus[gu->myAllyTeam] & LOS_INLOS) && !gu->spectatingFullView)
-					continue;
-
-				// skip submarines (which have deep waterlines)
-				if (unit->IsUnderWater() || !unit->IsInWater())
-					continue;
-
-				const float3 frontAdd = unit->frontdir * unit->radius * 0.75f;
-				const float3 sideAdd = unit->rightdir * unit->radius * 0.18f;
-				const float depth = std::sqrt(std::sqrt(unit->mass));
-				const float3 n(depth, 0.04f * unit->speed.Length2D() * depth, depth);
-
-				va->AddVertexQTN(pos + frontAdd + sideAdd, 0, 0, n);
-				va->AddVertexQTN(pos + frontAdd - sideAdd, 1, 0, n);
-				va->AddVertexQTN(pos - frontAdd - sideAdd, 1, 1, n);
-				va->AddVertexQTN(pos - frontAdd + sideAdd, 0, 1, n);
-			}
+	if (snapshot != nullptr) {
+		for (const auto& unit : snapshot->units) {
+			if (gu->spectatingFullView || unit.inLosMask.Contains(gu->myAllyTeam))
+				addWake(unit.moveClass, unit.pos, unit.frontdir, unit.rightdir, unit.radius, unit.mass,
+					unit.speed, unit.isInWater && !unit.isUnderWater);
+		}
+	} else {
+		for (const CUnit* unit : CUnitDrawer::GetUnsortedUnits()) {
+			if (unit->moveDef != nullptr && (gu->spectatingFullView || (unit->losStatus[gu->myAllyTeam] & LOS_INLOS)))
+				addWake(unit->moveDef->speedModClass, unit->pos, unit->frontdir, unit->rightdir, unit->radius,
+					unit->mass, unit->speed, unit->IsInWater() && !unit->IsUnderWater());
 		}
 	}
 

@@ -717,6 +717,10 @@ uint32_t CReadMap::CalcTypemapChecksum()
 
 
 namespace {
+	// Only the simulation worker accumulates terrain type changes. Heightmap
+	// receipts separately track the terrain geometry visible to the player.
+	std::vector<std::pair<int, uint8_t>> pendingTerrainTypeUpdates;
+
 	template<typename T>
 	void CaptureTerrainRows(const T* source, int rowWidth, SRectangle rect, int stride, std::vector<T>& output)
 	{
@@ -747,6 +751,7 @@ void CReadMap::StartTerrainOverlap()
 		return;
 	publishedCenterHeights = centerHeightMap;
 	publishedSlopes = slopeMap;
+	publishedTerrainTypes = typeMap;
 	sharedCenterHeightMaps[0] = publishedCenterHeights.data();
 	sharedSlopeMaps[0] = publishedSlopes.data();
 }
@@ -758,12 +763,16 @@ void CReadMap::StopTerrainOverlap()
 	publishedTerrain.clear();
 	publishedCenterHeights.clear();
 	publishedSlopes.clear();
+	publishedTerrainTypes.clear();
+	pendingTerrainTypeUpdates.clear();
 	sharedCenterHeightMaps[0] = centerHeightMap.data();
 	sharedSlopeMaps[0] = slopeMap.data();
 }
 
 void CReadMap::TakeTerrainUpdates(std::vector<TerrainUpdate>& updates)
 {
+	if (!pendingTerrainTypeUpdates.empty())
+		updates.emplace_back().types.swap(pendingTerrainTypeUpdates);
 	if (unsyncedHeightMapUpdates.empty())
 		return;
 	unsyncedHeightMapUpdates.Process(false);
@@ -783,8 +792,14 @@ void CReadMap::TakeTerrainUpdates(std::vector<TerrainUpdate>& updates)
 
 void CReadMap::QueueTerrainUpdates(std::vector<TerrainUpdate>& updates)
 {
-	for (auto& update : updates)
-		publishedTerrain.push_back(std::move(update));
+	for (auto& update : updates) {
+		if (update.types.empty()) {
+			publishedTerrain.push_back(std::move(update));
+			continue;
+		}
+		for (const auto& [index, type] : update.types)
+			publishedTerrainTypes[index] = type;
+	}
 }
 
 void CReadMap::UpdateDraw(bool firstCall)
@@ -1261,6 +1276,10 @@ namespace {
 void CReadMap::CopySyncedToUnsynced()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsRenderThread()) {
+		SimRenderBridge::RequestTerrainRefresh();
+		return;
+	}
 	// a null map has no terrain, synced or unsynced
 	if (!nullMap) {
 		CopySyncedToUnsyncedImpl(*heightMapSyncedPtr, *heightMapUnsyncedPtr);
@@ -1275,6 +1294,25 @@ float CReadMap::GetDrawMinHeight() const
 	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
 		return snapshot->minHeight;
 	return GetCurrMinHeight();
+}
+
+uint8_t CReadMap::GetDrawTerrainType(int index) const
+{
+	if (SimRenderBridge::IsRenderThread())
+		return nullMap ? 0 : publishedTerrainTypes[index];
+	return GetTypeMapSynced()[index];
+}
+
+void CReadMap::SetTerrainType(int x, int z, uint8_t type)
+{
+	SimRenderBridge::CheckSimAccess();
+	auto* types = nullMap ? NullTypeMap() : typeMap.data();
+	const int index = z * mapDims.hmapx + x;
+	types[index] = type;
+	if (!nullMap && SimRenderBridge::IsSimThread()) {
+		pendingTerrainTypeUpdates.emplace_back(index, type);
+		SimRenderBridge::MarkSimStateDirty();
+	}
 }
 
 float CReadMap::GetDrawMaxHeight() const

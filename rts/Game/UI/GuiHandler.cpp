@@ -4513,8 +4513,8 @@ static void StencilDrawSelectBox(const float3& pos0, const float3& pos1,
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	BoxData boxData;
-	boxData.mins = float3(std::min(pos0.x, pos1.x), readMap->GetCurrMinHeight() -   250.0f, std::min(pos0.z, pos1.z));
-	boxData.maxs = float3(std::max(pos0.x, pos1.x), readMap->GetCurrMaxHeight() + 10000.0f, std::max(pos0.z, pos1.z));
+	boxData.mins = float3(std::min(pos0.x, pos1.x), readMap->GetDrawMinHeight() -   250.0f, std::min(pos0.z, pos1.z));
+	boxData.maxs = float3(std::max(pos0.x, pos1.x), readMap->GetDrawMaxHeight() + 10000.0f, std::max(pos0.z, pos1.z));
 
 	glDisable(GL_TEXTURE_2D);
 	glDisable(GL_FOG);
@@ -4587,8 +4587,8 @@ void CGuiHandler::DrawSelectBox(const float3& pos0, const float3& pos1, const fl
 		return;
 	}
 
-	const float3 mins(std::min(pos0.x, pos1.x), readMap->GetCurrMinHeight() -   250.0f, std::min(pos0.z, pos1.z));
-	const float3 maxs(std::max(pos0.x, pos1.x), readMap->GetCurrMaxHeight() + 10000.0f, std::max(pos0.z, pos1.z));
+	const float3 mins(std::min(pos0.x, pos1.x), readMap->GetDrawMinHeight() -   250.0f, std::min(pos0.z, pos1.z));
+	const float3 maxs(std::max(pos0.x, pos1.x), readMap->GetDrawMaxHeight() + 10000.0f, std::max(pos0.z, pos1.z));
 
 	glDisable(GL_TEXTURE_2D);
 	glDisable(GL_FOG);
@@ -4676,8 +4676,8 @@ void CGuiHandler::DrawSelectCircle(const float3& pos, float radius,
 	CylinderData cylData;
 	cylData.xc = pos.x;
 	cylData.zc = pos.z;
-	cylData.yp = readMap->GetCurrMaxHeight() + 10000.0f;
-	cylData.yn = readMap->GetCurrMinHeight() -   250.0f;
+	cylData.yp = readMap->GetDrawMaxHeight() + 10000.0f;
+	cylData.yn = readMap->GetDrawMinHeight() -   250.0f;
 	cylData.radius = radius;
 	cylData.divs = 128;
 

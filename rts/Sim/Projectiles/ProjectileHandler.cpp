@@ -29,6 +29,7 @@
 #include "System/EventHandler.h"
 #include "System/Log/ILog.h"
 #include "System/Cpp11Compat.hpp"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 #include "System/Threading/ThreadPool.h"
@@ -143,6 +144,10 @@ void CProjectileHandler::Kill()
 void CProjectileHandler::ConfigNotify(const std::string& key, const std::string& value)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsRenderThread()) {
+		SimRenderBridge::QueueParticleLimits(configHandler->GetInt("MaxParticles"), configHandler->GetInt("MaxNanoParticles"));
+		return;
+	}
 	maxParticles     = configHandler->GetInt("MaxParticles");
 	maxNanoParticles = configHandler->GetInt("MaxNanoParticles");
 

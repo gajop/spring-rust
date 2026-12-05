@@ -8,10 +8,10 @@
 
 void SimRenderBridge::CheckSimAccess(const char* accessor)
 {
-	if (!IsDrawingWorld())
+	if (!IsRenderThread())
 		return;
 
-	std::fprintf(stderr, "SimRenderOverlap: live simulation access from world draw: %s\n", accessor);
+	std::fprintf(stderr, "SimRenderOverlap: live simulation access from the render thread: %s\n", accessor);
 	std::abort();
 }
 #endif
@@ -20,7 +20,7 @@ namespace SimRenderBridge::detail {
 
 constinit std::atomic<bool> running{false};
 constinit thread_local bool isSimThread = false;
-constinit thread_local bool drawingWorld = false;
+constinit thread_local bool isSimTask = false;
 constinit thread_local const RenderSnapshot* renderSnapshot = nullptr;
 
 }

@@ -10,8 +10,20 @@
 #include "Game/InMapDrawModel.h"
 #include "Map/ReadMap.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "System/SimRenderBridge.h"
 
 CInMapDrawView* inMapDrawerView = nullptr;
+
+static SColor MarkColor(const CInMapDrawModel::MapDrawPrimitive& mark)
+{
+	if (mark.IsBySpectator())
+		return color4::white;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* team = snapshot->FindTeam(mark.GetTeamID());
+		return team != nullptr ? SColor{team->color.data()} : color4::white;
+	}
+	return SColor{teamHandler.Team(mark.GetTeamID())->color};
+}
 
 
 /**
@@ -123,7 +135,7 @@ void InMapDraw_QuadDrawer::DrawPoint(const CInMapDrawModel::MapPoint* point) con
 	const float3 dir2 = (dif.cross(dir1));
 
 
-	SColor color = point->IsBySpectator() ? color4::white : SColor{ teamHandler.Team(point->GetTeamID())->color };
+	SColor color = MarkColor(*point);
 	color.a = 200;
 
 	const float size = 6.0f;
@@ -156,7 +168,7 @@ void InMapDraw_QuadDrawer::DrawPoint(const CInMapDrawModel::MapPoint* point) con
 
 void InMapDraw_QuadDrawer::DrawLine(const CInMapDrawModel::MapLine* line) const
 {
-	const SColor color = line->IsBySpectator() ? color4::white : SColor{ teamHandler.Team(line->GetTeamID())->color };
+	const SColor color = MarkColor(*line);
 	rbl->AddVertices({
 		{ line->GetPos1() - (line->GetPos1() - camera->GetPos()).ANormalize() * 26, color },
 		{ line->GetPos2() - (line->GetPos2() - camera->GetPos()).ANormalize() * 26, color }
@@ -236,8 +248,7 @@ void CInMapDrawView::Draw()
 		for (const CInMapDrawModel::MapPoint* point: visibleLabels) {
 			const float3 pos = point->GetPos() + UpVector * 111.0f;
 
-			const CTeam* team = teamHandler.Team(point->GetTeamID());
-			const SColor color = point->IsBySpectator() ? color4::white : SColor{ team->color };
+			const SColor color = MarkColor(*point);
 
 			font->SetTextColor(color);
 			font->glWorldPrint(pos, 26.0f, point->GetLabel());

@@ -20,8 +20,11 @@
 #include <utility>
 #include <variant>
 
+#include "Game/Action.h"
 #include "Game/Camera.h"
 #include "Game/Game.h"
+#include "Game/InMapDrawModel.h"
+#include "Game/WaitCommandsAI.h"
 #include "Game/GameHelper.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/GlobalUnsynced.h"
@@ -38,7 +41,6 @@
 #include "Rendering/Env/IGroundDecalDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
-#include "Rendering/RenderProfile.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
@@ -65,6 +67,7 @@
 #include "Sim/Units/CommandAI/MobileCAI.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
 #include "Sim/MoveTypes/StrafeAirMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/BuildInfo.h"
@@ -78,9 +81,12 @@
 #include "System/Log/ILog.h"
 #include "System/Misc/TracyDefs.h"
 #include "System/SimRenderBuildPlacement.h"
+#include "Rendering/Env/IWater.h"
 #include "System/SimRenderMailbox.h"
+#include "System/SimRenderTiming.h"
 #include "System/Sync/FPUCheck.h"
 #include "System/Sync/SyncChecker.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/TimeProfiler.h"
 #include "NativeInterface/NativeInterfaceSystem.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
@@ -88,7 +94,7 @@
 #include "System/Threading/SpringThreading.h"
 
 CONFIG(bool, SimRenderOverlap).defaultValue(false).description(
-	"Run simulation on a dedicated thread during snapshot-backed world draw.");
+	"Run simulation on a dedicated worker and draw from the latest completed snapshot.");
 
 namespace SimRenderBridge {
 
@@ -107,18 +113,38 @@ std::uint64_t g_nextEventSequence = 0;
 std::atomic<int> g_keyPresses{0};
 std::atomic<int> g_mouseClicks{0};
 std::atomic<int> g_mousePixels{0};
+std::atomic<int> g_commands{0};
+std::atomic<int> g_unitCommands{0};
+std::atomic<bool> g_terrainRefreshRequested{false};
 
 std::thread g_simThread;
-std::mutex g_simMutex;
-std::condition_variable g_simCv;
+HandoffMutex g_simMutex;
+std::condition_variable_any g_simCv;
 bool g_stopRequested = false;
-bool g_stepRequested = false;
-bool g_simThreadExited = false;
+std::atomic<bool> g_simThreadFailed{false};
 std::exception_ptr g_simError;
-float3 g_simStepCameraPos;
+std::vector<std::string> g_simulationActions;
+struct WaitCommandRequest {
+	Command command;
+	std::vector<std::pair<int, std::int64_t>> selection;
+	std::optional<std::pair<int, std::int64_t>> target;
+};
+std::vector<WaitCommandRequest> g_waitCommands;
+std::optional<std::pair<int, int>> g_pendingParticleLimits;
+HandoffMutex g_cameraMutex;
+float3 g_renderCameraPos;
+float3 g_simCameraPos;
+std::atomic<float> g_renderDrawTime{0.001f};
+std::atomic<float> g_renderGameTime{0.0f};
 
 std::uint64_t g_publishedSnapshots = 0;
 std::uint64_t g_completedSteps = 0;
+
+struct WaterExplosion {
+	float3 pos;
+	float strength;
+	float size;
+};
 
 struct SnapshotEvents {
 	std::vector<DeferredWasmEvent> events;
@@ -127,9 +153,12 @@ struct SnapshotEvents {
 	std::vector<FeatureSnap> dyingFeatures;
 	std::vector<BuildPlacementReply> buildReplies;
 	std::vector<CReadMap::TerrainUpdate> terrain;
+	std::vector<WaterExplosion> waterExplosions;
 };
 
-SnapshotMailbox<RenderSnapshot, SnapshotEvents> g_snapshotMailbox;
+std::vector<WaterExplosion> g_simWaterExplosions;
+
+SnapshotMailbox<RenderSnapshot, SnapshotEvents, HandoffMutex> g_snapshotMailbox;
 
 // Accumulated on the Sim thread between publishes.
 std::vector<DeferredWasmEvent> g_simFrameEvents;
@@ -147,7 +176,10 @@ struct BuildPlacementCacheEntry {
 	unsigned int lastUsed = 0;
 };
 
-std::mutex g_buildPlacementMutex;
+HandoffMutex g_buildPlacementMutex;
+std::optional<MovementOverlayRows> g_requestedMovementRows;
+std::optional<MovementOverlayRows> g_pendingMovementRows;
+std::vector<float> g_movementOverlaySpeeds;
 std::map<BuildPlacementKey, BuildPlacementCacheEntry> g_buildPlacementCache;
 std::map<std::uint64_t, BuildPlacementCacheEntry*> g_pendingBuildPlacement;
 std::vector<BuildPlacementRequest> g_cursorBuildRequests;
@@ -174,6 +206,7 @@ spring::unordered_map<std::int32_t, bool> g_unitAlwaysUpdateMat;
 spring::unordered_map<std::int32_t, bool> g_unitNoMinimap;
 spring::unordered_map<std::int32_t, bool> g_unitNoGroup;
 spring::unordered_map<std::int32_t, std::size_t> g_unitIcon;
+spring::unordered_map<int, std::string> g_unitDefIcons;
 spring::unordered_map<std::int32_t, std::uint16_t> g_unitPaletteIndex;
 spring::unordered_map<std::int32_t, bool> g_featureNoDraw;
 spring::unordered_map<std::int32_t, bool> g_featureNoSelect;
@@ -363,6 +396,8 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 
 	us.model = u->model;
 	us.isInWater = u->IsInWater();
+	us.isUnderWater = u->IsUnderWater();
+	us.moveClass = u->moveDef != nullptr ? int(u->moveDef->speedModClass) : -1;
 	us.unitDef = u->unitDef;
 	us.selectionVolume = u->selectionVolume;
 	us.collisionVolume = u->collisionVolume;
@@ -605,6 +640,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.frameNum = (gs != nullptr) ? gs->frameNum : 0;
 	out.paused = (gs != nullptr) ? gs->paused : false;
 	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
+	out.mapDraw = inMapDrawerModel->CaptureDrawData();
+	waitCommandsAI.CaptureDrawData(out);
 	out.minHeight = readMap->GetCurrMinHeight();
 	out.maxHeight = readMap->GetCurrMaxHeight();
 	const auto nanoGeneration = NanoParticles::system.GetGeneration();
@@ -667,7 +704,6 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.features.clear();
 	out.geothermalSpots.clear();
 	out.projectiles.clear();
-	out.teams.clear();
 	out.teamRulesParams.clear();
 	out.playerRulesParams.clear();
 	out.gameRulesParams.clear();
@@ -729,18 +765,32 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			ts.gaia = team->gaia;
 			ts.hasAI = skirmishAIHandler.HasSkirmishAIsInTeam(t);
 			ts.hasLeader = team->HasLeader();
+			ts.leader = team->GetLeader();
+			ts.side = team->GetSideName();
+			ts.controllerName = team->GetControllerName();
+			ts.options.assign(team->GetAllValues().begin(), team->GetAllValues().end());
+			ts.luaAI.clear();
+			for (const auto id : skirmishAIHandler.GetSkirmishAIsInTeam(t)) {
+				const auto* ai = skirmishAIHandler.GetSkirmishAI(id);
+				if (ai != nullptr && ai->isLuaAI) {
+					ts.luaAI = ai->shortName;
+					break;
+				}
+			}
 			ts.metal = team->res.metal;
 			ts.metalStorage = team->resStorage.metal;
 			ts.metalPull = team->resPrevPull.metal;
 			ts.metalIncome = team->resPrevIncome.metal;
 			ts.metalExpense = team->resPrevExpense.metal;
 			ts.metalShare = team->resShare.metal;
+			ts.metalSent = team->resSent.metal;
 			ts.energy = team->res.energy;
 			ts.energyStorage = team->resStorage.energy;
 			ts.energyPull = team->resPrevPull.energy;
 			ts.energyIncome = team->resPrevIncome.energy;
 			ts.energyExpense = team->resPrevExpense.energy;
 			ts.energyShare = team->resShare.energy;
+			ts.energySent = team->resSent.energy;
 			ts.unitCount = static_cast<std::uint32_t>(unitHandler.GetUnitsByTeam(t).size());
 			ts.maxUnits = team->GetMaxUnits();
 			ts.rulesParamOffset = static_cast<std::uint32_t>(out.teamRulesParams.size());
@@ -748,6 +798,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 				CopyRulesParams(team->modParams, out.teamRulesParams);
 			ts.rulesParamCount = static_cast<std::uint32_t>(out.teamRulesParams.size()) - ts.rulesParamOffset;
 			ts.currentStats = team->GetCurrentStats();
+			if (out.gameOver)
+				ts.finalStats = team->statHistory;
 			ts.startPos = team->GetStartPos();
 			ts.hasValidStartPos = team->HasValidStartPos();
 		}
@@ -775,6 +827,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			ps.team = player->team;
 			ps.active = player->active;
 			ps.spectator = player->spectator;
+			ps.currentStats = player->currentStats;
 			ps.controlledTeams.reset();
 			for (int team = 0; team < teamHandler.ActiveTeams(); ++team)
 				ps.controlledTeams[team] = player->CanControlTeam(team);
@@ -866,6 +919,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 void PublishSnapshot(CGame* gamePtr)
 {
+	TimingInterval timing("publish");
 	auto& snapshot = g_snapshotMailbox.WriteBuffer();
 	CaptureSnapshot(gamePtr, snapshot);
 	snapshot.publication = g_publishedSnapshots + 1;
@@ -874,7 +928,7 @@ void PublishSnapshot(CGame* gamePtr)
 	std::vector<CReadMap::TerrainUpdate> terrain;
 	readMap->TakeTerrainUpdates(terrain);
 	if (!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
-		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty() || !g_simBuildReplies.empty() || !terrain.empty()) {
+		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty() || !g_simBuildReplies.empty() || !terrain.empty() || !g_simWaterExplosions.empty()) {
 		auto& batch = events.emplace_back();
 		batch.events.swap(g_simFrameEvents);
 		batch.actions.swap(g_simRenderActions);
@@ -882,74 +936,55 @@ void PublishSnapshot(CGame* gamePtr)
 		batch.dyingFeatures.swap(g_simDyingFeatures);
 		batch.buildReplies.swap(g_simBuildReplies);
 		batch.terrain.swap(terrain);
+		batch.waterExplosions.swap(g_simWaterExplosions);
 	}
 
 	g_snapshotMailbox.Publish(events);
 	++g_publishedSnapshots;
+	timing.Finish(gs->frameNum);
 }
-
-// The request mutex publishes the profiling flag, and the same join that
-// releases the snapshot makes the worker's measurements visible to the draw.
-std::atomic<bool> g_worldDrawFinished{false};
-bool g_profileStep = false;
-uint32_t g_stepFrames = 0;
-uint64_t g_stepUs = 0;
-uint64_t g_publishUs = 0;
 
 void SimThreadMain(CGame* gamePtr)
 {
 	isSimThread = true;
 	Threading::SetThreadName("SimThread");
 	good_fpu_control_registers("SimThread");
-	LOG("[SimRenderBridge] Dedicated Sim thread started");
 
 	std::unique_lock lock(g_simMutex);
-	while (true) {
-		g_simCv.wait(lock, [] { return g_stopRequested || g_stepRequested; });
-		if (g_stopRequested)
-			break;
+	g_simCv.wait(lock, [] { return g_stopRequested || IsRunning(); });
+	LOG("[SimRenderBridge] Dedicated Sim thread started");
+	while (!g_stopRequested) {
 		lock.unlock();
-
+		const int previousFrame = gs->frameNum;
 		try {
-			const int prevFrame = gs->frameNum;
-			const bool prevPaused = gs->paused;
-			const float prevSpeed = gs->speedFactor;
-			const float prevWantedSpeed = gs->wantedSpeedFactor;
-
-			// ClientReadNet applies the normal pacing and may advance several
-			// simulation frames in one request. Publish once for the burst.
-			const spring_time stepStart = g_profileStep ? spring_gettime() : spring_time{};
-			gamePtr->StepSimThreadOnce();
-			const spring_time publishStart = g_profileStep ? spring_gettime() : spring_time{};
-			if (gs->frameNum != prevFrame || gs->paused != prevPaused ||
-				gs->speedFactor != prevSpeed || gs->wantedSpeedFactor != prevWantedSpeed ||
-				g_simStateDirty || !g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
-				!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
-				g_simStateDirty = false;
-				PublishSnapshot(gamePtr);
+			const bool previousPause = gs->paused;
+			const float previousSpeed = gs->speedFactor;
+			const float previousWantedSpeed = gs->wantedSpeedFactor;
+			{
+				std::lock_guard cameraLock(g_cameraMutex);
+				g_simCameraPos = g_renderCameraPos;
 			}
-			if (g_profileStep) {
-				g_stepFrames = gs->frameNum - prevFrame;
-				g_stepUs = (publishStart - stepStart).toMicroSecsi();
-				g_publishUs = (spring_gettime() - publishStart).toMicroSecsi();
+			gamePtr->StepSimThreadOnce();
+
+			if (g_simStateDirty || gs->paused != previousPause ||
+				gs->speedFactor != previousSpeed || gs->wantedSpeedFactor != previousWantedSpeed ||
+				!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
+				!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
+				PublishSimBoundary(gamePtr);
 			}
 			++g_completedSteps;
 		} catch (...) {
 			lock.lock();
 			g_simError = std::current_exception();
+			g_simThreadFailed.store(true, std::memory_order_release);
 			break;
 		}
-
 		lock.lock();
-		g_stepRequested = false;
-		g_simCv.notify_one();
+		if (!g_stopRequested && gs->frameNum == previousFrame)
+			g_simCv.wait_for(lock, std::chrono::milliseconds(1));
 	}
-
-	g_stepRequested = false;
-	g_simThreadExited = true;
-	g_simCv.notify_one();
 	isSimThread = false;
-	LOG("[SimRenderBridge] Dedicated Sim thread stopped (steps=%llu published=%llu)",
+	LOG("[SimRenderBridge] Dedicated Sim thread stopped (polls=%llu published=%llu)",
 		static_cast<unsigned long long>(g_completedSteps),
 		static_cast<unsigned long long>(g_publishedSnapshots));
 }
@@ -1106,7 +1141,7 @@ const DeferredWasmEvent* GetReplayEvent()
 
 LocalPerspective SimulationPerspective()
 {
-	if (IsSimThread())
+	if (IsSimulationContext())
 		return g_simPerspective;
 	return {gu->myTeam, gu->myAllyTeam, gu->spectating, gu->spectatingFullView};
 }
@@ -1121,11 +1156,14 @@ void PublishLocalPerspective()
 
 void ApplyLocalPerspective()
 {
+	const bool refreshTerrain = g_terrainRefreshRequested.exchange(false, std::memory_order_acq_rel);
 	const auto bits = g_renderPerspective.load(std::memory_order_relaxed);
-	if (bits == g_seenPerspective)
-		return;
-	g_seenPerspective = bits;
-	g_simPerspective = {std::int16_t(bits), std::int16_t(bits >> 16), bool(bits & (1ULL << 32)), bool(bits & (1ULL << 33))};
+	if (bits != g_seenPerspective) {
+		g_seenPerspective = bits;
+		g_simPerspective = {std::int16_t(bits), std::int16_t(bits >> 16), bool(bits & (1ULL << 32)), bool(bits & (1ULL << 33))};
+	}
+	if (refreshTerrain)
+		readMap->BecomeSpectator();
 }
 
 void SetSimulationPerspective(LocalPerspective perspective)
@@ -1147,12 +1185,26 @@ void RecordInputStats(int keyPresses, int mouseClicks, int mousePixels)
 	stats.mousePixels += mousePixels;
 }
 
+void RecordCommandStats(int unitCommands)
+{
+	if (IsRenderThread()) {
+		g_commands.fetch_add(1, std::memory_order_relaxed);
+		g_unitCommands.fetch_add(unitCommands, std::memory_order_relaxed);
+		return;
+	}
+	auto& stats = playerHandler.Player(gu->myPlayerNum)->currentStats;
+	stats.numCommands++;
+	stats.unitCommands += unitCommands;
+}
+
 void ApplyInputStats()
 {
 	auto& stats = playerHandler.Player(gu->myPlayerNum)->currentStats;
 	stats.keyPresses += g_keyPresses.exchange(0, std::memory_order_relaxed);
 	stats.mouseClicks += g_mouseClicks.exchange(0, std::memory_order_relaxed);
 	stats.mousePixels += g_mousePixels.exchange(0, std::memory_order_relaxed);
+	stats.numCommands += g_commands.exchange(0, std::memory_order_relaxed);
+	stats.unitCommands += g_unitCommands.exchange(0, std::memory_order_relaxed);
 }
 
 const ProjectileEventSnap* GetReplayProjectileEvent(int projectileId)
@@ -1396,15 +1448,22 @@ static void ClearOverlapState()
 	g_simDyingFeatures.clear();
 	g_simDyingFeatures.shrink_to_fit();
 	g_simBuildReplies.clear();
+	g_simWaterExplosions.clear();
+	g_terrainRefreshRequested.store(false, std::memory_order_relaxed);
 	g_pendingBuildPlacement.clear();
 	g_buildPlacementCache.clear();
 	g_cursorBuildRequests.clear();
 	g_overlayBuildRequests.clear();
+	g_requestedMovementRows.reset();
+	g_pendingMovementRows.reset();
+	g_movementOverlaySpeeds.clear();
 	g_nextBuildRequest = 1;
 	g_nextEventSequence = 0;
 	g_keyPresses = 0;
 	g_mouseClicks = 0;
 	g_mousePixels = 0;
+	g_commands = 0;
+	g_unitCommands = 0;
 	g_snapshotMailbox.Reset();
 	g_paramKeyMap.clear();
 	g_internedParamKeys.reset();
@@ -1417,8 +1476,7 @@ static void ClearOverlapState()
 void StartSimThread(CGame* gamePtr)
 {
 	g_stopRequested = false;
-	g_stepRequested = false;
-	g_simThreadExited = false;
+	g_simThreadFailed.store(false, std::memory_order_relaxed);
 	g_completedSteps = 0;
 	g_publishedSnapshots = 0;
 
@@ -1471,12 +1529,17 @@ void StartSimThread(CGame* gamePtr)
 			}
 		}
 
+		PublishRenderTiming(camera->GetPos(), gu->avgDrawFrameTime, gu->gameTime);
 		g_simThread = std::thread(SimThreadMain, gamePtr);
 		// No allocation or other fallible work after changing live selection.
 		selectedUnitsHandler.DetachDeathDependencesForOverlap();
 		renderSnapshot = &g_snapshotMailbox.ReadBuffer();
 		log_framePrefixer_setConcurrentFrame(gs->frameNum);
-		running.store(true, std::memory_order_release);
+		{
+			std::lock_guard lock(g_simMutex);
+			running.store(true, std::memory_order_release);
+		}
+		g_simCv.notify_one();
 	} catch (const std::exception& ex) {
 		ClearOverlapState();
 		LOG("SimRenderOverlap initialization failed, using normal simulation: %s", ex.what());
@@ -1502,75 +1565,137 @@ void StopSimThread()
 	clientNet->FlushClientSends();
 	log_framePrefixer_clearConcurrentFrame();
 	g_simError = nullptr;
+	g_simulationActions.clear();
+	g_waitCommands.clear();
+	g_pendingParticleLimits.reset();
 	ClearOverlapState();
 }
 
-static void RequestStep(bool drawingWorld)
+void PublishRenderTiming(const float3& cameraPosition, float drawTime, float time)
 {
-	assert(IsRunning() && !IsDrawingWorld());
-	// Shadow drawing changes the active camera while the sim worker is running.
-	g_simStepCameraPos = camera->GetPos();
-	detail::drawingWorld = drawingWorld;
 	{
-		std::lock_guard lock(g_simMutex);
-		assert(!g_stepRequested && !g_simThreadExited);
-		g_worldDrawFinished.store(!drawingWorld, std::memory_order_relaxed);
-		g_profileStep = drawingWorld && RenderProfile::CollectOverlapStep();
-		g_stepRequested = true;
+		std::lock_guard lock(g_cameraMutex);
+		g_renderCameraPos = cameraPosition;
 	}
-	g_simCv.notify_one();
+	g_renderDrawTime.store(drawTime, std::memory_order_relaxed);
+	g_renderGameTime.store(time, std::memory_order_relaxed);
 }
 
-void BeginWorldDraw()
-{
-	RequestStep(true);
-}
+float PublishedDrawTime() { return g_renderDrawTime.load(std::memory_order_relaxed); }
+float PublishedGameTime() { return g_renderGameTime.load(std::memory_order_relaxed); }
 
 const float3& SimStepCameraPos()
 {
 	assert(IsSimThread());
-	return g_simStepCameraPos;
+	return g_simCameraPos;
 }
 
-bool WorldDrawFinished()
+void NotifySimWorker()
 {
-	return g_worldDrawFinished.load(std::memory_order_relaxed);
+	g_simCv.notify_one();
 }
 
-static void JoinStep()
+void QueueSimulationAction(std::string action)
 {
-	// The current sim frame must finish, but work queued after this point
-	// cannot overlap this draw. Keep it for the next draw request.
-	g_worldDrawFinished.store(true, std::memory_order_relaxed);
-	const spring_time joinStart = g_profileStep ? spring_gettime() : spring_time{};
 	{
-		std::unique_lock lock(g_simMutex);
-		g_simCv.wait(lock, [] { return !g_stepRequested; });
+		std::lock_guard lock(g_simMutex);
+		g_simulationActions.push_back(std::move(action));
 	}
-	if (g_profileStep)
-		RenderProfile::RecordOverlapStep(g_stepFrames, g_stepUs, g_publishUs, (spring_gettime() - joinStart).toMicroSecsi());
-	detail::drawingWorld = false;
-	CTimeProfiler::GetInstance().MergeSimStepTimers();
+	NotifySimWorker();
 }
 
-void EndWorldDraw()
+void QueueWaitCommand(const Command& command)
 {
-	if (IsDrawingWorld())
-		JoinStep();
+	const auto* snapshot = RenderSnapshotPtr();
+	assert(snapshot != nullptr);
+	WaitCommandRequest request;
+	request.command = command;
+	for (const int id : selectedUnitsHandler.selectedUnits) {
+		if (const auto* unit = snapshot->FindUnit(id))
+			request.selection.emplace_back(id, unit->lifetime);
+	}
+	if (command.GetID() == CMD_DEATHWAIT && command.GetNumParams() == 1) {
+		const auto* target = snapshot->FindUnit(static_cast<int>(command.GetParam(0)));
+		if (target == nullptr)
+			return;
+		request.target.emplace(target->id, target->lifetime);
+	}
+	{
+		std::lock_guard lock(g_simMutex);
+		g_waitCommands.push_back(std::move(request));
+	}
+	NotifySimWorker();
 }
 
-void StepWhileParked()
+void ApplySimulationActions(CGame* gamePtr)
 {
-	RequestStep(false);
-	JoinStep();
+	std::vector<std::string> actions;
+	std::vector<WaitCommandRequest> waits;
+	std::optional<std::pair<int, int>> particleLimits;
+	{
+		std::lock_guard lock(g_simMutex);
+		actions.swap(g_simulationActions);
+		waits.swap(g_waitCommands);
+		particleLimits.swap(g_pendingParticleLimits);
+	}
+	if (particleLimits) {
+		projectileHandler.SetMaxParticles(particleLimits->first);
+		projectileHandler.SetMaxNanoParticles(particleLimits->second);
+	}
+	for (const auto& action : actions)
+		gamePtr->ActionPressed(Action(action), false);
+	const auto stillExists = [](const auto& identity) {
+		const auto* unit = unitHandler.GetUnit(identity.first);
+		return unit != nullptr && !unit->isDead && unit->GetSyncID() == identity.second;
+	};
+	for (const auto& wait : waits) {
+		if (wait.target.has_value() && !stillExists(*wait.target))
+			continue;
+		CWaitCommandsAI::CUnitSet selection;
+		for (const auto& identity : wait.selection) {
+			if (stillExists(identity))
+				selection.insert(identity.first);
+		}
+		if (!selection.empty())
+			waitCommandsAI.AddQueuedWait(wait.command, selection);
+	}
+}
+
+void QueueParticleLimits(int particles, int nanoParticles)
+{
+	{
+		std::lock_guard lock(g_simMutex);
+		g_pendingParticleLimits.emplace(particles, nanoParticles);
+	}
+	NotifySimWorker();
+}
+
+void QueueWaterExplosion(const float3& pos, float strength, float size)
+{
+	g_simWaterExplosions.push_back({pos, strength, size});
+	g_simStateDirty = true;
+}
+
+void RequestTerrainRefresh()
+{
+	PublishLocalPerspective();
+	g_terrainRefreshRequested.store(true, std::memory_order_release);
+	NotifySimWorker();
+}
+
+void PublishSimBoundary(CGame* gamePtr)
+{
+	g_simStateDirty = false;
+	PublishSnapshot(gamePtr);
 }
 
 void CheckSimThreadError()
 {
-	if (auto error = g_simError) {
-		StopSimThread();
-		std::rethrow_exception(error);
-	}
+	if (!g_simThreadFailed.load(std::memory_order_acquire))
+		return;
+	const auto error = g_simError;
+	StopSimThread();
+	std::rethrow_exception(error);
 }
 
 void QueueDeferredRenderAction(DeferredRenderAction action)
@@ -1729,6 +1854,10 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		}
 		for (auto& batch : events) {
 			readMap->QueueTerrainUpdates(batch.terrain);
+			if (const auto& water = IWater::GetWater(); water != nullptr) {
+				for (const auto& splash : batch.waterExplosions)
+					water->AddExplosion(splash.pos, splash.strength, splash.size);
+			}
 			const auto append = [](auto& dst, auto& src) {
 				if (dst.empty()) {
 					dst.swap(src);
@@ -1828,20 +1957,36 @@ std::shared_ptr<const BuildPlacementReply> QueryBuildPlacement(const RenderSnaps
 	return entry.reply;
 }
 
-bool HasPendingBuildPlacementRequests()
+bool QueryMovementOverlay(const MovementOverlayRows& rows, std::vector<float>& speeds)
 {
-	std::lock_guard lock(g_buildPlacementMutex);
-	return !g_cursorBuildRequests.empty() || !g_overlayBuildRequests.empty();
+	{
+		std::lock_guard lock(g_buildPlacementMutex);
+		if (g_requestedMovementRows == rows) {
+			if (g_movementOverlaySpeeds.empty())
+				return false;
+			speeds.swap(g_movementOverlaySpeeds);
+			g_movementOverlaySpeeds.clear();
+			g_requestedMovementRows.reset();
+			return true;
+		}
+		g_requestedMovementRows = rows;
+		g_pendingMovementRows = rows;
+		g_movementOverlaySpeeds.clear();
+	}
+	NotifySimWorker();
+	return false;
 }
 
 void ApplyBuildPlacementRequests()
 {
 	std::vector<BuildPlacementRequest> cursorRequests;
 	std::vector<BuildPlacementRequest> overlayRequests;
+	std::optional<MovementOverlayRows> movementRows;
 	{
 		std::lock_guard lock(g_buildPlacementMutex);
 		cursorRequests.swap(g_cursorBuildRequests);
 		overlayRequests.swap(g_overlayBuildRequests);
+		movementRows.swap(g_pendingMovementRows);
 	}
 	const auto evaluate = [](const BuildPlacementRequest& request) {
 		const auto* definition = unitDefHandler->GetUnitDefByID(request.unitDefId);
@@ -1860,6 +2005,24 @@ void ApplyBuildPlacementRequests()
 	for (const auto& request : overlayRequests)
 		evaluate(request);
 	g_simStateDirty |= !g_simBuildReplies.empty();
+
+	if (!movementRows)
+		return;
+	const auto& rows = *movementRows;
+	const auto* moveDef = moveDefHandler.GetMoveDefByPathType(rows.pathType);
+	const bool fullView = rows.fullView || losHandler->GetGlobalLOS(rows.allyTeam);
+	std::vector<float> speeds((rows.endRow - rows.firstRow) * mapDims.hmapx);
+	for_mt(rows.firstRow, rows.endRow, [&](const int row) {
+		const int thread = ThreadPool::GetThreadNum();
+		for (int x = 0; x < mapDims.hmapx; ++x) {
+			const float3 pos = float3(x << 1, 0.0f, row << 1) * SQUARE_SIZE;
+			const bool visible = fullView || losHandler->InLos(pos, rows.allyTeam);
+			speeds[(row - rows.firstRow) * mapDims.hmapx + x] = CMoveMath::GetMovementOverlaySpeed(*moveDef, x << 1, row << 1, visible, thread);
+		}
+	});
+	std::lock_guard lock(g_buildPlacementMutex);
+	if (g_requestedMovementRows == rows)
+		g_movementOverlaySpeeds.swap(speeds);
 }
 
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId)
@@ -2173,6 +2336,17 @@ std::size_t GetRenderUnitIcon(std::int32_t unitId, std::size_t fallback)
 	return (it != g_unitIcon.end()) ? it->second : fallback;
 }
 
+void SetRenderUnitDefIcon(const UnitDef& definition, const char* name)
+{
+	g_unitDefIcons[definition.id] = name;
+}
+
+const std::string& GetRenderUnitDefIcon(const UnitDef& definition)
+{
+	const auto it = g_unitDefIcons.find(definition.id);
+	return it != g_unitDefIcons.end() ? it->second : definition.iconName;
+}
+
 void SetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t paletteIndex)
 {
 	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
@@ -2264,6 +2438,7 @@ void ClearRenderTables()
 	g_unitNoMinimap.clear();
 	g_unitNoGroup.clear();
 	g_unitIcon.clear();
+	g_unitDefIcons.clear();
 	g_unitPaletteIndex.clear();
 	g_featureNoDraw.clear();
 	g_featureNoSelect.clear();

@@ -3,6 +3,7 @@
 #ifndef IN_MAP_DRAW_MODEL_H
 #define IN_MAP_DRAW_MODEL_H
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -11,6 +12,7 @@
 #include "System/creg/creg_cond.h"
 
 class CPlayer;
+struct InMapDrawSnapshot;
 
 /**
  * The M in MVC for InMapDraw.
@@ -36,8 +38,9 @@ public:
 	void EraseNear(const float3& pos, int playerID, const bool alwaysErase = false);
 	void EraseAll();
 
-	size_t GetNumPoints() const { return numPoints; }
-	size_t GetNumLines() const { return numLines; }
+	size_t GetNumPoints() const;
+	size_t GetNumLines() const;
+	std::shared_ptr<const InMapDrawSnapshot> CaptureDrawData();
 
 
 	struct MapDrawPrimitive {
@@ -120,6 +123,7 @@ public:
 
 private:
 	bool AllowedMsg(const CPlayer* sender) const;
+	void DrawQuadChanged(int index);
 
 	DrawQuad& WriteDrawQuad(int i) { return (sparseDrawQuads.size() == 0)? drawQuads[i]: sparseDrawQuads.write(i); }
 	DrawQuad* FindDrawQuad(int i) { return (sparseDrawQuads.size() == 0)? &drawQuads[i]: sparseDrawQuads.get(i); }
@@ -136,6 +140,11 @@ private:
 	size_t numPoints;
 	/// total number of lines
 	size_t numLines;
+
+	bool drawSnapshotInitialized = false;
+	bool allQuadsErased = false;
+	std::vector<int> changedQuads;
+	std::shared_ptr<const InMapDrawSnapshot> drawSnapshot;
 };
 
 extern CInMapDrawModel* inMapDrawerModel;

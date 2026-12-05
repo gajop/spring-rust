@@ -31,8 +31,17 @@ struct BuildPlacementReply {
 	std::vector<std::uint8_t> cells;
 };
 
+struct MovementOverlayRows {
+	unsigned int pathType;
+	int firstRow;
+	int endRow;
+	int allyTeam;
+	bool fullView;
+	bool operator==(const MovementOverlayRows&) const = default;
+};
+
 std::shared_ptr<const BuildPlacementReply> QueryBuildPlacement(const RenderSnapshot& snapshot, const BuildInfo& build, int allyTeam, bool nativeQuery, bool prioritize);
+bool QueryMovementOverlay(const MovementOverlayRows& rows, std::vector<float>& speeds);
 void ApplyBuildPlacementRequests();
-bool HasPendingBuildPlacementRequests();
 
 }

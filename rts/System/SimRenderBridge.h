@@ -18,6 +18,7 @@
 #include <string_view>
 #include <vector>
 
+#include "Game/Players/PlayerStatistics.h"
 #include "Lua/LuaObjectMaterial.h"
 #include "Rendering/Env/NanoParticles/NanoParticleDefs.h"
 #include "Sim/Misc/CollisionVolume.h"
@@ -41,6 +42,7 @@ struct FeatureDef;
 struct WeaponDef;
 struct GroundDecalSnapshot;
 struct ProjectileDrawSnapshot;
+struct InMapDrawSnapshot;
 class WasmInterfaceSystem;
 
 namespace SimRenderBridge {
@@ -88,12 +90,15 @@ struct DeferredRenderAction {
 		PlayerJoinTeam,
 		FpsControlStart,
 		FpsControlStop,
+		UpdateWordCompletion,
+		MapPointNotification,
 	};
 	Kind kind = Kind::ClearSelection;
 	std::uint64_t sequence = 0;
 	std::int32_t intArg = 0;
 	std::int32_t secondIntArg = 0;
 	std::vector<unsigned char> byteArgs;
+	float3 position = ZeroVector;
 };
 
 struct PieceSnap {
@@ -152,6 +157,8 @@ struct UnitSnap {
 	bool noDraw = false;
 	bool isInVoid = false;
 	bool isInWater = false;
+	bool isUnderWater = false;
+	int moveClass = -1;
 	bool cloaked = false;
 	bool leavesGhost = false;
 	bool beingBuilt = false;
@@ -433,6 +440,7 @@ void PublishLocalPerspective();
 void ApplyLocalPerspective();
 void SetSimulationPerspective(LocalPerspective perspective);
 void RecordInputStats(int keyPresses, int mouseClicks, int mousePixels);
+void RecordCommandStats(int unitCommands);
 void ApplyInputStats();
 
 struct UnitDefCostsSnap {
@@ -448,6 +456,11 @@ struct TeamSnap {
 	std::array<std::uint8_t, 4> origColor{};
 	std::int32_t teamId = -1;
 	std::int32_t allyTeam = 0;
+	int leader = -1;
+	std::string side;
+	std::string controllerName;
+	std::string luaAI;
+	std::vector<std::pair<std::string, std::string>> options;
 	bool isDead = false;
 	bool gaia = false;
 	bool hasAI = false;
@@ -460,17 +473,20 @@ struct TeamSnap {
 	float metalIncome = 0.0f;
 	float metalExpense = 0.0f;
 	float metalShare = 0.0f;
+	float metalSent = 0.0f;
 	float energy = 0.0f;
 	float energyStorage = 0.0f;
 	float energyPull = 0.0f;
 	float energyIncome = 0.0f;
 	float energyExpense = 0.0f;
 	float energyShare = 0.0f;
+	float energySent = 0.0f;
 	std::uint32_t unitCount = 0;
 	std::uint32_t maxUnits = 0;
 	std::uint32_t rulesParamOffset = 0;
 	std::uint32_t rulesParamCount = 0;
 	TeamStatistics currentStats{};
+	std::vector<TeamStatistics> finalStats;
 };
 
 struct PlayerSnap {
@@ -494,6 +510,13 @@ struct PlayerSnap {
 	AllyTeamMask controlledTeams;
 	std::uint32_t rulesParamOffset = 0;
 	std::uint32_t rulesParamCount = 0;
+	PlayerStatistics currentStats;
+};
+
+struct WaitCommandSnap {
+	int key = 0;
+	std::string stateText;
+	std::vector<int> targets;
 };
 
 struct DirectControlWeaponSnap {
@@ -567,6 +590,8 @@ struct RenderSnapshot {
 	std::vector<UnitDefCostsSnap> unitDefCosts;
 	std::vector<RulesParamSnap> teamRulesParams;
 	std::vector<PlayerSnap> players;
+	std::shared_ptr<const InMapDrawSnapshot> mapDraw;
+	std::vector<WaitCommandSnap> waitCommands;
 	std::vector<DirectControlWeaponSnap> directControlWeapons;
 	bool directControlUsesHeading = false;
 	std::vector<RulesParamSnap> playerRulesParams;
@@ -793,13 +818,19 @@ float GuiTraceRaySnapshot(
 void StartSimThread(CGame* game);
 void StopSimThread();
 
-// The main thread starts one net/simulation burst and waits before leaving world draw.
-void BeginWorldDraw();
 const float3& SimStepCameraPos();
-void EndWorldDraw();
-void StepWhileParked();
-bool WorldDrawFinished();
 void CheckSimThreadError();
+void NotifySimWorker();
+void QueueSimulationAction(std::string action);
+void QueueWaitCommand(const Command& command);
+void ApplySimulationActions(CGame* game);
+void QueueParticleLimits(int particles, int nanoParticles);
+void QueueWaterExplosion(const float3& pos, float strength, float size);
+void RequestTerrainRefresh();
+void PublishRenderTiming(const float3& cameraPosition, float drawTime, float gameTime);
+float PublishedDrawTime();
+float PublishedGameTime();
+void PublishSimBoundary(CGame* game);
 
 // Called on the Sim thread when a net command mutates sim state outside SimFrame (e.g. while paused)
 void MarkSimStateDirty();
@@ -868,6 +899,8 @@ void SetRenderUnitNoGroup(std::int32_t unitId, bool noGroup);
 bool GetRenderUnitNoGroup(std::int32_t unitId, bool fallback);
 void SetRenderUnitIcon(std::int32_t unitId, std::size_t iconIndex);
 std::size_t GetRenderUnitIcon(std::int32_t unitId, std::size_t fallback);
+void SetRenderUnitDefIcon(const UnitDef& definition, const char* name);
+const std::string& GetRenderUnitDefIcon(const UnitDef& definition);
 void SetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t paletteIndex);
 std::uint16_t GetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t fallback);
 void SetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t paletteIndex);

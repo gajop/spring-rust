@@ -700,7 +700,7 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 		error = "Core Wasm host could not create a linker";
 		return false;
 	}
-	backend->bindings.Host().restrictWorldDraw = !synced &&
+	backend->bindings.Host().restrictRenderAccess = !synced &&
 		(SimRenderBridge::IsRunning() || SimRenderBridge::IsEnabled());
 	if (!backend->bindings.RegisterImports(backend->linker, error)) {
 		error = "Core Wasm import registration failed: " + error;
@@ -1035,7 +1035,7 @@ bool WasmCoreHost::SupportsOverlap(const WasmCoreHost* host)
 {
 #if defined(RECOIL_WASMTIME_AVAILABLE)
 	return host == nullptr || WasmEnvironmentMatrix::Policy(host->environment).synced ||
-		(!host->backend->hasCus && host->backend->bindings.Host().restrictWorldDraw);
+		(!host->backend->hasCus && host->backend->bindings.Host().restrictRenderAccess);
 #else
 	return host == nullptr;
 #endif
@@ -1043,6 +1043,7 @@ bool WasmCoreHost::SupportsOverlap(const WasmCoreHost* host)
 
 bool WasmCoreHost::ModuleFaulted(std::string_view moduleName)
 {
+	std::lock_guard registryLock(RegistryMutex());
 	const WasmCoreHost* host = Find(moduleName);
 	return host != nullptr && host->backend != nullptr && host->backend->hot.faulted;
 }
@@ -1065,6 +1066,7 @@ void WasmCoreHost::Fault(std::string reason)
 
 bool WasmCoreHost::FaultModule(std::string_view moduleName, std::string reason)
 {
+	std::lock_guard registryLock(RegistryMutex());
 	WasmCoreHost* host = Find(moduleName);
 	if (host == nullptr)
 		return false;

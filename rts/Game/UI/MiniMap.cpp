@@ -975,7 +975,7 @@ float3 CMiniMap::GetMapPosition(int x, int y) const
 		break;
 	}
 
-	return {view.x0 + mapX * sx, readMap->GetCurrMaxHeight(), view.z0 + mapZ * sz};
+	return {view.x0 + mapX * sx, readMap->GetDrawMaxHeight(), view.z0 + mapZ * sz};
 }
 
 
@@ -990,7 +990,7 @@ void CMiniMap::ProxyMousePress(int x, int y, int button)
 				mapPos = unit->midPos;
 			} else {
 				mapPos = unit->drawMidPos + snap->GetUnitErrorVector(*unit, gu->myAllyTeam);
-				mapPos.y = readMap->GetCurrMaxHeight();
+				mapPos.y = readMap->GetDrawMaxHeight();
 			}
 		}
 	} else {
@@ -1001,7 +1001,7 @@ void CMiniMap::ProxyMousePress(int x, int y, int button)
 				mapPos = unit->midPos;
 			} else {
 				mapPos = unit->GetObjDrawErrorPos(gu->myAllyTeam);
-				mapPos.y = readMap->GetCurrMaxHeight();
+				mapPos.y = readMap->GetDrawMaxHeight();
 			}
 		}
 	}
@@ -1025,7 +1025,7 @@ void CMiniMap::ProxyMouseRelease(int x, int y, int button)
 				mapPos = unit->midPos;
 			} else {
 				mapPos = unit->drawMidPos + snap->GetUnitErrorVector(*unit, gu->myAllyTeam);
-				mapPos.y = readMap->GetCurrMaxHeight();
+				mapPos.y = readMap->GetDrawMaxHeight();
 			}
 		}
 	} else {
@@ -1036,7 +1036,7 @@ void CMiniMap::ProxyMouseRelease(int x, int y, int button)
 				mapPos = unit->midPos;
 			} else {
 				mapPos = unit->GetObjDrawErrorPos(gu->myAllyTeam);
-				mapPos.y = readMap->GetCurrMaxHeight();
+				mapPos.y = readMap->GetDrawMaxHeight();
 			}
 		}
 	}

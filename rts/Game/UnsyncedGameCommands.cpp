@@ -540,7 +540,15 @@ public:
 			return true;
 		}
 
-		const int playerID = playerHandler.Player(args[0]);
+		const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+		int playerID = -1;
+		if (snapshot != nullptr) {
+			const auto found = std::ranges::find(snapshot->players, args[0], &SimRenderBridge::PlayerSnap::name);
+			if (found != snapshot->players.end())
+				playerID = found->playerId;
+		} else {
+			playerID = playerHandler.Player(args[0]);
+		}
 
 		if (playerID >= 0) {
 			std::string message = (args.size() == 2) ? std::move(args[1]) : "";
@@ -2571,7 +2579,8 @@ public:
 		}
 
 		std::string path;
-		if (!record->SaveSoFar(gs->frameNum / GAME_SPEED, static_cast<int>(gu->gameTime), path)) {
+		const float gameTime = SimRenderBridge::IsSimThread() ? SimRenderBridge::PublishedGameTime() : gu->gameTime;
+		if (!record->SaveSoFar(gs->frameNum / GAME_SPEED, static_cast<int>(gameTime), path)) {
 			LOG_L(L_WARNING, "[DemoRecorder] the replay could not be saved to \"%s\"", path.c_str());
 			return true;
 		}

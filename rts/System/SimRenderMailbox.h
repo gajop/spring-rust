@@ -11,7 +11,7 @@ namespace SimRenderBridge {
 
 // One writer and one reader. Each keeps its own slot for as long as needed.
 // Only the slot between them can be overwritten by an unconsumed publish.
-template<typename Snapshot, typename Events>
+template<typename Snapshot, typename Events, typename Mutex = std::mutex>
 class SnapshotMailbox {
 public:
 	using EventQueue = std::list<Events>;
@@ -53,7 +53,7 @@ public:
 
 private:
 	std::array<Snapshot, 3> slots{};
-	std::mutex mutex;
+	Mutex mutex;
 	EventQueue queuedEvents;
 	int readIndex = 0;
 	int writeIndex = 1;

@@ -1052,7 +1052,7 @@ std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u, int allyTea
 			return overrideIcon;
 		const auto* def = (!fullView && u.allyTeam != allyTeam && u.unitDef != nullptr && u.unitDef->decoyDef != nullptr)
 			? u.unitDef->decoyDef : u.unitDef;
-		return def != nullptr ? icon::iconHandler.GetIconIdxOrDefault(def->iconName) : icon::INVALID_ICON_INDEX;
+		return def != nullptr ? icon::iconHandler.GetIconIdxOrDefault(SimRenderBridge::GetRenderUnitDefIcon(*def)) : icon::INVALID_ICON_INDEX;
 	}
 	return inRadar ? icon::iconHandler.GetDefaultIconIdx() : icon::INVALID_ICON_INDEX;
 

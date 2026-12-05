@@ -24,16 +24,7 @@ using HashNamMutexType = spring::mutex; //spring::spinlock
 static ProfileMutexType profileMutex;
 static HashNamMutexType hashToNameMutex;
 static spring::unordered_map<unsigned, std::string> hashToName;
-static spring::unordered_map<unsigned, int> refCounters;
-
-static auto& GetTimerRefCounters()
-{
-	if (SimRenderBridge::IsSimThread()) {
-		static thread_local spring::unordered_map<unsigned, int> simRefCounters;
-		return simRefCounters;
-	}
-	return refCounters;
-}
+static thread_local spring::unordered_map<unsigned, int> timerRefCounters;
 
 static CGlobalUnsyncedRNG profileColorRNG;
 
@@ -62,10 +53,6 @@ namespace {
 	// all threads' buffers, guarded by profileMutex
 	std::vector<std::shared_ptr<PendingTimes>> pendingBuffers;
 	thread_local std::shared_ptr<PendingTimes> threadPending;
-
-	// The sim worker records here during world draw. The render thread merges
-	// the batch once the worker is parked, before either thread can reuse it.
-	std::vector<PendingTime> simStepTimes;
 
 	PendingTimes& GetThreadPending()
 	{
@@ -102,7 +89,7 @@ ScopedTimer::ScopedTimer(const unsigned _nameHash, bool _autoShowGraph, bool _sp
 	, autoShowGraph(_autoShowGraph)
 	, specialTimer(_specialTimer)
 {
-	auto& counters = GetTimerRefCounters();
+	auto& counters = timerRefCounters;
 	auto iter = counters.find(nameHash);
 
 	if (iter == counters.end())
@@ -114,7 +101,7 @@ ScopedTimer::ScopedTimer(const unsigned _nameHash, bool _autoShowGraph, bool _sp
 ScopedTimer::~ScopedTimer()
 {
 	// no avoiding a second lookup since iterators can be invalidated with unordered_map
-	auto& counters = GetTimerRefCounters();
+	auto& counters = timerRefCounters;
 	auto iter = counters.find(nameHash);
 
 	assert(iter != counters.end());
@@ -277,7 +264,7 @@ void CTimeProfiler::ToggleLock(bool lock)
 
 void CTimeProfiler::Update()
 {
-	if (!enabled) {
+	if (!enabled && !SimRenderBridge::IsRunning()) {
 		UpdateRaw();
 		ResortProfilesRaw();
 		RefreshProfilesRaw();
@@ -295,7 +282,8 @@ void CTimeProfiler::Update()
 	RefreshProfilesRaw();
 	// Now cleanup old thread profiles, no need to do it if
 	// disabled since won't be accepting data.
-	CleanupOldThreadProfiles();
+	if (enabled)
+		CleanupOldThreadProfiles();
 }
 
 void CTimeProfiler::UpdateRaw()
@@ -413,11 +401,9 @@ void CTimeProfiler::CleanupOldThreadProfiles()
 	#endif
 }
 
-const CTimeProfiler::TimeRecord& CTimeProfiler::GetTimeRecord(const char* name) const
+CTimeProfiler::TimeRecord CTimeProfiler::GetTimeRecord(const char* name) const
 {
-	// if disabled, only special timers can pass AddTime
-	// all of those are non-threaded, so no need to lock
-	if (!enabled)
+	if (!enabled && !SimRenderBridge::IsRunning())
 		return (GetTimeRecordRaw(name));
 
 	std::lock_guard<ProfileMutexType> lock(profileMutex);
@@ -441,8 +427,7 @@ void CTimeProfiler::AddTime(
 	if (!profilingEnabled && !specialTimer)
 		return;
 
-	const bool simStep = SimRenderBridge::IsSimThread();
-	if (!profilingEnabled && !simStep) {
+	if (!profilingEnabled && !SimRenderBridge::IsRunning()) {
 		assert(!threadTimer);
 		AddTimeRaw(nameHash, startTime, deltaTime, showGraph, threadTimer);
 		AddTimeRaw(hashString("Misc::Profiler::AddTime"), t0, spring_now() - t0, false, false);
@@ -455,12 +440,6 @@ void CTimeProfiler::AddTime(
 	const int threadNum = 0;
 	#endif
 	const spring_time endTime = threadTimer ? spring_gettime() : spring_notime;
-
-	if (simStep) {
-		simStepTimes.push_back({nameHash, startTime, deltaTime, endTime, threadNum, showGraph, threadTimer});
-		simStepTimes.push_back({hashString("Misc::Profiler::AddTime"), t0, spring_now() - t0, spring_notime, 0, false, false});
-		return;
-	}
 
 	PendingTimes& pending = GetThreadPending();
 	size_t numPending = 0;
@@ -477,17 +456,6 @@ void CTimeProfiler::AddTime(
 		std::lock_guard<ProfileMutexType> lock(profileMutex);
 		FlushPendingRaw();
 	}
-}
-
-void CTimeProfiler::MergeSimStepTimers()
-{
-	if (simStepTimes.empty())
-		return;
-
-	std::lock_guard<ProfileMutexType> lock(profileMutex);
-	for (const PendingTime& item: simStepTimes)
-		AddTimeRaw(item.nameHash, item.startTime, item.deltaTime, item.showGraph, item.threadTimer, item.threadNum, item.endTime);
-	simStepTimes.clear();
 }
 
 void CTimeProfiler::FlushPendingRaw()

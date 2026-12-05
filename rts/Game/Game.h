@@ -53,6 +53,7 @@ public:
 public:
 	void Load(const std::string& mapName);
 	void StartOverlapAfterLoad();
+	void BeginOverlapRenderFrame();
 
 	/// show GameEnd-window, calculate mouse movement etc.
 	void GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool timeout = false);
@@ -118,6 +119,7 @@ private:
 	bool Draw() override;
 	bool Update() override;
 	bool UpdateUnsynced(const spring_time currentTime);
+	void CollectIdleGarbage(spring_time now);
 	/// headless: whether a draw frame is due (HeadlessDrawRate); otherwise waits briefly for the next simulation frame
 	bool HeadlessDrawDue();
 

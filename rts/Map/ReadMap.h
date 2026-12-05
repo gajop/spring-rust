@@ -5,6 +5,7 @@
 
 #include <array>
 #include <deque>
+#include <utility>
 #include <vector>
 
 #include "MapTexture.h"
@@ -76,6 +77,7 @@ public:
 		std::vector<float> heights;
 		std::vector<float> centers;
 		std::vector<float> slopes;
+		std::vector<std::pair<int, uint8_t>> types;
 		std::vector<float3> faceNormals;
 		std::vector<float3> centerNormals;
 	};
@@ -96,6 +98,7 @@ protected:
 	std::deque<TerrainUpdate> publishedTerrain;
 	std::vector<float> publishedCenterHeights;
 	std::vector<float> publishedSlopes;
+	std::vector<uint8_t> publishedTerrainTypes;
 public:
 	//OK since it's loaded with SerializeObjectInstance
 	CR_DECLARE_STRUCT(CReadMap)
@@ -207,7 +210,8 @@ public:
 	const float* GetMIPHeightMapSynced(uint32_t mip) const { SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): mipPointerHeightMaps[mip]; }
 	const float* GetSlopeMapSynced() const { SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): &slopeMap[0]; }
 	const uint8_t* GetTypeMapSynced() const { SimRenderBridge::CheckSimAccess(); return nullMap? NullTypeMap(): &typeMap[0]; }
-	      uint8_t* GetTypeMapSynced()       { SimRenderBridge::CheckSimAccess(); return nullMap? NullTypeMap(): &typeMap[0]; }
+	uint8_t GetDrawTerrainType(int index) const;
+	void SetTerrainType(int x, int z, uint8_t type);
 	const float3* GetCenterNormals2DSynced()  const { SimRenderBridge::CheckSimAccess(); return nullMap? NullNormals(NULL_CENTER_NORMALS_2D): &centerNormals2D[0]; }
 
 	/// synced versions
@@ -221,11 +225,11 @@ public:
 
 
 	/// shared interface
-	const float* GetSharedCornerHeightMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedCornerHeightMaps[synced]; }
-	const float* GetSharedCenterHeightMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedCenterHeightMaps[synced]; }
-	const float3* GetSharedFaceNormals(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullNormals(NULL_FACE_NORMALS): sharedFaceNormals[synced]; }
-	const float3* GetSharedCenterNormals(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullNormals(NULL_CENTER_NORMALS): sharedCenterNormals[synced]; }
-	const float* GetSharedSlopeMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedSlopeMaps[synced]; }
+	const float* GetSharedCornerHeightMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedCornerHeightMaps[synced || SimRenderBridge::IsSimulationContext()]; }
+	const float* GetSharedCenterHeightMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedCenterHeightMaps[synced || SimRenderBridge::IsSimulationContext()]; }
+	const float3* GetSharedFaceNormals(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullNormals(NULL_FACE_NORMALS): sharedFaceNormals[synced || SimRenderBridge::IsSimulationContext()]; }
+	const float3* GetSharedCenterNormals(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullNormals(NULL_CENTER_NORMALS): sharedCenterNormals[synced || SimRenderBridge::IsSimulationContext()]; }
+	const float* GetSharedSlopeMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedSlopeMaps[synced || SimRenderBridge::IsSimulationContext()]; }
 
 	// Misc
 	void CopySyncedToUnsynced();

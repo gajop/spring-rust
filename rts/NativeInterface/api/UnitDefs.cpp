@@ -284,7 +284,7 @@ static void NativeGetUnitDefParamFloat(const GetUnitDefParamFloatQuery* query, G
 		result->error = &INVALID_UNITDEF_PARAM_ERROR;
 		return;
 	}
-	if (SimRenderBridge::IsDrawingWorld()) {
+	if (SimRenderBridge::IsRenderThread()) {
 		const auto& costs = SimRenderBridge::RenderSnapshotPtr()->unitDefCosts[query->unitDefID];
 		const std::string_view key(query->key);
 		if (key == "metalCost")
@@ -426,7 +426,7 @@ static void NativeGetUnitDefByID(const GetUnitDefByIDQuery* query, GetUnitDefByI
 	bufferPos += tooltipLen + 1;
 
 	// Costs
-	if (SimRenderBridge::IsDrawingWorld()) {
+	if (SimRenderBridge::IsRenderThread()) {
 		const auto& costs = SimRenderBridge::RenderSnapshotPtr()->unitDefCosts[query->unitDefID];
 		result->costs.metalCost = costs.metalCost;
 		result->costs.energyCost = costs.energyCost;
@@ -575,7 +575,7 @@ static void NativeGetUnitDefCosts(const GetUnitDefCostsQuery* query, GetUnitDefC
 		return;
 	}
 
-	if (SimRenderBridge::IsDrawingWorld()) {
+	if (SimRenderBridge::IsRenderThread()) {
 		const auto& costs = SimRenderBridge::RenderSnapshotPtr()->unitDefCosts[query->unitDefID];
 		result->costs.metalCost = costs.metalCost;
 		result->costs.energyCost = costs.energyCost;

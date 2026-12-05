@@ -204,7 +204,7 @@ static void ApplyConfigValue(const std::string& key, const Value& value, bool us
 template<typename Value>
 static void SetConfigValue(const char* key, Value value, bool useOverlay)
 {
-	if (SimRenderBridge::IsDrawingWorld()) {
+	if (SimRenderBridge::IsRenderThread()) {
 		worldConfigWrites.emplace_back([key = std::string(key), value = std::move(value), useOverlay] {
 			ApplyConfigValue(key, value, useOverlay);
 		});

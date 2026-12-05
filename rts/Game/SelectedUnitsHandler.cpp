@@ -162,17 +162,10 @@ void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 	const int cmdID = c.GetID();
 
 	if (fromUser) {
-		// add some statistics
-		CPlayer* myPlayer = playerHandler.Player(gu->myPlayerNum);
-		PlayerStatistics* myPlayerStats = &myPlayer->currentStats;
-
-		myPlayerStats->numCommands++;
-
-		if (selectedGroup != -1) {
-			myPlayerStats->unitCommands += uiGroupHandlers[gu->myTeam].GetGroupSize(selectedGroup);
-		} else {
-			myPlayerStats->unitCommands += selectedUnits.size();
-		}
+		const int unitCount = selectedGroup != -1
+			? uiGroupHandlers[gu->myTeam].GetGroupSize(selectedGroup)
+			: static_cast<int>(selectedUnits.size());
+		SimRenderBridge::RecordCommandStats(unitCount);
 	}
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
@@ -226,10 +219,10 @@ void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 			}
 			return;
 		}
-		if (cmdID == CMD_TIMEWAIT)   { waitCommandsAI.AddTimeWait(c);   return; }
-		if (cmdID == CMD_DEATHWAIT)  { waitCommandsAI.AddDeathWait(c);  return; }
-		if (cmdID == CMD_SQUADWAIT)  { waitCommandsAI.AddSquadWait(c);  return; }
-		if (cmdID == CMD_GATHERWAIT) { waitCommandsAI.AddGatherWait(c); return; }
+		if (cmdID == CMD_TIMEWAIT || cmdID == CMD_DEATHWAIT || cmdID == CMD_SQUADWAIT || cmdID == CMD_GATHERWAIT) {
+			SimRenderBridge::QueueWaitCommand(c);
+			return;
+		}
 
 		SendCommand(c);
 		if (!selectedUnits.empty()) {
@@ -1093,7 +1086,7 @@ void CSelectedUnitsHandler::Draw()
 			if (globalRendering->drawDebug && (footprint.unitX != footprint.moveX || footprint.unitZ != footprint.moveZ))
 				addBox(footprint.moveX, footprint.moveZ, color2);
 		};
-		if (SimRenderBridge::IsDrawingWorld()) {
+		if (SimRenderBridge::IsRenderThread()) {
 			for (const auto& footprint : snapshotSelection)
 				emit(footprint);
 		} else {
@@ -1490,7 +1483,8 @@ void CSelectedUnitsHandler::SendCommandsToUnits(const std::vector<int>& unitIDs,
 	// by any spectator, but not given orders without
 	// god-mode)
 	// note: clients verify this every NETMSG_SELECT
-	if (gu->spectating && (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->godMode : gs->godMode) == 0)
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	if (SimRenderBridge::SimulationPerspective().spectating && (snapshot != nullptr ? snapshot->godMode : gs->godMode) == 0)
 		return;
 
 	const unsigned unitIDCount  = unitIDs.size();

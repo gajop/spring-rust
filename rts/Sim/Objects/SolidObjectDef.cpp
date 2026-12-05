@@ -81,7 +81,7 @@ S3DModel* SolidObjectDef::LoadModel() const
 	RECOIL_DETAILED_TRACY_ZONE;
 	// World draw uses the model loader's synchronized cache. The simulation
 	// can populate this definition's lazy pointer during the same frame.
-	if (SimRenderBridge::IsDrawingWorld())
+	if (SimRenderBridge::IsRenderThread())
 		return modelLoader.LoadModel(modelName);
 	if (model != nullptr)
 		return model;

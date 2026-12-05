@@ -12,7 +12,7 @@ struct RenderSnapshot;
 namespace detail {
 	extern std::atomic<bool> running;
 	extern thread_local bool isSimThread;
-	extern thread_local bool drawingWorld;
+	extern thread_local bool isSimTask;
 	extern thread_local const RenderSnapshot* renderSnapshot;
 }
 
@@ -30,9 +30,9 @@ inline bool IsSimThread()
 	return IsRunning() && detail::isSimThread;
 }
 
-inline bool IsDrawingWorld()
+inline bool IsSimulationContext()
 {
-	return IsRunning() && detail::drawingWorld;
+	return IsRunning() && (detail::isSimThread || detail::isSimTask);
 }
 
 #ifdef SIM_RENDER_OVERLAP_CHECKS
@@ -44,6 +44,11 @@ inline void CheckSimAccess() {}
 inline const RenderSnapshot* RenderSnapshotPtr()
 {
 	return IsRunning() ? detail::renderSnapshot : nullptr;
+}
+
+inline bool IsRenderThread()
+{
+	return RenderSnapshotPtr() != nullptr;
 }
 
 }

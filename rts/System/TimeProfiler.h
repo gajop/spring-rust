@@ -151,7 +151,7 @@ public:
 	float GetTimePercentage(const char* name) const { return (GetTimeRecord(name).stats.y); }
 	float GetTimePercentageRaw(const char* name) const { return (GetTimeRecordRaw(name).stats.y); }
 
-	const TimeRecord& GetTimeRecord(const char* name) const;
+	TimeRecord GetTimeRecord(const char* name) const;
 	const TimeRecord& GetTimeRecordRaw(const char* name) const {
 		// do not default-create keys, breaks resorting
 		const auto it = profiles.find(hashString(name));
@@ -181,7 +181,6 @@ public:
 
 	void Update();
 	void UpdateRaw();
-	void MergeSimStepTimers();
 
 	void ResortProfilesRaw();
 	void RefreshProfiles();

@@ -1701,11 +1701,6 @@ static void NativeSetUnitDefIcon(const SetUnitDefIconQuery* query, SetUnitDefIco
 	result->error = nullptr;
 	result->success = false;
 
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		result->error = &NOT_AVAILABLE_ERROR;
-		return;
-	}
-
 	if (query->iconName == nullptr) {
 		result->error = &INVALID_UNIT_ICON_ERROR;
 		return;
@@ -1723,23 +1718,30 @@ static void NativeSetUnitDefIcon(const SetUnitDefIconQuery* query, SetUnitDefIco
 		return;
 	}
 
-	ud->iconName = query->iconName;
+	const bool overlapping = SimRenderBridge::IsRenderThread();
+	const auto setIcon = [&](const UnitDef& definition) {
+		if (overlapping)
+			SimRenderBridge::SetRenderUnitDefIcon(definition, query->iconName);
+		else
+			definition.iconName = query->iconName;
+	};
+	setIcon(*ud);
 
 	if (ud->decoyDef != nullptr)
-		ud->decoyDef->iconName = ud->iconName;
+		setIcon(*ud->decoyDef);
 
 	const auto& decoyMap = unitDefHandler->GetDecoyDefIDs();
 	const auto decoyMapIt = decoyMap.find((ud->decoyDef != nullptr) ? ud->decoyDef->id : ud->id);
 	if (decoyMapIt != decoyMap.end()) {
 		for (const int decoyDefID : decoyMapIt->second) {
 			const UnitDef* decoyDef = unitDefHandler->GetUnitDefByID(decoyDefID);
-			if (decoyDef != nullptr) {
-				decoyDef->iconName = ud->iconName;
-			}
+			if (decoyDef != nullptr)
+				setIcon(*decoyDef);
 		}
 	}
 
-	unitDrawer->UpdateUnitIconsByUnitDef(ud);
+	if (!overlapping)
+		unitDrawer->UpdateUnitIconsByUnitDef(ud);
 	result->success = true;
 }
 

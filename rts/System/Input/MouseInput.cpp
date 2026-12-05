@@ -22,10 +22,15 @@
 #include "MouseInput.h"
 #include "InputHandler.h"
 
+#include <cstdlib>
+
 #include "Game/UI/MouseHandler.h"
 #include "Rendering/GlobalRendering.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "System/Log/ILog.h"
 #include "System/MainDefines.h"
 #include "System/SafeUtil.h"
+#include "System/SimRenderBridge.h"
 
 #include <SDL_events.h>
 #include <SDL_hints.h>
@@ -83,8 +88,15 @@ bool IMouseInput::HandleSDLMouseEvent(const SDL_Event& event)
 		case SDL_MOUSEBUTTONUP: {
 			mousepos = int2(event.button.x, event.button.y);
 
-			if (mouse != nullptr && !mouse->IsButtonEmulated(event.button.button))
+			if (mouse != nullptr && !mouse->IsButtonEmulated(event.button.button)) {
+				static const bool logLatency = std::getenv("SPRING_OVERLAP_INPUT_LATENCY") != nullptr;
+				if (logLatency) {
+					const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+					LOG("[overlap-input] release frame=%d button=%u",
+						snapshot != nullptr ? snapshot->frameNum : gs->frameNum, unsigned(event.button.button));
+				}
 				mouse->MouseRelease(mousepos.x, mousepos.y, event.button.button);
+			}
 
 		} break;
 		case SDL_MOUSEWHEEL: {

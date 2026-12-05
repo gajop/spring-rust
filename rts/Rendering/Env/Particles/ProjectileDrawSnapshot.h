@@ -15,6 +15,7 @@ struct ProjectileDrawSnapshot {
 	static std::unique_ptr<CProjectile> CopyProjectile(const CProjectile& source, int frame);
 	static std::unique_ptr<CGroundFlash> CopyFlash(const CGroundFlash& source, int frame);
 
+	bool hasPerlinObjects = false;
 	std::vector<std::unique_ptr<CProjectile>> projectileCopies;
 	std::vector<CProjectile*> projectiles;
 	std::array<std::vector<CProjectile*>, MODELTYPE_CNT> modelBins;

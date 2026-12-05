@@ -134,7 +134,7 @@ float CNetProtocol::GetPacketTime(int frameNum) const
 {
 	// startTime is not yet defined pre-simframe
 	if (frameNum < 0)
-		return gu->gameTime;
+		return SimRenderBridge::IsSimThread() ? SimRenderBridge::PublishedGameTime() : gu->gameTime;
 
 	return (gu->startTime + frameNum * INV_GAME_SPEED);
 }
@@ -161,19 +161,16 @@ void CNetProtocol::Send(const netcode::RawPacket* pkt) { Send(std::shared_ptr<co
 void CNetProtocol::Send(std::shared_ptr<const netcode::RawPacket> pkt)
 {
 	if (SimRenderBridge::IsRunning() && Threading::IsMainThread()) {
-		std::lock_guard lock(clientSendMutex);
-		pendingClientSends.push_back(std::move(pkt));
+		{
+			std::lock_guard lock(clientSendMutex);
+			pendingClientSends.push_back(std::move(pkt));
+		}
+		SimRenderBridge::NotifySimWorker();
 		return;
 	}
 
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	serverConnPtr->SendData(pkt);
-}
-
-bool CNetProtocol::HasPendingClientSends() const
-{
-	std::lock_guard lock(clientSendMutex);
-	return !pendingClientSends.empty();
 }
 
 void CNetProtocol::FlushClientSends()

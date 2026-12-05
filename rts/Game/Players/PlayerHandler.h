@@ -4,6 +4,7 @@
 #define PLAYER_HANDLER_H
 
 #include "Game/Players/Player.h"
+#include "System/SimRenderState.h"
 #include "System/creg/creg_cond.h"
 
 #include <cassert>
@@ -27,7 +28,12 @@ public:
 	 *
 	 * Accesses a CPlayer instance at a given index
 	 */
-	CPlayer* Player(int id) { assert(unsigned(id) < players.size()); return &players[id]; }
+	CPlayer* Player(int id)
+	{
+		SimRenderBridge::CheckSimAccess();
+		assert(unsigned(id) < players.size());
+		return &players[id];
+	}
 
 	/**
 	 * @brief Player
@@ -45,7 +51,7 @@ public:
 	 *
 	 * Will change at runtime, for example if a new spectator joins
 	 */
-	int ActivePlayers() const { return players.size(); }
+	int ActivePlayers() const { SimRenderBridge::CheckSimAccess(); return players.size(); }
 
 	unsigned int NumActivePlayersInTeam(int teamId) const;
 

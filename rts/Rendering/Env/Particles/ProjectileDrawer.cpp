@@ -507,6 +507,7 @@ void CProjectileDrawer::CaptureDrawState(SimRenderBridge::RenderSnapshot& snapsh
 	if (snapshot.projectileDraw == nullptr)
 		snapshot.projectileDraw = std::make_shared<ProjectileDrawSnapshot>();
 	auto& state = *snapshot.projectileDraw;
+	state.hasPerlinObjects = perlinTexObjects > 0;
 	state.projectiles.clear();
 	state.projectileCopies.clear();
 	state.projectiles.reserve(renderProjectiles.size());
@@ -1111,7 +1112,7 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 			(drawReflection * DrawFlags::SO_REFLEC_FLAG) +
 			(drawRefraction * DrawFlags::SO_REFRAC_FLAG);
 
-		if (SimRenderBridge::IsDrawingWorld()) {
+		if (SimRenderBridge::IsRenderThread()) {
 			const auto& snapshot = drawReflection ? snapshotReflectionAlpha : (drawRefraction ? snapshotRefractionAlpha : snapshotAlpha);
 			snapshot.Append(false);
 			particleCount = snapshot.particleCount;
@@ -1227,7 +1228,7 @@ void CProjectileDrawer::DrawShadowTransparent()
 	// 1) Render opaque objects into depth stencil texture from light's point of view - done elsewhere
 
 	auto& rb = CExpGenSpawnable::GetPrimaryRenderBuffer();
-	if (SimRenderBridge::IsDrawingWorld())
+	if (SimRenderBridge::IsRenderThread())
 		snapshotShadowAlpha.Append(true);
 	else
 		FillAlphaGeometry(DrawFlags::SO_SHTRAN_FLAG, true, rb);
@@ -1449,7 +1450,9 @@ void CProjectileDrawer::DrawGroundFlashes()
 
 void CProjectileDrawer::UpdateTextures() {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (perlinTexObjects > 0 && drawPerlinTex)
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	const bool hasPerlinObjects = snapshot != nullptr ? snapshot->projectileDraw->hasPerlinObjects : perlinTexObjects > 0;
+	if (hasPerlinObjects && drawPerlinTex)
 		UpdatePerlin();
 }
 
@@ -1472,7 +1475,8 @@ void CProjectileDrawer::UpdatePerlin() {
 	glBlendFunc(GL_ONE, GL_ONE);
 
 	unsigned char col[4];
-	float time = globalRendering->lastFrameTime * gs->speedFactor * 0.003f;
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	float time = globalRendering->lastFrameTime * (snapshot != nullptr ? snapshot->speedFactor : gs->speedFactor) * 0.003f;
 	float speed = 1.0f;
 	float size = 1.0f;
 

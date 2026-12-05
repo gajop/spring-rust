@@ -311,6 +311,17 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 	drain |= !taskGroup->IsInTaskPool();
 	// can be any worker-thread (for_mt inside another for_mt, etc)
 	const int tid = GetThreadNum();
+	const auto help = [tid]() {
+		#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
+		// The sim and render callers each finish their own group. Pool workers
+		// can help either side without making one caller run the other's work.
+		if (tid == 0 && SimRenderBridge::IsRunning()) {
+			std::this_thread::yield();
+			return false;
+		}
+		#endif
+		return DoTask(tid, false);
+	};
 
 	{
 		#ifndef UNIT_TEST
@@ -337,7 +348,7 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 		// have drained their queue entries. Wake them before waiting for reuse.
 		NotifyWorkerThreads(true, false);
 		while (taskGroup->IsInJobQueue()) {
-			DoTask(tid, false);
+			help();
 		}
 
 		taskGroup->ResetState(false, taskGroup->IsInTaskPool(), false);
@@ -351,7 +362,7 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 	do {
 		const auto spinlockEnd = spring_now() + spring_time::fromMilliSecs(500);
 
-		while (!DoTask(tid, false) && !taskGroup->IsFinished() && !exitFlags[tid]) {
+		while (!help() && !taskGroup->IsFinished() && !exitFlags[tid]) {
 			if (spring_now() < spinlockEnd)
 				continue;
 
@@ -366,7 +377,7 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 		return;
 	}
 	while (taskGroup->IsInJobQueue()) {
-		DoTask(tid, false);
+		help();
 	}
 
 	taskGroup->ResetState(false, taskGroup->IsInTaskPool(), false);

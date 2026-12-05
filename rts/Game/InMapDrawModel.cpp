@@ -2,6 +2,8 @@
 
 #include "InMapDrawModel.h"
 
+#include <algorithm>
+
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
@@ -10,12 +12,19 @@
 #include "Map/ReadMap.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/creg/STL_List.h"
 
 #include "System/Misc/TracyDefs.h"
 
 
 CInMapDrawModel* inMapDrawerModel = nullptr;
+
+struct InMapDrawSnapshot {
+	spring::unordered_map<int, CInMapDrawModel::DrawQuad> quads;
+	size_t numPoints = 0;
+	size_t numLines = 0;
+};
 
 const size_t CInMapDrawModel::DRAW_QUAD_SIZE = 32;
 
@@ -62,22 +71,24 @@ bool CInMapDrawModel::MapDrawPrimitive::IsVisibleToPlayer(bool drawAllMarks) con
 bool CInMapDrawModel::AllowedMsg(const CPlayer* sender) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const auto local = SimRenderBridge::SimulationPerspective();
 	const int  allyTeam  = teamHandler.AllyTeam(sender->team);
 
-	const bool alliedAB = teamHandler.Ally(allyTeam, gu->myAllyTeam);
-	const bool alliedBA = teamHandler.Ally(gu->myAllyTeam, allyTeam);
+	const bool alliedAB = teamHandler.Ally(allyTeam, local.allyTeam);
+	const bool alliedBA = teamHandler.Ally(local.allyTeam, allyTeam);
 	const bool alliedMsg = alliedAB && alliedBA;
 
 	// if we are playing and the guy sending the message is
 	// a spectator (or not an ally), we can not just ignore
 	// it due to drawAllMarks mode considerations
-	return (gu->spectating || (!sender->spectator && alliedMsg));
+	return (local.spectating || (!sender->spectator && alliedMsg));
 }
 
 
 bool CInMapDrawModel::AddPoint(const float3& constPos, const std::string& label, int playerID)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	SimRenderBridge::CheckSimAccess();
 	if (!playerHandler.IsValidPlayer(playerID)) {
 		return false;
 	}
@@ -106,6 +117,7 @@ bool CInMapDrawModel::AddPoint(const float3& constPos, const std::string& label,
 	WriteDrawQuad(quad).points.push_back(point);
 
 	numPoints++;
+	DrawQuadChanged(quad);
 
 	return true;
 }
@@ -114,6 +126,7 @@ bool CInMapDrawModel::AddPoint(const float3& constPos, const std::string& label,
 bool CInMapDrawModel::AddLine(const float3& constPos1, const float3& constPos2, int playerID)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	SimRenderBridge::CheckSimAccess();
 	if (!playerHandler.IsValidPlayer(playerID)) {
 		return false;
 	}
@@ -139,6 +152,7 @@ bool CInMapDrawModel::AddLine(const float3& constPos1, const float3& constPos2, 
 	WriteDrawQuad(quad).lines.push_back(line);
 
 	numLines++;
+	DrawQuadChanged(quad);
 
 	return true;
 }
@@ -147,6 +161,7 @@ bool CInMapDrawModel::AddLine(const float3& constPos1, const float3& constPos2, 
 void CInMapDrawModel::EraseNear(const float3& constPos, int playerID, const bool alwaysErase)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	SimRenderBridge::CheckSimAccess();
 	if (!playerHandler.IsValidPlayer(playerID))
 		return;
 
@@ -173,11 +188,13 @@ void CInMapDrawModel::EraseNear(const float3& constPos, int playerID, const bool
 
 	for (int y = yStart; y <= yEnd; ++y) {
 		for (int x = xStart; x <= xEnd; ++x) {
-			DrawQuad* dq = FindDrawQuad((y * drawQuadsX) + x);
+			const int index = (y * drawQuadsX) + x;
+			DrawQuad* dq = FindDrawQuad(index);
 
 			if (dq == nullptr)
 				continue;
 
+			const size_t previousSize = dq->points.size() + dq->lines.size();
 			// use explicit indexing, MSVC chokes on iterator manipulation
 			for (size_t pii = 0; pii < dq->points.size(); /* none */) {
 				auto pi = &dq->points[pii];
@@ -202,6 +219,8 @@ void CInMapDrawModel::EraseNear(const float3& constPos, int playerID, const bool
 					++lii;
 				}
 			}
+			if (previousSize != dq->points.size() + dq->lines.size())
+				DrawQuadChanged(index);
 		}
 	}
 }
@@ -210,6 +229,7 @@ void CInMapDrawModel::EraseNear(const float3& constPos, int playerID, const bool
 void CInMapDrawModel::EraseAll()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	SimRenderBridge::CheckSimAccess();
 	sparseDrawQuads.clear();
 
 	for (auto& drawQuad: drawQuads) {
@@ -218,6 +238,11 @@ void CInMapDrawModel::EraseAll()
 	}
 	numPoints = 0;
 	numLines = 0;
+	if (SimRenderBridge::IsSimThread()) {
+		allQuadsErased = true;
+		changedQuads.clear();
+		SimRenderBridge::MarkSimStateDirty();
+	}
 
 	// TODO check if this is needed
 	//visibleLabels.clear();
@@ -227,11 +252,75 @@ void CInMapDrawModel::EraseAll()
 const CInMapDrawModel::DrawQuad* CInMapDrawModel::GetDrawQuad(int x, int y) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const int index = (y * drawQuadsX) + x;
+	static const DrawQuad emptyQuad;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snapshot->mapDraw == nullptr)
+			return &emptyQuad;
+		const auto quad = snapshot->mapDraw->quads.find(index);
+		return quad != snapshot->mapDraw->quads.end() ? &quad->second : &emptyQuad;
+	}
 	if (sparseDrawQuads.size() != 0) {
-		static const DrawQuad emptyQuad;
-		const DrawQuad* quad = sparseDrawQuads.get((y * drawQuadsX) + x);
+		const DrawQuad* quad = sparseDrawQuads.get(index);
 		return (quad == nullptr)? &emptyQuad: quad;
 	}
 
-	return &(drawQuads[(y * drawQuadsX) + x]);
+	return &drawQuads[index];
+}
+
+size_t CInMapDrawModel::GetNumPoints() const
+{
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return snapshot->mapDraw != nullptr ? snapshot->mapDraw->numPoints : 0;
+	return numPoints;
+}
+
+size_t CInMapDrawModel::GetNumLines() const
+{
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return snapshot->mapDraw != nullptr ? snapshot->mapDraw->numLines : 0;
+	return numLines;
+}
+
+void CInMapDrawModel::DrawQuadChanged(int index)
+{
+	if (!SimRenderBridge::IsSimThread())
+		return;
+	changedQuads.push_back(index);
+	SimRenderBridge::MarkSimStateDirty();
+}
+
+std::shared_ptr<const InMapDrawSnapshot> CInMapDrawModel::CaptureDrawData()
+{
+	SimRenderBridge::CheckSimAccess();
+	if (numPoints == 0 && numLines == 0) {
+		drawSnapshot.reset();
+	} else if (!drawSnapshotInitialized || allQuadsErased || !changedQuads.empty()) {
+		auto next = drawSnapshot != nullptr && !allQuadsErased
+			? std::make_shared<InMapDrawSnapshot>(*drawSnapshot)
+			: std::make_shared<InMapDrawSnapshot>();
+		const auto copyQuad = [&](int index) {
+			const DrawQuad* quad = FindDrawQuad(index);
+			if (quad != nullptr && (!quad->points.empty() || !quad->lines.empty()))
+				next->quads[index] = *quad;
+			else
+				next->quads.erase(index);
+		};
+		if (!drawSnapshotInitialized) {
+			for (int index = 0; index < drawQuadsX * drawQuadsY; ++index)
+				copyQuad(index);
+		} else {
+			std::ranges::sort(changedQuads);
+			const auto unique = std::ranges::unique(changedQuads);
+			for (auto it = changedQuads.begin(); it != unique.begin(); ++it)
+				copyQuad(*it);
+		}
+		next->numPoints = numPoints;
+		next->numLines = numLines;
+		drawSnapshot = std::move(next);
+	}
+	drawSnapshotInitialized = true;
+	allQuadsErased = false;
+	changedQuads.clear();
+	return drawSnapshot;
 }

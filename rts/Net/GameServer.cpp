@@ -2679,6 +2679,15 @@ bool CGameServer::HasFinished() const
 	return quitServer;
 }
 
+void CGameServer::AdvanceVideoFrame(int renderedFrame)
+{
+	std::lock_guard lock(gameServerMutex);
+	// In capture mode the client asks for one frame after drawing the last
+	// one. Repeated requests while it waits for the snapshot do nothing.
+	if (demoReader != nullptr || serverFrameNum == renderedFrame)
+		CreateNewFrame(true, true);
+}
+
 void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 {
 	if (demoReader != nullptr) {

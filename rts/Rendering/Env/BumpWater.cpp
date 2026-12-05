@@ -4,8 +4,8 @@
  * @brief extended bump-mapping water shader
  */
 
-#include "System/SimRenderBridge.h"
 #include "BumpWater.h"
+#include "System/SimRenderBridge.h"
 
 #include "ISky.h"
 #include "SunLighting.h"
@@ -550,10 +550,11 @@ void CBumpWater::Update()
 		UpdateDynWaves();
 
 	if (shoreWaves) {
-		if ((gs->frameNum % 10) == 0 && !heightmapUpdates.empty())
+		const int renderFrame = SimRenderBridge::RenderGameFrame();
+		if ((renderFrame % 10) == 0 && !heightmapUpdates.empty())
 			UploadCoastline();
 
-		if ((gs->frameNum % 10) == 5 && !coastmapAtlasRects.empty())
+		if ((renderFrame % 10) == 5 && !coastmapAtlasRects.empty())
 			UpdateCoastmap();
 	}
 }
@@ -637,7 +638,7 @@ void CBumpWater::UploadCoastline(const bool forceFull)
 	// create a texture atlas for the to-be-updated areas
 	CTextureAtlas atlas;
 
-	const float* heightMap = (!gs->PreSimFrame()) ? readMap->GetCornerHeightMapUnsynced() : readMap->GetCornerHeightMapSynced();
+	const float* heightMap = (SimRenderBridge::RenderSnapshotPtr() != nullptr || !gs->PreSimFrame()) ? readMap->GetCornerHeightMapUnsynced() : readMap->GetCornerHeightMapSynced();
 
 	for (size_t i = 0; i < coastmapAtlasRects.size(); i++) {
 		CoastAtlasRect& caRect = coastmapAtlasRects[i];
@@ -821,7 +822,7 @@ void CBumpWater::UpdateDynWaves(const bool initialize)
 	const unsigned char ntiles = tiles * tiles;
 
 	const float tilesize = 1.0f / tiles;
-	const int modFrameNum = (gs->frameNum + 1) % 60;
+	const int modFrameNum = (SimRenderBridge::RenderGameFrame() + 1) % 60;
 
 	if (modFrameNum == 0) {
 		for (unsigned char i = 0; i < ntiles; ++i) {

@@ -1,6 +1,9 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Path.h"
+
+#include <algorithm>
+
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
@@ -17,6 +20,7 @@
 #include "System/Color.h"
 #include "System/Exceptions.h"
 #include "System/SimRenderBridge.h"
+#include "System/SimRenderBuildPlacement.h"
 #include "System/Threading/ThreadPool.h"
 #include "System/Log/ILog.h"
 
@@ -102,6 +106,11 @@ const MoveDef* CPathTexture::GetSelectedMoveDef()
 		return nullptr;
 
 	const auto iter = unitSet.begin();
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* unit = snapshot->FindUnit(*iter);
+		return unit != nullptr && unit->unitDef != nullptr && unit->unitDef->pathType != -1U
+			? moveDefHandler.GetMoveDefByPathType(unit->unitDef->pathType) : nullptr;
+	}
 	const CUnit* unit = unitHandler.GetUnit(*iter);
 	return unit->moveDef;
 }
@@ -113,7 +122,7 @@ const UnitDef* CPathTexture::GetCurrentBuildCmdUnitDef()
 	if (forcedUnitDef >= 0)
 		return unitDefHandler->GetUnitDefByID(forcedUnitDef);
 
-	if ((unsigned)guihandler->inCommand > guihandler->commands.size())
+	if ((unsigned)guihandler->inCommand >= guihandler->commands.size())
 		return nullptr;
 
 	if (guihandler->commands[guihandler->inCommand].type != CMDTYPE_ICON_BUILDING)
@@ -210,27 +219,28 @@ void CPathTexture::Update()
 		return;
 	}
 
-	static std::vector<SColor> infoTexMem;
-	infoTexMem.resize(texSize.x * texSize.y, SColor(1.0f, 0.0f, 0.0f, 1.0f));
-
 	// spread update across time
 	constexpr int TEX_SIZE_TO_UPDATE_EACH_FRAME = 128*128;
 	if (updateProcess >= texSize.y)
 		updateProcess = 0;
 
-	int start = updateProcess;
+	const int start = updateProcess;
 	const int updateLines = std::max(TEX_SIZE_TO_UPDATE_EACH_FRAME / texSize.x, ThreadPool::GetNumThreads());
-	updateProcess += updateLines;
-	updateProcess = std::min(updateProcess, texSize.y);
-	assert(updateProcess - start >= 0);
+	const int end = std::min(start + updateLines, texSize.y);
+	const auto* renderSnapshot = SimRenderBridge::RenderSnapshotPtr();
+	const bool movementOverlay = ud == nullptr && md != nullptr && renderSnapshot != nullptr;
+	static std::vector<float> movementSpeeds;
+	if (movementOverlay && !SimRenderBridge::QueryMovementOverlay(
+		{md->pathType, start, end, gu->myAllyTeam, gu->spectating && gu->spectatingFullView}, movementSpeeds)) {
+		return;
+	}
+	updateProcess = end;
 
 	const size_t elemOfft = start * texSize.x;
-
-	//FIXME make global func
-	const bool losFullView = ((gu->spectating && gu->spectatingFullView) || losHandler->GetGlobalLOS(gu->myAllyTeam));
+	static std::vector<SColor> infoTexMem;
+	infoTexMem.resize(texSize.x * texSize.y, SColor(1.0f, 0.0f, 0.0f, 1.0f));
 
 	if (ud != nullptr) {
-		const auto* renderSnapshot = SimRenderBridge::RenderSnapshotPtr();
 		for_mt(start, updateProcess, [&](const int y) {
 			int currentThread = ThreadPool::GetThreadNum();
 			for (int x = 0; x < texSize.x; ++x) {
@@ -257,25 +267,18 @@ void CPathTexture::Update()
 				infoTexMem[idx] = GetBuildColor(status);
 			}
 		});
+	} else if (movementOverlay) {
+		std::ranges::transform(movementSpeeds, infoTexMem.begin() + elemOfft, GetSpeedModColor);
 	} else if (md != nullptr) {
+		const bool losFullView = ((gu->spectating && gu->spectatingFullView) || losHandler->GetGlobalLOS(gu->myAllyTeam));
 		for_mt(start, updateProcess, [&](const int y) {
 			int thread = ThreadPool::GetThreadNum();
 			for (int x = 0; x < texSize.x; ++x) {
 				const int2 sq = int2(x << 1, y << 1);
 				const int idx = y * texSize.x + x;
 
-				float scale = 1.0f;
-
-				if (losFullView || losHandler->InLos(SquareToFloat3(sq), gu->myAllyTeam)) {
-					if (CMoveMath::IsBlocked(*md, sq.x,     sq.y    , nullptr, thread) & CMoveMath::BLOCK_STRUCTURE) { scale -= 0.25f; }
-					if (CMoveMath::IsBlocked(*md, sq.x + 1, sq.y    , nullptr, thread) & CMoveMath::BLOCK_STRUCTURE) { scale -= 0.25f; }
-					if (CMoveMath::IsBlocked(*md, sq.x,     sq.y + 1, nullptr, thread) & CMoveMath::BLOCK_STRUCTURE) { scale -= 0.25f; }
-					if (CMoveMath::IsBlocked(*md, sq.x + 1, sq.y + 1, nullptr, thread) & CMoveMath::BLOCK_STRUCTURE) { scale -= 0.25f; }
-				}
-
-				// NOTE: raw speedmods are not necessarily clamped to [0, 1]
-				const float sm = CMoveMath::GetPosSpeedMod(*md, sq.x, sq.y);
-				infoTexMem[idx] = GetSpeedModColor(sm * scale);
+				const bool visible = losFullView || losHandler->InLos(SquareToFloat3(sq), gu->myAllyTeam);
+				infoTexMem[idx] = GetSpeedModColor(CMoveMath::GetMovementOverlaySpeed(*md, sq.x, sq.y, visible, thread));
 			}
 		});
 	}

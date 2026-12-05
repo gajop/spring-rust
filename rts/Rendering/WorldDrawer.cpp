@@ -382,16 +382,7 @@ void CWorldDrawer::Draw(unsigned int worldFBO) const
 	}
 
 
-	// Build-placement previews and other interface overlays can consult live sim state.
-	const bool overlapped = SimRenderBridge::IsDrawingWorld();
-	if (overlapped) {
-		SimRenderBridge::EndWorldDraw();
-		SimRenderBridge::CheckSimThreadError();
-		if (globalRendering->drawGround)
-			smoothHeightMeshDrawer->Draw(1.0f);
-		if (pathDrawer->IsEnabled())
-			pathDrawer->DrawAll();
-	}
+	const bool overlapped = SimRenderBridge::IsRenderThread();
 	DrawMiscObjects(overlapped);
 	DrawBelowWaterOverlay();
 
@@ -428,7 +419,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			RenderProfile::Scope renderProfile(RenderProfile::Pass::Foliage);
 			grassDrawer->Draw();
 		}
-		if (!SimRenderBridge::IsDrawingWorld())
+		if (!SimRenderBridge::IsRenderThread())
 			smoothHeightMeshDrawer->Draw(1.0f);
 	} else {
 		// No terrain (a space game): soft particles must not read a copy that was never
@@ -503,7 +494,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		SCOPED_TIMER("Draw::OpaqueObjects::Debug");
 		SCOPED_GL_DEBUGGROUP("Draw::OpaqueObjects::Debug");
 		DebugVisibilityDrawer::DrawWorld();
-		if (!SimRenderBridge::IsDrawingWorld()) {
+		if (!SimRenderBridge::IsRenderThread()) {
 			DebugColVolDrawer::Draw();
 			pathDrawer->DrawAll();
 		}

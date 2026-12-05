@@ -224,7 +224,7 @@ void UniformConstants::UpdateParamsImpl(UniformParamsBuffer* updateBuffer)
 	updateBuffer->timeInfo = float4{static_cast<float>(simFrame), spring_tomsecs(globalRendering->grTime) * 0.001f, (std::max(0, simFrame) + globalRendering->timeOffset) / GAME_SPEED, globalRendering->timeOffset}; //gameFrame, drawSeconds, interpolated(unsynced)GameSeconds(synced), frameTimeOffset
 	updateBuffer->viewGeometry = float4{(float)globalRendering->viewSizeX, (float)globalRendering->viewSizeY, (float)globalRendering->viewPosX, (float)globalRendering->viewPosY}; //vsx, vsy, vpx, vpy
 	updateBuffer->mapSize = float4{(float)mapDims.mapx, (float)mapDims.mapy, (float)mapDims.pwr2mapx, (float)mapDims.pwr2mapy} *(float)SQUARE_SIZE; //xz, xzPO2
-	updateBuffer->mapHeight = float4{readMap->GetCurrMinHeight(), readMap->GetCurrMaxHeight(), readMap->GetInitMinHeight(), readMap->GetInitMaxHeight()};
+	updateBuffer->mapHeight = float4{readMap->GetDrawMinHeight(), readMap->GetDrawMaxHeight(), readMap->GetInitMinHeight(), readMap->GetInitMaxHeight()};
 
 	const auto& sky = ISky::GetSky();
 	float4 fogColor = (sky != nullptr) ? float4{sky->fogColor.x, sky->fogColor.y, sky->fogColor.z, 1.0f} : float4{0.7f, 0.7f, 0.8f, 1.0f};
@@ -248,7 +248,9 @@ void UniformConstants::UpdateParamsImpl(UniformParamsBuffer* updateBuffer)
 
 	updateBuffer->shadowDensity = float4{ sunLighting->groundShadowDensity, sunLighting->modelShadowDensity, 0.0, 0.0 };
 
-	updateBuffer->windInfo = float4{ envResHandler.GetCurrentWindVec(), envResHandler.GetCurrentWindStrength() };
+	const float3 wind = snap != nullptr ? snap->wind : envResHandler.GetCurrentWindVec();
+	const float windStrength = snap != nullptr ? snap->windStrength : envResHandler.GetCurrentWindStrength();
+	updateBuffer->windInfo = float4{wind, windStrength};
 
 	updateBuffer->mouseScreenPos = float2{
 		static_cast<float>(mouse->lastx),

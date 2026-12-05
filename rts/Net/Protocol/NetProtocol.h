@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "BaseNetProtocol.h" // not used in here, but in all files including this one
+#include "System/SimRenderTiming.h"
 #include "System/Threading/SpringThreading.h"
 
 class ClientSetup;
@@ -92,7 +93,6 @@ public:
 	void Send(const netcode::RawPacket* pkt);
 
 	// Hand off main-thread sends without holding the connection lock.
-	bool HasPendingClientSends() const;
 	void FlushClientSends();
 
 	/**
@@ -122,7 +122,7 @@ private:
 
 	std::unique_lock<spring::spinlock> LockOverlappingServerConnection() const;
 	mutable spring::spinlock serverConnMutex;
-	mutable std::mutex clientSendMutex;
+	SimRenderBridge::HandoffMutex clientSendMutex;
 	std::vector<std::shared_ptr<const netcode::RawPacket>> pendingClientSends;
 	std::vector<std::shared_ptr<const netcode::RawPacket>> drainedClientSends;
 
