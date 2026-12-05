@@ -215,9 +215,7 @@ void UniformConstants::UpdateMatricesImpl(UniformMatricesBuffer* updateBuffer)
 void UniformConstants::UpdateParamsImpl(UniformParamsBuffer* updateBuffer)
 {
 	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
-	static CGlobalUnsyncedRNG renderRNG;
-	auto& drawRNG = snap != nullptr ? renderRNG : guRNG;
-	updateBuffer->rndVec3 = drawRNG.NextVector();
+	updateBuffer->rndVec3 = guRenderRNG.NextVector();
 	//TODO add something else
 	updateBuffer->renderCaps =
 		globalRendering->supportClipSpaceControl << 0;

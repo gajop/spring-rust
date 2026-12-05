@@ -779,7 +779,7 @@ float CProjectileHandler::GetParticleSaturation(bool randomized) const
 	// i.e. when there are rockets that spam CEGs this gives smaller CEGs still a chance
 	const float total = std::max(1.0f, maxParticles * 1.0f);
 	const float fract = curParticles / total;
-	const float rmult = 1.0f + (int(randomized) * 0.3f * guRNG.NextFloat());
+	const float rmult = randomized ? 1.0f + 0.3f * guRNG.NextFloat() : 1.0f;
 
 	return (fract * rmult);
 }

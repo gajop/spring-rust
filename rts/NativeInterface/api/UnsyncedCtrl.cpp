@@ -2112,7 +2112,7 @@ static void NativeDrawUnitCommands(const DrawUnitCommandsQuery* query, DrawUnitC
 }
 
 // ============================================================================
-// Unsynced Random API (same arithmetic as SyncedRandomApi, on guRNG)
+// Unsynced Random API (same arithmetic as SyncedRandomApi, on guScriptRNG)
 // ============================================================================
 
 static void NativeUnsyncedNextFloat(const NextFloatQuery* /*query*/, NextFloatResult* result)
