@@ -8,3 +8,6 @@ race:tzset_internal
 
 # Uninstrumented OpenAL Soft hands device allocations to its backend threads.
 race:libopenal.so.1
+
+# VirtualGL and Xlib take internal locks in both orders during the Xvfb window's GLX initialization.
+deadlock:libvglfaker.so
