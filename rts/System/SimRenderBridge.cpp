@@ -31,6 +31,7 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Net/Protocol/NetProtocol.h"
+#include "Rendering/RenderProfile.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
@@ -789,6 +790,14 @@ void PublishSnapshot(CGame* gamePtr)
 	++g_publishedSnapshots;
 }
 
+// The request mutex publishes the profiling flag, and the same join that
+// releases the snapshot makes the worker's measurements visible to the draw.
+std::atomic<bool> g_worldDrawFinished{false};
+bool g_profileStep = false;
+uint32_t g_stepFrames = 0;
+uint64_t g_stepUs = 0;
+uint64_t g_publishUs = 0;
+
 void SimThreadMain(CGame* gamePtr)
 {
 	isSimThread = true;
@@ -811,13 +820,20 @@ void SimThreadMain(CGame* gamePtr)
 
 			// ClientReadNet applies the normal pacing and may advance several
 			// simulation frames in one request. Publish once for the burst.
+			const spring_time stepStart = g_profileStep ? spring_gettime() : spring_time{};
 			gamePtr->StepSimThreadOnce();
+			const spring_time publishStart = g_profileStep ? spring_gettime() : spring_time{};
 			if (gs->frameNum != prevFrame || gs->paused != prevPaused ||
 				gs->speedFactor != prevSpeed || gs->wantedSpeedFactor != prevWantedSpeed ||
 				g_simStateDirty || !g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
 				!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
 				g_simStateDirty = false;
 				PublishSnapshot(gamePtr);
+			}
+			if (g_profileStep) {
+				g_stepFrames = gs->frameNum - prevFrame;
+				g_stepUs = (publishStart - stepStart).toMicroSecsi();
+				g_publishUs = (spring_gettime() - publishStart).toMicroSecsi();
 			}
 			++g_completedSteps;
 		} catch (...) {
@@ -1324,6 +1340,8 @@ void BeginWorldDraw()
 	{
 		std::lock_guard lock(g_simMutex);
 		assert(!g_stepRequested && !g_simThreadExited);
+		g_worldDrawFinished.store(false, std::memory_order_relaxed);
+		g_profileStep = RenderProfile::CollectOverlapStep();
 		g_stepRequested = true;
 	}
 	g_simCv.notify_one();
@@ -1341,15 +1359,26 @@ const float3& SimStepCameraPos()
 	return g_simStepCameraPos;
 }
 
+bool WorldDrawFinished()
+{
+	return g_worldDrawFinished.load(std::memory_order_relaxed);
+}
+
 void EndWorldDraw()
 {
 	if (!IsDrawingWorld())
 		return;
 
+	// The current sim frame must finish, but work queued after this point
+	// cannot overlap this draw. Keep it for the next draw request.
+	g_worldDrawFinished.store(true, std::memory_order_relaxed);
+	const spring_time joinStart = g_profileStep ? spring_gettime() : spring_time{};
 	{
 		std::unique_lock lock(g_simMutex);
 		g_simCv.wait(lock, [] { return !g_stepRequested; });
 	}
+	if (g_profileStep)
+		RenderProfile::RecordOverlapStep(g_stepFrames, g_stepUs, g_publishUs, (spring_gettime() - joinStart).toMicroSecsi());
 	detail::drawingWorld = false;
 	CTimeProfiler::GetInstance().MergeSimStepTimers();
 }

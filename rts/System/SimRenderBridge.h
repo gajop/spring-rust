@@ -240,6 +240,9 @@ struct UnitSnap {
 	mutable float3 drawPos = ZeroVector;
 	mutable float3 drawMidPos = ZeroVector;
 	mutable CMatrix44f drawTransform;
+	mutable uint32_t worldTransformOffset = ~0u;
+	mutable uint32_t uniformOffset = ~0u;
+	mutable uint32_t bindPoseOffset = ~0u;
 	mutable bool isIcon = false;
 	mutable float drawIconRadius = 0.0f;
 	mutable std::uint8_t drawFlag = 0;
@@ -305,6 +308,9 @@ struct FeatureSnap {
 	mutable float3 drawPos = ZeroVector;
 	mutable float3 drawMidPos = ZeroVector;
 	mutable CMatrix44f drawTransform;
+	mutable uint32_t worldTransformOffset = ~0u;
+	mutable uint32_t uniformOffset = ~0u;
+	mutable uint32_t bindPoseOffset = ~0u;
 	mutable std::uint8_t drawFlag = 0;
 	mutable std::uint32_t currentLod = 0;
 	mutable bool inView = false;
@@ -678,6 +684,7 @@ void BeginWorldDraw();
 float3 WorldDrawRandomVector();
 const float3& SimStepCameraPos();
 void EndWorldDraw();
+bool WorldDrawFinished();
 void CheckSimThreadError();
 
 // Called on the Sim thread when a net command mutates sim state outside SimFrame (e.g. while paused)

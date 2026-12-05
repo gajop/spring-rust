@@ -2032,7 +2032,7 @@ void CMiniMap::DrawUnitIcons() const
 void CMiniMap::DrawUnitRanges() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+	if (SimRenderBridge::IsDrawingWorld())
 		return;
 	// draw unit ranges
 	const auto& selUnits = selectedUnitsHandler.selectedUnits;
@@ -2041,6 +2041,9 @@ void CMiniMap::DrawUnitRanges() const
 
 	for (const int unitID: selUnits) {
 		const CUnit* unit = unitHandler.GetUnit(unitID);
+
+		if (unit == nullptr)
+			continue;
 
 		// LOS Ranges
 		if (unit->radarRadius && !unit->beingBuilt && unit->activated) {
@@ -2111,14 +2114,14 @@ void CMiniMap::DrawWorldStuff() const
 	glTranslatef(-view.x0, 0.0f, -view.z0);
 
 	// draw the projectiles
-	if (drawProjectiles && SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+	if (drawProjectiles && !SimRenderBridge::IsDrawingWorld()) {
 		// shares the projectile minimap buffer, so it has to fill before the submit
 		NanoParticles::DrawOnMinimap();
 		projectileDrawer->DrawProjectilesMiniMap();
 	}
 
 	shadowHandler.DrawFrustumDebug();
-	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+	if (!SimRenderBridge::IsDrawingWorld()) {
 		DebugVisibilityDrawer::DrawMinimap();
 
 		// draw the queued commands

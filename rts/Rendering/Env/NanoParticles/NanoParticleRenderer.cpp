@@ -25,6 +25,8 @@
 #include "Rendering/Colors.h"
 #include "System/Log/ILog.h"
 #include "System/SafeUtil.h"
+#include "System/SimRenderBridge.h"
+#include "Rendering/RenderProfile.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -122,6 +124,12 @@ void Renderer::KillStatic()
 
 	renderer->Kill();
 	spring::SafeDelete(renderer);
+}
+
+void PrepareDraw()
+{
+	if (renderer != nullptr)
+		renderer->PrepareDraw();
 }
 
 void Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction)
@@ -461,10 +469,13 @@ void Renderer::DrawInstances() const
 		return;
 
 	instanceBuffer.vao.Bind();
+	RenderProfile::CountNanoParticles(instanceBuffer.count);
 
 	if (usesGeometryShader) {
+		RenderProfile::AddDraw(GL_POINTS, instanceBuffer.count);
 		glDrawArrays(GL_POINTS, 0, static_cast<GLsizei>(instanceBuffer.count));
 	} else {
+		RenderProfile::AddDraw(GL_TRIANGLES, GetTemplateVertices().size(), instanceBuffer.count);
 		glDrawArraysInstanced(GL_TRIANGLES, 0, static_cast<GLsizei>(GetTemplateVertices().size()), static_cast<GLsizei>(instanceBuffer.count));
 	}
 
@@ -639,25 +650,16 @@ void Renderer::GatherVisibleEnemies(int frame)
 }
 
 
-void Renderer::Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction)
+void Renderer::PrepareDraw()
 {
-	ZoneScopedN("NanoParticles::Draw");
-
 	if (!Available())
 		return;
 
 	const Config& cfg = GetConfig();
-
-	/* Bail before any state setup: the reflection and refraction passes are half
-	 * of the draws per frame, and the per-pass overhead dwarfs what the particles
-	 * add to a water surface. */
-	if ((drawReflection || drawRefraction) && !cfg.render.drawInWaterPasses)
-		return;
-
 	if (uniformGeneration != cfg.generation)
 		SetShaderConfigUniforms();
 
-	const int frame = gs->frameNum;
+	preparedFrame = gs->frameNum;
 	const int camType = camera->GetCamType();
 
 	SyncPersistentBuffer();
@@ -666,7 +668,7 @@ void Renderer::Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflectio
 	 * above- and below-water passes differ only by clip plane and would
 	 * otherwise redo the cull and the upload for identical vertex data. */
 	if (!gatheredValid || gatheredDrawFrame != globalRendering->drawFrame || gatheredCamType != camType) {
-		GatherVisibleEnemies(frame);
+		GatherVisibleEnemies(preparedFrame);
 		Upload(persistentDirty);
 
 		persistentDirty = false;
@@ -677,6 +679,25 @@ void Renderer::Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflectio
 		Upload(true);
 		persistentDirty = false;
 	}
+
+}
+
+void Renderer::Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction)
+{
+	ZoneScopedN("NanoParticles::Draw");
+
+	if (!Available())
+		return;
+
+	/* Bail before any state setup: the reflection and refraction passes are half
+	 * of the draws per frame, and the per-pass overhead dwarfs what the particles
+	 * add to a water surface. */
+	if ((drawReflection || drawRefraction) && !GetConfig().render.drawInWaterPasses)
+		return;
+
+	if (!SimRenderBridge::IsDrawingWorld())
+		PrepareDraw();
+
 
 	if (instanceBuffer.count == 0)
 		return;
@@ -711,7 +732,7 @@ void Renderer::Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflectio
 	const CCamera::Frustum& frustum = camera->GetFrustum();
 
 	shader->Enable();
-	shader->SetUniform("animationFrame", frame + globalRendering->timeOffset);
+	shader->SetUniform("animationFrame", preparedFrame + globalRendering->timeOffset);
 	shader->SetUniform("cameraPos",   camPos.x,   camPos.y,   camPos.z);
 	shader->SetUniform("cameraRight", camRight.x, camRight.y, camRight.z);
 	shader->SetUniform("cameraUp",    camUp.x,    camUp.y,    camUp.z);

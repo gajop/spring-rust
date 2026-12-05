@@ -1616,10 +1616,8 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	shadowHandler.Update();
 	{
 		worldDrawer.Update(newSimFrame);
-		if (renderSnap == nullptr) {
-			transformsUploader.Update();
-			modelUniformsUploader.Update();
-		}
+		transformsUploader.Update();
+		modelUniformsUploader.Update();
 	}
 
 	mouse->UpdateCursorCameraDir(); // make sure mouse->dir is in sync with camera
@@ -1847,8 +1845,10 @@ bool CGame::Draw() {
 		// note: neither this call nor DrawWorld can be made conditional on minimap->GetMaximized()
 		// minimap never covers entire screen when maximized unless map aspect-ratio matches screen
 		// (unlikely);
-		if (overlap)
+		if (overlap) {
 			worldDrawer.UpdateEnvironmentTextures();
+			worldDrawer.CaptureWorldDraw();
+		}
 		startSimStep();
 		worldDrawer.DrawShadows();
 		if (!overlap)
@@ -2219,8 +2219,7 @@ void CGame::SimFrame() {
 		// dead ghosts have to be updated in sim, after los,
 		// to make sure they represent the current knowledge correctly.
 		// should probably be split from drawer
-		if (!overlapSim)
-			CUnitDrawer::UpdateGhostedBuildings();
+		CUnitDrawer::UpdateGhostedBuildings();
 		interceptHandler.Update(false);
 
 		teamHandler.GameFrame(gs->frameNum);

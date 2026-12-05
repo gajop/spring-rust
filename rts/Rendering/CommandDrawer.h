@@ -2,7 +2,11 @@
 
 #pragma once
 
+#include <vector>
+
+#include "System/Color.h"
 #include "System/UnorderedSet.hpp"
+#include "System/float3.h"
 
 struct Command;
 class CCommandAI;
@@ -21,6 +25,10 @@ public:
 
 	void Draw(const CCommandAI*, int queueDrawDepth = -1) const;
 	void DrawLuaQueuedUnitSetCommands() const;
+	void BeginCapture();
+	void EndCapture();
+	bool IsCapturing() const { return capture; }
+	void DrawCapturedCircles() const;
 	void DrawQuedBuildingSquares(
 		const CBuilderCAI*,
 		const spring::unordered_set<unsigned int>& cancelledCommandTags,
@@ -40,6 +48,15 @@ private:
 	void DrawDefaultCommand(const Command&, const CUnit*) const;
 
 private:
+	void DrawCommandCircle(const float3& center, float radius, const SColor& color, uint32_t resolution) const;
+	struct CommandCircle {
+		float3 center;
+		float radius;
+		SColor color;
+		uint32_t resolution;
+	};
+	mutable std::vector<CommandCircle> circles;
+	bool capture = false;
 	spring::unordered_set<std::pair<int, int>> luaQueuedUnitSet; //unitID, queueDepth (if > 0)
 	static constexpr uint32_t cmdCircleResolution = 100;
 };

@@ -225,12 +225,10 @@ void CWorldDrawer::UpdatePoses()
 	// raycasts them for icon zoom distance.
 	readMap->UpdateDraw(numUpdates == 0);
 	readMapDrawUpdated = true;
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		SnapshotWorldRenderer::UpdatePoses(*snap);
-		return;
-	}
 	CUnitDrawer::UpdatePosesStatic();
 	CFeatureDrawer::UpdatePosesStatic();
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+		SnapshotWorldRenderer::CaptureLivePoses(*snap);
 }
 
 void CWorldDrawer::Update(bool newSimFrame)
@@ -250,13 +248,11 @@ void CWorldDrawer::Update(bool newSimFrame)
 	// (it updates unitdrawpos which is used for maximized minimap too)
 	// unitDrawer->Update();
 	// lineDrawer.UpdateLineStipple();
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		SnapshotWorldRenderer::UpdateFeatureTransforms(*snap);
-	} else {
-		CUnitDrawer::UpdateStatic();
-		CFeatureDrawer::UpdateStatic();
-		projectileDrawer->UpdateDrawFlags();
-	}
+	CUnitDrawer::UpdateStatic();
+	CFeatureDrawer::UpdateStatic();
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+		SnapshotWorldRenderer::CaptureModelPasses(*snap);
+	projectileDrawer->UpdateDrawFlags();
 
 	if (newSimFrame) {
 		projectileDrawer->UpdateTextures();
@@ -276,6 +272,23 @@ void CWorldDrawer::Update(bool newSimFrame)
 	numUpdates += 1;
 }
 
+
+
+void CWorldDrawer::CaptureWorldDraw() const
+{
+	projectileDrawer->CaptureWorldDraw(globalRendering->drawGround, globalRendering->drawWater && readMap->HasVisibleWater());
+	NanoParticles::PrepareDraw();
+	if (globalRendering->drawGround)
+		groundDecals->PrepareDraw();
+	selectedUnitsHandler.CaptureDraw();
+	CUnitDrawer::CaptureGhosts();
+	commandDrawer->BeginCapture();
+	commandDrawer->DrawLuaQueuedUnitSetCommands();
+	if (configHandler->GetBool("DrawSelectedCommandQueues") &&
+		(cmdColors.AlwaysDrawQueue() || guihandler->GetQueueKeystate()))
+		selectedUnitsHandler.DrawCommands();
+	commandDrawer->EndCapture();
+}
 
 
 void CWorldDrawer::DrawShadows() const
@@ -371,6 +384,8 @@ void CWorldDrawer::Draw(unsigned int worldFBO) const
 		SimRenderBridge::CheckSimThreadError();
 		if (globalRendering->drawGround)
 			smoothHeightMeshDrawer->Draw(1.0f);
+		if (pathDrawer->IsEnabled())
+			pathDrawer->DrawAll();
 	}
 	DrawMiscObjects();
 	DrawBelowWaterOverlay();
@@ -394,7 +409,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			gd->Draw(DrawPass::Normal);
 			depthBufferCopy->MakeDepthBufferCopy();
 		}
-		if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+		{
 			eventHandler.DrawPreDecals();
 			SCOPED_TIMER("Draw::World::Decals");
 			SCOPED_GL_DEBUGGROUP("Draw::World::Decals");
@@ -423,8 +438,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		sky->Draw();
 	}
 
-	if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
-		selectedUnitsHandler.Draw();
+	selectedUnitsHandler.Draw();
 	eventHandler.DrawWorldPreUnit();
 
 	{
@@ -474,21 +488,20 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			}
 		}
 	}
-	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+	{
 		SCOPED_TIMER("Draw::World::Models::Projectiles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Models::Projectiles");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueProjectiles);
 		projectileDrawer->DrawOpaque(false);
-	} else {
-		RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueProjectiles);
-		eventHandler.DrawWorldPreParticles(true, false, false, false);
 	}
-	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+	{
 		SCOPED_TIMER("Draw::OpaqueObjects::Debug");
 		SCOPED_GL_DEBUGGROUP("Draw::OpaqueObjects::Debug");
-		DebugColVolDrawer::Draw();
 		DebugVisibilityDrawer::DrawWorld();
-		pathDrawer->DrawAll();
+		if (!SimRenderBridge::IsDrawingWorld()) {
+			DebugColVolDrawer::Draw();
+			pathDrawer->DrawAll();
+		}
 	}
 }
 
@@ -541,10 +554,8 @@ void CWorldDrawer::DrawAlphaObjects() const
 		SCOPED_TIMER("Draw::World::Particles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Particles");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Particles);
-		if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
-			projectileDrawer->DrawAlpha(!hasWaterRendering, true, false, false);
-			NanoParticles::Draw(!hasWaterRendering, true, false, false);
-		}
+		projectileDrawer->DrawAlpha(!hasWaterRendering, true, false, false);
+		NanoParticles::Draw(!hasWaterRendering, true, false, false);
 
 		if (hasWaterRendering)
 			glDisable(GL_CLIP_PLANE3);
@@ -603,10 +614,8 @@ void CWorldDrawer::DrawAlphaObjects() const
 		SCOPED_TIMER("Draw::World::Particles");
 		SCOPED_GL_DEBUGGROUP("Draw::World::Particles");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Particles);
-		if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
-			projectileDrawer->DrawAlpha(true, false, false, false);
-			NanoParticles::Draw(true, false, false, false);
-		}
+		projectileDrawer->DrawAlpha(true, false, false, false);
+		NanoParticles::Draw(true, false, false, false);
 
 		glDisable(GL_CLIP_PLANE3);
 	}
@@ -615,7 +624,9 @@ void CWorldDrawer::DrawAlphaObjects() const
 void CWorldDrawer::DrawMiscObjects() const
 {
 
-	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		commandDrawer->DrawCapturedCircles();
+	} else {
 		// note: duplicated in CMiniMap::DrawWorldStuff()
 		commandDrawer->DrawLuaQueuedUnitSetCommands();
 

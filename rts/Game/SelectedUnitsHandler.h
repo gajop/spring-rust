@@ -32,6 +32,7 @@ public:
 	void NetSelect(std::vector<int>& s, int playerId);
 	void ClearNetSelect(int playerId);
 	void DependentDied(CObject* o);
+	void CaptureDraw();
 	void Draw();
 
 	struct AvailableCommandsStruct {

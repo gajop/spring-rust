@@ -84,6 +84,8 @@ public:
 	static void ClearPreviousDrawFlags() { modelDrawerData->ClearPreviousDrawFlags(); }
 	static void UnitLeavesGhostChanged(const CUnit* unit, const bool leaveDeadGhost) { modelDrawerData->UnitLeavesGhostChanged(unit, leaveDeadGhost); }
 
+	static void CaptureGhosts();
+	void DrawCapturedGhosts() const;
 	static void UpdateCurrentUnitIcon(const CUnit* unit) { modelDrawerData->UpdateCurrentUnitIcon(unit); }
 	static void UpdatePosesStatic() { if (modelDrawerData != nullptr) modelDrawerData->UpdatePoses(); }
 public:

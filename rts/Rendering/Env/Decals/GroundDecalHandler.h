@@ -172,6 +172,7 @@ public:
 	void ReloadTextures() override;
 	void DumpAtlasTextures(const std::string& fileExt) override;
 
+	void PrepareDraw() override;
 	void Draw() override;
 
 	uint32_t GetTexID() const override;
@@ -196,6 +197,9 @@ public:
 
 	void SetUnitLeaveTracks(CUnit* unit, bool leaveTracks) override;
 private:
+	size_t preparedDecalCount = 0;
+	float preparedDecalFrame = 0.0f;
+
 	static void BindVertexAttributes();
 	static void UnbindVertexAttributes();
 

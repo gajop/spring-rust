@@ -24,6 +24,7 @@ public:
 	virtual void ReloadTextures() = 0;
 	virtual void DumpAtlasTextures(const std::string& fileExt = "png") = 0;
 
+	virtual void PrepareDraw() {}
 	virtual void Draw() = 0;
 
 	virtual uint32_t GetTexID() const = 0;

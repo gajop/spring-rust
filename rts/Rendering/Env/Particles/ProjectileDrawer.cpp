@@ -14,6 +14,7 @@
 #include "Lua/LuaParser.h"
 #include "Rendering/GroundFlash.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/RenderProfile.h"
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Rendering/Env/ISky.h"
@@ -31,12 +32,13 @@
 #include "Sim/Projectiles/ExplosionGenerator.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Projectiles/PieceProjectile.h"
-#include "Rendering/Env/Particles/Classes/FlyingPiece.h"
+#include "Rendering/Env/Particles/Classes/TracerProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/RadixSort.h"
 #include "System/Exceptions.h"
 #include "System/Log/ILog.h"
@@ -88,10 +90,13 @@ static constexpr size_t MT_FILL_MIN_CHUNK_SIZE = 96;
 // in chunk order, so the emitted geometry is byte-identical to a serial fill.
 // Particles with mtDrawSafe == false (immediate GL calls, Lua callins) split
 // the list into segments and are drawn serially, in their exact position.
-template<typename GetParticle>
-static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& scratchBufs, size_t count, bool threaded, GetParticle&& getParticle)
+template<typename GetParticle, typename DrawParticle>
+static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& scratchBufs,
+	TypedRenderBuffer<VA_TYPE_PROJ>& rb, size_t count, bool threaded, GetParticle&& getParticle, DrawParticle&& drawParticle)
 {
-	auto& rb = CExpGenSpawnable::GetPrimaryRenderBuffer();
+	const auto fillTarget = spring::ScopedNullResource(
+		[&] { CExpGenSpawnable::SetGeomFillTarget(&rb); },
+		[] { CExpGenSpawnable::SetGeomFillTarget(nullptr); });
 
 	size_t segStart = 0;
 	for (size_t i = 0; i <= count; ++i) {
@@ -109,7 +114,7 @@ static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& s
 
 		if (numChunks < 2) {
 			for (size_t j = segStart; j < i; ++j)
-				getParticle(j)->Draw();
+				drawParticle(getParticle(j));
 		} else {
 			// main thread only: buffer (de)registration is not thread-safe
 			if (scratchBufs.size() < numChunks)
@@ -130,6 +135,8 @@ static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& s
 					getParticle(j)->Draw();
 				CExpGenSpawnable::SetGeomFillTarget(nullptr);
 			});
+			// Only the caller's subsequent sequential draws need a fill target.
+			CExpGenSpawnable::SetGeomFillTarget(&rb);
 
 			{
 				// merge in chunk order to preserve the back-to-front particle order
@@ -152,7 +159,7 @@ static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& s
 		// the boundary particle itself is not MT-safe; draw it serially in its
 		// exact sorted position
 		if (boundaryProj != nullptr)
-			boundaryProj->Draw();
+			drawParticle(boundaryProj);
 
 		segStart = i + 1;
 	}
@@ -474,6 +481,18 @@ void CProjectileDrawer::Kill() {
 	sortScratch.clear();
 	unsortedParticles.clear();
 	mtFillBuffers.clear();
+	for (auto& bin : snapshotModels)
+		bin = {};
+	for (auto& pieces : snapshotPieces)
+		pieces = {};
+	snapshotHasPieces = {};
+	snapshotAlpha = {};
+	snapshotShadowAlpha = {};
+	snapshotReflectionAlpha = {};
+	snapshotRefractionAlpha = {};
+	snapshotFlashes = {};
+	snapshotFlashBatches = {};
+	snapshotHasFlashes = false;
 
 	perlinFB.Kill();
 
@@ -807,6 +826,21 @@ void CProjectileDrawer::DrawProjectilesMiniMap()
 void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsDrawingWorld()) {
+		if (!snapshotHasPieces[modelType])
+			return;
+		FlyingPiece::BeginDraw();
+		const FlyingPiece* last = nullptr;
+		for (const auto& piece : snapshotPieces[modelType]) {
+			if (!camera->InView(piece.GetPos(), piece.GetRadius()))
+				continue;
+			piece.Draw(last);
+			last = &piece;
+		}
+		FlyingPiece::EndDraw();
+		return;
+	}
+
 	const FlyingPieceContainer& container = projectileHandler.flyingPieces[modelType];
 
 	if (container.empty())
@@ -832,6 +866,190 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 	FlyingPiece::EndDraw();
 }
 
+void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
+{
+	if (SimRenderBridge::IsDrawingWorld()) {
+		int boundTexture = -1;
+		for (const auto& projectile : snapshotModels[modelType]) {
+			if ((projectile.drawFlags & passMask) == 0)
+				continue;
+			const int texture = projectile.model->textureType;
+			if (texture != boundTexture) {
+				if (boundTexture != -1)
+					CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+				CModelDrawerHelper::BindModelTypeTexture(modelType, texture);
+				boundTexture = texture;
+			}
+			DrawProjectileModel(projectile);
+		}
+		if (boundTexture != -1)
+			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+		return;
+	}
+	const auto& mdlRenderer = modelRenderers[modelType];
+
+	for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
+		if (mdlRenderer.GetObjectBin(i).empty())
+			continue;
+
+		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+
+		for (CProjectile* p : mdlRenderer.GetObjectBin(i)) {
+			if (!ShouldDrawProjectile(p, passMask))
+				continue;
+
+			DrawProjectileModel(p);
+		}
+
+		CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+	}
+}
+
+void CProjectileDrawer::ParticleGeometry::Append(bool shadow) const
+{
+	RenderProfile::CountLegacyParticles(particleCount, shadow);
+	for (const auto& tracer : tracers)
+		CTracerProjectile::DrawVertices(tracer);
+
+	auto& target = CExpGenSpawnable::GetPrimaryRenderBuffer();
+	const auto base = target.GetBaseVertex();
+	target.AddVertices(buffer.GetElems().begin(), buffer.GetElems().end());
+	target.AddIndices(buffer.GetIndcs().begin(), buffer.GetIndcs().end(), base);
+}
+
+size_t CProjectileDrawer::FillAlphaGeometry(uint8_t passMask, bool shadow,
+	TypedRenderBuffer<VA_TYPE_PROJ>& target, std::vector<std::array<VA_TYPE_TC, 2>>* tracers)
+{
+	sortedParticles.clear();
+	unsortedParticles.clear();
+
+	const auto cameraType = camera->GetCamType();
+	for (CProjectile* projectile : renderProjectiles) {
+		if (!ShouldDrawProjectile(projectile, passMask))
+			continue;
+
+		if (!shadow && drawSorted && projectile->drawSorted)
+			sortedParticles.emplace_back(SortableParticle{ParticleSortKey(projectile, cameraType, wantDrawOrder), projectile});
+		else
+			unsortedParticles.emplace_back(projectile);
+	}
+	RadixSortByKey(sortedParticles, sortScratch, [](const SortableParticle& sp) noexcept { return sp.sortKey; });
+
+	const bool threaded = configHandler->GetBool("ProjectileDrawThreadedFill") && ThreadPool::HasThreads();
+	const auto draw = [tracers](CProjectile* projectile) {
+		if (tracers != nullptr && !projectile->mtDrawSafe) {
+			if (auto* tracer = dynamic_cast<CTracerProjectile*>(projectile)) {
+				tracers->push_back(tracer->CaptureDrawVertices());
+				return;
+			}
+		}
+		projectile->Draw();
+	};
+	FillParticleGeometry(mtFillBuffers, target, sortedParticles.size(), threaded,
+		[this](size_t index) { return sortedParticles[index].proj; }, draw);
+	FillParticleGeometry(mtFillBuffers, target, unsortedParticles.size(), threaded,
+		[this](size_t index) { return unsortedParticles[index]; }, draw);
+	const size_t count = sortedParticles.size() + unsortedParticles.size();
+	if (tracers == nullptr)
+		RenderProfile::CountLegacyParticles(count, shadow);
+	return count;
+}
+
+void CProjectileDrawer::CaptureWorldDraw(bool drawGround, bool drawWater)
+{
+	ZoneScopedN("ProjectileDrawer::CaptureWorldDraw");
+	// The simulation is parked here. Keep camera-dependent culling and
+	// particle expansion on this side of the handoff, with no live pointers
+	// in the draw lists other than immutable model assets.
+	constexpr uint8_t modelPasses = DrawFlags::SO_OPAQUE_FLAG | DrawFlags::SO_SHOPAQ_FLAG |
+		DrawFlags::SO_REFLEC_FLAG | DrawFlags::SO_REFRAC_FLAG;
+	for (int type = MODELTYPE_3DO; type < MODELTYPE_CNT; ++type) {
+		auto& models = snapshotModels[type];
+		models.clear();
+		const auto& bins = modelRenderers[type];
+		for (uint32_t bin = 0; bin < bins.GetNumObjectBins(); ++bin) {
+			for (const CProjectile* projectile : bins.GetObjectBin(bin)) {
+				if ((projectile->drawFlag & modelPasses) == 0)
+					continue;
+				ModelProjectile model{};
+				model.model = projectile->model;
+				model.team = projectile->GetTeamID();
+				model.drawId = projectile->id;
+				model.drawFlags = projectile->drawFlag;
+				model.scriptedDraw = projectile->luaDraw;
+				if (projectile->weapon) {
+					const auto* weapon = static_cast<const CWeaponProjectile*>(projectile);
+					model.transform = weapon->GetTransformMatrix(weapon->GetProjectileType() == WEAPON_MISSILE_PROJECTILE);
+				} else if (projectile->piece) {
+					const auto* piece = static_cast<const CPieceProjectile*>(projectile);
+					model.transform.SetPos(piece->drawPos);
+					model.spinAxis = piece->spinVec;
+					model.spinAngle = piece->GetDrawAngle();
+					model.piece = piece->omp;
+					model.recursive = (piece->explFlags & PF_Recursive) != 0;
+				} else {
+					continue;
+				}
+				models.push_back(model);
+			}
+		}
+
+		auto& pieces = snapshotPieces[type];
+		pieces.clear();
+		const auto& livePieces = projectileHandler.flyingPieces[type];
+		snapshotHasPieces[type] = !livePieces.empty();
+		for (const auto& piece : livePieces) {
+			if (!gu->spectatingFullView && !teamHandler.AlliedTeams(gu->myTeam, piece.GetTeam()) &&
+				!losHandler->InAirLos(piece.GetPos(), gu->myAllyTeam))
+				continue;
+			if (worldDrawBounds::Contains(piece.GetPos()))
+				pieces.push_back(piece);
+		}
+	}
+
+	const auto prepareParticles = [&](ParticleGeometry& geometry, uint8_t flags, bool shadow) {
+		geometry.buffer.Clear();
+		geometry.tracers.clear();
+		geometry.particleCount = FillAlphaGeometry(flags, shadow, geometry.buffer, &geometry.tracers);
+	};
+	prepareParticles(snapshotAlpha, DrawFlags::SO_ALPHAF_FLAG, false);
+	if (shadowHandler.ShadowsLoaded() && (shadowHandler.shadowGenBits & CShadowHandler::SHADOWGEN_BIT_PROJ) != 0) {
+		auto* previous = CCameraHandler::GetSetActiveCamera(CCamera::CAMTYPE_SHADOW);
+		prepareParticles(snapshotShadowAlpha, DrawFlags::SO_SHTRAN_FLAG, true);
+		CCameraHandler::SetActiveCamera(previous->GetCamType());
+	}
+	if (drawWater) {
+		if (IWater::GetWater()->CanDrawReflectionPass()) {
+			auto* previous = CCameraHandler::GetSetActiveCamera(CCamera::CAMTYPE_UWREFL);
+			prepareParticles(snapshotReflectionAlpha, DrawFlags::SO_REFLEC_FLAG, false);
+			CCameraHandler::SetActiveCamera(previous->GetCamType());
+		}
+		prepareParticles(snapshotRefractionAlpha, DrawFlags::SO_REFRAC_FLAG, false);
+	}
+
+	snapshotHasFlashes = drawGround && !projectileHandler.groundFlashes.empty();
+	snapshotFlashBatches.clear();
+	snapshotFlashes.Clear();
+	if (!snapshotHasFlashes)
+		return;
+
+	const auto fillTarget = spring::ScopedNullResource(
+		[this] { CExpGenSpawnable::SetGeomFillTarget(&snapshotFlashes); },
+		[] { CExpGenSpawnable::SetGeomFillTarget(nullptr); });
+	for (auto* flash : projectileHandler.groundFlashes) {
+		if (!flash->alwaysVisible && !gu->spectatingFullView && !losHandler->InAirLos(flash, gu->myAllyTeam))
+			continue;
+		if (!worldDrawBounds::Contains(flash->pos) || !camera->InView(flash->pos, flash->size))
+			continue;
+		if (snapshotFlashBatches.empty() || snapshotFlashBatches.back().depthTest != flash->depthTest ||
+			snapshotFlashBatches.back().depthMask != flash->depthMask)
+			snapshotFlashBatches.push_back({snapshotFlashes.GetIndcs().size(), 0, flash->depthTest, flash->depthMask});
+		auto& batch = snapshotFlashBatches.back();
+		flash->Draw();
+		batch.indexCount = snapshotFlashes.GetIndcs().size() - batch.firstIndex;
+	}
+}
+
 void CProjectileDrawer::DrawOpaque(bool drawReflection, bool drawRefraction)
 {
 	ZoneScopedN("ProjectileDrawer::DrawOpaque");
@@ -855,23 +1073,7 @@ void CProjectileDrawer::DrawOpaque(bool drawReflection, bool drawRefraction)
 	for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
 		CModelDrawerHelper::PushModelRenderState(modelType);
 
-		const auto& mdlRenderer = modelRenderers[modelType];
-
-		for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
-			if (mdlRenderer.GetObjectBin(i).empty())
-				continue;
-
-			CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
-
-			for (CProjectile* p : mdlRenderer.GetObjectBin(i)) {
-				if (!ShouldDrawProjectile(p, thisPassMask))
-					continue;
-
-				DrawProjectileModel(p);
-			}
-
-			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
-		}
+		DrawModelBins(modelType, thisPassMask);
 
 		DrawFlyingPieces(modelType);
 
@@ -916,46 +1118,22 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 	const bool reuseRefraction = drawRefraction && !drawReflection;
 	const bool reusePass = reuseWanted && (reuseAbove || reuseRefraction) && (alphaRangeDrawFrame == globalRendering->drawFrame);
 
+	size_t particleCount = 0;
 	if (!reusePass) {
 		const uint8_t thisPassMask =
 			(1 - (drawReflection || drawRefraction)) * DrawFlags::SO_ALPHAF_FLAG +
 			(drawReflection * DrawFlags::SO_REFLEC_FLAG) +
 			(drawRefraction * DrawFlags::SO_REFRAC_FLAG);
 
-		sortedParticles.clear();
-		unsortedParticles.clear();
-
-		const uint32_t sortCamType = camera->GetCamType();
-		const bool useDrawOrder = wantDrawOrder;
-
-		{
-			ZoneScopedN("ProjectileDrawer::DrawAlpha(DP)");
-			for (CProjectile* p : renderProjectiles) {
-				if (!ShouldDrawProjectile(p, thisPassMask))
-					continue;
-
-				if (drawSorted && p->drawSorted)
-					sortedParticles.emplace_back(SortableParticle{ ParticleSortKey(p, sortCamType, useDrawOrder), p });
-				else
-					unsortedParticles.emplace_back(p);
-			}
+		if (SimRenderBridge::IsDrawingWorld()) {
+			const auto& snapshot = drawReflection ? snapshotReflectionAlpha : (drawRefraction ? snapshotRefractionAlpha : snapshotAlpha);
+			snapshot.Append(false);
+			particleCount = snapshot.particleCount;
+		} else {
+			particleCount = FillAlphaGeometry(thisPassMask, false, CExpGenSpawnable::GetPrimaryRenderBuffer());
 		}
-
-		{
-			ZoneScopedN("ProjectileDrawer::DrawAlpha(SO)");
-			RadixSortByKey(sortedParticles, sortScratch, [](const SortableParticle& sp) noexcept { return sp.sortKey; });
-		}
-
-		const bool threadedFill = configHandler->GetBool("ProjectileDrawThreadedFill") && ThreadPool::HasThreads();
-
-		{
-			ZoneScopedN("ProjectileDrawer::DrawAlpha(DS)");
-			FillParticleGeometry(mtFillBuffers, sortedParticles.size(), threadedFill, [this](size_t j) { return sortedParticles[j].proj; });
-		}
-		{
-			ZoneScopedN("ProjectileDrawer::DrawAlpha(DU)");
-			FillParticleGeometry(mtFillBuffers, unsortedParticles.size(), threadedFill, [this](size_t j) { return unsortedParticles[j]; });
-		}
+	} else {
+		RenderProfile::CountLegacyParticles(alphaRangeParticleCount, false);
 	}
 
 	{
@@ -980,6 +1158,7 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 			const auto pendingRange = rb.GetPendingElemsRange();
 			alphaRangeStart = pendingRange.first;
 			alphaRangeCount = pendingRange.second;
+			alphaRangeParticleCount = particleCount;
 			alphaRangeDrawFrame = globalRendering->drawFrame;
 		}
 
@@ -1034,6 +1213,7 @@ void CProjectileDrawer::DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool
 
 void CProjectileDrawer::DrawShadowOpaque()
 {
+	RenderProfile::WorkScope profile(RenderProfile::WorkPass::ProjectileShadows);
 	ZoneScopedN("ProjectileDrawer::DrawShadowOpaque");
 	Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE);
 
@@ -1042,23 +1222,7 @@ void CProjectileDrawer::DrawShadowOpaque()
 	for (int modelType = MODELTYPE_3DO; modelType < MODELTYPE_CNT; modelType++) {
 		CModelDrawerHelper::PushModelRenderState(modelType);
 
-		const auto& mdlRenderer = modelRenderers[modelType];
-
-		for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
-			if (mdlRenderer.GetObjectBin(i).empty())
-				continue;
-
-			CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
-
-			for (CProjectile* p : mdlRenderer.GetObjectBin(i)) {
-				if (!ShouldDrawProjectile(p, DrawFlags::SO_SHOPAQ_FLAG))
-					continue;
-
-				DrawProjectileModel(p);
-			}
-
-			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
-		}
+		DrawModelBins(modelType, DrawFlags::SO_SHOPAQ_FLAG);
 
 		DrawFlyingPieces(modelType);
 
@@ -1070,30 +1234,18 @@ void CProjectileDrawer::DrawShadowOpaque()
 
 void CProjectileDrawer::DrawShadowTransparent()
 {
+	RenderProfile::WorkScope profile(RenderProfile::WorkPass::TransparentProjectileShadows);
 	ZoneScopedN("ProjectileDrawer::DrawShadowTransparent");
 	// Method #1 here: https://wickedengine.net/2018/01/18/easy-transparent-shadow-maps/
 
 	// 1) Render opaque objects into depth stencil texture from light's point of view - done elsewhere
 
-	// draw the model-less projectiles; the multiplicative shadow blend is
-	// order-independent, so the list needs no sorting. unsortedParticles is
-	// only otherwise used inside DrawAlpha, which runs later in the frame and
-	// clears it first.
-	unsortedParticles.clear();
-	for (CProjectile* p : renderProjectiles) {
-		if (!ShouldDrawProjectile(p, DrawFlags::SO_SHTRAN_FLAG))
-			continue;
-
-		unsortedParticles.emplace_back(p);
-	}
-
-	{
-		ZoneScopedN("ProjectileDrawer::DrawShadowTransparent(Fill)");
-		const bool threadedFill = configHandler->GetBool("ProjectileDrawThreadedFill") && ThreadPool::HasThreads();
-		FillParticleGeometry(mtFillBuffers, unsortedParticles.size(), threadedFill, [this](size_t j) { return unsortedParticles[j]; });
-	}
-
 	auto& rb = CExpGenSpawnable::GetPrimaryRenderBuffer();
+	if (SimRenderBridge::IsDrawingWorld())
+		snapshotShadowAlpha.Append(true);
+	else
+		FillAlphaGeometry(DrawFlags::SO_SHTRAN_FLAG, true, rb);
+
 	if (!rb.ShouldSubmit())
 		return;
 
@@ -1197,12 +1349,34 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 	}
 }
 
+void CProjectileDrawer::DrawProjectileModel(const ModelProjectile& projectile)
+{
+	CUnitDrawer::SetTeamColor(projectile.team);
+	const auto matrix = spring::ScopedNullResource(glPushMatrix, glPopMatrix);
+	glMultMatrixf(projectile.transform);
+	if (projectile.piece != nullptr)
+		glRotatef(projectile.spinAngle, projectile.spinAxis.x, projectile.spinAxis.y, projectile.spinAxis.z);
+
+	if (projectile.scriptedDraw && eventHandler.DrawProjectileByID(projectile.drawId))
+		return;
+
+	if (projectile.piece == nullptr) {
+		projectile.model->DrawStatic();
+	} else if (projectile.recursive) {
+		projectile.piece->DrawStaticLegacyRec();
+	} else {
+		const auto& bpose = projectile.piece->bposeTransform;
+		glMultMatrixf(Transform{bpose.r, ZeroVector, bpose.s}.ToMatrix());
+		projectile.piece->DrawStaticLegacy(true, false);
+	}
+}
+
 void CProjectileDrawer::DrawGroundFlashes()
 {
+	RenderProfile::WorkScope profile(RenderProfile::WorkPass::GroundFlashes);
 	RECOIL_DETAILED_TRACY_ZONE;
-	const GroundFlashContainer& gfc = projectileHandler.groundFlashes;
-
-	if (gfc.empty())
+	const bool snapshot = SimRenderBridge::IsDrawingWorld();
+	if (snapshot ? !snapshotHasFlashes : projectileHandler.groundFlashes.empty())
 		return;
 
 	static constexpr GLfloat black[] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -1244,33 +1418,38 @@ void CProjectileDrawer::DrawGroundFlashes()
 	fxShader->SetUniform("fogColor", sky->fogColor.x, sky->fogColor.y, sky->fogColor.z);
 	fxShader->SetUniform("fogParams", sky->fogStart * camPlayer->GetFarPlaneDist(), sky->fogEnd * camPlayer->GetFarPlaneDist());
 
-	for (CGroundFlash* gf: gfc) {
-		const bool inLos = gf->alwaysVisible || gu->spectatingFullView || losHandler->InAirLos(gf, gu->myAllyTeam);
-		if (!inLos)
-			continue;
+	const auto setDepth = [&](bool test, bool mask) {
+		const bool wantedTest = !needSoften && test;
+		if (depthTest == wantedTest && depthMask == mask)
+			return;
+		rb.DrawElements(GL_TRIANGLES);
+		if ((depthTest = wantedTest))
+			glEnable(GL_DEPTH_TEST);
+		else
+			glDisable(GL_DEPTH_TEST);
+		glDepthMask(depthMask = mask);
+	};
 
-		if (!worldDrawBounds::Contains(gf->pos) || !camera->InView(gf->pos, gf->size))
-			continue;
-
-		bool depthTestWanted = needSoften ? false : gf->depthTest;
-
-		if (depthTest != depthTestWanted || depthMask != gf->depthMask) {
-			rb.DrawElements(GL_TRIANGLES);
-
-			if ((depthTest = depthTestWanted)) {
-				glEnable(GL_DEPTH_TEST);
-			} else {
-				glDisable(GL_DEPTH_TEST);
-			}
-
-			if ((depthMask = gf->depthMask)) {
-				glDepthMask(GL_TRUE);
-			} else {
-				glDepthMask(GL_FALSE);
-			}
+	if (snapshot) {
+		const auto& vertices = snapshotFlashes.GetElems();
+		const auto& indices = snapshotFlashes.GetIndcs();
+		const auto base = rb.GetBaseVertex();
+		rb.AddVertices(vertices.begin(), vertices.end());
+		for (const auto& batch : snapshotFlashBatches) {
+			setDepth(batch.depthTest, batch.depthMask);
+			const auto first = indices.begin() + batch.firstIndex;
+			rb.AddIndices(first, first + batch.indexCount, base);
 		}
+	} else {
+		for (CGroundFlash* flash : projectileHandler.groundFlashes) {
+			if (!flash->alwaysVisible && !gu->spectatingFullView && !losHandler->InAirLos(flash, gu->myAllyTeam))
+				continue;
+			if (!worldDrawBounds::Contains(flash->pos) || !camera->InView(flash->pos, flash->size))
+				continue;
 
-		gf->Draw();
+			setDepth(flash->depthTest, flash->depthMask);
+			flash->Draw();
+		}
 	}
 
 	rb.DrawElements(GL_TRIANGLES);

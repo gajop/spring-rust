@@ -484,7 +484,7 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 		grassDrawer->DrawShadow();
 	}
 
-	if ((shadowGenBits & SHADOWGEN_BIT_PROJ) != 0 && SimRenderBridge::RenderSnapshotPtr() == nullptr){
+	if ((shadowGenBits & SHADOWGEN_BIT_PROJ) != 0) {
 		projectileDrawer->DrawShadowOpaque();
 	}
 	if ((shadowGenBits & SHADOWGEN_BIT_MODEL) != 0) {
@@ -534,8 +534,7 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 
 	//transparent pass, comes last
 	if ((shadowGenBits & SHADOWGEN_BIT_PROJ) != 0) {
-		if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
-			projectileDrawer->DrawShadowTransparent();
+		projectileDrawer->DrawShadowTransparent();
 		eventHandler.DrawShadowPassTransparent();
 	}
 

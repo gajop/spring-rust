@@ -68,16 +68,22 @@ void CTracerProjectile::Update()
 void CTracerProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	drawLength = std::min(drawLength, 3.0f);
+	DrawVertices(CaptureDrawVertices());
+}
 
+std::array<VA_TYPE_TC, 2> CTracerProjectile::CaptureDrawVertices()
+{
+	drawLength = std::min(drawLength, 3.0f);
+	const SColor color{1.0f, 1.0f, 0.1f, 0.4f};
+	constexpr float t = 1.0f / 16.0f;
+	return {{{drawPos, t, t, color}, {drawPos - dir * drawLength, t, t, color}}};
+}
+
+void CTracerProjectile::DrawVertices(const std::array<VA_TYPE_TC, 2>& vertices)
+{
 	auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_TC>();
 	auto& sh = rb.GetShader();
-
-	SColor col = SColor{ 1.0f, 1.0f, 0.1f, 0.4f };
-	const float t = 1.0f / 16.0f;
-
-	rb.AddVertex({ drawPos                   , t, t, col });
-	rb.AddVertex({ drawPos - dir * drawLength, t, t, col });
+	rb.AddVertices(vertices.begin(), vertices.end());
 
 	sh.Enable();
 	rb.DrawArrays(GL_LINES);

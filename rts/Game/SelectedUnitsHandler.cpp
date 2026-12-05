@@ -1017,11 +1017,39 @@ void CSelectedUnitsHandler::SelectCycle(const std::string& command)
 }
 
 
+namespace {
+struct SelectionFootprint {
+	float3 pos;
+	int unitX;
+	int unitZ;
+	int moveX;
+	int moveZ;
+};
+
+std::vector<SelectionFootprint> snapshotSelection;
+
+SelectionFootprint GetSelectionFootprint(const CUnit& unit)
+{
+	const int x = (unit.xsize * SQUARE_SIZE) >> 1;
+	const int z = (unit.zsize * SQUARE_SIZE) >> 1;
+	return {unit.drawPos, x, z,
+		unit.moveDef != nullptr ? (unit.moveDef->xsize * SQUARE_SIZE) >> 1 : x,
+		unit.moveDef != nullptr ? (unit.moveDef->zsize * SQUARE_SIZE) >> 1 : z};
+}
+}
+
+void CSelectedUnitsHandler::CaptureDraw()
+{
+	snapshotSelection.clear();
+	for (int id : selectedUnits) {
+		if (const auto* unit = unitHandler.GetUnit(id); unit != nullptr && !unit->GetIsIcon())
+			snapshotSelection.push_back(GetSelectionFootprint(*unit));
+	}
+}
+
 void CSelectedUnitsHandler::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
-		return;
 	glDisable(GL_TEXTURE_2D);
 	glDepthMask(false);
 	glDisable(GL_DEPTH_TEST);
@@ -1037,50 +1065,32 @@ void CSelectedUnitsHandler::Draw()
 	color2.b = 255 - color2.b;
 
 	if (color1.a > 0) {
-		const auto* unitSet = &selectedUnits;
-
-		// note: units in this set are not necessarily all selected themselves,
-		// so we check IsUnitSelected for each
-		if (selectedGroup != -1) {
-			const CGroupHandler* gh = &uiGroupHandlers[gu->myTeam];
-			const CGroup* g = gh->GetGroup(selectedGroup);
-
-			unitSet = &g->units;
-		}
-
-		static auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
-
-		for (const int unitID : *unitSet) {
-			const CUnit* unit = unitHandler.GetUnit(unitID);
-			const MoveDef* moveDef = unit->moveDef;
-
-			if (unit->GetIsIcon())
-				continue;
-			if (!IsUnitSelected(unit))
-				continue;
-
-			const int
-				uhxsize = (unit->xsize * SQUARE_SIZE) >> 1,
-				uhzsize = (unit->zsize * SQUARE_SIZE) >> 1,
-				mhxsize = (moveDef == nullptr) ? uhxsize : ((moveDef->xsize * SQUARE_SIZE) >> 1),
-				mhzsize = (moveDef == nullptr) ? uhzsize : ((moveDef->zsize * SQUARE_SIZE) >> 1);
-
-			// UnitDef footprint corners
-			rb.AddQuadLines(
-				{ float3(unit->drawPos.x + uhxsize, unit->drawPos.y, unit->drawPos.z + uhzsize), color1 },
-				{ float3(unit->drawPos.x - uhxsize, unit->drawPos.y, unit->drawPos.z + uhzsize), color1 },
-				{ float3(unit->drawPos.x - uhxsize, unit->drawPos.y, unit->drawPos.z - uhzsize), color1 },
-				{ float3(unit->drawPos.x + uhxsize, unit->drawPos.y, unit->drawPos.z - uhzsize), color1 }
-			);
-
-			if (globalRendering->drawDebug && (mhxsize != uhxsize || mhzsize != uhzsize)) {
-				// MoveDef footprint corners
+		auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
+		const auto emit = [&](const SelectionFootprint& footprint) {
+			const auto addBox = [&](int x, int z, SColor color) {
+				const float3& pos = footprint.pos;
 				rb.AddQuadLines(
-					{ float3(unit->drawPos.x + mhxsize, unit->drawPos.y, unit->drawPos.z + mhzsize), color2 },
-					{ float3(unit->drawPos.x - mhxsize, unit->drawPos.y, unit->drawPos.z + mhzsize), color2 },
-					{ float3(unit->drawPos.x - mhxsize, unit->drawPos.y, unit->drawPos.z - mhzsize), color2 },
-					{ float3(unit->drawPos.x + mhxsize, unit->drawPos.y, unit->drawPos.z - mhzsize), color2 }
+					{pos + float3(x, 0, z), color},
+					{pos + float3(-x, 0, z), color},
+					{pos + float3(-x, 0, -z), color},
+					{pos + float3(x, 0, -z), color}
 				);
+			};
+			addBox(footprint.unitX, footprint.unitZ, color1);
+			if (globalRendering->drawDebug && (footprint.unitX != footprint.moveX || footprint.unitZ != footprint.moveZ))
+				addBox(footprint.moveX, footprint.moveZ, color2);
+		};
+		if (SimRenderBridge::IsDrawingWorld()) {
+			for (const auto& footprint : snapshotSelection)
+				emit(footprint);
+		} else {
+			const auto* unitSet = &selectedUnits;
+			if (selectedGroup != -1)
+				unitSet = &uiGroupHandlers[gu->myTeam].GetGroup(selectedGroup)->units;
+			for (int id : *unitSet) {
+				const auto* unit = unitHandler.GetUnit(id);
+				if (unit != nullptr && !unit->GetIsIcon() && IsUnitSelected(unit))
+					emit(GetSelectionFootprint(*unit));
 			}
 		}
 
@@ -1305,41 +1315,45 @@ void CSelectedUnitsHandler::PossibleCommandChange(CUnit* sender)
 // CMiniMap::DrawForReal --> DrawCommands
 void CSelectedUnitsHandler::DrawCommands()
 {
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+	if (SimRenderBridge::IsDrawingWorld())
 		return;
-	glDisable(GL_TEXTURE_2D);
-	glDisable(GL_DEPTH_TEST);
-
+	const bool capture = commandDrawer->IsCapturing();
 	lineDrawer.Configure(cmdColors.UseColorRestarts(),
 	                     cmdColors.UseRestartColor(),
 	                     cmdColors.restart,
 	                     cmdColors.RestartAlpha());
 	lineDrawer.SetupLineStipple();
 
-	glEnable(GL_BLEND);
-	glBlendFunc((GLenum) cmdColors.QueuedBlendSrc(), (GLenum) cmdColors.QueuedBlendDst());
-
-	glLineWidth(cmdColors.QueuedLineWidth());
+	if (!capture) {
+		glDisable(GL_TEXTURE_2D);
+		glDisable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc((GLenum) cmdColors.QueuedBlendSrc(), (GLenum) cmdColors.QueuedBlendDst());
+		glLineWidth(cmdColors.QueuedLineWidth());
+	}
 
 	if (selectedGroup != -1) {
 		const auto& groupHandler = uiGroupHandlers[gu->myTeam];
 		const auto& groupUnits = groupHandler.GetGroup(selectedGroup)->units;
 
 		for (const int unitID: groupUnits) {
-			commandDrawer->Draw((unitHandler.GetUnit(unitID))->commandAI);
+			if (const auto* unit = unitHandler.GetUnit(unitID); unit != nullptr && unit->commandAI != nullptr)
+				commandDrawer->Draw(unit->commandAI);
 		}
 	} else {
 		for (const int unitID: selectedUnits) {
-			commandDrawer->Draw((unitHandler.GetUnit(unitID))->commandAI);
+			if (const auto* unit = unitHandler.GetUnit(unitID); unit != nullptr && unit->commandAI != nullptr)
+				commandDrawer->Draw(unit->commandAI);
 		}
 	}
 
 	// draw the commands from AIs
 	waitCommandsAI.DrawCommands();
 
-	glLineWidth(1.0f);
-
-	glEnable(GL_DEPTH_TEST);
+	if (!capture) {
+		glLineWidth(1.0f);
+		glEnable(GL_DEPTH_TEST);
+	}
 }
 
 

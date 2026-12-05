@@ -372,6 +372,7 @@ class CEventClient
 		virtual bool DrawFeatureByID(int id) { return false; }
 		virtual bool DrawShield(const CUnit* unit, const CWeapon* weapon) { return false; }
 		virtual bool DrawProjectile(const CProjectile* projectile) { return false; }
+		virtual bool DrawProjectileByID(int id) { return false; }
 		virtual bool DrawMaterial(const LuaMaterial* material) { return false; }
 
 		virtual void DrawOpaqueUnitsLua(bool deferredPass, bool drawReflection, bool drawRefraction) {}

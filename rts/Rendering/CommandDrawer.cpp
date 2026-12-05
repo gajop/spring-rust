@@ -63,13 +63,48 @@ void CommandDrawer::AddLuaQueuedUnit(const CUnit* unit, int queueDrawDepth) {
 	luaQueuedUnitSet.insert({ unit->id, queueDrawDepth });
 }
 
-void CommandDrawer::DrawLuaQueuedUnitSetCommands() const
+void CommandDrawer::BeginCapture()
 {
-	if (luaQueuedUnitSet.empty())
+	circles.clear();
+	capture = true;
+}
+
+void CommandDrawer::EndCapture()
+{
+	capture = false;
+}
+
+void CommandDrawer::DrawCommandCircle(const float3& center, float radius, const SColor& color, uint32_t resolution) const
+{
+	if (capture)
+		circles.push_back({center, radius, color, resolution});
+	else
+		glSurfaceCircle(center, radius, color, resolution);
+}
+
+void CommandDrawer::DrawCapturedCircles() const
+{
+	if (circles.empty())
 		return;
 
 	glDisable(GL_TEXTURE_2D);
 	glDisable(GL_DEPTH_TEST);
+	glEnable(GL_BLEND);
+	glBlendFunc((GLenum)cmdColors.QueuedBlendSrc(), (GLenum)cmdColors.QueuedBlendDst());
+	glLineWidth(cmdColors.QueuedLineWidth());
+
+	for (const auto& circle : circles)
+		glSurfaceCircle(circle.center, circle.radius, circle.color, circle.resolution);
+
+	glLineWidth(1.0f);
+	glEnable(GL_DEPTH_TEST);
+	circles.clear();
+}
+
+void CommandDrawer::DrawLuaQueuedUnitSetCommands() const
+{
+	if (luaQueuedUnitSet.empty())
+		return;
 
 	lineDrawer.Configure(cmdColors.UseColorRestarts(),
 	                     cmdColors.UseRestartColor(),
@@ -77,11 +112,13 @@ void CommandDrawer::DrawLuaQueuedUnitSetCommands() const
 	                     cmdColors.RestartAlpha());
 	lineDrawer.SetupLineStipple();
 
-	glEnable(GL_BLEND);
-	glBlendFunc((GLenum)cmdColors.QueuedBlendSrc(),
-	            (GLenum)cmdColors.QueuedBlendDst());
-
-	glLineWidth(cmdColors.QueuedLineWidth());
+	if (!capture) {
+		glDisable(GL_TEXTURE_2D);
+		glDisable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc((GLenum)cmdColors.QueuedBlendSrc(), (GLenum)cmdColors.QueuedBlendDst());
+		glLineWidth(cmdColors.QueuedLineWidth());
+	}
 
 	for (const auto& [unitID, qDrawDepth] : luaQueuedUnitSet) {
 		const CUnit* unit = unitHandler.GetUnit(unitID);
@@ -92,8 +129,10 @@ void CommandDrawer::DrawLuaQueuedUnitSetCommands() const
 		Draw(unit->commandAI, qDrawDepth);
 	}
 
-	glLineWidth(1.0f);
-	glEnable(GL_DEPTH_TEST);
+	if (!capture) {
+		glLineWidth(1.0f);
+		glEnable(GL_DEPTH_TEST);
+	}
 }
 
 void CommandDrawer::DrawCommands(const CCommandAI* cai, int queueDrawDepth) const
@@ -207,7 +246,7 @@ void CommandDrawer::DrawAirCAICommands(const CAirCAI* cai, int queueDrawDepth) c
 				lineDrawer.DrawLineAndIcon(cmdID, endPos, cmdColors.attack);
 				lineDrawer.Break(endPos, cmdColors.attack);
 
-				glSurfaceCircle(endPos, ci->GetParam(3), { cmdColors.attack }, cmdCircleResolution);
+				DrawCommandCircle(endPos, ci->GetParam(3), { cmdColors.attack }, cmdCircleResolution);
 
 				lineDrawer.RestartWithColor(cmdColors.attack);
 			} break;
@@ -270,7 +309,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 				// draw metal extraction range
 				if (bi.def->extractRange > 0.0f) {
 					lineDrawer.Break(bi.pos, cmdColors.build);
-					glSurfaceCircle(bi.pos, bi.def->extractRange, { cmdColors.rangeExtract }, 40.0f);
+					DrawCommandCircle(bi.pos, bi.def->extractRange, { cmdColors.rangeExtract }, 40.0f);
 					lineDrawer.Restart();
 				}
 			}
@@ -302,7 +341,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 				lineDrawer.DrawLineAndIcon(cmdID, endPos, cmdColors.restore);
 				lineDrawer.Break(endPos, cmdColors.restore);
 
-				glSurfaceCircle(endPos, ci->GetParam(3), { cmdColors.restore }, cmdCircleResolution);
+				DrawCommandCircle(endPos, ci->GetParam(3), { cmdColors.restore }, cmdCircleResolution);
 
 				lineDrawer.RestartWithColor(cmdColors.restore);
 			} break;
@@ -336,7 +375,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 					lineDrawer.DrawLineAndIcon(cmdID, endPos, color);
 					lineDrawer.Break(endPos, color);
 
-					glSurfaceCircle(endPos, ci->GetParam(3), { color }, cmdCircleResolution);
+					DrawCommandCircle(endPos, ci->GetParam(3), { color }, cmdCircleResolution);
 
 					lineDrawer.RestartWithColor(color);
 				} else {
@@ -370,7 +409,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 					lineDrawer.DrawLineAndIcon(cmdID, endPos, color);
 					lineDrawer.Break(endPos, color);
 
-					glSurfaceCircle(endPos, ci->GetParam(3), { color }, cmdCircleResolution);
+					DrawCommandCircle(endPos, ci->GetParam(3), { color }, cmdCircleResolution);
 
 					lineDrawer.RestartWithColor(color);
 				} else {
@@ -490,7 +529,7 @@ void CommandDrawer::DrawFactoryCAICommands(const CFactoryCAI* cai, int queueDraw
 			// draw metal extraction range
 			if (bi.def->extractRange > 0.0f) {
 				lineDrawer.Break(bi.pos, cmdColors.build);
-				glSurfaceCircle(bi.pos, bi.def->extractRange, { cmdColors.rangeExtract }, 40.0f);
+				DrawCommandCircle(bi.pos, bi.def->extractRange, { cmdColors.rangeExtract }, 40.0f);
 				lineDrawer.Restart();
 			}
 		}
@@ -569,7 +608,7 @@ void CommandDrawer::DrawMobileCAICommands(const CMobileCAI* cai, int queueDrawDe
 					lineDrawer.DrawLineAndIcon(cmdID, endPos, cmdColors.load);
 					lineDrawer.Break(endPos, cmdColors.load);
 
-					glSurfaceCircle(endPos, ci->GetParam(3), { cmdColors.load }, cmdCircleResolution);
+					DrawCommandCircle(endPos, ci->GetParam(3), { cmdColors.load }, cmdCircleResolution);
 
 					lineDrawer.RestartWithColor(cmdColors.load);
 				} else {
@@ -588,7 +627,7 @@ void CommandDrawer::DrawMobileCAICommands(const CMobileCAI* cai, int queueDrawDe
 					lineDrawer.DrawLineAndIcon(cmdID, endPos, cmdColors.unload);
 					lineDrawer.Break(endPos, cmdColors.unload);
 
-					glSurfaceCircle(endPos, ci->GetParam(3), { cmdColors.unload }, cmdCircleResolution);
+					DrawCommandCircle(endPos, ci->GetParam(3), { cmdColors.unload }, cmdCircleResolution);
 
 					lineDrawer.RestartWithColor(cmdColors.unload);
 				}
@@ -639,7 +678,7 @@ void CommandDrawer::DrawDefaultCommand(const Command& c, const CUnit* owner) con
 			} else {
 				lineDrawer.DrawLineAndIcon(dd->cmdIconID, endPos, dd->color);
 				lineDrawer.Break(endPos, dd->color);
-				glSurfaceCircle(endPos, c.GetParam(3), { dd->color }, cmdCircleResolution);
+				DrawCommandCircle(endPos, c.GetParam(3), { dd->color }, cmdCircleResolution);
 				lineDrawer.RestartWithColor(dd->color);
 			}
 

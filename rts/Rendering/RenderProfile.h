@@ -51,6 +51,28 @@ namespace RenderProfile {
 		}
 	}
 
+	// Additional work counters are emitted with sampled frames for benchmark
+	// receipts. The version 1 engine-to-script frame records keep their layout.
+	enum class WorkPass { ProjectileShadows, TransparentProjectileShadows, GroundFlashes, Ghosts, Count };
+	class WorkScope {
+	public:
+		explicit WorkScope(WorkPass pass);
+		~WorkScope();
+		WorkScope(const WorkScope&) = delete;
+		WorkScope& operator=(const WorkScope&) = delete;
+
+	private:
+		WorkPass pass;
+		Work* work;
+		Work before;
+	};
+
+	void CountDecals(uint64_t count);
+	void CountNanoParticles(uint64_t count);
+	void CountLegacyParticles(uint64_t count, bool shadow);
+	void RecordOverlapStep(uint32_t simFrames, uint64_t stepUs, uint64_t publishUs, uint64_t joinUs);
+	bool CollectOverlapStep();
+
 	void AddModel(ModelKind kind, int32_t id, uint32_t lod);
 
 	// A legacy model can submit several pieces, or none when all pieces are hidden.

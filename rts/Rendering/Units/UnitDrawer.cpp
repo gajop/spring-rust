@@ -44,6 +44,7 @@
 #include "Rendering/Common/ModelDrawerHelpers.h"
 #include "Rendering/Models/3DModelVAO.hpp"
 #include "Rendering/Models/ModelsMemStorage.h"
+#include "Rendering/ModelsDataUploader.h"
 
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/GlobalConstants.h"
@@ -184,8 +185,114 @@ void CUnitDrawer::InitStatic()
 	}
 }
 
+namespace {
+	struct GhostDraw {
+		const S3DModel* model;
+		float3 pos;
+		int facing;
+		int team;
+		uint16_t palette;
+		uint32_t transform;
+		uint32_t uniforms;
+		uint32_t bindPose;
+	};
+
+	// Grouped by model, whether a ghost is dead, and its last radar status.
+	using GhostBin = std::tuple<int, int, int>;
+	std::map<GhostBin, std::vector<GhostDraw>> ghostDrawBins;
+}
+
+void CUnitDrawer::CaptureGhosts()
+{
+	for (auto& [key, ghosts] : ghostDrawBins)
+		ghosts.clear();
+	if (gu->spectatingFullView)
+		return;
+
+	const bool legacy = modelDrawerState->IsLegacy();
+	const auto capture = [&](const S3DModel* model, const float3& pos, int facing, int team,
+		uint16_t palette, size_t transform, int group) {
+		if (!legacy && transform == TransformsMemStorage::INVALID_INDEX)
+			return;
+		ghostDrawBins[{model->type, group, model->textureType}].push_back({model, pos, facing, team, palette,
+			static_cast<uint32_t>(transform), static_cast<uint32_t>(modelUniformsStorage.GetObjOffset(model)),
+			static_cast<uint32_t>(transformsUploader.GetElemOffset(model))});
+	};
+
+	for (int type = MODELTYPE_3DO; type < MODELTYPE_CNT; ++type) {
+		for (const auto* ghost : modelDrawerData->GetDeadGhostBuildings(gu->myAllyTeam, type)) {
+			const auto* model = ghost->GetModel();
+			if (!worldDrawBounds::Contains(ghost->pos) || !camera->InView(ghost->pos, model->GetDrawRadius()))
+				continue;
+			capture(model, ghost->pos, ghost->facing, ghost->team, ghost->paletteIndex,
+				ghost->worldTransformAlloc.GetOffset(false), 0);
+		}
+
+		for (const auto& ghost : modelDrawerData->GetLiveGhostBuildings(gu->myAllyTeam, type)) {
+			const CUnit* unit = ghost.unit;
+			if (!worldDrawBounds::Contains(unit->drawPos) || (!legacy && !camera->InView(unit->pos, unit->model->GetDrawRadius())))
+				continue;
+			const auto* decoy = unit->unitDef->decoyDef;
+			const auto* model = decoy == nullptr ? unit->model : decoy->LoadModel();
+			if (model->type != type)
+				continue;
+			const bool radar = (unit->losStatus[gu->myAllyTeam] & LOS_CONTRADAR) != 0;
+			capture(model, unit->drawPos, unit->buildFacing, ghost.team, ghost.paletteIndex,
+				modelDrawerData->GetLiveGhostTransform(unit), radar ? 2 : 1);
+		}
+	}
+}
+
+void CUnitDrawer::DrawCapturedGhosts() const
+{
+	RenderProfile::WorkScope profile(RenderProfile::WorkPass::Ghosts);
+	if (std::ranges::none_of(ghostDrawBins, [](const auto& bin) { return !bin.second.empty(); }))
+		return;
+
+	SetupAlphaDrawing(false);
+	const bool legacy = modelDrawerState->IsLegacy();
+	auto& vao = S3DModelVAO::GetInstance();
+	const auto oldMode = modelDrawerState->SetMatrixMode(ShaderMatrixModes::ARRAY_MATMODE);
+	if (!legacy)
+		vao.Bind();
+	for (const auto& [key, ghosts] : ghostDrawBins) {
+		if (ghosts.empty())
+			continue;
+
+		const auto [type, group, texture] = key;
+		const float color = group == 2 ? 0.9f : 0.6f;
+		const float alpha = group == 2 ? IModelDrawerState::alphaValues.z : IModelDrawerState::alphaValues.y;
+		CModelDrawerHelper::PushModelRenderState(type);
+		CModelDrawerHelper::BindModelTypeTexture(type, texture);
+		if (legacy) {
+			glColor4f(color, color, color, alpha);
+			for (const auto& ghost : ghosts) {
+				glPushMatrix();
+				glTranslatef3(ghost.pos);
+				glRotatef(ghost.facing * 90.0f, 0, 1, 0);
+				SetTeamColor(ghost.team, alpha);
+				ghost.model->DrawStatic();
+				glPopMatrix();
+			}
+		} else {
+			modelDrawerState->SetColorMultiplier(color, color, color, alpha);
+			modelDrawerState->SetTeamColor(0, alpha);
+			for (const auto& ghost : ghosts)
+				vao.AddStaticSnapshotInstance(ghost.model, ghost.transform, ghost.uniforms, ghost.bindPose, ghost.palette);
+			vao.Submit(GL_TRIANGLES, false);
+		}
+		CModelDrawerHelper::PopModelRenderState(type);
+	}
+	if (!legacy)
+		vao.Unbind();
+	modelDrawerState->SetMatrixMode(oldMode);
+	modelDrawerState->SetColorMultiplier(IModelDrawerState::alphaValues.x);
+	ResetAlphaDrawing(false);
+}
+
 void CUnitDrawer::KillStatic(bool reload)
 {
+	ghostDrawBins.clear();
 	CModelDrawerBase<CUnitDrawerData, CUnitDrawer>::KillStatic(reload);
 
 	shaderHandler->ReleaseProgramObjects("[Icons]");
@@ -1250,6 +1357,7 @@ void CUnitDrawerGLSL::DrawAlphaObjectsAux(int modelType) const
 
 void CUnitDrawerGLSL::DrawGhostedBuildings(int modelType) const
 {
+	RenderProfile::WorkScope profile(RenderProfile::WorkPass::Ghosts);
 	RECOIL_DETAILED_TRACY_ZONE;
 	const auto& deadGhostedBuildings = modelDrawerData->GetDeadGhostBuildings(gu->myAllyTeam, modelType);
 	const auto& liveGhostedBuildings = modelDrawerData->GetLiveGhostBuildings(gu->myAllyTeam, modelType);
@@ -2247,6 +2355,7 @@ void CUnitDrawerGL4::DrawLuaDrawObjectsLegacy(LuaDrawPass pass, bool deferredPas
 
 void CUnitDrawerGL4::DrawGhostedBuildings(int modelType) const
 {
+	RenderProfile::WorkScope profile(RenderProfile::WorkPass::Ghosts);
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	auto& smv = S3DModelVAO::GetInstance();

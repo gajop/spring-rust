@@ -547,6 +547,28 @@ bool S3DModelVAO::AddToSubmission(const UnitDef* unitDef, uint16_t paletteIndex)
 	return AddToSubmissionImpl(unitDef, model->indxStart, model->indxCount, paletteIndex);
 }
 
+bool S3DModelVAO::AddSnapshotInstance(const S3DModel* model, uint32_t transform, uint32_t uniforms,
+	uint32_t bindPose, uint16_t paletteIndex, bool feature, int id)
+{
+	const auto index = model->indxStart;
+	const auto count = model->indxCount;
+	if (!EmplaceInstance(index, count, transform, paletteIndex, static_cast<uint16_t>(model->numPieces), uniforms, bindPose))
+		return false;
+
+	if (RenderProfile::currentWork != nullptr) {
+		const auto kind = feature ? RenderProfile::ModelKind::Feature : RenderProfile::ModelKind::Unit;
+		modelDataToInstance.at(SIndexAndCount{index, count}).profiledModels.push_back({id, kind});
+	}
+	return true;
+}
+
+bool S3DModelVAO::AddStaticSnapshotInstance(const S3DModel* model, uint32_t transform,
+	uint32_t uniforms, uint32_t bindPose, uint16_t paletteIndex)
+{
+	return EmplaceInstance(model->indxStart, model->indxCount, transform, paletteIndex,
+		static_cast<uint16_t>(model->numPieces), uniforms, bindPose);
+}
+
 bool S3DModelVAO::AddStaticInstance(const S3DModel* model, uint32_t worldTransformOffset, uint16_t paletteIndex)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

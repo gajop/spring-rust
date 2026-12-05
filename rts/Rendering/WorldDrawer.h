@@ -14,6 +14,7 @@ public:
 	void Update(bool newSimFrame);
 	void Draw(unsigned int worldFBO = 0) const;
 
+	void CaptureWorldDraw() const;
 	void DrawShadows() const;
 	void UpdateEnvironmentTextures() const;
 	void ResetMVPMatrices() const;

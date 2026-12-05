@@ -382,6 +382,7 @@ public:
 	bool DrawFeatureByID(int id) override;
 	bool DrawShield(const CUnit* unit, const CWeapon* weapon) override;
 	bool DrawProjectile(const CProjectile* projectile) override;
+	bool DrawProjectileByID(int id) override;
 	bool DrawMaterial(const LuaMaterial* material) override;
 
 	// Unsynced events

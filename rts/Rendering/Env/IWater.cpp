@@ -165,8 +165,11 @@ void IWater::DrawReflections(const double* clipPlaneEqs, bool drawGround, bool d
 		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
 			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
+			projectileDrawer->DrawOpaque(true, false);
 			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
 			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+			projectileDrawer->DrawAlpha(true, false, true, false);
+			NanoParticles::Draw(true, false, true, false);
 		} else {
 			unitDrawer->Draw(true);
 			featureDrawer->Draw(true);
@@ -215,8 +218,11 @@ void IWater::DrawRefractions(const double* clipPlaneEqs, bool drawGround, bool d
 		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
 			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
+			projectileDrawer->DrawOpaque(false, true);
 			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
 			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+			projectileDrawer->DrawAlpha(false, true, false, true);
+			NanoParticles::Draw(false, true, false, true);
 		} else {
 			unitDrawer->Draw(false, true);
 			featureDrawer->Draw(false, true);

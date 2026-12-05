@@ -82,6 +82,11 @@ public:
 
 	bool AddToSubmission(const UnitDef* unitDef, uint16_t paletteIndex);
 
+	bool AddSnapshotInstance(const S3DModel* model, uint32_t transform, uint32_t uniforms,
+		uint32_t bindPose, uint16_t paletteIndex, bool feature, int id);
+
+	bool AddStaticSnapshotInstance(const S3DModel* model, uint32_t transform, uint32_t uniforms,
+		uint32_t bindPose, uint16_t paletteIndex);
 	bool AddStaticInstance(const S3DModel* model, uint32_t worldTransformOffset, uint16_t paletteIndex);
 
 	void Submit(GLenum mode = GL_TRIANGLES, bool bindUnbind = false);

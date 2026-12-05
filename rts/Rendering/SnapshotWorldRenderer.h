@@ -11,7 +11,8 @@ class CMatrix44f;
 namespace SnapshotWorldRenderer {
 
 void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap);
-void UpdateFeatureTransforms(const SimRenderBridge::RenderSnapshot& snap);
+void CaptureLivePoses(const SimRenderBridge::RenderSnapshot& snap);
+void CaptureModelPasses(const SimRenderBridge::RenderSnapshot& snap);
 
 bool HasShadowReceivers(const SimRenderBridge::RenderSnapshot& snap);
 

@@ -273,6 +273,7 @@ bool CGame::ClientReadNet()
 	const spring_time msgProcEndTime = spring_gettime() + spring_msecs(GetNetMessageProcessingTimeLimit());
 
 	const bool onSimThread = SimRenderBridge::IsSimThread();
+	const int firstSimFrame = gs->frameNum;
 	const bool haveServerDemo = (gameServer != nullptr && gameServer->GetDemoReader() != nullptr);
 	const bool haveClientDemo = (clientNet->GetDemoRecorder() != nullptr);
 
@@ -295,6 +296,12 @@ bool CGame::ClientReadNet()
 			// when playing the copied demo this would cause desync warning spam,
 			// so alter all source demo response packets before saving them again
 			std::shared_ptr<const netcode::RawPacket> peekPacket = clientNet->Peek(0);
+
+			// Always allow the first queued frame so a short or minimized draw
+			// cannot starve simulation. Keep later frame packets in order.
+			if (onSimThread && gs->frameNum != firstSimFrame && SimRenderBridge::WorldDrawFinished() &&
+				peekPacket != nullptr && (peekPacket->data[0] == NETMSG_NEWFRAME || peekPacket->data[0] == NETMSG_KEYFRAME))
+				break;
 
 			if (peekPacket != nullptr && peekPacket->data[0] == NETMSG_SYNCRESPONSE) {
 				if (haveServerDemo && haveClientDemo && gs->godMode != 0) {

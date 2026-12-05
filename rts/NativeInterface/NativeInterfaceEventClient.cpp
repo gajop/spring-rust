@@ -882,8 +882,12 @@ bool NativeInterfaceEventClient::DrawShield(const CUnit* unit, const CWeapon* we
 }
 
 bool NativeInterfaceEventClient::DrawProjectile(const CProjectile* projectile) {
+	return DrawProjectileByID((projectile != nullptr) ? projectile->id : -1);
+}
+
+bool NativeInterfaceEventClient::DrawProjectileByID(int id) {
 	DrawProjectileQuery query = {
-		.projectileID = (projectile != nullptr) ? projectile->id : -1,
+		.projectileID = id,
 		.drawMode = (game != nullptr) ? static_cast<int>(game->GetDrawMode()) : 0,
 	};
 	bool wasmValue = false;

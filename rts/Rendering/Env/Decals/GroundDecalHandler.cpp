@@ -7,6 +7,7 @@
 #include "GroundDecal.h"
 #include "GroundDecalHandler.h"
 #include "System/SimRenderBridge.h"
+#include "Rendering/RenderProfile.h"
 #include "Game/Camera.h"
 #include "Game/GameHelper.h"
 #include "Game/GameSetup.h"
@@ -747,10 +748,11 @@ void CGroundDecalHandler::DumpAtlasTextures(const std::string& fileExt)
 	atlasTex->DumpTexture(fileExt);
 }
 
-void CGroundDecalHandler::Draw()
+void CGroundDecalHandler::PrepareDraw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
+	preparedDecalCount = 0;
 	if (!GetDrawDecals())
 		return;
 
@@ -793,6 +795,22 @@ void CGroundDecalHandler::Draw()
 		decalsUpdateList.ResetNeedUpdateAll();
 	}
 
+	preparedDecalCount = decals.size();
+	preparedDecalFrame = std::max(gs->frameNum, 0) + globalRendering->timeOffset;
+	if (decalShader->IsReloadRequested()) {
+		ReloadDecalShaders();
+		decalShader->SetReloadComplete();
+	}
+}
+
+void CGroundDecalHandler::Draw()
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	if (!SimRenderBridge::IsDrawingWorld())
+		PrepareDraw();
+	if (preparedDecalCount == 0)
+		return;
+
 	using namespace GL::State;
 
 	auto state = GL::SubState(
@@ -810,10 +828,6 @@ void CGroundDecalHandler::Draw()
 
 	const bool visWater = smfDrawer->GetReadMap()->HasVisibleWater();
 
-	if (decalShader->IsReloadRequested()) {
-		ReloadDecalShaders();
-		decalShader->SetReloadComplete();
-	}
 
 	decalShader->SetFlag("HAVE_SHADOWS", shadowHandler.ShadowsLoaded());
 	decalShader->SetFlag("HAVE_INFOTEX", infoTextureHandler->IsEnabled());
@@ -827,12 +841,14 @@ void CGroundDecalHandler::Draw()
 	}
 
 	decalShader->SetUniform("infoTexIntensityMul", float(infoTextureHandler->InMetalMode()) + 1.0f);
-	decalShader->SetUniform("curAdjustedFrame", std::max(gs->frameNum, 0) + globalRendering->timeOffset);
+	decalShader->SetUniform("curAdjustedFrame", preparedDecalFrame);
 	if (shadowHandler.ShadowsLoaded())
 		decalShader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
 
 	vao.Bind();
-	glDrawArraysInstanced(GL_TRIANGLES, 0, 36, decals.size());
+	RenderProfile::CountDecals(preparedDecalCount);
+	RenderProfile::AddDraw(GL_TRIANGLES, 36, preparedDecalCount);
+	glDrawArraysInstanced(GL_TRIANGLES, 0, 36, preparedDecalCount);
 	vao.Unbind();
 
 	decalShader->Disable();
@@ -1654,12 +1670,6 @@ void CGroundDecalHandler::GameFramePost(int frameNum)
 		);
 	}
 #endif
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		if (frameNum % 16 == 0)
-			CompactDecalsVector(frameNum);
-		return;
-	}
-
 	// can't call AddTrack() directly in the loop below as it messes with decalOwners iteration order
 	std::vector<const CUnit*> deferredTrackUpdate;
 
@@ -1716,9 +1726,6 @@ void CGroundDecalHandler::GhostCreated(const CSolidObject* object, const GhostSo
 
 
 void CGroundDecalHandler::ExplosionOccurred(const CExplosionParams& event) {
-	if (SimRenderBridge::IsSimThread())
-		return;
-
 	if ((event.weaponDef != nullptr) && !event.weaponDef->visuals.explosionScar)
 		return;
 

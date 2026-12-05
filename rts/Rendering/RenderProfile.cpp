@@ -5,11 +5,13 @@
 #include <array>
 #include <cassert>
 #include <chrono>
+#include <cstdlib>
 #include <unordered_map>
 #include <vector>
 
 #include "Rendering/GL/myGL.h"
 #include "System/Platform/Threading.h"
+#include "System/Log/ILog.h"
 
 namespace RenderProfile {
 thread_local Work* currentWork = nullptr;
@@ -67,6 +69,12 @@ size_t historyCount = 0;
 size_t pendingStart = 0;
 size_t pendingCount = 0;
 PendingFrame* frame = nullptr;
+bool extraStats = false;
+std::array<Work, static_cast<size_t>(WorkPass::Count)> extraWork;
+uint64_t decals = 0;
+uint64_t nanoParticles = 0;
+std::array<uint64_t, 2> legacyParticles;
+
 std::array<Pass, PassCount> stack;
 size_t depth = 0;
 std::array<std::array<std::vector<uint32_t>, 2>, PassCount> modelStamps;
@@ -161,6 +169,56 @@ void Collect(uint32_t drawFrame)
 }
 }
 
+WorkScope::WorkScope(WorkPass pass): pass(pass), work(extraStats ? currentWork : nullptr)
+{
+	if (work != nullptr)
+		before = *work;
+}
+
+WorkScope::~WorkScope()
+{
+	if (work == nullptr)
+		return;
+
+	auto& total = extraWork[static_cast<size_t>(pass)];
+	total.drawCalls += work->drawCalls - before.drawCalls;
+	total.drawCommands += work->drawCommands - before.drawCommands;
+	total.triangles += work->triangles - before.triangles;
+}
+
+void CountDecals(uint64_t count)
+{
+	if (extraStats)
+		decals += count;
+}
+
+void CountNanoParticles(uint64_t count)
+{
+	if (extraStats)
+		nanoParticles += count;
+}
+
+void CountLegacyParticles(uint64_t count, bool shadow)
+{
+	if (extraStats)
+		legacyParticles[shadow] += count;
+}
+
+bool CollectOverlapStep()
+{
+	return extraStats;
+}
+
+void RecordOverlapStep(uint32_t simFrames, uint64_t stepUs, uint64_t publishUs, uint64_t joinUs)
+{
+	if (!extraStats)
+		return;
+
+	LOG("[overlap-step] draw=%u sim=%d steps=%u step_us=%llu publish_us=%llu join_us=%llu",
+		frame->sample.drawFrame, frame->sample.simFrame, simFrames, static_cast<unsigned long long>(stepUs),
+		static_cast<unsigned long long>(publishUs), static_cast<unsigned long long>(joinUs));
+}
+
 bool SetEnabled(bool enable)
 {
 	if (!Threading::IsMainThread())
@@ -186,6 +244,12 @@ Frame::Frame(uint32_t drawFrame, int32_t simFrame) : started(false)
 		return;
 
 	started = true;
+	static const bool workLog = std::getenv("SPRING_RENDER_WORK_LOG") != nullptr;
+	extraStats = workLog;
+	extraWork = {};
+	decals = 0;
+	nanoParticles = 0;
+	legacyParticles = {};
 	frame = &pending[(pendingStart + pendingCount) % PendingLimit];
 	frame->sample.sequence = sequence;
 	frame->sample.drawFrame = drawFrame;
@@ -222,6 +286,24 @@ void Frame::Finish()
 {
 	if (!started)
 		return;
+
+	if (extraStats && frame->sample.rows[0].visits != 0) {
+		const auto& opaque = extraWork[static_cast<size_t>(WorkPass::ProjectileShadows)];
+		const auto& transparent = extraWork[static_cast<size_t>(WorkPass::TransparentProjectileShadows)];
+		const auto& flashes = extraWork[static_cast<size_t>(WorkPass::GroundFlashes)];
+		const auto& ghosts = extraWork[static_cast<size_t>(WorkPass::Ghosts)];
+		LOG("[render-work] draw=%u sim=%d projectile_shadow_draws=%llu projectile_shadow_triangles=%llu "
+			"transparent_shadow_draws=%llu transparent_shadow_triangles=%llu flash_draws=%llu flash_triangles=%llu "
+			"decals=%llu nano_particles=%llu legacy_particles=%llu shadow_particles=%llu ghost_draws=%llu ghost_triangles=%llu",
+			frame->sample.drawFrame, frame->sample.simFrame,
+			static_cast<unsigned long long>(opaque.drawCalls), static_cast<unsigned long long>(opaque.triangles),
+			static_cast<unsigned long long>(transparent.drawCalls), static_cast<unsigned long long>(transparent.triangles),
+			static_cast<unsigned long long>(flashes.drawCalls), static_cast<unsigned long long>(flashes.triangles),
+			static_cast<unsigned long long>(decals), static_cast<unsigned long long>(nanoParticles),
+			static_cast<unsigned long long>(legacyParticles[false]), static_cast<unsigned long long>(legacyParticles[true]),
+			static_cast<unsigned long long>(ghosts.drawCalls), static_cast<unsigned long long>(ghosts.triangles));
+	}
+	extraStats = false;
 
 	assert(depth == 1);
 	BoundaryAt(Pass::Draw, Pass::Count, Pass::Draw);

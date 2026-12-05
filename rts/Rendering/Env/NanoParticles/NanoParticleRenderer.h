@@ -54,6 +54,7 @@ public:
 	/// Re-reads the config-derived shader state; called after a live config change.
 	void ConfigChanged();
 
+	void PrepareDraw();
 	void Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction);
 
 	/// Adds this frame's visible particles to the shared projectile minimap buffer.
@@ -160,6 +161,7 @@ private:
 	 */
 	std::uint32_t gatheredDrawFrame = 0;
 	int gatheredCamType = -1;
+	int preparedFrame = 0;
 	bool gatheredValid = false;
 };
 
@@ -167,6 +169,7 @@ private:
 extern Renderer* renderer;
 
 /// Null-safe wrappers for the draw call sites.
+void PrepareDraw();
 void Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction);
 void DrawOnMinimap();
 

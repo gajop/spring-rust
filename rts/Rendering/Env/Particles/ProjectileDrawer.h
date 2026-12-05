@@ -7,6 +7,7 @@
 
 #include "Sim/Projectiles/Projectile.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/Env/Particles/Classes/FlyingPiece.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/FBO.h"
 #include "Rendering/Shaders/ShaderHandler.h"
@@ -35,6 +36,7 @@ public:
 	void Kill();
 
 	void UpdateDrawFlags();
+	void CaptureWorldDraw(bool drawGround, bool drawWater);
 
 	void DrawOpaque(bool drawReflection, bool drawRefraction = false);
 	void DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction);
@@ -133,11 +135,50 @@ public:
 private:
 	static void ParseAtlasTextures(const bool, const LuaTable&, spring::unordered_set<std::string>&, CTextureAtlas*);
 
-	void DrawProjectiles(int modelType, bool drawReflection, bool drawRefraction);
-	void DrawProjectilesShadow(int modelType);
+	void DrawModelBins(int modelType, uint8_t passMask) const;
 	void DrawFlyingPieces(int modelType) const;
+	size_t FillAlphaGeometry(uint8_t passMask, bool shadow, TypedRenderBuffer<VA_TYPE_PROJ>& target,
+		std::vector<std::array<VA_TYPE_TC, 2>>* tracers = nullptr);
 
+	struct ModelProjectile {
+		const S3DModel* model;
+		const S3DModelPiece* piece;
+		CMatrix44f transform;
+		float3 spinAxis;
+		float spinAngle;
+		int team;
+		int drawId;
+		uint8_t drawFlags;
+		bool recursive;
+		bool scriptedDraw;
+	};
 	static void DrawProjectileModel(const CProjectile* projectile);
+	static void DrawProjectileModel(const ModelProjectile& projectile);
+
+	struct ParticleGeometry {
+		TypedRenderBuffer<VA_TYPE_PROJ> buffer;
+		std::vector<std::array<VA_TYPE_TC, 2>> tracers;
+		size_t particleCount = 0;
+		void Append(bool shadow) const;
+	};
+
+	struct FlashBatch {
+		size_t firstIndex;
+		size_t indexCount;
+		bool depthTest;
+		bool depthMask;
+	};
+
+	std::array<std::vector<ModelProjectile>, MODELTYPE_CNT> snapshotModels;
+	std::array<std::vector<FlyingPiece>, MODELTYPE_CNT> snapshotPieces;
+	std::array<bool, MODELTYPE_CNT> snapshotHasPieces{};
+	ParticleGeometry snapshotAlpha;
+	ParticleGeometry snapshotShadowAlpha;
+	ParticleGeometry snapshotReflectionAlpha;
+	ParticleGeometry snapshotRefractionAlpha;
+	TypedRenderBuffer<VA_TYPE_PROJ> snapshotFlashes;
+	std::vector<FlashBatch> snapshotFlashBatches;
+	bool snapshotHasFlashes = false;
 
 	void UpdatePerlin();
 	static void GenerateNoiseTex(unsigned int tex);
@@ -196,6 +237,7 @@ private:
 	size_t alphaRangeStart = 0;
 	size_t alphaRangeCount = 0;
 	unsigned int alphaRangeDrawFrame = 0;
+	size_t alphaRangeParticleCount = 0;
 
 	bool drawSorted = true;
 
