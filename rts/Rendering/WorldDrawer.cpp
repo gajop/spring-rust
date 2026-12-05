@@ -8,7 +8,9 @@
 #include "WorldDrawer.h"
 
 #include "Rendering/RenderProfile.h"
+#include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Rendering/Env/CubeMapHandler.h"
@@ -225,9 +227,20 @@ void CWorldDrawer::UpdatePoses()
 	// raycasts them for icon zoom distance.
 	readMap->UpdateDraw(numUpdates == 0);
 	readMapDrawUpdated = true;
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	if (snap != nullptr) {
+		// The simulation is parked. Give the shared cullers the same render
+		// parameters as the snapshot, including changes from texture streaming.
+		for (auto* unit : CUnitDrawer::GetUnsortedUnits())
+			unit->noDraw = SimRenderBridge::GetRenderUnitNoDraw(unit->id, unit->noDraw);
+		for (auto* feature : CFeatureDrawer::GetUnsortedFeatures()) {
+			feature->noDraw = SimRenderBridge::GetRenderFeatureNoDraw(feature->id, feature->noDraw);
+			feature->alphaFade = SimRenderBridge::GetRenderFeatureFade(feature->id, feature->alphaFade);
+		}
+	}
 	CUnitDrawer::UpdatePosesStatic();
 	CFeatureDrawer::UpdatePosesStatic();
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+	if (snap != nullptr) {
 		SnapshotWorldRenderer::UpdatePoses(*snap);
 		SnapshotWorldRenderer::CaptureLivePoses(*snap);
 	}
