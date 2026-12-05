@@ -689,6 +689,8 @@ void CheckSimThreadError();
 void PublishDrawTiming(float fps, float avgFrameTime);
 float DrawFPS();
 float AverageDrawFrameTime();
+void PublishGameTime(float gameTime);
+float PublishedGameTime();
 
 // Render-thread-owned material & render-flag state (never touched by Sim thread)
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId);

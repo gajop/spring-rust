@@ -19,6 +19,7 @@
 #include "System/GlobalConfig.h"
 #include "System/Log/ILog.h"
 #include "System/SafeUtil.h"
+#include "System/SimRenderBridge.h"
 
 CONFIG(int, SourcePort).defaultValue(0);
 
@@ -133,7 +134,7 @@ float CNetProtocol::GetPacketTime(int frameNum) const
 {
 	// startTime is not yet defined pre-simframe
 	if (frameNum < 0)
-		return gu->gameTime;
+		return SimRenderBridge::IsSimThread() ? SimRenderBridge::PublishedGameTime() : gu->gameTime;
 
 	return (gu->startTime + frameNum * INV_GAME_SPEED);
 }

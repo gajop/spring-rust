@@ -1405,6 +1405,8 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 		gu->avgFrameTime = mix(gu->avgFrameTime, deltaDrawFrameTime.toMilliSecsf(), 0.05f);
 		gu->gameTime += modGameDeltaTimeSecs;
+		if (renderSnap != nullptr)
+			SimRenderBridge::PublishGameTime(gu->gameTime);
 		gu->modGameTime += (modGameDeltaTimeSecs * curSpeedFactor * (1 - curPaused));
 
 		totalGameTime += (modGameDeltaTimeSecs * (playing && !(renderSnap != nullptr ? renderSnap->gameOver : gameOver.load())));
@@ -2320,7 +2322,8 @@ void CGame::GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool tim
 	const int numPlayers = playerHandler.ActivePlayers();
 	const int numTeams = teamHandler.ActiveTeams() - int(gs->useLuaGaia);
 
-	record->SetTime(gs->frameNum / GAME_SPEED, (int)gu->gameTime);
+	const float demoGameTime = SimRenderBridge::IsSimThread() ? SimRenderBridge::PublishedGameTime() : gu->gameTime;
+	record->SetTime(gs->frameNum / GAME_SPEED, static_cast<int>(demoGameTime));
 	record->InitializeStats(numPlayers, numTeams);
 	// pass the list of winners
 	record->SetWinningAllyTeams(winningAllyTeams);

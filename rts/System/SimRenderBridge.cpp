@@ -93,6 +93,7 @@ std::atomic<std::uint64_t> g_adoptedRenderFrames{0};
 std::atomic<std::uint64_t> g_overlappedRenderFrames{0};
 std::atomic<float> g_drawFPS{0.0f};
 std::atomic<float> g_avgDrawFrameTime{0.001f};
+std::atomic<float> g_gameTime{0.0f};
 
 std::thread g_simThread;
 std::mutex g_publishMutex;
@@ -1255,6 +1256,7 @@ void StartSimThread(CGame* gamePtr)
 	g_overlappedRenderFrames.store(0);
 	g_drawFPS.store(globalRendering->FPS, std::memory_order_relaxed);
 	g_avgDrawFrameTime.store(gu->avgDrawFrameTime, std::memory_order_relaxed);
+	PublishGameTime(gu->gameTime);
 
 	try {
 		// Keep the new thread parked at the step boundary until startup commits.
@@ -1356,6 +1358,16 @@ void PublishDrawTiming(float fps, float avgFrameTime)
 
 float DrawFPS() { return g_drawFPS.load(std::memory_order_relaxed); }
 float AverageDrawFrameTime() { return g_avgDrawFrameTime.load(std::memory_order_relaxed); }
+
+void PublishGameTime(float gameTime)
+{
+	g_gameTime.store(gameTime, std::memory_order_relaxed);
+}
+
+float PublishedGameTime()
+{
+	return g_gameTime.load(std::memory_order_relaxed);
+}
 
 void CheckSimThreadError()
 {
