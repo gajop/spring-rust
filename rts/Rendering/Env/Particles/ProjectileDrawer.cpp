@@ -826,6 +826,8 @@ void CProjectileDrawer::DrawProjectilesMiniMap()
 void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	RenderProfile::WorkScope profile(shadowHandler.InShadowPass()
+		? RenderProfile::WorkPass::FlyingPieceShadows : RenderProfile::WorkPass::FlyingPieces);
 	if (SimRenderBridge::IsDrawingWorld()) {
 		if (!snapshotHasPieces[modelType])
 			return;

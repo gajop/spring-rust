@@ -1694,6 +1694,9 @@ bool CGame::Draw() {
 				case SimRenderBridge::DeferredRenderAction::Kind::RemoveSelectedUnit:
 					selectedUnitsHandler.RemoveUnitSnapshot(act.intArg);
 					break;
+				case SimRenderBridge::DeferredRenderAction::Kind::DestroyUnitRenderState:
+					SimRenderBridge::OnRenderUnitDestroyed(act.intArg);
+					break;
 				case SimRenderBridge::DeferredRenderAction::Kind::ClearUnitGroup:
 					SimRenderBridge::RemoveRenderUnitFromGroup(act.intArg);
 					break;

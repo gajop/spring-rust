@@ -1503,10 +1503,8 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		for (std::int32_t uid : deadSelected)
 			selectedUnitsHandler.RemoveUnitSnapshot(uid);
 
-		// Unconditionally clear render tables for EVERY dying unit/feature before replaying
-		// deferred events so a recycled ID created in the same snapshot never inherits stale state.
-		for (const auto& du : renderSnapshot->dyingUnits)
-			OnRenderUnitDestroyed(du.id);
+		// Features are removed at destruction. Dying units retain their
+		// materials until the unit handler finishes their death sequence.
 		g_dyingFeatureTransforms.clear();
 		for (const auto& df : renderSnapshot->dyingFeatures) {
 			if (const auto it = g_featureTransforms.find(df.id); it != g_featureTransforms.end())

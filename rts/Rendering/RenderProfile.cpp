@@ -292,16 +292,21 @@ void Frame::Finish()
 		const auto& transparent = extraWork[static_cast<size_t>(WorkPass::TransparentProjectileShadows)];
 		const auto& flashes = extraWork[static_cast<size_t>(WorkPass::GroundFlashes)];
 		const auto& ghosts = extraWork[static_cast<size_t>(WorkPass::Ghosts)];
+		const auto& flying = extraWork[static_cast<size_t>(WorkPass::FlyingPieces)];
+		const auto& flyingShadows = extraWork[static_cast<size_t>(WorkPass::FlyingPieceShadows)];
 		LOG("[render-work] draw=%u sim=%d projectile_shadow_draws=%llu projectile_shadow_triangles=%llu "
 			"transparent_shadow_draws=%llu transparent_shadow_triangles=%llu flash_draws=%llu flash_triangles=%llu "
-			"decals=%llu nano_particles=%llu legacy_particles=%llu shadow_particles=%llu ghost_draws=%llu ghost_triangles=%llu",
+			"decals=%llu nano_particles=%llu legacy_particles=%llu shadow_particles=%llu ghost_draws=%llu ghost_triangles=%llu "
+			"flying_piece_draws=%llu flying_piece_triangles=%llu flying_piece_shadow_draws=%llu flying_piece_shadow_triangles=%llu",
 			frame->sample.drawFrame, frame->sample.simFrame,
 			static_cast<unsigned long long>(opaque.drawCalls), static_cast<unsigned long long>(opaque.triangles),
 			static_cast<unsigned long long>(transparent.drawCalls), static_cast<unsigned long long>(transparent.triangles),
 			static_cast<unsigned long long>(flashes.drawCalls), static_cast<unsigned long long>(flashes.triangles),
 			static_cast<unsigned long long>(decals), static_cast<unsigned long long>(nanoParticles),
 			static_cast<unsigned long long>(legacyParticles[false]), static_cast<unsigned long long>(legacyParticles[true]),
-			static_cast<unsigned long long>(ghosts.drawCalls), static_cast<unsigned long long>(ghosts.triangles));
+			static_cast<unsigned long long>(ghosts.drawCalls), static_cast<unsigned long long>(ghosts.triangles),
+			static_cast<unsigned long long>(flying.drawCalls), static_cast<unsigned long long>(flying.triangles),
+			static_cast<unsigned long long>(flyingShadows.drawCalls), static_cast<unsigned long long>(flyingShadows.triangles));
 	}
 	extraStats = false;
 

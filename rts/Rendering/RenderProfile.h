@@ -53,7 +53,7 @@ namespace RenderProfile {
 
 	// Additional work counters are emitted with sampled frames for benchmark
 	// receipts. The version 1 engine-to-script frame records keep their layout.
-	enum class WorkPass { ProjectileShadows, TransparentProjectileShadows, GroundFlashes, Ghosts, Count };
+	enum class WorkPass { ProjectileShadows, TransparentProjectileShadows, GroundFlashes, Ghosts, FlyingPieces, FlyingPieceShadows, Count };
 	class WorkScope {
 	public:
 		explicit WorkScope(WorkPass pass);

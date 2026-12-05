@@ -55,6 +55,7 @@ struct DeferredRenderAction {
 		CreateEndGameBox,
 		ClearSelection,
 		RemoveSelectedUnit,
+		DestroyUnitRenderState,
 		ClearUnitGroup,
 		PossibleCommandChange,
 		PlayerStartSpectating,
