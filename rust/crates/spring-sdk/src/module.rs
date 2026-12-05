@@ -37,6 +37,17 @@ struct Instance<E: Environment, T> {
     context: ModuleContext<E>,
     module: T,
 }
+#[cfg(not(target_arch = "wasm32"))]
+static NATIVE_JOB_WORKER_BUDGET: std::sync::atomic::AtomicU32 =
+    std::sync::atomic::AtomicU32::new(u32::MAX);
+
+/// Optional host hint supplied before starting a native module.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub fn set_native_job_worker_budget(count: u32) {
+    NATIVE_JOB_WORKER_BUDGET.store(count, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// One module instance per engine thread, normally declared by `export_module!`.
 /// A second initialization is rejected until the first instance is shut down.
 pub struct ModuleSlot<E: Environment, T> {
@@ -72,6 +83,12 @@ impl<E: Environment, T: Module<E>> ModuleSlot<E, T> {
         let context = unsafe {
             ModuleContext::<E>::from_native_with_gate(interface, self.native_gate.borrow().clone())?
         };
+        let budget = NATIVE_JOB_WORKER_BUDGET.load(std::sync::atomic::Ordering::Relaxed);
+        context
+            .owner
+            .jobs
+            .borrow_mut()
+            .set_worker_budget((budget != u32::MAX).then_some(budget));
         self.initialize(context)?;
         Ok(self.identity())
     }
@@ -262,7 +279,7 @@ pub fn wasm_boundary<R>(result: Result<R>) -> R {
 #[cfg(not(target_arch = "wasm32"))]
 thread_local! {
     static ERROR:RefCell<crate::__sys::Error>=const {RefCell::new(crate::__sys::Error {code:0,message:core::ptr::null()})};
-    static ERROR_MESSAGE:RefCell<std::ffi::CString>=RefCell::new(std::ffi::CString::default());
+    static ERROR_MESSAGE: RefCell<[u8; 64]> = const { RefCell::new([0; 64]) };
 }
 /// Error storage belongs to this thread and remains valid until the next
 /// callin error is returned. The host reads it immediately at the boundary.
@@ -284,12 +301,15 @@ fn native_error(error: ApiError) -> *const crate::__sys::Error {
         slot.code = error.code;
         ERROR_MESSAGE.with(|message| {
             let mut message = message.borrow_mut();
-            *message = std::ffi::CString::new(format!(
-                "spring-sdk module callin failed (error code {})",
+            use std::io::Write as _;
+            // A fixed-size message is enough for this prefix and any i32 code.
+            let mut buffer = &mut message[..];
+            let _ = write!(
+                buffer,
+                "spring-sdk module callin failed (error code {})\0",
                 error.code
-            ))
-            .unwrap();
-            slot.message = message.as_ptr();
+            );
+            slot.message = message.as_ptr().cast();
         });
         &*slot as *const _
     })
@@ -387,6 +407,13 @@ impl<E: Environment, T: Module<E> + Send> Default for NativeSlot<E, T> {
 }
 #[cfg(not(target_arch = "wasm32"))]
 impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
+    #[doc(hidden)]
+    pub fn begin_lifecycle(&self) {}
+    #[doc(hidden)]
+    pub fn finish_lifecycle(&self) -> Result<()> {
+        Ok(())
+    }
+
     pub const fn new() -> Self {
         Self {
             gate: std::sync::OnceLock::new(),
@@ -427,19 +454,31 @@ impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
 #[cfg(not(target_arch = "wasm32"))]
 #[doc(hidden)]
 pub struct ThreadBoundSlot<E: Environment, T: 'static> {
-    local: &'static std::thread::LocalKey<ModuleSlot<E, T>>,
+    local: &'static std::thread::LocalKey<std::mem::ManuallyDrop<ModuleSlot<E, T>>>,
 }
 #[cfg(not(target_arch = "wasm32"))]
 impl<E: Environment, T: Module<E>> ThreadBoundSlot<E, T> {
-    pub const fn new(local: &'static std::thread::LocalKey<ModuleSlot<E, T>>) -> Self {
+    pub const fn new(
+        local: &'static std::thread::LocalKey<std::mem::ManuallyDrop<ModuleSlot<E, T>>>,
+    ) -> Self {
         Self { local }
     }
+    pub fn begin_lifecycle(&self) {
+        crate::module_local::begin();
+    }
+    pub fn finish_lifecycle(&self) -> Result<()> {
+        let idle = self.with(|slot| !slot.transitioning.get() && slot.identity().is_null());
+        if idle && !crate::module_local::finish() {
+            return Err(ApiError::new(ErrorCode::Internal as i32));
+        }
+        Ok(())
+    }
     pub fn with<R>(&self, call: impl FnOnce(&ModuleSlot<E, T>) -> R) -> R {
-        self.local.with(call)
+        self.local.with(|slot| call(slot))
     }
     /// # Safety
     /// The host must complete the module lifecycle on the initializing thread.
     pub unsafe fn with_host<R>(&self, call: impl FnOnce(&ModuleSlot<E, T>) -> R) -> R {
-        self.local.with(call)
+        self.with(call)
     }
 }

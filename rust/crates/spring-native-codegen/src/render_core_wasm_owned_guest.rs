@@ -1678,16 +1678,11 @@ fn render_fixed_forward(
         "crate::generated::{module_ident}::{}",
         rust_ident(&function.name)
     );
-    let is_matrix_result = module_ident == "gfx" && rust_ident(&function.name) == "get_matrix_data";
     let body = match function.outputs.as_slice() {
         [] => format!("{core_path}({args})?;\n            Ok(())"),
         [field] => format!(
             "let value = {core_path}({args})?;\n            Ok({})",
-            if is_matrix_result {
-                "value".to_owned()
-            } else {
-                convert_from_core(&field.ty, "value", records, enums)
-            },
+            convert_from_core(&field.ty, "value", records, enums),
         ),
         fields => {
             let values = fields
@@ -1711,7 +1706,6 @@ fn render_fixed_forward(
     };
     let return_type = match function.outputs.as_slice() {
         [] => "()".to_owned(),
-        [_field] if is_matrix_result => "[f32; 16]".to_owned(),
         [field] => rust_type(&field.ty, records, enums),
         _ => format!("{}Value", function.name),
     };
@@ -1864,6 +1858,7 @@ fn convert_from_core(
                 .join(", ");
             format!("{name} {{ {fields} }}")
         }
+        SemanticType::FixedArray { .. } if ty.is_float_array_16() => expression.to_owned(),
         SemanticType::FixedArray { element, .. } => {
             let converted = convert_from_core(element, "value", records, enums);
             if converted == "value" {
@@ -1922,6 +1917,7 @@ pub(crate) fn rust_type(
         SemanticType::List { element } => {
             format!("Vec<{}>", rust_type(element, records, enums))
         }
+        SemanticType::FixedArray { .. } if ty.is_float_array_16() => "[f32; 16]".to_owned(),
         // The semantic Core façade follows the WIT surface.  Native fixed
         // arrays are lowered to `list<T>` there, while the raw transport
         // keeps the fixed width for validation and packing.
@@ -2618,9 +2614,15 @@ fn dynamic_decode_field(
         }
         SemanticType::FixedArray { element, length } => {
             let element = dynamic_decode_field(element, None, records, enums);
-            format!(
-                "{{ let mut __items = Vec::with_capacity({length}); for _ in 0..{length}usize {{ __items.push({element}); }} __items }}"
-            )
+            if ty.is_float_array_16() {
+                format!(
+                    "{{ let mut __items = [0.0; {length}]; for item in &mut __items {{ *item = {element}; }} __items }}"
+                )
+            } else {
+                format!(
+                    "{{ let mut __items = Vec::with_capacity({length}); for _ in 0..{length}usize {{ __items.push({element}); }} __items }}"
+                )
+            }
         }
         SemanticType::Option { inner } => {
             let inner = dynamic_decode_field(inner, None, records, enums);
@@ -2927,9 +2929,15 @@ fn di_decode_field(
         }
         SemanticType::FixedArray { element, length } => {
             let decode = di_decode_field(element, all_records, wire, err);
-            format!(
-                "{{ let mut __arr = Vec::with_capacity({length}); for _ in 0..{length}usize {{ __arr.push({decode}); }} __arr }}"
-            )
+            if ty.is_float_array_16() {
+                format!(
+                    "{{ let mut __arr = [0.0; {length}]; for item in &mut __arr {{ *item = {decode}; }} __arr }}"
+                )
+            } else {
+                format!(
+                    "{{ let mut __arr = Vec::with_capacity({length}); for _ in 0..{length}usize {{ __arr.push({decode}); }} __arr }}"
+                )
+            }
         }
         _ => "Default::default()".to_owned(),
     }

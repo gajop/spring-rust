@@ -768,9 +768,6 @@ impl NativeRenderer<'_> {
                     .1
             );
         }
-        if self.semantic.name == "gfx" && f.name == "GetMatrixData" {
-            value = "result.values".into();
-        }
         let arena = if has_word(&setup, "inputs") {
             "let mut inputs = Inputs::default();"
         } else {
@@ -1003,6 +1000,9 @@ impl NativeRenderer<'_> {
                     ..
                 },
             ) => {
+                if ty.is_float_array_16() {
+                    return Ok(value.to_owned());
+                }
                 let converted = self.output_value(element, raw_element, "*item", None)?;
                 format!(
                     "({value}).iter().map(|item| -> Result<_> {{ Ok({converted}) }}).collect::<Result<Vec<_>>>()?"
@@ -1087,6 +1087,7 @@ fn callin_field_type(ty: &SemanticType) -> Result<String> {
         SemanticType::Handle { .. } => "u64".into(),
         SemanticType::String => "String".into(),
         SemanticType::Bytes => "Vec<u8>".into(),
+        SemanticType::FixedArray { .. } if ty.is_float_array_16() => "[f32; 16]".into(),
         SemanticType::List { element } | SemanticType::FixedArray { element, .. } => {
             format!("Vec<{}>", callin_field_type(element)?)
         }
@@ -1118,7 +1119,7 @@ pub fn render_native_callins(
         from: BTreeSet::new(),
     };
     let mut source = String::from(
-        "pub mod callins { use super::*; use spring_native_sys as sys; use crate::types::callins::*; std::thread_local! { static RESULTS:std::cell::RefCell<Inputs>=std::cell::RefCell::new(Inputs::default()); }",
+        "pub mod callins { use super::*; use spring_native_sys as sys; use crate::types::callins::*; crate::module_local! { static RESULTS:std::cell::RefCell<Inputs>=std::cell::RefCell::new(Inputs::default()); }",
     );
     let queries = model
         .callins

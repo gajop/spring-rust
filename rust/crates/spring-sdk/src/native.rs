@@ -63,7 +63,7 @@ unsafe fn read_string(ptr: *const c_char, length: Option<usize>) -> Result<Strin
 // Callback inputs are snapshots: a reentrant engine call may replace the
 // original command queue or scratch string. Common inputs fit on the stack;
 // larger inputs reuse separate buffers, including during nested callbacks.
-thread_local! {
+crate::module_local! {
     static BYTE_INPUTS: std::cell::RefCell<Vec<Vec<u8>>> = const { std::cell::RefCell::new(Vec::new()) };
     static FLOAT_INPUTS: std::cell::RefCell<Vec<Vec<f32>>> = const { std::cell::RefCell::new(Vec::new()) };
 }

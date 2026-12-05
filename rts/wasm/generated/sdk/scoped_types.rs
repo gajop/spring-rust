@@ -743,7 +743,7 @@ pub mod shared {
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetFrustumPlanesResult {
-        pub planes: Vec<f32>,
+        pub planes: [f32; 16],
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetGameSecondsInterpolatedQuery {
@@ -1066,7 +1066,7 @@ pub mod shared {
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetUnitTransformMatrixResult {
-        pub matrix: Vec<f32>,
+        pub matrix: [f32; 16],
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetUnitViewPositionQuery {
@@ -2190,7 +2190,7 @@ pub mod shared {
     pub struct SetFeaturePieceMatrixQuery {
         pub feature_id: i32,
         pub piece_index: i32,
-        pub matrix: Vec<f32>,
+        pub matrix: [f32; 16],
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetFeaturePieceMatrixResult {
@@ -3233,7 +3233,7 @@ pub mod shared {
     pub struct SetUnitPieceMatrixQuery {
         pub unit_id: i32,
         pub piece_index: i32,
-        pub matrix: Vec<f32>,
+        pub matrix: [f32; 16],
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetUnitPieceMatrixResult {
@@ -6426,7 +6426,7 @@ pub mod units_pieces {
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct PieceMatrix {
-        pub m: Vec<f32>,
+        pub m: [f32; 16],
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct PiecePosDir {
@@ -6822,7 +6822,7 @@ pub mod features {
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct FeatureTransformMatrix {
-        pub values: Vec<f32>,
+        pub values: [f32; 16],
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetAllFeaturesQuery {
@@ -12164,7 +12164,7 @@ pub mod gfx {
         pub bool_count: u32,
         pub ints: Vec<i32>,
         pub int_count: u32,
-        pub floats: Vec<f32>,
+        pub floats: [f32; 16],
         pub float_count: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -12275,7 +12275,7 @@ pub mod gfx {
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GfxGetMatrixDataResult {
-        pub values: Vec<f32>,
+        pub values: [f32; 16],
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxGetNumberQuery {
@@ -12284,7 +12284,7 @@ pub mod gfx {
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GfxGetNumberResult {
-        pub values: Vec<f32>,
+        pub values: [f32; 16],
         pub count: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -12363,7 +12363,7 @@ pub mod gfx {
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GfxMatrixQuery {
-        pub values: Vec<f32>,
+        pub values: [f32; 16],
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxMemoryBarrierQuery {
@@ -13120,7 +13120,7 @@ pub mod gfx {
         pub bool_count: u32,
         pub ints: Vec<i32>,
         pub int_count: u32,
-        pub floats: Vec<f32>,
+        pub floats: [f32; 16],
         pub float_count: u32,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
@@ -13153,7 +13153,7 @@ pub mod gfx {
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetNumberValue {
-        pub values: Vec<f32>,
+        pub values: [f32; 16],
         pub count: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]

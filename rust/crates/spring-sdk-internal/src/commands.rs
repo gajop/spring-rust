@@ -91,7 +91,7 @@ mod storage {
 
     use super::Queue;
 
-    std::thread_local! {
+    crate::module_local! {
         static QUEUE: Queue = const { Queue::new() };
     }
 

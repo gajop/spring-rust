@@ -39,7 +39,7 @@ macro_rules! __addon_state {
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __addon_module {
-    ($state_type:ty, $setup_fn:path, $environment:ty, $handler:ident, $with_handler:ident $(, $cus:ty)? $(; $create:path)?) => {
+    ($($threading:ident)?; $state_type:ty, $setup_fn:path, $environment:ty, $handler:ident, $with_handler:ident $(, $cus:ty)? $(; $create:path)?) => {
         struct __SpringAddonModule {
             handler: $crate::$handler<$state_type, $environment>,
             initialized: ::core::cell::Cell<bool>,
@@ -95,7 +95,7 @@ macro_rules! __addon_module {
                 Ok(())
             }
         }
-        $crate::reexports::export_module!(HANDLER, $environment, __SpringAddonModule, thread_bound);
+        $crate::reexports::export_module!(HANDLER, $environment, __SpringAddonModule $(, $threading)?);
         #[allow(dead_code)]
         pub fn $with_handler<R>(
             f: impl FnOnce(
@@ -135,23 +135,25 @@ macro_rules! export_jobs {
 
 /// Export UI addons. Optional `create: make_state` constructs state with Spring
 /// and returns `Result<State>`. Without it, state uses `Default`.
+/// `native thread_bound;` opts into same-thread initialization, callins and shutdown.
 #[macro_export]
 macro_rules! export_ui_widgets {
-    (state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr $(,)?) => {
-        $crate::__impl_ui_exports!($state_type, $setup_fn, $scratch_size, $crate::reexports::Ui $(; $create)?);
+    ($(native $threading:ident;)? state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr $(,)?) => {
+        $crate::__impl_ui_exports!($($threading)?; $state_type, $setup_fn, $scratch_size, $crate::reexports::Ui $(; $create)?);
     };
-    (state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, environment: $environment:ty $(,)?) => {
-        $crate::__impl_ui_exports!($state_type, $setup_fn, $scratch_size, $environment $(; $create)?);
+    ($(native $threading:ident;)? state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, environment: $environment:ty $(,)?) => {
+        $crate::__impl_ui_exports!($($threading)?; $state_type, $setup_fn, $scratch_size, $environment $(; $create)?);
     };
 }
 
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __impl_ui_exports {
-    ($state_type:ty, $setup_fn:path, $scratch_size:expr, $environment:ty $(; $create:path)?) => {
+    ($($threading:ident)?; $state_type:ty, $setup_fn:path, $scratch_size:expr, $environment:ty $(; $create:path)?) => {
         #[cfg(target_arch = "wasm32")]
         $crate::reexports::export_callin_scratch!($scratch_size);
         $crate::__addon_module!(
+            $($threading)?;
             $state_type,
             $setup_fn,
             $environment,
@@ -590,10 +592,12 @@ macro_rules! __impl_ui_exports {
 /// returns `Result<State>`; otherwise state uses `Default`. Optional `cus: Host`
 /// adds the module's unit-script host; with a `CusHost`, register
 /// `CusHostGadget::new(with_cus_host)` to attach its scripts.
+/// `native thread_bound;` opts into same-thread initialization, callins and shutdown.
 #[macro_export]
 macro_rules! export_rules_gadgets {
-    (state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, cus: $cus:ty $(,)?) => {
+    ($(native $threading:ident;)? state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, cus: $cus:ty $(,)?) => {
         $crate::__impl_rules_exports!(
+            $($threading)?;
             $state_type,
             $setup_fn,
             $scratch_size,
@@ -601,29 +605,31 @@ macro_rules! export_rules_gadgets {
             $cus $(; $create)?
         );
     };
-    (state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, environment: $environment:ty, cus: $cus:ty $(,)?) => {
-        $crate::__impl_rules_exports!($state_type, $setup_fn, $scratch_size, $environment, $cus $(; $create)?);
+    ($(native $threading:ident;)? state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, environment: $environment:ty, cus: $cus:ty $(,)?) => {
+        $crate::__impl_rules_exports!($($threading)?; $state_type, $setup_fn, $scratch_size, $environment, $cus $(; $create)?);
     };
-    (state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr $(,)?) => {
+    ($(native $threading:ident;)? state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr $(,)?) => {
         $crate::__impl_rules_exports!(
+            $($threading)?;
             $state_type,
             $setup_fn,
             $scratch_size,
             $crate::reexports::RulesSynced $(; $create)?
         );
     };
-    (state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, environment: $environment:ty $(,)?) => {
-        $crate::__impl_rules_exports!($state_type, $setup_fn, $scratch_size, $environment $(; $create)?);
+    ($(native $threading:ident;)? state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, environment: $environment:ty $(,)?) => {
+        $crate::__impl_rules_exports!($($threading)?; $state_type, $setup_fn, $scratch_size, $environment $(; $create)?);
     };
 }
 
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __impl_rules_exports {
-    ($state_type:ty, $setup_fn:path, $scratch_size:expr, $environment:ty $(, $cus:ty)? $(; $create:path)?) => {
+    ($($threading:ident)?; $state_type:ty, $setup_fn:path, $scratch_size:expr, $environment:ty $(, $cus:ty)? $(; $create:path)?) => {
         #[cfg(target_arch = "wasm32")]
         $crate::reexports::export_callin_scratch!($scratch_size);
         $crate::__addon_module!(
+            $($threading)?;
             $state_type,
             $setup_fn,
             $environment,
@@ -891,28 +897,31 @@ macro_rules! __impl_rules_exports {
 
 /// Export unsynced addons. Optional `create: make_state` receives Spring and
 /// returns `Result<State>`; otherwise state uses `Default`.
+/// `native thread_bound;` opts into same-thread initialization, callins and shutdown.
 #[macro_export]
 macro_rules! export_rules_unsynced_addons {
-    (state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr $(,)?) => {
+    ($(native $threading:ident;)? state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr $(,)?) => {
         $crate::__impl_unsynced_exports!(
+            $($threading)?;
             $state_type,
             $setup_fn,
             $scratch_size,
             $crate::reexports::RulesUnsynced $(; $create)?
         );
     };
-    (state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, environment: $environment:ty $(,)?) => {
-        $crate::__impl_unsynced_exports!($state_type, $setup_fn, $scratch_size, $environment $(; $create)?);
+    ($(native $threading:ident;)? state: $state_type:ty, $(create: $create:path,)? setup: $setup_fn:path, scratch: $scratch_size:expr, environment: $environment:ty $(,)?) => {
+        $crate::__impl_unsynced_exports!($($threading)?; $state_type, $setup_fn, $scratch_size, $environment $(; $create)?);
     };
 }
 
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __impl_unsynced_exports {
-    ($state_type:ty, $setup_fn:path, $scratch_size:expr, $environment:ty $(; $create:path)?) => {
+    ($($threading:ident)?; $state_type:ty, $setup_fn:path, $scratch_size:expr, $environment:ty $(; $create:path)?) => {
         #[cfg(target_arch = "wasm32")]
         $crate::reexports::export_callin_scratch!($scratch_size);
         $crate::__addon_module!(
+            $($threading)?;
             $state_type,
             $setup_fn,
             $environment,

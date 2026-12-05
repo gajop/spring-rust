@@ -6,8 +6,10 @@
 
 #include <tuple>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <limits>
 #include <utility>
@@ -45,6 +47,8 @@
 #include "System/Platform/SharedLib.h"
 #include "System/Rectangle.h"
 #include "System/SpringExitCode.h"
+#include "System/Platform/Threading.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/float3.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "NativeInterface/WasmUiVisibility.h"
@@ -683,6 +687,15 @@ void* NativeInterfaceEventClient::Initialize() {
 	query.hostVersionMajor = NATIVE_API_MAJOR(NATIVE_API_CURRENT_VERSION);
 	query.hostVersionMinor = NATIVE_API_MINOR(NATIVE_API_CURRENT_VERSION);
 	query.hostVersionPatch = NATIVE_API_PATCH(NATIVE_API_CURRENT_VERSION);
+
+
+	// Optional native worker pools can share the engine's CPU budget.
+	// Set this before initialization, when a module may first use its pool.
+	using SetJobBudget = void(*)(std::uint32_t);
+	if (const auto setBudget = m_sharedLib->FindAddressTyped<SetJobBudget>("SetNativeModuleJobThreadBudget")) {
+		const int available = Threading::GetLogicalCpuCores();
+		setBudget(static_cast<std::uint32_t>(std::max(0, available - ThreadPool::GetNumThreads())));
+	}
 
 	InitializeNativeModuleResult result = {};
 

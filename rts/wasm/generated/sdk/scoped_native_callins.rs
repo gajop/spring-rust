@@ -5,7 +5,7 @@ pub mod callins {
     use super::*;
     use spring_native_sys as sys;
     use crate::types::callins::*;
-    std::thread_local! {
+    crate::module_local! {
         static RESULTS : std::cell::RefCell < Inputs >=
         std::cell::RefCell::new(Inputs::default());
     }
