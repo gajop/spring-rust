@@ -2,6 +2,7 @@
 
 #include "System/FrameStageProfile.h"
 #include "NativeInterfaceEventClient.h"
+#include "NativeInterfaceSystem.h"
 
 #include <tuple>
 
@@ -168,9 +169,13 @@ namespace {
 	m_loggedNativeError = true;
 	LOG_L(L_ERROR, "Native %s callin %s failed: %s",
 		m_nativeScope != nullptr ? m_nativeScope : "game", callin, error.message);
-	if (m_menuModule && m_initialized && !m_shuttingDown && gu != nullptr) {
+	if (!m_initialized || m_shuttingDown || gu == nullptr)
+		return;
+	if (m_menuModule) {
 		spring::exitCode = spring::EXIT_CODE_FAILURE;
 		gu->globalQuit = true;
+	} else if (auto* system = NativeInterfaceSystem::s_instance) {
+		system->ReportNativeFault(*this);
 	}
 }
 

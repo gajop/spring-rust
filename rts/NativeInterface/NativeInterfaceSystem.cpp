@@ -234,8 +234,6 @@ public:
 		// Stop callbacks, then let the module release resources while its shared
 		// object (and therefore its shutdown function) is still loaded.
 		UnloadEventClients();
-
-		sharedLib.reset();
 	}
 
 	void UnloadEventClients() {
@@ -275,6 +273,7 @@ public:
 				RmlGui::SetCurrentContextOwner(nullptr, false);
 			eventClient.reset();
 		}
+		sharedLib.reset();
 	}
 
 	bool LoadDLL(const NativeModuleSource& source, ScopedModule* replacement = nullptr) {
@@ -396,7 +395,6 @@ public:
 			if (unitScriptEngine != nullptr)
 				unitScriptEngine->CancelCusBackend(eventClient->CusBackend());
 			UnloadEventClients();
-			sharedLib.reset();
 			return false;
 		}
 		eventHandler.AddClient(eventClient.get());
@@ -469,29 +467,6 @@ public:
 	}
 
 	void Update() {
-		if ((sharedLib && eventClient->HasNativeFault()) ||
-			std::any_of(scopedModules.begin(), scopedModules.end(), [](const auto& module) {
-				return module.client->HasNativeFault();
-			})) {
-			// Called after event dispatch. Never leave a poisoned synced guest or
-			// its pending Killed scripts running for another simulation tick.
-			if (unitScriptEngine != nullptr) {
-				if (eventClient && sharedLib)
-					unitScriptEngine->CancelCusBackend(eventClient->CusBackend());
-				if (auto* synced = ScopedClient(WasmEnvironment::RulesSynced))
-					unitScriptEngine->CancelCusBackend(synced->CusBackend());
-			}
-			UnloadEventClients();
-			LOG_L(L_ERROR, "Ending the match after a native module fault");
-			if (luaMenuController != nullptr && luaMenuController->Valid()) {
-				gameSetup->reloadScript.clear();
-				gu->globalReload = true;
-			} else {
-				spring::exitCode = spring::EXIT_CODE_FAILURE;
-				gu->globalQuit = true;
-			}
-			return;
-		}
 		if (reloadRequested) {
 			reloadRequested = false;
 			for (auto& module : scopedModules) {
@@ -592,6 +567,43 @@ bool NativeInterfaceSystem::ReloadLocalNativeModules()
 	return true;
 }
 
+void NativeInterfaceSystem::ReportNativeFault(const NativeInterfaceEventClient& client)
+{
+	// The intro has its own recovery path. A candidate that faults before it is
+	// installed is discarded by the caller without changing the active module.
+	if ((pImpl->sharedLib && pImpl->eventClient.get() == &client) ||
+		std::any_of(pImpl->scopedModules.begin(), pImpl->scopedModules.end(), [&client](const auto& module) {
+			return module.client.get() == &client;
+		}) ||
+		std::any_of(pImpl->benchmarkEventClients.begin(), pImpl->benchmarkEventClients.end(), [&client](const auto& module) {
+			return module.get() == &client;
+		}))
+		nativeFaultPending = true;
+}
+
+bool NativeInterfaceSystem::StopAfterNativeFault()
+{
+	if (!nativeFaultPending)
+		return false;
+	nativeFaultPending = false;
+	if (unitScriptEngine != nullptr) {
+		if (pImpl->eventClient && pImpl->sharedLib)
+			unitScriptEngine->CancelCusBackend(pImpl->eventClient->CusBackend());
+		if (auto* synced = pImpl->ScopedClient(WasmEnvironment::RulesSynced))
+			unitScriptEngine->CancelCusBackend(synced->CusBackend());
+	}
+	pImpl->UnloadEventClients();
+	LOG_L(L_ERROR, "Ending the match after a native module fault");
+	if (luaMenuController != nullptr && luaMenuController->Valid()) {
+		gameSetup->reloadScript.clear();
+		gu->globalReload = true;
+	} else {
+		spring::exitCode = spring::EXIT_CODE_FAILURE;
+		gu->globalQuit = true;
+	}
+	return true;
+}
+
 bool NativeInterfaceSystem::ReloadWasmModules(std::string_view selection)
 {
 	WasmEnvironment environment = WasmEnvironment::All;
@@ -607,7 +619,8 @@ bool NativeInterfaceSystem::ReloadWasmModules(std::string_view selection)
 }
 
 void NativeInterfaceSystem::Update() {
-	pImpl->Update();
+	if (!StopAfterNativeFault())
+		pImpl->Update();
 }
 
 void NativeInterfaceSystem::Tick(std::uint32_t frame)

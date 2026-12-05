@@ -10,6 +10,7 @@
 #include <vector>
 
 struct WasmModuleDescriptor;
+class NativeInterfaceEventClient;
 class WasmInterfaceSystem;
 
 /**
@@ -25,8 +26,8 @@ class NativeInterfaceSystem {
 public:
 	NativeInterfaceSystem();
 	~NativeInterfaceSystem();
-	// Release module resources while the game's UI, sound and simulation still
-	// exist. The DLL stays mapped until the system itself is destroyed.
+	// Release module resources and library handles while the game's UI, sound
+	// and simulation still exist.
 	void ShutdownModules();
 
 	bool LoadNativeModules(const struct NativeModuleSelection& selection);
@@ -35,6 +36,9 @@ public:
 	// Queued until Update. Synced guests require a new match.
 	bool ReloadLocalNativeModules();
 	bool ReloadWasmModules(std::string_view selection);
+	void ReportNativeFault(const NativeInterfaceEventClient& client);
+	bool HasPendingNativeFault() const { return nativeFaultPending; }
+	bool StopAfterNativeFault();
 	// Called by CGame after eventHandler.Update(), when native callbacks have
 	// returned and it is safe to unload a module.
 	void Update();
@@ -89,4 +93,5 @@ private:
 	// Pimpl implementation
 	class Impl;
 	std::unique_ptr<Impl> pImpl;
+	bool nativeFaultPending = false;
 };

@@ -517,6 +517,7 @@ void CGame::FinishLoadOnMainThread()
 void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 {
 	auto& globalQuit = gu->globalQuit;
+	bool rejectedModuleAdmission = false;
 
 	// Register native event clients before save-game loading or GamePreload so
 	// native modules observe the same lifecycle boundary as Lua handles.
@@ -534,6 +535,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 		std::string wasmError;
 		if (!nativeInterfaceSystem->LoadNativeModules(nativeModuleSelection)) {
 			LOG_L(L_ERROR, "The selected game's native simulation failed to load");
+			rejectedModuleAdmission = true;
 			forcedQuit = true;
 		} else if (nativeInterfaceSystem->AllowsWasmManifests(nativeModuleSelection) &&
 			(!nativeInterfaceSystem->LoadWasmManifest("wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
@@ -546,6 +548,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 		}
 		if (!forcedQuit && !nativeInterfaceSystem->FinalizeModuleAdmission(nativeModuleSelection)) {
 			LOG_L(L_ERROR, "The selected synced module backend is unavailable or conflicts with a Wasm provider");
+			rejectedModuleAdmission = true;
 			forcedQuit = true;
 		}
 	}
@@ -630,7 +633,9 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 	AddTimedJobs();
 
 	if (forcedQuit)
-		spring::exitCode = spring::EXIT_CODE_NOLOAD;
+		// Module admission follows simulation setup. Its rejection can use the
+		// normal simulation destructor, including jobs and unit scripts.
+		spring::exitCode = rejectedModuleAdmission ? spring::EXIT_CODE_FAILURE : spring::EXIT_CODE_NOLOAD;
 
 	if (!contentErrors.empty())
 		ErrorMessageBox(fmt::format("Errors:\n{}", fmt::join(contentErrors, "\n")).c_str(), "Recoil: caught content_error(s)", MBF_OK | MBF_CRASH);
@@ -1313,6 +1318,10 @@ bool CGame::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	good_fpu_control_registers("CGame::Update");
+	if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault()) {
+		nativeInterfaceSystem->StopAfterNativeFault();
+		return true;
+	}
 
 	jobDispatcher.Update();
 	clientNet->Update();
@@ -1342,6 +1351,11 @@ bool CGame::Update()
 	}
 
 	LEAVE_SYNCED_CODE();
+
+	if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault()) {
+		nativeInterfaceSystem->StopAfterNativeFault();
+		return true;
+	}
 
 	{
 		SLuaAllocError error = {};
