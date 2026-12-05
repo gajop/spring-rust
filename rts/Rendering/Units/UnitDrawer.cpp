@@ -1916,8 +1916,10 @@ bool CUnitDrawerGLSL::ShowUnitBuildSquare(const BuildInfo& buildInfo, const std:
 	}
 
 	static constexpr int CACHE_VALIDITY_PERIOD = GAME_SPEED / 5;
-	std::erase_if(buildCache, [](const BuildCache& bc) {
-		return gs->frameNum - bc.createFrame >= CACHE_VALIDITY_PERIOD;
+	const int frame = SimRenderBridge::RenderGameFrame();
+	const bool overlap = SimRenderBridge::RenderSnapshotPtr() != nullptr;
+	std::erase_if(buildCache, [frame](const BuildCache& bc) {
+		return frame - bc.createFrame >= CACHE_VALIDITY_PERIOD;
 	});
 
 	const int x1 = pos.x - (buildInfo.GetXSize() * 0.5f * SQUARE_SIZE);
@@ -1937,7 +1939,7 @@ bool CUnitDrawerGLSL::ShowUnitBuildSquare(const BuildInfo& buildInfo, const std:
 			bc.unitDefID == buildInfo.def->id
 		);
 	});
-	if (it != buildCache.end()) {
+	if (!overlap && it != buildCache.end()) {
 		statuses = it->statuses;
 		canBuild = it->canBuild;
 	}
@@ -1950,14 +1952,15 @@ bool CUnitDrawerGLSL::ShowUnitBuildSquare(const BuildInfo& buildInfo, const std:
 			&statuses,
 			&commands
 		);
-		buildCache.emplace_back();
-		auto& buildCacheItem = buildCache.back();
-
-		buildCacheItem.key = hashKey;
-		buildCacheItem.unitDefID = buildInfo.def->id;
-		buildCacheItem.canBuild = canBuild;
-		buildCacheItem.createFrame = gs->frameNum;
-		buildCacheItem.statuses = statuses;
+		if (!overlap) {
+			buildCache.emplace_back();
+			auto& buildCacheItem = buildCache.back();
+			buildCacheItem.key = hashKey;
+			buildCacheItem.unitDefID = buildInfo.def->id;
+			buildCacheItem.canBuild = canBuild;
+			buildCacheItem.createFrame = frame;
+			buildCacheItem.statuses = statuses;
+		}
 	}
 
 	eventHandler.DrawBuildSquare(

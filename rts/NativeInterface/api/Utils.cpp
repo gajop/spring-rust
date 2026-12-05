@@ -15,6 +15,7 @@
 #include "Game/GameHelper.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "System/SimRenderBridge.h"
+#include "System/SimRenderBuildPlacement.h"
 #include "System/float3.h"
 
 namespace {
@@ -33,6 +34,11 @@ static const Error NOT_READY_ERROR = {
 static const Error INVALID_UNITDEF_ERROR = {
 	.code = native_error::InvalidArgument,
 	.message = "Invalid unit definition ID"
+};
+
+static const Error BUILD_PLACEMENT_PENDING_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "TestBuildOrder is awaiting a simulation boundary"
 };
 
 static const Error INVALID_FEATUREDEF_ERROR = {
@@ -66,7 +72,7 @@ static void NativeTestBuildOrder(const TestBuildOrderQuery* query, TestBuildOrde
 {
 	bufferPos = 0;
 
-	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -81,12 +87,22 @@ static void NativeTestBuildOrder(const TestBuildOrderQuery* query, TestBuildOrde
 	bi.def = unitDef;
 	bi.pos = float3(query->pos.x, query->pos.y, query->pos.z);
 	bi.buildFacing = query->facing;
-	bi.pos = CGameHelper::Pos2BuildPos(bi, true); // synced=true
-
-	CFeature* feature = nullptr;
-
-	// Return values: 0=blocked, 1=occupied, 2=reclaimable, 3=open
-	const int status = CGameHelper::TestUnitBuildSquare(bi, feature, 0, true);
+	int status;
+	int featureId;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto reply = SimRenderBridge::QueryBuildPlacement(*snapshot, bi, 0, true, true);
+		if (!reply) {
+			result->error = &BUILD_PLACEMENT_PENDING_ERROR;
+			return;
+		}
+		status = reply->status;
+		featureId = reply->featureId;
+	} else {
+		bi.pos = CGameHelper::Pos2BuildPos(bi, true);
+		CFeature* feature = nullptr;
+		status = CGameHelper::TestUnitBuildSquare(bi, feature, 0, true);
+		featureId = feature == nullptr ? -1 : feature->id;
+	}
 
 	// Keep backward compatibility: map OPEN to RECLAIMABLE
 	const int mappedStatus = (status == CGameHelper::BUILDSQUARE_OPEN) ?
@@ -95,7 +111,7 @@ static void NativeTestBuildOrder(const TestBuildOrderQuery* query, TestBuildOrde
 	result->error = nullptr;
 	result->status = mappedStatus;
 	result->canBuild = (mappedStatus >= CGameHelper::BUILDSQUARE_RECLAIMABLE);
-	result->feature = (feature != nullptr) ? feature->id : -1;
+	result->feature = featureId;
 }
 
 static void NativePos2BuildPos(const Pos2BuildPosQuery* query, Pos2BuildPosResult* result)
@@ -118,7 +134,7 @@ static void NativePos2BuildPos(const Pos2BuildPosQuery* query, Pos2BuildPosResul
 	bi.pos = float3(query->pos.x, query->pos.y, query->pos.z);
 	bi.buildFacing = query->facing;
 
-	const float3 buildPos = CGameHelper::Pos2BuildPos(bi, true); // synced=true
+	const float3 buildPos = CGameHelper::Pos2BuildPos(bi, SimRenderBridge::RenderSnapshotPtr() == nullptr);
 
 	result->error = nullptr;
 	result->buildPos.x = buildPos.x;

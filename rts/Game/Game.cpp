@@ -161,6 +161,7 @@
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "Rendering/SnapshotWorldRenderer.h"
 #include "System/SimRenderBridge.h"
+#include "System/SimRenderBuildPlacement.h"
 
 #undef CreateDirectory
 
@@ -1297,6 +1298,7 @@ void CGame::StepSimThreadOnce()
 
 	clientNet->FlushClientSends();
 	const ScopedSyncedCode syncedCode;
+	SimRenderBridge::ApplyBuildPlacementRequests();
 	ClientReadNet(); // issues new SimFrame()s
 
 	if (!gameOver) {
@@ -1669,7 +1671,7 @@ bool CGame::Draw() {
 			return;
 		if (overlapped) {
 			SimRenderBridge::EndWorldDraw();
-		} else if (clientNet->HasPendingClientSends() ||
+		} else if (clientNet->HasPendingClientSends() || SimRenderBridge::HasPendingBuildPlacementRequests() ||
 			clientNet->GetNumWaitingServerPackets() != 0 ||
 			(!gameOver && (clientNet->NeedsReconnect() || clientNet->CheckTimeout(0, gs->PreSimFrame())))) {
 			SimRenderBridge::StepWhileParked();

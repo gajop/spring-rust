@@ -242,11 +242,12 @@ void CPathTexture::Update()
 				bi.pos = CGameHelper::Pos2BuildPos(bi, false);
 
 				CFeature* f = nullptr;
+				int featureId = -1;
 
 				if (CGameHelper::TestUnitBuildSquare(
-						bi, f, gu->myAllyTeam, false, nullptr, nullptr, currentThread, renderSnapshot
+						bi, f, gu->myAllyTeam, false, nullptr, nullptr, currentThread, renderSnapshot, nullptr, &featureId
 					)) {
-					if (f != nullptr) {
+					if (f != nullptr || featureId >= 0) {
 						status = OBJECTBLOCKED;
 					}
 				} else {

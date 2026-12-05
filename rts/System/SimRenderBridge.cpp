@@ -11,15 +11,18 @@
 #include <cstring>
 #include <exception>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <variant>
 
 #include "Game/Camera.h"
 #include "Game/Game.h"
+#include "Game/GameHelper.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Players/Player.h"
@@ -60,8 +63,10 @@
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/CommandAI/MobileCAI.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/MoveTypes/StrafeAirMoveType.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
@@ -71,6 +76,7 @@
 #include "System/Log/FramePrefixer.h"
 #include "System/Log/ILog.h"
 #include "System/Misc/TracyDefs.h"
+#include "System/SimRenderBuildPlacement.h"
 #include "System/SimRenderMailbox.h"
 #include "System/Sync/FPUCheck.h"
 #include "System/Sync/SyncChecker.h"
@@ -111,6 +117,7 @@ struct SnapshotEvents {
 	std::vector<DeferredRenderAction> actions;
 	std::vector<UnitSnap> dyingUnits;
 	std::vector<FeatureSnap> dyingFeatures;
+	std::vector<BuildPlacementReply> buildReplies;
 };
 
 SnapshotMailbox<RenderSnapshot, SnapshotEvents> g_snapshotMailbox;
@@ -120,7 +127,23 @@ std::vector<DeferredWasmEvent> g_simFrameEvents;
 std::vector<DeferredRenderAction> g_simRenderActions;
 std::vector<UnitSnap> g_simDyingUnits;
 std::vector<FeatureSnap> g_simDyingFeatures;
+std::vector<BuildPlacementReply> g_simBuildReplies;
 bool g_simStateDirty = false;
+
+using BuildPlacementKey = std::tuple<int, int, int, bool, float, float, float>;
+struct BuildPlacementCacheEntry {
+	std::shared_ptr<const BuildPlacementReply> reply;
+	std::uint64_t pending = 0;
+	int requestedFrame = -2;
+	unsigned int lastUsed = 0;
+};
+
+std::mutex g_buildPlacementMutex;
+std::map<BuildPlacementKey, BuildPlacementCacheEntry> g_buildPlacementCache;
+std::map<std::uint64_t, BuildPlacementCacheEntry*> g_pendingBuildPlacement;
+std::vector<BuildPlacementRequest> g_cursorBuildRequests;
+std::vector<BuildPlacementRequest> g_overlayBuildRequests;
+std::uint64_t g_nextBuildRequest = 1;
 
 // Sim-thread-owned append-only string intern table for RulesParam names.
 // std::deque never invalidates pointers/references on push_back, so string_views
@@ -806,12 +829,13 @@ void PublishSnapshot(CGame* gamePtr)
 
 	decltype(g_snapshotMailbox)::EventQueue events;
 	if (!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
-		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
+		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty() || !g_simBuildReplies.empty()) {
 		auto& batch = events.emplace_back();
 		batch.events.swap(g_simFrameEvents);
 		batch.actions.swap(g_simRenderActions);
 		batch.dyingUnits.swap(g_simDyingUnits);
 		batch.dyingFeatures.swap(g_simDyingFeatures);
+		batch.buildReplies.swap(g_simBuildReplies);
 	}
 
 	g_snapshotMailbox.Publish(events);
@@ -1259,6 +1283,12 @@ static void ClearOverlapState()
 	g_simDyingUnits.shrink_to_fit();
 	g_simDyingFeatures.clear();
 	g_simDyingFeatures.shrink_to_fit();
+	g_simBuildReplies.clear();
+	g_pendingBuildPlacement.clear();
+	g_buildPlacementCache.clear();
+	g_cursorBuildRequests.clear();
+	g_overlayBuildRequests.clear();
+	g_nextBuildRequest = 1;
 	g_snapshotMailbox.Reset();
 	g_paramKeyMap.clear();
 	g_internedParamKeys.reset();
@@ -1523,6 +1553,24 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 		snapshot.dyingFeatures.clear();
 		snapshot.dyingUnitIdToIdx.clear();
 		snapshot.dyingFeatureIdToIdx.clear();
+		{
+			std::lock_guard lock(g_buildPlacementMutex);
+			for (auto& batch : events) {
+				for (auto& reply : batch.buildReplies) {
+					const auto found = g_pendingBuildPlacement.find(reply.serial);
+					if (found == g_pendingBuildPlacement.end())
+						continue;
+					found->second->reply = std::make_shared<BuildPlacementReply>(std::move(reply));
+					found->second->pending = 0;
+					g_pendingBuildPlacement.erase(found);
+				}
+			}
+			if ((globalRendering->drawFrame % 60) == 0) {
+				std::erase_if(g_buildPlacementCache, [](const auto& item) {
+					return item.second.pending == 0 && globalRendering->drawFrame - item.second.lastUsed > 120;
+				});
+			}
+		}
 		for (auto& batch : events) {
 			const auto append = [](auto& dst, auto& src) {
 				if (dst.empty()) {
@@ -1559,6 +1607,102 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 			OnRenderFeatureDestroyed(df.id);
 		}
 	}
+}
+
+std::shared_ptr<const BuildPlacementReply> QueryBuildPlacement(const RenderSnapshot& snapshot, const BuildInfo& build, int allyTeam, bool nativeQuery, bool prioritize)
+{
+	const float3& pos = build.pos;
+	if (!std::isfinite(pos.y) || !(std::abs(pos.x) <= float(mapDims.mapx * SQUARE_SIZE + 1024)) ||
+		!(std::abs(pos.z) <= float(mapDims.mapy * SQUARE_SIZE + 1024)))
+		return nullptr;
+
+	const BuildPlacementKey key{build.def->id, build.buildFacing, allyTeam, nativeQuery, pos.x, pos.y, pos.z};
+	{
+		std::lock_guard lock(g_buildPlacementMutex);
+		if (const auto found = g_buildPlacementCache.find(key); found != g_buildPlacementCache.end()) {
+			auto& entry = found->second;
+			entry.lastUsed = globalRendering->drawFrame;
+			if (entry.pending != 0 || entry.requestedFrame == snapshot.frameNum)
+				return entry.reply;
+		}
+		if (!prioritize && g_overlayBuildRequests.size() >= 512)
+			return nullptr;
+	}
+
+	BuildPlacementRequest request;
+	request.unitDefId = build.def->id;
+	request.facing = build.buildFacing;
+	request.allyTeam = allyTeam;
+	request.position = pos;
+	request.nativeQuery = nativeQuery;
+	if (!nativeQuery) {
+		const int xsize = build.GetXSize();
+		const int zsize = build.GetZSize();
+		const int x1 = int(pos.x / SQUARE_SIZE) - (xsize >> 1);
+		const int z1 = int(pos.z / SQUARE_SIZE) - (zsize >> 1);
+		const auto* moveDef = build.def->pathType == -1U ? nullptr : moveDefHandler.GetMoveDefByPathType(build.def->pathType);
+		request.height = CGameHelper::GetBuildHeight(pos, build.def, false);
+		request.allowedTerrain.resize(xsize * zsize);
+		for (int z = 0; z < zsize; ++z) {
+			for (int x = 0; x < xsize; ++x) {
+				const int sqx = x1 + x;
+				const int sqz = z1 + z;
+				if (sqx < 0 || sqx >= mapDims.mapx || sqz < 0 || sqz >= mapDims.mapy)
+					continue;
+				request.allowedTerrain[z * xsize + x] = CGameHelper::CheckTerrainConstraints(build.def, moveDef, request.height,
+					CGround::GetApproximateHeightUnsafe(sqx, sqz, false), CGround::GetSlope(sqx * SQUARE_SIZE, sqz * SQUARE_SIZE, false));
+			}
+		}
+	}
+
+	std::lock_guard lock(g_buildPlacementMutex);
+	auto& queue = prioritize ? g_cursorBuildRequests : g_overlayBuildRequests;
+	if (!prioritize && queue.size() >= 512)
+		return nullptr;
+	auto& entry = g_buildPlacementCache[key];
+	entry.lastUsed = globalRendering->drawFrame;
+	if (entry.pending == 0 && entry.requestedFrame != snapshot.frameNum) {
+		request.serial = g_nextBuildRequest++;
+		entry.pending = request.serial;
+		entry.requestedFrame = snapshot.frameNum;
+		g_pendingBuildPlacement.emplace(request.serial, &entry);
+		queue.push_back(std::move(request));
+	}
+	return entry.reply;
+}
+
+bool HasPendingBuildPlacementRequests()
+{
+	std::lock_guard lock(g_buildPlacementMutex);
+	return !g_cursorBuildRequests.empty() || !g_overlayBuildRequests.empty();
+}
+
+void ApplyBuildPlacementRequests()
+{
+	std::vector<BuildPlacementRequest> cursorRequests;
+	std::vector<BuildPlacementRequest> overlayRequests;
+	{
+		std::lock_guard lock(g_buildPlacementMutex);
+		cursorRequests.swap(g_cursorBuildRequests);
+		overlayRequests.swap(g_overlayBuildRequests);
+	}
+	const auto evaluate = [](const BuildPlacementRequest& request) {
+		const auto* definition = unitDefHandler->GetUnitDefByID(request.unitDefId);
+		BuildInfo build(definition, request.position, request.facing);
+		if (request.nativeQuery)
+			build.pos = CGameHelper::Pos2BuildPos(build, true);
+		auto& reply = g_simBuildReplies.emplace_back();
+		reply.serial = request.serial;
+		CFeature* feature = nullptr;
+		reply.status = CGameHelper::TestUnitBuildSquare(build, feature, request.allyTeam, request.nativeQuery,
+			request.nativeQuery ? nullptr : &reply.cells, nullptr, 0, nullptr, &request);
+		reply.featureId = feature == nullptr ? -1 : feature->id;
+	};
+	for (const auto& request : cursorRequests)
+		evaluate(request);
+	for (const auto& request : overlayRequests)
+		evaluate(request);
+	g_simStateDirty |= !g_simBuildReplies.empty();
 }
 
 LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId)

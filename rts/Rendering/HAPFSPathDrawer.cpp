@@ -31,6 +31,7 @@
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 #include "System/StringUtil.h"
 
@@ -123,6 +124,7 @@ void HAPFSPathDrawer::UpdateExtraTexture(int extraTex, int starty, int endy, int
 			}
 
 			if (useCurrentBuildOrder) {
+				const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
 				for (int ty = starty; ty < endy; ++ty) {
 					for (int tx = 0; tx < mapDims.hmapx; ++tx) {
 						const float3 pos(tx * (SQUARE_SIZE << 1) + SQUARE_SIZE, 0.0f, ty * (SQUARE_SIZE << 1) + SQUARE_SIZE);
@@ -130,16 +132,18 @@ void HAPFSPathDrawer::UpdateExtraTexture(int extraTex, int starty, int endy, int
 
 						BuildSquareStatus status = FREE;
 
-						if (!losHandler->InLos(pos, gu->myAllyTeam)) {
+						const bool inLos = snapshot ? snapshot->losMap.InSight(pos, gu->myAllyTeam) : losHandler->InLos(pos, gu->myAllyTeam);
+						if (!inLos) {
 							status = NOLOS;
 						} else {
 							const UnitDef* ud = unitDefHandler->GetUnitDefByID(-guihandler->commands[guihandler->inCommand].id);
 							const BuildInfo bi(ud, pos, guihandler->buildFacing);
 
 							CFeature* f = nullptr;
+							int featureId = -1;
 
-							if (CGameHelper::TestUnitBuildSquare(bi, f, gu->myAllyTeam, false)) {
-								if (f != nullptr) {
+							if (CGameHelper::TestUnitBuildSquare(bi, f, gu->myAllyTeam, false, nullptr, nullptr, 0, snapshot, nullptr, &featureId)) {
+								if (f != nullptr || featureId >= 0) {
 									status = OBJECTBLOCKED;
 								}
 							} else {
