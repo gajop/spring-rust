@@ -610,6 +610,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.unitCommandParams.clear();
 	out.factoryBuildQueues.clear();
 	out.features.clear();
+	out.geothermalSpots.clear();
 	out.projectiles.clear();
 	out.teams.clear();
 	out.teamRulesParams.clear();
@@ -738,6 +739,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		const CFeature* f = featureHandler.GetFeature(fid);
 		if (f == nullptr || f->id < 0)
 			continue;
+		if (f->def->geoThermal)
+			out.geothermalSpots.push_back({f->pos, f->radius});
 
 		const std::int32_t idx = static_cast<std::int32_t>(out.features.size());
 		out.featureIdToIdx[f->id] = idx;

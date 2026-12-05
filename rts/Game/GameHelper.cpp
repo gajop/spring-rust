@@ -3,6 +3,7 @@
 #include "GameHelper.h"
 #include "NearestUnitQuery.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Camera.h"
@@ -42,6 +43,7 @@
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 #include "System/Sound/ISoundChannels.h"
 
@@ -1259,18 +1261,13 @@ float CGameHelper::GetBuildHeight(const float3& pos, const UnitDef* unitdef, boo
 			return CGround::GetHeightReal(pos.x, pos.z, synced);
 	}
 
-	const float* orgHeightMap = readMap->GetOriginalHeightMapSynced();
-	const float* curHeightMap = readMap->GetCornerHeightMapSynced();
-
-	if (!synced) {
-		orgHeightMap = readMap->GetCornerHeightMapUnsynced();
-		curHeightMap = readMap->GetCornerHeightMapUnsynced();
-	}
+	const float* curHeightMap = readMap->GetSharedCornerHeightMap(synced);
+	const float* orgHeightMap = synced ? readMap->GetOriginalHeightMapSynced() : curHeightMap;
 
 	const float maxDifHgt = unitdef->maxHeightDif;
 
-	float minHgt = readMap->GetCurrMinHeight();
-	float maxHgt = readMap->GetCurrMaxHeight();
+	float minHgt = synced ? readMap->GetCurrMinHeight() : readMap->GetDrawMinHeight();
+	float maxHgt = synced ? readMap->GetCurrMaxHeight() : readMap->GetDrawMaxHeight();
 
 	unsigned int numBorderSquares = 0;
 	float sumBorderSquareHeight = 0.0f;
@@ -1328,7 +1325,8 @@ CGameHelper::BuildSquareStatus CGameHelper::TestUnitBuildSquare(
 	bool synced,
 	std::vector<uint8_t>* statuses,
 	const std::vector<Command>* commands,
-	int threadOwner
+	int threadOwner,
+	const SimRenderBridge::RenderSnapshot* renderSnapshot
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	feature = nullptr;
@@ -1358,28 +1356,26 @@ CGameHelper::BuildSquareStatus CGameHelper::TestUnitBuildSquare(
 	BuildSquareStatus testStatus = BUILDSQUARE_OPEN;
 
 	if (buildInfo.def->needGeo) {
-		testStatus = BUILDSQUARE_BLOCKED;
+		if (!synced && renderSnapshot == nullptr)
+			renderSnapshot = SimRenderBridge::RenderSnapshotPtr();
 
-		QuadFieldQuery qfQuery;
-		qfQuery.threadOwner = threadOwner;
-		quadField.GetFeaturesExact(qfQuery, testPos, std::max(xsize, zsize) * 6);
-
-		const int mindx = xsize * (SQUARE_SIZE >> 1) - (SQUARE_SIZE >> 1);
-		const int mindz = zsize * (SQUARE_SIZE >> 1) - (SQUARE_SIZE >> 1);
-
-		// look for a nearby geothermal feature if we need one
-		for (const CFeature* f: *qfQuery.features) {
-			if (!f->def->geoThermal)
-				continue;
-
-			const float dx = math::fabs(f->pos.x - testPos.x);
-			const float dz = math::fabs(f->pos.z - testPos.z);
-
-			if (dx < mindx && dz < mindz) {
-				testStatus = BUILDSQUARE_OPEN;
-				break;
-			}
+		bool foundGeo;
+		if (renderSnapshot != nullptr) {
+			// The live QuadField query also writes its visitation stamps.
+			foundGeo = renderSnapshot->HasGeothermalSpot(testPos, xsize, zsize);
+		} else {
+			QuadFieldQuery qfQuery;
+			qfQuery.threadOwner = threadOwner;
+			quadField.GetFeaturesExact(qfQuery, testPos, std::max(xsize, zsize) * 6);
+			const int mindx = xsize * (SQUARE_SIZE >> 1) - (SQUARE_SIZE >> 1);
+			const int mindz = zsize * (SQUARE_SIZE >> 1) - (SQUARE_SIZE >> 1);
+			foundGeo = std::ranges::any_of(*qfQuery.features, [&](const CFeature* candidate) {
+				return candidate->def->geoThermal &&
+					math::fabs(candidate->pos.x - testPos.x) < mindx &&
+					math::fabs(candidate->pos.z - testPos.z) < mindz;
+			});
 		}
+		testStatus = foundGeo ? BUILDSQUARE_OPEN : BUILDSQUARE_BLOCKED;
 	}
 
 	// Units update their positions on slow update. Synced code must avoid building and trapping

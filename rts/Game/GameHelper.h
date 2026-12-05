@@ -29,6 +29,10 @@ struct UnitDef;
 struct MoveDef;
 struct BuildInfo;
 
+namespace SimRenderBridge {
+	struct RenderSnapshot;
+}
+
 namespace QueuedBuildOverlap {
 	enum class Result;
 }
@@ -188,7 +192,8 @@ public:
 		bool synced,
 		std::vector<uint8_t>* statuses = nullptr,
 		const std::vector<Command>* commands = nullptr,
-		int threadOwner = 0
+		int threadOwner = 0,
+		const SimRenderBridge::RenderSnapshot* renderSnapshot = nullptr
 	);
 
 	static float GetBuildHeight(const float3& pos, const UnitDef* unitdef, bool synced = true);

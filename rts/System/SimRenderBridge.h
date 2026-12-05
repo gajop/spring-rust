@@ -4,9 +4,11 @@
 
 #include "System/SimRenderState.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bitset>
+#include <cmath>
 #include <cstdint>
 #include <deque>
 #include <string>
@@ -465,6 +467,11 @@ struct RenderSnapshot {
 
 	std::vector<FeatureSnap> features;
 	std::vector<std::int32_t> featureIdToIdx;
+	struct GeothermalSpot {
+		float3 pos;
+		float radius;
+	};
+	std::vector<GeothermalSpot> geothermalSpots;
 	std::vector<FeatureSnap> dyingFeatures;
 	spring::unordered_map<std::int32_t, std::int32_t> dyingFeatureIdToIdx;
 
@@ -499,6 +506,20 @@ struct RenderSnapshot {
 
 	bool InRadar(const float3& pos, int allyTeam) const;
 	bool InJammer(const float3& pos, int allyTeam) const;
+	bool HasGeothermalSpot(const float3& pos, int footprintX, int footprintZ) const
+	{
+		const int extentX = (footprintX - 1) * (SQUARE_SIZE >> 1);
+		const int extentZ = (footprintZ - 1) * (SQUARE_SIZE >> 1);
+		const float searchRadius = std::max(footprintX, footprintZ) * 6;
+		return std::ranges::any_of(geothermalSpots, [&](const GeothermalSpot& spot) {
+			// The footprint lies inside the query circle in XZ. Match the
+			// live QuadField's additional distance check in three dimensions.
+			const float radius = searchRadius + spot.radius;
+			return std::abs(pos.x - spot.pos.x) < extentX &&
+				std::abs(pos.z - spot.pos.z) < extentZ &&
+				pos.SqDistance(spot.pos) < radius * radius;
+		});
+	}
 
 	// Lazy render-thread-only acceleration structures (built on first query, cleared in CaptureSnapshot).
 	mutable bool teamIndexBuilt = false;

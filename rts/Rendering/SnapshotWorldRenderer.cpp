@@ -750,7 +750,7 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap)
 	const float3 camDir = (camHandler->GetCurrentController()).GetDir();
 	float dist = CGround::LineGroundCol(camPos, camDir * 150000.0f, false);
 	if (dist < 0.0f)
-		dist = std::max(0.0f, CGround::LinePlaneCol(camPos, camDir, 150000.0f, readMap->GetCurrAvgHeight()));
+		dist = std::max(0.0f, CGround::LinePlaneCol(camPos, camDir, 150000.0f, (snap.minHeight + snap.maxHeight) * 0.5f));
 	const float iconZoomDist = dist;
 
 	const UnitIconProjection iconProjection(camera->GetViewProjectionMatrix(), camera->GetRight(), camera->viewport[2]);

@@ -1169,15 +1169,15 @@ void CReadMap::CopySyncedToUnsynced()
 
 float CReadMap::GetDrawMinHeight() const
 {
-	if (SimRenderBridge::IsDrawingWorld())
-		return SimRenderBridge::RenderSnapshotPtr()->minHeight;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return snapshot->minHeight;
 	return GetCurrMinHeight();
 }
 
 float CReadMap::GetDrawMaxHeight() const
 {
-	if (SimRenderBridge::IsDrawingWorld())
-		return SimRenderBridge::RenderSnapshotPtr()->maxHeight;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return snapshot->maxHeight;
 	return GetCurrMaxHeight();
 }
 

@@ -16,6 +16,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/Color.h"
 #include "System/Exceptions.h"
+#include "System/SimRenderBridge.h"
 #include "System/Threading/ThreadPool.h"
 #include "System/Log/ILog.h"
 
@@ -229,6 +230,7 @@ void CPathTexture::Update()
 	const bool losFullView = ((gu->spectating && gu->spectatingFullView) || losHandler->GetGlobalLOS(gu->myAllyTeam));
 
 	if (ud != nullptr) {
+		const auto* renderSnapshot = SimRenderBridge::RenderSnapshotPtr();
 		for_mt(start, updateProcess, [&](const int y) {
 			int currentThread = ThreadPool::GetThreadNum();
 			for (int x = 0; x < texSize.x; ++x) {
@@ -242,7 +244,7 @@ void CPathTexture::Update()
 				CFeature* f = nullptr;
 
 				if (CGameHelper::TestUnitBuildSquare(
-						bi, f, gu->myAllyTeam, false, nullptr, nullptr, currentThread
+						bi, f, gu->myAllyTeam, false, nullptr, nullptr, currentThread, renderSnapshot
 					)) {
 					if (f != nullptr) {
 						status = OBJECTBLOCKED;
