@@ -118,7 +118,7 @@ void CLargeBeamLaserProjectile::Draw()
 
 	// The scroll phase also determines the number of submitted beam tiles.
 	// Use the same simulation clock as the projectile's other animation.
-	const float drawSeconds = (gs->frameNum + globalRendering->timeOffset) / GAME_SPEED;
+	const float drawSeconds = (GetDrawFrame() + globalRendering->timeOffset) / GAME_SPEED;
 	const float scrollPhase = drawSeconds * scrollspeed;
 	const float startTex = 1.0f - (scrollPhase - std::trunc(scrollPhase));
 	const float texSizeX = weaponDef->visuals.texture1->xend - weaponDef->visuals.texture1->xstart;

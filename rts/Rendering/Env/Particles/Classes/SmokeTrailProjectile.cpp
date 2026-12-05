@@ -111,7 +111,7 @@ void CSmokeTrailProjectile::UpdateEndPos(const float3 pos, const float3 dir)
 void CSmokeTrailProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float age = gs->frameNum + globalRendering->timeOffset - creationTime;
+	const float age = GetDrawFrame() + globalRendering->timeOffset - creationTime;
 	const float invLifeTime = (1.0f / lifeTime);
 
 	const bool shadowPass = (camera->GetCamType() == CCamera::CAMTYPE_SHADOW);

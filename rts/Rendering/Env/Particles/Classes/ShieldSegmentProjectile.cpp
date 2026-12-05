@@ -2,6 +2,7 @@
 
 #include "ShieldSegmentProjectile.h"
 #include "Game/Camera.h"
+#include "Lua/LuaConfig.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -11,6 +12,7 @@
 #include "Sim/Weapons/PlasmaRepulser.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 #include "System/UnorderedMap.hpp"
 
@@ -334,23 +336,63 @@ void ShieldSegmentProjectile::Update()
 
 }
 
+void ShieldSegmentProjectile::CaptureDrawState()
+{
+	const auto* shield = collection != nullptr ? collection->GetShield() : nullptr;
+	if (shield == nullptr || shield->owner == nullptr)
+		return;
+
+	drawColor = collection->GetColor();
+	drawCenter = shield->owner->GetObjectSpaceVec(shield->relWeaponMuzzlePos);
+	drawSize = collection->GetSize();
+	drawCullRadius = shield->weaponDef->shieldRadius * 2.0f;
+	drawPage = collection->GetShieldTexture()->pageNum;
+	drawUnitId = shield->owner->id;
+	drawWeaponId = shield->weaponNum + LUA_WEAPON_BASE_INDEX;
+	drawActive = shield->IsActive();
+	collection = nullptr;
+}
+
 void ShieldSegmentProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (collection == nullptr)
+	if (!IsDrawCopy() && collection == nullptr)
 		return;
-
-	const SColor color = collection->GetColor();
+	const SColor color = IsDrawCopy() ? drawColor : collection->GetColor();
 
 	if (color.a == 0)
 		return;
 
-	if (!collection->AllowDrawing())
-		return;
-
-	const float3 shieldPos = collection->GetShieldDrawPos();
-	const float size = collection->GetSize();
-	const auto& pageNum = collection->GetShieldTexture()->pageNum;
+	float3 shieldPos;
+	float size;
+	uint32_t pageNum;
+	if (IsDrawCopy()) {
+		const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+		const auto* owner = snapshot != nullptr ? snapshot->FindUnit(drawUnitId) : nullptr;
+		if (owner == nullptr)
+			return;
+		shieldPos = owner->drawPos + drawCenter;
+		static uint32_t frame = 0;
+		static spring::unordered_map<uint64_t, bool> decisions;
+		if (frame != globalRendering->drawFrame) {
+			decisions.clear();
+			frame = globalRendering->drawFrame;
+		}
+		const uint64_t key = (static_cast<uint64_t>(drawUnitId) << 32) | static_cast<uint32_t>(drawWeaponId);
+		const auto [it, inserted] = decisions.emplace(key, false);
+		if (inserted)
+			it->second = !eventHandler.DrawShieldByID(drawUnitId, drawWeaponId) && drawActive && camera->InView(shieldPos, drawCullRadius);
+		if (!it->second)
+			return;
+		size = drawSize;
+		pageNum = drawPage;
+	} else {
+		if (!collection->AllowDrawing())
+			return;
+		shieldPos = collection->GetShieldDrawPos();
+		size = collection->GetSize();
+		pageNum = collection->GetShieldTexture()->pageNum;
+	}
 
 	// draw all quads
 	for (int y = 0; y < (NUM_VERTICES_Y - 1); ++y) {

@@ -795,6 +795,17 @@ bool CEventHandler::DrawFeatureByID(int id)
 	return handled;
 }
 DRAW_ENTITY_CALLIN(Shield, (const CUnit* unit, const CWeapon* weapon), (unit, weapon))
+bool CEventHandler::DrawShieldByID(int unitId, int weaponId)
+{
+	bool handled = false;
+	for (std::size_t i = 0; i < listDrawShield.size(); ) {
+		auto* client = listDrawShield[i];
+		handled |= client->DrawShieldByID(unitId, weaponId);
+		i += (i < listDrawShield.size() && listDrawShield[i] == client);
+	}
+	return handled;
+}
+
 DRAW_ENTITY_CALLIN(Projectile, (const CProjectile* projectile), (projectile))
 bool CEventHandler::DrawProjectileByID(int id)
 {

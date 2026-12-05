@@ -107,7 +107,7 @@ void CBitmapMuzzleFlame::Draw()
 	UpdateRotation();
 
 	const float3 drawPos = pos + speed * globalRendering->timeOffset;
-	const float life = (gs->frameNum - createFrame + globalRendering->timeOffset) * invttl;
+	const float life = (GetDrawFrame() - createFrame + globalRendering->timeOffset) * invttl;
 	const float growth = GetSizeScale(life);
 
 	const float isize = size * growth;

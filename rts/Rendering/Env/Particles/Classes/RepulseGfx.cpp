@@ -63,22 +63,33 @@ void CRepulseGfx::DependentDied(CObject* o)
 	deleteMe = true;
 }
 
+void CRepulseGfx::CaptureDrawEndpoints()
+{
+	const CUnit* owner = CProjectile::owner();
+	haveDrawEndpoints = owner != nullptr && repulsed != nullptr;
+	if (haveDrawEndpoints) {
+		drawOwnerPos = owner->pos;
+		drawRepulsedPos = repulsed->pos;
+		drawRepulsedSpeed = repulsed->speed;
+	}
+}
+
 void CRepulseGfx::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const CUnit* owner = CProjectile::owner();
-
-	if (owner == nullptr || repulsed == nullptr)
+	if (!IsDrawCopy())
+		CaptureDrawEndpoints();
+	if (!haveDrawEndpoints)
 		return;
 
-	const float3 zdir = (repulsed->pos - owner->pos).SafeANormalize();
+	const float3 zdir = (drawRepulsedPos - drawOwnerPos).SafeANormalize();
 	const float3 xdir = (zdir.cross(UpVector)).SafeANormalize();
 	const float3 ydir = xdir.cross(zdir);
 
 	float3 xdirDS;
 	float3 ydirDS;
 
-	pos = (repulsed->pos - zdir * 10.0f) + (repulsed->speed * globalRendering->timeOffset);
+	pos = (drawRepulsedPos - zdir * 10.0f) + (drawRepulsedSpeed * globalRendering->timeOffset);
 
 	float drawsize = 10.0f;
 	float alpha = std::min(255.0f, age * 10.0f);
@@ -137,32 +148,32 @@ void CRepulseGfx::Draw()
 
 	AddEffectsQuad<0>(
 		ct->pageNum,
-		{ owner->pos + (-xdir + ydir) * drawsize * 0.2f,  tx, ty, col2 },
-		{ owner->pos + ( xdir + ydir) * drawsize * 0.2f,  tx, ty, col2 },
+		{ drawOwnerPos + (-xdir + ydir) * drawsize * 0.2f,  tx, ty, col2 },
+		{ drawOwnerPos + ( xdir + ydir) * drawsize * 0.2f,  tx, ty, col2 },
 		{ pos + xdirDS + ydirDS + zdir * vertexDists[6],  tx, ty, col },
 		{ pos - xdirDS + ydirDS + zdir * vertexDists[6],  tx, ty, col }
 	);
 
 	AddEffectsQuad<0>(
 		ct->pageNum,
-		{ owner->pos + (-xdir - ydir) * drawsize * 0.2f,  tx, ty, col2 },
-		{ owner->pos + ( xdir - ydir) * drawsize * 0.2f,  tx, ty, col2 },
+		{ drawOwnerPos + (-xdir - ydir) * drawsize * 0.2f,  tx, ty, col2 },
+		{ drawOwnerPos + ( xdir - ydir) * drawsize * 0.2f,  tx, ty, col2 },
 		{ pos + xdirDS - ydirDS + zdir * vertexDists[6],  tx, ty, col },
 		{ pos - xdirDS - ydirDS + zdir * vertexDists[6],  tx, ty, col }
 	);
 
 	AddEffectsQuad<0>(
 		ct->pageNum,
-		{ owner->pos + ( xdir - ydir) * drawsize * 0.2f,   tx, ty, col2 },
-		{ owner->pos + ( xdir + ydir) * drawsize * 0.2f,   tx, ty, col2 },
+		{ drawOwnerPos + ( xdir - ydir) * drawsize * 0.2f,   tx, ty, col2 },
+		{ drawOwnerPos + ( xdir + ydir) * drawsize * 0.2f,   tx, ty, col2 },
 		{ pos + xdirDS + ydirDS + zdir * vertexDists[6],  tx, ty, col },
 		{ pos + xdirDS - ydirDS + zdir * vertexDists[6],  tx, ty, col }
 	);
 
 	AddEffectsQuad<0>(
 		ct->pageNum,
-		{ owner->pos + (-xdir - ydir) * drawsize * 0.2f,  tx, ty, col2 },
-		{ owner->pos + (-xdir + ydir) * drawsize * 0.2f,  tx, ty, col2 },
+		{ drawOwnerPos + (-xdir - ydir) * drawsize * 0.2f,  tx, ty, col2 },
+		{ drawOwnerPos + (-xdir + ydir) * drawsize * 0.2f,  tx, ty, col2 },
 		{ pos - xdirDS + ydirDS + zdir * vertexDists[6],  tx, ty, col },
 		{ pos - xdirDS - ydirDS + zdir * vertexDists[6],  tx, ty, col }
 	);

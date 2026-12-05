@@ -283,7 +283,7 @@ void CWorldDrawer::Update(bool newSimFrame)
 
 void CWorldDrawer::CaptureWorldDraw() const
 {
-	projectileDrawer->CaptureWorldDraw(globalRendering->drawGround, globalRendering->drawWater && readMap->HasVisibleWater());
+	projectileDrawer->CaptureWorldDraw(globalRendering->drawWater && readMap->HasVisibleWater());
 	NanoParticles::PrepareDraw();
 	selectedUnitsHandler.CaptureDraw();
 	commandDrawer->BeginCapture();

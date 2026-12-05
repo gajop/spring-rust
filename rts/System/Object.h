@@ -18,6 +18,8 @@ public:
 	CR_DECLARE(CObject)
 
 	CObject();
+	CObject(const CObject& source);
+	CObject& operator=(const CObject&) = default;
 	virtual ~CObject();
 
 	/// Request to not inform this when obj dies

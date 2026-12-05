@@ -36,6 +36,7 @@ struct S3DModelPiece;
 struct UnitDef;
 struct FeatureDef;
 struct GroundDecalSnapshot;
+struct ProjectileDrawSnapshot;
 class WasmInterfaceSystem;
 
 namespace SimRenderBridge {
@@ -505,6 +506,7 @@ struct RenderSnapshot {
 	std::uint32_t nanoParticleGeneration = 0;
 	std::vector<std::vector<GhostSnap>> ghostsByAllyTeam;
 	std::shared_ptr<const GroundDecalSnapshot> groundDecals;
+	std::shared_ptr<ProjectileDrawSnapshot> projectileDraw;
 
 	std::vector<TeamSnap> teams;
 	std::vector<UnitDefCostsSnap> unitDefCosts;

@@ -81,6 +81,7 @@ public:
 	);
 
 	void Draw() override;
+	void CaptureDrawState();
 	void Update() override;
 	void PreDelete() {
 		collection = nullptr;
@@ -102,6 +103,14 @@ private:
 	ShieldSegmentCollection* collection;
 	const float3* vertices;
 	const float2* texCoors;
+	SColor drawColor;
+	float3 drawCenter;
+	float drawSize = 0.0f;
+	float drawCullRadius = 0.0f;
+	uint32_t drawPage = 0;
+	int drawUnitId = -1;
+	int drawWeaponId = -1;
+	bool drawActive = false;
 
 	static constexpr int NUM_VERTICES_X = 5;
 	static constexpr int NUM_VERTICES_Y = 3;

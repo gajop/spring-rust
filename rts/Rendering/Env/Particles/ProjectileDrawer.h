@@ -25,6 +25,10 @@ struct FlyingPiece;
 class LuaTable;
 
 
+namespace SimRenderBridge {
+	struct RenderSnapshot;
+}
+
 class CProjectileDrawer: public CEventClient {
 public:
 	CProjectileDrawer(): CEventClient("[CProjectileDrawer]", 123456, false), perlinFB(true) {}
@@ -36,7 +40,8 @@ public:
 	void Kill();
 
 	void UpdateDrawFlags();
-	void CaptureWorldDraw(bool drawGround, bool drawWater);
+	void CaptureDrawState(SimRenderBridge::RenderSnapshot& snapshot) const;
+	void CaptureWorldDraw(bool drawWater);
 
 	void DrawOpaque(bool drawReflection, bool drawRefraction = false);
 	void DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction);
@@ -138,24 +143,11 @@ private:
 
 	void DrawModelBins(int modelType, uint8_t passMask) const;
 	void DrawFlyingPieces(int modelType) const;
+	const std::vector<CProjectile*>& GetDrawProjectiles() const;
 	size_t FillAlphaGeometry(uint8_t passMask, bool shadow, TypedRenderBuffer<VA_TYPE_PROJ>& target,
 		std::vector<std::array<VA_TYPE_TC, 2>>* tracers = nullptr);
 
-	struct ModelProjectile {
-		const S3DModel* model;
-		const S3DModelPiece* piece;
-		CMatrix44f transform;
-		float3 spinAxis;
-		float spinAngle;
-		int team;
-		int drawId;
-		uint8_t drawFlags;
-		bool recursive;
-		bool synced;
-		bool scriptedDraw;
-	};
 	static void DrawProjectileModel(const CProjectile* projectile);
-	static void DrawProjectileModel(const ModelProjectile& projectile);
 
 	struct ParticleGeometry {
 		TypedRenderBuffer<VA_TYPE_PROJ> buffer;
@@ -164,23 +156,10 @@ private:
 		void Append(bool shadow) const;
 	};
 
-	struct FlashBatch {
-		size_t firstIndex;
-		size_t indexCount;
-		bool depthTest;
-		bool depthMask;
-	};
-
-	std::array<std::vector<ModelProjectile>, MODELTYPE_CNT> snapshotModels;
-	std::array<std::vector<FlyingPiece>, MODELTYPE_CNT> snapshotPieces;
-	std::array<bool, MODELTYPE_CNT> snapshotHasPieces{};
 	ParticleGeometry snapshotAlpha;
 	ParticleGeometry snapshotShadowAlpha;
 	ParticleGeometry snapshotReflectionAlpha;
 	ParticleGeometry snapshotRefractionAlpha;
-	TypedRenderBuffer<VA_TYPE_PROJ> snapshotFlashes;
-	std::vector<FlashBatch> snapshotFlashBatches;
-	bool snapshotHasFlashes = false;
 
 	void UpdatePerlin();
 	static void GenerateNoiseTex(unsigned int tex);

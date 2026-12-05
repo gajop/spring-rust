@@ -312,6 +312,7 @@ class CEventHandler
 		bool DrawFeature(const CFeature* feature);
 		bool DrawFeatureByID(int id);
 		bool DrawShield(const CUnit* unit, const CWeapon* weapon);
+		bool DrawShieldByID(int unitId, int weaponId);
 		bool DrawProjectile(const CProjectile* projectile);
 		bool DrawProjectileByID(int id);
 		bool DrawMaterial(const LuaMaterial* material);

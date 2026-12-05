@@ -48,6 +48,12 @@ CObject::CObject() : detached(false)
 	assert((sync_id + 1) > sync_id); // check for overflow
 }
 
+CObject::CObject(const CObject& source)
+	: sync_id(source.sync_id)
+	, detached(false)
+{
+	// A value copy has no death dependencies of its own.
+}
 
 CObject::~CObject()
 {

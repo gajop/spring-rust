@@ -35,6 +35,7 @@ set(sources_engine_Rendering
 		"${CMAKE_CURRENT_SOURCE_DIR}/Env/NanoParticles/NanoParticleRenderer.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Env/NanoParticles/NanoParticleSystem.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Env/Particles/ProjectileDrawer.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/Env/Particles/ProjectileDrawSnapshot.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Env/Particles/Classes/BitmapMuzzleFlame.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Env/Particles/Classes/BubbleProjectile.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Env/Particles/Classes/DirtProjectile.cpp"

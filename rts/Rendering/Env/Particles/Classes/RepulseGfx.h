@@ -20,6 +20,7 @@ public:
 	);
 
 	void Draw() override;
+	void CaptureDrawEndpoints();
 	void Update() override;
 
 	int GetProjectilesCount() const override { return 20; }
@@ -35,6 +36,10 @@ private:
 	float vertexDists[25];
 
 	float4 color;
+	float3 drawOwnerPos;
+	float3 drawRepulsedPos;
+	float3 drawRepulsedSpeed;
+	bool haveDrawEndpoints = false;
 };
 
 #endif // REPULSE_GFX_H

@@ -68,9 +68,13 @@ CExpGenSpawnable::CExpGenSpawnable()
 CExpGenSpawnable::~CExpGenSpawnable()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	assert(projMemPool.mapped(this));
+	assert(IsDrawCopy() || projMemPool.mapped(this));
 }
 
+int CExpGenSpawnable::GetDrawFrame() const
+{
+	return IsDrawCopy() ? drawCopy.frame : gs->frameNum;
+}
 void CExpGenSpawnable::Init(const CUnit* owner, const float3& offset)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -83,7 +87,7 @@ void CExpGenSpawnable::Init(const CUnit* owner, const float3& offset)
 void CExpGenSpawnable::UpdateRotation()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float t = (gs->frameNum - createFrame + globalRendering->timeOffset);
+	const float t = (GetDrawFrame() - createFrame + globalRendering->timeOffset);
 	// rotParams.y is acceleration in angle per frame^2
 	rotVel = rotParams.x + rotParams.y * t;
 	rotVal = rotParams.z + rotVel      * t;
@@ -97,7 +101,7 @@ void CExpGenSpawnable::UpdateAnimParamsImpl(const float3& ap, float& p) const
 		return;
 	}
 
-	const float t = (gs->frameNum - createFrame + globalRendering->timeOffset);
+	const float t = (GetDrawFrame() - createFrame + globalRendering->timeOffset);
 	const float animSpeed = math::fabs(ap.z);
 	if (ap.z < 0.0f) {
 		#if 0

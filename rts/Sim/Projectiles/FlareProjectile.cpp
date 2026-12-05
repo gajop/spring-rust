@@ -112,11 +112,11 @@ void CFlareProjectile::Update()
 void CFlareProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (gs->frameNum <= activateFrame)
+	if (GetDrawFrame() <= activateFrame)
 		return;
 
 	constexpr float rad = 6.0f;
-	const     float alpha = std::max(0.0f, 1.0f - (gs->frameNum - activateFrame) * alphaFalloff);
+	const     float alpha = std::max(0.0f, 1.0f - (GetDrawFrame() - activateFrame) * alphaFalloff);
 
 	unsigned char col[4];
 	col[0] = (unsigned char) (alpha * 1.0f) * 255;

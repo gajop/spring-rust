@@ -2,6 +2,7 @@
 
 
 #include "ProjectileDrawer.h"
+#include "ProjectileDrawSnapshot.h"
 
 #include <tuple>
 #include <bit>
@@ -481,18 +482,10 @@ void CProjectileDrawer::Kill() {
 	sortScratch.clear();
 	unsortedParticles.clear();
 	mtFillBuffers.clear();
-	for (auto& bin : snapshotModels)
-		bin = {};
-	for (auto& pieces : snapshotPieces)
-		pieces = {};
-	snapshotHasPieces = {};
 	snapshotAlpha = {};
 	snapshotShadowAlpha = {};
 	snapshotReflectionAlpha = {};
 	snapshotRefractionAlpha = {};
-	snapshotFlashes = {};
-	snapshotFlashBatches = {};
-	snapshotHasFlashes = false;
 
 	perlinFB.Kill();
 
@@ -507,6 +500,44 @@ void CProjectileDrawer::Kill() {
 	sdbc = nullptr;
 
 	configHandler->Set("SoftParticles", wantSoften);
+}
+
+void CProjectileDrawer::CaptureDrawState(SimRenderBridge::RenderSnapshot& snapshot) const
+{
+	if (snapshot.projectileDraw == nullptr)
+		snapshot.projectileDraw = std::make_shared<ProjectileDrawSnapshot>();
+	auto& state = *snapshot.projectileDraw;
+	state.projectiles.clear();
+	state.projectileCopies.clear();
+	state.projectiles.reserve(renderProjectiles.size());
+	state.projectileCopies.reserve(renderProjectiles.size());
+	for (const auto* projectile : renderProjectiles) {
+		state.projectileCopies.push_back(ProjectileDrawSnapshot::CopyProjectile(*projectile, snapshot.frameNum));
+		state.projectiles.push_back(state.projectileCopies.back().get());
+	}
+
+	for (int type = MODELTYPE_3DO; type < MODELTYPE_CNT; ++type) {
+		auto& models = state.modelBins[type];
+		models.clear();
+		const auto& bins = modelRenderers[type];
+		for (std::uint32_t i = 0; i < bins.GetNumObjectBins(); ++i) {
+			for (const auto* projectile : bins.GetObjectBin(i))
+				models.push_back(state.projectiles[projectile->GetRenderIndex()]);
+		}
+		const auto& pieces = projectileHandler.flyingPieces[type];
+		state.flyingPieces[type].assign(pieces.begin(), pieces.end());
+	}
+
+	state.flashes.clear();
+	for (const auto* flash : projectileHandler.groundFlashes)
+		state.flashes.push_back(ProjectileDrawSnapshot::CopyFlash(*flash, snapshot.frameNum));
+}
+
+const std::vector<CProjectile*>& CProjectileDrawer::GetDrawProjectiles() const
+{
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return snapshot->projectileDraw->projectiles;
+	return renderProjectiles;
 }
 
 void CProjectileDrawer::UpdateDrawFlags()
@@ -528,9 +559,25 @@ void CProjectileDrawer::UpdateDrawFlags()
 	const CCamera* camPlayer = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 	const CCamera* camUWRefl = CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL);
 	const CCamera* camShadow = CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW);
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	const auto& projectiles = GetDrawProjectiles();
+	const int viewAlly = gu->myAllyTeam;
+	const bool fullView = gu->spectatingFullView;
+	const auto visible = [&](const CProjectile& projectile) {
+		if (snapshot == nullptr)
+			return CanDrawProjectile(&projectile, projectile.GetAllyteamID());
+		const int ally = projectile.GetAllyteamID();
+		if (fullView || projectile.alwaysVisible || snapshot->globalLos.Contains(viewAlly))
+			return true;
+		if (static_cast<std::size_t>(ally) < snapshot->alliances.size() &&
+		    static_cast<std::size_t>(viewAlly) < snapshot->alliances[ally].size() && snapshot->alliances[ally][viewAlly])
+			return true;
+		const auto& los = projectile.useAirLos ? snapshot->airLosMap : snapshot->losMap;
+		return los.InSight(projectile.pos, viewAlly) || los.InSight(projectile.pos + projectile.speed, viewAlly);
+	};
 
-	for_mt(0, renderProjectiles.size(), [this, reflMinRadius, drawReflPass, drawShadowPass, timeOffset, camPlayer, camUWRefl, camShadow](int i) {
-		CProjectile* p = renderProjectiles[i];
+	for_mt(0, projectiles.size(), [&, reflMinRadius, drawReflPass, drawShadowPass, timeOffset, camPlayer, camUWRefl, camShadow](int i) {
+		CProjectile* p = projectiles[i];
 		const bool hasModel = (p->model != nullptr);
 
 		p->drawPos = p->GetDrawPos(timeOffset);
@@ -545,7 +592,7 @@ void CProjectileDrawer::UpdateDrawFlags()
 			return;
 #endif
 
-		if (!CanDrawProjectile(p, p->GetAllyteamID()))
+		if (!visible(*p))
 			return;
 
 		p->SetDrawFlag(DrawFlags::SO_DRICON_FLAG); //reuse as a minimap draw indication
@@ -776,7 +823,7 @@ void CProjectileDrawer::DrawProjectilesMiniMap()
 	ZoneScopedN("ProjectileDrawer::DrawMiniMap");
 
 	// draw opaque first
-	for (CProjectile* p : renderProjectiles) {
+	for (CProjectile* p : GetDrawProjectiles()) {
 		if (!p->model)
 			continue;
 
@@ -787,7 +834,7 @@ void CProjectileDrawer::DrawProjectilesMiniMap()
 	}
 
 	// draw alpha second
-	for (CProjectile* p : renderProjectiles) {
+	for (CProjectile* p : GetDrawProjectiles()) {
 		if (p->model)
 			continue;
 
@@ -828,13 +875,19 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 	RECOIL_DETAILED_TRACY_ZONE;
 	RenderProfile::WorkScope profile(shadowHandler.InShadowPass()
 		? RenderProfile::WorkPass::FlyingPieceShadows : RenderProfile::WorkPass::FlyingPieces);
-	if (SimRenderBridge::IsDrawingWorld()) {
-		if (!snapshotHasPieces[modelType])
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto& pieces = snapshot->projectileDraw->flyingPieces[modelType];
+		if (pieces.empty())
 			return;
+		const int ally = gu->myAllyTeam;
 		FlyingPiece::BeginDraw();
 		const FlyingPiece* last = nullptr;
-		for (const auto& piece : snapshotPieces[modelType]) {
-			if (!camera->InView(piece.GetPos(), piece.GetRadius()))
+		for (const auto& piece : pieces) {
+			if (!gu->spectatingFullView &&
+			    !teamHandler.Ally(ally, snapshot->teams[piece.GetTeam()].allyTeam) &&
+			    !snapshot->globalLos.Contains(ally) && !snapshot->airLosMap.InSight(piece.GetPos(), ally))
+				continue;
+			if (!worldDrawBounds::Contains(piece.GetPos()) || !camera->InView(piece.GetPos(), piece.GetRadius()))
 				continue;
 			piece.Draw(last);
 			last = &piece;
@@ -870,12 +923,12 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 
 void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 {
-	if (SimRenderBridge::IsDrawingWorld()) {
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
 		int boundTexture = -1;
-		for (const auto& projectile : snapshotModels[modelType]) {
-			if ((projectile.drawFlags & passMask) == 0)
+		for (const auto* projectile : snapshot->projectileDraw->modelBins[modelType]) {
+			if (!ShouldDrawProjectile(projectile, passMask))
 				continue;
-			const int texture = projectile.model->textureType;
+			const int texture = projectile->model->textureType;
 			if (texture != boundTexture) {
 				if (boundTexture != -1)
 					CModelDrawerHelper::UnbindModelTypeTexture(modelType);
@@ -888,6 +941,7 @@ void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
 		return;
 	}
+
 	const auto& mdlRenderer = modelRenderers[modelType];
 
 	for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
@@ -926,7 +980,7 @@ size_t CProjectileDrawer::FillAlphaGeometry(uint8_t passMask, bool shadow,
 	unsortedParticles.clear();
 
 	const auto cameraType = camera->GetCamType();
-	for (CProjectile* projectile : renderProjectiles) {
+	for (CProjectile* projectile : GetDrawProjectiles()) {
 		if (!ShouldDrawProjectile(projectile, passMask))
 			continue;
 
@@ -957,59 +1011,9 @@ size_t CProjectileDrawer::FillAlphaGeometry(uint8_t passMask, bool shadow,
 	return count;
 }
 
-void CProjectileDrawer::CaptureWorldDraw(bool drawGround, bool drawWater)
+void CProjectileDrawer::CaptureWorldDraw(bool drawWater)
 {
 	ZoneScopedN("ProjectileDrawer::CaptureWorldDraw");
-	// The simulation is parked here. Keep camera-dependent culling and
-	// particle expansion on this side of the handoff, with no live pointers
-	// in the draw lists other than immutable model assets.
-	constexpr uint8_t modelPasses = DrawFlags::SO_OPAQUE_FLAG | DrawFlags::SO_SHOPAQ_FLAG |
-		DrawFlags::SO_REFLEC_FLAG | DrawFlags::SO_REFRAC_FLAG;
-	for (int type = MODELTYPE_3DO; type < MODELTYPE_CNT; ++type) {
-		auto& models = snapshotModels[type];
-		models.clear();
-		const auto& bins = modelRenderers[type];
-		for (uint32_t bin = 0; bin < bins.GetNumObjectBins(); ++bin) {
-			for (const CProjectile* projectile : bins.GetObjectBin(bin)) {
-				if ((projectile->drawFlag & modelPasses) == 0)
-					continue;
-				ModelProjectile model{};
-				model.model = projectile->model;
-				model.team = projectile->GetTeamID();
-				model.drawId = projectile->id;
-				model.drawFlags = projectile->drawFlag;
-				model.synced = projectile->synced;
-				model.scriptedDraw = projectile->luaDraw;
-				if (projectile->weapon) {
-					const auto* weapon = static_cast<const CWeaponProjectile*>(projectile);
-					model.transform = weapon->GetTransformMatrix(weapon->GetProjectileType() == WEAPON_MISSILE_PROJECTILE);
-				} else if (projectile->piece) {
-					const auto* piece = static_cast<const CPieceProjectile*>(projectile);
-					model.transform.SetPos(piece->drawPos);
-					model.spinAxis = piece->spinVec;
-					model.spinAngle = piece->GetDrawAngle();
-					model.piece = piece->omp;
-					model.recursive = (piece->explFlags & PF_Recursive) != 0;
-				} else {
-					continue;
-				}
-				models.push_back(model);
-			}
-		}
-
-		auto& pieces = snapshotPieces[type];
-		pieces.clear();
-		const auto& livePieces = projectileHandler.flyingPieces[type];
-		snapshotHasPieces[type] = !livePieces.empty();
-		for (const auto& piece : livePieces) {
-			if (!gu->spectatingFullView && !teamHandler.AlliedTeams(gu->myTeam, piece.GetTeam()) &&
-				!losHandler->InAirLos(piece.GetPos(), gu->myAllyTeam))
-				continue;
-			if (worldDrawBounds::Contains(piece.GetPos()))
-				pieces.push_back(piece);
-		}
-	}
-
 	const auto prepareParticles = [&](ParticleGeometry& geometry, uint8_t flags, bool shadow) {
 		geometry.buffer.Clear();
 		geometry.tracers.clear();
@@ -1030,27 +1034,6 @@ void CProjectileDrawer::CaptureWorldDraw(bool drawGround, bool drawWater)
 		prepareParticles(snapshotRefractionAlpha, DrawFlags::SO_REFRAC_FLAG, false);
 	}
 
-	snapshotHasFlashes = drawGround && !projectileHandler.groundFlashes.empty();
-	snapshotFlashBatches.clear();
-	snapshotFlashes.Clear();
-	if (!snapshotHasFlashes)
-		return;
-
-	const auto fillTarget = spring::ScopedNullResource(
-		[this] { CExpGenSpawnable::SetGeomFillTarget(&snapshotFlashes); },
-		[] { CExpGenSpawnable::SetGeomFillTarget(nullptr); });
-	for (auto* flash : projectileHandler.groundFlashes) {
-		if (!flash->alwaysVisible && !gu->spectatingFullView && !losHandler->InAirLos(flash, gu->myAllyTeam))
-			continue;
-		if (!worldDrawBounds::Contains(flash->pos) || !camera->InView(flash->pos, flash->size))
-			continue;
-		if (snapshotFlashBatches.empty() || snapshotFlashBatches.back().depthTest != flash->depthTest ||
-			snapshotFlashBatches.back().depthMask != flash->depthMask)
-			snapshotFlashBatches.push_back({snapshotFlashes.GetIndcs().size(), 0, flash->depthTest, flash->depthMask});
-		auto& batch = snapshotFlashBatches.back();
-		flash->Draw();
-		batch.indexCount = snapshotFlashes.GetIndcs().size() - batch.firstIndex;
-	}
 }
 
 void CProjectileDrawer::DrawOpaque(bool drawReflection, bool drawRefraction)
@@ -1300,6 +1283,12 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 		? SimRenderBridge::GetRenderProjectileLuaDraw(p->id, p->luaDraw)
 		: p->luaDraw;
 
+	const auto scriptDrawHandled = [&] {
+		return scriptedDraw && (SimRenderBridge::RenderSnapshotPtr() != nullptr
+			? eventHandler.DrawProjectileByID(p->id)
+			: eventHandler.DrawProjectile(p));
+	};
+
 	switch ((p->weapon * 2) + (p->piece * 1)) {
 		case 2: {
 			// weapon-projectile
@@ -1310,7 +1299,7 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 			glPushMatrix();
 				glMultMatrixf(wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE));
 
-				if (!scriptedDraw || !eventHandler.DrawProjectile(p))
+				if (!scriptDrawHandled())
 					wp->model->DrawStatic();
 
 			glPopMatrix();
@@ -1328,7 +1317,7 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 			glTranslatef3(pp->drawPos);
 			glRotatef(pp->GetDrawAngle(), pp->spinVec.x, pp->spinVec.y, pp->spinVec.z);
 
-			if (scriptedDraw && eventHandler.DrawProjectile(p)) {
+			if (scriptDrawHandled()) {
 				return;
 			}
 
@@ -1355,37 +1344,12 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 	}
 }
 
-void CProjectileDrawer::DrawProjectileModel(const ModelProjectile& projectile)
-{
-	CUnitDrawer::SetTeamColor(projectile.team);
-	const auto matrix = spring::ScopedNullResource(glPushMatrix, glPopMatrix);
-	glMultMatrixf(projectile.transform);
-	if (projectile.piece != nullptr)
-		glRotatef(projectile.spinAngle, projectile.spinAxis.x, projectile.spinAxis.y, projectile.spinAxis.z);
-
-	const bool scriptedDraw = projectile.synced
-		? SimRenderBridge::GetRenderProjectileLuaDraw(projectile.drawId, projectile.scriptedDraw)
-		: projectile.scriptedDraw;
-	if (scriptedDraw && eventHandler.DrawProjectileByID(projectile.drawId))
-		return;
-
-	if (projectile.piece == nullptr) {
-		projectile.model->DrawStatic();
-	} else if (projectile.recursive) {
-		projectile.piece->DrawStaticLegacyRec();
-	} else {
-		const auto& bpose = projectile.piece->bposeTransform;
-		glMultMatrixf(Transform{bpose.r, ZeroVector, bpose.s}.ToMatrix());
-		projectile.piece->DrawStaticLegacy(true, false);
-	}
-}
-
 void CProjectileDrawer::DrawGroundFlashes()
 {
 	RenderProfile::WorkScope profile(RenderProfile::WorkPass::GroundFlashes);
 	RECOIL_DETAILED_TRACY_ZONE;
-	const bool snapshot = SimRenderBridge::IsDrawingWorld();
-	if (snapshot ? !snapshotHasFlashes : projectileHandler.groundFlashes.empty())
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	if (snapshot != nullptr ? snapshot->projectileDraw->flashes.empty() : projectileHandler.groundFlashes.empty())
 		return;
 
 	static constexpr GLfloat black[] = {0.0f, 0.0f, 0.0f, 0.0f};
@@ -1439,26 +1403,26 @@ void CProjectileDrawer::DrawGroundFlashes()
 		glDepthMask(depthMask = mask);
 	};
 
-	if (snapshot) {
-		const auto& vertices = snapshotFlashes.GetElems();
-		const auto& indices = snapshotFlashes.GetIndcs();
-		const auto base = rb.GetBaseVertex();
-		rb.AddVertices(vertices.begin(), vertices.end());
-		for (const auto& batch : snapshotFlashBatches) {
-			setDepth(batch.depthTest, batch.depthMask);
-			const auto first = indices.begin() + batch.firstIndex;
-			rb.AddIndices(first, first + batch.indexCount, base);
+	const auto drawFlash = [&](CGroundFlash& flash) {
+		if (!flash.alwaysVisible && !gu->spectatingFullView) {
+			const int ally = gu->myAllyTeam;
+			const bool visible = snapshot != nullptr
+				? (snapshot->globalLos.Contains(ally) || snapshot->airLosMap.InSight(flash.pos, ally))
+				: losHandler->InAirLos(&flash, ally);
+			if (!visible)
+				return;
 		}
+		if (!worldDrawBounds::Contains(flash.pos) || !camera->InView(flash.pos, flash.size))
+			return;
+		setDepth(flash.depthTest, flash.depthMask);
+		flash.Draw();
+	};
+	if (snapshot != nullptr) {
+		for (const auto& flash : snapshot->projectileDraw->flashes)
+			drawFlash(*flash);
 	} else {
-		for (CGroundFlash* flash : projectileHandler.groundFlashes) {
-			if (!flash->alwaysVisible && !gu->spectatingFullView && !losHandler->InAirLos(flash, gu->myAllyTeam))
-				continue;
-			if (!worldDrawBounds::Contains(flash->pos) || !camera->InView(flash->pos, flash->size))
-				continue;
-
-			setDepth(flash->depthTest, flash->depthMask);
-			flash->Draw();
-		}
+		for (auto* flash : projectileHandler.groundFlashes)
+			drawFlash(*flash);
 	}
 
 	rb.DrawElements(GL_TRIANGLES);

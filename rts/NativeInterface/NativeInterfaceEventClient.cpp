@@ -866,9 +866,13 @@ bool NativeInterfaceEventClient::DrawFeatureByID(int id) {
 }
 
 bool NativeInterfaceEventClient::DrawShield(const CUnit* unit, const CWeapon* weapon) {
+	return DrawShieldByID(unit != nullptr ? unit->id : -1, weapon != nullptr ? weapon->weaponNum + LUA_WEAPON_BASE_INDEX : -1);
+}
+
+bool NativeInterfaceEventClient::DrawShieldByID(int unitId, int weaponId) {
 	DrawShieldQuery query = {
-		.unitID = (unit != nullptr) ? unit->id : -1,
-		.weaponID = (weapon != nullptr) ? weapon->weaponNum + LUA_WEAPON_BASE_INDEX : -1,
+		.unitID = unitId,
+		.weaponID = weaponId,
 		.drawMode = (game != nullptr) ? static_cast<int>(game->GetDrawMode()) : 0,
 	};
 	bool wasmValue = false;

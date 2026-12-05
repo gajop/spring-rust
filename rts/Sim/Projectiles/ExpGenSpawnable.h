@@ -40,8 +40,11 @@ public:
 	// buffer instead of the shared primary one; used by the multithreaded
 	// alpha-pass fill in CProjectileDrawer. Pass nullptr to restore.
 	static void SetGeomFillTarget(TypedRenderBuffer<VA_TYPE_PROJ>* target);
+	void SetDrawCopyFrame(int frame) { drawCopy.frame = frame; }
 protected:
 	CExpGenSpawnable();
+	bool IsDrawCopy() const { return drawCopy.isCopy; }
+	int GetDrawFrame() const;
 
 	//update in Draw() of CGroundFlash or CProjectile
 	void UpdateRotation();
@@ -75,6 +78,14 @@ protected:
 	int createFrame;
 
 	static std::array<SpawnableTuple, 13> spawnables;
+
+private:
+	struct DrawCopy {
+		DrawCopy() = default;
+		DrawCopy(const DrawCopy&) : isCopy(true) {}
+		int frame = 0;
+		bool isCopy = false;
+	} drawCopy;
 };
 
 template <>
