@@ -17,8 +17,8 @@
 #include "Sim/Features/Feature.h"
 
 #include "System/Misc/TracyDefs.h"
-#include "System/Config/ConfigHandler.h"
 #include "System/StringUtil.h"
+#include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 
 #include <cstdlib>
@@ -161,7 +161,7 @@ S3DModelVAO::S3DModelVAO()
 
 std::unique_ptr<S3DModelVAO> S3DModelVAO::instance = nullptr;
 
-void S3DModelVAO::ProcessVertices(const S3DModel* model)
+void S3DModelVAO::ProcessVertices(const S3DModel* model, int lodSkip)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(model);
@@ -171,7 +171,7 @@ void S3DModelVAO::ProcessVertices(const S3DModel* model)
 		return;
 
 	// the pieces' own vertices go up (UploadVBOs), at the places given here: not copied first
-	const auto skipped = SkippedPieces(model, configHandler->GetInt("ModelLodSkip"));
+	const auto skipped = SkippedPieces(model, lodSkip);
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		auto* modelPiece = model->pieceObjects[i];
 		modelPiece->vertIndex = static_cast<uint32_t>(vertEnd);
@@ -185,7 +185,7 @@ void S3DModelVAO::ProcessVertices(const S3DModel* model)
 	}
 }
 
-void S3DModelVAO::ProcessIndicies(S3DModel* model)
+void S3DModelVAO::ProcessIndicies(S3DModel* model, int lodSkip)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(model);
@@ -195,7 +195,7 @@ void S3DModelVAO::ProcessIndicies(S3DModel* model)
 	//models should know their index offset (in the GPU buffer: what went up before comes first)
 	model->indxStart = static_cast<uint32_t>(indxBase + indxData.size());
 
-	const auto skipped = SkippedPieces(model, configHandler->GetInt("ModelLodSkip"));
+	const auto skipped = SkippedPieces(model, lodSkip);
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		auto* modelPiece = model->pieceObjects[i];
 		if (!modelPiece->HasGeometryData() || skipped[i]) {

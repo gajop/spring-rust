@@ -62,8 +62,8 @@ public:
 
 	uint32_t GetVertOffset() const { return static_cast<uint32_t>(vertEnd); }
 
-	void ProcessVertices(const S3DModel* model);
-	void ProcessIndicies(S3DModel* model);
+	void ProcessVertices(const S3DModel* model, int lodSkip);
+	void ProcessIndicies(S3DModel* model, int lodSkip);
 	void CreateVAO();
 	void UploadVBOs();
 

@@ -52,8 +52,15 @@ public:
 	const std::vector<S3DModel>& GetModelsVec() const { return models; }
 	      std::vector<S3DModel>& GetModelsVec()       { return models; }
 private:
+	struct GeometrySettings {
+		bool shatterPieces;
+		int lodSkip;
+	};
+
+	static GeometrySettings ReadGeometrySettings();
+	S3DModel* LoadModel(std::string name, bool preload, const GeometrySettings* settings);
 	void ParseModel(S3DModel& model, const std::string& name, const std::string& path);
-	void FillModel(S3DModel& model, const std::string& name, const std::string& path);
+	void FillModel(S3DModel& model, const std::string& name, const std::string& path, const GeometrySettings& settings);
 	S3DModel* GetCachedModel(std::string name);
 
 	IModelParser* GetFormatParser(const std::string& pathExt);
@@ -62,7 +69,7 @@ private:
 	void KillModels();
 	void KillParsers() const;
 
-	void PostProcessGeometry(S3DModel* o);
+	void PostProcessGeometry(S3DModel* model, const GeometrySettings& settings);
 	void Upload(S3DModel* o) const;
 
 private:

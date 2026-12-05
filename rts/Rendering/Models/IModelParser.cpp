@@ -255,8 +255,8 @@ void CModelLoader::PreloadModel(const std::string& modelName)
 		// preload worker might be down in FillModel modifying it
 		// at the same time
 		preloadFutures.emplace_back(
-			ThreadPool::Enqueue([modelName]() {
-				modelLoader.LoadModel(modelName, true);
+			ThreadPool::Enqueue([modelName, settings = ReadGeometrySettings()]() {
+				modelLoader.LoadModel(modelName, true, &settings);
 			})
 		);
 	}
@@ -288,6 +288,11 @@ void CModelLoader::LogErrors()
 
 S3DModel* CModelLoader::LoadModel(std::string name, bool preload)
 {
+	return LoadModel(std::move(name), preload, nullptr);
+}
+
+S3DModel* CModelLoader::LoadModel(std::string name, bool preload, const GeometrySettings* settings)
+{
 	ZoneScoped;
 	// cannot happen except through SpawnProjectile
 	if (name.empty())
@@ -309,7 +314,7 @@ S3DModel* CModelLoader::LoadModel(std::string name, bool preload)
 
 	assert(model);
 	if (load) {
-		FillModel(*model, name, FindModelPath(name));
+		FillModel(*model, name, FindModelPath(name), settings != nullptr ? *settings : ReadGeometrySettings());
 		cv.notify_all();
 	}
 
@@ -373,7 +378,8 @@ S3DModel* CModelLoader::GetCachedModel(std::string fullName)
 void CModelLoader::FillModel(
 	S3DModel& model,
 	const std::string& name,
-	const std::string& path
+	const std::string& path,
+	const GeometrySettings& settings
 ) {
 	ParseModel(model, name, path);
 
@@ -382,7 +388,7 @@ void CModelLoader::FillModel(
 
 	model.SetPieceMatrices();
 
-	PostProcessGeometry(&model);
+	PostProcessGeometry(&model, settings);
 }
 
 void CModelLoader::DrainPreloadFutures(uint32_t numAllowed)
@@ -519,7 +525,12 @@ void CModelLoader::ParseModel(S3DModel& model, const std::string& name, const st
 
 
 
-void CModelLoader::PostProcessGeometry(S3DModel* model)
+CModelLoader::GeometrySettings CModelLoader::ReadGeometrySettings()
+{
+	return {configHandler->GetBool("ModelShatterPieces"), configHandler->GetInt("ModelLodSkip")};
+}
+
+void CModelLoader::PostProcessGeometry(S3DModel* model, const GeometrySettings& settings)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (model->loadStatus == S3DModel::LoadStatus::LOADED)
@@ -527,19 +538,18 @@ void CModelLoader::PostProcessGeometry(S3DModel* model)
 
 	// Shatter variations are two more copies of every index, for pieces a unit throws off
 	// shattered; a game that never shatters pieces leaves them out (ModelShatterPieces = 0).
-	const bool shatterPieces = configHandler->GetBool("ModelShatterPieces");
 	// does quads and strips conversion sometimes. Need to run first
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		auto* p = model->pieceObjects[i];
 		p->PostProcessGeometry(static_cast<uint32_t>(i));
-		if (shatterPieces)
+		if (settings.shatterPieces)
 			p->CreateShatterPieces();
 	}
 	{
 		auto lock = CModelsLock::GetScopedLock(); // working with S3DModelVAO needs locking
 		auto& inst = S3DModelVAO::GetInstance();
-		inst.ProcessVertices(model);
-		inst.ProcessIndicies(model);
+		inst.ProcessVertices(model, settings.lodSkip);
+		inst.ProcessIndicies(model, settings.lodSkip);
 		model->loadStatus = S3DModel::LoadStatus::LOADED;
 	}
 	cv.notify_all();
