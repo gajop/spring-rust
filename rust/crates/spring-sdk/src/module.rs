@@ -98,7 +98,13 @@ impl<E: Environment, T: Module<E>> ModuleSlot<E, T> {
         });
         self.transitioning.set(false);
         result?;
-        self.invoke(|module, spring| module.start(spring))
+        let started = self.invoke(|module, spring| module.start(spring));
+        if started.is_err() {
+            // The host has no initialized handle on this path. Drop the instance
+            // here, including workers and retained callbacks, before returning.
+            let _ = self.shutdown();
+        }
+        started
     }
 
     /// Run a callin. Clone the instance before invoking user code so nested
