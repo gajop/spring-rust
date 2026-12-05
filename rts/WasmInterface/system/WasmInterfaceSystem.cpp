@@ -63,6 +63,10 @@ WasmInterfaceSystem::~WasmInterfaceSystem()
 
 bool WasmInterfaceSystem::LoadModule(WasmModuleDescriptor descriptor, std::string& error)
 {
+	if (SimRenderBridge::IsRunning() && !LocalReloadable(descriptor.environment)) {
+		error = "Only local Wasm modules can be loaded during simulation overlap";
+		return false;
+	}
 	if (descriptor.name.empty()) {
 		error = "Wasm module name is empty";
 		return false;
@@ -106,7 +110,7 @@ bool WasmInterfaceSystem::LoadModule(WasmModuleDescriptor descriptor, std::strin
 		WasmCoreHost::Unload(module.descriptor.name);
 		return false;
 	}
-	if (unitScriptEngine != nullptr)
+	if (unitScriptEngine != nullptr && !SimRenderBridge::IsRunning())
 		unitScriptEngine->AddCusBackend(module.host);
 	if (LocalReloadable(module.descriptor.environment)) {
 		std::erase_if(localReloadModules, [&](const auto& old) { return old.name == module.descriptor.name; });
@@ -209,16 +213,18 @@ bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& s
 
 bool WasmInterfaceSystem::UnloadModule(std::string_view moduleName)
 {
-	std::erase_if(localReloadModules, [moduleName](const auto& module) { return module.name == moduleName; });
 	const auto iter = std::find_if(coreModules.begin(), coreModules.end(),
 		[moduleName](const CoreModuleRecord& module) {
 			return module.descriptor.name == moduleName;
 		});
 	if (iter == coreModules.end())
 		return false;
+	if (SimRenderBridge::IsRunning() && !LocalReloadable(iter->descriptor.environment))
+		return false;
+	std::erase_if(localReloadModules, [moduleName](const auto& module) { return module.name == moduleName; });
 	// CUS detach is a guest call: finish it before SDK Shutdown releases the
 	// module instance. Keep the host, module record and Rml services alive.
-	if (unitScriptEngine != nullptr)
+	if (unitScriptEngine != nullptr && !SimRenderBridge::IsRunning())
 		unitScriptEngine->RemoveCusBackend(iter->host);
 	ShutdownAndClearModule(*iter);
 	coreModules.erase(iter);
@@ -238,6 +244,7 @@ void WasmInterfaceSystem::UnloadAll()
 		WasmCoreHost::Unload(module.descriptor.name);
 	}
 	coreModules.clear();
+	simModules.clear();
 	InvalidateSubscribers();
 }
 
@@ -334,7 +341,8 @@ void WasmInterfaceSystem::Tick(std::uint32_t frame)
 		RemoveFaultedSyncedBackends();
 	// A host the unit script engine drives is ticked there, before piece animations are
 	// integrated; ticking it here too ran every CUS script twice a frame.
-	for (const CoreModuleRecord& module : coreModules) {
+	const auto& modules = SimRenderBridge::IsSimThread() ? simModules : coreModules;
+	for (const CoreModuleRecord& module : modules) {
 		if (module.host != nullptr &&
 			(unitScriptEngine == nullptr || !unitScriptEngine->HasCusBackend(module.host)))
 			module.host->Tick(frame);
@@ -370,7 +378,8 @@ bool WasmInterfaceSystem::HasModules(WasmEnvironment environment) const
 std::vector<std::string> WasmInterfaceSystem::SyncedConfiguration() const
 {
 	std::vector<std::pair<int, std::string>> ordered;
-	for (const CoreModuleRecord& module : coreModules) {
+	const auto& modules = SimRenderBridge::IsSimThread() ? simModules : coreModules;
+	for (const CoreModuleRecord& module : modules) {
 		if (!WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced)
 			continue;
 		ordered.emplace_back(module.descriptor.order,

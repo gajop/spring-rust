@@ -8,6 +8,7 @@
 #include <vector>
 #include <memory>
 
+#include "FPSUnitController.h"
 #include "GameController.h"
 #include "GameJobDispatcher.h"
 #include "GameInputReceiver.h"
@@ -204,6 +205,7 @@ public:
 	// to smooth out SimFrame calls
 	float msgProcTimeLeft = 0.0f;  ///< How many SimFrame() calls we still may do.
 	float consumeSpeedMult = 1.0f; ///< How fast we should eat NETMSG_NEWFRAMEs.
+	FPSUnitController renderFpsController;
 
 
 	#if 0

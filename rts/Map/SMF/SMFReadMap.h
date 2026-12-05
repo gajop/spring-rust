@@ -153,6 +153,7 @@ public:
 
 private:
 	void UpdateHeightMapUnsynced(const SRectangle&) override;
+	void UploadPublishedHeightMap(const SRectangle&) override;
 	void UpdateHeightMapUnsyncedPost() override;
 
 	void ParseHeader();

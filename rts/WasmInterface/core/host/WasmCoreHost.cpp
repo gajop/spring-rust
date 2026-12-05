@@ -1054,9 +1054,8 @@ void WasmCoreHost::Fault(std::string reason)
 		return;
 	backend->hot.faulted = true;
 	backend->faultReason = reason.empty() ? "Core Wasm module faulted" : std::move(reason);
-	// An overlapping draw can fault an unsynced host. Its teardown runs in
-	// Update with the sim parked, including any unit-script cleanup.
-	if (!SimRenderBridge::IsDrawingWorld()) {
+	// Synced unit scripts are owned by the worker for the entire match.
+	if (!SimRenderBridge::IsRunning() || SimRenderBridge::IsSimThread()) {
 		DropPendingCusCalls();
 		if (unitScriptEngine != nullptr)
 			unitScriptEngine->CancelCusBackend(this);

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/Players/PlayerHandler.h"
+#include "System/SimRenderBridge.h"
 
 #include <cmath>
 #include <cstring> // memset
@@ -286,10 +287,15 @@ void CCameraHandler::UpdateController(int playerNum, bool fpsMode)
 		UpdateTransition();
 	}
 
-	auto& oldPos = playerHandler.Player(playerNum)->fpsController.oldDCpos;
-	if (oldPos != ZeroVector) {
-		camCon.SetPos(oldPos);
-		oldPos = ZeroVector;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* player = snapshot->FindPlayer(playerNum); fpsMode && player != nullptr && player->directControlCameraPos != ZeroVector)
+			camCon.SetPos(player->directControlCameraPos);
+	} else {
+		auto& oldPos = playerHandler.Player(playerNum)->fpsController.oldDCpos;
+		if (oldPos != ZeroVector) {
+			camCon.SetPos(oldPos);
+			oldPos = ZeroVector;
+		}
 	}
 
 	if (!fpsMode)

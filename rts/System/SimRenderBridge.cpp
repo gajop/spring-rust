@@ -60,6 +60,7 @@
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/BuilderCAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/CommandAI/MobileCAI.h"
 #include "Sim/MoveTypes/HoverAirMoveType.h"
@@ -97,8 +98,15 @@ using detail::running;
 using detail::isSimThread;
 using detail::renderSnapshot;
 
-thread_local int g_replayFrame = -1;
+thread_local const DeferredWasmEvent* g_replayEvent = nullptr;
 thread_local const ProjectileEventSnap* g_replayProjectile = nullptr;
+std::atomic<std::uint64_t> g_renderPerspective{0};
+std::uint64_t g_seenPerspective = 0;
+LocalPerspective g_simPerspective;
+std::uint64_t g_nextEventSequence = 0;
+std::atomic<int> g_keyPresses{0};
+std::atomic<int> g_mouseClicks{0};
+std::atomic<int> g_mousePixels{0};
 
 std::thread g_simThread;
 std::mutex g_simMutex;
@@ -118,6 +126,7 @@ struct SnapshotEvents {
 	std::vector<UnitSnap> dyingUnits;
 	std::vector<FeatureSnap> dyingFeatures;
 	std::vector<BuildPlacementReply> buildReplies;
+	std::vector<CReadMap::TerrainUpdate> terrain;
 };
 
 SnapshotMailbox<RenderSnapshot, SnapshotEvents> g_snapshotMailbox;
@@ -326,6 +335,8 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 	us.drawRadius = u->GetDrawRadius();
 	us.height = u->height;
 	us.mass = u->mass;
+	us.footprint = {u->xsize, u->zsize};
+	us.moveFootprint = u->moveDef == nullptr ? us.footprint : int2{u->moveDef->xsize, u->moveDef->zsize};
 
 	us.health = u->health;
 	us.maxHealth = u->maxHealth;
@@ -404,6 +415,11 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 		for (const CWeapon* w : u->weapons) {
 			WeaponSnap ws;
 			if (w != nullptr) {
+				const auto* definition = w->weaponDef;
+				if (w->range > 300.0f && definition->interceptor) {
+					ws.interceptionCoverage = definition->coverageRange;
+					ws.interceptorAvailable = w->numStockpiled || !definition->stockpile;
+				}
 				const SWeaponTarget& tgt = w->GetCurrentTarget();
 				ws.targetPos = w->GetCurrentTargetPos();
 				switch (tgt.type) {
@@ -429,6 +445,12 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 		us.commandOffset = static_cast<std::uint32_t>(arrays->unitCommands.size());
 		if (u->commandAI != nullptr && !u->commandAI->commandQue.empty())
 			CopyCommandQueue(u->commandAI->commandQue, arrays->unitCommands, arrays->unitCommandParams);
+			us.activeBuildCommandTag.reset();
+			if (const auto* builder = dynamic_cast<const CBuilderCAI*>(u->commandAI)) {
+				unsigned int tag;
+				if (builder->GetCurrentBuildCommandTag(tag))
+					us.activeBuildCommandTag = tag;
+			}
 		us.commandCount = static_cast<std::uint32_t>(arrays->unitCommands.size()) - us.commandOffset;
 
 		us.factoryCmdOffset = static_cast<std::uint32_t>(arrays->unitCommands.size());
@@ -705,6 +727,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			ts.allyTeam = teamHandler.AllyTeam(t);
 			ts.isDead = team->isDead;
 			ts.gaia = team->gaia;
+			ts.hasAI = skirmishAIHandler.HasSkirmishAIsInTeam(t);
+			ts.hasLeader = team->HasLeader();
 			ts.metal = team->res.metal;
 			ts.metalStorage = team->resStorage.metal;
 			ts.metalPull = team->resPrevPull.metal;
@@ -731,6 +755,8 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 	// Players
 	const int numPlayers = playerHandler.ActivePlayers();
+	out.directControlWeapons.clear();
+	out.directControlUsesHeading = false;
 	out.players.resize(static_cast<std::size_t>(numPlayers));
 	for (int p = 0; p < numPlayers; ++p) {
 		const CPlayer* player = playerHandler.Player(p);
@@ -749,8 +775,25 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			ps.team = player->team;
 			ps.active = player->active;
 			ps.spectator = player->spectator;
+			ps.controlledTeams.reset();
+			for (int team = 0; team < teamHandler.ActiveTeams(); ++team)
+				ps.controlledTeams[team] = player->CanControlTeam(team);
 			const CUnit* ctrl = player->fpsController.GetControllee();
 			ps.controlledUnitId = (ctrl != nullptr) ? ctrl->id : -1;
+			ps.directControlCameraPos = ctrl != nullptr ? player->fpsController.oldDCpos : ZeroVector;
+			ps.directControlFreeFire = player->fpsController.mouse2;
+			ps.directControlTargetDistance = player->fpsController.targetDist;
+			if (p == gu->myPlayerNum && ctrl != nullptr) {
+				out.directControlUsesHeading = ctrl->moveType->UseHeading();
+				for (const auto* weapon : ctrl->weapons) {
+					auto& state = out.directControlWeapons.emplace_back();
+					if (weapon == nullptr)
+						continue;
+					state = {weapon->weaponDef, weapon->aimFromPos, weapon->wantedDir, weapon->range,
+						weapon->reloadTime / ctrl->reloadSpeed, weapon->buildPercent, weapon->reloadStatus,
+						weapon->numStockpiled, weapon->numStockpileQued, weapon->angleGood, weapon->onlyForward};
+				}
+			}
 			ps.rulesParamOffset = static_cast<std::uint32_t>(out.playerRulesParams.size());
 			if (!player->modParams.empty())
 				CopyRulesParams(player->modParams, out.playerRulesParams);
@@ -828,14 +871,17 @@ void PublishSnapshot(CGame* gamePtr)
 	snapshot.publication = g_publishedSnapshots + 1;
 
 	decltype(g_snapshotMailbox)::EventQueue events;
+	std::vector<CReadMap::TerrainUpdate> terrain;
+	readMap->TakeTerrainUpdates(terrain);
 	if (!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
-		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty() || !g_simBuildReplies.empty()) {
+		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty() || !g_simBuildReplies.empty() || !terrain.empty()) {
 		auto& batch = events.emplace_back();
 		batch.events.swap(g_simFrameEvents);
 		batch.actions.swap(g_simRenderActions);
 		batch.dyingUnits.swap(g_simDyingUnits);
 		batch.dyingFeatures.swap(g_simDyingFeatures);
 		batch.buildReplies.swap(g_simBuildReplies);
+		batch.terrain.swap(terrain);
 	}
 
 	g_snapshotMailbox.Publish(events);
@@ -916,6 +962,16 @@ bool RenderSnapshot::InRadar(const float3& pos, int allyTeam) const
 	const auto& sensor = underwater ? sonarMap : radarMap;
 	const auto& interference = underwater ? sonarJammerMap : jammerMap;
 	return sensor.InSight(pos, allyTeam) && (separateJammers || !interference.InSight(pos, 0));
+}
+
+Command CommandSnap::Decode(std::span<const float> params) const
+{
+	Command command(cmdID, options);
+	command.SetTag(tag);
+	command.SetTimeOut(timeOut);
+	for (float value : params.subspan(paramOffset, paramCount))
+		command.PushParam(value);
+	return command;
 }
 
 bool RenderSnapshot::InJammer(const float3& pos, int allyTeam) const
@@ -1025,22 +1081,78 @@ bool IsEnabled()
 #endif
 }
 
-ScopedWasmEventReplay::ScopedWasmEventReplay(int frameNum, const ProjectileEventSnap* projectile)
-	: previousFrame(std::exchange(g_replayFrame, frameNum))
+ScopedWasmEventReplay::ScopedWasmEventReplay(const DeferredWasmEvent& event, const ProjectileEventSnap* projectile)
+	: previousEvent(std::exchange(g_replayEvent, &event))
 	, previousProjectile(std::exchange(g_replayProjectile, projectile))
 {}
 
 ScopedWasmEventReplay::~ScopedWasmEventReplay()
 {
-	g_replayFrame = previousFrame;
+	g_replayEvent = previousEvent;
 	g_replayProjectile = previousProjectile;
 }
 
 int RenderGameFrame()
 {
 	if (const auto* snap = RenderSnapshotPtr())
-		return g_replayFrame >= 0 ? g_replayFrame : snap->frameNum;
+		return g_replayEvent != nullptr ? g_replayEvent->frameNum : snap->frameNum;
 	return gs->frameNum;
+}
+
+const DeferredWasmEvent* GetReplayEvent()
+{
+	return g_replayEvent;
+}
+
+LocalPerspective SimulationPerspective()
+{
+	if (IsSimThread())
+		return g_simPerspective;
+	return {gu->myTeam, gu->myAllyTeam, gu->spectating, gu->spectatingFullView};
+}
+
+void PublishLocalPerspective()
+{
+	const auto view = SimulationPerspective();
+	const auto bits = std::uint64_t(std::uint16_t(view.team)) | (std::uint64_t(std::uint16_t(view.allyTeam)) << 16) |
+		(std::uint64_t(view.spectating) << 32) | (std::uint64_t(view.fullView) << 33);
+	g_renderPerspective.store(bits, std::memory_order_relaxed);
+}
+
+void ApplyLocalPerspective()
+{
+	const auto bits = g_renderPerspective.load(std::memory_order_relaxed);
+	if (bits == g_seenPerspective)
+		return;
+	g_seenPerspective = bits;
+	g_simPerspective = {std::int16_t(bits), std::int16_t(bits >> 16), bool(bits & (1ULL << 32)), bool(bits & (1ULL << 33))};
+}
+
+void SetSimulationPerspective(LocalPerspective perspective)
+{
+	g_simPerspective = perspective;
+}
+
+void RecordInputStats(int keyPresses, int mouseClicks, int mousePixels)
+{
+	if (IsRunning()) {
+		if (keyPresses != 0) g_keyPresses.fetch_add(keyPresses, std::memory_order_relaxed);
+		if (mouseClicks != 0) g_mouseClicks.fetch_add(mouseClicks, std::memory_order_relaxed);
+		if (mousePixels != 0) g_mousePixels.fetch_add(mousePixels, std::memory_order_relaxed);
+		return;
+	}
+	auto& stats = playerHandler.Player(gu->myPlayerNum)->currentStats;
+	stats.keyPresses += keyPresses;
+	stats.mouseClicks += mouseClicks;
+	stats.mousePixels += mousePixels;
+}
+
+void ApplyInputStats()
+{
+	auto& stats = playerHandler.Player(gu->myPlayerNum)->currentStats;
+	stats.keyPresses += g_keyPresses.exchange(0, std::memory_order_relaxed);
+	stats.mouseClicks += g_mouseClicks.exchange(0, std::memory_order_relaxed);
+	stats.mousePixels += g_mousePixels.exchange(0, std::memory_order_relaxed);
 }
 
 const ProjectileEventSnap* GetReplayProjectileEvent(int projectileId)
@@ -1289,11 +1401,17 @@ static void ClearOverlapState()
 	g_cursorBuildRequests.clear();
 	g_overlayBuildRequests.clear();
 	g_nextBuildRequest = 1;
+	g_nextEventSequence = 0;
+	g_keyPresses = 0;
+	g_mouseClicks = 0;
+	g_mousePixels = 0;
 	g_snapshotMailbox.Reset();
 	g_paramKeyMap.clear();
 	g_internedParamKeys.reset();
 	ClearRenderTables();
 	SnapshotWorldRenderer::ClearCaches();
+	if (readMap != nullptr)
+		readMap->StopTerrainOverlap();
 }
 
 void StartSimThread(CGame* gamePtr)
@@ -1313,6 +1431,10 @@ void StartSimThread(CGame* gamePtr)
 			}
 		}
 		g_internedParamKeys.emplace();
+		g_simPerspective = SimulationPerspective();
+		PublishLocalPerspective();
+		g_seenPerspective = g_renderPerspective.load(std::memory_order_relaxed);
+		readMap->StartTerrainOverlap();
 		CaptureSnapshot(gamePtr, g_snapshotMailbox.ReadBuffer());
 		// Seed render-thread material, piece-LOD, and group tables from any objects configured during GameStart.
 		for (const CUnit* u : unitHandler.GetActiveUnits()) {
@@ -1454,6 +1576,7 @@ void CheckSimThreadError()
 void QueueDeferredRenderAction(DeferredRenderAction action)
 {
 	assert(isSimThread);
+	action.sequence = g_nextEventSequence++;
 	g_simRenderActions.push_back(std::move(action));
 }
 
@@ -1490,7 +1613,9 @@ void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std:
 {
 	DeferredWasmEvent ev;
 	ev.callinOrdinal = callinOrdinal;
+	ev.sequence = g_nextEventSequence++;
 	ev.frameNum = gs->frameNum;
+	ev.perspective = SimulationPerspective();
 	if (query != nullptr && querySize > 0) {
 		ev.queryBytes.resize(querySize);
 		std::memcpy(ev.queryBytes.data(), query, querySize);
@@ -1500,6 +1625,35 @@ void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std:
 		std::memcpy(ev.extraBytes.data(), extra, extraSize);
 	}
 	g_simFrameEvents.push_back(std::move(ev));
+}
+
+void CaptureDeferredEventObjects(int unitId, int otherUnitId, int attackerId, int featureId, const float3* position)
+{
+	auto& event = g_simFrameEvents.back();
+	const int allyTeams = teamHandler.ActiveAllyTeams();
+	const std::array unitIds{unitId, otherUnitId, attackerId};
+	for (std::size_t i = 0; i < unitIds.size(); ++i) {
+		if (unitIds[i] < 0)
+			continue;
+		if (const auto* unit = unitHandler.GetUnit(unitIds[i]); unit != nullptr) {
+			auto captured = std::make_shared<UnitSnap>();
+			CaptureUnitSnap(unit, allyTeams, nullptr, *captured);
+			event.units[i] = std::move(captured);
+		}
+	}
+	if (featureId >= 0) {
+		if (const auto* feature = featureHandler.GetFeature(featureId); feature != nullptr) {
+			auto captured = std::make_shared<FeatureSnap>();
+			CaptureFeatureSnap(feature, allyTeams, nullptr, *captured);
+			event.feature = std::move(captured);
+		}
+	}
+	if (position != nullptr) {
+		event.visiblePosition = *position;
+		auto& visible = event.positionVisible.emplace();
+		for (int allyTeam = 0; allyTeam < allyTeams; ++allyTeam)
+			visible[allyTeam] = losHandler->InLos(*position, allyTeam) || losHandler->InAirLos(*position, allyTeam);
+	}
 }
 
 void QueueDeferredProjectileEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize, int projectileId)
@@ -1521,6 +1675,8 @@ void QueueDeferredProjectileEvent(std::uint32_t callinOrdinal, const void* query
 void QueueDeferredSyncedMessage(std::string_view message)
 {
 	DeferredWasmEvent ev;
+	ev.sequence = g_nextEventSequence++;
+	ev.perspective = SimulationPerspective();
 	ev.isSyncedMessage = true;
 	ev.frameNum = gs->frameNum;
 	ev.extraBytes.resize(message.size());
@@ -1572,6 +1728,7 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 			}
 		}
 		for (auto& batch : events) {
+			readMap->QueueTerrainUpdates(batch.terrain);
 			const auto append = [](auto& dst, auto& src) {
 				if (dst.empty()) {
 					dst.swap(src);

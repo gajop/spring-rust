@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,10 +33,12 @@
 class CGame;
 class CUnit;
 class CFeature;
+class Command;
 struct S3DModel;
 struct S3DModelPiece;
 struct UnitDef;
 struct FeatureDef;
+struct WeaponDef;
 struct GroundDecalSnapshot;
 struct ProjectileDrawSnapshot;
 class WasmInterfaceSystem;
@@ -48,10 +52,26 @@ struct AllyTeamMask : std::bitset<MAX_TEAMS> {
 	}
 };
 
+struct LocalPerspective {
+	int team = -1;
+	int allyTeam = -1;
+	bool spectating = false;
+	bool fullView = false;
+};
+
+struct UnitSnap;
+struct FeatureSnap;
+
 struct DeferredWasmEvent {
 	std::uint32_t callinOrdinal = 0;
+	std::uint64_t sequence = 0;
 	bool isSyncedMessage = false;
 	int frameNum = -1;
+	LocalPerspective perspective;
+	std::array<std::shared_ptr<const UnitSnap>, 3> units;
+	std::shared_ptr<const FeatureSnap> feature;
+	std::optional<AllyTeamMask> positionVisible;
+	float3 visiblePosition;
 	std::vector<std::uint8_t> queryBytes;
 	std::vector<std::uint8_t> extraBytes;
 };
@@ -70,7 +90,9 @@ struct DeferredRenderAction {
 		FpsControlStop,
 	};
 	Kind kind = Kind::ClearSelection;
+	std::uint64_t sequence = 0;
 	std::int32_t intArg = 0;
+	std::int32_t secondIntArg = 0;
 	std::vector<unsigned char> byteArgs;
 };
 
@@ -101,6 +123,7 @@ struct CommandSnap {
 	std::int32_t timeOut = 0;
 	std::uint32_t paramOffset = 0;
 	std::uint32_t paramCount = 0;
+	Command Decode(std::span<const float> params) const;
 };
 
 struct BuildQueueSnap {
@@ -112,6 +135,8 @@ struct WeaponSnap {
 	std::uint8_t targetType = 0; // 0=none, 1=ground, 2=unit, 3=projectile
 	std::int32_t targetId = -1;
 	float3 targetPos = ZeroVector;
+	float interceptionCoverage = 0.0f;
+	bool interceptorAvailable = false;
 };
 
 struct UnitSnap {
@@ -200,6 +225,8 @@ struct UnitSnap {
 	float drawRadius = 0.0f;
 	float height = 0.0f;
 	float mass = 0.0f;
+	int2 footprint;
+	int2 moveFootprint;
 
 	float health = 0.0f;
 	float maxHealth = 1.0f;
@@ -238,6 +265,7 @@ struct UnitSnap {
 	std::uint32_t weaponCount = 0;
 	std::uint32_t commandOffset = 0;
 	std::uint32_t commandCount = 0;
+	std::optional<unsigned int> activeBuildCommandTag;
 	std::uint32_t commandDescOffset = 0;
 	std::uint32_t commandDescCount = 0;
 	std::uint32_t quadOffset = 0;
@@ -386,19 +414,26 @@ struct ProjectileEventSnap {
 // even if it was updated, deleted, or its ID reused before snapshot adoption.
 class ScopedWasmEventReplay {
 public:
-	ScopedWasmEventReplay(int frameNum, const ProjectileEventSnap* projectile);
+	ScopedWasmEventReplay(const DeferredWasmEvent& event, const ProjectileEventSnap* projectile);
 	~ScopedWasmEventReplay();
 
 	ScopedWasmEventReplay(const ScopedWasmEventReplay&) = delete;
 	ScopedWasmEventReplay& operator=(const ScopedWasmEventReplay&) = delete;
 
 private:
-	int previousFrame;
+	const DeferredWasmEvent* previousEvent;
 	const ProjectileEventSnap* previousProjectile;
 };
 
 int RenderGameFrame();
 const ProjectileEventSnap* GetReplayProjectileEvent(int projectileId);
+const DeferredWasmEvent* GetReplayEvent();
+LocalPerspective SimulationPerspective();
+void PublishLocalPerspective();
+void ApplyLocalPerspective();
+void SetSimulationPerspective(LocalPerspective perspective);
+void RecordInputStats(int keyPresses, int mouseClicks, int mousePixels);
+void ApplyInputStats();
 
 struct UnitDefCostsSnap {
 	float metalCost;
@@ -415,6 +450,8 @@ struct TeamSnap {
 	std::int32_t allyTeam = 0;
 	bool isDead = false;
 	bool gaia = false;
+	bool hasAI = false;
+	bool hasLeader = false;
 	bool hasValidStartPos = false;
 	float3 startPos = ZeroVector;
 	float metal = 0.0f;
@@ -449,10 +486,28 @@ struct PlayerSnap {
 	std::int32_t playerId = -1;
 	std::int32_t team = -1;
 	std::int32_t controlledUnitId = -1;
+	float3 directControlCameraPos = ZeroVector;
+	bool directControlFreeFire = false;
+	float directControlTargetDistance = 0.0f;
 	bool active = false;
 	bool spectator = false;
+	AllyTeamMask controlledTeams;
 	std::uint32_t rulesParamOffset = 0;
 	std::uint32_t rulesParamCount = 0;
+};
+
+struct DirectControlWeaponSnap {
+	const WeaponDef* definition = nullptr;
+	float3 aimFrom;
+	float3 wantedDirection;
+	float range = 0.0f;
+	float reloadTime = 0.0f;
+	float stockpileProgress = 0.0f;
+	int reloadStatus = 0;
+	int stockpiled = 0;
+	int queued = 0;
+	bool angleGood = false;
+	bool onlyForward = false;
 };
 
 struct RenderSnapshot {
@@ -512,6 +567,8 @@ struct RenderSnapshot {
 	std::vector<UnitDefCostsSnap> unitDefCosts;
 	std::vector<RulesParamSnap> teamRulesParams;
 	std::vector<PlayerSnap> players;
+	std::vector<DirectControlWeaponSnap> directControlWeapons;
+	bool directControlUsesHeading = false;
 	std::vector<RulesParamSnap> playerRulesParams;
 
 	std::vector<PieceSnap> pieces;
@@ -641,6 +698,12 @@ struct RenderSnapshot {
 	}
 
 	const UnitSnap* FindUnit(std::int32_t id) const {
+		if (const auto* event = GetReplayEvent(); event != nullptr) {
+			for (const auto& unit : event->units) {
+				if (unit != nullptr && unit->id == id)
+					return unit.get();
+			}
+		}
 		if (id < 0 || static_cast<std::size_t>(id) >= unitIdToIdx.size())
 			return nullptr;
 		const std::int32_t idx = unitIdToIdx[id];
@@ -657,6 +720,8 @@ struct RenderSnapshot {
 	}
 
 	const FeatureSnap* FindFeature(std::int32_t id) const {
+		if (const auto* event = GetReplayEvent(); event != nullptr && event->feature != nullptr && event->feature->id == id)
+			return event->feature.get();
 		if (id < 0 || static_cast<std::size_t>(id) >= featureIdToIdx.size())
 			return nullptr;
 		const std::int32_t idx = featureIdToIdx[id];
@@ -749,6 +814,7 @@ void QueueDeferredRenderAction(DeferredRenderAction action);
 // Called on the Sim thread right before a unit/feature is destroyed so deferred replay can query it
 void CaptureDyingUnit(const CUnit* unit);
 void CaptureDyingFeature(const CFeature* feature);
+void CaptureDeferredEventObjects(int unit, int otherUnit, int attacker, int feature, const float3* position = nullptr);
 
 // Called at the start of CGame::Draw() on the Render/Main thread
 void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents,

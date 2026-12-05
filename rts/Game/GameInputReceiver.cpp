@@ -2,6 +2,7 @@
 
 
 #include "GameInputReceiver.h"
+#include "System/SimRenderBridge.h"
 
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
@@ -33,7 +34,7 @@ bool CGameInputReceiver::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 	};
 
 	if (!game->IsGameOver() && !isRepeat)
-		playerHandler.Player(gu->myPlayerNum)->currentStats.keyPresses++;
+		SimRenderBridge::RecordInputStats(1, 0, 0);
 
 	const CKeySet kc(keyCode, CKeySet::KSKeyCode);
 	const CKeySet ks(scanCode, CKeySet::KSScanCode);

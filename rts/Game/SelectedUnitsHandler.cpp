@@ -336,8 +336,13 @@ bool CSelectedUnitsHandler::CanISelectTeam(const CPlayer* myPlayer, int teamID)
 	/* Not redundant with the check above, because
 	 * players can control other teams with godmode.
 	 * Also, ideally this would be a feature (#567). */
-	if (myPlayer->CanControlTeam(teamID))
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* player = snapshot->FindPlayer(gu->myPlayerNum);
+		if (player != nullptr && player->controlledTeams.Contains(teamID))
+			return true;
+	} else if (myPlayer->CanControlTeam(teamID)) {
 		return true;
+	}
 
 	if (gu->spectatingFullSelect)
 		return true;
@@ -349,17 +354,16 @@ void CSelectedUnitsHandler::HandleUnitBoxSelection(const float4& planeRight, con
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
-		const CPlayer* myPlayer = gu->GetMyPlayer();
 		int numUnits = 0;
 		const SimRenderBridge::UnitSnap* lastUnit = nullptr;
 		int minTeam = gu->myTeam;
 		int maxTeam = gu->myTeam;
-		if (gu->spectatingFullSelect || gs->godMode != 0) {
+		if (gu->spectatingFullSelect || snap->godMode != 0) {
 			minTeam = 0;
-			maxTeam = teamHandler.ActiveTeams() - 1;
+			maxTeam = static_cast<int>(snap->teams.size()) - 1;
 		}
 		for (const auto& u : snap->units) {
-			if (u.team < minTeam || u.team > maxTeam || !CanISelectTeam(myPlayer, u.team))
+			if (u.team < minTeam || u.team > maxTeam || !CanISelectTeam(nullptr, u.team))
 				continue;
 			const float4 vec(u.midPos, 1.0f);
 			if (vec.dot4(planeRight) >= 0.0f || vec.dot4(planeLeft) >= 0.0f ||
@@ -620,8 +624,7 @@ void CSelectedUnitsHandler::HandleSingleUnitClickSelectionSnapshot(int unitID, b
 	if (unit == nullptr || unit->isDead)
 		return;
 
-	const CPlayer* myPlayer = gu->GetMyPlayer();
-	if (!CanISelectTeam(myPlayer, unit->team))
+	if (!CanISelectTeam(nullptr, unit->team))
 		return;
 
 	if (!selectType) {
@@ -634,7 +637,7 @@ void CSelectedUnitsHandler::HandleSingleUnitClickSelectionSnapshot(int unitID, b
 		for (const auto& u : snap->units) {
 			if (u.isDead || u.unitDefId != unit->unitDefId)
 				continue;
-			if (!CanISelectTeam(myPlayer, u.team))
+			if (!CanISelectTeam(nullptr, u.team))
 				continue;
 			if (!doInViewTest || KeyInput::GetKeyModState(KMOD_CTRL) || camera->InView(u.midPos))
 				AddUnitSnapshot(u.id, SimRenderBridge::GetRenderUnitNoSelect(u.id, u.noSelect));
@@ -1041,9 +1044,19 @@ SelectionFootprint GetSelectionFootprint(const CUnit& unit)
 void CSelectedUnitsHandler::CaptureDraw()
 {
 	snapshotSelection.clear();
-	for (int id : selectedUnits) {
-		if (const auto* unit = unitHandler.GetUnit(id); unit != nullptr && !unit->GetIsIcon())
-			snapshotSelection.push_back(GetSelectionFootprint(*unit));
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	assert(snapshot != nullptr);
+	const auto* unitSet = &selectedUnits;
+	if (selectedGroup != -1) {
+		if (const auto* group = uiGroupHandlers[gu->myTeam].GetGroup(selectedGroup))
+			unitSet = &group->units;
+	}
+	for (int id : *unitSet) {
+		if (const auto* unit = snapshot->FindUnit(id); unit != nullptr && !unit->isIcon && !unit->isDead) {
+			constexpr int halfSquare = SQUARE_SIZE / 2;
+			snapshotSelection.push_back({unit->drawPos, unit->footprint.x * halfSquare, unit->footprint.y * halfSquare,
+				unit->moveFootprint.x * halfSquare, unit->moveFootprint.y * halfSquare});
+		}
 	}
 }
 
@@ -1315,8 +1328,7 @@ void CSelectedUnitsHandler::PossibleCommandChange(CUnit* sender)
 // CMiniMap::DrawForReal --> DrawCommands
 void CSelectedUnitsHandler::DrawCommands()
 {
-	if (SimRenderBridge::IsDrawingWorld())
-		return;
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
 	const bool capture = commandDrawer->IsCapturing();
 	lineDrawer.Configure(cmdColors.UseColorRestarts(),
 	                     cmdColors.UseRestartColor(),
@@ -1332,7 +1344,17 @@ void CSelectedUnitsHandler::DrawCommands()
 		glLineWidth(cmdColors.QueuedLineWidth());
 	}
 
-	if (selectedGroup != -1) {
+	if (snapshot != nullptr) {
+		const auto* unitSet = &selectedUnits;
+		if (selectedGroup != -1) {
+			if (const auto* group = uiGroupHandlers[gu->myTeam].GetGroup(selectedGroup))
+				unitSet = &group->units;
+		}
+		for (int id : *unitSet) {
+			if (const auto* unit = snapshot->FindUnit(id))
+				commandDrawer->Draw(*snapshot, *unit);
+		}
+	} else if (selectedGroup != -1) {
 		const auto& groupHandler = uiGroupHandlers[gu->myTeam];
 		const auto& groupUnits = groupHandler.GetGroup(selectedGroup)->units;
 

@@ -17,6 +17,7 @@
 #include "System/GlobalConfig.h"
 #include "System/Misc/SpringTime.h"
 #include "System/SpringMath.h"
+#include "System/SimRenderBridge.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -49,28 +50,35 @@ void CPlayerRosterDrawer::Draw()
 	chart.clear();
 	chart.append(buf);
 
-	for (const int playerIndex : playerIndices) {
-		const CPlayer* p = playerHandler.Player(playerIndex);
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	const bool preSim = snapshot != nullptr ? snapshot->frameNum < 0 : gs->PreSimFrame();
+	const float speed = snapshot != nullptr ? snapshot->speedFactor : gs->speedFactor;
+	const float wantedSpeed = snapshot != nullptr ? snapshot->wantedSpeedFactor : gs->wantedSpeedFactor;
+	const auto appendPlayer = [&](const auto* p) {
 
 		if (!p->active)
-			continue;
+			return;
 
 		unsigned char teamColor[3] = {255, 255, 255};
 		unsigned char allyColor[3] = {255, 255, 255};
 
 		const char sep = (gu->spectating && !p->spectator && (gu->myTeam == p->team)) ? '-' : ' ';
 
-		if (p->ping != PATHING_FLAG || !gs->PreSimFrame()) {
+		if (p->ping != PATHING_FLAG || !preSim) {
 			if (p->spectator)
 				prefix = "S";
 			else {
-				const unsigned char* bColor = teamHandler.Team(p->team)->color;
+				const auto* snapshotTeam = snapshot == nullptr ? nullptr : snapshot->FindTeam(p->team);
+				if (snapshot != nullptr && snapshotTeam == nullptr)
+					return;
+				const unsigned char* bColor = snapshotTeam != nullptr ? snapshotTeam->color.data() : teamHandler.Team(p->team)->color;
+				const int allyTeam = snapshotTeam != nullptr ? snapshotTeam->allyTeam : teamHandler.AllyTeam(p->team);
 
 				teamColor[0] = std::max((unsigned char)1, bColor[0]);
 				teamColor[1] = std::max((unsigned char)1, bColor[1]);
 				teamColor[2] = std::max((unsigned char)1, bColor[2]);
 
-				if (gu->myAllyTeam == teamHandler.AllyTeam(p->team)) {
+				if (gu->myAllyTeam == allyTeam) {
 					allyColor[0] = allyColor[2] = 1;
 					prefix = "A";	// same AllyTeam
 				}
@@ -84,7 +92,7 @@ void CPlayerRosterDrawer::Draw()
 				}
 			}
 
-			const bool cpuConstRed = !p->spectator && (p->cpuUsage > 0.75f) && (gs->speedFactor < gs->wantedSpeedFactor * 0.99f) && (currentTime & 128);
+			const bool cpuConstRed = !p->spectator && (p->cpuUsage > 0.75f) && (speed < wantedSpeed * 0.99f) && (currentTime & 128);
 			const bool pingConstRed = !p->spectator && (globalConfig.reconnectTimeout > 0) && (p->ping > 1000 * globalConfig.reconnectTimeout) && (currentTime & 128);
 
 			const float4 cpuColor(cpuConstRed ? 0.5f : std::clamp(p->cpuUsage * 2.0f / 0.75f, 0.01f, 1.0f), std::clamp((1.0f - p->cpuUsage / 0.75f) * 2.0f, 0.01f, 1.0f), 0.01f, 1.0f);
@@ -126,6 +134,12 @@ void CPlayerRosterDrawer::Draw()
 
 		chart.append("\n");
 		chart.append(buf);
+	};
+	for (const int playerIndex : playerIndices) {
+		if (snapshot != nullptr)
+			appendPlayer(snapshot->FindPlayer(playerIndex));
+		else
+			appendPlayer(playerHandler.Player(playerIndex));
 	}
 
 	const int fontFlags = FONT_RIGHT | FONT_BOTTOM | FONT_SCALE | FONT_NORM | (guihandler->GetOutlineFonts() * FONT_OUTLINE);

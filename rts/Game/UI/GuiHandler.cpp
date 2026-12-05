@@ -2558,6 +2558,21 @@ static bool WouldCancelAnyQueued(const BuildInfo& buildInfo)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const Command command = buildInfo.CreateCommand();
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		for (int id : selectedUnitsHandler.selectedUnits) {
+			const auto* unit = snapshot->FindUnit(id);
+			if (unit == nullptr)
+				continue;
+			for (const auto& queued : std::span(snapshot->unitCommands).subspan(unit->commandOffset, unit->commandCount)) {
+				if (queued.cmdID >= 0 || queued.paramCount != command.GetNumParams())
+					continue;
+				const BuildInfo queuedBuild(queued.Decode(snapshot->unitCommandParams));
+				if (queuedBuild.def != nullptr && CGameHelper::TestQueuedBuildOverlap(queuedBuild, buildInfo) == QueuedBuildOverlap::Result::CANCEL)
+					return true;
+			}
+		}
+		return false;
+	}
 
 	for (const int unitID: selectedUnitsHandler.selectedUnits) {
 		const CUnit* unit = unitHandler.GetUnit(unitID);
@@ -2594,7 +2609,16 @@ static void DrawQueuedBuildSquares(const CancelledBuildCommandTags& cancelledCom
 	glLineWidth(cmdColors.UnitBoxLineWidth());
 
 	static const spring::unordered_set<unsigned int> noCancelledCommands;
-	for (const auto& [builderID, builderCAI]: unitHandler.GetBuilderCAIs()) {
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& builder : snapshot->units) {
+			if (!builder.isBuilder || builder.isDead || builder.commandCount == 0 || !teamHandler.AlliedTeams(builder.team, gu->myTeam))
+				continue;
+			const auto cancelled = cancelledCommandTags.find(builder.id);
+			glColor4fv(builder.team == gu->myTeam ? cmdColors.buildBox : cmdColors.allyBuildBox);
+			commandDrawer->DrawQueuedBuildingSquares(*snapshot, builder,
+				cancelled == cancelledCommandTags.end() ? noCancelledCommands : cancelled->second, cmdColors.buildBoxCancel);
+		}
+	} else for (const auto& [builderID, builderCAI]: unitHandler.GetBuilderCAIs()) {
 		const CUnit* builder = builderCAI->owner;
 		const float* buildColor = nullptr;
 
@@ -4058,6 +4082,24 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 					const Command c = bi.CreateCommand();
 
 					for (const int unitID: selectedUnitsHandler.selectedUnits) {
+						if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+							const auto* unit = snapshot->FindUnit(unitID);
+							if (unit == nullptr)
+								continue;
+							for (const auto& queued : std::span(snapshot->unitCommands).subspan(unit->commandOffset, unit->commandCount)) {
+								if (queued.cmdID >= 0 || queued.paramCount != c.GetNumParams() || unit->activeBuildCommandTag == queued.tag)
+									continue;
+								auto cmd = queued.Decode(snapshot->unitCommandParams);
+								const BuildInfo queuedBuild(cmd);
+								if (queuedBuild.def == nullptr || CGameHelper::TestQueuedBuildOverlap(queuedBuild, bi) == QueuedBuildOverlap::Result::NONE)
+									continue;
+								if (QueuedBuildOverlap::IsInsideCancellationRectangle(queuedBuild, bi))
+									cancelledBuildCommandTags[unitID].insert(queued.tag);
+								if (queueingBuild)
+									buildCommands.push_back(std::move(cmd));
+							}
+							continue;
+						}
 						const CUnit* su = unitHandler.GetUnit(unitID);
 						const CCommandAI* cai = su->commandAI;
 						const CBuilderCAI* builderCAI = dynamic_cast<const CBuilderCAI*>(cai);
@@ -4111,10 +4153,24 @@ void CGuiHandler::DrawMapStuff(bool onMiniMap)
 
 		const bool  playerAttackCmd = (size_t(inCommand) < commands.size() && commands[inCommand].id == CMD_ATTACK);
 		const bool defaultAttackCmd = (inCommand == -1 && defcmd > 0 && commands[defcmd].id == CMD_ATTACK);
-		const bool   drawWeaponArcs = (!onMiniMap && gs->cheatEnabled && globalRendering->drawDebug);
+		const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+		const bool   drawWeaponArcs = (!onMiniMap && (snapshot != nullptr ? snapshot->cheatEnabled : gs->cheatEnabled) && globalRendering->drawDebug);
 
 		if (playerAttackCmd || defaultAttackCmd) {
 			for (const int unitID: selectedUnitsHandler.selectedUnits) {
+				if (snapshot != nullptr) {
+					const auto* unit = snapshot->FindUnit(unitID);
+					if (unit == nullptr || unit->maxRange <= 0.0f || unit->unitDef == nullptr || unit->unitDef->weapons.empty() ||
+						(onMiniMap && !unit->immobile) || (!gu->spectatingFullView && !unit->inLosMask.Contains(gu->myAllyTeam)))
+						continue;
+					const auto* weapon = unit->unitDef->weapons[0].def;
+					if (weapon != nullptr) {
+						glDisable(GL_DEPTH_TEST);
+						glBallisticCircle(weapon, {cmdColors.rangeAttack}, 40, unit->pos, {unit->maxRange, 0.0f, mapInfo->map.gravity});
+						glEnable(GL_DEPTH_TEST);
+					}
+					continue;
+				}
 				const CUnit* unit = unitHandler.GetUnit(unitID);
 
 				// handled above

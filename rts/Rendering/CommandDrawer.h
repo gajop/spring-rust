@@ -6,6 +6,8 @@
 
 #include "System/Color.h"
 #include "System/UnorderedSet.hpp"
+
+namespace SimRenderBridge { struct RenderSnapshot; struct UnitSnap; }
 #include "System/float3.h"
 
 struct Command;
@@ -24,6 +26,7 @@ public:
 	void Update() { luaQueuedUnitSet.clear(); }
 
 	void Draw(const CCommandAI*, int queueDrawDepth = -1) const;
+	void Draw(const SimRenderBridge::RenderSnapshot&, const SimRenderBridge::UnitSnap&, int queueDrawDepth = -1) const;
 	void DrawLuaQueuedUnitSetCommands() const;
 	void BeginCapture();
 	void EndCapture();
@@ -34,6 +37,8 @@ public:
 		const spring::unordered_set<unsigned int>& cancelledCommandTags,
 		const float* overlapColor
 	) const;
+	void DrawQueuedBuildingSquares(const SimRenderBridge::RenderSnapshot&, const SimRenderBridge::UnitSnap&,
+		const spring::unordered_set<unsigned int>& cancelledCommandTags, const float* overlapColor) const;
 
 	void AddLuaQueuedUnit(const CUnit* unit, int queueDrawDepth = 0);
 

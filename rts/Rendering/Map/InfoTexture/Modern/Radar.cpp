@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/SimRenderBridge.h"
+
 #include "Radar.h"
 #include "Map/ReadMap.h"
 #include "InfoTextureHandler.h"
@@ -132,7 +134,8 @@ void CRadarTexture::Update()
 	if (!texture.IsValid())
 		return;
 
-	if (losHandler->GetGlobalLOS(gu->myAllyTeam)) {
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	if (snapshot != nullptr ? snapshot->globalLos.Contains(gu->myAllyTeam) : losHandler->GetGlobalLOS(gu->myAllyTeam)) {
 		fbo.Bind();
 		glViewport(0, 0, texSize.x, texSize.y);
 		glClearColor(1.0f, 0.0f, 0.0f, 0.0f);
@@ -147,14 +150,16 @@ void CRadarTexture::Update()
 
 	const int jammerAllyTeam = modInfo.separateJammers ? gu->myAllyTeam : 0;
 
-	const auto& myRadar  = losHandler->radar.losMaps[gu->myAllyTeam].GetLosMap();
-	const auto& myJammer = losHandler->jammer.losMaps[jammerAllyTeam].GetLosMap();
+	const auto* myRadar = snapshot != nullptr ? snapshot->radarMap.allyMaps[gu->myAllyTeam].data()
+		: losHandler->radar.losMaps[gu->myAllyTeam].GetLosMap().data();
+	const auto* myJammer = snapshot != nullptr ? snapshot->jammerMap.allyMaps[jammerAllyTeam].data()
+		: losHandler->jammer.losMaps[jammerAllyTeam].GetLosMap().data();
 
 	auto binding1 = uploadTexRadar.ScopedBind(1);
-	uploadTexRadar.UploadImage(myRadar.data());
+	uploadTexRadar.UploadImage(myRadar);
 
 	auto binding0 = uploadTexJammer.ScopedBind(0);
-	uploadTexJammer.UploadImage(myJammer.data());
+	uploadTexJammer.UploadImage(myJammer);
 
 	// do post-processing on the gpu (los-checking & scaling)
 	using namespace GL::State;

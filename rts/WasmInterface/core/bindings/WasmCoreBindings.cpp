@@ -513,7 +513,8 @@ bool CanImportInWorldDraw(std::string_view module, std::string_view name)
 	if (module == "spring:unsynced-ctrl")
 		return name == "set-feature-fade" || name == "set-projectile-lua-draw";
 	if (module == "spring:utils")
-		return name == "get-unit-def-dimensions" || name == "get-feature-def-dimensions";
+		return name == "get-unit-def-dimensions" || name == "get-feature-def-dimensions" ||
+			name == "test-build-order" || name == "pos2-build-pos";
 	if (module == "spring:rules-params")
 		return name.starts_with("get-");
 	if (module == "spring:unit-defs")

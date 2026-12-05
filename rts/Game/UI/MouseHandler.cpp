@@ -285,7 +285,7 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 	buttons[SDL_BUTTON_RIGHT].movement += movedPixels;
 
 	if (game != nullptr && !game->IsGameOver())
-		playerHandler.Player(gu->myPlayerNum)->currentStats.mousePixels += movedPixels;
+		SimRenderBridge::RecordInputStats(0, 0, movedPixels);
 
 	/* Only want to give a mouse event to RmlUI if the mouse isn't currently performing a drag.
 	 * Otherwise box selections get stuck when the mouse goes over an Rml element.
@@ -351,7 +351,7 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	y = y - globalRendering->viewWindowOffsetY;
 
 	if (game != nullptr && !game->IsGameOver())
-		playerHandler.Player(gu->myPlayerNum)->currentStats.mouseClicks++;
+		SimRenderBridge::RecordInputStats(0, 1, 0);
 
 	if (RmlGui::ProcessMousePress(x, y, button)) {
 		mouseOverUI = true;

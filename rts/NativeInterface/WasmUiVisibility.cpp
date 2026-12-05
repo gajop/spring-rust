@@ -100,10 +100,12 @@ ScopedContext::ScopedContext(bool enabled)
 		return;
 
 	currentContext.active = true;
-	currentContext.fullRead = gu->spectatingFullView;
+	const auto* event = SimRenderBridge::GetReplayEvent();
+	const auto view = event == nullptr ? SimRenderBridge::SimulationPerspective() : event->perspective;
+	currentContext.fullRead = view.fullView;
 	currentContext.readPlayer = gu->myPlayerNum;
-	currentContext.readTeam = currentContext.fullRead ? CEventClient::AllAccessTeam : gu->myTeam;
-	currentContext.readAllyTeam = currentContext.fullRead ? CEventClient::AllAccessTeam : gu->myAllyTeam;
+	currentContext.readTeam = currentContext.fullRead ? CEventClient::AllAccessTeam : view.team;
+	currentContext.readAllyTeam = currentContext.fullRead ? CEventClient::AllAccessTeam : view.allyTeam;
 }
 
 ScopedContext::~ScopedContext()
@@ -253,6 +255,9 @@ bool IsPositionVisible(const float3& position)
 		return true;
 	if (ReadAllyTeam() < 0)
 		return false;
+	if (const auto* event = SimRenderBridge::GetReplayEvent(); event != nullptr &&
+		event->positionVisible && event->visiblePosition == position)
+		return event->positionVisible->Contains(ReadAllyTeam());
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const int at = ReadAllyTeam();
 		if (snap->globalLos.Contains(at))
@@ -269,6 +274,10 @@ bool IsTeamVisible(int teamID)
 {
 	if (!Active())
 		return true;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* team = snapshot->FindTeam(teamID);
+		return team != nullptr && (FullRead() || snapshot->gameOver || team->allyTeam == ReadAllyTeam());
+	}
 	if (!teamHandler.IsValidTeam(teamID))
 		return false;
 	return FullRead() || (game != nullptr && game->IsGameOver()) ||
@@ -279,6 +288,9 @@ bool IsAllyTeamVisible(int allyTeamID)
 {
 	if (!Active())
 		return true;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return allyTeamID >= 0 && static_cast<std::size_t>(allyTeamID) < snapshot->losMap.allyMaps.size() &&
+			(FullRead() || allyTeamID == ReadAllyTeam());
 	if (FullRead())
 		return teamHandler.IsValidAllyTeam(allyTeamID);
 	return allyTeamID == ReadAllyTeam() && teamHandler.IsValidAllyTeam(allyTeamID);

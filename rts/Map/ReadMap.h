@@ -4,6 +4,7 @@
 #define READ_MAP_H
 
 #include <array>
+#include <deque>
 #include <vector>
 
 #include "MapTexture.h"
@@ -69,6 +70,20 @@ enum {
 
 class CReadMap
 {
+public:
+	struct TerrainUpdate {
+		SRectangle corners;
+		std::vector<float> heights;
+		std::vector<float> centers;
+		std::vector<float> slopes;
+		std::vector<float3> faceNormals;
+		std::vector<float3> centerNormals;
+	};
+	void StartTerrainOverlap();
+	void StopTerrainOverlap();
+	void TakeTerrainUpdates(std::vector<TerrainUpdate>& updates);
+	void QueueTerrainUpdates(std::vector<TerrainUpdate>& updates);
+
 protected:
 	/// called by implementations of CReadMap
 	void Initialize();
@@ -76,7 +91,11 @@ protected:
 	void InitializeNull();
 
 	virtual void UpdateHeightMapUnsynced(const SRectangle&) = 0;
+	virtual void UploadPublishedHeightMap(const SRectangle&) {}
 	virtual void UpdateHeightMapUnsyncedPost() = 0;
+	std::deque<TerrainUpdate> publishedTerrain;
+	std::vector<float> publishedCenterHeights;
+	std::vector<float> publishedSlopes;
 public:
 	//OK since it's loaded with SerializeObjectInstance
 	CR_DECLARE_STRUCT(CReadMap)

@@ -8,9 +8,11 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/StringUtil.h"
+#include "System/SimRenderBridge.h"
 
 #include <cassert>
 #include <cstring>
+#include <tuple>
 
 #include "System/Misc/TracyDefs.h"
 
@@ -105,6 +107,38 @@ const char* PlayerRoster::GetSortName() const
 const std::vector<int>& PlayerRoster::GetIndices(bool includePathingFlag, bool callerBlockResort)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const bool resized = playerIndices.size() != snapshot->players.size();
+		if (resized || !callerBlockResort) {
+			playerIndices.clear();
+			for (const auto& player : snapshot->players)
+				playerIndices.push_back(player.playerId);
+			const auto basic = [snapshot](const auto& player) {
+				return std::pair{!player.active, snapshot->frameNum < 0 && player.ping != PATHING_FLAG};
+			};
+			const auto allies = [snapshot](const auto& player) {
+				const auto* team = snapshot->FindTeam(player.team);
+				const int ally = team == nullptr ? -1 : team->allyTeam;
+				return std::tuple{player.spectator, player.playerId != gu->myPlayerNum, player.team != gu->myTeam,
+					ally != gu->myAllyTeam, ally, player.team, player.playerId};
+			};
+			std::sort(playerIndices.begin(), playerIndices.end(), [&](int lhs, int rhs) {
+				const auto& a = *snapshot->FindPlayer(lhs);
+				const auto& b = *snapshot->FindPlayer(rhs);
+				if (compareType != Disabled && basic(a) != basic(b))
+					return basic(a) < basic(b);
+				switch (compareType) {
+					case Allies: return allies(a) < allies(b);
+					case TeamID: return std::tie(a.team, lhs) < std::tie(b.team, rhs);
+					case PlayerName: return StringToLower(a.name) < StringToLower(b.name);
+					case PlayerCPU: return a.cpuUsage < b.cpuUsage;
+					case PlayerPing: return a.ping < b.ping;
+					default: return lhs < rhs;
+				}
+			});
+		}
+		return playerIndices;
+	}
 	// if Disabled, compareFunc is a dummy so the indices are left alone
 	// assert(compareType != Disabled);
 

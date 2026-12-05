@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -76,7 +77,7 @@ public:
 		std::span<const CoreCallinInvocation> invocations, void* nativeResult,
 		bool& handled, std::string& error);
 	bool DispatchSyncedMessage(std::string_view message, std::string& error);
-	void ReplayDeferredEvents(const std::vector<SimRenderBridge::DeferredWasmEvent>& events);
+	void ReplayDeferredEvents(std::span<const SimRenderBridge::DeferredWasmEvent> events);
 
 	std::size_t ModuleCount() const;
 	bool HasModules(WasmEnvironment environment) const;
@@ -123,7 +124,7 @@ private:
 			Range perEnvironment[kEnvironmentCount];
 		};
 
-		void Rebuild(const std::vector<CoreModuleRecord>& modules);
+		void Rebuild(const std::vector<CoreModuleRecord>& modules, bool renderOnly = false);
 		const CallinRoute& Route(WasmCoreCallin callin) const;
 		// Entries are resolved dispatch plans, not module handles: a dispatch
 		// reads the plan and calls the guest, with no lookup in between.
@@ -162,10 +163,14 @@ private:
 	std::unique_ptr<WasmRuntime> runtime;
 	NativeInterface* nativeInterface = nullptr;
 	std::vector<CoreModuleRecord> coreModules;
+	std::vector<CoreModuleRecord> simModules;
 	// Keep the last good binaries after a fault so a developer can repair and reload them.
 	std::vector<WasmModuleDescriptor> localReloadModules;
 	std::vector<void*> deferredRmlOwners;
 	CoreSubscriberIndex coreSubscribers;
+	CoreSubscriberIndex simSubscribers;
+	std::array<std::atomic<bool>, recoil::wasm::core::CORE_CALLIN_COUNT> renderSubscribers{};
 	bool coreSubscribersDirty = true;
+	bool renderOnlySubscribers = false;
 	CoreDispatchRegistration coreDispatchRegistration{this};
 };

@@ -198,6 +198,7 @@ CR_REG_METADATA(CGame, (
 	CR_IGNORED(lastSimFrameNetPacketTime),
 	CR_IGNORED(lastUnsyncedUpdateTime),
 	CR_IGNORED(skipLastDrawTime),
+	CR_IGNORED(renderFpsController),
 	CR_IGNORED(lastHeadlessDrawTime),
 
 	CR_IGNORED(updateDeltaSeconds),
@@ -1298,6 +1299,8 @@ void CGame::StepSimThreadOnce()
 
 	clientNet->FlushClientSends();
 	const ScopedSyncedCode syncedCode;
+	SimRenderBridge::ApplyLocalPerspective();
+	SimRenderBridge::ApplyInputStats();
 	SimRenderBridge::ApplyBuildPlacementRequests();
 	ClientReadNet(); // issues new SimFrame()s
 
@@ -1689,7 +1692,13 @@ bool CGame::Draw() {
 		// Update poses before replaying deferred events so handlers see valid draw positions/icon state.
 		if (activeSnap != nullptr && gotNewSnapshot)
 			SnapshotWorldRenderer::UpdatePoses(*activeSnap);
+		auto* wasm = nativeInterfaceSystem == nullptr ? nullptr : nativeInterfaceSystem->GetWasmInterfaceSystem();
+		std::span<const SimRenderBridge::DeferredWasmEvent> events(deferredEvents);
 		for (const auto& act : deferredActions) {
+			const auto next = std::ranges::lower_bound(events, act.sequence, {}, &SimRenderBridge::DeferredWasmEvent::sequence);
+			if (wasm != nullptr)
+				wasm->ReplayDeferredEvents({events.begin(), next});
+			events = {next, events.end()};
 			switch (act.kind) {
 				case SimRenderBridge::DeferredRenderAction::Kind::CreateEndGameBox:
 					CEndGameBox::Create(act.byteArgs);
@@ -1716,14 +1725,12 @@ bool CGame::Draw() {
 					gu->spectatingFullSelect = true;
 					CLuaUI::UpdateTeams();
 					selectedUnitsHandler.ClearSelectedSnapshot();
-					if (readMap != nullptr)
-						readMap->BecomeSpectator();
 					unitTracker.Disable();
 					break;
 				}
 				case SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam: {
 					gu->myPlayingTeam = gu->myTeam = act.intArg;
-					gu->myPlayingAllyTeam = gu->myAllyTeam = teamHandler.AllyTeam(gu->myTeam);
+					gu->myPlayingAllyTeam = gu->myAllyTeam = act.secondIntArg;
 					gu->spectating = false;
 					gu->spectatingFullView = false;
 					gu->spectatingFullSelect = false;
@@ -1759,18 +1766,15 @@ bool CGame::Draw() {
 					break;
 			}
 		}
-		if (!deferredEvents.empty() && nativeInterfaceSystem != nullptr) {
-			if (auto* wasm = nativeInterfaceSystem->GetWasmInterfaceSystem()) {
-				wasm->ReplayDeferredEvents(deferredEvents);
-			}
-		}
+		if (wasm != nullptr)
+			wasm->ReplayDeferredEvents(events);
+		SimRenderBridge::PublishLocalPerspective();
 		if (gotNewSnapshot && !skipping) {
 			sound->NewFrame();
 			for (auto& grouphandler : uiGroupHandlers)
 				grouphandler.Update();
-			if (gu->fpsMode && playerHandler.IsValidPlayer(gu->myPlayerNum))
-				playerHandler.Player(gu->myPlayerNum)->fpsController.SendStateUpdate();
-			CTeamHighlight::Update(gs->frameNum);
+			renderFpsController.SendStateUpdate();
+			CTeamHighlight::Update(activeSnap->frameNum);
 		}
 	}
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
@@ -1904,7 +1908,12 @@ bool CGame::Draw() {
 
 		{
 			RenderProfile::Scope renderProfile(RenderProfile::Pass::Interface);
-			hudDrawer->Draw((gu->GetMyPlayer())->fpsController.GetControllee());
+			if (activeSnap != nullptr) {
+				if (const auto* player = activeSnap->FindPlayer(gu->myPlayerNum))
+					hudDrawer->Draw(*activeSnap, *player);
+			} else {
+				hudDrawer->Draw(gu->GetMyPlayer()->fpsController.GetControllee());
+			}
 			debugDrawerAI->Draw();
 			DrawInputReceivers();
 			DrawInterfaceWidgets();

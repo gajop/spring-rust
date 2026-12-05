@@ -301,7 +301,14 @@ void UniformConstants::UpdateParamsImpl(UniformParamsBuffer* updateBuffer)
 		updateBuffer->mouseWorldPos = float4{objectPos != nullptr ? *objectPos : tracePos, hit ? 1.0f : 0.0f};
 	}
 
-	for (int teamID = 0; teamID < teamHandler.ActiveTeams(); ++teamID) {
+	if (snap != nullptr) {
+		for (const auto& team : snap->teams) {
+			if (!team.isDead) {
+				const auto& color = team.color;
+				updateBuffer->teamColor[team.teamId] = float4{color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, color[3] / 255.0f};
+			}
+		}
+	} else for (int teamID = 0; teamID < teamHandler.ActiveTeams(); ++teamID) {
 		const CTeam* team = teamHandler.Team(teamID);
 		if (team == nullptr || !teamHandler.IsActiveTeam(teamID))
 			continue;

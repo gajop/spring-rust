@@ -105,9 +105,15 @@ void CPlayer::StartSpectating()
 
 	if (gu->myPlayerNum == this->playerNum) {
 		if (SimRenderBridge::IsSimThread()) {
+			auto view = SimRenderBridge::SimulationPerspective();
+			view.spectating = true;
+			view.fullView = true;
+			SimRenderBridge::SetSimulationPerspective(view);
 			SimRenderBridge::DeferredRenderAction act;
 			act.kind = SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating;
 			SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+			if (readMap != nullptr)
+				readMap->BecomeSpectator();
 		} else {
 			// HACK: unsynced code should just listen for the PlayerChanged event
 			gu->spectating           = true;
@@ -139,6 +145,8 @@ void CPlayer::JoinTeam(int newTeam)
 			SimRenderBridge::DeferredRenderAction act;
 			act.kind = SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam;
 			act.intArg = newTeam;
+			act.secondIntArg = teamHandler.AllyTeam(newTeam);
+			SimRenderBridge::SetSimulationPerspective({newTeam, act.secondIntArg, false, false});
 			SimRenderBridge::QueueDeferredRenderAction(std::move(act));
 		} else {
 			// HACK: see StartSpectating

@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/SimRenderBridge.h"
+
 #include "AirLos.h"
 #include "Map/ReadMap.h"
 #include "Game/GlobalUnsynced.h"
@@ -118,7 +120,8 @@ void CAirLosTexture::Update()
 	if (!texture.IsValid())
 		return;
 
-	if (losHandler->GetGlobalLOS(gu->myAllyTeam)) {
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	if (snapshot != nullptr ? snapshot->globalLos.Contains(gu->myAllyTeam) : losHandler->GetGlobalLOS(gu->myAllyTeam)) {
 		fbo.Bind();
 		glViewport(0, 0, texSize.x, texSize.y);
 		glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -131,11 +134,12 @@ void CAirLosTexture::Update()
 		return;
 	}
 
-	const auto& myAirLos = losHandler->airLos.losMaps[gu->myAllyTeam].GetLosMap();
+	const auto* myAirLos = snapshot != nullptr ? snapshot->airLosMap.allyMaps[gu->myAllyTeam].data()
+		: losHandler->airLos.losMaps[gu->myAllyTeam].GetLosMap().data();
 	// Keep the sensor counts on unit 0 until the fullscreen shader has read them.
 	// Restoring the previous binding after uploading would sample an unrelated texture.
 	auto binding = uploadTex.ScopedBind();
-	uploadTex.UploadImage(myAirLos.data());
+	uploadTex.UploadImage(myAirLos);
 
 	// do post-processing on the gpu (los-checking & scaling)
 	using namespace GL::State;

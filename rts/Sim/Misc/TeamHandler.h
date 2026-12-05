@@ -66,7 +66,12 @@ public:
 	 *
 	 * returns the team2ally at given index
 	 */
-	int AllyTeam(int team) const { SimRenderBridge::CheckSimAccess(); return teams[team].teamAllyteam; }
+	int AllyTeam(int team) const {
+		if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+			return SnapshotAllyTeam(*snapshot, team);
+		SimRenderBridge::CheckSimAccess();
+		return teams[team].teamAllyteam;
+	}
 	::AllyTeam& GetAllyTeam(size_t id) { SimRenderBridge::CheckSimAccess(); return allyTeams[id]; };
 
 	bool ValidAllyTeam(size_t id) const
@@ -170,6 +175,7 @@ public:
 
 private:
 	static bool SnapshotAlly(const SimRenderBridge::RenderSnapshot& snap, int a, int b);
+	static int SnapshotAllyTeam(const SimRenderBridge::RenderSnapshot& snapshot, int team);
 	void HandleFrameExcess();
 
 	/**

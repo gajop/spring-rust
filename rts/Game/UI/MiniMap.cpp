@@ -2041,14 +2041,28 @@ void CMiniMap::DrawUnitIcons() const
 void CMiniMap::DrawUnitRanges() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (SimRenderBridge::IsDrawingWorld())
-		return;
 	// draw unit ranges
 	const auto& selUnits = selectedUnitsHandler.selectedUnits;
 	auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
 	rb.AssertSubmission();
 
 	for (const int unitID: selUnits) {
+		if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+			const auto* unit = snapshot->FindUnit(unitID);
+			if (unit == nullptr)
+				continue;
+			if (!unit->beingBuilt && unit->activated) {
+				if (unit->radarRadius) DrawCircle(rb, unit->pos, cmdColors.rangeRadar, unit->radarRadius);
+				if (unit->sonarRadius) DrawCircle(rb, unit->pos, cmdColors.rangeSonar, unit->sonarRadius);
+				if (unit->jammerRadius) DrawCircle(rb, unit->pos, cmdColors.rangeJammer, unit->jammerRadius);
+			}
+			for (std::uint32_t i = 0; i < unit->weaponCount; ++i) {
+				const auto& weapon = snapshot->unitWeapons[unit->weaponOffset + i];
+				if (weapon.interceptionCoverage > 0.0f)
+					DrawCircle(rb, unit->pos, weapon.interceptorAvailable ? cmdColors.rangeInterceptorOn : cmdColors.rangeInterceptorOff, weapon.interceptionCoverage);
+			}
+			continue;
+		}
 		const CUnit* unit = unitHandler.GetUnit(unitID);
 
 		if (unit == nullptr)
@@ -2123,14 +2137,14 @@ void CMiniMap::DrawWorldStuff() const
 	glTranslatef(-view.x0, 0.0f, -view.z0);
 
 	// draw the projectiles
-	if (drawProjectiles && !SimRenderBridge::IsDrawingWorld()) {
+	if (drawProjectiles) {
 		// shares the projectile minimap buffer, so it has to fill before the submit
 		NanoParticles::DrawOnMinimap();
 		projectileDrawer->DrawProjectilesMiniMap();
 	}
 
 	shadowHandler.DrawFrustumDebug();
-	if (!SimRenderBridge::IsDrawingWorld()) {
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr) {
 		DebugVisibilityDrawer::DrawMinimap();
 
 		// draw the queued commands
@@ -2142,6 +2156,8 @@ void CMiniMap::DrawWorldStuff() const
 		if ((drawCommands > 0) && guihandler->GetQueueKeystate()) {
 			selectedUnitsHandler.DrawCommands();
 		}
+	} else if ((drawCommands > 0) && guihandler->GetQueueKeystate()) {
+		selectedUnitsHandler.DrawCommands();
 	}
 
 
