@@ -919,10 +919,17 @@ void CaptureModelPasses(const SimRenderBridge::RenderSnapshot& snap)
 
 	for (const auto& f : snap.features) {
 		f.drawFlag = DrawFlags::SO_NODRAW_FLAG;
+		if (!worldDrawBounds::Contains(f.drawPos))
+			continue;
+
 		if (f.model != nullptr && f.drawAlpha > 0.0f && !f.isInVoid && FeatureVisibleToViewer(f) &&
-		    !SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw) && worldDrawBounds::Contains(f.drawPos))
+		    !SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw))
 			selectPasses(f, f.drawAlpha < 1.0f, f.inView, f.isInWater && SimRenderBridge::GetRenderFeatureFade(f.id, !f.noFade));
-		SimRenderBridge::SetRenderFeatureTransform(f.id, f.drawTransform);
+		// Match CFeatureDrawerData: the public draw transform advances only
+		// when the feature participates in a model pass or opts into updates.
+		const bool drawn = f.drawFlag > DrawFlags::SO_NODRAW_FLAG && f.drawFlag < DrawFlags::SO_DRICON_FLAG;
+		if (drawn || SimRenderBridge::GetRenderFeatureAlwaysUpdateMat(f.id, f.alwaysUpdateMat))
+			SimRenderBridge::SetRenderFeatureTransform(f.id, f.drawTransform);
 	}
 
 #ifndef HEADLESS
