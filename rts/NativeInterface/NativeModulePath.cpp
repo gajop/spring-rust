@@ -119,8 +119,9 @@ std::shared_ptr<SharedLib> LoadNativeModuleImage(
 	std::span<const char> bytes, std::string_view extension, [[maybe_unused]] bool reuseImage)
 {
 #ifdef __GLIBC__
-	// glibc retains images with registered TLS destructors after dlclose. Reuse
-	// the library for identical archive bytes, with a fresh match instance.
+	// glibc retains images with registered TLS destructors after dlclose. Only
+	// retain one image when the module promises it can start again after shutdown,
+	// including resets of any state outside its module instance.
 	if (reuseImage) {
 		static std::mutex mutex;
 		static std::map<sha512::raw_digest, std::shared_ptr<SharedLib>> images;
@@ -130,7 +131,7 @@ std::shared_ptr<SharedLib> LoadNativeModuleImage(
 		if (const auto image = images.find(digest); image != images.end())
 			return image->second;
 		auto library = SharedLib::InstantiateTemporary(bytes, extension);
-		if (library != nullptr)
+		if (library != nullptr && library->FindAddress("NativeModuleImageReusable") != nullptr)
 			images.emplace(digest, library);
 		return library;
 	}
