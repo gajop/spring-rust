@@ -216,7 +216,8 @@ static void NativeGetFrameTimeOffset(const GetFrameTimeOffsetQuery* query, GetFr
 	}
 
 	result->error = nullptr;
-	result->offset = globalRendering->timeOffset;
+	// A deferred simulation event runs at its original frame boundary.
+	result->offset = SimRenderBridge::GetReplayEvent() == nullptr ? globalRendering->timeOffset : 0.0f;
 }
 
 static void NativeGetLastUpdateSeconds(const GetLastUpdateSecondsQuery* query, GetLastUpdateSecondsResult* result)

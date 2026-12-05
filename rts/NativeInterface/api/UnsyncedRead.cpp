@@ -825,6 +825,11 @@ static void NativeGetGameSecondsInterpolated(const GetGameSecondsInterpolatedQue
 		return;
 	}
 
+	if (const auto* event = SimRenderBridge::GetReplayEvent()) {
+		result->seconds = event->frameNum / static_cast<float>(GAME_SPEED);
+		return;
+	}
+
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		result->seconds = (snap->frameNum + globalRendering->timeOffset) / GAME_SPEED;
 		return;
