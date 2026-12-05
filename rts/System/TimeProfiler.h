@@ -181,6 +181,7 @@ public:
 
 	void Update();
 	void UpdateRaw();
+	void MergeSimStepTimers();
 
 	void ResortProfilesRaw();
 	void RefreshProfiles();

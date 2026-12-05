@@ -63,6 +63,10 @@ namespace {
 	std::vector<std::shared_ptr<PendingTimes>> pendingBuffers;
 	thread_local std::shared_ptr<PendingTimes> threadPending;
 
+	// The sim worker records here during world draw. The render thread merges
+	// the batch once the worker is parked, before either thread can reuse it.
+	std::vector<PendingTime> simStepTimes;
+
 	PendingTimes& GetThreadPending()
 	{
 		if (threadPending == nullptr) {
@@ -432,11 +436,13 @@ void CTimeProfiler::AddTime(
 	const bool threadTimer
 ) {
 	const spring_time t0 = spring_now();
+	const bool profilingEnabled = enabled;
 
-	if (!enabled) {
-		if (!specialTimer)
-			return;
+	if (!profilingEnabled && !specialTimer)
+		return;
 
+	const bool simStep = SimRenderBridge::IsSimThread();
+	if (!profilingEnabled && !simStep) {
 		assert(!threadTimer);
 		AddTimeRaw(nameHash, startTime, deltaTime, showGraph, threadTimer);
 		AddTimeRaw(hashString("Misc::Profiler::AddTime"), t0, spring_now() - t0, false, false);
@@ -449,6 +455,12 @@ void CTimeProfiler::AddTime(
 	const int threadNum = 0;
 	#endif
 	const spring_time endTime = threadTimer ? spring_gettime() : spring_notime;
+
+	if (simStep) {
+		simStepTimes.push_back({nameHash, startTime, deltaTime, endTime, threadNum, showGraph, threadTimer});
+		simStepTimes.push_back({hashString("Misc::Profiler::AddTime"), t0, spring_now() - t0, spring_notime, 0, false, false});
+		return;
+	}
 
 	PendingTimes& pending = GetThreadPending();
 	size_t numPending = 0;
@@ -465,6 +477,17 @@ void CTimeProfiler::AddTime(
 		std::lock_guard<ProfileMutexType> lock(profileMutex);
 		FlushPendingRaw();
 	}
+}
+
+void CTimeProfiler::MergeSimStepTimers()
+{
+	if (simStepTimes.empty())
+		return;
+
+	std::lock_guard<ProfileMutexType> lock(profileMutex);
+	for (const PendingTime& item: simStepTimes)
+		AddTimeRaw(item.nameHash, item.startTime, item.deltaTime, item.showGraph, item.threadTimer, item.threadNum, item.endTime);
+	simStepTimes.clear();
 }
 
 void CTimeProfiler::FlushPendingRaw()

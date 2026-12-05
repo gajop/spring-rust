@@ -675,6 +675,7 @@ void StopSimThread();
 
 // The main thread starts one net/simulation burst and waits before leaving world draw.
 void BeginWorldDraw();
+float3 WorldDrawRandomVector();
 void EndWorldDraw();
 void CheckSimThreadError();
 

@@ -67,6 +67,7 @@
 #include "System/Misc/TracyDefs.h"
 #include "System/Sync/FPUCheck.h"
 #include "System/Sync/SyncChecker.h"
+#include "System/TimeProfiler.h"
 #include "NativeInterface/NativeInterfaceSystem.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "Rendering/GlobalRendering.h"
@@ -93,6 +94,7 @@ bool g_stopRequested = false;
 bool g_stepRequested = false;
 bool g_simThreadExited = false;
 std::exception_ptr g_simError;
+CGlobalUnsyncedRNG g_worldDrawRng;
 
 // The worker owns the write slot until the main thread waits for the step.
 std::array<RenderSnapshot, 2> g_slots;
@@ -1276,6 +1278,8 @@ void StartSimThread(CGame* gamePtr)
 			}
 		}
 
+		// Copy the unsynced random stream while the main thread still owns it.
+		g_worldDrawRng = guRNG;
 		g_simThread = std::thread(SimThreadMain, gamePtr);
 		// No allocation or other fallible work after changing live selection.
 		selectedUnitsHandler.DetachDeathDependencesForOverlap();
@@ -1321,14 +1325,23 @@ void BeginWorldDraw()
 	g_simCv.notify_one();
 }
 
+float3 WorldDrawRandomVector()
+{
+	assert(IsDrawingWorld());
+	return g_worldDrawRng.NextVector();
+}
+
 void EndWorldDraw()
 {
 	if (!IsDrawingWorld())
 		return;
 
-	std::unique_lock lock(g_simMutex);
-	g_simCv.wait(lock, [] { return !g_stepRequested; });
+	{
+		std::unique_lock lock(g_simMutex);
+		g_simCv.wait(lock, [] { return !g_stepRequested; });
+	}
 	detail::drawingWorld = false;
+	CTimeProfiler::GetInstance().MergeSimStepTimers();
 }
 
 void CheckSimThreadError()

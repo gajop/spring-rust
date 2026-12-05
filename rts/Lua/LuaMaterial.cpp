@@ -18,6 +18,7 @@
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Misc/GlobalSynced.h" // simFrame
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "System/StringUtil.h"
 
 #include <cctype>
@@ -778,9 +779,10 @@ void LuaMatUniforms::Execute() const
 	camPos.Execute(camera->GetPos());
 	camDir.Execute(camera->GetDir());
 	sunDir.Execute(ISky::GetSky()->GetLight()->GetLightDir());
-	rndVec.Execute(guRNG.NextVector());
+	rndVec.Execute(SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::WorldDrawRandomVector() : guRNG.NextVector());
 
-	simFrame.Execute(gs->frameNum);
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	simFrame.Execute(snapshot != nullptr ? snapshot->frameNum : gs->frameNum);
 	visFrame.Execute(globalRendering->drawFrame);
 }
 
