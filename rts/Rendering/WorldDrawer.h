@@ -22,7 +22,7 @@ public:
 private:
 	void DrawOpaqueObjects() const;
 	void DrawAlphaObjects() const;
-	void DrawMiscObjects() const;
+	void DrawMiscObjects(bool overlapped) const;
 	void DrawBelowWaterOverlay() const;
 
 private:

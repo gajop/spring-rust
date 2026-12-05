@@ -57,6 +57,27 @@ void LocalModel::DrawPiecesLOD(uint32_t lod) const
 		S3DModelHelpers::UnbindLegacyAttrVBOs();
 }
 
+void LocalModel::DrawRenderLOD(const LuaObjectMaterialData& material, const std::vector<uint32_t>* lists) const
+{
+	if (!material.Enabled()) {
+		DrawPieces();
+		return;
+	}
+	const auto lod = material.GetCurrentLOD();
+	if (!material.ValidLOD(lod))
+		return;
+
+	bool vboBound = false;
+	for (size_t i = 0; i < pieces.size(); ++i) {
+		const auto& piece = pieces[i];
+		const auto list = (lists != nullptr && i < lists->size()) ? (*lists)[i]
+			: (lod < piece.lodDispLists.size() ? piece.lodDispLists[lod] : 0);
+		piece.DrawLODList(list, vboBound);
+	}
+	if (vboBound)
+		S3DModelHelpers::UnbindLegacyAttrVBOs();
+}
+
 void LocalModel::SetLODCount(uint32_t lodCount)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

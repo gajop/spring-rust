@@ -162,7 +162,12 @@ void AudioChannel::PlayRandomSample(const GuiSoundSet& soundSet, const float3& p
 	switch (soundSet.NumSounds()) {
 		case  0: {                                         return; } break;
 		case  1: { soundIdx =                                   0; } break;
-		default: { soundIdx = guRNG.NextInt(soundSet.NumSounds()); } break;
+		default: {
+			// Audio calls from the simulation and renderer must not consume the VFX stream.
+			std::lock_guard<spring::recursive_mutex> lock(soundMutex);
+			static CGlobalUnsyncedRNG soundRng;
+			soundIdx = soundRng.NextInt(soundSet.NumSounds());
+		} break;
 	}
 
 	FindSourceAndPlay(soundSet.getID(soundIdx), pos, vel, soundSet.getVolume(soundIdx), false);

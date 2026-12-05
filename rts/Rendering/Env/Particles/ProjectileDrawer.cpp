@@ -1296,6 +1296,9 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(p->model);
+	const bool scriptedDraw = p->synced && SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderProjectileLuaDraw(p->id, p->luaDraw)
+		: p->luaDraw;
 
 	switch ((p->weapon * 2) + (p->piece * 1)) {
 		case 2: {
@@ -1307,7 +1310,7 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 			glPushMatrix();
 				glMultMatrixf(wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE));
 
-				if (!p->luaDraw || !eventHandler.DrawProjectile(p))
+				if (!scriptedDraw || !eventHandler.DrawProjectile(p))
 					wp->model->DrawStatic();
 
 			glPopMatrix();
@@ -1325,7 +1328,7 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 			glTranslatef3(pp->drawPos);
 			glRotatef(pp->GetDrawAngle(), pp->spinVec.x, pp->spinVec.y, pp->spinVec.z);
 
-			if (p->luaDraw && eventHandler.DrawProjectile(p)) {
+			if (scriptedDraw && eventHandler.DrawProjectile(p)) {
 				return;
 			}
 
@@ -1590,7 +1593,7 @@ void CProjectileDrawer::GenerateNoiseTex(uint32_t tex)
 	std::array<unsigned char, 4 * perlinBlendTexSize * perlinBlendTexSize> mem;
 
 	for (int a = 0; a < perlinBlendTexSize * perlinBlendTexSize; ++a) {
-		const unsigned char rnd = int(std::max(0.0f, guRNG.NextFloat() * 555.0f - 300.0f));
+		const unsigned char rnd = int(std::max(0.0f, guRenderRNG.NextFloat() * 555.0f - 300.0f));
 
 		mem[a * 4 + 0] = rnd;
 		mem[a * 4 + 1] = rnd;

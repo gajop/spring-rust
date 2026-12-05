@@ -426,9 +426,13 @@ void CUnitDrawerGLSL::DrawUnitModel(const CUnit* unit, bool noLuaCall) const
 		return;
 
 	const auto before = RenderProfile::ModelCommands();
-	unit->localModel.Draw();
+	const auto* material = LuaObjectDrawer::GetMaterialData(unit, LUAOBJ_UNIT);
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		unit->localModel.DrawRenderLOD(*material, SimRenderBridge::GetRenderUnitPieceLists(unit->id, material->GetCurrentLOD()));
+	} else {
+		unit->localModel.Draw();
+	}
 	if (RenderProfile::ModelCommands() != before) {
-		const auto* material = unit->GetLuaMaterialData();
 		RenderProfile::AddModel(RenderProfile::ModelKind::Unit, unit->id, material->Enabled() ? material->GetCurrentLOD() : 0);
 	}
 }
@@ -914,7 +918,7 @@ float CUnitDrawerGLSL::DrawUnitIcon(TypedRenderBuffer<VA_TYPE_TC3>& rb, size_t i
 void CUnitDrawerGLSL::DrawUnitIcons() const
 {
 	ZoneScoped;
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (SimRenderBridge::IsDrawingWorld()) {
 		DrawUnitIconsScreen();
 		return;
 	}
@@ -1092,7 +1096,7 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 	static std::vector<uint64_t> sortRecs;
 	entries.clear();
 	sortRecs.clear();
-	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+	if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
 		if (sortIcons) {
 			entries.reserve(snap->units.size());
 			sortRecs.reserve(snap->units.size());
@@ -1158,7 +1162,7 @@ void CUnitDrawerGLSL::DrawUnitIconsScreen() const
 		if (pos.z > 1.0f || pos.z < 0.0f)
 			continue;
 
-		if (unit->isSelected) {
+		if (selectedUnitsHandler.IsUnitSelected(unit->id)) {
 			currentColor = color4::white; // selected color
 		}
 		else {

@@ -564,15 +564,12 @@ void DrawBinnedUnits(
 		}
 	}
 
+	if (orderedBins.empty())
+		return;
+	LuaObjectDrawer::PushMaterialState(alphaPass && !shadowPass);
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
-
 	if (!shadowPass && !alphaPass && g_cfgDepthPrepass)
 		DrawDepthPrepass(snap, orderedBins, binMap, prevMat);
-	// Main shading / shadow pass
-	if (alphaPass && !shadowPass) {
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	}
 	for (const LuaMatBin* bin : orderedBins) {
 		bin->Execute(*prevMat, false);
 		prevMat = bin;
@@ -586,9 +583,7 @@ void DrawBinnedUnits(
 		LuaMaterial::defMat.Execute(*prevMat, false);
 		prevMat = &LuaMaterial::defMat;
 	}
-	if (alphaPass && !shadowPass)
-		glDisable(GL_BLEND);
-
+	LuaObjectDrawer::PopMaterialState();
 }
 
 void DrawBinnedFeatures(
@@ -704,13 +699,12 @@ void DrawBinnedFeatures(
 		}
 	}
 
+	if (orderedBins.empty())
+		return;
+	LuaObjectDrawer::PushMaterialState(alphaPass && !shadowPass);
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
 	if (!shadowPass && !alphaPass && g_cfgDepthPrepass)
 		DrawDepthPrepass(snap, orderedBins, binMap, prevMat);
-	if (alphaPass && !shadowPass) {
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	}
 	for (const LuaMatBin* bin : orderedBins) {
 		bin->Execute(*prevMat, false);
 		prevMat = bin;
@@ -723,9 +717,7 @@ void DrawBinnedFeatures(
 	if (prevMat != &LuaMaterial::defMat) {
 		LuaMaterial::defMat.Execute(*prevMat, false);
 	}
-	if (alphaPass && !shadowPass)
-		glDisable(GL_BLEND);
-
+	LuaObjectDrawer::PopMaterialState();
 }
 
 } // namespace
@@ -842,15 +834,8 @@ void CaptureLivePoses(const SimRenderBridge::RenderSnapshot& snap)
 			u.drawMidPos = unit->drawMidPos;
 			u.drawTransform = unit->GetTransformMatrix();
 			u.inView = camera->InView(u.drawMidPos, u.drawRadius);
-			if (SimRenderBridge::GetRenderUnitIcon(u.id, u.customIconIndex) != u.customIconIndex) {
-				// Draw-time icon overrides are render-owned. Carry the overridden
-				// decision into the shared culling and GPU upload path.
-				unit->SetIsIcon(u.isIcon);
-				unit->iconRadius = u.drawIconRadius;
-			} else {
-				u.isIcon = unit->GetIsIcon();
-				u.drawIconRadius = unit->iconRadius;
-			}
+			u.isIcon = unit->GetIsIcon();
+			u.drawIconRadius = unit->iconRadius;
 		}
 	}
 	for (const auto& f : snap.features) {

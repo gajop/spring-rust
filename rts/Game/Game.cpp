@@ -1659,17 +1659,19 @@ bool CGame::Draw() {
 	struct WorldDrawScope {
 		~WorldDrawScope() { SimRenderBridge::EndWorldDraw(); }
 	} worldDrawScope;
-	const auto startSimStep = [&] {
-		if (!overlap)
-			return;
+	const auto queueVideoFrame = [&] {
 		if (playing && gameServer != nullptr && videoCapturing->AllowRecord())
 			gameServer->CreateNewFrame(false, true);
-		SimRenderBridge::BeginWorldDraw();
 	};
-	const auto finishSimStep = [&] {
+	const auto finishSimStep = [&](bool overlapped) {
 		if (!overlap)
 			return;
-		SimRenderBridge::EndWorldDraw();
+		if (overlapped) {
+			SimRenderBridge::EndWorldDraw();
+		} else if (clientNet->GetNumWaitingServerPackets() != 0 ||
+			(!gameOver && (clientNet->NeedsReconnect() || clientNet->CheckTimeout(0, gs->PreSimFrame())))) {
+			SimRenderBridge::StepWhileParked();
+		}
 		SimRenderBridge::CheckSimThreadError();
 		ApplyWorldDrawConfigWrites();
 	};
@@ -1773,8 +1775,9 @@ bool CGame::Draw() {
 	const spring_time currentTimePreUpdate = spring_gettime();
 
 	if (UpdateUnsynced(currentTimePreUpdate)) {
-		startSimStep();
-		finishSimStep();
+		if (overlap)
+			queueVideoFrame();
+		finishSimStep(false);
 		return false;
 	}
 
@@ -1804,8 +1807,9 @@ bool CGame::Draw() {
 		// so we force render two frames per minute when minimized to clear batches and free memory
 		// don't need to mess with globalRendering->active since only mouse-input code depends on it
 		if ((currentTimePreDraw - lastDrawFrameTime).toSecsi() < 30) {
-			startSimStep();
-			finishSimStep();
+			if (overlap)
+				queueVideoFrame();
+			finishSimStep(false);
 			return false;
 		}
 	}
@@ -1848,17 +1852,20 @@ bool CGame::Draw() {
 		// note: neither this call nor DrawWorld can be made conditional on minimap->GetMaximized()
 		// minimap never covers entire screen when maximized unless map aspect-ratio matches screen
 		// (unlikely);
-		if (overlap) {
+		if (overlap)
+			queueVideoFrame();
+		const bool overlapWorld = overlap && !gs->paused && clientNet->GetNumWaitingServerPackets() != 0;
+		if (overlapWorld) {
 			worldDrawer.UpdateEnvironmentTextures();
 			const bool profileCapture = RenderProfile::CollectOverlapStep();
 			const auto captureStart = profileCapture ? spring_gettime() : spring_time{};
 			worldDrawer.CaptureWorldDraw();
 			if (profileCapture)
 				RenderProfile::RecordOverlapCapture((spring_gettime() - captureStart).toMicroSecsi());
+			SimRenderBridge::BeginWorldDraw();
 		}
-		startSimStep();
 		worldDrawer.DrawShadows();
-		if (!overlap)
+		if (!overlapWorld)
 			worldDrawer.UpdateEnvironmentTextures();
 
 		// A Core-Wasm DrawGenesis callback may bind a render target for the
@@ -1871,7 +1878,7 @@ bool CGame::Draw() {
 		camera->LoadViewport();
 
 		worldDrawer.Draw(wasmWorldFBO);
-		finishSimStep();
+		finishSimStep(overlapWorld);
 		if (wasmWorldFBO != 0)
 			FBO::Unbind();
 		worldDrawer.ResetMVPMatrices();

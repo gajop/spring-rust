@@ -2,6 +2,8 @@
 
 #include "FeatureDrawer.h"
 
+#include "System/SimRenderBridge.h"
+
 #include "Rendering/RenderProfile.h"
 
 #include "Game/Camera.h"
@@ -319,9 +321,13 @@ void CFeatureDrawerLegacy::DrawFeatureModel(const CFeature* feature, bool noLuaC
 		return;
 
 	const auto before = RenderProfile::ModelCommands();
-	feature->localModel.Draw();
+	const auto* material = LuaObjectDrawer::GetMaterialData(feature, LUAOBJ_FEATURE);
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		feature->localModel.DrawRenderLOD(*material, SimRenderBridge::GetRenderFeaturePieceLists(feature->id, material->GetCurrentLOD()));
+	} else {
+		feature->localModel.Draw();
+	}
 	if (RenderProfile::ModelCommands() != before) {
-		const auto* material = feature->GetLuaMaterialData();
 		RenderProfile::AddModel(RenderProfile::ModelKind::Feature, feature->id, material->Enabled() ? material->GetCurrentLOD() : 0);
 	}
 }

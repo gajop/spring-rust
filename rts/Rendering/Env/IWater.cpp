@@ -162,7 +162,7 @@ void IWater::DrawReflections(const double* clipPlaneEqs, bool drawGround, bool d
 
 		// rest needs the plane in model-space; V is combined with P
 		SetModelClippingPlane(&clipPlaneEqs[4]);
-		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
 			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
 			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
 			projectileDrawer->DrawOpaque(true, false);
@@ -215,7 +215,7 @@ void IWater::DrawRefractions(const double* clipPlaneEqs, bool drawGround, bool d
 
 
 		SetModelClippingPlane(&clipPlaneEqs[4]);
-		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
 			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
 			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
 			projectileDrawer->DrawOpaque(false, true);

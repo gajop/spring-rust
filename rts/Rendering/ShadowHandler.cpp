@@ -490,7 +490,7 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 	if ((shadowGenBits & SHADOWGEN_BIT_MODEL) != 0) {
 		if (!castersReady)
 			ShadowCasters::Begin();
-		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
 			{
 				RenderProfile::Scope renderProfile(RenderProfile::Pass::UnitShadows);
 				SnapshotWorldRenderer::DrawShadowUnits(*snap);

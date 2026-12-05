@@ -46,6 +46,7 @@ struct LocalModelPiece
 	static constexpr uint32_t HIDE_LOD_GEOMETRY = UINT32_MAX;
 	void DrawLOD(uint32_t lod) const;
 	void DrawLOD(uint32_t lod, bool& vboBound) const;
+	void DrawLODList(uint32_t list, bool& vboBound) const;
 	void SetLODCount(uint32_t count);
 
 

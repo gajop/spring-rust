@@ -231,19 +231,28 @@ void CWorldDrawer::UpdatePoses()
 	if (snap != nullptr) {
 		// The simulation is parked. Give the shared cullers the same render
 		// parameters as the snapshot, including changes from texture streaming.
-		for (auto* unit : CUnitDrawer::GetUnsortedUnits())
+		for (auto* unit : CUnitDrawer::GetUnsortedUnits()) {
 			unit->noDraw = SimRenderBridge::GetRenderUnitNoDraw(unit->id, unit->noDraw);
+			unit->drawIcon = SimRenderBridge::GetRenderUnitDrawIcon(unit->id, unit->drawIcon);
+			unit->luaDraw = SimRenderBridge::GetRenderUnitLuaDraw(unit->id, unit->luaDraw);
+			unit->engineDrawMask = SimRenderBridge::GetRenderUnitEngineDrawMask(unit->id, unit->engineDrawMask);
+			const auto icon = SimRenderBridge::GetRenderUnitIcon(unit->id, unit->customIconIndex);
+			if (icon != unit->customIconIndex) {
+				unit->customIconIndex = icon;
+				CUnitDrawer::UpdateCurrentUnitIcon(unit);
+			}
+		}
 		for (auto* feature : CFeatureDrawer::GetUnsortedFeatures()) {
 			feature->noDraw = SimRenderBridge::GetRenderFeatureNoDraw(feature->id, feature->noDraw);
 			feature->alphaFade = SimRenderBridge::GetRenderFeatureFade(feature->id, feature->alphaFade);
+			feature->luaDraw = SimRenderBridge::GetRenderFeatureLuaDraw(feature->id, feature->luaDraw);
+			feature->engineDrawMask = SimRenderBridge::GetRenderFeatureEngineDrawMask(feature->id, feature->engineDrawMask);
 		}
 	}
 	CUnitDrawer::UpdatePosesStatic();
 	CFeatureDrawer::UpdatePosesStatic();
-	if (snap != nullptr) {
-		SnapshotWorldRenderer::UpdatePoses(*snap);
+	if (snap != nullptr)
 		SnapshotWorldRenderer::CaptureLivePoses(*snap);
-	}
 }
 
 void CWorldDrawer::Update(bool newSimFrame)
@@ -394,7 +403,8 @@ void CWorldDrawer::Draw(unsigned int worldFBO) const
 
 
 	// Build-placement previews and other interface overlays can consult live sim state.
-	if (SimRenderBridge::IsDrawingWorld()) {
+	const bool overlapped = SimRenderBridge::IsDrawingWorld();
+	if (overlapped) {
 		SimRenderBridge::EndWorldDraw();
 		SimRenderBridge::CheckSimThreadError();
 		if (globalRendering->drawGround)
@@ -402,7 +412,7 @@ void CWorldDrawer::Draw(unsigned int worldFBO) const
 		if (pathDrawer->IsEnabled())
 			pathDrawer->DrawAll();
 	}
-	DrawMiscObjects();
+	DrawMiscObjects(overlapped);
 	DrawBelowWaterOverlay();
 
 	glDisable(GL_FOG);
@@ -438,7 +448,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			RenderProfile::Scope renderProfile(RenderProfile::Pass::Foliage);
 			grassDrawer->Draw();
 		}
-		if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
+		if (!SimRenderBridge::IsDrawingWorld())
 			smoothHeightMeshDrawer->Draw(1.0f);
 	} else {
 		// No terrain (a space game): soft particles must not read a copy that was never
@@ -473,7 +483,7 @@ void CWorldDrawer::DrawOpaqueObjects() const
 				glGenQueries(2, queries);
 			glBeginQuery(GL_SAMPLES_PASSED, queries[frame & 1]);
 		}
-		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
 			{
 				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
 				SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
@@ -545,7 +555,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 		}
 
 		// draw alpha-objects below water surface (farthest)
-		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
 			{
 				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
 				SnapshotWorldRenderer::DrawAlphaUnits(*snap);
@@ -605,7 +615,7 @@ void CWorldDrawer::DrawAlphaObjects() const
 		glEnable(GL_CLIP_PLANE3);
 
 		// draw alpha-objects above water surface (closest)
-		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* snap = SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::RenderSnapshotPtr() : nullptr) {
 			{
 				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
 				SnapshotWorldRenderer::DrawAlphaUnits(*snap);
@@ -636,10 +646,10 @@ void CWorldDrawer::DrawAlphaObjects() const
 	}
 }
 
-void CWorldDrawer::DrawMiscObjects() const
+void CWorldDrawer::DrawMiscObjects(bool overlapped) const
 {
 
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (overlapped) {
 		commandDrawer->DrawCapturedCircles();
 	} else {
 		// note: duplicated in CMiniMap::DrawWorldStuff()

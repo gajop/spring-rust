@@ -2,6 +2,8 @@
 
 #include "LuaObjectDrawer.h"
 
+#include <algorithm>
+
 #include "Rendering/RenderProfile.h"
 #include "Rendering/Models/3DModelVAO.hpp"
 
@@ -25,6 +27,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
 #include "System/SafeUtil.h"
+#include "System/SimRenderBridge.h"
 
 
 // optimisation for team-color, but potentially breaks
@@ -407,38 +410,62 @@ void LuaObjectDrawer::SetDrawPassGlobalLODFactor(LuaObjType objType)
 LuaMatType LuaObjectDrawer::GetDrawPassOpaqueMat() { return opaqueMats[IWater::GetWater()->DrawReflectionPass()]; }
 LuaMatType LuaObjectDrawer::GetDrawPassAlphaMat() { return alphaMats[IWater::GetWater()->DrawReflectionPass()]; }
 
+const LuaObjectMaterialData* LuaObjectDrawer::GetMaterialData(const CSolidObject* obj, LuaObjType objType)
+{
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		const auto* material = objType == LUAOBJ_UNIT
+			? SimRenderBridge::FindUnitMaterial(obj->id)
+			: SimRenderBridge::FindFeatureMaterial(obj->id);
+		if (material != nullptr)
+			return material;
+	}
+	return obj->GetLuaMaterialData();
+}
+
+LuaObjectMaterialData* LuaObjectDrawer::GetMaterialData(CSolidObject* obj, LuaObjType objType)
+{
+	return const_cast<LuaObjectMaterialData*>(GetMaterialData(static_cast<const CSolidObject*>(obj), objType));
+}
+
+void LuaObjectDrawer::PushMaterialState(bool alpha)
+{
+	glPushAttrib(GL_TEXTURE_BIT | GL_ENABLE_BIT | GL_TRANSFORM_BIT);
+	glEnable(GL_ALPHA_TEST);
+	glAlphaFunc(GL_GREATER, alpha ? 0.1f : 0.5f);
+	if (alpha) {
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	}
+}
+
+void LuaObjectDrawer::PopMaterialState()
+{
+	glPopAttrib();
+}
 
 void LuaObjectDrawer::DrawMaterialBins(LuaObjType objType, LuaMatType matType, bool deferredPass)
 {
 	const LuaMatBinSet& bins = luaMatHandler.GetBins(matType);
-
-	if (bins.empty())
+	const auto occupied = [objType](const LuaMatBin* bin) { return !bin->GetObjects(objType).empty(); };
+	if (std::ranges::none_of(bins, [&](const LuaMatBin* bin) { return occupied(bin) || bin->HasDrawCall(); }))
 		return;
 
 	inDrawPass = true;
 	inAlphaBin = (matType == LUAMAT_ALPHA || matType == LUAMAT_ALPHA_REFLECT);
-
-	glPushAttrib(GL_TEXTURE_BIT | GL_ENABLE_BIT | GL_TRANSFORM_BIT);
-
-	if (inAlphaBin) {
-		glEnable(GL_ALPHA_TEST);
-		glAlphaFunc(GL_GREATER, 0.1f);
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	} else {
-		glEnable(GL_ALPHA_TEST);
-		glAlphaFunc(GL_GREATER, 0.5f);
-	}
+	PushMaterialState(inAlphaBin);
 
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
 
-	if (matType == LUAMAT_OPAQUE && !deferredPass && configHandler->GetBool("ModelDepthPrepass")) {
+	if (matType == LUAMAT_OPAQUE && !deferredPass && configHandler->GetBool("ModelDepthPrepass") &&
+		std::ranges::any_of(bins, occupied)) {
 		RenderProfile::Scope renderProfile(objType == LUAOBJ_UNIT ? RenderProfile::Pass::UnitDepth : RenderProfile::Pass::FeatureDepth,
 			objType == LUAOBJ_UNIT ? RenderProfile::Pass::OpaqueUnits : RenderProfile::Pass::OpaqueFeatures);
 		prevMat = DrawDepthPrepass(bins, prevMat, objType, matType);
 	}
 
 	for (const auto& bin: bins) {
+		if (!occupied(bin) && !bin->HasDrawCall())
+			continue;
 		assert(matType == bin->type);
 		DrawMaterialBin(bin, prevMat, objType, matType, deferredPass, inAlphaBin);
 		prevMat = bin;
@@ -447,7 +474,7 @@ void LuaObjectDrawer::DrawMaterialBins(LuaObjType objType, LuaMatType matType, b
 	LuaMaterial::defMat.Execute(*prevMat, deferredPass);
 	luaMatHandler.ClearBins(objType, matType);
 
-	glPopAttrib();
+	PopMaterialState();
 
 	inAlphaBin = false;
 	inDrawPass = false;
@@ -467,6 +494,8 @@ const LuaMaterial* LuaObjectDrawer::DrawDepthPrepass(const std::vector<LuaMatBin
 
 	bool usingSolid = false;
 	for (const auto& bin: bins) {
+		if (bin->GetObjects(objType).empty())
+			continue;
 		const LuaMatShader& shader = bin->shaders[false];
 		if (!shader.IsCustomType() || shader.openglID == 0 || bin->HasDrawCall())
 			continue;
@@ -496,7 +525,7 @@ const LuaMaterial* LuaObjectDrawer::DrawDepthPrepass(const std::vector<LuaMatBin
 					glDisable(GL_CULL_FACE);
 				}
 				for (const CSolidObject* obj: bin->GetObjects(objType)) {
-					const LuaObjectLODMaterial* lodMat = obj->GetLuaMaterialData()->GetLuaLODMaterial(matType);
+					const LuaObjectLODMaterial* lodMat = GetMaterialData(obj, objType)->GetLuaLODMaterial(matType);
 					const unsigned int preList  = lodMat->preDisplayList;
 					const unsigned int postList = lodMat->postDisplayList;
 					const ScopedDepthIndices depthIndices(!obj->luaDraw && preList == 0 && postList == 0);
@@ -525,7 +554,7 @@ const LuaMaterial* LuaObjectDrawer::DrawDepthPrepass(const std::vector<LuaMatBin
 		prevMat = bin;
 		glUniform1f(location, 1.0f);
 		for (const CSolidObject* obj: bin->GetObjects(objType)) {
-			const LuaObjectLODMaterial* lodMat = obj->GetLuaMaterialData()->GetLuaLODMaterial(matType);
+			const LuaObjectLODMaterial* lodMat = GetMaterialData(obj, objType)->GetLuaLODMaterial(matType);
 			DrawBinObject(obj, objType, lodMat, bin, false, false, true, false);
 		}
 		glUniform1f(location, 0.0f);
@@ -578,7 +607,7 @@ void LuaObjectDrawer::DrawMaterialBin(
 
 	for (int objTeam = minObjTeam; objTeam <= maxObjTeam; objTeam++) {
 		for (const CSolidObject* obj: objectBuckets[objTeam]) {
-			const LuaObjectMaterialData* matData = obj->GetLuaMaterialData();
+			const LuaObjectMaterialData* matData = GetMaterialData(obj, objType);
 			const LuaObjectLODMaterial* lodMat = matData->GetLuaLODMaterial(matType);
 
 			DrawBinObject(obj, objType, lodMat, currBin,  deferredPass, alphaMatBin, true, false);
@@ -591,7 +620,7 @@ void LuaObjectDrawer::DrawMaterialBin(
 	#else
 
 	for (const CSolidObject* obj: objects) {
-		const LuaObjectMaterialData* matData = obj->GetLuaMaterialData();
+		const LuaObjectMaterialData* matData = GetMaterialData(obj, objType);
 		const LuaObjectLODMaterial* lodMat = matData->GetLuaLODMaterial(matType);
 
 		DrawBinObject(obj, objType, lodMat, currBin,  deferredPass, alphaMatBin, true, false);
@@ -716,7 +745,7 @@ void LuaObjectDrawer::DrawDeferredPass(LuaObjType objType)
 
 bool LuaObjectDrawer::DrawSingleObjectCommon(const CSolidObject* obj, LuaObjType objType, bool applyTrans)
 {
-	const LuaObjectMaterialData* matData = obj->GetLuaMaterialData();
+	const LuaObjectMaterialData* matData = GetMaterialData(obj, objType);
 	const LuaObjectLODMaterial* lodMat = nullptr;
 
 	if (!matData->Enabled())
@@ -802,7 +831,7 @@ bool LuaObjectDrawer::AddObjectForLOD(CSolidObject* obj, LuaObjType objType, boo
 
 bool LuaObjectDrawer::AddOpaqueMaterialObject(CSolidObject* obj, LuaObjType objType)
 {
-	LuaObjectMaterialData* matData = obj->GetLuaMaterialData();
+	LuaObjectMaterialData* matData = GetMaterialData(obj, objType);
 
 	const LuaMatType matType = GetDrawPassOpaqueMat();
 	const float      lodDist = camera->ProjectedDistance(obj->pos);
@@ -812,7 +841,7 @@ bool LuaObjectDrawer::AddOpaqueMaterialObject(CSolidObject* obj, LuaObjType objT
 
 bool LuaObjectDrawer::AddAlphaMaterialObject(CSolidObject* obj, LuaObjType objType)
 {
-	LuaObjectMaterialData* matData = obj->GetLuaMaterialData();
+	LuaObjectMaterialData* matData = GetMaterialData(obj, objType);
 
 	const LuaMatType matType = GetDrawPassAlphaMat();
 	const float      lodDist = camera->ProjectedDistance(obj->pos);
@@ -822,7 +851,7 @@ bool LuaObjectDrawer::AddAlphaMaterialObject(CSolidObject* obj, LuaObjType objTy
 
 bool LuaObjectDrawer::AddShadowMaterialObject(CSolidObject* obj, LuaObjType objType)
 {
-	LuaObjectMaterialData* matData = obj->GetLuaMaterialData();
+	LuaObjectMaterialData* matData = GetMaterialData(obj, objType);
 
 	const LuaMatType matType = GetDrawPassShadowMat();
 	const float      length  = ShadowCasters::LevelLength(obj, objType);

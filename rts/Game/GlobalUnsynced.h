@@ -173,5 +173,7 @@ public:
 
 extern CGlobalUnsynced* gu;
 extern CGlobalUnsyncedRNG guRNG;
+extern CGlobalUnsyncedRNG guScriptRNG;
+extern CGlobalUnsyncedRNG guRenderRNG;
 
 #endif /* _GLOBAL_UNSYNCED_H */

@@ -779,7 +779,8 @@ void LuaMatUniforms::Execute() const
 	camPos.Execute(camera->GetPos());
 	camDir.Execute(camera->GetDir());
 	sunDir.Execute(ISky::GetSky()->GetLight()->GetLightDir());
-	rndVec.Execute(SimRenderBridge::IsDrawingWorld() ? SimRenderBridge::WorldDrawRandomVector() : guRNG.NextVector());
+	if (rndVec.IsValid())
+		rndVec.Execute(guRenderRNG.NextVector());
 
 	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
 	simFrame.Execute(snapshot != nullptr ? snapshot->frameNum : gs->frameNum);

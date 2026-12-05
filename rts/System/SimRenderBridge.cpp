@@ -96,7 +96,6 @@ bool g_stopRequested = false;
 bool g_stepRequested = false;
 bool g_simThreadExited = false;
 std::exception_ptr g_simError;
-CGlobalUnsyncedRNG g_worldDrawRng;
 float3 g_simStepCameraPos;
 
 // The worker owns the write slot until the main thread waits for the step.
@@ -1296,8 +1295,6 @@ void StartSimThread(CGame* gamePtr)
 			}
 		}
 
-		// Copy the unsynced random stream while the main thread still owns it.
-		g_worldDrawRng = guRNG;
 		g_simThread = std::thread(SimThreadMain, gamePtr);
 		// No allocation or other fallible work after changing live selection.
 		selectedUnitsHandler.DetachDeathDependencesForOverlap();
@@ -1331,26 +1328,25 @@ void StopSimThread()
 	ClearOverlapState();
 }
 
-void BeginWorldDraw()
+static void RequestStep(bool drawingWorld)
 {
 	assert(IsRunning() && !IsDrawingWorld());
 	// Shadow drawing changes the active camera while the sim worker is running.
 	g_simStepCameraPos = camera->GetPos();
-	detail::drawingWorld = true;
+	detail::drawingWorld = drawingWorld;
 	{
 		std::lock_guard lock(g_simMutex);
 		assert(!g_stepRequested && !g_simThreadExited);
-		g_worldDrawFinished.store(false, std::memory_order_relaxed);
-		g_profileStep = RenderProfile::CollectOverlapStep();
+		g_worldDrawFinished.store(!drawingWorld, std::memory_order_relaxed);
+		g_profileStep = drawingWorld && RenderProfile::CollectOverlapStep();
 		g_stepRequested = true;
 	}
 	g_simCv.notify_one();
 }
 
-float3 WorldDrawRandomVector()
+void BeginWorldDraw()
 {
-	assert(IsDrawingWorld());
-	return g_worldDrawRng.NextVector();
+	RequestStep(true);
 }
 
 const float3& SimStepCameraPos()
@@ -1364,11 +1360,8 @@ bool WorldDrawFinished()
 	return g_worldDrawFinished.load(std::memory_order_relaxed);
 }
 
-void EndWorldDraw()
+static void JoinStep()
 {
-	if (!IsDrawingWorld())
-		return;
-
 	// The current sim frame must finish, but work queued after this point
 	// cannot overlap this draw. Keep it for the next draw request.
 	g_worldDrawFinished.store(true, std::memory_order_relaxed);
@@ -1381,6 +1374,18 @@ void EndWorldDraw()
 		RenderProfile::RecordOverlapStep(g_stepFrames, g_stepUs, g_publishUs, (spring_gettime() - joinStart).toMicroSecsi());
 	detail::drawingWorld = false;
 	CTimeProfiler::GetInstance().MergeSimStepTimers();
+}
+
+void EndWorldDraw()
+{
+	if (IsDrawingWorld())
+		JoinStep();
+}
+
+void StepWhileParked()
+{
+	RequestStep(false);
+	JoinStep();
 }
 
 void CheckSimThreadError()

@@ -50,6 +50,7 @@ struct LocalModel
 
 		DrawPiecesLOD(luaMaterialData.GetCurrentLOD());
 	}
+	void DrawRenderLOD(const LuaObjectMaterialData& material, const std::vector<uint32_t>* lists) const;
 
 	void SetModel(const S3DModel* model, bool initialize = true);
 	void SetLODCount(unsigned int lodCount);

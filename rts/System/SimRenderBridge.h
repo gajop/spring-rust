@@ -682,9 +682,9 @@ void StopSimThread();
 
 // The main thread starts one net/simulation burst and waits before leaving world draw.
 void BeginWorldDraw();
-float3 WorldDrawRandomVector();
 const float3& SimStepCameraPos();
 void EndWorldDraw();
+void StepWhileParked();
 bool WorldDrawFinished();
 void CheckSimThreadError();
 
