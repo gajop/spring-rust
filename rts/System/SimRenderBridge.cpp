@@ -1342,6 +1342,7 @@ void StopSimThread()
 	g_simThread.join();
 
 	running.store(false, std::memory_order_release);
+	clientNet->FlushClientSends();
 	log_framePrefixer_clearConcurrentFrame();
 	g_simError = nullptr;
 	ClearOverlapState();

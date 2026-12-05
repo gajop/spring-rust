@@ -3,10 +3,10 @@
 #ifndef NET_PROTOCOL_H
 #define NET_PROTOCOL_H
 
-#include <mutex>
-
 #include <atomic>
+#include <mutex>
 #include <string>
+#include <vector>
 
 #include "BaseNetProtocol.h" // not used in here, but in all files including this one
 #include "System/Threading/SpringThreading.h"
@@ -91,6 +91,10 @@ public:
 	/// @overload
 	void Send(const netcode::RawPacket* pkt);
 
+	// Hand off main-thread sends without holding the connection lock.
+	bool HasPendingClientSends() const;
+	void FlushClientSends();
+
 	/**
 	 * Updates our network while the game loads to prevent timeouts.
 	 * Runs until \a keepUpdating is false.
@@ -118,6 +122,9 @@ private:
 
 	std::unique_lock<spring::spinlock> LockOverlappingServerConnection() const;
 	mutable spring::spinlock serverConnMutex;
+	mutable std::mutex clientSendMutex;
+	std::vector<std::shared_ptr<const netcode::RawPacket>> pendingClientSends;
+	std::vector<std::shared_ptr<const netcode::RawPacket>> drainedClientSends;
 
 	uint8_t serverConnMem[1024];
 	uint8_t demoRecordMem[ 512];

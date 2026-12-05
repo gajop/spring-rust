@@ -1295,6 +1295,7 @@ void CGame::StepSimThreadOnce()
 	RECOIL_DETAILED_TRACY_ZONE;
 	good_fpu_control_registers("CGame::StepSimThreadOnce");
 
+	clientNet->FlushClientSends();
 	const ScopedSyncedCode syncedCode;
 	ClientReadNet(); // issues new SimFrame()s
 
@@ -1668,7 +1669,8 @@ bool CGame::Draw() {
 			return;
 		if (overlapped) {
 			SimRenderBridge::EndWorldDraw();
-		} else if (clientNet->GetNumWaitingServerPackets() != 0 ||
+		} else if (clientNet->HasPendingClientSends() ||
+			clientNet->GetNumWaitingServerPackets() != 0 ||
 			(!gameOver && (clientNet->NeedsReconnect() || clientNet->CheckTimeout(0, gs->PreSimFrame())))) {
 			SimRenderBridge::StepWhileParked();
 		}

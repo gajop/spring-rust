@@ -160,8 +160,38 @@ std::shared_ptr<const netcode::RawPacket> CNetProtocol::GetData(int frameNum)
 void CNetProtocol::Send(const netcode::RawPacket* pkt) { Send(std::shared_ptr<const netcode::RawPacket>(pkt)); }
 void CNetProtocol::Send(std::shared_ptr<const netcode::RawPacket> pkt)
 {
+	if (SimRenderBridge::IsRunning() && Threading::IsMainThread()) {
+		std::lock_guard lock(clientSendMutex);
+		pendingClientSends.push_back(std::move(pkt));
+		return;
+	}
+
 	std::lock_guard<spring::spinlock> lock(serverConnMutex);
 	serverConnPtr->SendData(pkt);
+}
+
+bool CNetProtocol::HasPendingClientSends() const
+{
+	std::lock_guard lock(clientSendMutex);
+	return !pendingClientSends.empty();
+}
+
+void CNetProtocol::FlushClientSends()
+{
+	{
+		std::lock_guard lock(clientSendMutex);
+		pendingClientSends.swap(drainedClientSends);
+	}
+
+	if (drainedClientSends.empty())
+		return;
+
+	{
+		std::lock_guard lock(serverConnMutex);
+		for (const auto& packet : drainedClientSends)
+			serverConnPtr->SendData(packet);
+	}
+	drainedClientSends.clear();
 }
 
 
