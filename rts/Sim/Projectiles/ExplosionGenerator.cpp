@@ -457,7 +457,8 @@ bool CStdExplosionGenerator::Explosion(
 	const float groundHeight = CGround::GetHeightReal(pos.x, pos.z);
 	const float altitude = pos.y - groundHeight;
 
-	float3 camVect = camera->GetPos() - pos;
+	const auto& cameraPos = SimRenderBridge::IsSimThread() ? SimRenderBridge::SimStepCameraPos() : camera->GetPos();
+	float3 camVect = cameraPos - pos;
 
 	const unsigned int flags = CCustomExplosionGenerator::GetFlagsFromHeight(pos.y, groundHeight);
 	const bool    airExplosion = ((flags & CCustomExplosionGenerator::CEG_SPWF_AIR       ) != 0);

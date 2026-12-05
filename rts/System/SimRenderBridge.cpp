@@ -17,6 +17,7 @@
 #include <utility>
 #include <variant>
 
+#include "Game/Camera.h"
 #include "Game/Game.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/GlobalUnsynced.h"
@@ -95,6 +96,7 @@ bool g_stepRequested = false;
 bool g_simThreadExited = false;
 std::exception_ptr g_simError;
 CGlobalUnsyncedRNG g_worldDrawRng;
+float3 g_simStepCameraPos;
 
 // The worker owns the write slot until the main thread waits for the step.
 std::array<RenderSnapshot, 2> g_slots;
@@ -1316,6 +1318,8 @@ void StopSimThread()
 void BeginWorldDraw()
 {
 	assert(IsRunning() && !IsDrawingWorld());
+	// Shadow drawing changes the active camera while the sim worker is running.
+	g_simStepCameraPos = camera->GetPos();
 	detail::drawingWorld = true;
 	{
 		std::lock_guard lock(g_simMutex);
@@ -1329,6 +1333,12 @@ float3 WorldDrawRandomVector()
 {
 	assert(IsDrawingWorld());
 	return g_worldDrawRng.NextVector();
+}
+
+const float3& SimStepCameraPos()
+{
+	assert(IsSimThread());
+	return g_simStepCameraPos;
 }
 
 void EndWorldDraw()
