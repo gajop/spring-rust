@@ -18,6 +18,7 @@
 #include "System/Log/ILog.h"
 #include "System/Platform/CpuTopology.h"
 #include "System/Platform/Threading.h"
+#include "System/SimRenderTiming.h"
 #include "System/Threading/SpringThreading.h"
 
 #ifdef   likely
@@ -311,6 +312,14 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 	drain |= !taskGroup->IsInTaskPool();
 	// can be any worker-thread (for_mt inside another for_mt, etc)
 	const int tid = GetThreadNum();
+	constexpr bool canOverlap =
+#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
+		true;
+#else
+		false;
+#endif
+	const bool sampleJoin = canOverlap && tid == 0 && SimRenderBridge::CollectIntervals();
+	const char* joinKind = sampleJoin && SimRenderBridge::IsSimThread() ? "worker-pool-join" : "render-pool-join";
 	const auto help = [tid]() {
 		#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
 		// The sim and render callers each finish their own group. Pool workers
@@ -346,10 +355,12 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 		}
 		// Main-thread help may finish the callbacks before sleeping workers
 		// have drained their queue entries. Wake them before waiting for reuse.
+		SimRenderBridge::TimingInterval wait(joinKind, sampleJoin && taskGroup->IsInJobQueue());
 		NotifyWorkerThreads(true, false);
 		while (taskGroup->IsInJobQueue()) {
 			help();
 		}
+		wait.Finish();
 
 		taskGroup->ResetState(false, taskGroup->IsInTaskPool(), false);
 		return;
@@ -357,6 +368,7 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 
 
 	// task hasn't completed yet, use waiting time to execute other tasks
+	SimRenderBridge::TimingInterval wait(joinKind, sampleJoin);
 	NotifyWorkerThreads(true, false);
 
 	do {
@@ -373,12 +385,14 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 	} while (!taskGroup->IsFinished() && !exitFlags[tid]);
 
 	if (!drain) {
+		wait.Finish();
 		taskGroup->ReleaseToPool();
 		return;
 	}
 	while (taskGroup->IsInJobQueue()) {
 		help();
 	}
+	wait.Finish();
 
 	taskGroup->ResetState(false, taskGroup->IsInTaskPool(), false);
 }

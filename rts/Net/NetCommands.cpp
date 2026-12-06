@@ -404,6 +404,8 @@ bool CGame::ClientReadNet()
 
 				CPlayer* player = playerHandler.Player(playerNum);
 				player->currentStats = *reinterpret_cast<const PlayerStatistics*>(&inbuf[2]);
+				if (onSimThread)
+					SimRenderBridge::MarkSimStateDirty();
 
 				CDemoRecorder* record = clientNet->GetDemoRecorder();
 
@@ -474,10 +476,12 @@ bool CGame::ClientReadNet()
 
 				CPlayer* p  = playerHandler.Player(playerNum);
 
-				p->cpuUsage = *reinterpret_cast<const    float*>(&inbuf[2]);
-				p->ping     = *reinterpret_cast<const uint32_t*>(&inbuf[6]);
-				if (onSimThread)
-					SimRenderBridge::MarkSimStateDirty();
+				const float cpuUsage = *reinterpret_cast<const float*>(&inbuf[2]);
+				const uint32_t ping = *reinterpret_cast<const uint32_t*>(&inbuf[6]);
+				if (onSimThread && (p->cpuUsage != cpuUsage || p->ping != ping))
+					SimRenderBridge::QueuePlayerTelemetry(playerNum, cpuUsage, ping);
+				p->cpuUsage = cpuUsage;
+				p->ping = ping;
 
 				AddTraffic(playerNum, packetCode, dataLength);
 			} break;
@@ -1176,11 +1180,14 @@ bool CGame::ClientReadNet()
 
 				const float metalShare = *reinterpret_cast<const float*>(&inbuf[3]);
 				const float energyShare = *reinterpret_cast<const float*>(&inbuf[7]);
+				const auto previousShare = team->resShare;
 
 				if (eventHandler.AllowResourceLevel(teamNum, "m", metalShare))
 					team->resShare.metal = metalShare;
 				if (eventHandler.AllowResourceLevel(teamNum, "e", energyShare))
 					team->resShare.energy = energyShare;
+				if (onSimThread && (team->resShare.metal != previousShare.metal || team->resShare.energy != previousShare.energy))
+					SimRenderBridge::MarkSimStateDirty();
 
 				AddTraffic(playerNum, packetCode, dataLength);
 			} break;

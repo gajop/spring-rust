@@ -39,3 +39,28 @@ TEST_CASE("Snapshot publication keeps the reader's slot and preserves event orde
 	CHECK_FALSE(mailbox.Adopt(received));
 	CHECK(mailbox.ReadBuffer() == 0);
 }
+
+TEST_CASE("Snapshot mailbox delivers notifications while retaining the reader's snapshot")
+{
+	using Mailbox = SimRenderBridge::SnapshotMailbox<int, int>;
+	Mailbox mailbox;
+	Mailbox::EventQueue received;
+	Mailbox::EventQueue pauseNotice{1};
+	mailbox.ReadBuffer() = 10;
+	mailbox.PublishEvents(pauseNotice);
+	CHECK_FALSE(mailbox.Adopt(received));
+	CHECK(mailbox.ReadBuffer() == 10);
+	CHECK(received == Mailbox::EventQueue{1});
+
+	Mailbox::EventQueue before{2};
+	Mailbox::EventQueue at{3};
+	Mailbox::EventQueue after{4};
+	mailbox.PublishEvents(before);
+	mailbox.WriteBuffer() = 11;
+	mailbox.Publish(at);
+	mailbox.PublishEvents(after);
+	CHECK(mailbox.Adopt(received));
+	CHECK(mailbox.ReadBuffer() == 11);
+	CHECK(received.size() == 4);
+	CHECK(std::ranges::equal(received, std::views::iota(1, 5)));
+}

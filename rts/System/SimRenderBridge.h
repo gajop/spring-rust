@@ -853,6 +853,7 @@ void PublishSimBoundary(CGame* game);
 
 // Called on the Sim thread when a net command mutates sim state outside SimFrame (e.g. while paused)
 void MarkSimStateDirty();
+void QueuePlayerTelemetry(int playerId, float cpuUsage, std::uint32_t ping);
 
 // Called on the Sim thread when WasmInterfaceSystem wants to defer an unsynced/UI event
 void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize,

@@ -153,6 +153,12 @@ struct WaterExplosion {
 	float size;
 };
 
+struct PlayerTelemetry {
+	int playerId;
+	float cpuUsage;
+	std::uint32_t ping;
+};
+
 struct SnapshotEvents {
 	std::vector<DeferredWasmEvent> events;
 	std::vector<DeferredRenderAction> actions;
@@ -161,6 +167,8 @@ struct SnapshotEvents {
 	std::vector<BuildPlacementReply> buildReplies;
 	std::vector<CReadMap::TerrainUpdate> terrain;
 	std::vector<WaterExplosion> waterExplosions;
+	std::vector<PlayerTelemetry> playerTelemetry;
+	std::uint64_t telemetryPublication = 0;
 };
 
 std::vector<WaterExplosion> g_simWaterExplosions;
@@ -173,6 +181,7 @@ std::vector<DeferredRenderAction> g_simRenderActions;
 std::vector<UnitSnap> g_simDyingUnits;
 std::vector<FeatureSnap> g_simDyingFeatures;
 std::vector<BuildPlacementReply> g_simBuildReplies;
+std::vector<PlayerTelemetry> g_simPlayerTelemetry;
 bool g_simStateDirty = false;
 
 using BuildPlacementKey = std::tuple<int, int, int, bool, float, float, float>;
@@ -980,9 +989,13 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 void PublishSnapshot(CGame* gamePtr)
 {
 	SCOPED_SPECIAL_TIMER("Sim::PublishSnapshot");
-	TimingInterval timing("publish");
+	TimingInterval timing("publish", CollectIntervals(), true);
 	auto& snapshot = g_snapshotMailbox.WriteBuffer();
+	TimingInterval capture("capture", timing.Active(), true);
 	CaptureSnapshot(gamePtr, snapshot);
+	capture.Finish(gs->frameNum);
+	// The new snapshot contains all player telemetry up to this boundary.
+	g_simPlayerTelemetry.clear();
 	snapshot.publication = g_publishedSnapshots + 1;
 
 	decltype(g_snapshotMailbox)::EventQueue events;
@@ -1003,6 +1016,15 @@ void PublishSnapshot(CGame* gamePtr)
 	g_snapshotMailbox.Publish(events);
 	++g_publishedSnapshots;
 	timing.Finish(gs->frameNum);
+}
+
+void PublishPlayerTelemetry()
+{
+	decltype(g_snapshotMailbox)::EventQueue events;
+	auto& batch = events.emplace_back();
+	batch.telemetryPublication = g_publishedSnapshots;
+	batch.playerTelemetry.swap(g_simPlayerTelemetry);
+	g_snapshotMailbox.PublishEvents(events);
 }
 
 void SimThreadMain(CGame* gamePtr)
@@ -1037,6 +1059,8 @@ void SimThreadMain(CGame* gamePtr)
 				!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
 				!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
 				PublishSimBoundary(gamePtr);
+			} else if (!g_simPlayerTelemetry.empty()) {
+				PublishPlayerTelemetry();
 			}
 			++g_completedSteps;
 		} catch (...) {
@@ -1517,6 +1541,7 @@ static void ClearOverlapState()
 	g_simDyingFeatures.clear();
 	g_simDyingFeatures.shrink_to_fit();
 	g_simBuildReplies.clear();
+	g_simPlayerTelemetry.clear();
 	g_simWaterExplosions.clear();
 	g_terrainRefreshRequested.store(false, std::memory_order_relaxed);
 	g_pendingBuildPlacement.clear();
@@ -1743,6 +1768,7 @@ void ApplySimulationActions(CGame* gamePtr)
 		}
 		if (!selection.empty())
 			waitCommandsAI.AddQueuedWait(wait.command, selection);
+		g_simStateDirty = true;
 	}
 }
 
@@ -1860,6 +1886,12 @@ void MarkSimStateDirty()
 	g_simStateDirty = true;
 }
 
+void QueuePlayerTelemetry(int playerId, float cpuUsage, std::uint32_t ping)
+{
+	assert(isSimThread);
+	g_simPlayerTelemetry.push_back({playerId, cpuUsage, ping});
+}
+
 void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize,
 	const void* extra, std::size_t extraSize)
 {
@@ -1956,6 +1988,17 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 	gotNewSnapshot = g_snapshotMailbox.Adopt(events);
 	auto& snapshot = g_snapshotMailbox.ReadBuffer();
 	renderSnapshot = &snapshot;
+	for (const auto& batch : events) {
+		if (batch.telemetryPublication != snapshot.publication)
+			continue;
+		for (const auto& update : batch.playerTelemetry) {
+			if (static_cast<std::size_t>(update.playerId) >= snapshot.players.size())
+				continue;
+			auto& player = snapshot.players[update.playerId];
+			player.cpuUsage = update.cpuUsage;
+			player.ping = update.ping;
+		}
+	}
 
 	// Unconditionally prune dead unit IDs from selection and control groups on snapshot adoption,
 	// even when no Wasm modules are loaded to replay UnitDestroyed events.

@@ -1455,6 +1455,8 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 	const auto* renderSnap = SimRenderBridge::RenderSnapshotPtr();
 	const int curFrameNum = (renderSnap != nullptr) ? renderSnap->frameNum : gs->frameNum;
+	const bool collectIntervals = SimRenderBridge::CollectIntervals() && curFrameNum >= 0;
+	SimRenderBridge::TimingInterval updateWork("update", collectIntervals, true);
 	const bool curPaused = (renderSnap != nullptr) ? renderSnap->paused : gs->paused;
 	const float curSpeedFactor = (renderSnap != nullptr) ? renderSnap->speedFactor : gs->speedFactor;
 	const bool curPreSim = (curFrameNum < 0);
@@ -1654,7 +1656,9 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 
 	{
 		SCOPED_TIMER("Update::EventHandler");
+		SimRenderBridge::TimingInterval updateEvents("update-events", collectIntervals, true);
 		eventHandler.Update();
+		updateEvents.Finish(curFrameNum, globalRendering->drawFrame);
 	}
 
 	// Native modules can request a reload from any callback (including input).
@@ -1670,12 +1674,16 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	// Update drawn unit/feature poses and unit icon state before ShadowHandler fits the
 	// shadow frustum to visible 3D receivers, while keeping shadow-frustum draw flags in
 	// worldDrawer.Update() after shadowHandler.Update().
-	worldDrawer.UpdatePoses();
-	shadowHandler.Update();
 	{
+		SimRenderBridge::TimingInterval worldUpdate("update-world", collectIntervals, true);
+		worldDrawer.UpdatePoses();
+		shadowHandler.Update();
 		worldDrawer.Update(newSimFrame);
+		SimRenderBridge::TimingInterval uploads("update-model-uploads", collectIntervals, true);
 		transformsUploader.Update();
 		modelUniformsUploader.Update();
+		uploads.Finish(curFrameNum, globalRendering->drawFrame);
+		worldUpdate.Finish(curFrameNum, globalRendering->drawFrame);
 	}
 
 	mouse->UpdateCursorCameraDir(); // make sure mouse->dir is in sync with camera
@@ -1684,6 +1692,7 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	UniformConstants::GetInstance().Update();
 
 	eventHandler.DbgTimingInfo(TIMING_UNSYNCED, currentTime, spring_now());
+	updateWork.Finish(curFrameNum, globalRendering->drawFrame);
 	return false;
 }
 
@@ -1953,8 +1962,17 @@ bool CGame::Draw() {
 		}
 
 		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::ScreenEffects);
-			eventHandler.DrawScreenEffects();
+			// The diagnostic drains prior passes before timing ScreenEffects, so
+			// the capture can quantify the effect of GPU queueing on this interval.
+			static const bool isolateScreenEffects = std::getenv("SPRING_PROFILE_ISOLATE_SCREEN_FX") != nullptr;
+			if (isolateScreenEffects)
+				glFinish();
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::ScreenEffects);
+				eventHandler.DrawScreenEffects();
+			}
+			if (isolateScreenEffects)
+				glFinish();
 		}
 
 		{
@@ -2169,7 +2187,7 @@ bool CGame::ShouldStartOverlap() const
 static const char* const tracingSimFrameName = "SimFrame";
 
 void CGame::SimFrame() {
-	SimRenderBridge::TimingInterval simWork("sim");
+	SimRenderBridge::TimingInterval simWork("sim", SimRenderBridge::CollectIntervals(), true);
 	const ScopedSyncedCode syncedCode;
 	ASSERT_SYNCED(gsRNG.GetGenState());
 
@@ -2740,7 +2758,8 @@ void CGame::ActionReceived(const Action& action, int playerID)
 
 	if (executor != nullptr) {
 		// an executor for that action was found
-		executor->ExecuteAction(SyncedAction(action, playerID));
+		if (executor->ExecuteAction(SyncedAction(action, playerID)) && SimRenderBridge::IsSimThread())
+			SimRenderBridge::MarkSimStateDirty();
 		return;
 	}
 

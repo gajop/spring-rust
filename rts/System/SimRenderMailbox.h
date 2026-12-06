@@ -27,14 +27,21 @@ public:
 		ready = true;
 	}
 
+	// Deliver render notifications without replacing an unchanged snapshot.
+	void PublishEvents(EventQueue& events)
+	{
+		std::lock_guard lock(mutex);
+		queuedEvents.splice(queuedEvents.end(), events);
+	}
+
 	bool Adopt(EventQueue& events)
 	{
 		std::lock_guard lock(mutex);
+		events.splice(events.end(), queuedEvents);
 		if (!ready)
 			return false;
 
 		std::swap(readIndex, publishedIndex);
-		events.splice(events.end(), queuedEvents);
 		ready = false;
 		return true;
 	}

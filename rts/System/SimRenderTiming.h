@@ -5,6 +5,9 @@
 #include <chrono>
 #include <cstdlib>
 #include <mutex>
+#if defined(__linux__)
+#include <time.h>
+#endif
 
 #include "System/Log/ILog.h"
 #include "System/SimRenderState.h"
@@ -19,8 +22,9 @@ inline bool CollectIntervals()
 
 class TimingInterval {
 public:
-	explicit TimingInterval(const char* kind, bool enabled = CollectIntervals())
-		: kind(kind), enabled(enabled), begin(enabled ? Clock::now() : Clock::time_point{})
+	explicit TimingInterval(const char* kind, bool enabled = CollectIntervals(), bool measureCpu = false)
+		: kind(kind), enabled(enabled), begin(enabled ? Clock::now() : Clock::time_point{}),
+		  cpuBegin(enabled && measureCpu ? ThreadCpuMicros() : -1)
 	{}
 
 	bool Active() const { return enabled; }
@@ -31,19 +35,31 @@ public:
 			return;
 
 		const auto end = Clock::now();
+		const long long cpuElapsed = cpuBegin >= 0 ? ThreadCpuMicros() - cpuBegin : -1;
 		enabled = false;
 		const auto micros = [](Clock::time_point time) {
 			return static_cast<long long>(std::chrono::duration_cast<std::chrono::microseconds>(time.time_since_epoch()).count());
 		};
-		LOG("[overlap-interval] %s frame=%d draw=%u begin_us=%lld end_us=%lld",
-			kind, frame, draw, micros(begin), micros(end));
+		LOG("[overlap-interval] %s frame=%d draw=%u begin_us=%lld end_us=%lld cpu_us=%lld",
+			kind, frame, draw, micros(begin), micros(end), cpuElapsed);
 	}
 
 private:
+	static long long ThreadCpuMicros()
+	{
+#if defined(__linux__)
+		timespec time{};
+		if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &time) == 0)
+			return static_cast<long long>(time.tv_sec) * 1000000 + time.tv_nsec / 1000;
+#endif
+		return -1;
+	}
+
 	using Clock = std::chrono::steady_clock;
 	const char* kind;
 	bool enabled;
 	Clock::time_point begin;
+	const long long cpuBegin;
 };
 
 // Record contention on the short exchanges between the sim and render threads.
