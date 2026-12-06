@@ -44,7 +44,7 @@ public:
 	const std::string& GetPath() const { return path; }
 
 	/// Segment tests since start, for statistics.
-	static uint64_t numTests;
+	static uint64_t GetNumTests();
 
 private:
 	struct Triangle { float3 v0, e1, e2; };

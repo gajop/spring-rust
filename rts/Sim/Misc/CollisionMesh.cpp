@@ -3,9 +3,10 @@
 #include "CollisionMesh.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 
-uint64_t CollisionMesh::numTests = 0;
+static std::atomic<uint64_t> numTests{0};
 
 static constexpr uint32_t LEAF_TRIANGLES = 4;
 
@@ -127,7 +128,7 @@ static inline bool SegmentHitsBox(const float3& origin, const float3& inv, float
 
 bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) const
 {
-	numTests += 1;
+	numTests.fetch_add(1, std::memory_order_relaxed);
 
 	if (nodes.empty())
 		return false;
@@ -209,4 +210,9 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 	}
 
 	return true;
+}
+
+uint64_t CollisionMesh::GetNumTests()
+{
+	return numTests.load(std::memory_order_relaxed);
 }
