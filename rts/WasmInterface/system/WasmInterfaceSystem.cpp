@@ -49,9 +49,10 @@ namespace {
 }
 
 WasmInterfaceSystem::WasmInterfaceSystem(NativeInterface* nativeInterface,
-	WasmRuntimeConfig runtimeConfig)
+	WasmRuntimeConfig runtimeConfig, NativeInterfaceSystem* nativeSystem)
 	: runtime(std::make_unique<WasmRuntime>(std::move(runtimeConfig)))
 	, nativeInterface(nativeInterface)
+	, nativeSystem(nativeSystem)
 {
 	LOG("Wasm Core interface system initialized (backend: %s)",
 		runtime->IsAvailable() ? "Wasmtime" : "unavailable");

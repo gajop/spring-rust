@@ -18,6 +18,7 @@
 #include "WasmRuntime.h"
 
 struct NativeInterface;
+class NativeInterfaceSystem;
 class WasmCoreHost;
 enum class WasmCoreCallin : std::uint16_t;
 namespace recoil::wasm::core { struct WasmCoreDispatchPlan; }
@@ -29,7 +30,7 @@ namespace SimRenderBridge {
 class WasmInterfaceSystem {
 public:
 	explicit WasmInterfaceSystem(NativeInterface* nativeInterface,
-		WasmRuntimeConfig runtimeConfig = {});
+		WasmRuntimeConfig runtimeConfig = {}, NativeInterfaceSystem* nativeSystem = nullptr);
 	~WasmInterfaceSystem();
 
 	WasmInterfaceSystem(const WasmInterfaceSystem&) = delete;
@@ -147,6 +148,7 @@ private:
 
 	std::unique_ptr<WasmRuntime> runtime;
 	NativeInterface* nativeInterface = nullptr;
+	NativeInterfaceSystem* nativeSystem = nullptr;
 	std::vector<CoreModuleRecord> coreModules;
 	std::vector<CoreModuleRecord> simModules;
 	// Keep the last good binaries after a fault so a developer can repair and reload them.

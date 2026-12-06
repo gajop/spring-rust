@@ -44,10 +44,12 @@
 #include "System/Misc/TracyDefs.h"
 #include "System/BenchmarkCallins.h"
 #include "WasmInterface/core/host/WasmCoreCallinPolicy.h"
+#include "WasmCoreUiCallinFilter.h"
 #include "System/Input/KeyInput.h"
 #include "System/Platform/SDL1_keysym.h"
 #include "System/Platform/SharedLib.h"
 #include "System/Rectangle.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringExitCode.h"
 #include "System/Platform/Threading.h"
 #include "System/Threading/ThreadPool.h"
@@ -167,18 +169,22 @@ namespace {
 	class ScopedNativeContextOwner {
 	public:
 		explicit ScopedNativeContextOwner(const NativeInterfaceEventClient& client)
-			: previousOwner(RmlGui::GetCurrentContextOwner())
-			, previousMenuPhase(RmlGui::IsCurrentContextMenuPhase())
+			: touchRml(!SimRenderBridge::IsSimThread())
+			, previousOwner(touchRml ? RmlGui::GetCurrentContextOwner() : nullptr)
+			, previousMenuPhase(touchRml && RmlGui::IsCurrentContextMenuPhase())
 		{
-			RmlGui::SetCurrentContextOwner(client.ContextOwner(), client.IsMenuModule());
+			if (touchRml)
+				RmlGui::SetCurrentContextOwner(client.ContextOwner(), client.IsMenuModule());
 		}
 
 		~ScopedNativeContextOwner()
 		{
-			RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase);
+			if (touchRml)
+				RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase);
 		}
 
 	private:
+		bool touchRml;
 		void* previousOwner;
 		bool previousMenuPhase;
 	};
@@ -217,6 +223,7 @@ namespace {
 			break; \
 		RECOIL_DETAILED_TRACY_ZONE; \
 		ScopedNativeContextOwner ownerScope(*this); \
+		WasmUiVisibility::ConditionalScopedContext uiScope(SimRenderBridge::IsRunning() && IsUiModule()); \
 		++m_nativeCallDepth; \
 		if (const Error* error = InvokeNative(Function, Interface, __VA_ARGS__)) \
 			HandleNativeCallError(#Function, *error); \
@@ -245,6 +252,101 @@ bool NativeInterfaceEventClient::WantsEvent(const std::string& eventName)
 	// every event would make default answers from unrelated clients take effect.
 	return m_wasmSystem != nullptr || m_sharedLib == nullptr ||
 		m_sharedLib->FindAddress(eventName.c_str()) != nullptr;
+}
+
+bool NativeInterfaceEventClient::IsUiModule() const
+{
+	return m_nativeScope != nullptr &&
+		std::string_view(m_nativeScope) == WasmEnvironmentMatrix::Name(WasmEnvironment::UI);
+}
+
+void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, const void* query, bool ui)
+{
+	const auto invoke = [this, callin, query, ui]<typename Query, typename Result>(
+		void (*function)(NativeInterface*, void*, const Query*, Result*)) {
+		if (function == nullptr)
+			return;
+		const void* selectedQuery = query;
+		recoil::wasm::core::UiCallinFilter filter;
+		if (ui) {
+			bool include = true;
+			std::string error;
+			if (!filter.Prepare(callin, query, include, selectedQuery, error)) {
+				LOG_L(L_ERROR, "Could not replay native UI callin: %s", error.c_str());
+				return;
+			}
+			if (!include)
+				return;
+		}
+		Result result{};
+		INVOKE_NATIVE(function, m_nativeInterface, m_moduleData,
+			static_cast<const Query*>(selectedQuery), &result);
+	};
+
+	// The overlap queue carries the native ABI queries for both transports.
+#define REPLAY(name) case CoreCallinOf(#name): invoke(m_##name##FuncPtr); break
+	switch (callin) {
+		REPLAY(HandleLuaMsg);
+		REPLAY(Pong);
+		REPLAY(GameProgress);
+		REPLAY(RenderUnitDestroyed);
+		REPLAY(GameFrame);
+		REPLAY(GameFramePost);
+		REPLAY(CollectGarbage);
+		REPLAY(GameID);
+		REPLAY(UnitCreated);
+		REPLAY(UnitDestroyed);
+		REPLAY(UnitDamaged);
+		REPLAY(UnitFinished);
+		REPLAY(UnitFromFactory);
+		REPLAY(UnitCommand);
+		REPLAY(UnitCmdDone);
+		REPLAY(UnitGiven);
+		REPLAY(UnitTaken);
+		REPLAY(UnitIdle);
+		REPLAY(UnitStunned);
+		REPLAY(UnitCloaked);
+		REPLAY(UnitDecloaked);
+		REPLAY(UnitLoaded);
+		REPLAY(UnitUnloaded);
+		REPLAY(UnitExperience);
+		REPLAY(UnitReverseBuilt);
+		REPLAY(UnitConstructionDecayed);
+		REPLAY(UnitHarvestStorageFull);
+		REPLAY(StockpileChanged);
+		REPLAY(UnitMoved);
+		REPLAY(UnitMoveFailed);
+		REPLAY(UnitArrivedAtGoal);
+		REPLAY(UnitEnteredAir);
+		REPLAY(UnitLeftAir);
+		REPLAY(UnitEnteredWater);
+		REPLAY(UnitLeftWater);
+		REPLAY(UnitEnteredUnderwater);
+		REPLAY(UnitLeftUnderwater);
+		REPLAY(UnitSeismicPing);
+		REPLAY(UnitUnitCollision);
+		REPLAY(UnitFeatureCollision);
+		REPLAY(Explosion);
+		REPLAY(UnitEnteredLos);
+		REPLAY(UnitLeftLos);
+		REPLAY(UnitEnteredRadar);
+		REPLAY(UnitLeftRadar);
+		REPLAY(FeatureCreated);
+		REPLAY(FeatureDestroyed);
+		REPLAY(FeatureDamaged);
+		REPLAY(FeatureMoved);
+		REPLAY(ProjectileCreated);
+		REPLAY(ProjectileDestroyed);
+		REPLAY(TeamDied);
+		REPLAY(TeamChanged);
+		REPLAY(PlayerChanged);
+		REPLAY(PlayerAdded);
+		REPLAY(PlayerRemoved);
+		REPLAY(GamePaused);
+		REPLAY(GameOver);
+		default: break;
+	}
+#undef REPLAY
 }
 
 bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
@@ -701,7 +803,7 @@ void NativeInterfaceEventClient::Tick(uint32_t frame)
 		LOG_L(L_ERROR, "CUS tick failed: %s", result.error->message);
 }
 
-void* NativeInterfaceEventClient::Initialize() {
+void* NativeInterfaceEventClient::Initialize(int jobBudget) {
 	if (m_InitializeNativeModuleFuncPtr == nullptr) {
 		LOG_L(L_ERROR, "InitializeNativeModule function not loaded");
 		return nullptr;
@@ -721,7 +823,7 @@ void* NativeInterfaceEventClient::Initialize() {
 	using ConfigureJobs = void(*)(std::uint32_t, NativeJobBootstrap);
 	if (const auto configureJobs = m_sharedLib->FindAddressTyped<ConfigureJobs>("ConfigureNativeModuleJobs")) {
 		const int available = Threading::GetLogicalCpuCores();
-		const int spare = std::max(0, available - ThreadPool::GetNumThreads());
+		const int spare = jobBudget >= 0 ? jobBudget : std::max(0, available - ThreadPool::GetNumThreads());
 		configureJobs(static_cast<std::uint32_t>(spare), BootstrapNativeJobs);
 	}
 

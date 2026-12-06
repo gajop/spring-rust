@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -10,6 +11,7 @@
 #include <vector>
 
 struct WasmModuleDescriptor;
+enum class WasmCoreCallin : std::uint16_t;
 class NativeInterfaceEventClient;
 class WasmInterfaceSystem;
 
@@ -29,7 +31,10 @@ public:
 	// Release module resources and library handles while the game's UI, sound
 	// and simulation still exist.
 	void ShutdownModules();
-	bool HasNativeLibrary() const;
+	bool SupportsOverlap() const;
+	void PrepareDeferredNativeCallins();
+	bool HasDeferredNativeSubscriber(WasmCoreCallin callin) const;
+	void ReplayDeferredNativeCallin(WasmCoreCallin callin, const void* query);
 
 	bool LoadNativeModules(const struct NativeModuleSelection& selection);
 	bool AllowsWasmManifests(const struct NativeModuleSelection& selection) const;
@@ -38,7 +43,7 @@ public:
 	bool ReloadLocalNativeModules();
 	bool ReloadWasmModules(std::string_view selection);
 	void ReportNativeFault(const NativeInterfaceEventClient& client);
-	bool HasPendingNativeFault() const { return nativeFaultPending; }
+	bool HasPendingNativeFault() const { return nativeFaultPending.load(std::memory_order_acquire); }
 	bool StopAfterNativeFault();
 	// Called by CGame after eventHandler.Update(), when native callbacks have
 	// returned and it is safe to unload a module.
@@ -94,5 +99,5 @@ private:
 	// Pimpl implementation
 	class Impl;
 	std::unique_ptr<Impl> pImpl;
-	bool nativeFaultPending = false;
+	std::atomic<bool> nativeFaultPending{false};
 };

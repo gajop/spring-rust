@@ -1559,6 +1559,7 @@ void StartSimThread(CGame* gamePtr)
 				LOG("SimRenderOverlap is unavailable for the match's loaded Wasm modules");
 				return;
 			}
+			native->PrepareDeferredNativeCallins();
 		}
 		g_internedParamKeys.emplace();
 		g_simPerspective = SimulationPerspective();

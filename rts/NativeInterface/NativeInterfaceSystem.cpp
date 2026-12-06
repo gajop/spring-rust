@@ -43,7 +43,9 @@
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
 #include "System/Platform/SharedLib.h"
+#include "System/Platform/Threading.h"
 #include "System/SpringExitCode.h"
+#include "System/Threading/ThreadPool.h"
 
 namespace fs = std::filesystem;
 
@@ -140,6 +142,7 @@ public:
 	std::vector<std::unique_ptr<NativeInterfaceEventClient>> benchmarkEventClients;
 	std::unique_ptr<WasmInterfaceSystem> wasmSystem;
 	std::vector<ScopedModule> scopedModules;
+	std::array<bool, recoil::wasm::core::CORE_CALLIN_COUNT> deferredNativeSubscribers{};
 	NativeInterfaceEventClient* initializingSyncedClient = nullptr;
 	std::uint32_t replacedEnvironments = 0;
 	bool nativeSynced = false;
@@ -159,7 +162,7 @@ public:
 		return eventClient.get();
 	}
 
-	Impl() {
+	explicit Impl(NativeInterfaceSystem* owner) {
 		// Initialize all API pointers
 		nativeInterface.memory = &MEMORY_API;
 		nativeInterface.game = &GAME_API;
@@ -228,7 +231,7 @@ public:
 		}
 #endif
 		wasmSystem = std::make_unique<WasmInterfaceSystem>(&nativeInterface,
-			WasmRuntimeConfigForGame());
+			WasmRuntimeConfigForGame(), owner);
 	}
 
 	~Impl() {
@@ -349,7 +352,15 @@ public:
 					if (unitScriptEngine != nullptr)
 						unitScriptEngine->AddCusBackend(client->CusBackend());
 				}
-				client->Initialize();
+				// Keep the combined game pools within the cores left by the
+				// engine pool (which includes main) and the simulation thread.
+				const int spare = std::max(0,
+					Threading::GetLogicalCpuCores() - ThreadPool::GetNumThreads() - 1);
+				const int rulesBudget = nativeSynced ? std::min(4, spare) : 0;
+				const int localBudget = spare - rulesBudget;
+				const int overlapBudget = synced ? rulesBudget :
+					(environment == WasmEnvironment::UI ? localBudget / 2 : (localBudget + 1) / 2);
+				client->Initialize(SimRenderBridge::IsEnabled() ? overlapBudget : -1);
 				initializingSyncedClient = nullptr;
 				if (!client->IsInitialized() || client->HasNativeFault()) {
 					if (synced && unitScriptEngine != nullptr) {
@@ -511,12 +522,9 @@ public:
 };
 
 NativeInterfaceSystem::NativeInterfaceSystem()
-	: pImpl(std::make_unique<Impl>())
+	: pImpl(std::make_unique<Impl>(this))
 {
 	LOG("Native interface system initialization...");
-
-	// Note: Reload() is called later after sound system is initialized
-	// to avoid interfering with sound thread startup
 
 	s_instance = this;
 }
@@ -531,8 +539,43 @@ void NativeInterfaceSystem::ShutdownModules() {
 	pImpl->wasmSystem->UnloadAll();
 }
 
-bool NativeInterfaceSystem::HasNativeLibrary() const {
-	return pImpl->sharedLib != nullptr;
+bool NativeInterfaceSystem::SupportsOverlap() const
+{
+	if (pImpl->sharedLib != nullptr || !pImpl->benchmarkEventClients.empty())
+		return false;
+	for (const auto& module : pImpl->scopedModules) {
+		if (module.environment == WasmEnvironment::RulesSynced &&
+			module.library->FindAddress("NativeModuleSupportsOverlap") == nullptr)
+			return false;
+	}
+	return true;
+}
+
+bool NativeInterfaceSystem::HasDeferredNativeSubscriber(WasmCoreCallin callin) const
+{
+	return pImpl->deferredNativeSubscribers[static_cast<std::size_t>(callin)];
+}
+
+void NativeInterfaceSystem::PrepareDeferredNativeCallins()
+{
+	for (std::size_t i = 1; i < pImpl->deferredNativeSubscribers.size(); ++i) {
+		const auto name = recoil::wasm::core::CallinName(static_cast<WasmCoreCallin>(i));
+		pImpl->deferredNativeSubscribers[i] = std::any_of(
+			pImpl->scopedModules.begin(), pImpl->scopedModules.end(), [name](const auto& module) {
+				return module.environment != WasmEnvironment::RulesSynced &&
+					module.client->WantsEvent(std::string(name));
+			});
+	}
+}
+
+void NativeInterfaceSystem::ReplayDeferredNativeCallin(WasmCoreCallin callin, const void* query)
+{
+	if (!HasDeferredNativeSubscriber(callin))
+		return;
+	for (const auto& module : pImpl->scopedModules) {
+		if (module.environment != WasmEnvironment::RulesSynced)
+			module.client->ReplayDeferredCallin(callin, query, module.environment == WasmEnvironment::UI);
+	}
 }
 
 bool NativeInterfaceSystem::LoadNativeModules(const NativeModuleSelection& selection) {
@@ -553,7 +596,8 @@ bool NativeInterfaceSystem::FinalizeModuleAdmission(const NativeModuleSelection&
 		if (nativeRules != selection.nativeSynced || wasmRules == nativeRules)
 			return false;
 	}
-	if (pImpl->wasmSystem->ModuleCount() != 0)
+	if (pImpl->wasmSystem->ModuleCount() != 0 ||
+		(SimRenderBridge::IsEnabled() && !pImpl->scopedModules.empty()))
 		pImpl->EnsureWasmEventClient();
 	pImpl->admitted = true;
 	return true;
@@ -561,6 +605,10 @@ bool NativeInterfaceSystem::FinalizeModuleAdmission(const NativeModuleSelection&
 
 bool NativeInterfaceSystem::ReloadLocalNativeModules()
 {
+	if (SimRenderBridge::IsRunning()) {
+		LOG("[ReloadNativeModules] Restart with SimRenderOverlap disabled to reload native modules.");
+		return false;
+	}
 	const bool local = std::any_of(pImpl->scopedModules.begin(), pImpl->scopedModules.end(), [](const auto& module) {
 		return module.environment != WasmEnvironment::RulesSynced;
 	});
@@ -583,14 +631,15 @@ void NativeInterfaceSystem::ReportNativeFault(const NativeInterfaceEventClient& 
 		std::any_of(pImpl->benchmarkEventClients.begin(), pImpl->benchmarkEventClients.end(), [&client](const auto& module) {
 			return module.get() == &client;
 		}))
-		nativeFaultPending = true;
+		nativeFaultPending.store(true, std::memory_order_release);
 }
 
 bool NativeInterfaceSystem::StopAfterNativeFault()
 {
-	if (!nativeFaultPending)
+	if (!HasPendingNativeFault())
 		return false;
-	nativeFaultPending = false;
+	SimRenderBridge::StopSimThread();
+	nativeFaultPending.store(false, std::memory_order_relaxed);
 	if (unitScriptEngine != nullptr) {
 		if (pImpl->eventClient && pImpl->sharedLib)
 			unitScriptEngine->CancelCusBackend(pImpl->eventClient->CusBackend());
@@ -679,7 +728,8 @@ void NativeInterfaceSystem::HandleLuaMsg(int playerID, int script, int mode, con
 		pImpl->eventClient->HandleLuaMsg(playerID, script, mode, data);
 	const auto environment = script == LUA_HANDLE_ORDER_RULES ? WasmEnvironment::RulesSynced : WasmEnvironment::UI;
 	if (script != LUA_HANDLE_ORDER_GAIA) {
-		if (auto* client = pImpl->ScopedClient(environment))
+		if (auto* client = pImpl->ScopedClient(environment);
+			client != nullptr && (!SimRenderBridge::IsSimThread() || client->GetSynced()))
 			client->HandleLuaMsg(playerID, script, mode, data);
 	}
 }
@@ -697,6 +747,8 @@ bool NativeInterfaceSystem::GotChatMsg(const std::string& msg, int playerID) {
 	if (pImpl->eventClient != nullptr && pImpl->eventClient->GotChatMsg(msg, playerID))
 		return true;
 	for (auto& module : pImpl->scopedModules) {
+		if (SimRenderBridge::IsRunning() && module.environment == WasmEnvironment::RulesSynced)
+			continue;
 		if (module.client->GotChatMsg(msg, playerID))
 			return true;
 	}
@@ -706,6 +758,10 @@ bool NativeInterfaceSystem::GotChatMsg(const std::string& msg, int playerID) {
 bool NativeInterfaceSystem::DispatchWasmSyncedMessage(std::string_view message,
 	std::string& error)
 {
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::QueueDeferredSyncedMessage(message);
+		return true;
+	}
 	for (auto& module : pImpl->scopedModules) {
 		if (module.environment != WasmEnvironment::RulesSynced)
 			module.client->RecvFromSynced(message);

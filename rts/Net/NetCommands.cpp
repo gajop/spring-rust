@@ -651,7 +651,7 @@ bool CGame::ClientReadNet()
 
 				SimFrame();
 				if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault())
-					return;
+					return false;
 
 #ifdef SYNCCHECK
 				// both NETMSG_SYNCRESPONSE and NETMSG_NEWFRAME are used for ping calculation by server

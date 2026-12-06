@@ -30,7 +30,7 @@ main-loop iteration  (repeats as fast as possible)
 | **Draw frame** — `CGame::Draw` | variable | no | update phase (see below) + render world/screen |
 | **Update phase** — `CGame::UpdateUnsynced` *(inside draw frame)* | per draw frame | no | timings, interpolation, camera, GUI, sound, world-drawer prep |
 
-With `SimRenderOverlap=1`, an eligible match runs lockstep packet handling and sequential simulation ticks on a dedicated worker. `SimRenderBridge` publishes render snapshots and ordered deferred events. The main thread owns input, unsynced Wasm and rendering, and can draw from the current snapshot while the next simulation tick runs. The match reads the setting at startup. Legacy Lua game handlers, native game libraries and ineligible Wasm configurations use serial execution.
+With `SimRenderOverlap=1`, an eligible match runs lockstep packet handling and sequential simulation ticks on a dedicated worker. `SimRenderBridge` publishes render snapshots and ordered deferred events. The main thread owns input, unsynced modules and rendering, and can draw from the current snapshot while the next simulation tick runs. The match reads the setting at startup. Scoped native synced rules can opt in with `NativeModuleSupportsOverlap`, which promises that the rules' state can move from the loading thread to the simulation worker and back for shutdown. Legacy Lua game handlers, standalone native libraries and ineligible module configurations use serial execution.
 
 ### Profiler buckets
 

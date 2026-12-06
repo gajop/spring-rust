@@ -2,6 +2,8 @@
 
 #include "WasmInterfaceSystem.h"
 
+#include "NativeInterface/NativeInterfaceSystem.h"
+
 #include <algorithm>
 #include <array>
 #include <string>
@@ -273,12 +275,17 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		callin != CoreCallinOf("HandleLuaCall") &&
 		callin != CoreCallinOf("HandleLuaMsg");
 
+	const auto hasRenderSubscriber = [this](WasmCoreCallin id) {
+		return renderSubscribers[static_cast<std::size_t>(id)].load(std::memory_order_relaxed) ||
+			(nativeSystem != nullptr && nativeSystem->HasDeferredNativeSubscriber(id));
+	};
+
 	// On the dedicated Sim thread, queue unsynced-targeted HandleLuaMsg and the
 	// unsynced + UI half of synced broadcast events for replay on the Render thread,
 	// and dispatch ONLY synced worlds here.
 	if (onSimThread && !synced) {
 		const auto ordinal = static_cast<std::uint32_t>(callin);
-		if (renderSubscribers[ordinal].load(std::memory_order_relaxed) && query != nullptr) {
+		if (hasRenderSubscriber(callin) && query != nullptr) {
 			if (callin == CoreCallinOf("HandleLuaMsg")) {
 				const auto* q = static_cast<const HandleLuaMsgQuery*>(query);
 				const std::size_t extraLen = q->data != nullptr && q->dataLength > 0 ? q->dataLength : 0;
@@ -300,7 +307,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		if (!onSimThread || !broadcastSyncedEvent)
 			return;
 
-		if (renderSubscribers[static_cast<std::size_t>(callin)].load(std::memory_order_relaxed) ||
+		if (hasRenderSubscriber(callin) ||
 			callin == CoreCallinOf("UnitDestroyed") ||
 			callin == CoreCallinOf("FeatureDestroyed") ||
 			callin == CoreCallinOf("ProjectileDestroyed"))
@@ -898,7 +905,7 @@ bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 void WasmInterfaceSystem::ReplayDeferredEvents(
 	std::span<const SimRenderBridge::DeferredWasmEvent> events)
 {
-	if (events.empty() || coreModules.empty())
+	if (events.empty())
 		return;
 
 	std::string error;
@@ -916,7 +923,9 @@ void WasmInterfaceSystem::ReplayDeferredEvents(
 				reinterpret_cast<const char*>(ev.extraBytes.data()),
 				ev.extraBytes.size());
 			error.clear();
-			if (!DispatchSyncedMessage(sv, error) && !error.empty()) {
+			const bool delivered = nativeSystem != nullptr
+				? nativeSystem->DispatchWasmSyncedMessage(sv, error) : DispatchSyncedMessage(sv, error);
+			if (!delivered && !error.empty()) {
 				LOG_L(L_ERROR, "[SimRenderBridge] Replay RecvFromSynced failed: %s", error.c_str());
 			}
 			continue;
@@ -968,6 +977,8 @@ void WasmInterfaceSystem::ReplayDeferredEvents(
 				LOG_L(L_ERROR, "[SimRenderBridge] Replay callin %u failed: %s",
 					static_cast<unsigned>(ev.callinOrdinal), error.c_str());
 			}
+			if (nativeSystem != nullptr)
+				nativeSystem->ReplayDeferredNativeCallin(callin, queryPtr);
 		}
 
 		if (callin == CoreCallinOf("ProjectileDestroyed") && ev.queryBytes.size() == sizeof(ProjectileEventQuery)) {

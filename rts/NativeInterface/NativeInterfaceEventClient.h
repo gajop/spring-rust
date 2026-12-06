@@ -241,10 +241,12 @@ public:
 	void LoadSymbols();
 
 	// Initialize the native module
-	void* Initialize();
+	void* Initialize(int jobBudget = -1);
+	void ReplayDeferredCallin(WasmCoreCallin callin, const void* query, bool ui);
 	bool HasNativeFault() const { return m_loggedNativeError; }
 	bool IsInitialized() const { return m_initialized; }
 	bool IsMenuModule() const { return m_menuModule; }
+	bool IsUiModule() const;
 	void ActivateMenu(const std::string& message);
 	void ActivateGame();
 	void* ContextOwner() const { return const_cast<NativeInterfaceEventClient*>(this); }

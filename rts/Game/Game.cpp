@@ -1330,6 +1330,8 @@ void CGame::StepSimThreadOnce()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	good_fpu_control_registers("CGame::StepSimThreadOnce");
+	if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault())
+		return;
 
 	clientNet->FlushClientSends();
 	clientNet->Update();
@@ -2149,8 +2151,8 @@ bool CGame::ShouldStartOverlap() const
 		LOG("SimRenderOverlap is unavailable while legacy Lua game handlers are loaded");
 		return false;
 	}
-	if (nativeInterfaceSystem != nullptr && nativeInterfaceSystem->HasNativeLibrary()) {
-		LOG("SimRenderOverlap is unavailable while a native game library is loaded");
+	if (nativeInterfaceSystem != nullptr && !nativeInterfaceSystem->SupportsOverlap()) {
+		LOG("SimRenderOverlap requires scoped native libraries and transferable native synced state");
 		return false;
 	}
 	if (nativeInterfaceSystem != nullptr) {
