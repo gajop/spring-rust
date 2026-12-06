@@ -219,6 +219,8 @@ namespace {
 
 #define INVOKE_NATIVE(Function, Interface, ...) \
 	do { \
+		if (SimRenderBridge::IsSimThread() && !GetSynced()) \
+			break; \
 		if (m_loggedNativeError && !m_shuttingDown) \
 			break; \
 		RECOIL_DETAILED_TRACY_ZONE; \

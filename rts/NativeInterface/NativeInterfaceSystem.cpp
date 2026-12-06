@@ -479,6 +479,10 @@ public:
 	}
 
 	void Update() {
+		if (reloadRequested && SimRenderBridge::IsRunning()) {
+			LOG("[ReloadNativeModules] Restart with SimRenderOverlap disabled to reload native modules.");
+			reloadRequested = false;
+		}
 		if (reloadRequested) {
 			reloadRequested = false;
 			for (auto& module : scopedModules) {
