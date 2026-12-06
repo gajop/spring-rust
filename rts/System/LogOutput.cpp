@@ -196,7 +196,7 @@ void CLogOutput::Initialize()
 void CLogOutput::LogSectionInfo()
 {
 	// the new systems (ILog.h) log-sub-systems are called sections
-	const char** registeredSections = log_filter_section_getRegisteredSet();
+	const auto registeredSections = log_filter_section_getRegisteredSet();
 
 	// enabled sections is a superset of the ones specified in the
 	// environment and the ones specified in the configuration file.
@@ -205,9 +205,7 @@ void CLogOutput::LogSectionInfo()
 	std::stringstream availableLogSectionsStr;
 	std::stringstream   enabledLogSectionsStr;
 
-	for (int i = 0, n = log_filter_section_getNumRegisteredSections(); i < n; i++) {
-		const char* regSec = registeredSections[i];
-
+	for (const char* regSec : registeredSections) {
 		availableLogSectionsStr << "\n    ";
 		availableLogSectionsStr << "[A] " << regSec;
 
