@@ -53,11 +53,6 @@ public:
 	// render/update path and cannot drive deterministic CUS tasks.
 	void Tick(std::uint32_t frame);
 
-	// Dispatch is keyed by the numeric callin id, which every engine call site
-	// knows at compile time. No layer below this point looks at an event name
-	// except to build a diagnostic message.
-	static bool DispatchActiveCoreCallin(WasmCoreCallin callin, const void* query,
-		bool synced, void* nativeResult, bool& handled, std::string& error);
 	// Per-owner dispatch. Mirrors how each Lua handle receives every event and
 	// runs only its own state: one client, its own modules, exactly once.
 	bool DispatchOwnCoreCallin(WasmCoreCallin callin, const void* query,
@@ -141,17 +136,6 @@ private:
 	void RemoveFaultedModules();
 	void RemoveFaultedUnsyncedModules() { RemoveFaultedModules(); }
 
-	class CoreDispatchRegistration {
-	public:
-		explicit CoreDispatchRegistration(WasmInterfaceSystem* owner);
-		~CoreDispatchRegistration();
-		CoreDispatchRegistration(const CoreDispatchRegistration&) = delete;
-		CoreDispatchRegistration& operator=(const CoreDispatchRegistration&) = delete;
-	private:
-		WasmInterfaceSystem* owner = nullptr;
-		WasmInterfaceSystem* previous = nullptr;
-	};
-
 	std::unique_ptr<WasmRuntime> runtime;
 	NativeInterface* nativeInterface = nullptr;
 	std::vector<CoreModuleRecord> coreModules;
@@ -160,5 +144,4 @@ private:
 	std::vector<void*> deferredRmlOwners;
 	CoreSubscriberIndex coreSubscribers;
 	bool coreSubscribersDirty = true;
-	CoreDispatchRegistration coreDispatchRegistration{this};
 };

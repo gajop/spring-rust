@@ -56,7 +56,7 @@ LuaParser* TryWasmDefsParser(std::string& errorOut)
 	bool handled = false;
 	std::string dispatchError;
 
-	if (!WasmInterfaceSystem::DispatchActiveCoreCallin(
+	if (!env->GetWasmSystem()->DispatchOwnCoreCallin(
 			CoreCallinOf("GenerateDefs"), &query, true, &result, handled, dispatchError)) {
 		if (!dispatchError.empty()) {
 			errorOut = "Wasm GenerateDefs failed: " + dispatchError;

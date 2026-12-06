@@ -346,7 +346,7 @@ bool WasmInterfaceSystem::DispatchSyncedMessage(std::string_view message, std::s
 	}
 	RecvFromSyncedQuery query{message.data(), static_cast<std::uint32_t>(message.size())};
 	bool handled = false;
-	return DispatchActiveCoreCallin(CoreCallinOf("RecvFromSynced"), &query, false,
+	return DispatchOwnCoreCallin(CoreCallinOf("RecvFromSynced"), &query, false,
 		nullptr, handled, error);
 }
 
