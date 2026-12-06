@@ -17,6 +17,7 @@
 #include "Rendering/Env/Particles/Classes/SpherePartProjectile.h"
 #include "Rendering/Env/Particles/Classes/TracerProjectile.h"
 #include "Rendering/GL/RenderBuffers.h"
+#include "System/SimRenderState.h"
 #include "System/SpringHash.h"
 #include "System/TemplateUtils.hpp"
 #include "Sim/Misc/GlobalSynced.h"
@@ -81,7 +82,14 @@ void CExpGenSpawnable::Init(const CUnit* owner, const float3& offset)
 	createFrame = std::max(gs->frameNum, 0);
 	rotParams *= float3(math::DEG_TO_RAD / GAME_SPEED, math::DEG_TO_RAD / (GAME_SPEED * GAME_SPEED), math::DEG_TO_RAD);
 
-	UpdateRotation();
+	// The simulation creates effects at a frame boundary. Draw copies apply the
+	// render thread's interpolation when they draw.
+	if (SimRenderBridge::IsSimulationContext()) {
+		rotVel = rotParams.x;
+		rotVal = rotParams.z;
+	} else {
+		UpdateRotation();
+	}
 }
 
 void CExpGenSpawnable::UpdateRotation()

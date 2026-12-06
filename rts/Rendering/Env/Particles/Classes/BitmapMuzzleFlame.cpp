@@ -4,7 +4,6 @@
 
 #include <cmath>
 
-#include "Sim/Misc/GlobalSynced.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/Camera.h"
 #include "Rendering/GlobalRendering.h"
@@ -89,7 +88,7 @@ float CBitmapMuzzleFlame::GetDrawRadius() const
 {
 	// Negative dimensions reverse texture orientation; they still occupy space.
 	// Compute this before culling, including growth while the effect is offscreen.
-	const float life = (gs->frameNum - createFrame + globalRendering->timeOffset) * invttl;
+	const float life = (GetDrawFrame() - createFrame + globalRendering->timeOffset) * invttl;
 	const float growth = GetSizeScale(life);
 	const float halfWidth = std::fabs(size * growth);
 	const float extent = std::fabs(length * growth) * dir.Length();

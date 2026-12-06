@@ -1513,12 +1513,19 @@ void StartSimThread(CGame* gamePtr)
 		g_seenPerspective = g_renderPerspective.load(std::memory_order_relaxed);
 		readMap->StartTerrainOverlap();
 		CaptureSnapshot(gamePtr, g_snapshotMailbox.ReadBuffer());
-		// Seed render-thread material, piece-LOD, and group tables from any objects configured during GameStart.
-		for (const CUnit* u : unitHandler.GetActiveUnits()) {
-			const auto* lmd = (u != nullptr) ? u->GetLuaMaterialData() : nullptr;
-			if (lmd != nullptr && lmd->Enabled())
-				g_unitMaterials[u->id] = std::make_unique<LuaObjectMaterialData>(*lmd);
+		// Allocate the render tables before transferring ownership of GameStart materials.
+		std::vector<std::pair<LuaObjectMaterialData*, LuaObjectMaterialData*>> materialTransfers;
+		const auto prepareMaterialTransfer = [&materialTransfers](auto& materials, CSolidObject& object) {
+			auto* material = object.GetLuaMaterialData();
+			if (!material->Enabled())
+				return;
+			auto& renderMaterial = materials[object.id];
+			renderMaterial = std::make_unique<LuaObjectMaterialData>();
+			materialTransfers.emplace_back(material, renderMaterial.get());
+		};
+		for (CUnit* u : unitHandler.GetActiveUnits()) {
 			if (u != nullptr) {
+				prepareMaterialTransfer(g_unitMaterials, *u);
 				if (const CGroup* g = u->GetGroup(); g != nullptr)
 					g_unitGroup[u->id] = g->id;
 				for (std::size_t pi = 0; pi < u->localModel.pieces.size(); ++pi) {
@@ -1531,13 +1538,10 @@ void StartSimThread(CGame* gamePtr)
 			}
 		}
 		for (int fid : featureHandler.GetActiveFeatureIDs()) {
-			const CFeature* f = featureHandler.GetFeature(fid);
-			const auto* lmd = (f != nullptr) ? f->GetLuaMaterialData() : nullptr;
-			if (f != nullptr)
-				SetRenderFeatureTransform(fid, f->GetTransformMatrixRef());
-			if (lmd != nullptr && lmd->Enabled())
-				g_featureMaterials[f->id] = std::make_unique<LuaObjectMaterialData>(*lmd);
+			CFeature* f = featureHandler.GetFeature(fid);
 			if (f != nullptr) {
+				SetRenderFeatureTransform(fid, f->GetTransformMatrixRef());
+				prepareMaterialTransfer(g_featureMaterials, *f);
 				for (std::size_t pi = 0; pi < f->localModel.pieces.size(); ++pi) {
 					const auto& lists = f->localModel.pieces[pi].lodDispLists;
 					for (std::size_t li = 0; li < lists.size(); ++li) {
@@ -1550,7 +1554,12 @@ void StartSimThread(CGame* gamePtr)
 
 		PublishRenderTiming(camera->GetPos(), gu->avgDrawFrameTime, gu->gameTime);
 		g_simThread = std::thread(SimThreadMain, gamePtr);
-		// No allocation or other fallible work after changing live selection.
+		// The worker still waits. Move material references entirely to render
+		// ownership before simulation can destroy a live object.
+		static_assert(std::is_nothrow_swappable_v<LuaObjectMaterialData>);
+		for (const auto& [liveMaterial, renderMaterial] : materialTransfers)
+			std::swap(*liveMaterial, *renderMaterial);
+		// No allocation or other fallible work after changing live objects.
 		selectedUnitsHandler.DetachDeathDependencesForOverlap();
 		renderSnapshot = &g_snapshotMailbox.ReadBuffer();
 		log_framePrefixer_setConcurrentFrame(gs->frameNum);
