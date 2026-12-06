@@ -5,6 +5,7 @@
 #include "System/SimRenderBridge.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <condition_variable>
 #include <cstdlib>
@@ -85,6 +86,7 @@
 #include "System/SimRenderBuildPlacement.h"
 #include "Rendering/Env/IWater.h"
 #include "System/SimRenderMailbox.h"
+#include "System/SimRenderRulesParams.h"
 #include "System/SimRenderTiming.h"
 #include "System/Sync/FPUCheck.h"
 #include "System/Sync/SyncChecker.h"
@@ -94,6 +96,10 @@
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "Rendering/GlobalRendering.h"
 #include "System/Threading/SpringThreading.h"
+
+#ifdef RECOIL_SNAPSHOT_CENSUS
+#include "System/SimRenderCensus.h"
+#endif
 
 CONFIG(bool, SimRenderOverlap).defaultValue(false).description(
 	"Run simulation on a dedicated worker and draw from the latest completed snapshot.");
@@ -105,6 +111,31 @@ namespace {
 using detail::running;
 using detail::isSimThread;
 using detail::renderSnapshot;
+
+#ifdef RECOIL_SNAPSHOT_CENSUS
+using detail::SnapshotCensus;
+SnapshotCensus g_snapshotCensus;
+
+#define CENSUS_ONLY(...) if constexpr (MeasureSnapshot) { __VA_ARGS__; }
+#define CENSUS_STAMP(name) [[maybe_unused]] const auto name = MeasureSnapshot ? SnapshotCensus::Clock::now() : SnapshotCensus::Clock::time_point{}
+#define CENSUS_NEXT(name) CENSUS_ONLY(census->Next(detail::name))
+#define CENSUS_ATTRIBUTE(name, stamp) CENSUS_ONLY(census->Attribute(detail::name, stamp))
+#define CENSUS_TEMPLATE template<bool MeasureSnapshot>
+#define CENSUS_PARAM , SnapshotCensus* census
+#define CENSUS_ARGS <MeasureSnapshot>
+#define CENSUS_ARG , census
+#define CENSUS_MEASURES MeasureSnapshot
+#else
+#define CENSUS_ONLY(...)
+#define CENSUS_STAMP(name)
+#define CENSUS_NEXT(name)
+#define CENSUS_ATTRIBUTE(name, stamp)
+#define CENSUS_TEMPLATE
+#define CENSUS_PARAM
+#define CENSUS_ARGS
+#define CENSUS_ARG
+#define CENSUS_MEASURES false
+#endif
 
 thread_local const DeferredWasmEvent* g_replayEvent = nullptr;
 thread_local const ProjectileEventSnap* g_replayProjectile = nullptr;
@@ -208,6 +239,77 @@ std::uint64_t g_nextBuildRequest = 1;
 std::optional<std::deque<std::string>> g_internedParamKeys;
 spring::unordered_map<std::string, std::string_view> g_paramKeyMap;
 
+// Each mailbox slot keeps its existing ranges across publishes. The writer
+// owns this index, and the reader only needs the offset/count in the snapshot.
+class RulesParamRanges {
+public:
+	struct SourceStamp {
+		std::int64_t lifetime = 0;
+		std::uint64_t revision = 0;
+		bool operator==(const SourceStamp&) const = default;
+	};
+
+	void BeginCapture(std::vector<RulesParamSnap>& rows)
+	{
+		// Retire abandoned ranges in bulk. In a steady scene the row offsets
+		// stay stable, even when an earlier object dies or changes its keys.
+		if (rows.size() > usedRows + std::max(usedRows, std::size_t{1024})) {
+			rows.clear();
+			ranges.clear();
+		}
+		usedRows = 0;
+	}
+
+	std::pair<std::uint32_t, bool> PrepareRows(std::vector<RulesParamSnap>& rows, std::size_t ownerId,
+		std::size_t count, std::optional<SourceStamp> source)
+	{
+		if (count == 0)
+			return {0, false};
+
+		if (ownerId >= ranges.size())
+			ranges.resize(ownerId + 1);
+		auto& range = ranges[ownerId];
+		if (count > range.capacity) {
+			range.offset = static_cast<std::uint32_t>(rows.size());
+			range.capacity = static_cast<std::uint32_t>(count);
+			rows.resize(rows.size() + count);
+		}
+		usedRows += count;
+		if (source.has_value() && range.count == count && range.source == *source)
+			return {range.offset, false};
+
+		range.count = static_cast<std::uint32_t>(count);
+		range.source = source.value_or(SourceStamp{});
+		return {range.offset, true};
+	}
+
+private:
+	struct Range {
+		std::uint32_t offset = 0;
+		std::uint32_t capacity = 0;
+		std::uint32_t count = 0;
+		SourceStamp source;
+	};
+	std::vector<Range> ranges;
+	std::size_t usedRows = 0;
+};
+
+struct RulesParamLayout {
+	RulesParamRanges units;
+	RulesParamRanges features;
+	RulesParamRanges players;
+	RulesParamRanges teams;
+};
+
+spring::unordered_map<const RenderSnapshot*, RulesParamLayout> g_rulesParamLayouts;
+std::array<std::vector<std::uint64_t>, 2> g_rulesParamRevisions;
+
+std::uint64_t RulesParamRevision(RulesParamObject kind, std::size_t id)
+{
+	const auto& revisions = g_rulesParamRevisions[static_cast<std::size_t>(kind)];
+	return (id < revisions.size()) ? revisions[id] : 0;
+}
+
 // Render-thread-only tables (never touched by Sim thread).
 // Use std::unique_ptr for LuaObjectMaterialData so pointers stay stable across rehashes.
 spring::unordered_map<std::int32_t, std::unique_ptr<LuaObjectMaterialData>> g_unitMaterials;
@@ -249,24 +351,83 @@ std::string_view InternParamKey(const std::string& key)
 	return sv;
 }
 
+void AssignRulesParam(RulesParamSnap& snap, const std::string& name, const LuaRulesParams::Param& param)
+{
+	if (snap.name.data() == nullptr || snap.name != name)
+		snap.name = InternParamKey(name);
+	snap.los = param.los;
+	if (const auto* s = std::get_if<std::string>(&param.value)) {
+		snap.kind = 2;
+		snap.numVal = 0.0f;
+		snap.boolVal = false;
+		if (snap.strVal != *s)
+			snap.strVal = *s;
+		return;
+	}
+
+	if (snap.kind == 2)
+		snap.strVal = std::string{};
+	if (const auto* b = std::get_if<bool>(&param.value)) {
+		snap.kind = 1;
+		snap.numVal = 0.0f;
+		snap.boolVal = *b;
+	} else {
+		snap.kind = 0;
+		const auto* f = std::get_if<float>(&param.value);
+		snap.numVal = (f != nullptr) ? *f : 0.0f;
+		snap.boolVal = false;
+	}
+}
+
 void CopyRulesParams(const LuaRulesParams::Params& src, std::vector<RulesParamSnap>& dst)
 {
+	for (const auto& [name, param] : src)
+		AssignRulesParam(dst.emplace_back(), name, param);
+}
+
+bool SameRulesParam(const RulesParamSnap& snap, const std::string& name, const LuaRulesParams::Param& param)
+{
+	if (snap.name.data() == nullptr || snap.name != name || snap.los != param.los)
+		return false;
+
+	if (const auto* f = std::get_if<float>(&param.value))
+		return snap.kind == 0 && std::bit_cast<std::uint32_t>(snap.numVal) == std::bit_cast<std::uint32_t>(*f);
+	if (const auto* b = std::get_if<bool>(&param.value))
+		return snap.kind == 1 && snap.boolVal == *b;
+	if (const auto* s = std::get_if<std::string>(&param.value))
+		return snap.kind == 2 && snap.strVal == *s;
+	return snap.kind == 0 && snap.numVal == 0.0f;
+}
+
+template<bool CountWrites>
+std::size_t UpdateRulesParams(const LuaRulesParams::Params& src, std::span<RulesParamSnap> rows)
+{
+	std::size_t written = 0;
+	std::size_t index = 0;
 	for (const auto& [name, param] : src) {
-		RulesParamSnap snap;
-		snap.name = InternParamKey(name);
-		snap.los = param.los;
-		if (const auto* f = std::get_if<float>(&param.value)) {
-			snap.kind = 0;
-			snap.numVal = *f;
-		} else if (const auto* b = std::get_if<bool>(&param.value)) {
-			snap.kind = 1;
-			snap.boolVal = *b;
-		} else if (const auto* s = std::get_if<std::string>(&param.value)) {
-			snap.kind = 2;
-			snap.strVal = *s;
+		auto& row = rows[index++];
+		if (SameRulesParam(row, name, param))
+			continue;
+		AssignRulesParam(row, name, param);
+		if constexpr (CountWrites) {
+			written += sizeof(row);
+			if (row.kind == 2)
+				written += row.strVal.size() + 1;
 		}
-		dst.push_back(std::move(snap));
 	}
+	return written;
+}
+
+template<bool CountWrites, typename Snap>
+std::size_t CaptureRulesParams(const LuaRulesParams::Params& src, std::vector<RulesParamSnap>& rows,
+	RulesParamRanges& ranges, std::size_t ownerId, Snap& snap, std::optional<RulesParamRanges::SourceStamp> stamp = {})
+{
+	const auto [offset, needsUpdate] = ranges.PrepareRows(rows, ownerId, src.size(), stamp);
+	snap.rulesParamOffset = offset;
+	snap.rulesParamCount = static_cast<std::uint32_t>(src.size());
+	if (!needsUpdate)
+		return 0;
+	return UpdateRulesParams<CountWrites>(src, std::span(rows).subspan(snap.rulesParamOffset, snap.rulesParamCount));
 }
 
 void CopyCommandQueue(const CCommandQueue& q, std::vector<CommandSnap>& dstCmds, std::vector<float>& dstParams)
@@ -626,7 +787,8 @@ ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
 	return ps;
 }
 
-void CaptureObjects(RenderSnapshot& out, int numAllyTeams)
+CENSUS_TEMPLATE
+void CaptureObjects(RenderSnapshot& out, int numAllyTeams, RulesParamLayout& rulesLayout CENSUS_PARAM)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// Establish the snapshot's order and offsets before dispatching. A job
@@ -677,28 +839,38 @@ void CaptureObjects(RenderSnapshot& out, int numAllyTeams)
 	const int unitCount = units.size();
 	const int objectCount = unitCount + features.size();
 	collisionReach.resize(objectCount);
+	CENSUS_ONLY(census->gather.resize(objectCount));
+	CENSUS_STAMP(gatherStart);
 	for_mt_chunk(0, objectCount, [&, &unitSources = units, &featureSources = features, &reaches = collisionReach](int i) {
+		CENSUS_STAMP(objectStart);
 		if (i < unitCount) {
 			const CUnit* unit = unitSources[i];
 			auto& snap = out.units[i];
 			CaptureUnitSnap(unit, numAllyTeams, snap);
+			CENSUS_STAMP(pieceStart);
 			reaches[i] = CapturePieces(*unit, snap, out.pieces, out.pieceVolumes);
+			CENSUS_STAMP(weaponStart);
 			CaptureWeapons(unit, std::span(out.unitWeapons).subspan(snap.weaponOffset, snap.weaponCount));
 			out.unitIdToIdx[snap.id] = i;
+			CENSUS_ONLY(census->gather[i] = {pieceStart - objectStart, weaponStart - pieceStart, SnapshotCensus::Clock::now() - weaponStart});
 		} else {
 			const int index = i - unitCount;
 			const CFeature* feature = featureSources[index];
 			auto& snap = out.features[index];
 			CaptureFeatureSnap(feature, numAllyTeams, snap);
+			CENSUS_STAMP(pieceStart);
 			reaches[i] = CapturePieces(*feature, snap, out.pieces, out.pieceVolumes);
 			out.featureIdToIdx[snap.id] = index;
+			CENSUS_ONLY(census->gather[i] = {pieceStart - objectStart, SnapshotCensus::Clock::now() - pieceStart, {}});
 		}
 	}, 64);
+	CENSUS_ONLY(census->AttributeGather(unitCount, SnapshotCensus::Clock::now() - gatherStart));
 	if (!collisionReach.empty())
 		out.collisionReach = *std::max_element(collisionReach.begin(), collisionReach.end());
 
 	// Rules-param name interning and command description deduplication share
 	// state across objects, so retain their single ordered pass.
+	CENSUS_NEXT(Commands);
 	static thread_local spring::unordered_map<const SCommandDescription*, std::uint32_t> descriptionIndices;
 	struct CommandList {
 		const std::vector<const SCommandDescription*>* source = nullptr;
@@ -710,9 +882,12 @@ void CaptureObjects(RenderSnapshot& out, int numAllyTeams)
 	for (std::size_t i = 0; i < units.size(); ++i) {
 		const CUnit* unit = units[i];
 		auto& snap = out.units[i];
-		snap.rulesParamOffset = out.unitRulesParams.size();
-		CopyRulesParams(unit->modParams, out.unitRulesParams);
-		snap.rulesParamCount = out.unitRulesParams.size() - snap.rulesParamOffset;
+		CENSUS_STAMP(rulesStart);
+		const RulesParamRanges::SourceStamp stamp{snap.lifetime, RulesParamRevision(RulesParamObject::Unit, snap.id)};
+		[[maybe_unused]] const auto written = CaptureRulesParams<CENSUS_MEASURES>(
+			unit->modParams, out.unitRulesParams, rulesLayout.units, snap.id, snap, stamp);
+		CENSUS_ATTRIBUTE(Rules, rulesStart);
+		CENSUS_ONLY(census->rulesBytes += written);
 		CaptureUnitCommands(unit, out, snap);
 		if (const auto* ai = unit->commandAI; ai != nullptr) {
 			snap.commandPage = ai->lastSelectedCommandPage;
@@ -735,13 +910,16 @@ void CaptureObjects(RenderSnapshot& out, int numAllyTeams)
 			}
 		}
 	}
+	CENSUS_NEXT(Rules);
 	for (std::size_t i = 0; i < features.size(); ++i) {
 		auto& snap = out.features[i];
-		snap.rulesParamOffset = out.featureRulesParams.size();
-		CopyRulesParams(features[i]->modParams, out.featureRulesParams);
-		snap.rulesParamCount = out.featureRulesParams.size() - snap.rulesParamOffset;
+		const RulesParamRanges::SourceStamp stamp{snap.lifetime, RulesParamRevision(RulesParamObject::Feature, snap.id)};
+		[[maybe_unused]] const auto written = CaptureRulesParams<CENSUS_MEASURES>(
+			features[i]->modParams, out.featureRulesParams, rulesLayout.features, snap.id, snap, stamp);
+		CENSUS_ONLY(census->rulesBytes += written);
 	}
 
+	CENSUS_NEXT(Quads);
 	for (const int quad : out.occupiedUnitQuads)
 		out.unitQuadRanges[quad] = {};
 	out.occupiedUnitQuads.clear();
@@ -769,23 +947,31 @@ void CaptureObjects(RenderSnapshot& out, int numAllyTeams)
 	}
 }
 
-void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
+CENSUS_TEMPLATE
+void CaptureSnapshotImpl(CGame* gamePtr, RenderSnapshot& out CENSUS_PARAM)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
+	CENSUS_ONLY(census->Start());
 	out.frameNum = (gs != nullptr) ? gs->frameNum : 0;
 	out.paused = (gs != nullptr) ? gs->paused : false;
 	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
+	CENSUS_NEXT(MapDraw);
 	out.mapDraw = inMapDrawerModel->CaptureDrawData();
+	CENSUS_NEXT(WaitCommands);
 	waitCommandsAI.CaptureDrawData(out);
+	CENSUS_NEXT(Header);
 	out.minHeight = readMap->GetCurrMinHeight();
 	out.maxHeight = readMap->GetCurrMaxHeight();
+	CENSUS_NEXT(Nano);
 	const auto nanoGeneration = NanoParticles::system.GetGeneration();
-	if (out.nanoParticleGeneration != nanoGeneration) {
+	const bool wroteNano = out.nanoParticleGeneration != nanoGeneration;
+	if (wroteNano) {
 		const auto& particles = NanoParticles::system.GetParticles();
 		out.nanoParticles.assign(particles.begin(), particles.end());
 		out.nanoParticleGeneration = nanoGeneration;
 	}
+	CENSUS_NEXT(Header);
 #ifdef SYNCCHECK
 	out.prevFrameChecksum = CSyncChecker::GetPrevChecksum();
 #endif
@@ -793,12 +979,14 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.godMode = gs->godMode;
 	out.editDefsEnabled = gs->editDefsEnabled;
 	out.noCost = unitDefHandler->GetNoCost();
+	CENSUS_NEXT(DefCosts);
 	const auto& defs = unitDefHandler->GetUnitDefsVec();
 	out.unitDefCosts.resize(defs.size());
 	for (std::size_t i = 0; i < defs.size(); ++i) {
 		const auto& def = defs[i];
 		out.unitDefCosts[i] = {def.cost.metal, def.cost.energy, def.buildTime, def.upkeep.metal, def.upkeep.energy};
 	}
+	CENSUS_NEXT(Header);
 	out.noHelperAIs = gs->noHelperAIs;
 	out.tidal = envResHandler.GetCurrentTidalStrength();
 	out.wind = envResHandler.GetCurrentWindVec();
@@ -808,10 +996,12 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.simTime = (gamePtr != nullptr) ? gamePtr->lastFrameTime : spring_gettime();
 
 	const int numAlliances = teamHandler.ActiveAllyTeams();
+	CENSUS_NEXT(Alliances);
 	out.alliances.resize(numAlliances);
 	for (int allyTeam = 0; allyTeam < numAlliances; ++allyTeam)
 		out.alliances[allyTeam] = teamHandler.GetAllyTeam(allyTeam).allies;
 
+	CENSUS_NEXT(Header);
 	out.collisionReach = 0.0f;
 	out.globalLos.reset();
 	out.allyRadarErrorSize.fill(0.0f);
@@ -827,8 +1017,6 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.units.clear();
 	out.quadStride = quadField.GetNumQuadsX();
 	out.quadUnitIndices.clear();
-	out.unitRulesParams.clear();
-	out.featureRulesParams.clear();
 	out.unitCommands.clear();
 	out.commandDescriptions.clear();
 	out.unitCommandDescIndices.clear();
@@ -837,14 +1025,20 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.features.clear();
 	out.geothermalSpots.clear();
 	out.projectiles.clear();
-	out.teamRulesParams.clear();
-	out.playerRulesParams.clear();
-	out.gameRulesParams.clear();
 	out.ClearLazyIndices();
 
-	CaptureObjects(out, numAlliances);
+	CENSUS_NEXT(Rules);
+	auto& rulesLayout = g_rulesParamLayouts[&out];
+	rulesLayout.units.BeginCapture(out.unitRulesParams);
+	rulesLayout.features.BeginCapture(out.featureRulesParams);
+	rulesLayout.teams.BeginCapture(out.teamRulesParams);
+	rulesLayout.players.BeginCapture(out.playerRulesParams);
+
+	CENSUS_NEXT(ObjectLayout);
+	CaptureObjects CENSUS_ARGS(out, numAlliances, rulesLayout CENSUS_ARG);
 
 	// Teams
+	CENSUS_NEXT(Teams);
 	const int numTeams = teamHandler.ActiveTeams();
 	out.teams.resize(static_cast<std::size_t>(numTeams));
 	for (int t = 0; t < numTeams; ++t) {
@@ -860,6 +1054,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			ts.hasAI = skirmishAIHandler.HasSkirmishAIsInTeam(t);
 			ts.hasLeader = team->HasLeader();
 			ts.leader = team->GetLeader();
+			CENSUS_STAMP(textStart);
 			ts.side = team->GetSideName();
 			ts.controllerName = team->GetControllerName();
 			ts.options.assign(team->GetAllValues().begin(), team->GetAllValues().end());
@@ -871,6 +1066,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 					break;
 				}
 			}
+			CENSUS_ATTRIBUTE(TeamText, textStart);
 			ts.metal = team->res.metal;
 			ts.metalStorage = team->resStorage.metal;
 			ts.metalPull = team->resPrevPull.metal;
@@ -887,10 +1083,11 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 			ts.energySent = team->resSent.energy;
 			ts.unitCount = static_cast<std::uint32_t>(unitHandler.GetUnitsByTeam(t).size());
 			ts.maxUnits = team->GetMaxUnits();
-			ts.rulesParamOffset = static_cast<std::uint32_t>(out.teamRulesParams.size());
-			if (!team->modParams.empty())
-				CopyRulesParams(team->modParams, out.teamRulesParams);
-			ts.rulesParamCount = static_cast<std::uint32_t>(out.teamRulesParams.size()) - ts.rulesParamOffset;
+			CENSUS_STAMP(rulesStart);
+			[[maybe_unused]] const auto written = CaptureRulesParams<CENSUS_MEASURES>(
+				team->modParams, out.teamRulesParams, rulesLayout.teams, t, ts);
+			CENSUS_ATTRIBUTE(Rules, rulesStart);
+			CENSUS_ONLY(census->rulesBytes += written);
 			ts.currentStats = team->GetCurrentStats();
 			if (out.gameOver)
 				ts.finalStats = team->statHistory;
@@ -900,6 +1097,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	}
 
 	// Players
+	CENSUS_NEXT(Players);
 	const int numPlayers = playerHandler.ActivePlayers();
 	out.directControlWeapons.clear();
 	out.directControlUsesHeading = false;
@@ -909,9 +1107,11 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 		PlayerSnap& ps = out.players[p];
 		ps.playerId = p;
 		if (player != nullptr) {
+			CENSUS_STAMP(textStart);
 			ps.name = player->name;
 			ps.country = player->countryCode;
 			ps.options.assign(player->GetAllValues().begin(), player->GetAllValues().end());
+			CENSUS_ATTRIBUTE(PlayerText, textStart);
 			ps.cpuUsage = player->cpuUsage;
 			ps.ping = player->ping;
 			ps.rank = player->rank;
@@ -941,18 +1141,23 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 						weapon->numStockpiled, weapon->numStockpileQued, weapon->angleGood, weapon->onlyForward};
 				}
 			}
-			ps.rulesParamOffset = static_cast<std::uint32_t>(out.playerRulesParams.size());
-			if (!player->modParams.empty())
-				CopyRulesParams(player->modParams, out.playerRulesParams);
-			ps.rulesParamCount = static_cast<std::uint32_t>(out.playerRulesParams.size()) - ps.rulesParamOffset;
+			CENSUS_STAMP(rulesStart);
+			[[maybe_unused]] const auto written = CaptureRulesParams<CENSUS_MEASURES>(
+				player->modParams, out.playerRulesParams, rulesLayout.players, p, ps);
+			CENSUS_ATTRIBUTE(Rules, rulesStart);
+			CENSUS_ONLY(census->rulesBytes += written);
 		}
 	}
 
+	CENSUS_NEXT(Ghosts);
 	CUnitDrawer::CaptureGhostState(out);
+	CENSUS_NEXT(Decals);
 	out.groundDecals = groundDecals->CaptureDrawState();
+	CENSUS_NEXT(ProjectileDraw);
 	projectileDrawer->CaptureDrawState(out);
 
 	// Synced Projectiles
+	CENSUS_NEXT(Projectiles);
 	const auto& activeProjs = projectileHandler.GetActiveProjectiles(true);
 	out.projectiles.reserve(activeProjs.size());
 	int maxProjId = -1;
@@ -972,19 +1177,52 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	}
 
 	// Game rules params
-	CopyRulesParams(CSplitLuaHandle::GetGameParams(), out.gameRulesParams);
+	CENSUS_NEXT(Rules);
+	const auto& gameRulesParams = CSplitLuaHandle::GetGameParams();
+	out.gameRulesParams.resize(gameRulesParams.size());
+	[[maybe_unused]] const auto written = UpdateRulesParams<CENSUS_MEASURES>(gameRulesParams, out.gameRulesParams);
+	CENSUS_ONLY(census->rulesBytes += written);
 
 	// LOS / radar / jammer maps
 	if (losHandler != nullptr) {
+		CENSUS_NEXT(Los);
 		CaptureLosType(losHandler->los, out.losMap);
+		CENSUS_NEXT(AirLos);
 		CaptureLosType(losHandler->airLos, out.airLosMap);
+		CENSUS_NEXT(Radar);
 		CaptureLosType(losHandler->radar, out.radarMap);
+		CENSUS_NEXT(Jammer);
 		CaptureLosType(losHandler->jammer, out.jammerMap);
+		CENSUS_NEXT(Sonar);
 		CaptureLosType(losHandler->sonar, out.sonarMap);
+		CENSUS_NEXT(SonarJammer);
 		CaptureLosType(losHandler->sonarJammer, out.sonarJammerMap);
 		out.separateJammers = modInfo.separateJammers;
 	}
+	CENSUS_ONLY(census->Finish(out, *inMapDrawerModel, wroteNano));
 }
+
+void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
+{
+#ifdef RECOIL_SNAPSHOT_CENSUS
+	static const bool enabled = std::getenv("SPRING_SNAPSHOT_CENSUS") != nullptr;
+	if (enabled)
+		return CaptureSnapshotImpl<true>(gamePtr, out, &g_snapshotCensus);
+	CaptureSnapshotImpl<false>(gamePtr, out, nullptr);
+#else
+	CaptureSnapshotImpl(gamePtr, out);
+#endif
+}
+
+#undef CENSUS_ONLY
+#undef CENSUS_STAMP
+#undef CENSUS_NEXT
+#undef CENSUS_ATTRIBUTE
+#undef CENSUS_TEMPLATE
+#undef CENSUS_PARAM
+#undef CENSUS_ARGS
+#undef CENSUS_ARG
+#undef CENSUS_MEASURES
 
 void PublishSnapshot(CGame* gamePtr)
 {
@@ -1080,6 +1318,17 @@ void SimThreadMain(CGame* gamePtr)
 }
 
 } // namespace
+
+void RulesParamsChanged(RulesParamObject kind, int id)
+{
+	CheckSimAccess();
+	auto& revisions = g_rulesParamRevisions[static_cast<std::size_t>(kind)];
+	const auto index = static_cast<std::size_t>(id);
+	if (index >= revisions.size())
+		revisions.resize(index + 1);
+	++revisions[index];
+	MarkSimStateDirty();
+}
 
 bool RenderSnapshot::InRadar(const float3& pos, int allyTeam) const
 {
@@ -1562,6 +1811,12 @@ static void ClearOverlapState()
 	g_commands = 0;
 	g_unitCommands = 0;
 	g_snapshotMailbox.Reset();
+	g_rulesParamLayouts.clear();
+	for (auto& revisions : g_rulesParamRevisions)
+		revisions.clear();
+#ifdef RECOIL_SNAPSHOT_CENSUS
+	g_snapshotCensus.Reset();
+#endif
 	g_paramKeyMap.clear();
 	g_internedParamKeys.reset();
 	ClearRenderTables();

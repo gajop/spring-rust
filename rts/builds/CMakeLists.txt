@@ -71,11 +71,17 @@ macro    (create_engine_build_and_install_target targetName)
 endmacro (create_engine_build_and_install_target targetName)
 
 
+option(RECOIL_SNAPSHOT_CENSUS "Compile the opt-in render snapshot census" OFF)
+
 # This allows us to disable each build type individually at configure stage.
 macro    (add_engine_build build)
 	option(BUILD_spring-${build} "Configure the spring-${build} target." TRUE)
 	if     (BUILD_spring-${build})
 		add_subdirectory(${build})
+		if (RECOIL_SNAPSHOT_CENSUS)
+			set_property(SOURCE "${ENGINE_SRC_ROOT_DIR}/System/SimRenderBridge.cpp"
+				DIRECTORY ${build} APPEND PROPERTY COMPILE_DEFINITIONS RECOIL_SNAPSHOT_CENSUS)
+		endif()
 	endif  ()
 endmacro (add_engine_build)
 
