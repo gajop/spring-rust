@@ -32,6 +32,14 @@ macro_rules! export_module {
         };
         $crate::export_module!(@exports $slot, $environment, $module);
     };
+    ($slot:ident, $environment:ty, $module:ty, migrating) => {
+        #[cfg(not(target_arch="wasm32"))]
+        static $slot: $crate::module::NativeSlot<$environment,$module,true> = const { $crate::module::NativeSlot::new() };
+        #[cfg(not(target_arch="wasm32"))]
+        #[unsafe(no_mangle)]
+        pub static NativeModuleSupportsOverlap: u8 = 1;
+        $crate::export_module!(@exports $slot, $environment, $module);
+    };
     (@exports $slot:ident, $environment:ty, $module:ty) => {
         #[cfg(target_arch="wasm32")]
         std::thread_local! { static $slot: $crate::module::ModuleSlot<$environment,$module> = const { $crate::module::ModuleSlot::new() }; }
@@ -60,10 +68,10 @@ macro_rules! export_module {
                 let query=unsafe {query.as_ref()}.ok_or($crate::ApiError::new($crate::ErrorCode::InvalidArgument as i32))?;
                 if query.hostVersionMajor!=$crate::NATIVE_API_VERSION[0] || query.hostVersionMinor<$crate::NATIVE_API_VERSION[1] {return Err($crate::ApiError::new($crate::ErrorCode::NotAvailable as i32));}
                 $slot.begin_lifecycle();
-                result.moduleData=unsafe {slot.initialize_native(interface)?};
-                Ok(())
+                let outcome=unsafe {slot.initialize_native(interface)}.map(|data| result.moduleData=data);
+                outcome.and($slot.finish_lifecycle(slot))
             })};
-            result.error=$crate::module::error_pointer(outcome.and($slot.finish_lifecycle()));
+            result.error=$crate::module::error_pointer(outcome);
         }
         #[cfg(target_arch="wasm32")]
         # [unsafe(export_name="spring:module/initialize")]
@@ -74,8 +82,11 @@ macro_rules! export_module {
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn Shutdown(_interface:*const $crate::__sys::NativeInterface, data:*mut core::ffi::c_void, _query:*const $crate::__sys::ShutdownQuery, result:*mut $crate::__sys::ShutdownResult) {
             let Some(result)=(unsafe {result.as_mut()}) else {return;};
-            let outcome=unsafe {$slot.with_host(|slot|slot.validate_identity(data).and_then(|_|slot.shutdown()))};
-            result.error=$crate::module::error_pointer(outcome.and($slot.finish_lifecycle()));
+            let outcome=unsafe {$slot.with_host(|slot| {
+                let outcome=slot.validate_identity(data).and_then(|_|slot.shutdown());
+                outcome.and($slot.finish_lifecycle(slot))
+            })};
+            result.error=$crate::module::error_pointer(outcome);
         }
         #[cfg(target_arch="wasm32")]
         #[unsafe(export_name="spring:callin/shutdown")]

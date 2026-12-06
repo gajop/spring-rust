@@ -400,15 +400,26 @@ pub fn command_payload(bytes: &[u8]) -> Result<(i32, i32, u32, u32, u8, Vec<f32>
 /// shutdown. The module is Send so its owned state can move between serialized
 /// engine entries. A scoped Spring reference still cannot leave a callin.
 #[cfg(not(target_arch = "wasm32"))]
-pub struct NativeSlot<E: Environment, T> {
+pub struct NativeSlot<E: Environment, T, const MANAGED: bool = false> {
     gate: std::sync::OnceLock<std::sync::Arc<crate::native_thread::Gate>>,
     slot: std::cell::UnsafeCell<ModuleSlot<E, T>>,
+    locals: Option<crate::module_local::State>,
 }
 // The gate excludes concurrent accesses to the slot. Its internal Rc instance
 // clones never escape an entry. T and retained user captures are Send; no user
 // value is accessed while another engine thread owns the gate.
 #[cfg(not(target_arch = "wasm32"))]
 unsafe impl<E: Environment, T: Send> Sync for NativeSlot<E, T> {}
+/// A native module whose match state moves together between engine entries.
+///
+/// # Safety
+/// All values used in managed module locals, including aliases or retained
+/// callbacks sharing them, must be safe to move together with the module.
+/// The module must not depend on ordinary thread locals for match state.
+#[cfg(not(target_arch = "wasm32"))]
+pub unsafe trait MigratingModule: Send {}
+#[cfg(not(target_arch = "wasm32"))]
+unsafe impl<E: Environment, T: MigratingModule> Sync for NativeSlot<E, T, true> {}
 #[cfg(not(target_arch = "wasm32"))]
 impl<E: Environment, T: Module<E> + Send> Default for NativeSlot<E, T> {
     fn default() -> Self {
@@ -416,11 +427,22 @@ impl<E: Environment, T: Module<E> + Send> Default for NativeSlot<E, T> {
     }
 }
 #[cfg(not(target_arch = "wasm32"))]
-impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
+impl<E: Environment, T: Module<E> + Send, const MANAGED: bool> NativeSlot<E, T, MANAGED> {
     #[doc(hidden)]
-    pub fn begin_lifecycle(&self) {}
+    pub fn begin_lifecycle(&self) {
+        if MANAGED {
+            crate::module_local::begin();
+        }
+    }
     #[doc(hidden)]
-    pub fn finish_lifecycle(&self) -> Result<()> {
+    pub fn finish_lifecycle(&self, slot: &ModuleSlot<E, T>) -> Result<()> {
+        if MANAGED
+            && !slot.transitioning.get()
+            && slot.identity().is_null()
+            && !crate::module_local::finish()
+        {
+            return Err(ApiError::new(ErrorCode::Internal as i32));
+        }
         Ok(())
     }
 
@@ -428,6 +450,11 @@ impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
         Self {
             gate: std::sync::OnceLock::new(),
             slot: std::cell::UnsafeCell::new(ModuleSlot::new()),
+            locals: if MANAGED {
+                Some(crate::module_local::State::new())
+            } else {
+                None
+            },
         }
     }
     /// Read/invoke from the current engine thread. This cannot admit a worker.
@@ -436,7 +463,7 @@ impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
         let _entry = gate
             .enter()
             .expect("native module accessed outside engine thread");
-        call(unsafe { &*self.slot.get() })
+        self.with_slot(call)
     }
     /// # Safety
     /// Called only from an engine ABI entry for this module, with live host
@@ -454,8 +481,15 @@ impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
             gate
         });
         let _entry = unsafe { gate.enter_host() };
+        self.with_slot(call)
+    }
+
+    fn with_slot<R>(&self, call: impl for<'a> FnOnce(&'a ModuleSlot<E, T>) -> R) -> R {
         let slot = unsafe { &*self.slot.get() };
-        call(slot)
+        match &self.locals {
+            Some(locals) => locals.enter(|| call(slot)),
+            None => call(slot),
+        }
     }
 }
 
@@ -476,8 +510,8 @@ impl<E: Environment, T: Module<E>> ThreadBoundSlot<E, T> {
     pub fn begin_lifecycle(&self) {
         crate::module_local::begin();
     }
-    pub fn finish_lifecycle(&self) -> Result<()> {
-        let idle = self.with(|slot| !slot.transitioning.get() && slot.identity().is_null());
+    pub fn finish_lifecycle(&self, slot: &ModuleSlot<E, T>) -> Result<()> {
+        let idle = !slot.transitioning.get() && slot.identity().is_null();
         if idle && !crate::module_local::finish() {
             return Err(ApiError::new(ErrorCode::Internal as i32));
         }
@@ -490,5 +524,48 @@ impl<E: Environment, T: Module<E>> ThreadBoundSlot<E, T> {
     /// The host must complete the module lifecycle on the initializing thread.
     pub unsafe fn with_host<R>(&self, call: impl FnOnce(&ModuleSlot<E, T>) -> R) -> R {
         self.with(call)
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    struct Rules;
+    impl Module<crate::RulesSynced> for Rules {
+        fn initialize(_: &mut Spring<'_, crate::RulesSynced>) -> Result<Self> {
+            Ok(Self)
+        }
+    }
+    // This fixture keeps all Rc aliases inside the slot.
+    unsafe impl MigratingModule for Rules {}
+
+    #[test]
+    fn module_locals_follow_the_native_slot_between_engine_threads() {
+        crate::module_local! { static COUNTER: Rc<Cell<u32>> = Rc::new(Cell::new(0)); }
+        static RULES: NativeSlot<crate::RulesSynced, Rules, true> = NativeSlot::new();
+
+        unsafe {
+            RULES.with_host(|_| {
+                RULES.begin_lifecycle();
+                COUNTER.with(|counter| counter.set(5));
+            });
+        }
+        std::thread::spawn(|| unsafe {
+            RULES.with_host(|_| {
+                COUNTER.with(|counter| assert_eq!(counter.replace(9), 5));
+            });
+        })
+        .join()
+        .unwrap();
+        unsafe {
+            RULES.with_host(|slot| {
+                COUNTER.with(|counter| assert_eq!(counter.get(), 9));
+                RULES.finish_lifecycle(slot).unwrap();
+                RULES.begin_lifecycle();
+                COUNTER.with(|counter| assert_eq!(counter.get(), 0));
+                RULES.finish_lifecycle(slot).unwrap();
+            });
+        }
     }
 }
