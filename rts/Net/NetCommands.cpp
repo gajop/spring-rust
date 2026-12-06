@@ -618,6 +618,8 @@ void CGame::ClientReadNet()
 				lastSimFrameNetPacketTime = spring_gettime();
 
 				SimFrame();
+				if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault())
+					return;
 
 #ifdef SYNCCHECK
 				// both NETMSG_SYNCRESPONSE and NETMSG_NEWFRAME are used for ping calculation by server

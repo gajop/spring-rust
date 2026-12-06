@@ -43,3 +43,14 @@ after Intro shuts down. The dated game report holds its selected screenshots and
 
 Implementation assistance: OpenAI Codex authored these Intro changes and the matching game
 loader. Automated engine checks do not imply human visual acceptance.
+
+
+## Backend choice
+
+A game can declare `nativeSyncedModule` and `nativeUnsyncedModules` in modinfo. The values are content-relative library stems. The engine adds its platform's library prefix and extension and checks each library's exported environment. The unsynced list covers rules-unsynced and UI. A game using the existing `nativeModule` field keeps its existing loader behavior.
+
+The host's `syncedmodulebackend` mod option selects the synced rules before admission. Demos retain this option in their match script. The local `UnsyncedModuleBackend` config selects rules-unsynced, UI and Intro. The standalone menu keeps its own backend for the life of the menu controller. Wasm manifests supply local scopes without a usable native provider. The scoped native modules initialize, receive callbacks and shut down on the main thread, after the background loader completes the world and interface setup.
+
+An in-match native reload replaces each local module only after its candidate initializes. Synced modules stay loaded for the match. After a native in-game fault the engine stops advancing the simulation and shuts down native callbacks and unit-script work. A native Intro fault can switch to the Wasm Intro while loading continues.
+
+On glibc, a library with registered thread-local destructors can remain mapped after close. A native module may export `NativeModuleImageReusable` if the same image can initialize again after shutdown. Its initialization and shutdown must reset match data, including any state outside the module instance, and must join work that uses the previous state. The loader can reuse one image for identical archive bytes when the marker is present.

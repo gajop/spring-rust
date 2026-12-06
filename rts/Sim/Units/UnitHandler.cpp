@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include <cassert>
 
 #include "UnitHandler.h"
@@ -327,6 +328,7 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 
 void CUnitHandler::UpdateUnitMoveTypes()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitMovement);
 	SCOPED_TIMER("Sim::Unit::MoveType");
 
 	GroundMoveSystem::Update();
@@ -336,6 +338,7 @@ void CUnitHandler::UpdateUnitMoveTypes()
 
 void CUnitHandler::UpdateUnitLosStates()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitLosStatus);
 	ZoneScopedC(tracy::Color::Goldenrod);
 	for (CUnit* unit: activeUnits) {
 		for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at) {
@@ -347,6 +350,7 @@ void CUnitHandler::UpdateUnitLosStates()
 
 void CUnitHandler::SlowUpdateUnits()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitSlowUpdate);
 	SCOPED_TIMER("Sim::Unit::SlowUpdate");
 
 	assert(activeSlowUpdateUnit >= 0);
@@ -372,8 +376,8 @@ void CUnitHandler::SlowUpdateUnits()
 			CUnit* unit = activeUnits[i];
 
 			unit->SanityCheck();
-			unit->SlowUpdate();
-			unit->SlowUpdateWeapons();
+			{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitSlowState); unit->SlowUpdate(); }
+			{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitSlowWeapons); unit->SlowUpdateWeapons(); }
 			unit->SanityCheck();
 
 			if (!unit->isDead && unit->localModel.GetBoundariesNeedsRecalc())
@@ -392,6 +396,7 @@ void CUnitHandler::SlowUpdateUnits()
 
 void CUnitHandler::UpdateUnits()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitUpdate);
 	SCOPED_TIMER("Sim::Unit::Update");
 
 	// units created during the loop get their first update next frame
@@ -444,6 +449,7 @@ void CUnitHandler::UpdateUnits()
 
 void CUnitHandler::UpdateUnitWeapons()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitWeapons);
 	SCOPED_TIMER("Sim::Unit::Weapon");
 	for (activeUpdateUnit = 0; activeUpdateUnit < activeUnits.size(); ++activeUpdateUnit) {
 		activeUnits[activeUpdateUnit]->UpdateWeapons();
@@ -464,11 +470,12 @@ void CUnitHandler::UpdatePreFrame()
 
 void CUnitHandler::Update()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::Units);
 	inUpdateCall = true;
 
-	DeleteUnits();
+	{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitDelete); DeleteUnits(); }
 	UpdateUnitMoveTypes();
-	QueueDeleteUnits();
+	{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitDelete); QueueDeleteUnits(); }
 	UpdateUnitLosStates();
 	SlowUpdateUnits();
 	UpdateUnits();
@@ -479,6 +486,7 @@ void CUnitHandler::Update()
 
 void CUnitHandler::UpdatePostAnimation()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::ScriptPostAnimation);
 	SCOPED_TIMER("Sim::Unit::UpdatePostAnimation");
 	inUpdateCall = true;
 

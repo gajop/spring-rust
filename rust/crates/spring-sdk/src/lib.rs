@@ -286,6 +286,9 @@ unsafe impl Sync for Authority {}
 #[cfg(not(target_arch = "wasm32"))]
 thread_local! {
     static ACTIVE_OWNER: Cell<*const Authority> = const { Cell::new(core::ptr::null()) };
+}
+#[cfg(not(target_arch = "wasm32"))]
+module_local! {
     static OUTER_OWNERS: std::cell::RefCell<Vec<*const Authority>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 struct ActiveScope<'a> {
@@ -560,7 +563,7 @@ include!(concat!(
     "/../../../rts/wasm/generated/sdk/scoped_api.rs"
 ));
 
-pub use spring_sdk_internal::{cmd, consts, gl, los_state, mouse, render_profile};
+pub use spring_sdk_internal::{cmd, consts, gl, los_state, module_local, mouse, render_profile};
 #[path = "../../spring-sdk-internal/src/gfx_params.rs"]
 mod gfx_params;
 pub use gfx_params::*;

@@ -81,7 +81,7 @@
 
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct FeatureTransformMatrix {
-            pub values: Vec<f32>,
+            pub values: [f32; 16],
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -770,7 +770,7 @@
         #[inline]
         pub fn get_feature_transform_matrix(feature_id: i32) -> Result<FeatureTransformMatrix> {
             let value = crate::generated::features::get_feature_transform_matrix(feature_id)?;
-            Ok(FeatureTransformMatrix { values: value.values.into_iter().collect::<Vec<_>>() })
+            Ok(FeatureTransformMatrix { values: value.values })
         }
 
         #[inline]

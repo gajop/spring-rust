@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "MoveCtrl.h"
 
 #include "Sim/Units/Unit.h"
@@ -662,36 +664,38 @@ static void NativeSetMoveDef(const MoveCtrlMoveDefQuery* query, MoveCtrlResult* 
 
 } // namespace
 
+using spring::frame_stage::ProfiledHostCall;
+
 const MoveCtrlApi MOVE_CTRL_API = {
-	.GetUnitMoveTypeData = NativeGetUnitMoveTypeData,
-	.GetUnitEstimatedPath = NativeGetUnitEstimatedPath,
-	.MoveCtrl = NativeMoveCtrl,
-	.SetTag = NativeSetTag,
-	.GetTag = NativeGetTag,
-	.SetProgressState = NativeSetProgressState,
-	.SetMoveDef = NativeSetMoveDef,
-	.IsMoveCtrlEnabled = NativeIsMoveCtrlEnabled,
-	.SetMoveCtrlGravity = NativeSetMoveCtrlGravity,
-	.SetGroundMoveTypeMaxSpeed = NativeSetGroundMoveTypeMaxSpeed,
-	.SetMoveTypeNumeric = NativeSetMoveTypeNumeric,
-	.SetMoveTypeBoolean = NativeSetMoveTypeBoolean,
-	.SetNoBlocking = NativeSetNoBlocking,
-	.SetExtrapolate = NativeSetExtrapolate,
-	.SetPhysics = NativeSetPhysics,
-	.SetPosition = NativeSetPosition,
-	.SetVelocity = NativeSetVelocity,
-	.SetRelativeVelocity = NativeSetRelativeVelocity,
-	.SetRotation = NativeSetRotation,
-	.SetRotationVelocity = NativeSetRotationVelocity,
-	.SetHeading = NativeSetHeading,
-	.SetTrackSlope = NativeSetTrackSlope,
-	.SetTrackGround = NativeSetTrackGround,
-	.SetTrackLimits = NativeSetTrackLimits,
-	.SetGroundOffset = NativeSetGroundOffset,
-	.SetGravity = NativeSetGravity,
-	.SetDrag = NativeSetDrag,
-	.SetWindFactor = NativeSetWindFactor,
-	.SetLimits = NativeSetLimits,
-	.SetCollideStop = NativeSetCollideStop,
-	.SetLimitsStop = NativeSetLimitsStop,
+	.GetUnitMoveTypeData = ProfiledHostCall<NativeGetUnitMoveTypeData>(),
+	.GetUnitEstimatedPath = ProfiledHostCall<NativeGetUnitEstimatedPath>(),
+	.MoveCtrl = ProfiledHostCall<NativeMoveCtrl>(),
+	.SetTag = ProfiledHostCall<NativeSetTag>(),
+	.GetTag = ProfiledHostCall<NativeGetTag>(),
+	.SetProgressState = ProfiledHostCall<NativeSetProgressState>(),
+	.SetMoveDef = ProfiledHostCall<NativeSetMoveDef>(),
+	.IsMoveCtrlEnabled = ProfiledHostCall<NativeIsMoveCtrlEnabled>(),
+	.SetMoveCtrlGravity = ProfiledHostCall<NativeSetMoveCtrlGravity>(),
+	.SetGroundMoveTypeMaxSpeed = ProfiledHostCall<NativeSetGroundMoveTypeMaxSpeed>(),
+	.SetMoveTypeNumeric = ProfiledHostCall<NativeSetMoveTypeNumeric>(),
+	.SetMoveTypeBoolean = ProfiledHostCall<NativeSetMoveTypeBoolean>(),
+	.SetNoBlocking = ProfiledHostCall<NativeSetNoBlocking>(),
+	.SetExtrapolate = ProfiledHostCall<NativeSetExtrapolate>(),
+	.SetPhysics = ProfiledHostCall<NativeSetPhysics>(),
+	.SetPosition = ProfiledHostCall<NativeSetPosition>(),
+	.SetVelocity = ProfiledHostCall<NativeSetVelocity>(),
+	.SetRelativeVelocity = ProfiledHostCall<NativeSetRelativeVelocity>(),
+	.SetRotation = ProfiledHostCall<NativeSetRotation>(),
+	.SetRotationVelocity = ProfiledHostCall<NativeSetRotationVelocity>(),
+	.SetHeading = ProfiledHostCall<NativeSetHeading>(),
+	.SetTrackSlope = ProfiledHostCall<NativeSetTrackSlope>(),
+	.SetTrackGround = ProfiledHostCall<NativeSetTrackGround>(),
+	.SetTrackLimits = ProfiledHostCall<NativeSetTrackLimits>(),
+	.SetGroundOffset = ProfiledHostCall<NativeSetGroundOffset>(),
+	.SetGravity = ProfiledHostCall<NativeSetGravity>(),
+	.SetDrag = ProfiledHostCall<NativeSetDrag>(),
+	.SetWindFactor = ProfiledHostCall<NativeSetWindFactor>(),
+	.SetLimits = ProfiledHostCall<NativeSetLimits>(),
+	.SetCollideStop = ProfiledHostCall<NativeSetCollideStop>(),
+	.SetLimitsStop = ProfiledHostCall<NativeSetLimitsStop>(),
 };

@@ -591,6 +591,8 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 
 	if (CGameSetup::LoadReceivedScript(gameData->GetSetupText(), clientSetup->isHost)) {
 		assert(gameSetup->ScriptLoaded());
+		gameSetup->allowNativeOverride = clientSetup->isHost && gameSetup->onlyLocal &&
+			!gameSetup->hostDemo && gameServer != nullptr && !gameServer->GetDemoReader();
 		gu->LoadFromSetup(gameSetup);
 		gs->LoadFromSetup(gameSetup);
 		// do we really need to do this so early?

@@ -34,11 +34,12 @@ public:
 	using ModuleBytesProvider = std::function<bool(std::string_view path,
 		std::vector<std::uint8_t>& bytes, std::string& error)>;
 	bool LoadManifest(std::string_view manifest, const ModuleBytesProvider& bytesProvider,
-		std::string& error);
+		std::string& error, std::uint32_t environments = ~0u);
 	using ArchiveModuleBytesProvider = std::function<bool(std::string_view archive,
 		std::string_view path, std::vector<std::uint8_t>& bytes, std::string& error)>;
 	bool LoadManifests(const std::vector<WasmManifestSource>& sources,
-		const ArchiveModuleBytesProvider& bytesProvider, std::string& error);
+		const ArchiveModuleBytesProvider& bytesProvider, std::string& error,
+		std::uint32_t environments = ~0u);
 	bool UnloadModule(std::string_view moduleName);
 	// Local development reload. All selects only UI/RulesUnsynced/GaiaUnsynced;
 	// simulation-capable guests are never restarted from an unsynced command.

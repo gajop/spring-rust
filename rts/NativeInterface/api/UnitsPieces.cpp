@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "UnitsPieces.h"
 
 #include "Sim/Units/Unit.h"
@@ -734,26 +736,28 @@ static void NativeGetUnitScriptNames(const GetUnitScriptNamesQuery* query, GetUn
 
 } // namespace
 
+using spring::frame_stage::ProfiledHostCall;
+
 const UnitsPiecesApi UNITS_PIECES_API = {
-	.GetModelRootPiece = NativeGetModelRootPiece,
-	.GetUnitRootPiece = NativeGetUnitRootPiece,
-	.GetFeatureRootPiece = NativeGetFeatureRootPiece,
-	.GetModelPieceList = NativeGetModelPieceList,
-	.GetModelPieceMap = NativeGetModelPieceMap,
-	.GetUnitPieceList = NativeGetUnitPieceList,
-	.GetUnitPieceMap = NativeGetUnitPieceMap,
-	.GetFeaturePieceList = NativeGetFeaturePieceList,
-	.GetFeaturePieceMap = NativeGetFeaturePieceMap,
-	.GetUnitPieceInfo = NativeGetUnitPieceInfo,
-	.GetFeaturePieceInfo = NativeGetFeaturePieceInfo,
-	.GetUnitPiecePosition = NativeGetUnitPiecePosition,
-	.GetUnitPieceDirection = NativeGetUnitPieceDirection,
-	.GetUnitPiecePosDir = NativeGetUnitPiecePosDir,
-	.GetFeaturePiecePosition = NativeGetFeaturePiecePosition,
-	.GetFeaturePieceDirection = NativeGetFeaturePieceDirection,
-	.GetFeaturePiecePosDir = NativeGetFeaturePiecePosDir,
-	.GetUnitPieceMatrix = NativeGetUnitPieceMatrix,
-	.GetFeaturePieceMatrix = NativeGetFeaturePieceMatrix,
-	.GetUnitScriptPiece = NativeGetUnitScriptPiece,
-	.GetUnitScriptNames = NativeGetUnitScriptNames,
+	.GetModelRootPiece = ProfiledHostCall<NativeGetModelRootPiece>(),
+	.GetUnitRootPiece = ProfiledHostCall<NativeGetUnitRootPiece>(),
+	.GetFeatureRootPiece = ProfiledHostCall<NativeGetFeatureRootPiece>(),
+	.GetModelPieceList = ProfiledHostCall<NativeGetModelPieceList>(),
+	.GetModelPieceMap = ProfiledHostCall<NativeGetModelPieceMap>(),
+	.GetUnitPieceList = ProfiledHostCall<NativeGetUnitPieceList>(),
+	.GetUnitPieceMap = ProfiledHostCall<NativeGetUnitPieceMap>(),
+	.GetFeaturePieceList = ProfiledHostCall<NativeGetFeaturePieceList>(),
+	.GetFeaturePieceMap = ProfiledHostCall<NativeGetFeaturePieceMap>(),
+	.GetUnitPieceInfo = ProfiledHostCall<NativeGetUnitPieceInfo>(),
+	.GetFeaturePieceInfo = ProfiledHostCall<NativeGetFeaturePieceInfo>(),
+	.GetUnitPiecePosition = ProfiledHostCall<NativeGetUnitPiecePosition>(),
+	.GetUnitPieceDirection = ProfiledHostCall<NativeGetUnitPieceDirection>(),
+	.GetUnitPiecePosDir = ProfiledHostCall<NativeGetUnitPiecePosDir>(),
+	.GetFeaturePiecePosition = ProfiledHostCall<NativeGetFeaturePiecePosition>(),
+	.GetFeaturePieceDirection = ProfiledHostCall<NativeGetFeaturePieceDirection>(),
+	.GetFeaturePiecePosDir = ProfiledHostCall<NativeGetFeaturePiecePosDir>(),
+	.GetUnitPieceMatrix = ProfiledHostCall<NativeGetUnitPieceMatrix>(),
+	.GetFeaturePieceMatrix = ProfiledHostCall<NativeGetFeaturePieceMatrix>(),
+	.GetUnitScriptPiece = ProfiledHostCall<NativeGetUnitScriptPiece>(),
+	.GetUnitScriptNames = ProfiledHostCall<NativeGetUnitScriptNames>(),
 };

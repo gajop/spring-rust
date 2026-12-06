@@ -2,6 +2,7 @@
 
 /* heavily based on CobEngine.cpp */
 
+#include "System/FrameStageProfile.h"
 #include "UnitScriptEngine.h"
 
 #include <algorithm>
@@ -203,17 +204,21 @@ void CUnitScriptEngine::Tick(int deltaTime)
 {
 	SCOPED_TIMER("CUnitScriptEngine::Tick");
 
-	cobEngine->Tick(deltaTime);
+	{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ScriptCob); cobEngine->Tick(deltaTime); }
 
 	// Core-Wasm CUS tasks share the Lua unit-script animation model. Run their
 	// resumed commands after simulation callbacks have been delivered but before
 	// the engine integrates active piece animations for this frame.
-	for (auto* backend : cusBackends)
-		backend->Tick(gs->frameNum);
+	{
+		spring::frame_stage::Measure measure(spring::frame_stage::Stage::ScriptTick);
+		for (auto* backend : cusBackends)
+			backend->Tick(gs->frameNum);
+	}
 
 	// tick all (COB or LUS) script instances that have registered themselves as animating
 	{
 		ZoneScopedN("CUnitScriptEngine::Tick(MT)");
+		spring::frame_stage::Measure measure(spring::frame_stage::Stage::ScriptAnimate);
 
 		// setting currentScript = animating[i]; is not required here, only in ST section below
 		for_mt(0, animating.size(), [&](const int i) {
@@ -222,6 +227,7 @@ void CUnitScriptEngine::Tick(int deltaTime)
 	}
 	{
 		ZoneScopedN("CUnitScriptEngine::Tick(ST)");
+		spring::frame_stage::Measure measure(spring::frame_stage::Stage::ScriptFinished);
 
 		uint32_t cs = 0;
 		for (size_t i = 0; i < animating.size(); /*NO-OP*/) {
@@ -241,6 +247,6 @@ void CUnitScriptEngine::Tick(int deltaTime)
 		Sync::Assert(cs, "animating");
 	}
 
-	cobEngine->RunDeferredCallins();
+	{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ScriptCob); cobEngine->RunDeferredCallins(); }
 
 }

@@ -29,6 +29,8 @@ pub mod allegiance;
 #[cfg(feature = "alloc")]
 pub mod cus;
 #[cfg(feature = "alloc")]
+pub mod module_local;
+#[cfg(feature = "alloc")]
 pub mod render_profile;
 pub mod rules_param_los;
 

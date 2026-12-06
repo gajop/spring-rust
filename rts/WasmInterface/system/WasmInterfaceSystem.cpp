@@ -10,6 +10,7 @@
 #include "NativeInterface/api/Callins.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
+#include "System/MainDefines.h"
 #include "WasmCoreHost.h"
 #include "WasmInterface/core/host/WasmCoreValidation.h"
 #include "NativeInterface/api/RmlUi.h"
@@ -111,6 +112,8 @@ bool WasmInterfaceSystem::LoadModule(WasmModuleDescriptor descriptor, std::strin
 		std::erase_if(localReloadModules, [&](const auto& old) { return old.name == module.descriptor.name; });
 		localReloadModules.push_back(module.descriptor);
 	}
+	LOG("[Wasm] loaded %s (%s)", module.descriptor.name.c_str(),
+		WasmEnvironmentMatrix::Name(module.descriptor.environment));
 	coreModules.push_back(std::move(module));
 	std::stable_sort(coreModules.begin(), coreModules.end(),
 		[](const CoreModuleRecord& left, const CoreModuleRecord& right) {
@@ -121,7 +124,7 @@ bool WasmInterfaceSystem::LoadModule(WasmModuleDescriptor descriptor, std::strin
 }
 
 bool WasmInterfaceSystem::LoadManifest(std::string_view manifest,
-	const ModuleBytesProvider& bytesProvider, std::string& error)
+	const ModuleBytesProvider& bytesProvider, std::string& error, std::uint32_t environments)
 {
 	if (!bytesProvider) {
 		error = "Wasm module bytes provider is empty";
@@ -131,11 +134,11 @@ bool WasmInterfaceSystem::LoadManifest(std::string_view manifest,
 		[&bytesProvider](std::string_view, std::string_view path,
 			std::vector<std::uint8_t>& bytes, std::string& providerError) {
 			return bytesProvider(path, bytes, providerError);
-		}, error);
+		}, error, environments);
 }
 
 bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& sources,
-	const ArchiveModuleBytesProvider& bytesProvider, std::string& error)
+	const ArchiveModuleBytesProvider& bytesProvider, std::string& error, std::uint32_t environments)
 {
 	if (!bytesProvider) {
 		error = "Wasm archive module bytes provider is empty";
@@ -153,6 +156,8 @@ bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& s
 			return false;
 		}
 		for (auto& declaration : parsed) {
+			if ((environments & source.environments & (1u << static_cast<unsigned>(declaration.environment))) == 0)
+				continue;
 			if (std::any_of(declarations.begin(), declarations.end(), [&declaration](const auto& existing) {
 					return existing.name == declaration.name;
 				})) {
@@ -290,7 +295,7 @@ bool WasmInterfaceSystem::ReloadLocalModules(WasmEnvironment selection,
 			"replacement failed; could not restore every previous module: ") + reloadError;
 		return false;
 	}
-	LOG_L(L_NOTICE, "[ReloadWasmModules] Reloaded %zu local module(s); guest state reinitialized", replacements.size());
+	LOG_L(L_NOTICE, "[ReloadWasmModules] Reloaded " _STPF_ " local module(s); guest state reinitialized", replacements.size());
 	return true;
 }
 

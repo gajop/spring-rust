@@ -2467,12 +2467,10 @@ public:
 	}
 
 	bool Execute(const UnsyncedAction& action) const final {
-		LOG("[ReloadNativeModules] Reloading Native Modules...");
-
 		if (NativeInterfaceSystem::s_instance)
-			NativeInterfaceSystem::s_instance->Reload();
+			return NativeInterfaceSystem::s_instance->ReloadLocalNativeModules();
 
-		return true;
+		return false;
 	}
 };
 

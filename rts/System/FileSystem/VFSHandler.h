@@ -195,6 +195,7 @@ private:
 
 	bool insertAllowed = true;
 	bool removeAllowed = true;
+	bool temporaryView = false;
 };
 
 #define vfsHandler (CVFSHandler::GetGlobalInstance())

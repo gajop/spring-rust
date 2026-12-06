@@ -4,9 +4,9 @@
 
 #include <filesystem>
 #include <fstream>
-#include <random>
 
 #include "NativeInterface/NativeInterface.h"
+#include "NativeInterface/NativeModulePath.h"
 #include "NativeInterface/NativeInterfaceEventClient.h"
 #include "NativeInterface/api/RmlUi.h"
 #include "Rml/Backends/RmlUi_Backend.h"
@@ -62,60 +62,6 @@ std::string PlatformLibraryPath(const std::string& pathStem)
 #endif
 
 	return (path.parent_path() / filename).generic_string();
-}
-
-std::string GenerateRandomName(int length)
-{
-	const char charset[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-	const int charset_size = sizeof(charset) - 1;
-
-	std::random_device rd;
-	std::mt19937 gen(rd());
-	std::uniform_int_distribution<> dis(0, charset_size - 1);
-
-	std::string result;
-	result.reserve(length);
-	for (int i = 0; i < length; ++i)
-		result += charset[dis(gen)];
-	return result;
-}
-
-std::optional<fs::path> CopyToTemp(const std::string& sourcePath, const char* vfsModes)
-{
-	try {
-		const std::string extension = fs::path(sourcePath).extension().string();
-		std::string randomName = GenerateRandomName(10) + extension;
-		fs::path destPath = fs::temp_directory_path() / randomName;
-
-		if (vfsModes != nullptr) {
-			CFileHandler moduleFile(sourcePath, vfsModes);
-			std::string moduleData;
-			if (!moduleFile.FileExists()) {
-				return std::nullopt;
-			}
-			if (!moduleFile.LoadStringData(moduleData)) {
-				LOG_L(L_ERROR, "Failed to read native module: %s", sourcePath.c_str());
-				return std::nullopt;
-			}
-
-			std::ofstream output(destPath, std::ios::binary | std::ios::trunc);
-			output.write(moduleData.data(), static_cast<std::streamsize>(moduleData.size()));
-			if (!output) {
-				LOG_L(L_ERROR, "Failed to extract native module to: %s", destPath.string().c_str());
-				return std::nullopt;
-			}
-		} else {
-			if (!fs::exists(sourcePath)) {
-				return std::nullopt;
-			}
-			fs::copy_file(sourcePath, destPath, fs::copy_options::overwrite_existing);
-		}
-
-		return destPath;
-	} catch (const std::exception& e) {
-		LOG_L(L_ERROR, "Failed to prepare native module: %s", e.what());
-		return std::nullopt;
-	}
 }
 
 void RemoveNativeRmlContext(uint64_t contextHandle)
@@ -213,30 +159,31 @@ bool WasmStandaloneEnvironment::LoadManifest(const std::string& manifestPath)
 	return true;
 }
 
-bool WasmStandaloneEnvironment::TryLoadNativeDLL(const std::string& pathStem)
+bool WasmStandaloneEnvironment::TryLoadNativeDLL(const std::string& pathStem, bool intro)
 {
 	std::string resolvedPath = PlatformLibraryPath(pathStem);
 	// Menu modules live in the menu archive. Extract from the active menu VFS
 	// before falling back to a process-filesystem path for developer installs.
-	auto tempPath = CopyToTemp(resolvedPath, SPRING_VFS_MENU_BASE);
-	if (!tempPath.has_value())
-		tempPath = CopyToTemp(resolvedPath, nullptr);
-	if (!tempPath.has_value()) {
-		m_lastError += resolvedPath + ": not found or could not be copied to " + fs::temp_directory_path().string() + "\n";
-		return false;
+	CFileHandler source(resolvedPath, intro ? SPRING_VFS_MOD : SPRING_VFS_MENU_BASE);
+	std::string bytes;
+	if (source.FileExists()) {
+		if (!source.LoadStringData(bytes)) {
+			m_lastError += resolvedPath + ": could not read the archive member\n";
+			return false;
+		}
+	} else {
+		std::ifstream file(fs::path(resolvedPath), std::ios::binary);
+		if (!file) {
+			m_lastError += resolvedPath + ": not found\n";
+			return false;
+		}
+		bytes.assign(std::istreambuf_iterator<char>(file), {});
 	}
-
-	auto lib = std::unique_ptr<SharedLib>(SharedLib::Instantiate(tempPath->string()));
-#ifndef _WIN32
-	{
-		std::error_code ec;
-		fs::remove(*tempPath, ec);
-	}
-#endif
+	auto lib = LoadNativeModuleImage(
+		bytes, fs::path(resolvedPath).extension().string(), source.FileExists());
 	if (!lib) {
-		LOG_L(L_ERROR, "Failed to open native module %s", tempPath->string().c_str());
-		// An antivirus program can refuse a library written to the temp folder.
-		m_lastError += resolvedPath + ": the system did not load its copy " + tempPath->string() + " (an antivirus program can block it)\n";
+		LOG_L(L_ERROR, "Failed to extract or load native module %s", resolvedPath.c_str());
+		m_lastError += resolvedPath + ": could not extract or load the library\n";
 		return false;
 	}
 
@@ -265,35 +212,57 @@ bool WasmStandaloneEnvironment::TryLoadNativeDLL(const std::string& pathStem)
 		return false;
 	}
 
-	// Marked SDK modules must match this standalone menu environment. Legacy
-	// modules have no marker and keep their existing loading contract.
-	if (const auto* environment = static_cast<const uint32_t*>(lib->FindAddress("NativeModuleEnvironment"));
-		environment != nullptr && *environment != (1u << 5)) {
-		LOG_L(L_ERROR, "Native module environment %u is not menu", *environment);
-		m_lastError += resolvedPath + ": not a menu module\n";
+	const auto expected = intro ? WasmEnvironment::Intro : WasmEnvironment::Menu;
+	const auto* environment = static_cast<const uint32_t*>(lib->FindAddress("NativeModuleEnvironment"));
+	if (environment != nullptr && *environment != WasmEnvironmentMatrix::ApiMask(expected)) {
+		LOG_L(L_ERROR, "Native module environment %u is not %s", *environment, WasmEnvironmentMatrix::Name(expected));
+		m_lastError += resolvedPath + ": wrong standalone module environment\n";
+		return false;
+	}
+
+	auto candidate = std::make_unique<NativeInterfaceEventClient>(
+		m_nativeInterface.get(), lib.get(), m_wasmSystem.get(), !intro, false, 23253,
+		environment != nullptr ? WasmEnvironmentMatrix::Name(expected) : nullptr);
+	candidate->LoadSymbols();
+	candidate->Initialize();
+	if (!candidate->IsInitialized()) {
+		LOG_L(L_ERROR, "Native standalone module failed to initialize: %s", resolvedPath.c_str());
+		m_lastError += resolvedPath + ": failed to initialize\n";
+		NativeRmlUi::ClearOwnerContexts(candidate->ContextOwner(), RemoveNativeRmlContext);
 		return false;
 	}
 
 	RemoveEventClient();
 	m_sharedLib = std::move(lib);
+	m_eventClient = std::move(candidate);
 	m_nativeModuleLoaded = true;
+	if (!intro)
+		eventHandler.AddClient(m_eventClient.get());
 
 	LOG("Successfully loaded native module %s", resolvedPath.c_str());
-
-	m_eventClient = std::make_unique<NativeInterfaceEventClient>(
-		m_nativeInterface.get(), m_sharedLib.get(), m_wasmSystem.get(), true);
-	m_eventClient->LoadSymbols();
-	m_eventClient->Initialize();
-	if (!m_eventClient->IsInitialized()) {
-		LOG_L(L_ERROR, "Native menu module failed to initialize: %s", resolvedPath.c_str());
-		m_lastError += resolvedPath + ": failed to initialize\n";
-		RemoveEventClient();
-		m_sharedLib.reset();
-		return false;
-	}
-	eventHandler.AddClient(m_eventClient.get());
-
 	return true;
+}
+
+void WasmStandaloneEnvironment::RestoreWasmAfterNativeFault(const std::string& manifestPath)
+{
+	if (!m_nativeModuleLoaded || !m_eventClient->HasNativeFault())
+		return;
+	RemoveEventClient();
+	m_sharedLib.reset();
+	if (LoadManifest(manifestPath))
+		LOG("Loaded the Wasm intro after a native intro fault");
+}
+
+void WasmStandaloneEnvironment::DrawNativeLoadScreen()
+{
+	if (m_nativeModuleLoaded)
+		m_eventClient->DrawLoadScreen();
+}
+
+void WasmStandaloneEnvironment::NativeLoadProgress(const std::string& message, bool replaceLastLine)
+{
+	if (m_nativeModuleLoaded)
+		m_eventClient->LoadProgress(message, replaceLastLine);
 }
 
 void WasmStandaloneEnvironment::EnsureEventClient()

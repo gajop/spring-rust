@@ -38,7 +38,6 @@ public:
 	static const std::string& ActiveArchive();
 
 	bool HasWasmMenu() const;
-	void ReloadWasmMenu();
 	void DispatchWasmActivateGame();
 
 private:

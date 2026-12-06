@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include "Rendering/GL/myGL.h"
 
 #include <Rml/Backends/RmlUi_Backend.h>
@@ -154,6 +155,8 @@
 #include "fmt/ranges.h"
 
 #include "NativeInterface/NativeInterfaceSystem.h"
+#include "System/MainDefines.h"
+#include "NativeInterface/NativeModulePath.h"
 #include "WasmInterface/standalone/WasmDefsParser.h"
 #include "WasmSyncVerification.h"
 #include "WasmCoreHost.h"
@@ -205,6 +208,7 @@ CR_REG_METADATA(CGame, (
 	CR_IGNORED(loadDone),
 	CR_IGNORED(gameOver),
 	CR_IGNORED(nativeInterfaceSystem),
+	CR_IGNORED(nativeModuleSelection),
 
 	CR_IGNORED(gameDrawMode),
 	CR_MEMBER(showFPS),
@@ -289,6 +293,7 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 	envResHandler.ResetState();
 
 	modInfo.Init(modFileName);
+	nativeModuleSelection = SelectGameModules();
 
 	// needed for LuaIntro (pushes LuaConstGame)
 	assert(mapInfo == nullptr);
@@ -490,11 +495,34 @@ void CGame::Load(const std::string& mapFileName)
 		}
 	}
 
+	// Native scoped callbacks can own thread-local and non-Send state. Join the
+	// loader before initializing them so preload, play and shutdown share a thread.
+	if (!forcedQuit && !Threading::IsMainThread() && !nativeModuleSelection.sources.empty()) {
+		Watchdog::DeregisterThread(WDT_LOAD);
+		deferredLoad = true;
+		return;
+	}
+	FinishLoad(std::move(contentErrors), forcedQuit);
+}
+
+void CGame::FinishLoadOnMainThread()
+{
+	assert(Threading::IsMainThread() && deferredLoad);
+	deferredLoad = false;
+	Threading::SetGameLoadThread();
+	Watchdog::RegisterThread(WDT_LOAD);
+	FinishLoad({}, false);
+}
+
+void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
+{
+	auto& globalQuit = gu->globalQuit;
+	bool rejectedModuleAdmission = false;
+
 	// Register native event clients before save-game loading or GamePreload so
 	// native modules observe the same lifecycle boundary as Lua handles.
 	if (!forcedQuit) {
 		nativeInterfaceSystem = std::make_unique<NativeInterfaceSystem>();
-		NativeInterfaceSystem::s_instance->Reload();
 
 		// Rules modules come from the game VFS and Gaia modules from the map VFS,
 		// matching the corresponding Lua loader namespaces. Every manifest is
@@ -505,16 +533,22 @@ void CGame::Load(const std::string& mapFileName)
 		// rules, UI and job modules alike. The LuaRules/ and LuaUI/ manifests are
 		// still read, as before, for games that keep them there.
 		std::string wasmError;
-		if (!nativeInterfaceSystem->LoadWasmManifest(
-				"wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
-			!nativeInterfaceSystem->LoadWasmManifest(
-				"LuaRules/wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
-			!nativeInterfaceSystem->LoadWasmManifest(
-				"LuaGaia/wasm/manifest.txt", SPRING_VFS_MAP, wasmError) ||
-			!nativeInterfaceSystem->LoadWasmManifest(
-				"LuaUI/wasm/manifest.txt", SPRING_VFS_MOD, wasmError)) {
+		if (!nativeInterfaceSystem->LoadNativeModules(nativeModuleSelection)) {
+			LOG_L(L_ERROR, "The selected game's native simulation failed to load");
+			rejectedModuleAdmission = true;
+			forcedQuit = true;
+		} else if (nativeInterfaceSystem->AllowsWasmManifests(nativeModuleSelection) &&
+			(!nativeInterfaceSystem->LoadWasmManifest("wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
+			 !nativeInterfaceSystem->LoadWasmManifest("LuaRules/wasm/manifest.txt", SPRING_VFS_MOD, wasmError) ||
+			 !nativeInterfaceSystem->LoadWasmManifest("LuaGaia/wasm/manifest.txt", SPRING_VFS_MAP, wasmError) ||
+			 !nativeInterfaceSystem->LoadWasmManifest("LuaUI/wasm/manifest.txt", SPRING_VFS_MOD, wasmError))) {
 			contentErrors.emplace_back(wasmError);
 			nativeInterfaceSystem->UnloadAllWasmModules();
+			forcedQuit = true;
+		}
+		if (!forcedQuit && !nativeInterfaceSystem->FinalizeModuleAdmission(nativeModuleSelection)) {
+			LOG_L(L_ERROR, "The selected synced module backend is unavailable or conflicts with a Wasm provider");
+			rejectedModuleAdmission = true;
 			forcedQuit = true;
 		}
 	}
@@ -599,7 +633,9 @@ void CGame::Load(const std::string& mapFileName)
 	AddTimedJobs();
 
 	if (forcedQuit)
-		spring::exitCode = spring::EXIT_CODE_NOLOAD;
+		// Module admission follows simulation setup. Its rejection can use the
+		// normal simulation destructor, including jobs and unit scripts.
+		spring::exitCode = rejectedModuleAdmission ? spring::EXIT_CODE_FAILURE : spring::EXIT_CODE_NOLOAD;
 
 	if (!contentErrors.empty())
 		ErrorMessageBox(fmt::format("Errors:\n{}", fmt::join(contentErrors, "\n")).c_str(), "Recoil: caught content_error(s)", MBF_OK | MBF_CRASH);
@@ -1062,7 +1098,7 @@ void CGame::KillLua(bool dtor)
 		nativeInterfaceSystem->ShutdownModules();
 	// Output streams a module left open end with the game; what was written is on disk already.
 	if (const std::size_t closed = CloseGameOutputStreams(); closed > 0)
-		LOG("[Game::%s] closed %zu output stream(s) left open", __func__, closed);
+		LOG("[Game::%s] closed " _STPF_ " output stream(s) left open", __func__, closed);
 
 	// kill LuaUI here, various handler pointers are invalid in ~GuiHandler
 	LOG("[Game::%s][1] dtor=%d luaUI=%p", __func__, dtor, luaUI);
@@ -1282,6 +1318,10 @@ bool CGame::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	good_fpu_control_registers("CGame::Update");
+	if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault()) {
+		nativeInterfaceSystem->StopAfterNativeFault();
+		return true;
+	}
 
 	jobDispatcher.Update();
 	clientNet->Update();
@@ -1311,6 +1351,11 @@ bool CGame::Update()
 	}
 
 	LEAVE_SYNCED_CODE();
+
+	if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault()) {
+		nativeInterfaceSystem->StopAfterNativeFault();
+		return true;
+	}
 
 	{
 		SLuaAllocError error = {};
@@ -1602,6 +1647,12 @@ bool CGame::Draw() {
 	RmlGui::Update();
 	const spring_time currentTimePreDraw = spring_gettime();
 
+
+#ifdef RECOIL_FRAME_STAGE_PROFILE
+	if (spring::frame_stage::OutputPath() != nullptr)
+		spring::frame_stage::Measure::phase = globalRendering->drawFrame;
+#endif
+	spring::frame_stage::Frame drawProfile(spring::frame_stage::Stage::Draw, globalRendering->drawFrame);
 	SCOPED_SPECIAL_TIMER("Draw");
 	SCOPED_GL_DEBUGGROUP("Draw");
 	RenderProfile::Frame renderProfile(globalRendering->drawFrame, gs->frameNum);
@@ -1940,15 +1991,26 @@ void CGame::SimFrame() {
 
 	// everything from here is simulation
 	{
+		using spring::frame_stage::Frame;
+		using spring::frame_stage::Measure;
+		using spring::frame_stage::Stage;
+#ifdef RECOIL_FRAME_STAGE_PROFILE
+		if (spring::frame_stage::OutputPath() != nullptr)
+			Measure::phase = gs->frameNum;
+#endif
+		Frame simProfile(Stage::Sim, gs->frameNum);
 		SCOPED_SPECIAL_TIMER("Sim");
 
 		// Lua unit scripts change piece positions and orientations in eventHandler.GameFrame(gs->frameNum);
 		// so we need to save the previous unit state before it happened
-		unitHandler.UpdatePreFrame();
-		featureHandler.UpdatePreFrame();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::PreFrame);
+			unitHandler.UpdatePreFrame();
+			featureHandler.UpdatePreFrame();
+		}
 
 		{
 			SCOPED_TIMER("Sim::GameFrame");
+			spring::frame_stage::Measure measure(spring::frame_stage::Stage::GameFrame);
 
 			// keep garbage-collection rate tied to sim-speed
 			// (fixed 30Hz gc is not enough while catching up)
@@ -1957,17 +2019,19 @@ void CGame::SimFrame() {
 
 			eventHandler.GameFrame(gs->frameNum);
 		}
-		WasmCoreHost::FlushSyncedJobs();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::Jobs); WasmCoreHost::FlushSyncedJobs(); }
 
-		helper->Update();
-		readMap->Update();
-		smoothGround.UpdateSmoothMesh();
-		mapDamage->Update();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::MapAndTerrain);
+			helper->Update();
+			readMap->Update();
+			smoothGround.UpdateSmoothMesh();
+			mapDamage->Update();
+		}
 		unitHandler.Update();
-		pathManager->Update();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::Path); pathManager->Update(); }
 		projectileHandler.Update();
-		NanoParticles::system.Update();
-		featureHandler.Update();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::NanoParticles); NanoParticles::system.Update(); }
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::Features); featureHandler.Update(); }
 		{
 			/* The default GAME_SPEED is 30, which doesn't divide 1000 well,
 			 * so scripts will perceive 990ms per second. But this is fine,
@@ -1978,25 +2042,32 @@ void CGame::SimFrame() {
 			static constexpr int tickMs = 1000 / GAME_SPEED;
 
 			SCOPED_TIMER("Sim::Script");
+			spring::frame_stage::Measure measure(spring::frame_stage::Stage::Scripts);
 			unitScriptEngine->Tick(tickMs);
 
 			unitHandler.UpdatePostAnimation();
 		}
 		if (nativeInterfaceSystem != nullptr)
 			nativeInterfaceSystem->Tick(gs->frameNum);
-		envResHandler.Update();
-		losHandler->Update();
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::Environment); envResHandler.Update(); }
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::LosRadar); losHandler->Update(); }
 		// dead ghosts have to be updated in sim, after los,
 		// to make sure they represent the current knowledge correctly.
 		// should probably be split from drawer
-		CUnitDrawer::UpdateGhostedBuildings();
-		interceptHandler.Update(false);
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::GhostsAndIntercept);
+			CUnitDrawer::UpdateGhostedBuildings();
+			interceptHandler.Update(false);
+		}
 
-		teamHandler.GameFrame(gs->frameNum);
-		playerHandler.GameFrame(gs->frameNum);
-		eventHandler.GameFramePost(gs->frameNum);
-		WasmCoreHost::EndSyncedJobsFrame();
-		WasmSyncVerification::EndFrame(gs->frameNum);
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::TeamsPlayers);
+			teamHandler.GameFrame(gs->frameNum);
+			playerHandler.GameFrame(gs->frameNum);
+		}
+		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::PostFrame);
+			eventHandler.GameFramePost(gs->frameNum);
+			WasmCoreHost::EndSyncedJobsFrame();
+			WasmSyncVerification::EndFrame(gs->frameNum);
+		}
 	}
 
 	if (spring::game_perf::Enabled()) {

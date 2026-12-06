@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include "System/GamePerformanceLog.h"
 #include "System/RangesCompat.h"
 #include "UnitDef.h"
@@ -1091,7 +1092,7 @@ void CUnit::SlowUpdate()
 	}
 
 	// should not be run while being built
-	commandAI->SlowUpdate();
+	{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitCommandAI, true); commandAI->SlowUpdate(); }
 
 	moveType->SlowUpdate();
 

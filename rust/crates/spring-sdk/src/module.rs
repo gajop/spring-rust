@@ -37,6 +37,30 @@ struct Instance<E: Environment, T> {
     context: ModuleContext<E>,
     module: T,
 }
+/// A host service that runs an entry on a fresh thread and joins it before
+/// returning. A false result means the entry did not run.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub type NativeJobBootstrap = unsafe extern "C" fn(
+    unsafe extern "C" fn(*mut core::ffi::c_void),
+    *mut core::ffi::c_void,
+) -> bool;
+
+#[cfg(not(target_arch = "wasm32"))]
+static NATIVE_JOB_CONFIG: std::sync::Mutex<Option<(u32, NativeJobBootstrap)>> =
+    std::sync::Mutex::new(None);
+
+/// The native host supplies this budget and bootstrap before initialization.
+///
+/// # Safety
+/// Bootstrap must obey the synchronous lifetime and result contract of
+/// [`NativeJobBootstrap`] and remain callable until the module shuts down.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub unsafe fn configure_native_jobs(budget: u32, bootstrap: NativeJobBootstrap) {
+    *NATIVE_JOB_CONFIG.lock().unwrap() = Some((budget, bootstrap));
+}
+
 /// One module instance per engine thread, normally declared by `export_module!`.
 /// A second initialization is rejected until the first instance is shut down.
 pub struct ModuleSlot<E: Environment, T> {
@@ -72,6 +96,9 @@ impl<E: Environment, T: Module<E>> ModuleSlot<E, T> {
         let context = unsafe {
             ModuleContext::<E>::from_native_with_gate(interface, self.native_gate.borrow().clone())?
         };
+        if let Some((budget, bootstrap)) = *NATIVE_JOB_CONFIG.lock().unwrap() {
+            context.owner.jobs.borrow_mut().configure(budget, bootstrap);
+        }
         self.initialize(context)?;
         Ok(self.identity())
     }
@@ -98,7 +125,13 @@ impl<E: Environment, T: Module<E>> ModuleSlot<E, T> {
         });
         self.transitioning.set(false);
         result?;
-        self.invoke(|module, spring| module.start(spring))
+        let started = self.invoke(|module, spring| module.start(spring));
+        if started.is_err() {
+            // The host has no initialized handle on this path. Drop the instance
+            // here, including workers and retained callbacks, before returning.
+            let _ = self.shutdown();
+        }
+        started
     }
 
     /// Run a callin. Clone the instance before invoking user code so nested
@@ -256,7 +289,7 @@ pub fn wasm_boundary<R>(result: Result<R>) -> R {
 #[cfg(not(target_arch = "wasm32"))]
 thread_local! {
     static ERROR:RefCell<crate::__sys::Error>=const {RefCell::new(crate::__sys::Error {code:0,message:core::ptr::null()})};
-    static ERROR_MESSAGE:RefCell<std::ffi::CString>=RefCell::new(std::ffi::CString::default());
+    static ERROR_MESSAGE: RefCell<[u8; 64]> = const { RefCell::new([0; 64]) };
 }
 /// Error storage belongs to this thread and remains valid until the next
 /// callin error is returned. The host reads it immediately at the boundary.
@@ -278,12 +311,15 @@ fn native_error(error: ApiError) -> *const crate::__sys::Error {
         slot.code = error.code;
         ERROR_MESSAGE.with(|message| {
             let mut message = message.borrow_mut();
-            *message = std::ffi::CString::new(format!(
-                "spring-sdk module callin failed (error code {})",
+            use std::io::Write as _;
+            // A fixed-size message is enough for this prefix and any i32 code.
+            let mut buffer = &mut message[..];
+            let _ = write!(
+                buffer,
+                "spring-sdk module callin failed (error code {})\0",
                 error.code
-            ))
-            .unwrap();
-            slot.message = message.as_ptr();
+            );
+            slot.message = message.as_ptr().cast();
         });
         &*slot as *const _
     })
@@ -381,6 +417,13 @@ impl<E: Environment, T: Module<E> + Send> Default for NativeSlot<E, T> {
 }
 #[cfg(not(target_arch = "wasm32"))]
 impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
+    #[doc(hidden)]
+    pub fn begin_lifecycle(&self) {}
+    #[doc(hidden)]
+    pub fn finish_lifecycle(&self) -> Result<()> {
+        Ok(())
+    }
+
     pub const fn new() -> Self {
         Self {
             gate: std::sync::OnceLock::new(),
@@ -413,5 +456,39 @@ impl<E: Environment, T: Module<E> + Send> NativeSlot<E, T> {
         let _entry = unsafe { gate.enter_host() };
         let slot = unsafe { &*self.slot.get() };
         call(slot)
+    }
+}
+
+// A scoped engine module stays on the thread that initialized it. Thread-local
+// storage keeps non-Send add-ons and their retained state on that thread.
+#[cfg(not(target_arch = "wasm32"))]
+#[doc(hidden)]
+pub struct ThreadBoundSlot<E: Environment, T: 'static> {
+    local: &'static std::thread::LocalKey<std::mem::ManuallyDrop<ModuleSlot<E, T>>>,
+}
+#[cfg(not(target_arch = "wasm32"))]
+impl<E: Environment, T: Module<E>> ThreadBoundSlot<E, T> {
+    pub const fn new(
+        local: &'static std::thread::LocalKey<std::mem::ManuallyDrop<ModuleSlot<E, T>>>,
+    ) -> Self {
+        Self { local }
+    }
+    pub fn begin_lifecycle(&self) {
+        crate::module_local::begin();
+    }
+    pub fn finish_lifecycle(&self) -> Result<()> {
+        let idle = self.with(|slot| !slot.transitioning.get() && slot.identity().is_null());
+        if idle && !crate::module_local::finish() {
+            return Err(ApiError::new(ErrorCode::Internal as i32));
+        }
+        Ok(())
+    }
+    pub fn with<R>(&self, call: impl FnOnce(&ModuleSlot<E, T>) -> R) -> R {
+        self.local.with(|slot| call(slot))
+    }
+    /// # Safety
+    /// The host must complete the module lifecycle on the initializing thread.
+    pub unsafe fn with_host<R>(&self, call: impl FnOnce(&ModuleSlot<E, T>) -> R) -> R {
+        self.with(call)
     }
 }

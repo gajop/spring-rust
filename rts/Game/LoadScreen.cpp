@@ -16,10 +16,12 @@
 #include "Lua/LuaOpenGL.h"
 #include "Menu/LuaMenuController.h"
 #include "NativeInterface/api/Callins.h"
+#include "NativeInterface/NativeModulePath.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
 #include "WasmInterface/standalone/WasmStandaloneEnvironment.h"
+#include "Sim/Misc/ModInfo.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Fonts/glFont.h"
@@ -355,6 +357,15 @@ bool CLoadScreen::Update()
 
 	DeliverMessages();
 
+	if (game->HasDeferredLoad()) {
+		gameLoadThread.join();
+		mtLoading = false;
+		CFontTexture::sync.SetThreadSafety(false);
+		CLoadLock::SetThreadSafety(false);
+		globalRendering->MakeCurrentContext(false);
+		game->FinishLoadOnMainThread();
+	}
+
 	if (game->IsDoneLoading()) {
 		CLoadScreen::DeleteInstance();
 		FinishedLoading();
@@ -516,13 +527,13 @@ void CLoadScreen::SetLoadProgress(const std::string& text)
 void CLoadScreen::InitWasmIntro()
 {
 	m_wasmEnv = WasmStandaloneEnvironment::Create();
-	m_wasmEnv->LoadManifest("WasmIntro/manifest.json");
-	m_wasmEnv->TryLoadNativeDLL("WasmIntro/NativeIntro");
+	if (!UseNativeUnsyncedModules() || !m_wasmEnv->TryLoadNativeDLL("WasmIntro/NativeIntro", true))
+		m_wasmEnv->LoadManifest("WasmIntro/manifest.json");
 }
 
 bool CLoadScreen::HasWasmIntro() const
 {
-	return m_wasmEnv && m_wasmEnv->HasModules(WasmEnvironment::Intro);
+	return m_wasmEnv && (m_wasmEnv->HasNativeModule() || m_wasmEnv->HasModules(WasmEnvironment::Intro));
 }
 
 void CLoadScreen::DispatchWasmDrawLoadScreen()
@@ -531,6 +542,8 @@ void CLoadScreen::DispatchWasmDrawLoadScreen()
 		return;
 	// Establish the same screen state as LuaIntro, even when no Lua loader ran.
 	LuaOpenGL::EnableDrawScreenCommon();
+	m_wasmEnv->DrawNativeLoadScreen();
+	m_wasmEnv->RestoreWasmAfterNativeFault("WasmIntro/manifest.json");
 	SimpleCallinQuery query = {};
 	bool handled = false;
 	std::string error;
@@ -546,6 +559,8 @@ void CLoadScreen::DispatchWasmLoadProgress(const std::string& msg, bool replaceL
 {
 	if (!HasWasmIntro())
 		return;
+	m_wasmEnv->NativeLoadProgress(msg, replaceLastLine);
+	m_wasmEnv->RestoreWasmAfterNativeFault("WasmIntro/manifest.json");
 	LoadProgressQuery query = {
 		.message = msg.c_str(),
 		.messageLength = static_cast<uint32_t>(msg.size()),
