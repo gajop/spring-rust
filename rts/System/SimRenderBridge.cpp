@@ -979,6 +979,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 void PublishSnapshot(CGame* gamePtr)
 {
+	SCOPED_SPECIAL_TIMER("Sim::PublishSnapshot");
 	TimingInterval timing("publish");
 	auto& snapshot = g_snapshotMailbox.WriteBuffer();
 	CaptureSnapshot(gamePtr, snapshot);

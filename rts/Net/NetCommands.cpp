@@ -99,6 +99,11 @@ void CGame::SendClientProcUsage()
 
 		if (playing) {
 			const float simProcUsage = (profiler.GetTimePercentage("Sim"));
+			if (SimRenderBridge::IsRunning()) {
+				const float publishUsage = profiler.GetTimePercentage("Sim::PublishSnapshot");
+				clientNet->Send(CBaseNetProtocol::Get().SendCPUUsage(std::min(simProcUsage + publishUsage, 1.0f)));
+				return;
+			}
 			const float drawFPS = globalRendering->FPS;
 			const float drawProcUsage = (profiler.GetTimePercentage("Draw") / std::max(1.0f, drawFPS)) * globalConfig.minDrawFPS;
 			// const float totalProcUsage = simProcUsage + drawProcUsage;

@@ -60,6 +60,7 @@
 #include "System/Threading/SpringThreading.h"
 
 #ifndef DEDICATED
+#include "System/SimRenderState.h"
 #include "lib/luasocket/src/restrictions.h"
 #endif
 
@@ -912,6 +913,12 @@ void CGameServer::LagProtection()
 	// HeadlessSimShare's margin, so its load counts against that share instead
 	static const float headlessSimShare = configHandler->GetFloat("HeadlessSimShare");
 	const float localCpuScale = wantedCpuUsage / headlessSimShare;
+#elif !defined(DEDICATED)
+	// Drawing has its own thread. Leave worker headroom for sim spikes and
+	// contention on the shared pool, without charging the serial draw reserve.
+	const bool overlap = SimRenderBridge::IsRunning();
+	constexpr float overlapSimShare = 0.75f;
+	const float localCpuScale = overlap ? wantedCpuUsage / overlapSimShare : 1.0f;
 #else
 	const float localCpuScale = 1.0f;
 #endif
@@ -978,7 +985,7 @@ void CGameServer::LagProtection()
 #if defined(HEADLESS)
 		const float invSimDrawFract = headlessSimShare;
 #else
-		const float invSimDrawFract = 1.0f - globalConfig.minSimDrawBalance;
+		const float invSimDrawFract = overlap ? overlapSimShare : 1.0f - globalConfig.minSimDrawBalance;
 #endif
 		const float maxSimFrameRate = (1000.0f / gu->avgSimFrameTime.load(std::memory_order_relaxed)) * invSimDrawFract;
 

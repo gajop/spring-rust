@@ -6,6 +6,8 @@
 
 #include <tuple>
 #include <bit>
+#include <exception>
+#include <mutex>
 
 #include "Game/Camera.h"
 #include "Game/WorldDrawBounds.h"
@@ -46,6 +48,7 @@
 #include "System/SafeUtil.h"
 #include "System/StringUtil.h"
 #include "System/ScopedResource.h"
+#include "System/Threading/ThreadPool.h"
 
 #include "System/Misc/TracyDefs.h"
 
@@ -508,14 +511,22 @@ void CProjectileDrawer::CaptureDrawState(SimRenderBridge::RenderSnapshot& snapsh
 		snapshot.projectileDraw = std::make_shared<ProjectileDrawSnapshot>();
 	auto& state = *snapshot.projectileDraw;
 	state.hasPerlinObjects = perlinTexObjects > 0;
-	state.projectiles.clear();
-	state.projectileCopies.clear();
-	state.projectiles.reserve(renderProjectiles.size());
-	state.projectileCopies.reserve(renderProjectiles.size());
-	for (const auto* projectile : renderProjectiles) {
-		state.projectileCopies.push_back(ProjectileDrawSnapshot::CopyProjectile(*projectile, snapshot.frameNum));
-		state.projectiles.push_back(state.projectileCopies.back().get());
-	}
+	state.projectiles.resize(renderProjectiles.size());
+	state.projectileCopies.resize(renderProjectiles.size());
+	std::exception_ptr copyError;
+	std::mutex errorMutex;
+	for_mt_chunk(0, renderProjectiles.size(), [&](int index) {
+		try {
+			state.projectileCopies[index] = ProjectileDrawSnapshot::CopyProjectile(*renderProjectiles[index], snapshot.frameNum);
+			state.projectiles[index] = state.projectileCopies[index].get();
+		} catch (...) {
+			std::lock_guard lock(errorMutex);
+			if (copyError == nullptr)
+				copyError = std::current_exception();
+		}
+	}, 256);
+	if (copyError != nullptr)
+		std::rethrow_exception(copyError);
 
 	for (int type = MODELTYPE_3DO; type < MODELTYPE_CNT; ++type) {
 		auto& models = state.modelBins[type];
