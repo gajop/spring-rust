@@ -983,6 +983,8 @@ bool CGame::ClientReadNet()
 							dstTeam->res.metal                       += metalShare;
 							dstTeam->resReceived.metal               += metalShare;
 							dstTeam->GetCurrentStats().metalReceived += metalShare;
+							if (onSimThread)
+								SimRenderBridge::MarkSimStateDirty();
 						}
 					}
 					if (energyShare > 0.0f) {
@@ -993,6 +995,8 @@ bool CGame::ClientReadNet()
 							dstTeam->res.energy                       += energyShare;
 							dstTeam->resReceived.energy               += energyShare;
 							dstTeam->GetCurrentStats().energyReceived += energyShare;
+							if (onSimThread)
+								SimRenderBridge::MarkSimStateDirty();
 						}
 					}
 
@@ -1118,6 +1122,8 @@ bool CGame::ClientReadNet()
 						dstTeam->res.metal                       += metalShare;
 						dstTeam->resReceived.metal               += metalShare;
 						dstTeam->GetCurrentStats().metalReceived += metalShare;
+						if (onSimThread)
+							SimRenderBridge::MarkSimStateDirty();
 					}
 				}
 				if (energyShare > 0.0f) {
@@ -1128,6 +1134,8 @@ bool CGame::ClientReadNet()
 						dstTeam->res.energy                       += energyShare;
 						dstTeam->resReceived.energy               += energyShare;
 						dstTeam->GetCurrentStats().energyReceived += energyShare;
+						if (onSimThread)
+							SimRenderBridge::MarkSimStateDirty();
 					}
 				}
 
@@ -1539,7 +1547,10 @@ bool CGame::ClientReadNet()
 				}
 
 				CPlayer* sender = playerHandler.Player(playerNum);
+				const bool wasFreeFire = sender->fpsController.mouse2;
 				sender->fpsController.RecvStateUpdate(inbuf);
+				if (onSimThread && wasFreeFire != sender->fpsController.mouse2)
+					SimRenderBridge::MarkSimStateDirty();
 
 				AddTraffic(playerNum, packetCode, dataLength);
 			} break;

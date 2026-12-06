@@ -1187,6 +1187,8 @@ void CSelectedUnitsHandler::AINetOrder(int unitID, int aiTeamID, int playerID, c
 	// (fromSynced determines whether CMD_UNLOAD_UNITS uses
 	// synced or unsynced randomized position sampling, etc)
 	unit->commandAI->GiveCommand(c, playerID, true, false);
+	if (SimRenderBridge::IsSimThread())
+		SimRenderBridge::MarkSimStateDirty();
 }
 
 
