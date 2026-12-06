@@ -10,7 +10,7 @@ Recoil is an RTS engine built for large-scale games — designed to handle thous
 
 ## Sim, draw, and update frames
 
-The main loop is `Update → Draw`, repeating — see the diagram and table below for the per-phase breakdown. Each iteration first drains any queued sim-frame packets (0..N per iteration), then renders one draw frame. `CGame::Update` dispatches `SimFrame()` calls as `NETMSG_NEWFRAME` packets arrive; `CGame::Draw` runs the unsynced update phase and then renders. The sim burst is capped at ~500 ms (`minDrawFPS`) so draw always gets to run, and it's all one thread — sim and rendering are **not concurrent**; parallelism only happens *inside* a phase.
+By default the engine runs simulation and rendering serially. The main loop repeats `Update → Draw`. Each iteration first drains queued simulation-frame packets (0..N per iteration), then renders one draw frame. `CGame::Update` dispatches `SimFrame()` calls as `NETMSG_NEWFRAME` packets arrive. `CGame::Draw` runs the unsynced update phase and then renders. The simulation burst is capped at ~500 ms (`minDrawFPS`) so draw always gets to run.
 
 Conversely, if no sim frames are in the queue the main loop runs `Draw`/`UpdateUnsynced` as fast as possible — many draw iterations can pass between successive sim frames, with visuals interpolating smoothly in between via `globalRendering->timeOffset`.
 
@@ -29,6 +29,8 @@ main-loop iteration  (repeats as fast as possible)
 | **Sim frame** — `CGame::SimFrame` | fixed 30 Hz (`GAME_SPEED`) | mostly yes | advance deterministic state: units, pathing, projectiles, line-of-sight, scripts, Lua `GameFrame` |
 | **Draw frame** — `CGame::Draw` | variable | no | update phase (see below) + render world/screen |
 | **Update phase** — `CGame::UpdateUnsynced` *(inside draw frame)* | per draw frame | no | timings, interpolation, camera, GUI, sound, world-drawer prep |
+
+With `SimRenderOverlap=1`, an eligible match runs lockstep packet handling and sequential simulation ticks on a dedicated worker. `SimRenderBridge` publishes render snapshots and ordered deferred events. The main thread owns input, unsynced Wasm and rendering, and can draw from the current snapshot while the next simulation tick runs. The match reads the setting at startup. Legacy Lua game handlers, native game libraries and ineligible Wasm configurations use serial execution.
 
 ### Profiler buckets
 
