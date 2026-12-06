@@ -190,6 +190,28 @@ if [[ -n "${CONTAINER_RUNTIME_EXTRA_ARGS:-}" ]]; then
   eval "EXTRA_ARGS=($CONTAINER_RUNTIME_EXTRA_ARGS)"
 fi
 
+# Linux linker: mold when the host has an x86_64 mold release for the container
+# (it links `spring` in about 2s, against about 30s for the image's gold), else gold.
+# SPRING_BUILD_MOLD is the release directory (the one with bin/ld.mold), by default
+# ~/.local/share/spring-build/mold; an official release
+# (github.com/rui314/mold/releases, mold-X-x86_64-linux.tar.gz) runs on the image's
+# Ubuntu 18.04. SPRING_BUILD_MOLD=off keeps gold. The choice is written into the
+# build directory's CMake cache at each build, so a build directory moves between
+# the two without a fresh configure and never asks for a linker it lacks.
+export LINKER=
+if [[ "$PLATFORM" == amd64-linux ]]; then
+  LINKER=gold
+  MOLD_DIR="${SPRING_BUILD_MOLD-${XDG_DATA_HOME:-$HOME/.local/share}/spring-build/mold}"
+  if [[ -n "$MOLD_DIR" && "$MOLD_DIR" != off && -x "$MOLD_DIR/bin/ld.mold" ]]; then
+    LINKER=mold
+    EXTRA_ARGS+=(-v "$(readlink -f "$MOLD_DIR"):/opt/mold:ro")
+  fi
+fi
+
+# The image caps the ccache at 10G; the Linux cache alone outgrew that, and every
+# worktree shares the main checkout's cache (.cache/ccache-PLATFORM).
+export CCACHE_MAXSIZE="${CCACHE_MAXSIZE:-20G}"
+
 # Support running directly from Windows without WSL layer: we need to pass real
 # native Windows path to docker.
 if [[ "$OSTYPE" == "msys" || "$OSTYPE" == "cygwin" ]]; then
@@ -228,6 +250,8 @@ $RUNTIME run --platform=linux/$ARCH -i $TTY_FLAG --rm \
     -e CONFIGURE \
     -e COMPILE \
     -e CMAKE_BUILD_PARALLEL_LEVEL \
+    -e LINKER \
+    -e CCACHE_MAXSIZE \
     "${EXTRA_ARGS[@]}" \
     $IMAGE \
     bash -c '
@@ -248,7 +272,19 @@ if [[ "$(id -u)" != "$(stat -c %u /build/src)" ]]; then
 fi
 
 cd /build/src/docker-build-v2/scripts
-$CONFIGURE && ./configure.sh "$@"
+LINKER_FLAGS=()
+if [[ -n "$LINKER" ]]; then
+  [[ "$LINKER" == mold ]] && export PATH="/opt/mold/bin:$PATH"
+  for kind in EXE SHARED MODULE; do
+    LINKER_FLAGS+=("-DCMAKE_${kind}_LINKER_FLAGS=-fuse-ld=$LINKER")
+  done
+fi
+$CONFIGURE && ./configure.sh "${LINKER_FLAGS[@]}" "$@"
+if ! $CONFIGURE && [[ -n "$LINKER" && -f /build/out/CMakeCache.txt ]] &&
+   ! grep -qx "CMAKE_EXE_LINKER_FLAGS:STRING=-fuse-ld=$LINKER" /build/out/CMakeCache.txt; then
+  echo "Switching the build directory to the $LINKER linker"
+  cmake "${LINKER_FLAGS[@]}" /build/out >/dev/null
+fi
 if $COMPILE; then
   if $CONFIGURE; then
     ./compile.sh

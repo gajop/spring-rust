@@ -100,6 +100,13 @@ macro (add_spring_test target sources libraries flags)
 	endif()
 	target_link_libraries(test_${target} ${libraries} ${test_libraries})
 	set_target_properties(test_${target} PROPERTIES COMPILE_FLAGS "${flags}")
+	# The engine links with mold when docker-build-v2/build.sh finds one (SPRING_BUILD_MOLD).
+	# mold takes more members out of static libraries than gold, and several tests only link
+	# because gold leaves them out (UDPConnection.o next to the test's own copy, PoolArchive.o
+	# without FileSystem), so the tests stay on gold.
+	if(CMAKE_EXE_LINKER_FLAGS MATCHES "-fuse-ld=mold")
+		target_link_options(test_${target} PRIVATE -fuse-ld=gold)
+	endif()
 	#install(TARGETS test_${target} DESTINATION ${BINDIR})
 endmacro()
 
