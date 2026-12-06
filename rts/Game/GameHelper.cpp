@@ -4,6 +4,7 @@
 #include "GameHelper.h"
 #include "NearestUnitQuery.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "Camera.h"
@@ -43,6 +44,8 @@
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
+#include "System/SimRenderBuildPlacement.h"
 #include "System/SpringMath.h"
 #include "System/Sound/ISoundChannels.h"
 
@@ -1264,18 +1267,13 @@ float CGameHelper::GetBuildHeight(const float3& pos, const UnitDef* unitdef, boo
 			return CGround::GetHeightReal(pos.x, pos.z, synced);
 	}
 
-	const float* orgHeightMap = readMap->GetOriginalHeightMapSynced();
-	const float* curHeightMap = readMap->GetCornerHeightMapSynced();
-
-	if (!synced) {
-		orgHeightMap = readMap->GetCornerHeightMapUnsynced();
-		curHeightMap = readMap->GetCornerHeightMapUnsynced();
-	}
+	const float* curHeightMap = readMap->GetSharedCornerHeightMap(synced);
+	const float* orgHeightMap = synced ? readMap->GetOriginalHeightMapSynced() : curHeightMap;
 
 	const float maxDifHgt = unitdef->maxHeightDif;
 
-	float minHgt = readMap->GetCurrMinHeight();
-	float maxHgt = readMap->GetCurrMaxHeight();
+	float minHgt = synced ? readMap->GetCurrMinHeight() : readMap->GetDrawMinHeight();
+	float maxHgt = synced ? readMap->GetCurrMaxHeight() : readMap->GetDrawMaxHeight();
 
 	unsigned int numBorderSquares = 0;
 	float sumBorderSquareHeight = 0.0f;
@@ -1333,10 +1331,15 @@ CGameHelper::BuildSquareStatus CGameHelper::TestUnitBuildSquare(
 	bool synced,
 	std::vector<uint8_t>* statuses,
 	const std::vector<Command>* commands,
-	int threadOwner
+	int threadOwner,
+	const SimRenderBridge::RenderSnapshot* renderSnapshot,
+	const SimRenderBridge::BuildPlacementRequest* buildRequest,
+	int* featureId
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	feature = nullptr;
+	if (featureId != nullptr)
+		*featureId = -1;
 
 	const int xsize = buildInfo.GetXSize();
 	const int zsize = buildInfo.GetZSize();
@@ -1349,6 +1352,37 @@ CGameHelper::BuildSquareStatus CGameHelper::TestUnitBuildSquare(
 	const int2 xrange = int2(x1, x2);
 	const int2 zrange = int2(z1, z2);
 	const int numCells = (x2 - x1) * (z2 - z1);
+	const bool cursorQuery = renderSnapshot == nullptr;
+	if (renderSnapshot == nullptr && !synced && buildRequest == nullptr)
+		renderSnapshot = SimRenderBridge::RenderSnapshotPtr();
+	if (renderSnapshot != nullptr) {
+		const auto reply = SimRenderBridge::QueryBuildPlacement(*renderSnapshot, buildInfo, allyteam, false, cursorQuery);
+		if (featureId != nullptr && reply)
+			*featureId = reply->featureId;
+		if (statuses != nullptr) {
+			if (reply)
+				*statuses = reply->cells;
+			else
+				statuses->assign(numCells, BUILDSQUARE_OCCUPIED);
+		}
+		auto status = reply ? static_cast<BuildSquareStatus>(reply->status) : BUILDSQUARE_OCCUPIED;
+		if (commands != nullptr) {
+			std::vector<uint8_t> blocked(numCells, false);
+			size_t open = numCells;
+			for (const auto& command : *commands) {
+				if (QueuedBuildOverlap::AddBlockedCells(BuildInfo(command), buildInfo, modInfo.useYardmapsForQueuedBuildOverlap, blocked, open))
+					break;
+			}
+			for (int i = 0; i < numCells; ++i) {
+				if (!blocked[i])
+					continue;
+				status = BUILDSQUARE_BLOCKED;
+				if (statuses != nullptr)
+					(*statuses)[i] = BUILDSQUARE_BLOCKED;
+			}
+		}
+		return status;
+	}
 
 	if (statuses != nullptr)
 		statuses->assign(numCells, 0);
@@ -1358,38 +1392,37 @@ CGameHelper::BuildSquareStatus CGameHelper::TestUnitBuildSquare(
 	// const float buildHeight = GetBuildHeight(testPos, buildInfo.def, synced);
 	// const float modelHeight = (model != nullptr) ? math::fabs(model->height) : 10.0f;
 
-	sqrPos.y = GetBuildHeight(testPos, buildInfo.def, synced);
+	const bool terrainChecked = buildRequest != nullptr && !buildRequest->nativeQuery;
+	sqrPos.y = terrainChecked ? buildRequest->height : GetBuildHeight(testPos, buildInfo.def, synced);
 
 	BuildSquareStatus testStatus = BUILDSQUARE_OPEN;
 
 	if (buildInfo.def->needGeo) {
-		testStatus = BUILDSQUARE_BLOCKED;
+		if (!synced && renderSnapshot == nullptr)
+			renderSnapshot = SimRenderBridge::RenderSnapshotPtr();
 
-		QuadFieldQuery qfQuery;
-		qfQuery.threadOwner = threadOwner;
-		quadField.GetFeaturesExact(qfQuery, testPos, std::max(xsize, zsize) * 6);
-
-		const int mindx = xsize * (SQUARE_SIZE >> 1) - (SQUARE_SIZE >> 1);
-		const int mindz = zsize * (SQUARE_SIZE >> 1) - (SQUARE_SIZE >> 1);
-
-		// look for a nearby geothermal feature if we need one
-		for (const CFeature* f: *qfQuery.features) {
-			if (!f->def->geoThermal)
-				continue;
-
-			const float dx = math::fabs(f->pos.x - testPos.x);
-			const float dz = math::fabs(f->pos.z - testPos.z);
-
-			if (dx < mindx && dz < mindz) {
-				testStatus = BUILDSQUARE_OPEN;
-				break;
-			}
+		bool foundGeo;
+		if (renderSnapshot != nullptr) {
+			// The live QuadField query also writes its visitation stamps.
+			foundGeo = renderSnapshot->HasGeothermalSpot(testPos, xsize, zsize);
+		} else {
+			QuadFieldQuery qfQuery;
+			qfQuery.threadOwner = threadOwner;
+			quadField.GetFeaturesExact(qfQuery, testPos, std::max(xsize, zsize) * 6);
+			const int mindx = xsize * (SQUARE_SIZE >> 1) - (SQUARE_SIZE >> 1);
+			const int mindz = zsize * (SQUARE_SIZE >> 1) - (SQUARE_SIZE >> 1);
+			foundGeo = std::ranges::any_of(*qfQuery.features, [&](const CFeature* candidate) {
+				return candidate->def->geoThermal &&
+					math::fabs(candidate->pos.x - testPos.x) < mindx &&
+					math::fabs(candidate->pos.z - testPos.z) < mindz;
+			});
 		}
+		testStatus = foundGeo ? BUILDSQUARE_OPEN : BUILDSQUARE_BLOCKED;
 	}
 
 	// Units update their positions on slow update. Synced code must avoid building and trapping
 	// units - so check that all nearby mobile units have correctly accurate positions up to date.
-	if (synced)
+	if (synced && buildRequest == nullptr)
 	{
 		assert(!ThreadPool::IsInMultiThreadedSection());
 
@@ -1449,8 +1482,8 @@ CGameHelper::BuildSquareStatus CGameHelper::TestUnitBuildSquare(
 		}
 	} else {
 		// out of map?
-		if (static_cast<unsigned>(x1) > mapDims.mapx || static_cast<unsigned>(x2) > mapDims.mapx ||
-			static_cast<unsigned>(z1) > mapDims.mapy || static_cast<unsigned>(z2) > mapDims.mapy) {
+		if (!terrainChecked && (static_cast<unsigned>(x1) > mapDims.mapx || static_cast<unsigned>(x2) > mapDims.mapx ||
+			static_cast<unsigned>(z1) > mapDims.mapy || static_cast<unsigned>(z2) > mapDims.mapy)) {
 			return BUILDSQUARE_BLOCKED;
 		}
 
@@ -1460,14 +1493,13 @@ CGameHelper::BuildSquareStatus CGameHelper::TestUnitBuildSquare(
 				sqrPos.x = x * SQUARE_SIZE;
 				sqrPos.z = z * SQUARE_SIZE;
 
-				const BuildSquareStatus sqrStatus = TestBuildSquare(sqrPos, xrange, zrange, buildInfo, moveDef, feature, allyteam, synced);
+				const int index = (z - z1) * xsize + x - x1;
+				const auto sqrStatus = terrainChecked && !buildRequest->allowedTerrain[index] ? BUILDSQUARE_BLOCKED
+					: TestBuildSquare(sqrPos, xrange, zrange, buildInfo, moveDef, feature, allyteam, synced, terrainChecked);
+				if (statuses != nullptr)
+					(*statuses)[index] = sqrStatus;
 
-				if (statuses != nullptr) {
-					const int idx = (z - z1) * (x2 - x1) + (x - x1);
-					(*statuses)[idx] = sqrStatus;
-				}
-
-				if ((testStatus = std::min(testStatus, sqrStatus)) == BUILDSQUARE_BLOCKED) {
+				if ((testStatus = std::min(testStatus, sqrStatus)) == BUILDSQUARE_BLOCKED && (buildRequest == nullptr || statuses == nullptr)) {
 					return BUILDSQUARE_BLOCKED;
 				}
 			}
@@ -1485,7 +1517,8 @@ CGameHelper::BuildSquareStatus CGameHelper::TestBuildSquare(
 	const MoveDef* moveDef,
 	CFeature*& feature,
 	int allyteam,
-	bool synced
+	bool synced,
+	bool terrainChecked
 ) {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(pos.IsInBounds());
@@ -1493,10 +1526,9 @@ CGameHelper::BuildSquareStatus CGameHelper::TestBuildSquare(
 	const int sqx = unsigned(pos.x) / SQUARE_SIZE;
 	const int sqz = unsigned(pos.z) / SQUARE_SIZE;
 
-	const float groundHeight = CGround::GetApproximateHeightUnsafe(sqx, sqz, synced);
 	const UnitDef* unitDef = buildInfo.def;
 
-	if (!CheckTerrainConstraints(unitDef, moveDef, pos.y, groundHeight, CGround::GetSlope(pos.x, pos.z, synced)))
+	if (!terrainChecked && !CheckTerrainConstraints(unitDef, moveDef, pos.y, CGround::GetApproximateHeightUnsafe(sqx, sqz, synced), CGround::GetSlope(pos.x, pos.z, synced)))
 		return BUILDSQUARE_BLOCKED;
 
 	if (!buildingMaskMap.TestTileMaskUnsafe(sqx >> 1, sqz >> 1, unitDef->buildingMask))

@@ -88,8 +88,11 @@ void S3DModel::SetPieceMatrices()
 {
 	auto* rootPiece = GetRootPiece();
 	rootPiece->SetPieceTransform(Transform());
+}
 
-	// use this occasion and copy bpose matrices
+void S3DModel::AllocateBindPose()
+{
+	traAlloc = ScopedTransformMemAlloc(numPieces);
 	for (size_t i = 0; i < pieceObjects.size(); ++i) {
 		const auto* po = pieceObjects[i];
 		traAlloc.UpdateForced(i, po->bposeTransform);
@@ -102,10 +105,6 @@ void S3DModel::FlattenPieceTree(S3DModelPiece* root)
 
 	pieceObjects.clear();
 	pieceObjects.reserve(numPieces);
-
-	// force mutex just in case this is called from modelLoader.ProcessVertices()
-	// TODO: pass to S3DModel if it is created from LoadModel(ST) or from ProcessVertices(MT)
-	traAlloc = ScopedTransformMemAlloc(numPieces);
 
 	std::vector<S3DModelPiece*> stack = { root };
 

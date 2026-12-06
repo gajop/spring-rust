@@ -873,14 +873,33 @@ size_t CSound::MakeItemFromDef(const SoundItemNameMap& itemDef)
 }
 
 
+void CSound::UpdateListener(const float3& position, const float3& direction, const float3& up)
+{
+	std::lock_guard lock(listenerMutex);
+	listenerPose = {position, direction, up};
+	updateListener = true;
+}
+
+float3 CSound::GetListenerPos() const
+{
+	std::lock_guard lock(listenerMutex);
+	return listenerPose.position;
+}
+
 void CSound::UpdateListenerReal()
 {
 	// call from sound thread, cause OpenAL calls tend to cause L2 misses and so are slow (no reason to call them from mainthread)
 	if (!updateListener)
 		return;
 
-	updateListener = false;
+	ListenerPose pose;
+	{
+		std::lock_guard lock(listenerMutex);
+		pose = listenerPose;
+		updateListener = false;
+	}
 
+	const auto& myPos = pose.position;
 	const float3 myPosInMeters = myPos * ELMOS_TO_METERS;
 	alListener3f(AL_POSITION, myPosInMeters.x, myPosInMeters.y, myPosInMeters.z);
 
@@ -909,6 +928,8 @@ void CSound::UpdateListenerReal()
 	alListener3f(AL_VELOCITY, velocityAvg.x, velocityAvg.y, velocityAvg.z);
 	*/
 
+	const auto& camDir = pose.direction;
+	const auto& camUp = pose.up;
 	ALfloat ListenerOri[] = {camDir.x, camDir.y, camDir.z, camUp.x, camUp.y, camUp.z};
 	alListenerfv(AL_ORIENTATION, ListenerOri);
 	CheckError("[Sound::UpdateListener]");

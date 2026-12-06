@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "IWater.h"
+#include <atomic>
 #include "ISky.h"
 #include "BasicWater.h"
 #include "AdvWater.h"
@@ -15,7 +16,8 @@
 #include "Rendering/Units/UnitDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleRenderer.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
-#include "Sim/Projectiles/ExplosionListener.h"
+#include "Rendering/SnapshotWorldRenderer.h"
+#include "System/SimRenderBridge.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
@@ -36,15 +38,30 @@ IWater::IWater()
 	: drawReflection(false)
 	, drawRefraction(false)
 	, wireFrameMode(false)
-{
-	CExplosionCreator::AddExplosionListener(this);
-}
+{}
 
 std::unique_ptr<IWater> IWater::water = nullptr;
+static std::atomic<bool> dynamicWater{false};
 
-void IWater::ExplosionOccurred(const CExplosionParams& event) {
-	RECOIL_DETAILED_TRACY_ZONE;
-	AddExplosion(event.pos, event.damages.GetDefault(), event.craterAreaOfEffect);
+bool IWater::BlocksWakeProjectiles()
+{
+	return dynamicWater.load(std::memory_order_relaxed);
+}
+
+void IWater::NotifyExplosion(const float3& pos, float strength, float size)
+{
+	if (SimRenderBridge::IsSimThread()) {
+		if (BlocksWakeProjectiles())
+			SimRenderBridge::QueueWaterExplosion(pos, strength, size);
+	} else if (water != nullptr) {
+		water->AddExplosion(pos, strength, size);
+	}
+}
+
+void IWater::KillWater()
+{
+	dynamicWater.store(false, std::memory_order_relaxed);
+	water.reset();
 }
 
 void IWater::SetModelClippingPlane(const double* planeEq) {
@@ -133,6 +150,7 @@ void IWater::SetWater(int rendererMode)
 
 	if (water == nullptr)
 		water = std::make_unique<CBasicWater>();
+	dynamicWater.store(water->GetID() == WATER_RENDERER_DYNAMIC, std::memory_order_relaxed);
 }
 
 
@@ -160,13 +178,23 @@ void IWater::DrawReflections(const double* clipPlaneEqs, bool drawGround, bool d
 
 		// rest needs the plane in model-space; V is combined with P
 		SetModelClippingPlane(&clipPlaneEqs[4]);
-		unitDrawer->Draw(true);
-		featureDrawer->Draw(true);
-		projectileDrawer->DrawOpaque(true);
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		if (snap != nullptr) {
+			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
+			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
+		} else {
+			unitDrawer->Draw(true, false);
+			featureDrawer->Draw(true, false);
+		}
+		projectileDrawer->DrawOpaque(true, false);
 
-		// transparent
-		unitDrawer->DrawAlphaPass(true);
-		featureDrawer->DrawAlphaPass(true);
+		if (snap != nullptr) {
+			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+		} else {
+			unitDrawer->DrawAlphaPass(true, false);
+			featureDrawer->DrawAlphaPass(true, false);
+		}
 		projectileDrawer->DrawAlpha(true, false, true, false);
 		NanoParticles::Draw(true, false, true, false);
 		// sun-disc does not blend well with water
@@ -203,15 +231,26 @@ void IWater::DrawRefractions(const double* clipPlaneEqs, bool drawGround, bool d
 
 
 		SetModelClippingPlane(&clipPlaneEqs[4]);
-		unitDrawer->Draw(false, true);
-		featureDrawer->Draw(false, true);
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		if (snap != nullptr) {
+			SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
+			SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
+		} else {
+			unitDrawer->Draw(false, true);
+			featureDrawer->Draw(false, true);
+		}
 		projectileDrawer->DrawOpaque(false, true);
 
-		// transparent
-		unitDrawer->DrawAlphaPass(false, true);
-		featureDrawer->DrawAlphaPass(false, true);
+		if (snap != nullptr) {
+			SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+		} else {
+			unitDrawer->DrawAlphaPass(false, true);
+			featureDrawer->DrawAlphaPass(false, true);
+		}
 		projectileDrawer->DrawAlpha(false, true, false, true);
 		NanoParticles::Draw(false, true, false, true);
+
 
 		eventHandler.DrawWorldRefraction();
 		glDisable(GL_CLIP_PLANE2);

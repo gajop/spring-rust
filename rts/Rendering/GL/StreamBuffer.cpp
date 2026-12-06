@@ -1,5 +1,8 @@
 #include "StreamBuffer.h"
 
+#include <chrono>
+#include <thread>
+
 #include "VBO.h"
 
 #include "System/ContainerUtil.h"
@@ -8,6 +11,7 @@
 #include "Rendering/GlobalRenderingInfo.h"
 
 #include "System/Misc/TracyDefs.h"
+#include "System/SimRenderTiming.h"
 
 
 //////////////////////////////////////////////////////////////////////
@@ -61,19 +65,23 @@ void IStreamBufferConcept::WaitBuffer(GLsync& syncObj) const
 	if (!glIsSync(syncObj))
 		return;
 
-	uint32_t gWaitCount = 0;
-	while (true) {
-		GLenum waitReturn = glClientWaitSync(syncObj, GL_SYNC_FLUSH_COMMANDS_BIT, 1);
-		if (waitReturn == GL_ALREADY_SIGNALED || waitReturn == GL_CONDITION_SATISFIED)
-			break;
-
-		gWaitCount++;
+	GLenum status = glClientWaitSync(syncObj, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+	if (status == GL_TIMEOUT_EXPIRED) {
+		SimRenderBridge::TimingInterval wait("gpu-stream-wait", SimRenderBridge::CollectIntervals(), true);
+		// A GPU-bound frame can hold this slot for milliseconds. Let the sim
+		// and job workers use the CPU while waiting for the slot to retire.
+		do {
+			std::this_thread::sleep_for(std::chrono::microseconds(100));
+			status = glClientWaitSync(syncObj, 0, 0);
+		} while (status == GL_TIMEOUT_EXPIRED);
+		wait.Finish();
+	}
+	if (status == GL_WAIT_FAILED) {
+		LOG_L(L_ERROR, "[%s] Fence wait failed for stream buffer %u (%s)", __func__, id, name.c_str());
+		glFinish();
 	}
 	glDeleteSync(syncObj);
 	syncObj = {};
-
-	if (gWaitCount > 0)
-		LOG_L(L_DEBUG, "[IStreamBuffer::WaitBuffer] Detected non-zero (%u) wait spins on stream buffer (%u, %s). Consider increasing numBuffers", gWaitCount, id, name.c_str());
 }
 
 void IStreamBufferConcept::CreateBuffer(uint32_t byteBufferSize, uint32_t newUsage)

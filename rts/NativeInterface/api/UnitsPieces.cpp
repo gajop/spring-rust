@@ -3,6 +3,8 @@
 #include "System/FrameStageProfile.h"
 
 #include "UnitsPieces.h"
+#include "NativeInterface/WasmUiVisibility.h"
+#include "System/SimRenderBridge.h"
 
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -55,6 +57,14 @@ static void NativeGetUnitRootPiece(const GetUnitRootPieceQuery* query, GetUnitRo
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->model != nullptr)
+			result->rootPiece = static_cast<int32_t>(u->model->GetRootPieceIndex() + 1);
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -71,6 +81,14 @@ static void NativeGetFeatureRootPiece(const GetFeatureRootPieceQuery* query, Get
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (f->model != nullptr)
+			result->rootPiece = static_cast<int32_t>(f->model->GetRootPieceIndex() + 1);
 		return;
 	}
 
@@ -152,6 +170,21 @@ static void NativeGetUnitPieceList(const GetUnitPieceListQuery* query, GetUnitPi
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->pieceCount == 0) return;
+		stringStorage.reserve(u->pieceCount);
+		pointerStorage.resize(u->pieceCount);
+		for (uint32_t i = 0; i < u->pieceCount; ++i) {
+			const auto& p = snap->pieces[u->pieceOffset + i];
+			pointerStorage[i] = CopyString((p.original != nullptr) ? p.original->name : "");
+		}
+		result->names = pointerStorage.data();
+		result->count = u->pieceCount;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -192,6 +225,22 @@ static void NativeGetUnitPieceMap(const GetUnitPieceMapQuery* query, GetUnitPiec
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (u->pieceCount == 0) return;
+		stringStorage.reserve(u->pieceCount);
+		pieceMapEntries.resize(u->pieceCount);
+		for (uint32_t i = 0; i < u->pieceCount; ++i) {
+			const auto& p = snap->pieces[u->pieceOffset + i];
+			const std::string name = (p.original != nullptr) ? p.original->name : "";
+			pieceMapEntries[i].name = CopyString(name);
+			pieceMapEntries[i].pieceNum = static_cast<int32_t>(i + 1);
+		}
+		result->entries = pieceMapEntries.data();
+		result->count = u->pieceCount;
+		return;
+	}
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -231,6 +280,21 @@ static void NativeGetFeaturePieceList(const GetFeaturePieceListQuery* query, Get
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (f->pieceCount == 0) return;
+		stringStorage.reserve(f->pieceCount);
+		pointerStorage.resize(f->pieceCount);
+		for (uint32_t i = 0; i < f->pieceCount; ++i) {
+			const auto& p = snap->pieces[f->pieceOffset + i];
+			pointerStorage[i] = CopyString((p.original != nullptr) ? p.original->name : "");
+		}
+		result->names = pointerStorage.data();
+		result->count = f->pieceCount;
 		return;
 	}
 
@@ -275,6 +339,22 @@ static void NativeGetFeaturePieceMap(const GetFeaturePieceMapQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (f->pieceCount == 0) return;
+		stringStorage.reserve(f->pieceCount);
+		pieceMapEntries.resize(f->pieceCount);
+		for (uint32_t i = 0; i < f->pieceCount; ++i) {
+			const auto& p = snap->pieces[f->pieceOffset + i];
+			const std::string name = (p.original != nullptr) ? p.original->name : "";
+			pieceMapEntries[i].name = CopyString(name);
+			pieceMapEntries[i].pieceNum = static_cast<int32_t>(i + 1);
+		}
+		result->entries = pieceMapEntries.data();
+		result->count = f->pieceCount;
+		return;
+	}
 	const CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -355,6 +435,17 @@ static void NativeGetUnitPieceInfo(const GetUnitPieceInfoQuery* query, GetUnitPi
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= u->pieceCount)
+			return;
+		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		if (FillPieceInfo(p.original, query->pieceNum, result->info))
+			result->exists = true;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -390,6 +481,17 @@ static void NativeGetFeaturePieceInfo(const GetFeaturePieceInfoQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= f->pieceCount)
+			return;
+		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		if (FillPieceInfo(p.original, query->pieceNum, result->info))
+			result->exists = true;
+		return;
+	}
+
 	const CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -418,6 +520,19 @@ static void NativeGetUnitPiecePosition(const GetUnitPiecePositionQuery* query, G
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= u->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const float3 pos = p.currentTransform.t;
+		result->position = {pos.x, pos.y, pos.z};
 		return;
 	}
 
@@ -452,6 +567,19 @@ static void NativeGetUnitPieceDirection(const GetUnitPieceDirectionQuery* query,
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= u->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const float3 dir = p.GetEmitDir();
+		result->direction = {dir.x, dir.y, dir.z};
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -480,6 +608,24 @@ static void NativeGetUnitPiecePosDir(const GetUnitPiecePosDirQuery* query, GetUn
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= u->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const float3 err = WasmUiVisibility::EffectiveUnitErrorVector(*u, *snap);
+		const float3 emitPos = p.GetEmitPos();
+		const float3 emitDir = p.GetEmitDir();
+		const float3 pos = u->pos + err + u->rightdir * emitPos.x + u->updir * emitPos.y + u->frontdir * emitPos.z;
+		const float3 dir =                u->rightdir * emitDir.x + u->updir * emitDir.y + u->frontdir * emitDir.z;
+		result->posDir.position  = {pos.x, pos.y, pos.z};
+		result->posDir.direction = {dir.x, dir.y, dir.z};
 		return;
 	}
 
@@ -518,6 +664,19 @@ static void NativeGetFeaturePiecePosition(const GetFeaturePiecePositionQuery* qu
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= f->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const float3 pos = p.currentTransform.t;
+		result->position = {pos.x, pos.y, pos.z};
+		return;
+	}
+
 	const CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -549,6 +708,19 @@ static void NativeGetFeaturePieceDirection(const GetFeaturePieceDirectionQuery* 
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= f->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const float3 dir = p.GetEmitDir();
+		result->direction = {dir.x, dir.y, dir.z};
+		return;
+	}
+
 	const CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -574,6 +746,23 @@ static void NativeGetFeaturePiecePosDir(const GetFeaturePiecePosDirQuery* query,
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= f->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const float3 emitPos = p.GetEmitPos();
+		const float3 emitDir = p.GetEmitDir();
+		const float3 pos = f->pos + f->rightdir * emitPos.x + f->updir * emitPos.y + f->frontdir * emitPos.z;
+		const float3 dir =          f->rightdir * emitDir.x + f->updir * emitDir.y + f->frontdir * emitDir.z;
+		result->posDir.position  = {pos.x, pos.y, pos.z};
+		result->posDir.direction = {dir.x, dir.y, dir.z};
 		return;
 	}
 
@@ -612,6 +801,19 @@ static void NativeGetUnitPieceMatrix(const GetUnitPieceMatrixQuery* query, GetUn
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= u->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const auto matrix = p.GetModelSpaceMatrix();
+		std::ranges::copy(matrix.m, result->matrix.m);
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -641,6 +843,19 @@ static void NativeGetFeaturePieceMatrix(const GetFeaturePieceMatrixQuery* query,
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->pieceNum <= 0 || static_cast<uint32_t>(query->pieceNum - 1) >= f->pieceCount) {
+			result->error = &INVALID_PIECE_ERROR;
+			return;
+		}
+		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
+		const auto matrix = p.GetModelSpaceMatrix();
+		std::ranges::copy(matrix.m, result->matrix.m);
+		return;
+	}
+
 	const CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -665,7 +880,7 @@ static void NativeGetFeaturePieceMatrix(const GetFeaturePieceMatrixQuery* query,
 static void NativeGetUnitScriptPiece(const GetUnitScriptPieceQuery* query, GetUnitScriptPieceResult* result) {
 	result->error = nullptr;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -697,7 +912,7 @@ static void NativeGetUnitScriptNames(const GetUnitScriptNamesQuery* query, GetUn
 	result->names = nullptr;
 	result->count = 0;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}

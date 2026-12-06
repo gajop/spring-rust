@@ -18,6 +18,7 @@
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/SimRenderBridge.h"
 #include "Map/ReadMap.h"
 
 namespace {
@@ -74,7 +75,7 @@ static void ApplyLightParams(const LightParams& params, GL::Light& light)
 
 static bool AddTrackingTarget(const AddLightTrackingTargetQuery* query, GL::LightHandler* handler, GL::Light* light)
 {
-	if (handler == nullptr || light == nullptr)
+	if (handler == nullptr || light == nullptr || SimRenderBridge::RenderSnapshotPtr() != nullptr)
 		return false;
 
 	bool ret = false;
@@ -197,6 +198,11 @@ static void NativeSetMapLightTrackingState(const SetMapLightTrackingStateQuery* 
 	result->error = nullptr;
 	result->success = false;
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
 	GL::LightHandler* handler = GetMapLightHandler();
 	if (handler == nullptr) {
 		return;
@@ -225,6 +231,11 @@ static void NativeSetModelLightTrackingState(const SetModelLightTrackingStateQue
 	result->error = nullptr;
 	result->success = false;
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
 	GL::LightHandler* handler = GetModelLightHandler();
 	if (handler == nullptr) {
 		return;
@@ -252,6 +263,11 @@ static void NativeAddLightTrackingTarget(const AddLightTrackingTargetQuery* quer
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 
 	// Try map lights first, then model lights
 	GL::LightHandler* handler = GetMapLightHandler();

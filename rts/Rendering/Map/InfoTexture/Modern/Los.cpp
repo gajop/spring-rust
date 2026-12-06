@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/SimRenderBridge.h"
+
 #include "Los.h"
 #include "Map/ReadMap.h"
 #include "Game/GlobalUnsynced.h"
@@ -117,7 +119,8 @@ void CLosTexture::Update()
 	if (!texture.IsValid())
 		return;
 
-	if (losHandler->GetGlobalLOS(gu->myAllyTeam)) {
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	if (snapshot != nullptr ? snapshot->globalLos.Contains(gu->myAllyTeam) : losHandler->GetGlobalLOS(gu->myAllyTeam)) {
 		fbo.Bind();
 		glViewport(0, 0, texSize.x, texSize.y);
 		glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
@@ -133,11 +136,11 @@ void CLosTexture::Update()
 	static std::vector<uint8_t> infoTexMem;
 	infoTexMem.resize(texSize.x * texSize.y);
 
-	const auto& myLos = losHandler->los.losMaps[gu->myAllyTeam].GetLosMap();
-	assert(myLos.size() == texSize.x * texSize.y);
+	const auto* myLos = snapshot != nullptr ? snapshot->losMap.allyMaps[gu->myAllyTeam].data()
+		: losHandler->los.losMaps[gu->myAllyTeam].GetLosMap().data();
 
 	auto binding = uploadTex.ScopedBind();
-	uploadTex.UploadImage(myLos.data());
+	uploadTex.UploadImage(myLos);
 
 	// do post-processing on the gpu (los-checking & scaling)
 	{

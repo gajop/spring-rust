@@ -54,6 +54,7 @@ void CPlayerHandler::LoadFromSetup(const CGameSetup* setup)
 int CPlayerHandler::Player(const std::string& name) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	SimRenderBridge::CheckSimAccess();
 	const auto pred = [&name](const CPlayer& player) { return (player.name == name); };
 	const auto iter = std::find_if(players.begin(), players.end(), pred);
 
@@ -75,6 +76,7 @@ void CPlayerHandler::PlayerLeft(int id, unsigned char reason)
 unsigned int CPlayerHandler::NumActivePlayersInTeam(int teamId) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	SimRenderBridge::CheckSimAccess();
 	unsigned int n = 0;
 
 	for (const CPlayer& player: players) {
@@ -88,6 +90,7 @@ unsigned int CPlayerHandler::NumActivePlayersInTeam(int teamId) const
 std::vector<int> CPlayerHandler::ActivePlayersInTeam(int teamId) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	SimRenderBridge::CheckSimAccess();
 	std::vector<int> playersInTeam;
 
 	for (const CPlayer& player: players) {

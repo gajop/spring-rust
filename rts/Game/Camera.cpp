@@ -321,7 +321,7 @@ void CCamera::UpdateViewRange()
 	const float maxEdgeDistX = std::max(pos.x, float3::maxxpos - pos.x);
 	const float maxEdgeDistZ = std::max(pos.z, float3::maxzpos - pos.z);
 	const float maxEdgeDist  = math::sqrt(Square(maxEdgeDistX) + Square(maxEdgeDistZ));
-	const float mapMinHeight = readMap->GetCurrMinHeight();
+	const float mapMinHeight = readMap->GetDrawMinHeight();
 
 	float wantedViewRange = 0.0f;
 

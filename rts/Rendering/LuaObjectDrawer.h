@@ -43,6 +43,11 @@ public:
 	static bool AddShadowMaterialObject(CSolidObject* obj, LuaObjType objType);
 
 	static void DrawOpaqueMaterialObjects(LuaObjType objType, bool deferredPass);
+	static const LuaObjectMaterialData* GetMaterialData(const CSolidObject* obj, LuaObjType objType);
+	static LuaObjectMaterialData* GetMaterialData(CSolidObject* obj, LuaObjType objType);
+	static void SetMaterialDrawState(LuaObjType objType, LuaMatType matType);
+	static void PushMaterialState(bool alpha);
+	static void PopMaterialState();
 	static void DrawAlphaMaterialObjects(LuaObjType objType, bool deferredPass);
 	static void DrawShadowMaterialObjects(LuaObjType objType, bool deferredPass);
 

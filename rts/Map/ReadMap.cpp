@@ -4,10 +4,11 @@
 #include <cstdlib>
 #include <atomic>
 #include <cstring> // memcpy
-#include <mutex>
 
 #include "xsimd/xsimd.hpp"
 #include "ReadMap.h"
+
+#include "System/SimRenderBridge.h"
 #include "VisibleGridQuery.h"
 #include "MapDamage.h"
 #include "MapInfo.h"
@@ -493,7 +494,7 @@ void CReadMap::GridVisibility(CCamera* cam, IQuadDrawer* qd, float maxDist, int 
 		// recently had Update() called on it
 		cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_VISCUL);
 		// for other cameras, KISS and just assume caller has done this
-		cam->CalcFrustumLines(GetCurrMinHeight() - 100.0f, GetCurrMaxHeight() + 100.0f, SQUARE_SIZE);
+		cam->CalcFrustumLines(GetDrawMinHeight() - 100.0f, GetDrawMaxHeight() + 100.0f, SQUARE_SIZE);
 	}
 
 	// figure out the camera's own quad
@@ -715,9 +716,117 @@ uint32_t CReadMap::CalcTypemapChecksum()
 }
 
 
+namespace {
+	// Only the simulation worker accumulates terrain type changes. Heightmap
+	// receipts separately track the terrain geometry visible to the player.
+	std::vector<std::pair<int, uint8_t>> pendingTerrainTypeUpdates;
+
+	template<typename T>
+	void CaptureTerrainRows(const T* source, int rowWidth, SRectangle rect, int stride, std::vector<T>& output)
+	{
+		const int width = (rect.GetWidth() + 1) * stride;
+		output.resize(width * (rect.GetHeight() + 1));
+		for (int z = rect.z1; z <= rect.z2; ++z)
+			std::copy_n(source + (z * rowWidth + rect.x1) * stride, width, output.begin() + (z - rect.z1) * width);
+	}
+
+	template<typename T>
+	void ApplyTerrainRows(const std::vector<T>& input, int rowWidth, SRectangle rect, int stride, T* target)
+	{
+		const int width = (rect.GetWidth() + 1) * stride;
+		for (int z = rect.z1; z <= rect.z2; ++z)
+			std::copy_n(input.begin() + (z - rect.z1) * width, width, target + (z * rowWidth + rect.x1) * stride);
+	}
+
+	SRectangle TerrainCenterRect(SRectangle corners)
+	{
+		return {std::min(corners.x1, mapDims.mapxm1), std::min(corners.z1, mapDims.mapym1),
+			std::min(corners.x2, mapDims.mapxm1), std::min(corners.z2, mapDims.mapym1)};
+	}
+}
+
+void CReadMap::StartTerrainOverlap()
+{
+	if (nullMap)
+		return;
+	publishedCenterHeights = centerHeightMap;
+	publishedSlopes = slopeMap;
+	publishedTerrainTypes = typeMap;
+	sharedCenterHeightMaps[0] = publishedCenterHeights.data();
+	sharedSlopeMaps[0] = publishedSlopes.data();
+}
+
+void CReadMap::StopTerrainOverlap()
+{
+	if (nullMap)
+		return;
+	publishedTerrain.clear();
+	publishedCenterHeights.clear();
+	publishedSlopes.clear();
+	publishedTerrainTypes.clear();
+	pendingTerrainTypeUpdates.clear();
+	sharedCenterHeightMaps[0] = centerHeightMap.data();
+	sharedSlopeMaps[0] = slopeMap.data();
+}
+
+void CReadMap::TakeTerrainUpdates(std::vector<TerrainUpdate>& updates)
+{
+	if (!pendingTerrainTypeUpdates.empty())
+		updates.emplace_back().types.swap(pendingTerrainTypeUpdates);
+	if (unsyncedHeightMapUpdates.empty())
+		return;
+	unsyncedHeightMapUpdates.Process(false);
+	while (!unsyncedHeightMapUpdates.empty()) {
+		auto& update = updates.emplace_back();
+		update.corners = *unsyncedHeightMapUpdates.begin();
+		const SRectangle centers = TerrainCenterRect(update.corners);
+		const SRectangle slopes = centers * 0.5f;
+		CaptureTerrainRows(GetCornerHeightMapSynced(), mapDims.mapxp1, update.corners, 1, update.heights);
+		CaptureTerrainRows(centerHeightMap.data(), mapDims.mapx, centers, 1, update.centers);
+		CaptureTerrainRows(slopeMap.data(), mapDims.hmapx, slopes, 1, update.slopes);
+		CaptureTerrainRows(faceNormalsSynced.data(), mapDims.mapx, centers, 2, update.faceNormals);
+		CaptureTerrainRows(centerNormalsSynced.data(), mapDims.mapx, centers, 1, update.centerNormals);
+		unsyncedHeightMapUpdates.pop_front();
+	}
+}
+
+void CReadMap::QueueTerrainUpdates(std::vector<TerrainUpdate>& updates)
+{
+	for (auto& update : updates) {
+		if (update.types.empty()) {
+			publishedTerrain.push_back(std::move(update));
+			continue;
+		}
+		for (const auto& [index, type] : update.types)
+			publishedTerrainTypes[index] = type;
+	}
+}
+
 void CReadMap::UpdateDraw(bool firstCall)
 {
 	SCOPED_TIMER("Update::ReadMap::UHM");
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		const std::size_t count = std::min<std::size_t>(MAX_UHM_RECTS_PER_FRAME, publishedTerrain.size());
+		if (count == 0)
+			return;
+		for (std::size_t i = 0; i < count; ++i) {
+			const auto& update = publishedTerrain[i];
+			const SRectangle centers = TerrainCenterRect(update.corners);
+			ApplyTerrainRows(update.heights, mapDims.mapxp1, update.corners, 1, heightMapUnsyncedPtr->data());
+			ApplyTerrainRows(update.centers, mapDims.mapx, centers, 1, publishedCenterHeights.data());
+			ApplyTerrainRows(update.slopes, mapDims.hmapx, centers * 0.5f, 1, publishedSlopes.data());
+			ApplyTerrainRows(update.faceNormals, mapDims.mapx, centers, 2, faceNormalsUnsynced.data());
+			ApplyTerrainRows(update.centerNormals, mapDims.mapx, centers, 1, centerNormalsUnsynced.data());
+			UploadPublishedHeightMap(update.corners);
+		}
+		UpdateHeightMapUnsyncedPost();
+		for (std::size_t i = 0; i < count; ++i) {
+			eventHandler.UnsyncedHeightMapUpdate(publishedTerrain.front().corners);
+			publishedTerrain.pop_front();
+		}
+		return;
+	}
 
 	if (unsyncedHeightMapUpdates.empty())
 		return;
@@ -769,6 +878,8 @@ void CReadMap::UpdateHeightMapSynced(const SRectangle& hgtMapRect)
 	// push the unsynced update; initial one without LOS check
 	if (initialize) {
 		unsyncedHeightMapUpdates.push_back(cornerRect);
+		if (SimRenderBridge::IsSimThread())
+			SimRenderBridge::MarkSimStateDirty();
 	} else {
 		#ifdef USE_HEIGHTMAP_DIGESTS
 		// convert heightmap rectangle to LOS-map space
@@ -1025,11 +1136,14 @@ void CReadMap::HeightMapUpdateLOSCheck(const SRectangle& hgtMapRect)
 	const SRectangle losMapRect = hgtMapRect * (SQUARE_SIZE * losHandler->los.invDiv); // LOS space
 
 	const float* ctrHgtMap = readMap->GetCenterHeightMapSynced();
+	const auto view = SimRenderBridge::SimulationPerspective();
 
 	const auto PushRect = [&](SRectangle& subRect, int hmx, int hmz) {
 		if (subRect.GetArea() > 0) {
 			subRect.ClampIn(hgtMapRect);
 			unsyncedHeightMapUpdates.push_back(subRect);
+			if (SimRenderBridge::IsSimThread())
+				SimRenderBridge::MarkSimStateDirty();
 
 			subRect = {hmx + losSqrSize, hmz,  hmx + losSqrSize, hmz + losSqrSize};
 		} else {
@@ -1050,7 +1164,7 @@ void CReadMap::HeightMapUpdateLOSCheck(const SRectangle& hgtMapRect)
 			// NB:
 			//   LosHandler expects positions in center-heightmap bounds, but hgtMapRect is a corner-rectangle
 			//   as such hmx and hmz have to be clamped by CenterSqrToPos before the center-height is accessed
-			if (!(gu->spectatingFullView || losHandler->InLos(CenterSqrToPos(ctrHgtMap, hmx, hmz), gu->myAllyTeam))) {
+			if (!(view.fullView || losHandler->InLos(CenterSqrToPos(ctrHgtMap, hmx, hmz), view.allyTeam))) {
 				PushRect(subRect, hmx, hmz);
 				continue;
 			}
@@ -1118,7 +1232,7 @@ void CReadMap::UpdateLOS(const SRectangle& hgtMapRect)
 	if (nullMap)
 		return;
 
-	if (gu->spectatingFullView)
+	if (SimRenderBridge::SimulationPerspective().fullView)
 		return;
 
 	// currently we use the LOS for view updates (alternatives are AirLOS and/or radar)
@@ -1143,6 +1257,11 @@ void CReadMap::BecomeSpectator()
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (nullMap)
 		return;
+	if (SimRenderBridge::IsSimThread()) {
+		unsyncedHeightMapUpdates.push_back({0, 0, mapDims.mapx, mapDims.mapy});
+		SimRenderBridge::MarkSimStateDirty();
+		return;
+	}
 
 	HeightMapUpdateLOSCheck({0, 0, mapDims.mapx, mapDims.mapy});
 }
@@ -1157,6 +1276,10 @@ namespace {
 void CReadMap::CopySyncedToUnsynced()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsRenderThread()) {
+		SimRenderBridge::RequestTerrainRefresh();
+		return;
+	}
 	// a null map has no terrain, synced or unsynced
 	if (!nullMap) {
 		CopySyncedToUnsyncedImpl(*heightMapSyncedPtr, *heightMapUnsyncedPtr);
@@ -1164,6 +1287,39 @@ void CReadMap::CopySyncedToUnsynced()
 		CopySyncedToUnsyncedImpl(centerNormalsSynced, centerNormalsUnsynced);
 	}
 	eventHandler.UnsyncedHeightMapUpdate(SRectangle{ 0, 0, mapDims.mapx, mapDims.mapy });
+}
+
+float CReadMap::GetDrawMinHeight() const
+{
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return snapshot->minHeight;
+	return GetCurrMinHeight();
+}
+
+uint8_t CReadMap::GetDrawTerrainType(int index) const
+{
+	if (SimRenderBridge::IsRenderThread())
+		return nullMap ? 0 : publishedTerrainTypes[index];
+	return GetTypeMapSynced()[index];
+}
+
+void CReadMap::SetTerrainType(int x, int z, uint8_t type)
+{
+	SimRenderBridge::CheckSimAccess();
+	auto* types = nullMap ? NullTypeMap() : typeMap.data();
+	const int index = z * mapDims.hmapx + x;
+	types[index] = type;
+	if (!nullMap && SimRenderBridge::IsSimThread()) {
+		pendingTerrainTypeUpdates.emplace_back(index, type);
+		SimRenderBridge::MarkSimStateDirty();
+	}
+}
+
+float CReadMap::GetDrawMaxHeight() const
+{
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return snapshot->maxHeight;
+	return GetCurrMaxHeight();
 }
 
 bool CReadMap::HasVisibleWater()  const { return (!mapRendering->voidWater && !IsAboveWater()); }

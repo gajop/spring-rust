@@ -76,6 +76,11 @@ public:
 	static void SetUnitIconFadeVanish(float dist) { modelDrawerData->SetUnitIconFadeVanish(dist); }
 
 	static bool& IconHideWithUI() { return modelDrawerData->iconHideWithUI; }
+	static void SetIconCamera(float sizeBase, float zoomDistance)
+	{
+		modelDrawerData->iconSizeBase = sizeBase;
+		modelDrawerData->iconZoomDist = zoomDistance;
+	}
 
 	static void AddTempDrawUnit(const CUnitDrawerData::TempDrawUnit& tempDrawUnit) { modelDrawerData->AddTempDrawUnit(tempDrawUnit); }
 
@@ -84,6 +89,9 @@ public:
 	static void ClearPreviousDrawFlags() { modelDrawerData->ClearPreviousDrawFlags(); }
 	static void UnitLeavesGhostChanged(const CUnit* unit, const bool leaveDeadGhost) { modelDrawerData->UnitLeavesGhostChanged(unit, leaveDeadGhost); }
 
+	static void CaptureGhosts(const SimRenderBridge::RenderSnapshot& snapshot);
+	static void CaptureGhostState(SimRenderBridge::RenderSnapshot& snapshot) { modelDrawerData->CaptureGhosts(snapshot); }
+	void DrawCapturedGhosts() const;
 	static void UpdateCurrentUnitIcon(const CUnit* unit) { modelDrawerData->UpdateCurrentUnitIcon(unit); }
 	static void UpdatePosesStatic() { if (modelDrawerData != nullptr) modelDrawerData->UpdatePoses(); }
 public:

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "DebugColVolDrawer.h"
+#include "System/SimRenderBridge.h"
 
 #include "Game/Camera.h"
 #include "Game/GlobalUnsynced.h"
@@ -328,7 +329,7 @@ namespace DebugColVolDrawer
 
 	void Draw()
 	{
-		if (!enable)
+		if (!enable || SimRenderBridge::RenderSnapshotPtr() != nullptr)
 			return;
 
 		using namespace GL::State;

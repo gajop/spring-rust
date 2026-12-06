@@ -4,12 +4,15 @@
 #define READ_MAP_H
 
 #include <array>
+#include <deque>
+#include <utility>
 #include <vector>
 
 #include "MapTexture.h"
 #include "MapDimensions.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "System/SimRenderState.h"
 #include "System/float3.h"
 #include "System/type2.h"
 #include "System/creg/creg_cond.h"
@@ -68,6 +71,21 @@ enum {
 
 class CReadMap
 {
+public:
+	struct TerrainUpdate {
+		SRectangle corners;
+		std::vector<float> heights;
+		std::vector<float> centers;
+		std::vector<float> slopes;
+		std::vector<std::pair<int, uint8_t>> types;
+		std::vector<float3> faceNormals;
+		std::vector<float3> centerNormals;
+	};
+	void StartTerrainOverlap();
+	void StopTerrainOverlap();
+	void TakeTerrainUpdates(std::vector<TerrainUpdate>& updates);
+	void QueueTerrainUpdates(std::vector<TerrainUpdate>& updates);
+
 protected:
 	/// called by implementations of CReadMap
 	void Initialize();
@@ -75,7 +93,12 @@ protected:
 	void InitializeNull();
 
 	virtual void UpdateHeightMapUnsynced(const SRectangle&) = 0;
+	virtual void UploadPublishedHeightMap(const SRectangle&) {}
 	virtual void UpdateHeightMapUnsyncedPost() = 0;
+	std::deque<TerrainUpdate> publishedTerrain;
+	std::vector<float> publishedCenterHeights;
+	std::vector<float> publishedSlopes;
+	std::vector<uint8_t> publishedTerrainTypes;
 public:
 	//OK since it's loaded with SerializeObjectInstance
 	CR_DECLARE_STRUCT(CReadMap)
@@ -180,15 +203,16 @@ public:
 
 
 	/// synced only
-	const float* GetMapFileHeightMapSynced() const { return nullMap? NullZeros(): &mapFileHeightMap[0]; }
-	const float* GetOriginalHeightMapSynced() const { return nullMap? NullZeros(): &originalHeightMap[0]; }
-	const float* GetCenterHeightMapSynced() const { return nullMap? NullZeros(): &centerHeightMap[0]; }
-	const float* GetMaxHeightMapSynced() const { return nullMap? NullZeros(): &maxHeightMap[0]; }
-	const float* GetMIPHeightMapSynced(uint32_t mip) const { return nullMap? NullZeros(): mipPointerHeightMaps[mip]; }
-	const float* GetSlopeMapSynced() const { return nullMap? NullZeros(): &slopeMap[0]; }
-	const uint8_t* GetTypeMapSynced() const { return nullMap? NullTypeMap(): &typeMap[0]; }
-	      uint8_t* GetTypeMapSynced()       { return nullMap? NullTypeMap(): &typeMap[0]; }
-	const float3* GetCenterNormals2DSynced()  const { return nullMap? NullNormals(NULL_CENTER_NORMALS_2D): &centerNormals2D[0]; }
+	const float* GetMapFileHeightMapSynced() const { SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): &mapFileHeightMap[0]; }
+	const float* GetOriginalHeightMapSynced() const { SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): &originalHeightMap[0]; }
+	const float* GetCenterHeightMapSynced() const { SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): &centerHeightMap[0]; }
+	const float* GetMaxHeightMapSynced() const { SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): &maxHeightMap[0]; }
+	const float* GetMIPHeightMapSynced(uint32_t mip) const { SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): mipPointerHeightMaps[mip]; }
+	const float* GetSlopeMapSynced() const { SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): &slopeMap[0]; }
+	const uint8_t* GetTypeMapSynced() const { SimRenderBridge::CheckSimAccess(); return nullMap? NullTypeMap(): &typeMap[0]; }
+	uint8_t GetDrawTerrainType(int index) const;
+	void SetTerrainType(int x, int z, uint8_t type);
+	const float3* GetCenterNormals2DSynced()  const { SimRenderBridge::CheckSimAccess(); return nullMap? NullNormals(NULL_CENTER_NORMALS_2D): &centerNormals2D[0]; }
 
 	/// synced versions
 	const float* GetCornerHeightMapSynced() const { return GetSharedCornerHeightMap(true); }
@@ -201,11 +225,11 @@ public:
 
 
 	/// shared interface
-	const float* GetSharedCornerHeightMap(bool synced) const { return nullMap? NullZeros(): sharedCornerHeightMaps[synced]; }
-	const float* GetSharedCenterHeightMap(bool synced) const { return nullMap? NullZeros(): sharedCenterHeightMaps[synced]; }
-	const float3* GetSharedFaceNormals(bool synced) const { return nullMap? NullNormals(NULL_FACE_NORMALS): sharedFaceNormals[synced]; }
-	const float3* GetSharedCenterNormals(bool synced) const { return nullMap? NullNormals(NULL_CENTER_NORMALS): sharedCenterNormals[synced]; }
-	const float* GetSharedSlopeMap(bool synced) const { return nullMap? NullZeros(): sharedSlopeMaps[synced]; }
+	const float* GetSharedCornerHeightMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedCornerHeightMaps[synced || SimRenderBridge::IsSimulationContext()]; }
+	const float* GetSharedCenterHeightMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedCenterHeightMaps[synced || SimRenderBridge::IsSimulationContext()]; }
+	const float3* GetSharedFaceNormals(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullNormals(NULL_FACE_NORMALS): sharedFaceNormals[synced || SimRenderBridge::IsSimulationContext()]; }
+	const float3* GetSharedCenterNormals(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullNormals(NULL_CENTER_NORMALS): sharedCenterNormals[synced || SimRenderBridge::IsSimulationContext()]; }
+	const float* GetSharedSlopeMap(bool synced) const { if (synced) SimRenderBridge::CheckSimAccess(); return nullMap? NullZeros(): sharedSlopeMaps[synced || SimRenderBridge::IsSimulationContext()]; }
 
 	// Misc
 	void CopySyncedToUnsynced();
@@ -219,15 +243,18 @@ public:
 	float AddOriginalHeight(const int idx, const float a);
 
 	float GetInitMinHeight() const { return initHeightBounds.x; }
-	float GetCurrMinHeight() const { return currHeightBounds.x; }
+	float GetCurrMinHeight() const { SimRenderBridge::CheckSimAccess(); return currHeightBounds.x; }
 	float GetInitMaxHeight() const { return initHeightBounds.y; }
-	float GetCurrMaxHeight() const { return currHeightBounds.y; }
+	float GetCurrMaxHeight() const { SimRenderBridge::CheckSimAccess(); return currHeightBounds.y; }
 	float GetInitAvgHeight() const { return ((GetInitMinHeight() + GetInitMaxHeight()) * 0.5f); }
 	float GetCurrAvgHeight() const { return ((GetCurrMinHeight() + GetCurrMaxHeight()) * 0.5f); }
 	float GetBoundingRadius() const { return boundingRadius; }
 
-	bool IsUnderWater() const { return (currHeightBounds.y <  0.0f); }
-	bool IsAboveWater() const { return (currHeightBounds.x >= 0.0f); }
+	float GetDrawMinHeight() const;
+	float GetDrawMaxHeight() const;
+
+	bool IsUnderWater() const { return GetDrawMaxHeight() < 0.0f; }
+	bool IsAboveWater() const { return GetDrawMinHeight() >= 0.0f; }
 
 	bool HasVisibleWater() const;
 	bool HasOnlyVoidWater() const;

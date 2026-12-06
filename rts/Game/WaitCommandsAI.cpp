@@ -2,6 +2,11 @@
 
 
 #include "WaitCommandsAI.h"
+
+#include <algorithm>
+#include <cassert>
+#include <span>
+
 #include "SelectedUnitsHandler.h"
 #include "GameHelper.h"
 #include "GlobalUnsynced.h"
@@ -19,11 +24,10 @@
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "System/Object.h"
+#include "System/SimRenderBridge.h"
 #include "System/StringUtil.h"
 #include "System/creg/STL_Map.h"
 #include "System/creg/STL_Set.h"
-
-#include <cassert>
 
 CWaitCommandsAI waitCommandsAI;
 
@@ -32,6 +36,42 @@ static const int maxNetDelay = 30;  // in seconds
 
 static const int updatePeriod = 3;  // in GAME_SPEED, 100 ms
 
+
+namespace {
+
+thread_local spring::unordered_map<int, std::vector<float3>> deathWaitDrawPositions;
+
+const SimRenderBridge::WaitCommandSnap* FindWait(const SimRenderBridge::RenderSnapshot& snapshot, int key)
+{
+	const auto found = std::ranges::lower_bound(snapshot.waitCommands, key, {}, &SimRenderBridge::WaitCommandSnap::key);
+	return found != snapshot.waitCommands.end() && found->key == key ? &*found : nullptr;
+}
+
+float3 DrawDeathWaitPaths(std::span<const float3> positions)
+{
+	float3 midPos;
+	for (const auto& pos : positions)
+		midPos += pos;
+	midPos /= static_cast<float>(positions.size());
+
+	cursorIcons.AddIcon(CMD_DEATHWAIT, midPos);
+	for (const auto& pos : positions) {
+		lineDrawer.StartPath(pos, cmdColors.start);
+		lineDrawer.DrawLine(midPos, cmdColors.deathWait);
+		lineDrawer.FinishPath();
+	}
+	return midPos;
+}
+
+void DrawDeathWaitTarget(const float3& midPos, const float3& targetPos)
+{
+	cursorIcons.AddIcon(CMD_SELFD, targetPos);
+	lineDrawer.StartPath(midPos, cmdColors.start);
+	lineDrawer.DrawLine(targetPos, cmdColors.deathWait);
+	lineDrawer.FinishPath();
+}
+
+}
 
 CR_BIND(CWaitCommandsAI, )
 CR_REG_METADATA(CWaitCommandsAI, (
@@ -136,10 +176,42 @@ void CWaitCommandsAI::Update()
 
 void CWaitCommandsAI::DrawCommands() const
 {
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& [key, positions] : deathWaitDrawPositions) {
+			const auto* wait = FindWait(*snapshot, key);
+			if (wait == nullptr || positions.empty())
+				continue;
+			const auto midpoint = DrawDeathWaitPaths(positions);
+			for (const int id : wait->targets) {
+				const auto* target = snapshot->FindUnit(id);
+				if (target != nullptr && (target->inLosMask.Contains(gu->myAllyTeam) || target->inRadarMask.Contains(gu->myAllyTeam)))
+					DrawDeathWaitTarget(midpoint, target->midPos);
+			}
+		}
+		deathWaitDrawPositions.clear();
+		return;
+	}
 	WaitMap::const_iterator it;
 	for (it = waitMap.begin(); it != waitMap.end(); ++it) {
 		it->second->Draw();
 	}
+}
+
+void CWaitCommandsAI::CaptureDrawData(SimRenderBridge::RenderSnapshot& snapshot) const
+{
+	snapshot.waitCommands.resize(waitMap.size());
+	std::size_t index = 0;
+	for (const auto& [key, wait] : waitMap) {
+		auto& result = snapshot.waitCommands[index++];
+		result.key = key;
+		result.stateText = wait->GetStateText();
+		result.targets.clear();
+		if (wait->GetCode() == CMD_WAITCODE_DEATHWAIT) {
+			const auto& targets = static_cast<const DeathWait*>(wait)->GetTargets();
+			result.targets.assign(targets.begin(), targets.end());
+		}
+	}
+	std::ranges::sort(snapshot.waitCommands, {}, &SimRenderBridge::WaitCommandSnap::key);
 }
 
 
@@ -176,6 +248,26 @@ void CWaitCommandsAI::AddSquadWait(const Command& cmd)
 void CWaitCommandsAI::AddGatherWait(const Command& cmd)
 {
 	InsertWaitObject(GatherWait::New(cmd));
+}
+
+void CWaitCommandsAI::AddQueuedWait(const Command& cmd, const CUnitSet& selection)
+{
+	assert(SimRenderBridge::IsSimThread());
+	switch (cmd.GetID()) {
+		case CMD_TIMEWAIT:
+			for (const int id : selection)
+				InsertWaitObject(TimeWait::New(cmd, unitHandler.GetUnit(id)));
+			break;
+		case CMD_DEATHWAIT:
+			InsertWaitObject(DeathWait::New(cmd, &selection));
+			break;
+		case CMD_SQUADWAIT:
+			InsertWaitObject(SquadWait::New(cmd, &selection));
+			break;
+		case CMD_GATHERWAIT:
+			InsertWaitObject(GatherWait::New(cmd, &selection));
+			break;
+	}
 }
 
 
@@ -310,6 +402,21 @@ void CWaitCommandsAI::AddIcon(const Command& cmd, const float3& pos) const
 
 	const float code = cmd.GetParam(0);
 	const KeyType key = Wait::GetKeyFromFloat(cmd.GetParam(1));
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* wait = FindWait(*snapshot, key);
+		if (wait == nullptr) {
+			lineDrawer.DrawIconAtLastPos(CMD_WAIT);
+		} else if (code == CMD_WAITCODE_TIMEWAIT || code == CMD_WAITCODE_SQUADWAIT) {
+			lineDrawer.DrawIconAtLastPos(code == CMD_WAITCODE_TIMEWAIT ? CMD_TIMEWAIT : CMD_SQUADWAIT);
+			cursorIcons.AddIconText(wait->stateText, pos);
+		} else if (code == CMD_WAITCODE_DEATHWAIT) {
+			lineDrawer.DrawIconAtLastPos(CMD_DEATHWAIT);
+			deathWaitDrawPositions[key].push_back(pos);
+		} else {
+			lineDrawer.DrawIconAtLastPos(code == CMD_WAITCODE_GATHERWAIT ? CMD_GATHERWAIT : CMD_WAIT);
+		}
+		return;
+	}
 	WaitMap::const_iterator it = waitMap.find(key);
 
 	if (it == waitMap.end()) {
@@ -436,6 +543,12 @@ void CWaitCommandsAI::Wait::SendCommand(const Command& cmd, const CUnitSet& unit
 	if (unitSet.empty())
 		return;
 
+	if (SimRenderBridge::IsRunning()) {
+		selectedUnitsHandler.SendCommandsToUnits(
+			std::vector<int>(unitSet.begin(), unitSet.end()), {cmd});
+		return;
+	}
+
 	const auto& selUnits = selectedUnitsHandler.selectedUnits;
 
 	if (unitSet == selUnits) {
@@ -517,9 +630,13 @@ CWaitCommandsAI::TimeWait::TimeWait(const Command& cmd, CUnit* _unit)
 	Command waitCmd(CMD_WAIT, cmd.GetOpts(), code);
 	waitCmd.PushParam(GetFloatFromKey(key));
 
-	selectedUnitsHandler.ClearSelected();
-	selectedUnitsHandler.AddUnit(unit);
-	selectedUnitsHandler.GiveCommand(waitCmd);
+	if (SimRenderBridge::IsRunning()) {
+		SendCommand(waitCmd, CUnitSet{unit->id});
+	} else {
+		selectedUnitsHandler.ClearSelected();
+		selectedUnitsHandler.AddUnit(unit);
+		selectedUnitsHandler.GiveCommand(waitCmd);
+	}
 
 	AddDeathDependence(unit, DEPENDENCE_WAITCMD);
 }
@@ -632,9 +749,9 @@ void CWaitCommandsAI::TimeWait::Draw() const
 //
 
 CWaitCommandsAI::DeathWait*
-	CWaitCommandsAI::DeathWait::New(const Command& cmd)
+	CWaitCommandsAI::DeathWait::New(const Command& cmd, const CUnitSet* selection)
 {
-	DeathWait* dw = new DeathWait(cmd);
+	DeathWait* dw = new DeathWait(cmd, selection);
 	if (!dw->valid) {
 		delete dw;
 		return nullptr;
@@ -643,10 +760,10 @@ CWaitCommandsAI::DeathWait*
 }
 
 
-CWaitCommandsAI::DeathWait::DeathWait(const Command& cmd)
+CWaitCommandsAI::DeathWait::DeathWait(const Command& cmd, const CUnitSet* selection)
 : Wait(CMD_WAITCODE_DEATHWAIT)
 {
-	const auto& selUnits = selectedUnitsHandler.selectedUnits;
+	const auto& selUnits = selection == nullptr ? selectedUnitsHandler.selectedUnits : *selection;
 
 	if (cmd.GetNumParams() == 1) {
 		const int unitID = (int)cmd.GetParam(0);
@@ -687,7 +804,10 @@ CWaitCommandsAI::DeathWait::DeathWait(const Command& cmd)
 
 	Command waitCmd(CMD_WAIT, cmd.GetOpts(), code);
 	waitCmd.PushParam(GetFloatFromKey(key));
-	selectedUnitsHandler.GiveCommand(waitCmd);
+	if (SimRenderBridge::IsRunning())
+		SendCommand(waitCmd, waitUnits);
+	else
+		selectedUnitsHandler.GiveCommand(waitCmd);
 
 	for (const int unitID: waitUnits) {
 		AddDeathDependence((CObject*) unitHandler.GetUnit(unitID), DEPENDENCE_WAITCMD);
@@ -774,29 +894,12 @@ void CWaitCommandsAI::DeathWait::Draw() const
 	if (unitPos.empty())
 		return;
 
-	float3 midPos;
-	for (const auto& pos: unitPos) {
-		midPos += pos;
-	}
-	midPos /= (float)unitPos.size();
-
-	cursorIcons.AddIcon(CMD_DEATHWAIT, midPos);
-
-	for (const auto& pos: unitPos) {
-		lineDrawer.StartPath(pos, cmdColors.start);
-		lineDrawer.DrawLine(midPos, cmdColors.deathWait);
-		lineDrawer.FinishPath();
-	}
-
+	const float3 midPos = DrawDeathWaitPaths(unitPos);
 	for (const int unitID: deathUnits) {
 		const CUnit* unit = unitHandler.GetUnit(unitID);
 
-		if (unit->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)) {
-			cursorIcons.AddIcon(CMD_SELFD, unit->midPos);
-			lineDrawer.StartPath(midPos, cmdColors.start);
-			lineDrawer.DrawLine(unit->midPos, cmdColors.deathWait);
-			lineDrawer.FinishPath();
-		}
+		if (unit->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR))
+			DrawDeathWaitTarget(midPos, unit->midPos);
 	}
 }
 
@@ -818,11 +921,12 @@ void CWaitCommandsAI::DeathWait::SelectAreaUnits(
 	QuadFieldQuery qfQuery;
 	quadField.GetUnitsExact(qfQuery, mins, maxs);
 
+	const int allyTeam = SimRenderBridge::SimulationPerspective().allyTeam;
 	for (const CUnit* unit: *qfQuery.units) {
-		if (enemies && teamHandler.Ally(unit->allyteam, gu->myAllyTeam))
+		if (enemies && teamHandler.Ally(unit->allyteam, allyTeam))
 			continue;
 
-		if (!(unit->losStatus[gu->myAllyTeam] & (LOS_INLOS | LOS_INRADAR)))
+		if (!(unit->losStatus[allyTeam] & (LOS_INLOS | LOS_INRADAR)))
 			continue;
 
 		units.insert(unit->id);
@@ -836,9 +940,9 @@ void CWaitCommandsAI::DeathWait::SelectAreaUnits(
 //
 
 CWaitCommandsAI::SquadWait*
-	CWaitCommandsAI::SquadWait::New(const Command& cmd)
+	CWaitCommandsAI::SquadWait::New(const Command& cmd, const CUnitSet* selection)
 {
-	SquadWait* sw = new SquadWait(cmd);
+	SquadWait* sw = new SquadWait(cmd, selection);
 	if (!sw->valid) {
 		delete sw;
 		return nullptr;
@@ -847,7 +951,7 @@ CWaitCommandsAI::SquadWait*
 }
 
 
-CWaitCommandsAI::SquadWait::SquadWait(const Command& cmd)
+CWaitCommandsAI::SquadWait::SquadWait(const Command& cmd, const CUnitSet* selection)
 : Wait(CMD_WAITCODE_SQUADWAIT)
 {
 	if (cmd.GetNumParams() != 1)
@@ -857,7 +961,7 @@ CWaitCommandsAI::SquadWait::SquadWait(const Command& cmd)
 	if (squadCount < 2)
 		return;
 
-	const auto& selUnits = selectedUnitsHandler.selectedUnits;
+	const auto& selUnits = selection == nullptr ? selectedUnitsHandler.selectedUnits : *selection;
 
 	for (const int unitID: selUnits) {
 		const CUnit* unit = unitHandler.GetUnit(unitID);
@@ -987,9 +1091,9 @@ void CWaitCommandsAI::SquadWait::Draw() const
 //
 
 CWaitCommandsAI::GatherWait*
-	CWaitCommandsAI::GatherWait::New(const Command& cmd)
+	CWaitCommandsAI::GatherWait::New(const Command& cmd, const CUnitSet* selection)
 {
-	GatherWait* gw = new GatherWait(cmd);
+	GatherWait* gw = new GatherWait(cmd, selection);
 	if (!gw->valid) {
 		delete gw;
 		return nullptr;
@@ -998,14 +1102,14 @@ CWaitCommandsAI::GatherWait*
 }
 
 
-CWaitCommandsAI::GatherWait::GatherWait(const Command& cmd)
+CWaitCommandsAI::GatherWait::GatherWait(const Command& cmd, const CUnitSet* selection)
 : Wait(CMD_WAITCODE_GATHERWAIT)
 {
 	if (cmd.GetNumParams() != 0)
 		return;
 
 	// only add valid units
-	const auto& selUnits = selectedUnitsHandler.selectedUnits;
+	const auto& selUnits = selection == nullptr ? selectedUnitsHandler.selectedUnits : *selection;
 
 	for (const int unitID: selUnits) {
 		const CUnit* unit = unitHandler.GetUnit(unitID);
@@ -1024,7 +1128,10 @@ CWaitCommandsAI::GatherWait::GatherWait(const Command& cmd)
 
 	Command waitCmd(CMD_WAIT, SHIFT_KEY, code);
 	waitCmd.PushParam(GetFloatFromKey(key));
-	selectedUnitsHandler.GiveCommand(waitCmd, true);
+	if (SimRenderBridge::IsRunning())
+		SendCommand(waitCmd, waitUnits);
+	else
+		selectedUnitsHandler.GiveCommand(waitCmd, true);
 
 	for (const int unitID: waitUnits) {
 		AddDeathDependence((CObject*) unitHandler.GetUnit(unitID), DEPENDENCE_WAITCMD);

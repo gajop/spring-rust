@@ -350,6 +350,11 @@ void LocalModelPiece::DrawLOD(uint32_t lod) const
 
 void LocalModelPiece::DrawLOD(uint32_t lod, bool& vboBound) const
 {
+	DrawLODList(lod < lodDispLists.size() ? lodDispLists[lod] : 0, vboBound);
+}
+
+void LocalModelPiece::DrawLODList(uint32_t list, bool& vboBound) const
+{
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!scriptSetVisible)
 		return;
@@ -357,7 +362,6 @@ void LocalModelPiece::DrawLOD(uint32_t lod, bool& vboBound) const
 	if (!original->HasGeometryData())
 		return;
 
-	const uint32_t list = lodDispLists[lod];
 	if (list == HIDE_LOD_GEOMETRY)
 		return;
 

@@ -18,6 +18,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/Team.h"
 #include "Sim/Units/Unit.h"
+#include "System/SimRenderBridge.h"
 #include "Game/Players/PlayerHandler.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 
@@ -60,6 +61,12 @@ static bool IsPlayerVisible(const CPlayer* player)
 		gameSetup != nullptr && gameSetup->hostDemo, player->isFromDemo);
 }
 
+static bool IsPlayerVisible(const SimRenderBridge::PlayerSnap* player)
+{
+	return player != nullptr && WasmSyncedContext::PlayerVisible(
+		gameSetup != nullptr && gameSetup->hostDemo, player->isFromDemo);
+}
+
 static const char* StoreAIString(const std::string& value)
 {
 	aiStringStorage.push_back(value);
@@ -71,6 +78,17 @@ static void NativeGetTeamList(const GetTeamListQuery* query, GetTeamListResult* 
 	if (query->allyTeamID >= 0 && !teamHandler.IsValidAllyTeam(query->allyTeamID)) { result->error = &INVALID_ALLY_TEAM_ERROR; return; }
 
 	teamIDs.clear();
+
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& team : snapshot->teams) {
+			if (query->allyTeamID < 0 || query->allyTeamID == team.allyTeam)
+				teamIDs.push_back(team.teamId);
+		}
+		result->error = nullptr;
+		result->teams = teamIDs.empty() ? nullptr : teamIDs.data();
+		result->count = teamIDs.size();
+		return;
+	}
 
 	for (int t = 0; t < teamHandler.ActiveTeams(); t++) {
 		if (teamHandler.Team(t) != nullptr) {
@@ -102,6 +120,22 @@ static void NativeGetAllyTeamList(const GetAllyTeamListQuery* query, GetAllyTeam
 
 static void NativeGetTeamInfo(const GetTeamInfoQuery* query, GetTeamInfoResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* team = snapshot->FindTeam(query->teamID);
+		if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		const auto& color = team->color;
+		result->error = nullptr;
+		result->info.teamID = team->teamId;
+		result->info.allyTeamID = team->allyTeam;
+		result->info.leaderID = team->leader;
+		result->info.isDead = team->isDead;
+		result->info.side = team->side.c_str();
+		result->info.color = (std::uint32_t(color[0]) << 24) | (std::uint32_t(color[1]) << 16) | (std::uint32_t(color[2]) << 8) | color[3];
+		if (query->getTeamKeys)
+			teamOptionsJson = EncodeCustomOptions(team->options);
+		result->info.customKeys = query->getTeamKeys ? teamOptionsJson.c_str() : nullptr;
+		return;
+	}
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
 	const CTeam* team = teamHandler.Team(query->teamID);
@@ -133,6 +167,14 @@ static void NativeGetTeamMaxUnits(const GetTeamMaxUnitsQuery* query, GetTeamMaxU
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		result->error = nullptr;
+		result->maxUnits = ts->maxUnits;
+		return;
+	}
+
 	const CTeam* team = teamHandler.Team(query->teamID);
 	if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
 
@@ -142,6 +184,13 @@ static void NativeGetTeamMaxUnits(const GetTeamMaxUnitsQuery* query, GetTeamMaxU
 
 static void NativeGetTeamLuaAI(const GetTeamLuaAIQuery* query, GetTeamLuaAIResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* team = snapshot->FindTeam(query->teamID);
+		if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		result->error = nullptr;
+		result->luaAI = team->luaAI.empty() ? nullptr : team->luaAI.c_str();
+		return;
+	}
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
 	result->error = nullptr;
@@ -166,6 +215,34 @@ static void NativeGetTeamResources(const GetTeamResourcesQuery* query, GetTeamRe
 	const CTeam* team = teamHandler.Team(query->teamID);
 	if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
 	if (!WasmUiVisibility::IsTeamVisible(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		result->error = nullptr;
+		std::memset(&result->resources, 0, sizeof(result->resources));
+		const char res = (query->resource != nullptr) ? query->resource[0] : '\0';
+		if (res == 'm') {
+			result->resources.metalCurrent = ts->metal;
+			result->resources.metalStorage = ts->metalStorage;
+			result->resources.metalPull = ts->metalPull;
+			result->resources.metalIncome = ts->metalIncome;
+			result->resources.metalExpense = ts->metalExpense;
+			result->resources.metalShared = ts->metalShare;
+			return;
+		}
+		if (res == 'e') {
+			result->resources.energyCurrent = ts->energy;
+			result->resources.energyStorage = ts->energyStorage;
+			result->resources.energyPull = ts->energyPull;
+			result->resources.energyIncome = ts->energyIncome;
+			result->resources.energyExpense = ts->energyExpense;
+			result->resources.energyShared = ts->energyShare;
+			return;
+		}
+		result->error = &INVALID_TEAM_ERROR;
+		return;
+	}
 
 	result->error = nullptr;
 	std::memset(&result->resources, 0, sizeof(result->resources));
@@ -201,10 +278,24 @@ static void NativeGetTeamResources(const GetTeamResourcesQuery* query, GetTeamRe
 static void NativeGetTeamUnitStats(const GetTeamUnitStatsQuery* query, GetTeamUnitStatsResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
+	if (!WasmUiVisibility::IsTeamVisible(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		result->error = nullptr;
+		const TeamStatistics& stats = ts->currentStats;
+		result->stats.killed = static_cast<uint32_t>(stats.unitsKilled);
+		result->stats.died = static_cast<uint32_t>(stats.unitsDied);
+		result->stats.capturedBy = static_cast<uint32_t>(stats.unitsCaptured);
+		result->stats.capturedFrom = static_cast<uint32_t>(stats.unitsOutCaptured);
+		result->stats.received = static_cast<uint32_t>(stats.unitsReceived);
+		result->stats.sent = static_cast<uint32_t>(stats.unitsSent);
+		return;
+	}
 
 	const CTeam* team = teamHandler.Team(query->teamID);
 	if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
-	if (!WasmUiVisibility::IsTeamVisible(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
 	result->error = nullptr;
 	const TeamStatistics& stats = team->GetCurrentStats();
@@ -219,12 +310,20 @@ static void NativeGetTeamUnitStats(const GetTeamUnitStatsQuery* query, GetTeamUn
 static void NativeGetTeamResourceStats(const GetTeamResourceStatsQuery* query, GetTeamResourceStatsResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
-
-	const CTeam* team = teamHandler.Team(query->teamID);
-	if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
 	if (!WasmUiVisibility::IsTeamVisible(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
-	const TeamStatistics& stats = team->GetCurrentStats();
+	const TeamStatistics* statsPtr = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ts = snap->FindTeam(query->teamID);
+		if (ts == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		statsPtr = &ts->currentStats;
+	} else {
+		const CTeam* team = teamHandler.Team(query->teamID);
+		if (team == nullptr) { result->error = &INVALID_TEAM_ERROR; return; }
+		statsPtr = &team->GetCurrentStats();
+	}
+
+	const TeamStatistics& stats = *statsPtr;
 	result->error = nullptr;
 	std::memset(&result->resources, 0, sizeof(result->resources));
 
@@ -250,7 +349,7 @@ static void NativeGetTeamResourceStats(const GetTeamResourceStatsQuery* query, G
 }
 
 static void NativeGetTeamStatsHistory(const GetTeamStatsHistoryQuery* query, GetTeamStatsHistoryResult* result) {
-	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) { result->error = &NOT_READY_ERROR; return; }
 	if (!teamHandler.IsValidTeam(query->teamID)) { result->error = &INVALID_TEAM_ERROR; return; }
 
 	const CTeam* team = teamHandler.Team(query->teamID);
@@ -267,9 +366,10 @@ static void NativeGetTeamStatsHistory(const GetTeamStatsHistoryQuery* query, Get
 	historyBuffer.clear();
 	historyBuffer.reserve(std::max(0, end - start + 1));
 
+	const int curSimFrame = gs->GetLuaSimFrame();
 	for (int i = start; i <= end && i < statCount; i++) {
 		const TeamStatistics& stats = history[i];
-		const int historyFrame = (i + 1 == statCount) ? gs->GetLuaSimFrame() : stats.frame;
+		const int historyFrame = (i + 1 == statCount) ? curSimFrame : stats.frame;
 		TeamStatsHistoryPoint& point = historyBuffer.emplace_back();
 		point.time = static_cast<float>(historyFrame) / GAME_SPEED;
 		point.frame = historyFrame;
@@ -325,6 +425,18 @@ static void NativeGetAllyTeamInfo(const GetAllyTeamInfoQuery* query, GetAllyTeam
 
 static void NativeAreTeamsAllied(const AreTeamsAlliedQuery* query, AreTeamsAlliedResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (SimRenderBridge::IsRenderThread()) {
+		const auto& snap = *SimRenderBridge::RenderSnapshotPtr();
+		const auto* team1 = snap.FindTeam(query->teamID1);
+		const auto* team2 = snap.FindTeam(query->teamID2);
+		if (team1 == nullptr || team2 == nullptr) {
+			result->error = &INVALID_TEAM_ERROR;
+			return;
+		}
+		result->error = nullptr;
+		result->allied = teamHandler.Ally(team1->allyTeam, team2->allyTeam);
+		return;
+	}
 	if (!teamHandler.IsValidTeam(query->teamID1) || !teamHandler.IsValidTeam(query->teamID2)) {
 		result->error = &INVALID_TEAM_ERROR;
 		return;
@@ -336,6 +448,18 @@ static void NativeAreTeamsAllied(const AreTeamsAlliedQuery* query, AreTeamsAllie
 
 static void NativeArePlayersAllied(const ArePlayersAlliedQuery* query, ArePlayersAlliedResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* player1 = snap->FindPlayer(query->playerID1);
+		const auto* player2 = snap->FindPlayer(query->playerID2);
+		if (!IsPlayerVisible(player1) || !IsPlayerVisible(player2) ||
+		    !teamHandler.IsValidTeam(player1->team) || !teamHandler.IsValidTeam(player2->team)) {
+			result->error = &INVALID_PLAYER_ERROR;
+			return;
+		}
+		result->error = nullptr;
+		result->allied = teamHandler.AlliedTeams(player1->team, player2->team);
+		return;
+	}
 	if (!playerHandler.IsValidPlayer(query->playerID1) || !playerHandler.IsValidPlayer(query->playerID2)) {
 		result->error = &INVALID_PLAYER_ERROR;
 		return;
@@ -359,13 +483,22 @@ static void NativeGetPlayerList(const GetPlayerListQuery* query, GetPlayerListRe
 
 	playerIDs.clear();
 
-	for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
-		const CPlayer* player = playerHandler.Player(p);
-		if (!IsPlayerVisible(player)) continue;
-		if (query->active && !player->active) continue;
-		if (query->teamID >= 0 && (player->spectator || player->team != query->teamID)) continue;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& player : snap->players) {
+			if (!IsPlayerVisible(&player)) continue;
+			if (query->active && !player.active) continue;
+			if (query->teamID >= 0 && (player.spectator || player.team != query->teamID)) continue;
+			playerIDs.push_back(player.playerId);
+		}
+	} else {
+		for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
+			const CPlayer* player = playerHandler.Player(p);
+			if (!IsPlayerVisible(player)) continue;
+			if (query->active && !player->active) continue;
+			if (query->teamID >= 0 && (player->spectator || player->team != query->teamID)) continue;
 
-		playerIDs.push_back(p);
+			playerIDs.push_back(p);
+		}
 	}
 
 	result->error = nullptr;
@@ -378,10 +511,18 @@ static void NativeGetPlayerListInTeam(const GetPlayerListInTeamQuery* query, Get
 
 	playerIDs.clear();
 
-	for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
-		const CPlayer* player = playerHandler.Player(p);
-		if (IsPlayerVisible(player) && player->active && player->team == query->teamID) {
-			playerIDs.push_back(p);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& player : snap->players) {
+			if (!IsPlayerVisible(&player)) continue;
+			if (!player.active || player.team != query->teamID) continue;
+			playerIDs.push_back(player.playerId);
+		}
+	} else {
+		for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
+			const CPlayer* player = playerHandler.Player(p);
+			if (IsPlayerVisible(player) && player->active && player->team == query->teamID) {
+				playerIDs.push_back(p);
+			}
 		}
 	}
 
@@ -395,11 +536,20 @@ static void NativeGetPlayerListInAllyTeam(const GetPlayerListInAllyTeamQuery* qu
 
 	playerIDs.clear();
 
-	for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
-		const CPlayer* player = playerHandler.Player(p);
-		if (IsPlayerVisible(player) && player->active &&
-			(query->allyTeamID < 0 || teamHandler.AllyTeam(player->team) == query->allyTeamID)) {
-			playerIDs.push_back(p);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& player : snap->players) {
+			if (!IsPlayerVisible(&player)) continue;
+			if (!player.active || !teamHandler.IsValidTeam(player.team)) continue;
+			if (query->allyTeamID >= 0 && teamHandler.AllyTeam(player.team) != query->allyTeamID) continue;
+			playerIDs.push_back(player.playerId);
+		}
+	} else {
+		for (int p = 0; p < playerHandler.ActivePlayers(); p++) {
+			const CPlayer* player = playerHandler.Player(p);
+			if (IsPlayerVisible(player) && player->active &&
+				(query->allyTeamID < 0 || teamHandler.AllyTeam(player->team) == query->allyTeamID)) {
+				playerIDs.push_back(p);
+			}
 		}
 	}
 
@@ -410,6 +560,32 @@ static void NativeGetPlayerListInAllyTeam(const GetPlayerListInAllyTeamQuery* qu
 
 static void NativeGetPlayerInfo(const GetPlayerInfoQuery* query, GetPlayerInfoResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* player = snap->FindPlayer(query->playerID);
+		if (!IsPlayerVisible(player) || !teamHandler.IsValidTeam(player->team)) {
+			result->error = &INVALID_PLAYER_ERROR;
+			return;
+		}
+
+		result->error = nullptr;
+		result->info.playerID = player->playerId;
+		result->info.name = player->name.c_str();
+		result->info.isActive = player->active;
+		result->info.isAI = false;
+		result->info.isSpec = player->spectator;
+		result->info.teamID = player->team;
+		result->info.allyTeamID = teamHandler.AllyTeam(player->team);
+		result->info.pingTime = player->ping * 0.001f;
+		result->info.cpuUsage = player->cpuUsage;
+		result->info.country = player->country.c_str();
+		result->info.rank = player->rank;
+		result->info.hasSkirmishAIsInTeam = player->hasSkirmishAIsInTeam;
+		if (query->getPlayerOpts)
+			playerOptionsJson = EncodeCustomOptions(player->options);
+		result->info.customKeys = query->getPlayerOpts ? playerOptionsJson.c_str() : nullptr;
+		result->info.desynced = player->desynced;
+		return;
+	}
 	if (!playerHandler.IsValidPlayer(query->playerID)) { result->error = &INVALID_PLAYER_ERROR; return; }
 
 	const CPlayer* player = playerHandler.Player(query->playerID);
@@ -436,10 +612,26 @@ static void NativeGetPlayerInfo(const GetPlayerInfoQuery* query, GetPlayerInfoRe
 
 static void NativeGetPlayerControlledUnit(const GetPlayerControlledUnitQuery* query, GetPlayerControlledUnitResult* result) {
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* ps = snap->FindPlayer(query->playerID);
+		if (!IsPlayerVisible(ps)) { result->error = &INVALID_PLAYER_ERROR; return; }
+		int ctrlId = ps->controlledUnitId;
+		if (ctrlId >= 0) {
+			const auto* u = snap->FindUnit(ctrlId);
+			if (u == nullptr || !WasmUiVisibility::UnitPasses(*u, WasmUiVisibility::UnitAccess::Ally))
+				ctrlId = -1;
+		}
+		result->error = nullptr;
+		result->unitID = ctrlId;
+		result->hasUnit = (ctrlId >= 0);
+		return;
+	}
+
 	if (!playerHandler.IsValidPlayer(query->playerID)) { result->error = &INVALID_PLAYER_ERROR; return; }
 
 	const CPlayer* player = playerHandler.Player(query->playerID);
 	if (!IsPlayerVisible(player)) { result->error = &INVALID_PLAYER_ERROR; return; }
+
 
 	const CUnit* controllee = player->fpsController.GetControllee();
 	if (controllee != nullptr && !WasmUiVisibility::IsUnitAlly(controllee))

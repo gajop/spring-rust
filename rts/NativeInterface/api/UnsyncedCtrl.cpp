@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "UnsyncedCtrl.h"
+#include "System/SimRenderBridge.h"
 #include "Gfx.h"
 
 #include <cmath>
@@ -225,6 +226,16 @@ static void NativeSetUnitNoDraw(const SetUnitNoDrawQuery* query, SetUnitNoDrawRe
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindUnit(query->unitID) == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderUnitNoDraw(query->unitID, query->noDraw);
+		result->success = true;
+		return;
+	}
+
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -240,6 +251,12 @@ static void NativeSetUnitEngineDrawMask(const SetUnitEngineDrawMaskQuery* query,
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitEngineDrawMask(query->unitID, query->drawMask);
+		result->success = true;
+		return;
+	}
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -255,6 +272,10 @@ static void NativeSetUnitAlwaysUpdateMatrix(const SetUnitAlwaysUpdateMatrixQuery
 	result->error = nullptr;
 	result->success = false;
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
+		return;
+	}
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -270,6 +291,12 @@ static void NativeSetUnitLuaDraw(const SetUnitLuaDrawQuery* query, SetUnitLuaDra
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitLuaDraw(query->unitID, query->luaDraw);
+		result->success = true;
+		return;
+	}
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -287,6 +314,12 @@ static void NativeSetFeatureLuaDraw(const SetFeatureLuaDrawQuery* query, SetFeat
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindFeature(query->featureID) == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		SimRenderBridge::SetRenderFeatureLuaDraw(query->featureID, query->luaDraw);
+		result->success = true;
+		return;
+	}
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -301,6 +334,16 @@ static void NativeSetProjectileLuaDraw(const SetProjectileLuaDrawQuery* query, S
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snapshot->FindProjectile(query->projectileID) == nullptr) {
+			result->error = &INVALID_ARGUMENT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderProjectileLuaDraw(query->projectileID, query->luaDraw);
+		result->success = true;
+		return;
+	}
 
 	CProjectile* projectile = projectileHandler.GetProjectileBySyncedID(query->projectileID);
 	if (projectile == nullptr) {
@@ -317,6 +360,12 @@ static void NativeSetUnitNoMinimap(const SetUnitNoMinimapQuery* query, SetUnitNo
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitNoMinimap(query->unitID, query->noMinimap);
+		result->success = true;
+		return;
+	}
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -332,6 +381,14 @@ static void NativeSetUnitNoGroup(const SetUnitNoGroupQuery* query, SetUnitNoGrou
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitNoGroup(query->unitID, query->noGroup);
+		if (query->noGroup)
+			SimRenderBridge::RemoveRenderUnitFromGroup(query->unitID);
+		result->success = true;
+		return;
+	}
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -350,6 +407,19 @@ static void NativeSetUnitNoSelect(const SetUnitNoSelectQuery* query, SetUnitNoSe
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderUnitNoSelect(u->id, query->noSelect);
+		if (query->noSelect)
+			selectedUnitsHandler.RemoveUnitSnapshot(u->id);
+		result->success = true;
+		return;
+	}
 
 	CUnit* unit = GetUnit(query);
 	if (unit == nullptr) {
@@ -373,6 +443,11 @@ static void NativeSetUnitLeaveTracks(const SetUnitLeaveTracksQuery* query, SetUn
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
+		return;
+	}
 
 	if (groundDecals == nullptr) {
 		result->error = &DECALS_UNAVAILABLE_ERROR;
@@ -1558,6 +1633,12 @@ static void NativeSetUnitIconDraw(const SetUnitIconDrawQuery* query, SetUnitIcon
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderUnitDrawIcon(query->unitID, query->drawIcon);
+		result->success = true;
+		return;
+	}
 	CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1573,6 +1654,21 @@ static void NativeSetUnitIcon(const SetUnitIconQuery* query, SetUnitIconResult* 
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindUnit(query->unitID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->iconName == nullptr) {
+			SimRenderBridge::SetRenderUnitIcon(query->unitID, icon::INVALID_ICON_INDEX);
+		} else {
+			const auto iconIdx = icon::iconHandler.GetIconIdx(query->iconName);
+			if (iconIdx == icon::INVALID_ICON_INDEX) {
+				result->error = &INVALID_UNIT_ICON_ERROR;
+				return;
+			}
+			SimRenderBridge::SetRenderUnitIcon(query->unitID, iconIdx);
+		}
+		result->success = true;
+		return;
+	}
 	CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1622,23 +1718,30 @@ static void NativeSetUnitDefIcon(const SetUnitDefIconQuery* query, SetUnitDefIco
 		return;
 	}
 
-	ud->iconName = query->iconName;
+	const bool overlapping = SimRenderBridge::IsRenderThread();
+	const auto setIcon = [&](const UnitDef& definition) {
+		if (overlapping)
+			SimRenderBridge::SetRenderUnitDefIcon(definition, query->iconName);
+		else
+			definition.iconName = query->iconName;
+	};
+	setIcon(*ud);
 
 	if (ud->decoyDef != nullptr)
-		ud->decoyDef->iconName = ud->iconName;
+		setIcon(*ud->decoyDef);
 
 	const auto& decoyMap = unitDefHandler->GetDecoyDefIDs();
 	const auto decoyMapIt = decoyMap.find((ud->decoyDef != nullptr) ? ud->decoyDef->id : ud->id);
 	if (decoyMapIt != decoyMap.end()) {
 		for (const int decoyDefID : decoyMapIt->second) {
 			const UnitDef* decoyDef = unitDefHandler->GetUnitDefByID(decoyDefID);
-			if (decoyDef != nullptr) {
-				decoyDef->iconName = ud->iconName;
-			}
+			if (decoyDef != nullptr)
+				setIcon(*decoyDef);
 		}
 	}
 
-	unitDrawer->UpdateUnitIconsByUnitDef(ud);
+	if (!overlapping)
+		unitDrawer->UpdateUnitIconsByUnitDef(ud);
 	result->success = true;
 }
 
@@ -1695,6 +1798,22 @@ static void NativeSetUnitPaletteIndex(const SetUnitPaletteIndexQuery* query, Set
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->customIndex < 0) {
+			SimRenderBridge::SetRenderUnitPaletteIndex(u->id, static_cast<uint16_t>(u->team));
+			result->success = true;
+			return;
+		}
+		if (query->customIndex >= MAX_CUSTOM_COLORS) {
+			result->error = &INVALID_ARGUMENT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderUnitPaletteIndex(u->id, CCustomColorPalette::EncodePaletteIndex(static_cast<uint16_t>(query->customIndex)));
+		result->success = true;
+		return;
+	}
 	CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1721,6 +1840,22 @@ static void NativeSetFeaturePaletteIndex(const SetFeaturePaletteIndexQuery* quer
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = snap->FindFeature(query->featureID);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		if (query->customIndex < 0) {
+			SimRenderBridge::SetRenderFeaturePaletteIndex(f->id, static_cast<uint16_t>(f->team));
+			result->success = true;
+			return;
+		}
+		if (query->customIndex >= MAX_CUSTOM_COLORS) {
+			result->error = &INVALID_ARGUMENT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderFeaturePaletteIndex(f->id, CCustomColorPalette::EncodePaletteIndex(static_cast<uint16_t>(query->customIndex)));
+		result->success = true;
+		return;
+	}
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -1754,6 +1889,16 @@ static void NativeSetFeatureNoDraw(const SetFeatureNoDrawQuery* query, SetFeatur
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindFeature(query->featureID) == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderFeatureNoDraw(query->featureID, query->noDraw);
+		result->success = true;
+		return;
+	}
+
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1769,6 +1914,12 @@ static void NativeSetFeatureEngineDrawMask(const SetFeatureEngineDrawMaskQuery* 
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindFeature(query->featureID) == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		SimRenderBridge::SetRenderFeatureEngineDrawMask(query->featureID, static_cast<uint8_t>(query->mask));
+		result->success = true;
+		return;
+	}
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1784,6 +1935,10 @@ static void NativeSetFeatureAlwaysUpdateMatrix(const SetFeatureAlwaysUpdateMatri
 	result->error = nullptr;
 	result->success = false;
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
+		return;
+	}
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -1798,6 +1953,16 @@ static void NativeSetFeatureFade(const SetFeatureFadeQuery* query, SetFeatureFad
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindFeature(query->featureID) == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderFeatureFade(query->featureID, query->allow);
+		result->success = true;
+		return;
+	}
 
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr) {
@@ -1869,6 +2034,20 @@ static void NativeSelectUnitMap(const SelectUnitMapQuery* query, SelectUnitMapRe
 	result->error = nullptr;
 	result->success = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (!query->append)
+			selectedUnitsHandler.ClearSelectedSnapshot();
+		for (uint32_t i = 0; i < query->count; ++i) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]); u != nullptr) {
+				const bool noSel = SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect);
+				if (!noSel)
+					selectedUnitsHandler.AddUnitSnapshot(u->id, false);
+			}
+		}
+		result->success = true;
+		return;
+	}
+
 	if (!query->append) {
 		selectedUnitsHandler.ClearSelected();
 	}
@@ -1888,6 +2067,15 @@ static void NativeDeselectUnitMap(const DeselectUnitMapQuery* query, DeselectUni
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (uint32_t i = 0; i < query->count; ++i) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]); u != nullptr)
+				selectedUnitsHandler.RemoveUnitSnapshot(u->id);
+		}
+		result->success = true;
+		return;
+	}
 
 	for (uint32_t i = 0; i < query->count; ++i) {
 		CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
@@ -1911,6 +2099,11 @@ static void NativeDrawUnitCommands(const DrawUnitCommandsQuery* query, DrawUnitC
 		return;
 	}
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_AVAILABLE_ERROR;
+		return;
+	}
+
 	for (uint32_t i = 0; i < query->count; ++i) {
 		const CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
 		if (unit != nullptr && unit->allyteam == gu->myAllyTeam)
@@ -1921,13 +2114,13 @@ static void NativeDrawUnitCommands(const DrawUnitCommandsQuery* query, DrawUnitC
 }
 
 // ============================================================================
-// Unsynced Random API (same arithmetic as SyncedRandomApi, on guRNG)
+// Unsynced Random API (same arithmetic as SyncedRandomApi, on guScriptRNG)
 // ============================================================================
 
 static void NativeUnsyncedNextFloat(const NextFloatQuery* /*query*/, NextFloatResult* result)
 {
 	result->error = nullptr;
-	result->value = guRNG.NextFloat();
+	result->value = guScriptRNG.NextFloat();
 }
 
 static void NativeUnsyncedNextIntUpTo(const NextIntUpToQuery* query, NextIntUpToResult* result)
@@ -1942,7 +2135,7 @@ static void NativeUnsyncedNextIntUpTo(const NextIntUpToQuery* query, NextIntUpTo
 		return;
 	}
 
-	result->value = 1 + guRNG.NextInt(query->upper);
+	result->value = 1 + guScriptRNG.NextInt(query->upper);
 }
 
 static void NativeUnsyncedNextInt(const NextIntQuery* query, NextIntResult* result)
@@ -1962,7 +2155,7 @@ static void NativeUnsyncedNextInt(const NextIntQuery* query, NextIntResult* resu
 	// 64-bit span: upper - lower overflows int for wide ranges such as
 	// [INT_MIN, INT_MAX]. Ranges that fit give the same results as before.
 	const float diff = static_cast<float>(int64_t(upper) - lower);
-	const float r = guRNG.NextFloat();
+	const float r = guScriptRNG.NextFloat();
 	const int64_t value = int64_t(lower) + int64_t(r * (diff + 1));
 	result->value = static_cast<int>(std::clamp<int64_t>(value, lower, upper));
 }
@@ -1970,7 +2163,7 @@ static void NativeUnsyncedNextInt(const NextIntQuery* query, NextIntResult* resu
 static void NativeUnsyncedSetSeed(const SetSeedQuery* query, SetSeedResult* result)
 {
 	result->error = nullptr;
-	guRNG.SetSeed(query->seed, false);
+	guScriptRNG.SetDeterministicSeed(query->seed);
 	result->success = true;
 }
 

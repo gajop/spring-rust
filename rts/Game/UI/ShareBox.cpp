@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "MouseHandler.h"
+#include "TeamDisplayInfo.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/Players/Player.h"
@@ -93,7 +94,7 @@ CShareBox::CShareBox()
 	scrollGrab = 0.0f;
 	hasScroll = MAX_SHARE_TEAMS > numTeamsDisp;
 
-	while (shareTeam == gu->myTeam || teamHandler.Team(shareTeam)->isDead) {
+	while (shareTeam == gu->myTeam || TeamDisplayInfo::Read(shareTeam).isDead) {
 		++shareTeam;
 
 		// wrap around
@@ -207,22 +208,23 @@ void CShareBox::Draw()
 	font->glPrint(box.x1 + 0.01f, box.y1 + 0.16f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "Share Energy");
 
 	font->SetTextColor(1.0f, 1.0f, 1.0f, 0.8f);
-	font->glFormat(box.x1 + 0.25f, box.y1 + 0.12f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "%.0f", float(teamHandler.Team(gu->myTeam)->res.energy));
-	font->glFormat(box.x1 + 0.14f, box.y1 + 0.12f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "%.0f", teamHandler.Team(gu->myTeam)->res.energy * energyShare);
+	const auto resources = TeamDisplayInfo::Read(gu->myTeam).resources;
+	font->glFormat(box.x1 + 0.25f, box.y1 + 0.12f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "%.0f", resources.energy);
+	font->glFormat(box.x1 + 0.14f, box.y1 + 0.12f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "%.0f", resources.energy * energyShare);
 
 	font->SetTextColor(0.8f, 0.8f, 0.9f, 0.8f);
 	font->glPrint(box.x1 + 0.01f, box.y1 + 0.22f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "Share Metal");
 
 	font->SetTextColor(1.0f, 1.0f, 1.0f, 0.8f);
-	font->glFormat(box.x1 + 0.25f, box.y1 + 0.18f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "%.0f", float(teamHandler.Team(gu->myTeam)->res.metal));
-	font->glFormat(box.x1 + 0.14f, box.y1 + 0.18f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "%.0f", teamHandler.Team(gu->myTeam)->res.metal * metalShare);
+	font->glFormat(box.x1 + 0.25f, box.y1 + 0.18f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "%.0f", resources.metal);
+	font->glFormat(box.x1 + 0.14f, box.y1 + 0.18f, 0.7f, FONT_SCALE | FONT_NORM | FONT_BUFFERED, "%.0f", resources.metal * metalShare);
 
 	for (int teamNum = startTeam, teamPos = 0; teamNum < MAX_SHARE_TEAMS && teamPos < numTeamsDisp; ++teamNum, ++teamPos) {
 		const int actualTeam = teamNum + (teamNum >= gu->myTeam);
 
-		const CTeam* team = teamHandler.Team(actualTeam);
+		const auto team = TeamDisplayInfo::Read(actualTeam, true);
 
-		const char* name = team->GetControllerName();
+		const char* name = team.controllerName;
 		const char* ally = "";
 		const char* dead = "";
 
@@ -233,7 +235,7 @@ void CShareBox::Draw()
 			font->SetTextColor(1.0f, 0.5f, 0.5f, 0.4f + 0.4f * (shareTeam == actualTeam));
 			ally = " <Enemy>";
 		}
-		if (team->isDead) {
+		if (team.isDead) {
 			font->SetTextColor(0.5f, 0.5f, 1.0f, 0.4f + 0.4f * (shareTeam == actualTeam));
 			dead = " <Dead>";
 		}
@@ -341,7 +343,7 @@ bool CShareBox::MousePress(int x, int y, int button)
 			if (team >= gu->myTeam) {
 				team++;
 			}
-			if (team < teamHandler.ActiveTeams() && !teamHandler.Team(team)->isDead) {
+			if (!TeamDisplayInfo::Read(team).isDead) {
 				shareTeam = team;
 			}
 		}
@@ -361,14 +363,16 @@ void CShareBox::MouseRelease(int x, int y, int button)
 	if (InBox(mx, my, box + unitBox)) {
 		shareUnits = !shareUnits;
 	}
+	const auto localTeam = TeamDisplayInfo::Read(gu->myTeam);
 	if ((InBox(mx, my, box + okBox) || InBox(mx, my, box + applyBox)) &&
-			 shareTeam != -1 && !teamHandler.Team(shareTeam)->isDead && !teamHandler.Team(gu->myTeam)->isDead) {
+			!TeamDisplayInfo::Read(shareTeam).isDead && !localTeam.isDead) {
 		if (shareUnits) {
 			Command c(CMD_STOP);
 			// make sure the units are stopped and that the selection is transmitted
 			selectedUnitsHandler.GiveCommand(c, false);
 		}
-		clientNet->Send(CBaseNetProtocol::Get().SendShare(gu->myPlayerNum, shareTeam, shareUnits, metalShare * teamHandler.Team(gu->myTeam)->res.metal, energyShare * teamHandler.Team(gu->myTeam)->res.energy));
+		clientNet->Send(CBaseNetProtocol::Get().SendShare(gu->myPlayerNum, shareTeam, shareUnits,
+			metalShare * localTeam.resources.metal, energyShare * localTeam.resources.energy));
 		if (shareUnits) {
 			selectedUnitsHandler.ClearSelected();
 		}
@@ -416,7 +420,7 @@ void CShareBox::MouseMove(int x, int y, int dx, int dy, int button)
 		if (team >= gu->myTeam) {
 			team++;
 		}
-		if (team < teamHandler.ActiveTeams() && !teamHandler.Team(team)->isDead) {
+		if (!TeamDisplayInfo::Read(team).isDead) {
 			shareTeam = team;
 		}
 	}

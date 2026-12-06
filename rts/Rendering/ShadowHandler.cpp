@@ -3,6 +3,8 @@
 #include <cmath>
 
 #include "ShadowHandler.h"
+#include "Rendering/SnapshotWorldRenderer.h"
+#include "System/SimRenderBridge.h"
 
 #include "Rendering/RenderProfile.h"
 #include "ShadowCasters.h"
@@ -482,19 +484,30 @@ void CShadowHandler::DrawShadowPasses(bool castersReady)
 		grassDrawer->DrawShadow();
 	}
 
-	if ((shadowGenBits & SHADOWGEN_BIT_PROJ) != 0){
+	if ((shadowGenBits & SHADOWGEN_BIT_PROJ) != 0) {
 		projectileDrawer->DrawShadowOpaque();
 	}
 	if ((shadowGenBits & SHADOWGEN_BIT_MODEL) != 0) {
 		if (!castersReady)
 			ShadowCasters::Begin();
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::UnitShadows);
-			unitDrawer->DrawShadowPass();
-		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
-			featureDrawer->DrawShadowPass();
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::UnitShadows);
+				SnapshotWorldRenderer::DrawShadowUnits(*snap);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
+				SnapshotWorldRenderer::DrawShadowFeatures(*snap);
+			}
+		} else {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::UnitShadows);
+				unitDrawer->DrawShadowPass();
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::FeatureShadows);
+				featureDrawer->DrawShadowPass();
+			}
 		}
 		ShadowCasters::End();
 	}
@@ -1033,26 +1046,43 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 		any = true;
 	};
 
-	for (const CUnit* u : unitHandler.GetActiveUnits()) {
-		if (u->noDraw || u->IsInVoid())
-			continue;
-		const float r = u->GetDrawRadius();
-		addZ(u->drawMidPos, r);
-		if (u->GetIsIcon())
-			continue;
-		if (!fullView && !(u->losStatus[myAllyTeam] & LOS_INLOS))
-			continue;
-		addReceiver(u->drawMidPos, r);
-	}
-	for (const int id : featureHandler.GetActiveFeatureIDs()) {
-		const CFeature* f = featureHandler.GetFeature(id);
-		if (f == nullptr || f->noDraw || f->IsInVoid() || f->drawAlpha <= 0.0f)
-			continue;
-		const float r = f->GetDrawRadius();
-		addZ(f->drawMidPos, r);
-		if (!fullView && !f->IsInLosForAllyTeam(myAllyTeam))
-			continue;
-		addReceiver(f->drawMidPos, r);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& u : snap->units) {
+			if (u.isInVoid || SimRenderBridge::GetRenderUnitNoDraw(u.id, u.noDraw))
+				continue;
+			addZ(u.drawMidPos, u.drawRadius);
+			if (!u.isIcon && (fullView || u.inLosMask.Contains(myAllyTeam)))
+				addReceiver(u.drawMidPos, u.drawRadius);
+		}
+		for (const auto& f : snap->features) {
+			if (f.isInVoid || f.drawAlpha <= 0.0f || SimRenderBridge::GetRenderFeatureNoDraw(f.id, f.noDraw))
+				continue;
+			addZ(f.drawMidPos, f.drawRadius);
+			if (fullView || f.inLosMask.Contains(myAllyTeam))
+				addReceiver(f.drawMidPos, f.drawRadius);
+		}
+	} else {
+		for (const CUnit* u : unitHandler.GetActiveUnits()) {
+			if (u->noDraw || u->IsInVoid())
+				continue;
+			const float r = u->GetDrawRadius();
+			addZ(u->drawMidPos, r);
+			if (u->GetIsIcon())
+				continue;
+			if (!fullView && !(u->losStatus[myAllyTeam] & LOS_INLOS))
+				continue;
+			addReceiver(u->drawMidPos, r);
+		}
+		for (const int id : featureHandler.GetActiveFeatureIDs()) {
+			const CFeature* f = featureHandler.GetFeature(id);
+			if (f == nullptr || f->noDraw || f->IsInVoid() || f->drawAlpha <= 0.0f)
+				continue;
+			const float r = f->GetDrawRadius();
+			addZ(f->drawMidPos, r);
+			if (!fullView && !f->IsInLosForAllyTeam(myAllyTeam))
+				continue;
+			addReceiver(f->drawMidPos, r);
+		}
 	}
 
 	if (!any)
@@ -1078,7 +1108,7 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 	// Union the active unit/feature light-space Z envelope with the full map-centered
 	// +/-mapBoundingRadius slab so neither elevated receivers near map corners nor
 	// lightward projectiles/custom-callin casters clip.
-	const float3 mapCenter(mapDims.mapx * SQUARE_SIZE * 0.5f, readMap->GetCurrAvgHeight(), mapDims.mapy * SQUARE_SIZE * 0.5f);
+	const float3 mapCenter(mapDims.mapx * SQUARE_SIZE * 0.5f, (readMap->GetDrawMinHeight() + readMap->GetDrawMaxHeight()) * 0.5f, mapDims.mapy * SQUARE_SIZE * 0.5f);
 	const float mapZ = mapCenter.dot(zDir);
 	const float mapRadius = readMap->GetBoundingRadius();
 	zbounds.x = std::min(zbounds.x, mapZ - mapRadius);
@@ -1101,8 +1131,8 @@ float3 CShadowHandler::CalcShadowProjectionPos(CCamera* playerCam, float3* frust
 		frustumPoints[i] = playerCam->GetFrustumVert(i);
 
 	const std::initializer_list<float4> clipPlanes = {
-		float4{-UpVector,  (readMap->GetCurrMaxHeight() + T1) },
-		float4{ UpVector, -(readMap->GetCurrMinHeight() - T1) },
+		float4{-UpVector,  (readMap->GetDrawMaxHeight() + T1) },
+		float4{ UpVector, -(readMap->GetDrawMinHeight() - T1) },
 	};
 
 	for (int i = 0; i < 4; ++i) {

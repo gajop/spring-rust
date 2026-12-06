@@ -4,6 +4,7 @@
 #define TRACER_PROJECTILE_H
 
 #include "Sim/Projectiles/Projectile.h"
+#include "Rendering/GL/RenderBuffers.h"
 
 class CTracerProjectile : public CProjectile
 {
@@ -19,6 +20,8 @@ public:
 	);
 
 	void Draw() override;
+	std::array<VA_TYPE_TC, 2> CaptureDrawVertices();
+	static void DrawVertices(const std::array<VA_TYPE_TC, 2>& vertices);
 	void Update() override;
 	void Init(const CUnit* owner, const float3& offset) override;
 

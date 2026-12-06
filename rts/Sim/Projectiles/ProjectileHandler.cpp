@@ -30,6 +30,7 @@
 #include "System/EventHandler.h"
 #include "System/Log/ILog.h"
 #include "System/Cpp11Compat.hpp"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 #include "System/Threading/ThreadPool.h"
@@ -144,6 +145,10 @@ void CProjectileHandler::Kill()
 void CProjectileHandler::ConfigNotify(const std::string& key, const std::string& value)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsRenderThread()) {
+		SimRenderBridge::QueueParticleLimits(configHandler->GetInt("MaxParticles"), configHandler->GetInt("MaxNanoParticles"));
+		return;
+	}
 	maxParticles     = configHandler->GetInt("MaxParticles");
 	maxNanoParticles = configHandler->GetInt("MaxNanoParticles");
 
@@ -784,7 +789,7 @@ float CProjectileHandler::GetParticleSaturation(bool randomized) const
 	// i.e. when there are rockets that spam CEGs this gives smaller CEGs still a chance
 	const float total = std::max(1.0f, maxParticles * 1.0f);
 	const float fract = curParticles / total;
-	const float rmult = 1.0f + (int(randomized) * 0.3f * guRNG.NextFloat());
+	const float rmult = randomized ? 1.0f + 0.3f * guRNG.NextFloat() : 1.0f;
 
 	return (fract * rmult);
 }

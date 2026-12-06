@@ -60,6 +60,7 @@
 #include "System/Threading/SpringThreading.h"
 
 #ifndef DEDICATED
+#include "System/SimRenderState.h"
 #include "lib/luasocket/src/restrictions.h"
 #endif
 
@@ -912,6 +913,12 @@ void CGameServer::LagProtection()
 	// HeadlessSimShare's margin, so its load counts against that share instead
 	static const float headlessSimShare = configHandler->GetFloat("HeadlessSimShare");
 	const float localCpuScale = wantedCpuUsage / headlessSimShare;
+#elif !defined(DEDICATED)
+	// Drawing has its own thread. Leave worker headroom for sim spikes and
+	// contention on the shared pool, without charging the serial draw reserve.
+	const bool overlap = SimRenderBridge::IsRunning();
+	constexpr float overlapSimShare = 0.75f;
+	const float localCpuScale = overlap ? wantedCpuUsage / overlapSimShare : 1.0f;
 #else
 	const float localCpuScale = 1.0f;
 #endif
@@ -978,9 +985,9 @@ void CGameServer::LagProtection()
 #if defined(HEADLESS)
 		const float invSimDrawFract = headlessSimShare;
 #else
-		const float invSimDrawFract = 1.0f - globalConfig.minSimDrawBalance;
+		const float invSimDrawFract = overlap ? overlapSimShare : 1.0f - globalConfig.minSimDrawBalance;
 #endif
-		const float maxSimFrameRate = (1000.0f / gu->avgSimFrameTime) * invSimDrawFract;
+		const float maxSimFrameRate = (1000.0f / gu->avgSimFrameTime.load(std::memory_order_relaxed)) * invSimDrawFract;
 
 		const float maxNewSpeed = std::max(0.1f, ((maxSimFrameRate / GAME_SPEED) + internalSpeed) * 0.5f);
 		newSpeed = std::clamp(newSpeed, 0.1f, maxNewSpeed);
@@ -2679,6 +2686,15 @@ bool CGameServer::HasFinished() const
 	return quitServer;
 }
 
+void CGameServer::AdvanceVideoFrame(int renderedFrame)
+{
+	std::lock_guard lock(gameServerMutex);
+	// In capture mode the client asks for one frame after drawing the last
+	// one. Repeated requests while it waits for the snapshot do nothing.
+	if (demoReader != nullptr || serverFrameNum == renderedFrame)
+		CreateNewFrame(true, true);
+}
+
 void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 {
 	if (demoReader != nullptr) {
@@ -2746,7 +2762,7 @@ void CGameServer::CreateNewFrame(bool fromServerThread, bool fixedFrameTime)
 			const float simFramesBehind = serverFrameNum - players[localClientNumber].lastFrameResponse;
 			const float simFrameMixRatio = std::min(simFramesBehind / GAME_SPEED, 1.0f);
 
-			const unsigned int curSimRate   = std::max(gu->simFPS, GAME_SPEED * 1.0f); // advance at most 1s into the future
+			const unsigned int curSimRate   = std::max(gu->simFPS.load(std::memory_order_relaxed), GAME_SPEED * 1.0f); // advance at most 1s into the future
 			const unsigned int maxNewFrames = mix(curSimRate * 1.0f, 0.0f, simFrameMixRatio); // (fps + (0 - fps) * a)
 
 			numNewFrames = std::min(numNewFrames, maxNewFrames);

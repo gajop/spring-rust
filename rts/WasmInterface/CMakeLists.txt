@@ -10,6 +10,7 @@ set(sources_engine_WasmInterface
 	${CMAKE_CURRENT_SOURCE_DIR}/core/host/WasmCoreState.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/host/WasmCoreAbi.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreBindings.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreImport.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreUnitsInfoVariableBindings.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreUnitsQueryBindings.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreUnitsQueryBorrowedBindings.cpp

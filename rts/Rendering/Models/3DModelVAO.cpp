@@ -17,9 +17,10 @@
 #include "Sim/Features/Feature.h"
 
 #include "System/Misc/TracyDefs.h"
-#include "System/Config/ConfigHandler.h"
 #include "System/StringUtil.h"
+#include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 
 #include <cstdlib>
 #include <string_view>
@@ -161,7 +162,7 @@ S3DModelVAO::S3DModelVAO()
 
 std::unique_ptr<S3DModelVAO> S3DModelVAO::instance = nullptr;
 
-void S3DModelVAO::ProcessVertices(const S3DModel* model)
+void S3DModelVAO::ProcessVertices(const S3DModel* model, int lodSkip)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(model);
@@ -171,7 +172,7 @@ void S3DModelVAO::ProcessVertices(const S3DModel* model)
 		return;
 
 	// the pieces' own vertices go up (UploadVBOs), at the places given here: not copied first
-	const auto skipped = SkippedPieces(model, configHandler->GetInt("ModelLodSkip"));
+	const auto skipped = SkippedPieces(model, lodSkip);
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		auto* modelPiece = model->pieceObjects[i];
 		modelPiece->vertIndex = static_cast<uint32_t>(vertEnd);
@@ -185,7 +186,7 @@ void S3DModelVAO::ProcessVertices(const S3DModel* model)
 	}
 }
 
-void S3DModelVAO::ProcessIndicies(S3DModel* model)
+void S3DModelVAO::ProcessIndicies(S3DModel* model, int lodSkip)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(model);
@@ -195,7 +196,7 @@ void S3DModelVAO::ProcessIndicies(S3DModel* model)
 	//models should know their index offset (in the GPU buffer: what went up before comes first)
 	model->indxStart = static_cast<uint32_t>(indxBase + indxData.size());
 
-	const auto skipped = SkippedPieces(model, configHandler->GetInt("ModelLodSkip"));
+	const auto skipped = SkippedPieces(model, lodSkip);
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		auto* modelPiece = model->pieceObjects[i];
 		if (!modelPiece->HasGeometryData() || skipped[i]) {
@@ -522,7 +523,10 @@ bool S3DModelVAO::AddToSubmission(const CUnit* unit)
 	const S3DModel* model = unit->model;
 	assert(model);
 
-	return AddToSubmissionImpl(unit, model->indxStart, model->indxCount, unit->paletteIndex);
+	const auto palette = SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderUnitPaletteIndex(unit->id, unit->paletteIndex)
+		: unit->paletteIndex;
+	return AddToSubmissionImpl(unit, model->indxStart, model->indxCount, palette);
 }
 
 bool S3DModelVAO::AddToSubmission(const CFeature* feature)
@@ -533,7 +537,10 @@ bool S3DModelVAO::AddToSubmission(const CFeature* feature)
 	const S3DModel* model = feature->model;
 	assert(model);
 
-	return AddToSubmissionImpl(feature, model->indxStart, model->indxCount, feature->paletteIndex);
+	const auto palette = SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderFeaturePaletteIndex(feature->id, feature->paletteIndex)
+		: feature->paletteIndex;
+	return AddToSubmissionImpl(feature, model->indxStart, model->indxCount, palette);
 }
 
 bool S3DModelVAO::AddToSubmission(const UnitDef* unitDef, uint16_t paletteIndex)
@@ -545,6 +552,28 @@ bool S3DModelVAO::AddToSubmission(const UnitDef* unitDef, uint16_t paletteIndex)
 	assert(model);
 
 	return AddToSubmissionImpl(unitDef, model->indxStart, model->indxCount, paletteIndex);
+}
+
+bool S3DModelVAO::AddSnapshotInstance(const S3DModel* model, uint32_t transform, uint32_t uniforms,
+	uint32_t bindPose, uint16_t paletteIndex, bool feature, int id)
+{
+	const auto index = model->indxStart;
+	const auto count = model->indxCount;
+	if (!EmplaceInstance(index, count, transform, paletteIndex, static_cast<uint16_t>(model->numPieces), uniforms, bindPose))
+		return false;
+
+	if (RenderProfile::currentWork != nullptr) {
+		const auto kind = feature ? RenderProfile::ModelKind::Feature : RenderProfile::ModelKind::Unit;
+		modelDataToInstance.at(SIndexAndCount{index, count}).profiledModels.push_back({id, kind});
+	}
+	return true;
+}
+
+bool S3DModelVAO::AddStaticSnapshotInstance(const S3DModel* model, uint32_t transform,
+	uint32_t uniforms, uint32_t bindPose, uint16_t paletteIndex)
+{
+	return EmplaceInstance(model->indxStart, model->indxCount, transform, paletteIndex,
+		static_cast<uint16_t>(model->numPieces), uniforms, bindPose);
 }
 
 bool S3DModelVAO::AddStaticInstance(const S3DModel* model, uint32_t worldTransformOffset, uint16_t paletteIndex)
@@ -689,6 +718,11 @@ bool S3DModelVAO::SubmitImmediatelyImpl(const TObj* obj, uint32_t indexStart, ui
 	return true;
 }
 
+bool S3DModelVAO::SubmitPieceImmediately(const S3DModel* model, const S3DModelPiece& piece, uint16_t paletteIndex)
+{
+	return SubmitImmediatelyImpl(model, piece.indxStart, piece.indxCount, paletteIndex, GL_TRIANGLES, false);
+}
+
 bool S3DModelVAO::SubmitImmediately(const S3DModel* model, uint16_t paletteIndex, GLenum mode, bool bindUnbind)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -704,7 +738,10 @@ bool S3DModelVAO::SubmitImmediately(const CUnit* unit, const GLenum mode, bool b
 	const S3DModel* model = unit->model;
 	assert(model);
 
-	return SubmitImmediatelyImpl(unit, model->indxStart, model->indxCount, unit->paletteIndex, mode, bindUnbind);
+	const auto palette = SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderUnitPaletteIndex(unit->id, unit->paletteIndex)
+		: unit->paletteIndex;
+	return SubmitImmediatelyImpl(unit, model->indxStart, model->indxCount, palette, mode, bindUnbind);
 }
 
 bool S3DModelVAO::SubmitImmediately(const CFeature* feature, GLenum mode, bool bindUnbind)
@@ -715,7 +752,10 @@ bool S3DModelVAO::SubmitImmediately(const CFeature* feature, GLenum mode, bool b
 	const S3DModel* model = feature->model;
 	assert(model);
 
-	return SubmitImmediatelyImpl(feature, model->indxStart, model->indxCount, feature->paletteIndex, mode, bindUnbind);
+	const auto palette = SimRenderBridge::RenderSnapshotPtr() != nullptr
+		? SimRenderBridge::GetRenderFeaturePaletteIndex(feature->id, feature->paletteIndex)
+		: feature->paletteIndex;
+	return SubmitImmediatelyImpl(feature, model->indxStart, model->indxCount, palette, mode, bindUnbind);
 }
 
 bool S3DModelVAO::SubmitImmediately(const UnitDef* unitDef, int teamID, GLenum mode, bool bindUnbind)

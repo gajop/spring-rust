@@ -11,6 +11,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/SimRenderBridge.h"
 #include <algorithm>
 #include <limits>
 #include <unordered_map>
@@ -76,10 +77,17 @@ static void NativeGetSelectedUnitsCounts(const GetSelectedUnitsCountsQuery* quer
 
 	std::unordered_map<int32_t, uint32_t> countMap;
 
-	for (int unitID : selectedUnitsHandler.selectedUnits) {
-		const CUnit* unit = unitHandler.GetUnit(unitID);
-		if (unit != nullptr) {
-			countMap[unit->unitDef->id]++;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (int unitID : selectedUnitsHandler.selectedUnits) {
+			if (const auto* u = snap->FindUnit(unitID); u != nullptr && u->unitDefId >= 0)
+				countMap[u->unitDefId]++;
+		}
+	} else {
+		for (int unitID : selectedUnitsHandler.selectedUnits) {
+			const CUnit* unit = unitHandler.GetUnit(unitID);
+			if (unit != nullptr) {
+				countMap[unit->unitDef->id]++;
+			}
 		}
 	}
 
@@ -123,6 +131,17 @@ static void NativeSelectUnit(const SelectUnitQuery* query, SelectUnitResult* res
 	resultStorage.Reset();
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!query->append)
+			selectedUnitsHandler.ClearSelectedSnapshot();
+		selectedUnitsHandler.AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+		result->error = nullptr;
+		result->success = true;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 
@@ -138,6 +157,18 @@ static void NativeSelectUnit(const SelectUnitQuery* query, SelectUnitResult* res
 static void NativeSelectUnitArray(const SelectUnitArrayQuery* query, SelectUnitArrayResult* result) {
 	resultStorage.Reset();
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (!query->append)
+			selectedUnitsHandler.ClearSelectedSnapshot();
+		for (uint32_t i = 0; i < query->count; i++) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]); u != nullptr)
+				selectedUnitsHandler.AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+		}
+		result->error = nullptr;
+		result->success = true;
+		return;
+	}
 
 	if (!query->append) {
 		selectedUnitsHandler.ClearSelected();
@@ -158,6 +189,15 @@ static void NativeDeselectUnit(const DeselectUnitQuery* query, DeselectUnitResul
 	resultStorage.Reset();
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		selectedUnitsHandler.RemoveUnitSnapshot(u->id);
+		result->error = nullptr;
+		result->success = true;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 
@@ -170,6 +210,16 @@ static void NativeDeselectUnit(const DeselectUnitQuery* query, DeselectUnitResul
 static void NativeDeselectUnitArray(const DeselectUnitArrayQuery* query, DeselectUnitArrayResult* result) {
 	resultStorage.Reset();
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (uint32_t i = 0; i < query->count; i++) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]); u != nullptr)
+				selectedUnitsHandler.RemoveUnitSnapshot(u->id);
+		}
+		result->error = nullptr;
+		result->success = true;
+		return;
+	}
 
 	for (uint32_t i = 0; i < query->count; i++) {
 		const CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
@@ -246,10 +296,17 @@ static void NativeGetGroupUnitsSorted(const GetGroupUnitsSortedQuery* query, Get
 
 	std::unordered_map<int32_t, std::vector<int32_t>> unitsByDef;
 
-	for (int unitID : group->units) {
-		const CUnit* unit = unitHandler.GetUnit(unitID);
-		if (unit != nullptr && unit->unitDef != nullptr) {
-			unitsByDef[unit->unitDef->id].push_back(unitID);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (int unitID : group->units) {
+			if (const auto* u = snap->FindUnit(unitID); u != nullptr && u->unitDefId >= 0)
+				unitsByDef[u->unitDefId].push_back(unitID);
+		}
+	} else {
+		for (int unitID : group->units) {
+			const CUnit* unit = unitHandler.GetUnit(unitID);
+			if (unit != nullptr && unit->unitDef != nullptr) {
+				unitsByDef[unit->unitDef->id].push_back(unitID);
+			}
 		}
 	}
 
@@ -317,6 +374,22 @@ static void NativeGetUnitGroup(const GetUnitGroupQuery* query, GetUnitGroupResul
 	resultStorage.Reset();
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->error = nullptr;
+		result->groupID = 0;
+		result->hasGroup = false;
+		if (u->team != gu->myTeam)
+			return;
+		const int gid = SimRenderBridge::GetRenderUnitGroup(u->id);
+		if (gid >= 0) {
+			result->groupID = gid;
+			result->hasGroup = true;
+		}
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 
@@ -342,6 +415,32 @@ static void NativeSetUnitGroup(const SetUnitGroupQuery* query, SetUnitGroupResul
 
 	if (gs->noHelperAIs)
 		return;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const int oldGid = SimRenderBridge::GetRenderUnitGroup(u->id);
+		if (oldGid >= 0 && uiGroupHandlers[gu->myTeam].HasGroup(oldGid)) {
+			if (CGroup* og = uiGroupHandlers[gu->myTeam].GetGroup(oldGid); og != nullptr) {
+				og->units.erase(u->id);
+				uiGroupHandlers[gu->myTeam].PushGroupChange(oldGid);
+			}
+		}
+		if (query->groupID == -1) {
+			SimRenderBridge::SetRenderUnitGroup(u->id, -1);
+			return;
+		}
+		if (u->team != gu->myTeam || !uiGroupHandlers[gu->myTeam].HasGroup(query->groupID)) {
+			SimRenderBridge::SetRenderUnitGroup(u->id, -1);
+			return;
+		}
+		if (CGroup* ng = uiGroupHandlers[gu->myTeam].GetGroup(query->groupID); ng != nullptr) {
+			ng->units.insert(u->id);
+			uiGroupHandlers[gu->myTeam].PushGroupChange(query->groupID);
+			SimRenderBridge::SetRenderUnitGroup(u->id, query->groupID);
+		}
+		return;
+	}
 
 	CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
@@ -381,10 +480,17 @@ static void NativeGetGroupUnitsCounts(const GetGroupUnitsCountsQuery* query, Get
 
 	std::unordered_map<int32_t, uint32_t> countMap;
 
-	for (int unitID : group->units) {
-		const CUnit* unit = unitHandler.GetUnit(unitID);
-		if (unit != nullptr) {
-			countMap[unit->unitDef->id]++;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (int unitID : group->units) {
+			if (const auto* u = snap->FindUnit(unitID); u != nullptr && u->unitDefId >= 0)
+				countMap[u->unitDefId]++;
+		}
+	} else {
+		for (int unitID : group->units) {
+			const CUnit* unit = unitHandler.GetUnit(unitID);
+			if (unit != nullptr) {
+				countMap[unit->unitDef->id]++;
+			}
 		}
 	}
 

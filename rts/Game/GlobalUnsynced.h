@@ -56,12 +56,12 @@ public:
 	 * simFPS ~= GAME_SPEED * gs->wantedSpeedFactor;
 	 * Only differs if the client lags or reconnects.
 	 */
-	float simFPS = 0.0f;
+	std::atomic<float> simFPS{0.0f};
 
 	/**
 	 * @brief average frame time (in ms)
 	 */
-	float avgSimFrameTime = 0.001f;
+	std::atomic<float> avgSimFrameTime{0.001f};
 	float avgDrawFrameTime = 0.001f;
 	float avgFrameTime = 0.001f;
 
@@ -173,5 +173,7 @@ public:
 
 extern CGlobalUnsynced* gu;
 extern CGlobalUnsyncedRNG guRNG;
+extern CGlobalUnsyncedRNG guScriptRNG;
+extern CGlobalUnsyncedRNG guRenderRNG;
 
 #endif /* _GLOBAL_UNSYNCED_H */

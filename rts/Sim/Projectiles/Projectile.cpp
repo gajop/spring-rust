@@ -109,7 +109,7 @@ CProjectile::CProjectile(
 CProjectile::~CProjectile()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!synced)
+	if (!synced || IsDrawCopy())
 		return;
 
 	quadField.RemoveProjectile(this);

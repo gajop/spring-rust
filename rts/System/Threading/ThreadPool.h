@@ -91,6 +91,7 @@ static inline auto parallel_reduce(F&& f, G&& g) -> std::invoke_result_t<F>
 #else
 
 #include "System/Platform/Threading.h"
+#include "System/SimRenderState.h"
 #include "System/Threading/SpringThreading.h"
 
 #include  <array>
@@ -178,7 +179,19 @@ public:
 	uint64_t ExecuteLoop(int tid, bool wffCall) {
 		const spring_time t0 = spring_now();
 
+		#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
+		auto& renderView = SimRenderBridge::detail::renderSnapshot;
+		auto& simTask = SimRenderBridge::detail::isSimTask;
+		const auto* previousView = renderView;
+		const bool previousTask = simTask;
+		renderView = IsAsyncTask() ? nullptr : renderSnapshot;
+		simTask = !IsAsyncTask() && simulationTask;
+		#endif
 		while (ExecuteStep(tid));
+		#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
+		renderView = previousView;
+		simTask = previousTask;
+		#endif
 
 		const spring_time t1 = spring_now();
 		const spring_time dt = t1 - t0;
@@ -258,6 +271,10 @@ public:
 
 	void ResetState(bool queued, bool pooled, bool inuse) {
 		assert(outstandingQueueEntries.load() == 0);
+		#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
+		renderSnapshot = queued ? SimRenderBridge::RenderSnapshotPtr() : nullptr;
+		simulationTask = queued && SimRenderBridge::IsSimulationContext();
+		#endif
 		remainingTasks.store(0);
 		wantedThread.store(0);
 		taskPoolMask.store(((1 * pooled) << 0) + ((1 * inuse) << 1));
@@ -275,6 +292,10 @@ public:
 	std::atomic_bool execLoopDone; // whether the thread running this task is about to exit ExecLoop
 
 private:
+	#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
+	const SimRenderBridge::RenderSnapshot* renderSnapshot = nullptr;
+	bool simulationTask = false;
+	#endif
 	std::atomic_int outstandingQueueEntries{0};
 	static std::atomic_uint lastId;
 

@@ -2,6 +2,8 @@
 
 #include "WasmInterfaceSystem.h"
 
+#include "NativeInterface/NativeInterfaceSystem.h"
+
 #include <algorithm>
 #include <array>
 #include <string>
@@ -15,7 +17,7 @@
 #include "NativeInterface/api/RmlUi.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
-#include "WasmCoreUiCallinFilter.h"
+#include "System/SimRenderBridge.h"
 #include "wasm/generated/WasmCallinRegistry.h"
 
 namespace {
@@ -66,7 +68,7 @@ bool DispatchCoreModule(const recoil::wasm::core::WasmCoreDispatchPlan* plan,
 } // namespace
 
 void WasmInterfaceSystem::CoreSubscriberIndex::Rebuild(
-	const std::vector<CoreModuleRecord>& modules)
+	const std::vector<CoreModuleRecord>& modules, bool renderOnly)
 {
 	plans.clear();
 	routes.fill(CallinRoute{});
@@ -90,6 +92,8 @@ void WasmInterfaceSystem::CoreSubscriberIndex::Rebuild(
 		route.uiNeedsFilter = uiPolicy.handler != nullptr;
 		route.uiContributesResult = uiPolicy.contributesResult;
 		for (const WasmEnvironment environment : WasmEnvironmentMatrix::All()) {
+			if (renderOnly && WasmEnvironmentMatrix::Policy(environment).synced)
+				continue;
 			const std::uint32_t bit = 1u << static_cast<std::uint32_t>(environment);
 			if ((policy.environmentMask & WasmEnvironmentMatrix::ApiMask(environment)) == 0)
 				continue;
@@ -132,11 +136,64 @@ WasmInterfaceSystem::CoreSubscriberIndex::Plans(
 
 const WasmInterfaceSystem::CoreSubscriberIndex& WasmInterfaceSystem::Subscribers()
 {
-	if (coreSubscribersDirty) {
-		coreSubscribers.Rebuild(coreModules);
+	if (SimRenderBridge::IsSimThread())
+		return simSubscribers;
+	const bool renderOnly = SimRenderBridge::IsRunning();
+	if (coreSubscribersDirty || renderOnlySubscribers != renderOnly) {
+		coreSubscribers.Rebuild(coreModules, renderOnly);
+		renderOnlySubscribers = renderOnly;
 		coreSubscribersDirty = false;
+		if (renderOnly) {
+			for (std::size_t i = 0; i < renderSubscribers.size(); ++i) {
+				const auto& route = coreSubscribers.Route(static_cast<WasmCoreCallin>(i));
+				renderSubscribers[i].store(route.environmentMask != 0, std::memory_order_relaxed);
+			}
+		}
 	}
 	return coreSubscribers;
+}
+
+bool WasmInterfaceSystem::PrepareOverlap()
+{
+	for (const CoreModuleRecord& module : coreModules) {
+		if (!WasmCoreHost::SupportsOverlap(module.host))
+			return false;
+	}
+	simModules.clear();
+	for (const auto& module : coreModules) {
+		if (WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced) {
+			CoreModuleRecord copy;
+			copy.descriptor.name = module.descriptor.name;
+			copy.descriptor.environment = module.descriptor.environment;
+			copy.descriptor.order = module.descriptor.order;
+			copy.descriptor.archive = module.descriptor.archive;
+			copy.descriptor.interfaceVersion = module.descriptor.interfaceVersion;
+			copy.identity = module.identity;
+			copy.host = module.host;
+			simModules.push_back(std::move(copy));
+		} else if (unitScriptEngine != nullptr) {
+			// An overlapping unsynced module has no CUS transport and can be
+			// unloaded on the render thread. Retire it from the sim tick list.
+			unitScriptEngine->RemoveCusBackend(module.host);
+		}
+	}
+	simSubscribers.Rebuild(simModules);
+	coreSubscribers.Rebuild(coreModules, true);
+	renderOnlySubscribers = true;
+	coreSubscribersDirty = false;
+	for (std::size_t i = 0; i < renderSubscribers.size(); ++i) {
+		const auto& route = coreSubscribers.Route(static_cast<WasmCoreCallin>(i));
+		renderSubscribers[i].store(route.environmentMask != 0, std::memory_order_relaxed);
+	}
+	return true;
+}
+
+void WasmInterfaceSystem::InvalidateSubscribers()
+{
+	coreSubscribersDirty = true;
+	// Only the render thread rebuilds this dispatch index during overlap.
+	if (SimRenderBridge::IsRunning())
+		(void)Subscribers();
 }
 
 bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
@@ -145,7 +202,9 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 {
 	handled = false;
 	WasmInterfaceSystem* system = this;
-	if (system->coreModules.empty())
+	const bool onSimThread = SimRenderBridge::IsSimThread();
+	auto& modules = onSimThread ? system->simModules : system->coreModules;
+	if (modules.empty() && !onSimThread)
 		return true;
 	if (callin == WasmCoreCallin::Invalid)
 		return true;
@@ -155,7 +214,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	// unsynced/UI instance immediately before the Update boundary. GameFrame is
 	// also broadcast to unsynced worlds below, so their budget must be reset at
 	// the same boundary before that broadcast runs.
-	if (synced && callin == WasmCoreCallin::GameFrame) {
+	if (synced && callin == WasmCoreCallin::GameFrame && !onSimThread) {
 		if (!system->ResetBudgetWindow(false, error))
 			return false;
 	}
@@ -167,11 +226,16 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		std::size_t begun = 0;
 		~UpdateJobsScope() {
 			for (std::size_t i = 0; i < begun; ++i)
-				WasmCoreHost::EndUnsyncedJobsUpdate(modules[i].host);
+				if (!WasmEnvironmentMatrix::Policy(modules[i].descriptor.environment).synced)
+					WasmCoreHost::EndUnsyncedJobsUpdate(modules[i].host);
 		}
-	} updateJobs{system->coreModules};
-	if (!synced && (callin == WasmCoreCallin::Update || callin == CoreCallinOf("DrawLoadScreen"))) {
-		for (CoreModuleRecord& module: system->coreModules) {
+	} updateJobs{modules};
+	if (!onSimThread && !synced && (callin == WasmCoreCallin::Update || callin == CoreCallinOf("DrawLoadScreen"))) {
+		for (CoreModuleRecord& module: modules) {
+			if (WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced) {
+				++updateJobs.begun;
+				continue;
+			}
 			if (module.host == nullptr)
 				module.host = WasmCoreHost::ModuleHandle(module.descriptor.name);
 			if (!WasmCoreHost::BeginUnsyncedJobsUpdate(module.host, error))
@@ -210,15 +274,155 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	const bool broadcastSyncedEvent = synced &&
 		callin != CoreCallinOf("HandleLuaCall") &&
 		callin != CoreCallinOf("HandleLuaMsg");
-	const std::uint32_t eventBits = broadcastSyncedEvent
-		? (syncedBits | unsyncedBits)
-		: (synced ? syncedBits : unsyncedBits);
+
+	const auto hasRenderSubscriber = [this](WasmCoreCallin id) {
+		return renderSubscribers[static_cast<std::size_t>(id)].load(std::memory_order_relaxed) ||
+			(nativeSystem != nullptr && nativeSystem->HasDeferredNativeSubscriber(id));
+	};
+
+	// On the dedicated Sim thread, queue unsynced-targeted HandleLuaMsg and the
+	// unsynced + UI half of synced broadcast events for replay on the Render thread,
+	// and dispatch ONLY synced worlds here.
+	if (onSimThread && !synced) {
+		const auto ordinal = static_cast<std::uint32_t>(callin);
+		if (hasRenderSubscriber(callin) && query != nullptr) {
+			if (callin == CoreCallinOf("HandleLuaMsg")) {
+				const auto* q = static_cast<const HandleLuaMsgQuery*>(query);
+				const std::size_t extraLen = q->data != nullptr && q->dataLength > 0 ? q->dataLength : 0;
+				SimRenderBridge::QueueDeferredWasmEvent(ordinal, q, sizeof(*q), q->data, extraLen);
+			} else if (callin == CoreCallinOf("Pong")) {
+				SimRenderBridge::QueueDeferredWasmEvent(ordinal, query, sizeof(PongQuery));
+			} else if (callin == CoreCallinOf("GameProgress")) {
+				SimRenderBridge::QueueDeferredWasmEvent(ordinal, query, sizeof(GameProgressQuery));
+			} else if (callin == CoreCallinOf("RenderUnitDestroyed")) {
+				SimRenderBridge::QueueDeferredWasmEvent(ordinal, query, sizeof(RenderUnitDestroyedQuery));
+				SimRenderBridge::CaptureDeferredEventObjects(static_cast<const RenderUnitDestroyedQuery*>(query)->unitID, -1, -1, -1);
+			}
+		}
+		spring::benchmark_callins::End(selectionStage);
+		return true;
+	}
+
+	const auto deferBroadcast = [&] {
+		if (!onSimThread || !broadcastSyncedEvent)
+			return;
+
+		if (hasRenderSubscriber(callin) ||
+			callin == CoreCallinOf("UnitDestroyed") ||
+			callin == CoreCallinOf("FeatureDestroyed") ||
+			callin == CoreCallinOf("ProjectileDestroyed"))
+		{
+			const auto queuePod = [&]<typename Query>(const Query* value) {
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin), value, sizeof(Query));
+				int unit = -1, other = -1, attacker = -1, feature = -1;
+				if constexpr (requires { value->unitID; }) unit = value->unitID;
+				if constexpr (requires { value->unitID1; }) unit = value->unitID1;
+				if constexpr (requires { value->otherUnitID; }) other = value->otherUnitID;
+				if constexpr (requires { value->unitID2; }) other = value->unitID2;
+				if constexpr (requires { value->builderID; }) other = value->builderID;
+				if constexpr (requires { value->transportID; }) other = value->transportID;
+				if constexpr (requires { value->factoryID; }) other = value->factoryID;
+				if constexpr (requires { value->attackerID; }) attacker = value->attackerID;
+				if constexpr (requires { value->featureID; }) feature = value->featureID;
+				if (unit >= 0 || other >= 0 || attacker >= 0 || feature >= 0)
+					SimRenderBridge::CaptureDeferredEventObjects(unit, other, attacker, feature);
+			};
+			if (callin == WasmCoreCallin::GameFrame)                  queuePod(static_cast<const GameFrameQuery*>(query));
+			else if (callin == CoreCallinOf("GameFramePost"))         queuePod(static_cast<const GameFramePostQuery*>(query));
+			else if (callin == CoreCallinOf("CollectGarbage"))        queuePod(static_cast<const CollectGarbageQuery*>(query));
+			else if (callin == CoreCallinOf("GameID")) {
+				const auto* q = static_cast<const GameIDQuery*>(query);
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+					q, sizeof(*q), q->gameID, q->numBytes);
+			}
+			else if (callin == CoreCallinOf("UnitCreated"))           queuePod(static_cast<const UnitCreatedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitDestroyed"))         queuePod(static_cast<const UnitDestroyedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitDamaged"))           queuePod(static_cast<const UnitDamagedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitFinished"))          queuePod(static_cast<const UnitFinishedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitFromFactory"))       queuePod(static_cast<const UnitFromFactoryQuery*>(query));
+			else if (callin == CoreCallinOf("UnitCommand")) {
+				const auto* q = static_cast<const UnitCommandQuery*>(query);
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+					q, sizeof(UnitCommandQuery),
+					q->command.params, q->command.numParams * sizeof(float));
+				SimRenderBridge::CaptureDeferredEventObjects(q->unitID, -1, -1, -1);
+			}
+			else if (callin == CoreCallinOf("UnitCmdDone")) {
+				const auto* q = static_cast<const UnitCmdDoneQuery*>(query);
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+					q, sizeof(UnitCmdDoneQuery),
+					q->command.params, q->command.numParams * sizeof(float));
+				SimRenderBridge::CaptureDeferredEventObjects(q->unitID, -1, -1, -1);
+			}
+			else if (callin == CoreCallinOf("UnitGiven"))             queuePod(static_cast<const UnitGivenQuery*>(query));
+			else if (callin == CoreCallinOf("UnitTaken"))             queuePod(static_cast<const UnitTakenQuery*>(query));
+			else if (callin == CoreCallinOf("UnitIdle"))              queuePod(static_cast<const UnitIdleQuery*>(query));
+			else if (callin == CoreCallinOf("UnitStunned"))           queuePod(static_cast<const UnitStunnedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitCloaked") || callin == CoreCallinOf("UnitDecloaked"))
+				queuePod(static_cast<const UnitCloakEventQuery*>(query));
+			else if (callin == CoreCallinOf("UnitLoaded"))            queuePod(static_cast<const UnitLoadedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitUnloaded"))          queuePod(static_cast<const UnitUnloadedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitExperience"))        queuePod(static_cast<const UnitExperienceQuery*>(query));
+			else if (callin == CoreCallinOf("UnitReverseBuilt"))      queuePod(static_cast<const UnitReverseBuiltQuery*>(query));
+			else if (callin == CoreCallinOf("UnitConstructionDecayed")) queuePod(static_cast<const UnitConstructionDecayedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitHarvestStorageFull")) queuePod(static_cast<const UnitHarvestStorageFullQuery*>(query));
+			else if (callin == CoreCallinOf("StockpileChanged"))      queuePod(static_cast<const StockpileChangedQuery*>(query));
+			else if (callin == CoreCallinOf("UnitMoved") || callin == CoreCallinOf("UnitMoveFailed") ||
+				callin == CoreCallinOf("UnitArrivedAtGoal"))
+				queuePod(static_cast<const UnitMoveEventQuery*>(query));
+			else if (callin == CoreCallinOf("UnitEnteredAir") || callin == CoreCallinOf("UnitLeftAir") ||
+				callin == CoreCallinOf("UnitEnteredWater") || callin == CoreCallinOf("UnitLeftWater") ||
+				callin == CoreCallinOf("UnitEnteredUnderwater") || callin == CoreCallinOf("UnitLeftUnderwater"))
+				queuePod(static_cast<const UnitMovementClassEventQuery*>(query));
+			else if (callin == CoreCallinOf("UnitSeismicPing"))       queuePod(static_cast<const UnitSeismicPingQuery*>(query));
+			else if (callin == CoreCallinOf("UnitUnitCollision"))     queuePod(static_cast<const UnitUnitCollisionQuery*>(query));
+			else if (callin == CoreCallinOf("UnitFeatureCollision"))  queuePod(static_cast<const UnitFeatureCollisionQuery*>(query));
+			else if (callin == CoreCallinOf("Explosion")) {
+				const auto* q = static_cast<const ExplosionQuery*>(query);
+				const float3 position{q->pos.x, q->pos.y, q->pos.z};
+				SimRenderBridge::QueueDeferredProjectileEvent(static_cast<std::uint32_t>(callin), q, sizeof(*q), q->projectileID);
+				SimRenderBridge::CaptureDeferredEventObjects(q->ownerID, -1, -1, -1, &position);
+			}
+			else if (callin == CoreCallinOf("UnitEnteredLos") || callin == CoreCallinOf("UnitLeftLos") ||
+				callin == CoreCallinOf("UnitEnteredRadar") || callin == CoreCallinOf("UnitLeftRadar"))
+				queuePod(static_cast<const UnitLosEventQuery*>(query));
+			else if (callin == CoreCallinOf("FeatureCreated"))        queuePod(static_cast<const FeatureCreatedQuery*>(query));
+			else if (callin == CoreCallinOf("FeatureDestroyed"))      queuePod(static_cast<const FeatureDestroyedQuery*>(query));
+			else if (callin == CoreCallinOf("FeatureDamaged"))        queuePod(static_cast<const FeatureDamagedQuery*>(query));
+			else if (callin == CoreCallinOf("FeatureMoved"))          queuePod(static_cast<const FeatureMovedQuery*>(query));
+			else if (callin == CoreCallinOf("ProjectileCreated") || callin == CoreCallinOf("ProjectileDestroyed")) {
+				const auto* q = static_cast<const ProjectileEventQuery*>(query);
+				SimRenderBridge::QueueDeferredProjectileEvent(static_cast<std::uint32_t>(callin), q, sizeof(*q), q->projectileID);
+				SimRenderBridge::CaptureDeferredEventObjects(q->ownerID, -1, -1, -1);
+			}
+			else if (callin == CoreCallinOf("TeamDied"))              queuePod(static_cast<const TeamDiedQuery*>(query));
+			else if (callin == CoreCallinOf("TeamChanged"))           queuePod(static_cast<const TeamChangedQuery*>(query));
+			else if (callin == CoreCallinOf("PlayerChanged"))         queuePod(static_cast<const PlayerChangedQuery*>(query));
+			else if (callin == CoreCallinOf("PlayerAdded"))           queuePod(static_cast<const PlayerAddedQuery*>(query));
+			else if (callin == CoreCallinOf("PlayerRemoved"))         queuePod(static_cast<const PlayerRemovedQuery*>(query));
+			else if (callin == CoreCallinOf("GamePaused"))            queuePod(static_cast<const GamePausedQuery*>(query));
+			else if (callin == CoreCallinOf("GameOver")) {
+				const auto* q = static_cast<const GameOverEventQuery*>(query);
+				SimRenderBridge::QueueDeferredWasmEvent(static_cast<std::uint32_t>(callin),
+					q, sizeof(GameOverEventQuery),
+					q->winningAllyTeams, q->count * sizeof(std::uint8_t));
+			}
+		}
+	};
+
+	const std::uint32_t eventBits = onSimThread
+		? (synced ? syncedBits : 0u)
+		: (broadcastSyncedEvent
+			? (syncedBits | unsyncedBits)
+			: (synced ? syncedBits : unsyncedBits));
 
 	const CoreSubscriberIndex& subscribers = system->Subscribers();
 	const CoreSubscriberIndex::CallinRoute& route = subscribers.Route(callin);
+	const std::uint32_t allowedStandalone = onSimThread ? 0u : standaloneBits;
 	const std::uint32_t reachable =
-		route.environmentMask & (eventBits | standaloneBits);
+		route.environmentMask & (eventBits | allowedStandalone);
 	if (reachable == 0) {
+		deferBroadcast();
 		spring::benchmark_callins::End(selectionStage);
 		return true;
 	}
@@ -230,7 +434,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	static constexpr std::array<WasmEnvironment, 4> broadcastEnvironments{
 		WasmEnvironment::RulesSynced, WasmEnvironment::GaiaSynced,
 		WasmEnvironment::RulesUnsynced, WasmEnvironment::GaiaUnsynced};
-	const auto primary = broadcastSyncedEvent
+	const auto primary = (broadcastSyncedEvent && !onSimThread)
 		? std::span<const WasmEnvironment>(broadcastEnvironments)
 		: (synced
 			? std::span<const WasmEnvironment>(syncedEnvironments)
@@ -245,9 +449,14 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 			spring::benchmark_callins::Stage::CoreAggregation);
 		bool success = system->DispatchIgnoredCallin(callin, route, query, reachable,
 			primary, handled, error);
+		deferBroadcast();
 		spring::benchmark_callins::End(aggregationStage);
-		if (WasmCoreHost::PendingFaults() != 0)
-			system->RemoveFaultedModules();
+		if (WasmCoreHost::PendingFaults() != 0) {
+			if (onSimThread)
+				system->RemoveFaultedSyncedBackends();
+			else if (!SimRenderBridge::IsRunning())
+				system->RemoveFaultedModules();
+		}
 		return success;
 	}
 
@@ -280,6 +489,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		invocations[invocationCount++] = {WasmEnvironment::All, query, true};
 
 	if (invocationCount == 0) {
+		deferBroadcast();
 		spring::benchmark_callins::End(selectionStage);
 		return true;
 	}
@@ -290,11 +500,16 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	const bool success = system->DispatchCoreCallin(callin,
 		std::span<const CoreCallinInvocation>(invocations.data(), invocationCount),
 		nativeResult, handled, error);
+	deferBroadcast();
 	spring::benchmark_callins::End(aggregationStage);
 
 	// Faults are rare. Only pay for the sweep when one actually happened.
-	if (WasmCoreHost::PendingFaults() != 0)
-		system->RemoveFaultedModules();
+	if (WasmCoreHost::PendingFaults() != 0) {
+		if (onSimThread)
+			system->RemoveFaultedSyncedBackends();
+		else if (!SimRenderBridge::IsRunning())
+			system->RemoveFaultedModules();
+	}
 	return success;
 }
 
@@ -303,7 +518,7 @@ bool WasmInterfaceSystem::DispatchIgnoredCallin(WasmCoreCallin callin,
 	std::uint32_t reachable, std::span<const WasmEnvironment> primary,
 	bool& handled, std::string& error)
 {
-	const CoreSubscriberIndex& subscribers = coreSubscribers;
+	const CoreSubscriberIndex& subscribers = Subscribers();
 	const auto run = [&](WasmEnvironment environment, const void* environmentQuery) {
 		for (const auto* plan : subscribers.Plans(route, environment)) {
 			handled = true;
@@ -358,7 +573,8 @@ bool WasmInterfaceSystem::DispatchIgnoredCallin(WasmCoreCallin callin,
 
 bool WasmInterfaceSystem::ResetBudgetWindow(bool synced, std::string& error)
 {
-	for (CoreModuleRecord& module : coreModules) {
+	auto& modules = SimRenderBridge::IsSimThread() ? simModules : coreModules;
+	for (CoreModuleRecord& module : modules) {
 		if (WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced != synced)
 			continue;
 		if (module.host == nullptr)
@@ -373,16 +589,37 @@ bool WasmInterfaceSystem::ResetBudgetWindow(bool synced, std::string& error)
 	return true;
 }
 
+void WasmInterfaceSystem::RemoveFaultedSyncedBackends()
+{
+	if (unitScriptEngine == nullptr)
+		return;
+	for (const CoreModuleRecord& module : simModules) {
+		if (WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced &&
+			module.host != nullptr && unitScriptEngine->HasCusBackend(module.host) &&
+			WasmCoreHost::ModuleFaulted(module.descriptor.name))
+			unitScriptEngine->RemoveCusBackend(module.host);
+	}
+}
+
 void WasmInterfaceSystem::RemoveFaultedModules()
 {
-	if (unitScriptEngine != nullptr) {
+	if (SimRenderBridge::IsSimThread())
+		return;
+	const bool overlapping = SimRenderBridge::IsRunning();
+	const auto shouldRemove = [overlapping](const CoreModuleRecord& module) {
+		// Faulted synced hosts stay inert until teardown. Their CUS backends
+		// are retired on the worker at a synced dispatch boundary.
+		return (!overlapping || !WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced) &&
+			WasmCoreHost::ModuleFaulted(module.descriptor.name);
+	};
+	if (!overlapping && unitScriptEngine != nullptr) {
 		for (const CoreModuleRecord& module : coreModules) {
-			if (WasmCoreHost::ModuleFaulted(module.descriptor.name))
+			if (shouldRemove(module))
 				unitScriptEngine->RemoveCusBackend(module.host);
 		}
 	}
 	for (const CoreModuleRecord& module : coreModules) {
-		if (!WasmCoreHost::ModuleFaulted(module.descriptor.name))
+		if (!shouldRemove(module))
 			continue;
 		const std::string reason = WasmCoreHost::FaultReason(module.host);
 		LOG_L(L_WARNING, "Core Wasm module %s was deregistered due to fault: %s",
@@ -396,12 +633,12 @@ void WasmInterfaceSystem::RemoveFaultedModules()
 		}
 	}
 	for (const CoreModuleRecord& module : coreModules) {
-		if (WasmCoreHost::ModuleFaulted(module.descriptor.name) && module.host != nullptr)
+		if (shouldRemove(module) && module.host != nullptr)
 			deferredRmlOwners.push_back(module.host);
 	}
 	bool removed = false;
 	for (const CoreModuleRecord& module: coreModules) {
-		if (!WasmCoreHost::ModuleFaulted(module.descriptor.name))
+		if (!shouldRemove(module))
 			continue;
 		// Another system (notably Intro during threaded game loading) must not
 		// delete this system's cached handles while it is using them.
@@ -419,7 +656,8 @@ void WasmInterfaceSystem::RemoveFaultedModules()
 
 bool WasmInterfaceSystem::HasCoreModules(WasmEnvironment environment) const
 {
-	return std::any_of(coreModules.begin(), coreModules.end(),
+	const auto& modules = SimRenderBridge::IsSimThread() ? simModules : coreModules;
+	return std::any_of(modules.begin(), modules.end(),
 		[environment](const CoreModuleRecord& module) {
 			return module.descriptor.environment == environment;
 		});
@@ -662,4 +900,91 @@ bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 
 	// OpaqueFirst has already written the first contributing native result in place.
 	return true;
+}
+
+void WasmInterfaceSystem::ReplayDeferredEvents(
+	std::span<const SimRenderBridge::DeferredWasmEvent> events)
+{
+	if (events.empty())
+		return;
+
+	std::string error;
+	for (const auto& ev : events) {
+		const auto callin = static_cast<WasmCoreCallin>(ev.callinOrdinal);
+		SimRenderBridge::ProjectileEventSnap projectile;
+		const bool hasProjectile = !ev.isSyncedMessage && ev.extraBytes.size() == sizeof(projectile) &&
+			(callin == CoreCallinOf("ProjectileCreated") || callin == CoreCallinOf("ProjectileDestroyed") || callin == CoreCallinOf("Explosion"));
+		if (hasProjectile)
+			std::memcpy(&projectile, ev.extraBytes.data(), sizeof(projectile));
+		const SimRenderBridge::ScopedWasmEventReplay replay(ev, hasProjectile ? &projectile : nullptr);
+
+		if (ev.isSyncedMessage) {
+			std::string_view sv(
+				reinterpret_cast<const char*>(ev.extraBytes.data()),
+				ev.extraBytes.size());
+			error.clear();
+			const bool delivered = nativeSystem != nullptr
+				? nativeSystem->DispatchWasmSyncedMessage(sv, error) : DispatchSyncedMessage(sv, error);
+			if (!delivered && !error.empty()) {
+				LOG_L(L_ERROR, "[SimRenderBridge] Replay RecvFromSynced failed: %s", error.c_str());
+			}
+			continue;
+		}
+
+		if (callin == WasmCoreCallin::GameFrame) {
+			error.clear();
+			(void)ResetBudgetWindow(false, error);
+		}
+
+		const void* queryPtr = ev.queryBytes.empty() ? nullptr : ev.queryBytes.data();
+		GameIDQuery gameIdPatched{};
+		GameOverEventQuery gameOverPatched{};
+		HandleLuaMsgQuery luaMsgPatched{};
+		UnitCommandQuery unitCmdPatched{};
+		UnitCmdDoneQuery unitCmdDonePatched{};
+		if (callin == CoreCallinOf("GameID") && ev.queryBytes.size() == sizeof(GameIDQuery)) {
+			gameIdPatched.gameID = ev.extraBytes.empty() ? nullptr : ev.extraBytes.data();
+			gameIdPatched.numBytes = static_cast<std::uint32_t>(ev.extraBytes.size());
+			queryPtr = &gameIdPatched;
+		} else if (callin == CoreCallinOf("GameOver") && ev.queryBytes.size() == sizeof(GameOverEventQuery)) {
+			std::memcpy(&gameOverPatched, ev.queryBytes.data(), sizeof(GameOverEventQuery));
+			gameOverPatched.winningAllyTeams = ev.extraBytes.empty() ? nullptr : ev.extraBytes.data();
+			gameOverPatched.count = static_cast<std::uint32_t>(ev.extraBytes.size());
+			queryPtr = &gameOverPatched;
+		} else if (callin == CoreCallinOf("HandleLuaMsg") && ev.queryBytes.size() == sizeof(HandleLuaMsgQuery)) {
+			std::memcpy(&luaMsgPatched, ev.queryBytes.data(), sizeof(HandleLuaMsgQuery));
+			luaMsgPatched.data = ev.extraBytes.empty() ? nullptr : ev.extraBytes.data();
+			luaMsgPatched.dataLength = static_cast<std::int32_t>(ev.extraBytes.size());
+			queryPtr = &luaMsgPatched;
+		} else if (callin == CoreCallinOf("UnitCommand") && ev.queryBytes.size() == sizeof(UnitCommandQuery)) {
+			std::memcpy(&unitCmdPatched, ev.queryBytes.data(), sizeof(UnitCommandQuery));
+			unitCmdPatched.command.params = ev.extraBytes.empty() ? nullptr
+				: reinterpret_cast<const float*>(ev.extraBytes.data());
+			unitCmdPatched.command.numParams = static_cast<std::uint32_t>(ev.extraBytes.size() / sizeof(float));
+			queryPtr = &unitCmdPatched;
+		} else if (callin == CoreCallinOf("UnitCmdDone") && ev.queryBytes.size() == sizeof(UnitCmdDoneQuery)) {
+			std::memcpy(&unitCmdDonePatched, ev.queryBytes.data(), sizeof(UnitCmdDoneQuery));
+			unitCmdDonePatched.command.params = ev.extraBytes.empty() ? nullptr
+				: reinterpret_cast<const float*>(ev.extraBytes.data());
+			unitCmdDonePatched.command.numParams = static_cast<std::uint32_t>(ev.extraBytes.size() / sizeof(float));
+			queryPtr = &unitCmdDonePatched;
+		}
+
+		bool handled = false;
+		error.clear();
+		if (queryPtr != nullptr) {
+			if (!DispatchOwnCoreCallin(callin, queryPtr, false, nullptr, handled, error) && !error.empty()) {
+				LOG_L(L_ERROR, "[SimRenderBridge] Replay callin %u failed: %s",
+					static_cast<unsigned>(ev.callinOrdinal), error.c_str());
+			}
+			if (nativeSystem != nullptr)
+				nativeSystem->ReplayDeferredNativeCallin(callin, queryPtr);
+		}
+
+		if (callin == CoreCallinOf("ProjectileDestroyed") && ev.queryBytes.size() == sizeof(ProjectileEventQuery)) {
+			ProjectileEventQuery q{};
+			std::memcpy(&q, ev.queryBytes.data(), sizeof(q));
+			SimRenderBridge::OnRenderProjectileDestroyed(q.projectileID);
+		}
+	}
 }

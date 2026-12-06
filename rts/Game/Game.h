@@ -8,6 +8,7 @@
 #include <vector>
 #include <memory>
 
+#include "FPSUnitController.h"
 #include "NativeInterface/NativeModulePath.h"
 
 #include "GameController.h"
@@ -53,6 +54,8 @@ public:
 
 public:
 	void Load(const std::string& mapName);
+	void StartOverlapAfterLoad();
+	void BeginOverlapRenderFrame();
 
 	/// show GameEnd-window, calculate mouse movement etc.
 	void GameEnd(const std::vector<unsigned char>& winningAllyTeams, bool timeout = false);
@@ -120,6 +123,7 @@ private:
 	bool Draw() override;
 	bool Update() override;
 	bool UpdateUnsynced(const spring_time currentTime);
+	void CollectIdleGarbage(spring_time now);
 	/// headless: whether a draw frame is due (HeadlessDrawRate); otherwise waits briefly for the next simulation frame
 	bool HeadlessDrawDue();
 
@@ -151,13 +155,16 @@ private:
 	float GetNetMessageProcessingTimeLimit() const;
 
 	void SendClientProcUsage();
-	void ClientReadNet();
+	bool ClientReadNet();
 	void UpdateNumQueuedSimFrames();
 	void UpdateNetMessageProcessingTimeLeft();
 	void SimFrame();
-	void StartPlaying();
+	bool StartPlaying();
+	bool ShouldStartOverlap() const;
 
 public:
+	void StepSimThreadOnce();
+
 	GameDrawMode gameDrawMode = gameNotDrawing;
 
 	unsigned char gameID[16];
@@ -204,6 +211,7 @@ public:
 	// to smooth out SimFrame calls
 	float msgProcTimeLeft = 0.0f;  ///< How many SimFrame() calls we still may do.
 	float consumeSpeedMult = 1.0f; ///< How fast we should eat NETMSG_NEWFRAMEs.
+	FPSUnitController renderFpsController;
 
 
 	#if 0

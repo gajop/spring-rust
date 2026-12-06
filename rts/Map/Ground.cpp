@@ -193,7 +193,7 @@ void CGround::CheckColSquare(CProjectile* p, int x, int y)
 inline static bool ClampInMapHeight(float3& from, float3& to)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float heightAboveMapMax = from.y - readMap->GetCurrMaxHeight();
+	const float heightAboveMapMax = from.y - readMap->GetDrawMaxHeight();
 
 	if (heightAboveMapMax <= 0.0f)
 		return false;

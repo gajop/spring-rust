@@ -3,6 +3,7 @@
 #ifndef UNITHANDLER_H
 #define UNITHANDLER_H
 
+#include "System/SimRenderState.h"
 #include <array>
 #include <vector>
 
@@ -59,20 +60,20 @@ public:
 	void ChangeUnitTeam(CUnit* unit, int oldTeamNum, int newTeamNum);
 
 	// note: negative ID's are implicitly converted
-	CUnit* GetUnitUnsafe(unsigned int id) const { return units[id]; }
-	CUnit* GetUnit(unsigned int id) const { return ((id < MaxUnits())? units[id]: nullptr); }
+	CUnit* GetUnitUnsafe(unsigned int id) const { SimRenderBridge::CheckSimAccess(); return units[id]; }
+	CUnit* GetUnit(unsigned int id) const { SimRenderBridge::CheckSimAccess(); return ((id < MaxUnits())? units[id]: nullptr); }
 
 	static CUnit* NewUnit(const UnitDef* ud);
 
-	const std::vector<CUnit*>& GetUnitsToBeRemoved() const { return unitsToBeRemoved; }
-	const std::vector<CUnit*>& GetActiveUnits() const { return activeUnits; }
-	      std::vector<CUnit*>& GetActiveUnits()       { return activeUnits; }
+	const std::vector<CUnit*>& GetUnitsToBeRemoved() const { SimRenderBridge::CheckSimAccess(); return unitsToBeRemoved; }
+	const std::vector<CUnit*>& GetActiveUnits() const { SimRenderBridge::CheckSimAccess(); return activeUnits; }
+	      std::vector<CUnit*>& GetActiveUnits()       { SimRenderBridge::CheckSimAccess(); return activeUnits; }
 
-	const std::vector<CUnit*>& GetUnitsByTeam      (int teamNum               ) const { return unitsByDefs[teamNum][        0]; }
-	const std::vector<CUnit*>& GetUnitsByTeamAndDef(int teamNum, int unitDefID) const { return unitsByDefs[teamNum][unitDefID]; }
+	const std::vector<CUnit*>& GetUnitsByTeam      (int teamNum               ) const { SimRenderBridge::CheckSimAccess(); return unitsByDefs[teamNum][        0]; }
+	const std::vector<CUnit*>& GetUnitsByTeamAndDef(int teamNum, int unitDefID) const { SimRenderBridge::CheckSimAccess(); return unitsByDefs[teamNum][unitDefID]; }
 
-	std::vector<CUnit*>& GetUnitsByTeam      (int teamNum               ) { return unitsByDefs[teamNum][        0]; }
-	std::vector<CUnit*>& GetUnitsByTeamAndDef(int teamNum, int unitDefID) { return unitsByDefs[teamNum][unitDefID]; }
+	std::vector<CUnit*>& GetUnitsByTeam      (int teamNum               ) { SimRenderBridge::CheckSimAccess(); return unitsByDefs[teamNum][        0]; }
+	std::vector<CUnit*>& GetUnitsByTeamAndDef(int teamNum, int unitDefID) { SimRenderBridge::CheckSimAccess(); return unitsByDefs[teamNum][unitDefID]; }
 
 	const spring::unordered_map<unsigned int, CBuilderCAI*>& GetBuilderCAIs() const { return builderCAIs; }
 

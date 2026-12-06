@@ -19,7 +19,8 @@ unsigned int CCollisionHandler::numContTests = 0;
 
 void CCollisionHandler::PrintStats()
 {
-	LOG("[CCollisionHandler] dis-/continuous tests: %i/%i, mesh tests: %llu", numDiscTests, numContTests, (unsigned long long) CollisionMesh::numTests);
+	LOG("[CCollisionHandler] dis-/continuous tests: %i/%i, mesh tests: %llu",
+		numDiscTests, numContTests, static_cast<unsigned long long>(CollisionMesh::GetNumTests()));
 }
 
 

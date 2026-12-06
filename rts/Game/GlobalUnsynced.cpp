@@ -30,6 +30,8 @@
 
 CGlobalUnsynced guOBJ;
 CGlobalUnsyncedRNG guRNG;
+CGlobalUnsyncedRNG guScriptRNG;
+CGlobalUnsyncedRNG guRenderRNG;
 
 CGlobalUnsynced* gu = &guOBJ;
 
@@ -60,9 +62,9 @@ CR_REG_METADATA(CGlobalUnsynced, (
 
 void CGlobalUnsynced::ResetState()
 {
-	simFPS = 0.0f;
+	simFPS.store(0.0f, std::memory_order_relaxed);
 
-	avgSimFrameTime = 0.001f;
+	avgSimFrameTime.store(0.001f, std::memory_order_relaxed);
 	avgDrawFrameTime = 0.001f;
 	avgFrameTime = 0.001f;
 
@@ -85,6 +87,8 @@ void CGlobalUnsynced::ResetState()
 	globalReload = false;
 
 	guRNG.Seed(time(nullptr) % ((spring_gettime().toNanoSecsi() + 1) * 9007));
+	guScriptRNG.Seed(guRNG.GetLastSeed());
+	guRenderRNG.Seed(guRNG.GetLastSeed());
 	playerHandler.ResetState();
 }
 
@@ -96,8 +100,11 @@ void CGlobalUnsynced::LoadFromSetup(const CGameSetup* setup)
 	playerHandler.LoadFromSetup(setup);
 
 	// Reproducible unsynced effects for tests; only this client is affected.
-	if (setup->fixedUnsyncedRNGSeed != 0)
-		guRNG.Seed(setup->fixedUnsyncedRNGSeed);
+	if (setup->fixedUnsyncedRNGSeed != 0) {
+		guRNG.SetDeterministicSeed(setup->fixedUnsyncedRNGSeed);
+		guScriptRNG.SetDeterministicSeed(setup->fixedUnsyncedRNGSeed);
+		guRenderRNG.SetDeterministicSeed(setup->fixedUnsyncedRNGSeed);
+	}
 }
 
 

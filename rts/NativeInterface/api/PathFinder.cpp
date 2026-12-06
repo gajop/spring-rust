@@ -5,6 +5,7 @@
 #include "Sim/Path/IPathManager.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "System/SimRenderBridge.h"
 #include <vector>
 #include <algorithm>
 
@@ -48,7 +49,7 @@ struct NodeCostOverlay {
 static std::vector<NodeCostOverlay> costOverlays[2];
 
 static bool IsReady() {
-	return (gs != nullptr && pathManager != nullptr);
+	return (gs != nullptr && pathManager != nullptr && SimRenderBridge::RenderSnapshotPtr() == nullptr);
 }
 
 // Initialize cost overlays on first use

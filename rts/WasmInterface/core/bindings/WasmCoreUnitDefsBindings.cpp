@@ -127,9 +127,9 @@ bool Define(wasmtime_linker_t* linker, const char* name,
 	const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32};
 	const wasm_valkind_t results[] = {WASM_I64};
 	wasm_functype_t* type = MakeFuncType(params, 3, results, 1);
-	wasmtime_error_t* defineError = wasmtime_linker_define_func_unchecked(
+	wasmtime_error_t* defineError = DefineCoreImport(
 		linker, "spring:unit-defs", 16, name, std::char_traits<char>::length(name),
-		type, callback, state, nullptr);
+		type, callback, state);
 	wasm_functype_delete(type);
 	if (defineError == nullptr)
 		return true;

@@ -22,6 +22,7 @@
 #include "Sim/MoveTypes/Systems/UnitTrapCheckSystem.h"
 #include "Sim/Path/IPathManager.h"
 #include "Sim/Weapons/Weapon.h"
+#include "System/SimRenderBridge.h"
 #include "System/EventHandler.h"
 #include "System/Log/ILog.h"
 #include "System/SpringMath.h"
@@ -291,6 +292,12 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 
 	// we want to call RenderUnitDestroyed while the unit is still valid
 	eventHandler.RenderUnitDestroyed(delUnit);
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::DeferredRenderAction action;
+		action.kind = SimRenderBridge::DeferredRenderAction::Kind::DestroyUnitRenderState;
+		action.intArg = delUnit->id;
+		SimRenderBridge::QueueDeferredRenderAction(std::move(action));
+	}
 
 	const auto it = std::find(activeUnits.begin(), activeUnits.end(), delUnit);
 

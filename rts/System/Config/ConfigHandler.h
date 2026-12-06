@@ -184,4 +184,7 @@ private:
 
 extern ConfigHandler* configHandler;
 
+// Apply config API writes queued by a Wasm world draw callback.
+void ApplyWorldDrawConfigWrites();
+
 #endif /* CONFIGHANDLER_H */

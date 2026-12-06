@@ -27,6 +27,8 @@
 
 #include "Rendering/GL/myGL.h"
 #include "System/SpringApp.h"
+#include "System/SimRenderBridge.h"
+#include "System/SimRenderTiming.h"
 #ifndef HEADLESS
 #include "aGui/Gui.h"
 #endif
@@ -798,6 +800,9 @@ void SpringApp::Reload(const std::string script)
 {
 	LOG("[SpringApp::%s][1]", __func__);
 
+	// stop dedicated Sim thread before tearing down synced job workers and ThreadPool
+	SimRenderBridge::StopSimThread();
+
 	// get rid of any running worker threads
 	WasmCoreHost::ShutdownSyncedJobs();
 	ThreadPool::SetThreadCount(0);
@@ -986,6 +991,11 @@ int SpringApp::Run()
 
 		while (!gu->globalQuit) {
 			Watchdog::ClearTimer(WDT_MAIN);
+			SimRenderBridge::TimingInterval mainWork("main",
+				game != nullptr && activeController == game && SimRenderBridge::CollectIntervals());
+			const auto previousDraw = mainWork.Active() ? globalRendering->drawFrame : 0u;
+			if (game != nullptr && activeController == game)
+				game->BeginOverlapRenderFrame();
 			input.PushEvents();
 
 			// move to clear global data if a save is queued
@@ -996,6 +1006,11 @@ int SpringApp::Run()
 				Reload(gameSetup->reloadScript);
 			} else {
 				gu->globalQuit = (!Update() || gu->globalQuit);
+				if (mainWork.Active() && game != nullptr && activeController == game &&
+					globalRendering->drawFrame != previousDraw) {
+					const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+					mainWork.Finish(snapshot != nullptr ? snapshot->frameNum : gs->frameNum, globalRendering->drawFrame);
+				}
 			}
 		}
 	} CATCH_SPRING_ERRORS
@@ -1062,6 +1077,7 @@ void SpringApp::Kill(bool fromRun)
 	killedCount += 1;
 
 	LOG("[SpringApp::%s][1] fromRun=%d", __func__, fromRun);
+	SimRenderBridge::StopSimThread();
 	WasmCoreHost::ShutdownSyncedJobs();
 	ThreadPool::SetThreadCount(0);
 	LOG("[SpringApp::%s][2]", __func__);

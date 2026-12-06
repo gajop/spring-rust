@@ -4,9 +4,12 @@
 #define NET_PROTOCOL_H
 
 #include <atomic>
+#include <mutex>
 #include <string>
+#include <vector>
 
 #include "BaseNetProtocol.h" // not used in here, but in all files including this one
+#include "System/SimRenderTiming.h"
 #include "System/Threading/SpringThreading.h"
 
 class ClientSetup;
@@ -89,6 +92,9 @@ public:
 	/// @overload
 	void Send(const netcode::RawPacket* pkt);
 
+	// Hand off main-thread sends without holding the connection lock.
+	void FlushClientSends();
+
 	/**
 	 * Updates our network while the game loads to prevent timeouts.
 	 * Runs until \a keepUpdating is false.
@@ -114,7 +120,11 @@ public:
 private:
 	std::atomic<bool> keepUpdating;
 
-	spring::spinlock serverConnMutex;
+	std::unique_lock<spring::spinlock> LockOverlappingServerConnection() const;
+	mutable spring::spinlock serverConnMutex;
+	SimRenderBridge::HandoffMutex clientSendMutex;
+	std::vector<std::shared_ptr<const netcode::RawPacket>> pendingClientSends;
+	std::vector<std::shared_ptr<const netcode::RawPacket>> drainedClientSends;
 
 	uint8_t serverConnMem[1024];
 	uint8_t demoRecordMem[ 512];

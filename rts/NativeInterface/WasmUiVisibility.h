@@ -11,6 +11,13 @@ class CUnit;
 class float3;
 struct UnitDef;
 
+namespace SimRenderBridge {
+struct UnitSnap;
+struct FeatureSnap;
+struct ProjectileSnap;
+struct RenderSnapshot;
+}
+
 namespace WasmUiVisibility {
 
 struct ContextState {
@@ -100,5 +107,24 @@ bool IsLosPerspectiveAllowed(int allyTeamID);
 int UnitRulesParamMask(const CUnit* unit);
 int FeatureRulesParamMask(const CFeature* feature);
 bool RulesParamVisible(int paramLos, int allowedMask);
+
+// Snapshot-backed overloads for SimRenderOverlap mode (never touch live sim pointers).
+bool IsUnitAlly(const SimRenderBridge::UnitSnap& unit);
+bool IsUnitVisible(const SimRenderBridge::UnitSnap& unit);
+bool IsUnitInLos(const SimRenderBridge::UnitSnap& unit);
+bool IsUnitTyped(const SimRenderBridge::UnitSnap& unit);
+bool UnitPasses(const SimRenderBridge::UnitSnap& unit, UnitAccess access);
+const UnitDef* EffectiveUnitDef(const SimRenderBridge::UnitSnap& unit);
+const SimRenderBridge::UnitSnap* FindUnitSnap(const SimRenderBridge::RenderSnapshot& snap, int unitID, UnitAccess access, bool includeDying = false);
+
+bool IsFeatureVisible(const SimRenderBridge::FeatureSnap& feature);
+const SimRenderBridge::FeatureSnap* FindFeatureSnap(const SimRenderBridge::RenderSnapshot& snap, int featureID, bool includeDying = false);
+
+bool IsProjectileVisible(const SimRenderBridge::ProjectileSnap& projectile, const SimRenderBridge::RenderSnapshot& snap);
+const SimRenderBridge::ProjectileSnap* FindProjectileSnap(const SimRenderBridge::RenderSnapshot& snap, int projectileID);
+
+int UnitRulesParamMask(const SimRenderBridge::UnitSnap& unit, const SimRenderBridge::RenderSnapshot& snap);
+int FeatureRulesParamMask(const SimRenderBridge::FeatureSnap& feature, const SimRenderBridge::RenderSnapshot& snap);
+float3 EffectiveUnitErrorVector(const SimRenderBridge::UnitSnap& unit, const SimRenderBridge::RenderSnapshot& snap);
 
 } // namespace WasmUiVisibility

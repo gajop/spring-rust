@@ -269,6 +269,9 @@ static void FinishedLoading()
 	// NB: sound is initialized at this point, but EFX support is *not* guaranteed
 	efx.CommitEffects(mapInfo->efxprops);
 	#endif
+
+	if (game->IsSavedGame())
+		game->StartOverlapAfterLoad();
 }
 
 
@@ -339,16 +342,18 @@ void CLoadScreen::DeliverMessages()
 	if (luaIntro == nullptr && !HasWasmIntro())
 		return;
 
-	std::lock_guard<spring::recursive_mutex> lck(mutex);
+	decltype(loadMessages) messages;
+	{
+		std::lock_guard<spring::recursive_mutex> lck(mutex);
+		messages.swap(loadMessages);
+	}
 
-	for (const auto& pair: loadMessages) {
+	for (const auto& pair: messages) {
 		good_fpu_control_registers(pair.first.c_str());
 		if (luaIntro != nullptr)
 			luaIntro->LoadProgress(pair.first, pair.second);
 		DispatchWasmLoadProgress(pair.first, pair.second);
 	}
-
-	loadMessages.clear();
 }
 
 bool CLoadScreen::Update()
@@ -488,10 +493,11 @@ void CLoadScreen::SetLoadMessage(const std::string& text, bool replaceLast)
 	RECOIL_DETAILED_TRACY_ZONE;
 	spring::UnfreezeSpring(WDT_LOAD);
 
-	std::lock_guard<spring::recursive_mutex> lck(mutex);
-
-	loadMessages.emplace_back(text, replaceLast);
-	lastMessage = text;
+	{
+		std::lock_guard<spring::recursive_mutex> lck(mutex);
+		loadMessages.emplace_back(text, replaceLast);
+		lastMessage = text;
+	}
 
 	LOG("[LoadScreen::%s] text=\"%s\"", __func__, text.c_str());
 	LOG_CLEANUP();

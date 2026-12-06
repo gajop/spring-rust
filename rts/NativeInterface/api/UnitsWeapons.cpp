@@ -3,6 +3,8 @@
 #include "System/FrameStageProfile.h"
 
 #include "UnitsWeapons.h"
+#include "NativeInterface/WasmUiVisibility.h"
+#include "System/SimRenderBridge.h"
 
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -46,6 +48,13 @@ static void NativeGetUnitWeaponCount(const GetUnitWeaponCountQuery* query, GetUn
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->count = u->weaponCount;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -65,6 +74,13 @@ static void NativeGetUnitMaxRange(const GetUnitMaxRangeQuery* query, GetUnitMaxR
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Typed, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		result->maxRange = u->maxRange;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -78,7 +94,7 @@ static void NativeGetUnitWeaponState(const GetUnitWeaponStateQuery* query, GetUn
 {
 	result->error = nullptr;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -123,7 +139,7 @@ static void NativeGetUnitWeaponDamages(const GetUnitWeaponDamagesQuery* query, G
 	result->damages.damages = nullptr;
 	result->damages.damageCount = 0;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -163,7 +179,7 @@ static void NativeGetUnitWeaponVectors(const GetUnitWeaponVectorsQuery* query, G
 {
 	result->error = nullptr;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -209,7 +225,7 @@ static void NativeGetUnitWeaponTryTarget(const GetUnitWeaponTryTargetQuery* quer
 	result->error = nullptr;
 	result->canTarget = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -250,7 +266,7 @@ static void NativeGetUnitWeaponTestTarget(const GetUnitWeaponTestTargetQuery* qu
 	result->error = nullptr;
 	result->canTarget = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -291,7 +307,7 @@ static void NativeGetUnitWeaponTestRange(const GetUnitWeaponTestRangeQuery* quer
 	result->error = nullptr;
 	result->inRange = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -321,7 +337,7 @@ static void NativeGetUnitWeaponHaveFreeLineOfFire(const GetUnitWeaponHaveFreeLin
 	result->error = nullptr;
 	result->hasFreeLineOfFire = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -363,7 +379,7 @@ static void NativeGetUnitWeaponCanFire(const GetUnitWeaponCanFireQuery* query, G
 	result->error = nullptr;
 	result->canFire = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -392,6 +408,20 @@ static void NativeGetUnitWeaponTarget(const GetUnitWeaponTargetQuery* query, Get
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (query->weaponNum < 1 || static_cast<uint32_t>(query->weaponNum) > u->weaponCount) {
+			result->error = &INVALID_WEAPON_ERROR;
+			return;
+		}
+		const auto& w = snap->unitWeapons[u->weaponOffset + static_cast<uint32_t>(query->weaponNum - 1)];
+		result->target.targetType = w.targetType;
+		result->target.targetID = w.targetId;
+		result->target.targetPos = {w.targetPos.x, w.targetPos.y, w.targetPos.z};
 		return;
 	}
 

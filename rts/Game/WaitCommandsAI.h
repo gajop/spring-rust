@@ -16,6 +16,7 @@ class CObject;
 class CUnit;
 struct Command;
 class CCommandQueue;
+namespace SimRenderBridge { struct RenderSnapshot; }
 
 class CWaitCommandsAI {
 	CR_DECLARE_STRUCT(CWaitCommandsAI)
@@ -33,12 +34,14 @@ class CWaitCommandsAI {
 
 		void Update();
 		void DrawCommands() const;
+		void CaptureDrawData(SimRenderBridge::RenderSnapshot& snapshot) const;
 
 		// called from SelectedUnits
 		void AddTimeWait(const Command& cmd);
 		void AddDeathWait(const Command& cmd);
 		void AddSquadWait(const Command& cmd);
 		void AddGatherWait(const Command& cmd);
+		void AddQueuedWait(const Command& cmd, const CUnitSet& selection);
 
 		/// acknowledge a command received from the network
 		void AcknowledgeCommand(const Command& cmd);
@@ -134,7 +137,7 @@ class CWaitCommandsAI {
 		class DeathWait : public Wait {
 			CR_DECLARE(DeathWait)
 			public:
-				static DeathWait* New(const Command& cmd);
+				static DeathWait* New(const Command& cmd, const CUnitSet* selection = nullptr);
 				~DeathWait();
 				void DependentDied(CObject* o);
 				void AddUnit(CUnit* unit);
@@ -142,8 +145,9 @@ class CWaitCommandsAI {
 				void Update();
 				void Draw() const;
 				void AddUnitPosition(const float3& pos);
+				const CUnitSet& GetTargets() const { return deathUnits; }
 			private:
-				DeathWait(const Command& cmd);
+				DeathWait(const Command& cmd, const CUnitSet* selection = nullptr);
 				void SelectAreaUnits(const float3& pos0, const float3& pos1,
 				                     CUnitSet& units, bool enemies);
 			private:
@@ -156,7 +160,7 @@ class CWaitCommandsAI {
 		class SquadWait : public Wait {
 			CR_DECLARE(SquadWait)
 			public:
-				static SquadWait* New(const Command& cmd);
+				static SquadWait* New(const Command& cmd, const CUnitSet* selection = nullptr);
 				~SquadWait();
 				void DependentDied(CObject* o);
 				void AddUnit(CUnit* unit);
@@ -165,7 +169,7 @@ class CWaitCommandsAI {
 				void Draw() const;
 				const std::string& GetStateText() const { return stateText; }
 			private:
-				SquadWait(const Command& cmd);
+				SquadWait(const Command& cmd, const CUnitSet* selection = nullptr);
 				void UpdateText();
 			private:
 				int squadCount;
@@ -178,14 +182,14 @@ class CWaitCommandsAI {
 		class GatherWait : public Wait {
 			CR_DECLARE(GatherWait)
 			public:
-				static GatherWait* New(const Command& cmd);
+				static GatherWait* New(const Command& cmd, const CUnitSet* selection = nullptr);
 				~GatherWait();
 				void DependentDied(CObject * o);
 				void AddUnit(CUnit* unit);
 				void RemoveUnit(CUnit* unit);
 				void Update();
 			private:
-				GatherWait(const Command& cmd);
+				GatherWait(const Command& cmd, const CUnitSet* selection = nullptr);
 			private:
 				CUnitSet waitUnits;
 		};

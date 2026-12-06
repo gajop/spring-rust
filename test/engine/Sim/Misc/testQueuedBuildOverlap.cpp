@@ -10,6 +10,7 @@
 #include "Sim/Units/BuildInfo.h"
 #include "Sim/Units/QueuedBuildOverlap.h"
 #include "Sim/Units/UnitDef.h"
+#include "System/SimRenderBridge.h"
 
 // Keep this focused test independent from the full UnitDef parsing and model
 // dependencies while exercising the production BuildInfo overlap interface.
@@ -45,6 +46,25 @@ std::vector<YardMapStatus> ExpandLowResolutionYardMap(const std::vector<std::str
 	}
 
 	return yardMap;
+}
+
+TEST_CASE("Published geothermal spots match the placement footprint")
+{
+	SimRenderBridge::RenderSnapshot snapshot;
+	const float3 buildPos(128.0f, 0.0f, 128.0f);
+	CHECK_FALSE(snapshot.HasGeothermalSpot(buildPos, 4, 2));
+
+	snapshot.geothermalSpots = {{{139.0f, 0.0f, 131.0f}, 2.0f}};
+	CHECK(snapshot.HasGeothermalSpot(buildPos, 4, 2));
+	CHECK_FALSE(snapshot.HasGeothermalSpot(buildPos, 2, 4));
+
+	snapshot.geothermalSpots = {{{140.0f, 0.0f, 128.0f}, 2.0f}};
+	CHECK_FALSE(snapshot.HasGeothermalSpot(buildPos, 4, 2));
+
+	snapshot.geothermalSpots = {{{128.0f, 26.0f, 128.0f}, 2.0f}};
+	CHECK_FALSE(snapshot.HasGeothermalSpot(buildPos, 4, 2));
+	snapshot.geothermalSpots.front().radius = 3.0f;
+	CHECK(snapshot.HasGeothermalSpot(buildPos, 4, 2));
 }
 
 BuildInfo MakeBuildInfo(

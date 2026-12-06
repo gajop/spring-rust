@@ -65,6 +65,7 @@ struct S3DModel
 	void AddPiece(S3DModelPiece* p) { pieceObjects.push_back(p); }
 	void DrawStatic() const;
 	void SetPieceMatrices();
+	void AllocateBindPose();
 
 	void FlattenPieceTree(S3DModelPiece* root);
 

@@ -7135,7 +7135,7 @@ int LuaSyncedCtrl::SetMapSquareTerrainType(lua_State* L)
 	const int ott = readMap->GetTypeMapSynced()[tz * mapDims.hmapx + tx];
 	const int ntt = luaL_checkint(L, 3);
 
-	readMap->GetTypeMapSynced()[tz * mapDims.hmapx + tx] = std::max(0, std::min(ntt, (CMapInfo::NUM_TERRAIN_TYPES - 1)));
+	readMap->SetTerrainType(tx, tz, std::clamp(ntt, 0, CMapInfo::NUM_TERRAIN_TYPES - 1));
 	pathManager->TerrainChange(hx, hz,  hx + 1, hz + 1,  TERRAINCHANGE_SQUARE_TYPEMAP_INDEX);
 
 	lua_pushnumber(L, ott);

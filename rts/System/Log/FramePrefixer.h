@@ -14,6 +14,8 @@ extern "C" {
  * This will only possibly be called when we are in an engine binary.
  */
 void log_framePrefixer_setFrameNumReference(int* frameNumReference);
+void log_framePrefixer_setConcurrentFrame(int frameNum);
+void log_framePrefixer_clearConcurrentFrame(void);
 
 /**
  * Fills a string containing the frame number, if it is available.

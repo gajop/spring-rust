@@ -192,6 +192,7 @@ private:
 	spring::unordered_map<std::string, size_t> cursorCommandMap;
 
 	const CUnit* lastClicked = nullptr;
+	int lastClickedUnitId = -1;
 };
 
 extern CMouseHandler* mouse;

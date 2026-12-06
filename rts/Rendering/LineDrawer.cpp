@@ -7,6 +7,7 @@
 #include <cmath>
 
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/RenderProfile.h"
 #include "Game/UI/CommandColors.h"
 
 CLineDrawer lineDrawer;
@@ -67,6 +68,7 @@ void CLineDrawer::DrawAll()
 		if(size > 0) {
 			glColorPointer(4, GL_FLOAT, 0, &lines[i].colors[0]);
 			glVertexPointer(3, GL_FLOAT, 0, &lines[i].verts[0]);
+			RenderProfile::AddDraw(lines[i].type, size / 4);
 			glDrawArrays(lines[i].type, 0, size/4);
 		}
 	}
@@ -78,6 +80,7 @@ void CLineDrawer::DrawAll()
 			if(size > 0) {
 				glColorPointer(4, GL_FLOAT, 0, &stippled[i].colors[0]);
 				glVertexPointer(3, GL_FLOAT, 0, &stippled[i].verts[0]);
+				RenderProfile::AddDraw(stippled[i].type, size / 4);
 				glDrawArrays(stippled[i].type, 0, size/4);
 			}
 		}

@@ -51,6 +51,7 @@
 #include "Rml/RmlInputReceiver.h"
 #include "Rml/SolLua/RmlSolLua.h"
 #include "RmlUi_Backend.h"
+#include "System/SimRenderBridge.h"
 
 #include <cstdlib>
 #include "Rml/SVG/SVGPlugin.h"
@@ -443,7 +444,7 @@ void RmlGui::SetMenuActive(bool active)
 
 void RmlGui::SetCurrentContextOwner(void* owner, bool menuPhase)
 {
-	if (!RmlInitialized())
+	if (!RmlInitialized() || SimRenderBridge::IsSimThread())
 		return;
 	state->current_context_owner = owner;
 	state->current_context_menu_phase = menuPhase;

@@ -74,7 +74,9 @@ list(APPEND test_Common_sources
 	${test_Catch_main}
 )
 
+add_library(test_sim_render_state STATIC "${ENGINE_SOURCE_DIR}/System/SimRenderState.cpp")
 set(test_common_libraries
+	test_sim_render_state
 	Tracy::TracyClient
 	Catch2
 	fmt::fmt
@@ -193,6 +195,7 @@ endmacro()
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/WasmInterface/TestWasmColumns.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreColumnsBindings.cpp"
+		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreImport.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/host/WasmCoreAbi.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/host/WasmCoreState.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/runtime/WasmEnvironment.cpp"
@@ -601,6 +604,15 @@ endif()
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/)
 	add_dependencies(test_${test_name} springcontent.sdz)
 	set_tests_properties(test${test_name} PROPERTIES ENVIRONMENT "SPRING_ISOLATED=${CMAKE_BINARY_DIR}")
+
+################################################################################
+### Snapshot mailbox
+	set(test_name SimRenderMailbox)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/testSimRenderMailbox.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 
 ################################################################################
 ### ThreadPool

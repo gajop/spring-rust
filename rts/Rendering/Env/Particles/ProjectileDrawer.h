@@ -7,6 +7,7 @@
 
 #include "Sim/Projectiles/Projectile.h"
 #include "Rendering/GL/myGL.h"
+#include "Rendering/Env/Particles/Classes/FlyingPiece.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/GL/FBO.h"
 #include "Rendering/Shaders/ShaderHandler.h"
@@ -24,6 +25,10 @@ struct FlyingPiece;
 class LuaTable;
 
 
+namespace SimRenderBridge {
+	struct RenderSnapshot;
+}
+
 class CProjectileDrawer: public CEventClient {
 public:
 	CProjectileDrawer(): CEventClient("[CProjectileDrawer]", 123456, false), perlinFB(true) {}
@@ -35,6 +40,8 @@ public:
 	void Kill();
 
 	void UpdateDrawFlags();
+	void CaptureDrawState(SimRenderBridge::RenderSnapshot& snapshot) const;
+	void CaptureWorldDraw(bool drawWater);
 
 	void DrawOpaque(bool drawReflection, bool drawRefraction = false);
 	void DrawAlpha(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction);
@@ -55,6 +62,7 @@ public:
 			(eventName == "RenderProjectileCreated") ||
 			(eventName == "RenderProjectileDestroyed");
 	}
+	bool CanRunOnSimThread() const override { return true; }
 	bool GetFullRead() const { return true; }
 	int GetReadAllyTeam() const { return AllAccessTeam; }
 
@@ -133,11 +141,25 @@ public:
 private:
 	static void ParseAtlasTextures(const bool, const LuaTable&, spring::unordered_set<std::string>&, CTextureAtlas*);
 
-	void DrawProjectiles(int modelType, bool drawReflection, bool drawRefraction);
-	void DrawProjectilesShadow(int modelType);
+	void DrawModelBins(int modelType, uint8_t passMask) const;
 	void DrawFlyingPieces(int modelType) const;
+	const std::vector<CProjectile*>& GetDrawProjectiles() const;
+	size_t FillAlphaGeometry(uint8_t passMask, bool shadow, TypedRenderBuffer<VA_TYPE_PROJ>& target,
+		std::vector<std::array<VA_TYPE_TC, 2>>* tracers = nullptr);
 
 	static void DrawProjectileModel(const CProjectile* projectile);
+
+	struct ParticleGeometry {
+		TypedRenderBuffer<VA_TYPE_PROJ> buffer;
+		std::vector<std::array<VA_TYPE_TC, 2>> tracers;
+		size_t particleCount = 0;
+		void Append(bool shadow) const;
+	};
+
+	ParticleGeometry snapshotAlpha;
+	ParticleGeometry snapshotShadowAlpha;
+	ParticleGeometry snapshotReflectionAlpha;
+	ParticleGeometry snapshotRefractionAlpha;
 
 	void UpdatePerlin();
 	static void GenerateNoiseTex(unsigned int tex);
@@ -196,6 +218,7 @@ private:
 	size_t alphaRangeStart = 0;
 	size_t alphaRangeCount = 0;
 	unsigned int alphaRangeDrawFrame = 0;
+	size_t alphaRangeParticleCount = 0;
 
 	bool drawSorted = true;
 

@@ -1,0 +1,2649 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+#include <optional>
+
+#include "System/SimRenderBridge.h"
+
+#include <algorithm>
+#include <cmath>
+#include <condition_variable>
+#include <cstdlib>
+#include <cstring>
+#include <exception>
+#include <iterator>
+#include <map>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+#include <variant>
+
+#include "Game/Action.h"
+#include "Game/Camera.h"
+#include "Game/Game.h"
+#include "Game/InMapDrawModel.h"
+#include "Game/WaitCommandsAI.h"
+#include "Game/GameHelper.h"
+#include "ExternalAI/SkirmishAIHandler.h"
+#include "Game/GlobalUnsynced.h"
+#include "Game/Players/Player.h"
+#include "Game/Players/PlayerHandler.h"
+#include "Game/SelectedUnitsHandler.h"
+#include "Game/UI/Groups/Group.h"
+#include "Game/UI/Groups/GroupHandler.h"
+#include "Lua/LuaHandleSynced.h"
+#include "Lua/LuaRulesParams.h"
+#include "Map/Ground.h"
+#include "Map/ReadMap.h"
+#include "Net/Protocol/NetProtocol.h"
+#include "Rendering/Env/IGroundDecalDrawer.h"
+#include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
+#include "Rendering/Env/Particles/ProjectileDrawer.h"
+#include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/LocalModel.hpp"
+#include "Rendering/Models/LocalModelPiece.hpp"
+#include "Rendering/SnapshotWorldRenderer.h"
+#include "Rendering/Units/UnitDrawer.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/CollisionHandler.h"
+#include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/Wind.h"
+#include "Sim/Misc/ModInfo.h"
+#include "Sim/Misc/QuadField.h"
+#include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Misc/LosHandler.h"
+#include "Sim/Misc/TeamHandler.h"
+#include "Sim/Projectiles/Projectile.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Units/CommandAI/Command.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/CommandAI/BuilderCAI.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
+#include "Sim/Units/CommandAI/MobileCAI.h"
+#include "Sim/MoveTypes/HoverAirMoveType.h"
+#include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/MoveTypes/MoveMath/MoveMath.h"
+#include "Sim/MoveTypes/StrafeAirMoveType.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/BuildInfo.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
+#include "Sim/Weapons/WeaponDef.h"
+#include "System/Config/ConfigHandler.h"
+#include "System/GlobalConfig.h"
+#include "System/LoadSave/LoadSaveHandler.h"
+#include "System/Log/FramePrefixer.h"
+#include "System/Log/ILog.h"
+#include "System/Misc/TracyDefs.h"
+#include "System/SimRenderBuildPlacement.h"
+#include "Rendering/Env/IWater.h"
+#include "System/SimRenderMailbox.h"
+#include "System/SimRenderTiming.h"
+#include "System/Sync/FPUCheck.h"
+#include "System/Sync/SyncChecker.h"
+#include "System/Threading/ThreadPool.h"
+#include "System/TimeProfiler.h"
+#include "NativeInterface/NativeInterfaceSystem.h"
+#include "WasmInterface/system/WasmInterfaceSystem.h"
+#include "Rendering/GlobalRendering.h"
+#include "System/Threading/SpringThreading.h"
+
+CONFIG(bool, SimRenderOverlap).defaultValue(false).description(
+	"Run simulation on a dedicated worker and draw from the latest completed snapshot.");
+
+namespace SimRenderBridge {
+
+namespace {
+
+using detail::running;
+using detail::isSimThread;
+using detail::renderSnapshot;
+
+thread_local const DeferredWasmEvent* g_replayEvent = nullptr;
+thread_local const ProjectileEventSnap* g_replayProjectile = nullptr;
+std::atomic<std::uint64_t> g_renderPerspective{0};
+std::uint64_t g_seenPerspective = 0;
+LocalPerspective g_simPerspective;
+std::uint64_t g_nextEventSequence = 0;
+#ifdef SIM_RENDER_OVERLAP_CHECKS
+std::uint64_t g_nextRenderEventSequence = 0;
+#endif
+std::atomic<int> g_keyPresses{0};
+std::atomic<int> g_mouseClicks{0};
+std::atomic<int> g_mousePixels{0};
+std::atomic<int> g_commands{0};
+std::atomic<int> g_unitCommands{0};
+std::atomic<bool> g_terrainRefreshRequested{false};
+
+std::thread g_simThread;
+HandoffMutex g_simMutex;
+std::condition_variable_any g_simCv;
+bool g_stopRequested = false;
+std::atomic<bool> g_simThreadFailed{false};
+std::exception_ptr g_simError;
+std::vector<std::string> g_simulationActions;
+struct WaitCommandRequest {
+	Command command;
+	std::vector<std::pair<int, std::int64_t>> selection;
+	std::optional<std::pair<int, std::int64_t>> target;
+};
+std::vector<WaitCommandRequest> g_waitCommands;
+std::optional<std::pair<int, int>> g_pendingParticleLimits;
+std::vector<SaveFileData> g_pendingSaves;
+std::atomic<bool> g_saveReady{false};
+HandoffMutex g_cameraMutex;
+float3 g_renderCameraPos;
+float3 g_simCameraPos;
+std::atomic<float> g_renderDrawTime{0.001f};
+std::atomic<float> g_renderGameTime{0.0f};
+
+std::uint64_t g_publishedSnapshots = 0;
+std::uint64_t g_completedSteps = 0;
+
+struct WaterExplosion {
+	float3 pos;
+	float strength;
+	float size;
+};
+
+struct PlayerTelemetry {
+	int playerId;
+	float cpuUsage;
+	std::uint32_t ping;
+};
+
+struct SnapshotEvents {
+	std::vector<DeferredWasmEvent> events;
+	std::vector<DeferredRenderAction> actions;
+	std::vector<UnitSnap> dyingUnits;
+	std::vector<FeatureSnap> dyingFeatures;
+	std::vector<BuildPlacementReply> buildReplies;
+	std::vector<CReadMap::TerrainUpdate> terrain;
+	std::vector<WaterExplosion> waterExplosions;
+	std::vector<PlayerTelemetry> playerTelemetry;
+	std::uint64_t telemetryPublication = 0;
+};
+
+std::vector<WaterExplosion> g_simWaterExplosions;
+
+SnapshotMailbox<RenderSnapshot, SnapshotEvents, HandoffMutex> g_snapshotMailbox;
+
+// Accumulated on the Sim thread between publishes.
+std::vector<DeferredWasmEvent> g_simFrameEvents;
+std::vector<DeferredRenderAction> g_simRenderActions;
+std::vector<UnitSnap> g_simDyingUnits;
+std::vector<FeatureSnap> g_simDyingFeatures;
+std::vector<BuildPlacementReply> g_simBuildReplies;
+std::vector<PlayerTelemetry> g_simPlayerTelemetry;
+bool g_simStateDirty = false;
+
+using BuildPlacementKey = std::tuple<int, int, int, bool, float, float, float>;
+struct BuildPlacementCacheEntry {
+	std::shared_ptr<const BuildPlacementReply> reply;
+	std::uint64_t pending = 0;
+	int requestedFrame = -2;
+	unsigned int lastUsed = 0;
+};
+
+HandoffMutex g_buildPlacementMutex;
+std::optional<MovementOverlayRows> g_requestedMovementRows;
+std::optional<MovementOverlayRows> g_pendingMovementRows;
+std::vector<float> g_movementOverlaySpeeds;
+std::map<BuildPlacementKey, BuildPlacementCacheEntry> g_buildPlacementCache;
+std::map<std::uint64_t, BuildPlacementCacheEntry*> g_pendingBuildPlacement;
+std::vector<BuildPlacementRequest> g_cursorBuildRequests;
+std::vector<BuildPlacementRequest> g_overlayBuildRequests;
+std::uint64_t g_nextBuildRequest = 1;
+
+// Sim-thread-owned append-only string intern table for RulesParam names.
+// std::deque never invalidates pointers/references on push_back, so string_views
+// into g_internedParamKeys stay valid across all snapshot slots until StopSimThread().
+std::optional<std::deque<std::string>> g_internedParamKeys;
+spring::unordered_map<std::string, std::string_view> g_paramKeyMap;
+
+// Render-thread-only tables (never touched by Sim thread).
+// Use std::unique_ptr for LuaObjectMaterialData so pointers stay stable across rehashes.
+spring::unordered_map<std::int32_t, std::unique_ptr<LuaObjectMaterialData>> g_unitMaterials;
+spring::unordered_map<std::int32_t, std::unique_ptr<LuaObjectMaterialData>> g_featureMaterials;
+spring::unordered_map<std::int32_t, bool> g_unitNoDraw;
+spring::unordered_map<std::int32_t, bool> g_unitDrawIcon;
+spring::unordered_map<std::int32_t, bool> g_unitNoSelect;
+spring::unordered_map<std::int32_t, std::int32_t> g_unitGroup;
+spring::unordered_map<std::int32_t, std::uint32_t> g_unitEngineDrawMask;
+spring::unordered_map<std::int32_t, bool> g_unitLuaDraw;
+spring::unordered_map<std::int32_t, bool> g_unitAlwaysUpdateMat;
+spring::unordered_map<std::int32_t, bool> g_unitNoMinimap;
+spring::unordered_map<std::int32_t, bool> g_unitNoGroup;
+spring::unordered_map<std::int32_t, std::size_t> g_unitIcon;
+spring::unordered_map<int, std::string> g_unitDefIcons;
+spring::unordered_map<std::int32_t, std::uint16_t> g_unitPaletteIndex;
+spring::unordered_map<std::int32_t, bool> g_featureNoDraw;
+spring::unordered_map<std::int32_t, bool> g_featureNoSelect;
+spring::unordered_map<std::int32_t, bool> g_featureLuaDraw;
+spring::unordered_map<std::int32_t, std::uint32_t> g_featureEngineDrawMask;
+spring::unordered_map<std::int32_t, bool> g_featureAlwaysUpdateMat;
+spring::unordered_map<int, CMatrix44f> g_featureTransforms;
+spring::unordered_map<int, CMatrix44f> g_dyingFeatureTransforms;
+spring::unordered_map<std::int32_t, bool> g_featureFade;
+spring::unordered_map<std::int32_t, std::uint16_t> g_featurePaletteIndex;
+spring::unordered_map<std::int32_t, bool> g_projectileLuaDraw;
+// [objId] -> [lodIdx][pieceIdx] -> GL display list ID or LocalModelPiece::HIDE_LOD_GEOMETRY
+spring::unordered_map<std::int32_t, std::vector<std::vector<std::uint32_t>>> g_unitPieceLists;
+spring::unordered_map<std::int32_t, std::vector<std::vector<std::uint32_t>>> g_featurePieceLists;
+
+std::string_view InternParamKey(const std::string& key)
+{
+	auto it = g_paramKeyMap.find(key);
+	if (it != g_paramKeyMap.end())
+		return it->second;
+	g_internedParamKeys->push_back(key);
+	std::string_view sv(g_internedParamKeys->back());
+	g_paramKeyMap.emplace(g_internedParamKeys->back(), sv);
+	return sv;
+}
+
+void CopyRulesParams(const LuaRulesParams::Params& src, std::vector<RulesParamSnap>& dst)
+{
+	for (const auto& [name, param] : src) {
+		RulesParamSnap snap;
+		snap.name = InternParamKey(name);
+		snap.los = param.los;
+		if (const auto* f = std::get_if<float>(&param.value)) {
+			snap.kind = 0;
+			snap.numVal = *f;
+		} else if (const auto* b = std::get_if<bool>(&param.value)) {
+			snap.kind = 1;
+			snap.boolVal = *b;
+		} else if (const auto* s = std::get_if<std::string>(&param.value)) {
+			snap.kind = 2;
+			snap.strVal = *s;
+		}
+		dst.push_back(std::move(snap));
+	}
+}
+
+void CopyCommandQueue(const CCommandQueue& q, std::vector<CommandSnap>& dstCmds, std::vector<float>& dstParams)
+{
+	for (const Command& c : q) {
+		CommandSnap cs;
+		cs.cmdID = c.GetID(false);
+		cs.aiCmdID = c.GetID(true);
+		cs.options = c.GetOpts();
+		cs.tag = c.GetTag();
+		cs.timeOut = c.GetTimeOut();
+		cs.paramOffset = static_cast<std::uint32_t>(dstParams.size());
+		cs.paramCount = c.GetNumParams();
+		for (std::uint32_t pi = 0; pi < cs.paramCount; ++pi)
+			dstParams.push_back(c.GetParam(pi));
+		dstCmds.push_back(cs);
+	}
+}
+
+void CaptureLosType(const ILosType& src, LosMapSnap& dst)
+{
+	dst.sizeX = src.size.x;
+	dst.sizeY = src.size.y;
+	dst.invGridSize = src.invDiv;
+	const std::size_t n = src.losMaps.size();
+	dst.allyMaps.resize(n);
+	for (std::size_t i = 0; i < n; ++i) {
+		const auto& m = src.losMaps[i].GetLosMap();
+		dst.allyMaps[i].assign(m.begin(), m.end());
+	}
+}
+
+template <typename Object, typename Snap>
+void SizePieceSnapshot(const Object& object, Snap& snap, std::size_t& pieces, std::size_t& volumes)
+{
+	snap.pieceOffset = pieces;
+	snap.pieceCount = object.localModel.pieces.size();
+	snap.pieceVolumeOffset = volumes;
+	pieces += snap.pieceCount;
+	if (object.collisionVolume.DefaultToPieceTree() || object.selectionVolume.DefaultToPieceTree())
+		volumes += snap.pieceCount;
+}
+
+template <typename Object, typename Snap>
+float CapturePieces(const Object& object, const Snap& snap, std::span<PieceSnap> pieces,
+	std::span<CollisionVolume> volumes)
+{
+	const auto& volume = snap.collisionVolume;
+	float reach = std::max(snap.drawRadius,
+		snap.relMidPos.Length() + volume.GetOffsets().Length() + volume.GetBoundingRadius());
+	const bool captureVolumes = volume.DefaultToPieceTree() || snap.selectionVolume.DefaultToPieceTree();
+	for (std::size_t i = 0; i < snap.pieceCount; ++i) {
+		const auto& piece = object.localModel.pieces[i];
+		auto& dst = pieces[snap.pieceOffset + i];
+		dst.currentTransform = piece.GetModelSpaceTransform();
+		dst.previousTransform = piece.GetEffectivePrevModelSpaceTransform();
+		dst.original = piece.original;
+		dst.scriptVisible = piece.GetScriptVisible();
+
+		if (captureVolumes) {
+			const auto& pieceVolume = *piece.GetCollisionVolume();
+			volumes[snap.pieceVolumeOffset + i] = pieceVolume;
+			if (!pieceVolume.IgnoreHits()) {
+				const float pieceReach = (piece.GetModelSpaceMatrix() * pieceVolume.GetOffsets()).Length() + pieceVolume.GetBoundingRadius();
+				reach = std::max(reach, pieceReach);
+			}
+		}
+	}
+	return reach;
+}
+
+void CaptureUnitSnap(const CUnit* u, int numAllyTeams, UnitSnap& us)
+{
+	us.id = u->id;
+	us.lifetime = u->GetSyncID();
+	us.unitDefId = (u->unitDef != nullptr) ? u->unitDef->id : -1;
+	us.decoyDefId = (u->unitDef != nullptr && u->unitDef->decoyDef != nullptr)
+		? u->unitDef->decoyDef->id : us.unitDefId;
+	us.team = u->team;
+	us.allyTeam = u->allyteam;
+	us.neutral = u->neutral;
+	us.isDead = u->isDead;
+	us.noDraw = u->noDraw;
+	us.isInVoid = u->IsInVoid();
+	us.cloaked = u->isCloaked;
+	us.leavesGhost = u->leavesGhost;
+	us.beingBuilt = u->beingBuilt;
+	us.crashing = u->IsCrashing();
+	us.isStunned = u->IsStunned();
+	us.luaDraw = u->luaDraw;
+	us.noSelect = u->noSelect;
+	us.drawIcon = u->drawIcon;
+	us.hasCommandAI = (u->commandAI != nullptr);
+	us.isFactory = (u->unitDef != nullptr && u->unitDef->IsFactoryUnit());
+	us.isBuilder = (u->unitDef != nullptr && u->unitDef->IsBuilderUnit());
+	us.immobile = u->immobile;
+	us.activated = u->activated;
+	us.wantCloak = u->wantCloak;
+	us.repeatOrders = (u->commandAI != nullptr) ? u->commandAI->repeatOrders : false;
+	us.useHighTrajectory = u->useHighTrajectory;
+	us.armoredState = u->armoredState;
+	us.blocking = u->HasPhysicalStateBit(CSolidObject::PSTATE_BIT_BLOCKING);
+	us.crushable = u->crushable;
+	us.blockEnemyPushing = u->blockEnemyPushing;
+	us.blockHeightChanges = u->blockHeightChanges;
+	us.collidableState = u->collidableState;
+	us.category = u->category;
+	us.buildFacing = u->buildFacing;
+	us.armoredMultiple = u->armoredMultiple;
+	us.decloakDistance = u->decloakDistance;
+	us.fireState = u->fireState;
+	us.moveState = u->moveState;
+	us.heading = u->heading;
+	us.transporterId = (u->GetTransporter() != nullptr) ? u->GetTransporter()->id : -1;
+	us.selfDCountdown = u->selfDCountdown;
+	us.experience = u->experience;
+	us.metalCost = u->cost.metal;
+	us.energyCost = u->cost.energy;
+	us.buildTime = u->buildTime;
+	if (const auto* mobile = dynamic_cast<const CMobileCAI*>(u->commandAI))
+		us.autoRepairLevel = mobile->repairBelowHealth;
+	if (const auto* hover = dynamic_cast<const CHoverAirMoveType*>(u->moveType))
+		us.autoLand = hover->autoLand;
+	if (const auto* strafe = dynamic_cast<const CStrafeAirMoveType*>(u->moveType)) {
+		us.autoLand = strafe->autoLand;
+		us.loopbackAttack = strafe->loopbackAttack;
+	}
+	us.metalMake = u->resourcesMake.metal;
+	us.metalUse = u->resourcesUse.metal;
+	us.energyMake = u->resourcesMake.energy;
+	us.energyUse = u->resourcesUse.energy;
+	us.harvestMetal = u->harvestStorage.metal;
+	us.harvestEnergy = u->harvestStorage.energy;
+	us.stockpile = (u->stockpileWeapon != nullptr) ? u->stockpileWeapon->numStockpiled : 0;
+	us.stockpileQueued = (u->stockpileWeapon != nullptr) ? u->stockpileWeapon->numStockpileQued : 0;
+	us.maxRange = u->maxRange;
+
+	us.pos = u->pos;
+	us.oldPos = u->preFrameTra.t;
+	us.speed = u->speed;
+	us.speedMagnitude = u->speed.w;
+	us.midPos = u->midPos;
+	us.relMidPos = u->relMidPos;
+	us.modelMidOffset = u->GetObjectSpaceVec(WORLD_TO_OBJECT_SPACE * u->localModel.GetRelMidPos());
+	us.aimPos = u->aimPos;
+	us.posErrorVector = u->posErrorVector;
+	us.frontdir = u->frontdir;
+	us.updir = u->updir;
+	us.rightdir = u->rightdir;
+	us.preFrameTra = u->preFrameTra;
+	us.drawTransform = u->GetTransformMatrix(true);
+	us.currTra = Transform::FromMatrix(us.drawTransform);
+
+	us.radius = u->radius;
+	us.drawRadius = u->GetDrawRadius();
+	us.height = u->height;
+	us.mass = u->mass;
+	us.footprint = {u->xsize, u->zsize};
+	us.moveFootprint = u->moveDef == nullptr ? us.footprint : int2{u->moveDef->xsize, u->moveDef->zsize};
+
+	us.health = u->health;
+	us.maxHealth = u->maxHealth;
+	us.paralyzeDamage = u->paralyzeDamage;
+	us.captureProgress = u->captureProgress;
+	us.buildProgress = u->buildProgress;
+
+	us.losRadius = static_cast<float>(u->losRadius);
+	us.airLosRadius = static_cast<float>(u->airLosRadius);
+	us.radarRadius = static_cast<float>(u->radarRadius);
+	us.sonarRadius = static_cast<float>(u->sonarRadius);
+	us.jammerRadius = static_cast<float>(u->jammerRadius);
+	us.sonarJamRadius = static_cast<float>(u->sonarJamRadius);
+	us.seismicRadius = static_cast<float>(u->seismicRadius);
+
+	for (int at = 0; at < numAllyTeams; ++at) {
+		const unsigned char st = u->losStatus[at];
+		us.posErrorMask[at] = u->GetPosErrorBit(at);
+		us.inLosMask[at] = (st & LOS_INLOS) != 0;
+		us.inRadarMask[at] = (st & LOS_INRADAR) != 0;
+		us.prevLosMask[at] = (st & LOS_PREVLOS) != 0;
+		us.contraRadarMask[at] = (st & LOS_CONTRADAR) != 0;
+	}
+
+	us.model = u->model;
+	us.isInWater = u->IsInWater();
+	us.isUnderWater = u->IsUnderWater();
+	us.moveClass = u->moveDef != nullptr ? int(u->moveDef->speedModClass) : -1;
+	us.unitDef = u->unitDef;
+	us.selectionVolume = u->selectionVolume;
+	us.collisionVolume = u->collisionVolume;
+	us.alwaysUpdateMat = u->alwaysUpdateMat;
+	us.engineDrawMask = u->engineDrawMask;
+	us.noMinimap = u->noMinimap;
+	us.noGroup = u->noGroup;
+	us.paletteIndex = u->paletteIndex;
+	us.currentIconIndex = u->currentIconIndex;
+	us.customIconIndex = u->customIconIndex;
+	us.iconRadius = u->iconRadius;
+	us.drawPos = u->pos;
+	us.drawMidPos = u->midPos;
+}
+
+void CaptureWeapons(const CUnit* u, std::span<WeaponSnap> weapons)
+{
+	for (std::size_t i = 0; i < u->weapons.size(); ++i) {
+		const auto* w = u->weapons[i];
+		WeaponSnap ws;
+		if (w != nullptr) {
+			const auto* definition = w->weaponDef;
+			if (w->range > 300.0f && definition->interceptor) {
+				ws.interceptionCoverage = definition->coverageRange;
+				ws.interceptorAvailable = w->numStockpiled || !definition->stockpile;
+			}
+			const SWeaponTarget& tgt = w->GetCurrentTarget();
+			ws.targetPos = w->GetCurrentTargetPos();
+			switch (tgt.type) {
+				case Target_Pos:
+					ws.targetType = 1;
+					break;
+				case Target_Unit:
+					ws.targetType = 2;
+					ws.targetId = (tgt.unit != nullptr) ? tgt.unit->id : -1;
+					break;
+				case Target_Intercept:
+					ws.targetType = 3;
+					ws.targetId = (tgt.intercept != nullptr) ? tgt.intercept->id : -1;
+					break;
+				default:
+					ws.targetType = 0;
+					break;
+			}
+		}
+		weapons[i] = ws;
+	}
+}
+
+void CaptureUnitCommands(const CUnit* u, RenderSnapshot& out, UnitSnap& us)
+{
+	us.commandOffset = static_cast<std::uint32_t>(out.unitCommands.size());
+	if (u->commandAI != nullptr && !u->commandAI->commandQue.empty())
+		CopyCommandQueue(u->commandAI->commandQue, out.unitCommands, out.unitCommandParams);
+	if (const auto* builder = dynamic_cast<const CBuilderCAI*>(u->commandAI)) {
+		unsigned int tag;
+		if (builder->GetCurrentBuildCommandTag(tag))
+			us.activeBuildCommandTag = tag;
+	}
+	us.commandCount = static_cast<std::uint32_t>(out.unitCommands.size()) - us.commandOffset;
+
+	us.factoryCmdOffset = static_cast<std::uint32_t>(out.unitCommands.size());
+	us.buildQueueOffset = static_cast<std::uint32_t>(out.factoryBuildQueues.size());
+	if (us.isFactory && u->commandAI != nullptr) {
+		if (const auto* factoryCAI = dynamic_cast<const CFactoryCAI*>(u->commandAI)) {
+			if (!factoryCAI->newUnitCommands.empty())
+				CopyCommandQueue(factoryCAI->newUnitCommands, out.unitCommands, out.unitCommandParams);
+			for (const auto& [negDefId, numOrdered] : factoryCAI->buildOptions) {
+				out.factoryBuildQueues.push_back({-negDefId, static_cast<std::uint32_t>(numOrdered)});
+			}
+		}
+	}
+	us.factoryCmdCount = static_cast<std::uint32_t>(out.unitCommands.size()) - us.factoryCmdOffset;
+	us.buildQueueCount = static_cast<std::uint32_t>(out.factoryBuildQueues.size()) - us.buildQueueOffset;
+}
+
+void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, FeatureSnap& fs)
+{
+	fs.id = f->id;
+	fs.lifetime = f->GetSyncID();
+	fs.featureDefId = (f->def != nullptr) ? f->def->id : -1;
+	fs.team = f->team;
+	fs.allyTeam = f->allyteam;
+	fs.noDraw = f->noDraw;
+	fs.isInVoid = f->IsInVoid();
+	fs.noFade = !f->alphaFade;
+	fs.noSelect = f->noSelect;
+	fs.blocking = f->HasPhysicalStateBit(CSolidObject::PSTATE_BIT_BLOCKING);
+	fs.crushable = f->crushable;
+	fs.blockEnemyPushing = f->blockEnemyPushing;
+	fs.blockHeightChanges = f->blockHeightChanges;
+	fs.collidableState = f->collidableState;
+	fs.resurrectUnitDefId = (f->udef != nullptr) ? f->udef->id : -1;
+	fs.drawAlpha = f->drawAlpha;
+	fs.pos = f->pos;
+	fs.speed = f->speed;
+	fs.speedMagnitude = f->speed.w;
+	fs.midPos = f->midPos;
+	fs.relMidPos = f->relMidPos;
+	fs.modelMidOffset = f->GetObjectSpaceVec(WORLD_TO_OBJECT_SPACE * f->localModel.GetRelMidPos());
+	fs.frontdir = f->frontdir;
+	fs.updir = f->updir;
+	fs.rightdir = f->rightdir;
+	fs.preFrameTra = f->preFrameTra;
+	fs.drawTransform = f->GetTransformMatrix(true);
+	fs.currTra = Transform::FromMatrix(fs.drawTransform);
+	fs.radius = f->radius;
+	fs.drawRadius = f->GetDrawRadius();
+	fs.health = f->health;
+	fs.maxHealth = f->maxHealth;
+	fs.reclaimLeft = f->reclaimLeft;
+	fs.metal = f->resources.metal;
+	fs.energy = f->resources.energy;
+	fs.heading = f->heading;
+
+	for (int at = 0; at < numAllyTeams; ++at)
+		fs.inLosMask[at] = f->IsInLosForAllyTeam(at);
+
+	fs.model = f->model;
+	fs.isInWater = f->IsInWater();
+	fs.featureDef = f->def;
+	fs.selectionVolume = f->selectionVolume;
+	fs.collisionVolume = f->collisionVolume;
+	fs.alwaysUpdateMat = f->alwaysUpdateMat;
+	fs.engineDrawMask = f->engineDrawMask;
+	fs.luaDraw = f->luaDraw;
+	fs.paletteIndex = f->paletteIndex;
+	fs.drawPos = f->pos;
+	fs.drawMidPos = f->midPos;
+}
+
+ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
+{
+	ProjectileSnap ps;
+	ps.id = p->id;
+	ps.ownerId = p->GetOwnerID();
+	ps.team = p->GetTeamID();
+	ps.allyTeam = p->GetAllyteamID();
+	ps.synced = p->synced;
+	ps.weapon = p->weapon;
+	ps.piece = p->piece;
+	ps.luaDraw = p->luaDraw;
+	ps.pos = p->pos;
+	ps.oldPos = p->pos - p->speed;
+	ps.speed = p->speed;
+	ps.dir = p->dir;
+	ps.mygravity = p->mygravity;
+
+	if (p->weapon) {
+		const auto* wp = static_cast<const CWeaponProjectile*>(p);
+		const WeaponDef* wd = wp->GetWeaponDef();
+		ps.weaponDefId = (wd != nullptr) ? wd->id : -1;
+		ps.intercepted = wp->IsBeingIntercepted();
+		ps.ttl = wp->GetTimeToLive();
+		const CWorldObject* target = wp->GetTargetObject();
+		if (target == nullptr) {
+			ps.targetType = 'g';
+			ps.targetPos = wp->GetTargetPos();
+		} else if (dynamic_cast<const CUnit*>(target) != nullptr) {
+			ps.targetType = 'u';
+			ps.targetId = target->id;
+		} else if (dynamic_cast<const CFeature*>(target) != nullptr) {
+			ps.targetType = 'f';
+			ps.targetId = target->id;
+		} else if (dynamic_cast<const CWeaponProjectile*>(target) != nullptr) {
+			ps.targetType = 'p';
+			ps.targetId = target->id;
+		}
+	}
+	return ps;
+}
+
+void CaptureObjects(RenderSnapshot& out, int numAllyTeams)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	// Establish the snapshot's order and offsets before dispatching. A job
+	// only reads its own live objects and writes its own slices of the slot.
+	static thread_local std::vector<const CUnit*> units;
+	static thread_local std::vector<const CFeature*> features;
+	static thread_local std::vector<float> collisionReach;
+	units.clear();
+	features.clear();
+	std::size_t pieceCount = 0;
+	std::size_t volumeCount = 0;
+	std::size_t weaponCount = 0;
+
+	const auto& activeUnits = unitHandler.GetActiveUnits();
+	out.units.reserve(activeUnits.size());
+	int maxUnitId = -1;
+	for (const CUnit* unit : activeUnits) {
+		if (unit == nullptr || unit->id < 0)
+			continue;
+		units.push_back(unit);
+		auto& snap = out.units.emplace_back();
+		SizePieceSnapshot(*unit, snap, pieceCount, volumeCount);
+		snap.weaponOffset = weaponCount;
+		snap.weaponCount = unit->weapons.size();
+		weaponCount += snap.weaponCount;
+		maxUnitId = std::max(maxUnitId, unit->id);
+	}
+
+	const auto& activeFeatureIds = featureHandler.GetActiveFeatureIDs();
+	out.features.reserve(activeFeatureIds.size());
+	int maxFeatureId = -1;
+	for (int id : activeFeatureIds) {
+		const CFeature* feature = featureHandler.GetFeature(id);
+		if (feature == nullptr || feature->id < 0)
+			continue;
+		features.push_back(feature);
+		SizePieceSnapshot(*feature, out.features.emplace_back(), pieceCount, volumeCount);
+		maxFeatureId = std::max(maxFeatureId, feature->id);
+		if (feature->def->geoThermal)
+			out.geothermalSpots.push_back({feature->pos, feature->radius});
+	}
+
+	out.unitIdToIdx.assign(maxUnitId + 1, -1);
+	out.featureIdToIdx.assign(maxFeatureId + 1, -1);
+	out.pieces.resize(pieceCount);
+	out.pieceVolumes.resize(volumeCount);
+	out.unitWeapons.resize(weaponCount);
+	const int unitCount = units.size();
+	const int objectCount = unitCount + features.size();
+	collisionReach.resize(objectCount);
+	for_mt_chunk(0, objectCount, [&, &unitSources = units, &featureSources = features, &reaches = collisionReach](int i) {
+		if (i < unitCount) {
+			const CUnit* unit = unitSources[i];
+			auto& snap = out.units[i];
+			CaptureUnitSnap(unit, numAllyTeams, snap);
+			reaches[i] = CapturePieces(*unit, snap, out.pieces, out.pieceVolumes);
+			CaptureWeapons(unit, std::span(out.unitWeapons).subspan(snap.weaponOffset, snap.weaponCount));
+			out.unitIdToIdx[snap.id] = i;
+		} else {
+			const int index = i - unitCount;
+			const CFeature* feature = featureSources[index];
+			auto& snap = out.features[index];
+			CaptureFeatureSnap(feature, numAllyTeams, snap);
+			reaches[i] = CapturePieces(*feature, snap, out.pieces, out.pieceVolumes);
+			out.featureIdToIdx[snap.id] = index;
+		}
+	}, 64);
+	if (!collisionReach.empty())
+		out.collisionReach = *std::max_element(collisionReach.begin(), collisionReach.end());
+
+	// Rules-param name interning and command description deduplication share
+	// state across objects, so retain their single ordered pass.
+	static thread_local spring::unordered_map<const SCommandDescription*, std::uint32_t> descriptionIndices;
+	struct CommandList {
+		const std::vector<const SCommandDescription*>* source = nullptr;
+		std::uint32_t offset = 0;
+	};
+	static thread_local std::vector<CommandList> commandLists;
+	descriptionIndices.clear();
+	commandLists.assign(out.unitDefCosts.size(), {});
+	for (std::size_t i = 0; i < units.size(); ++i) {
+		const CUnit* unit = units[i];
+		auto& snap = out.units[i];
+		snap.rulesParamOffset = out.unitRulesParams.size();
+		CopyRulesParams(unit->modParams, out.unitRulesParams);
+		snap.rulesParamCount = out.unitRulesParams.size() - snap.rulesParamOffset;
+		CaptureUnitCommands(unit, out, snap);
+		if (const auto* ai = unit->commandAI; ai != nullptr) {
+			snap.commandPage = ai->lastSelectedCommandPage;
+			const auto& descriptions = ai->GetPossibleCommands();
+			snap.commandDescCount = descriptions.size();
+			auto* cached = snap.unitDefId >= 0 && static_cast<std::size_t>(snap.unitDefId) < commandLists.size()
+				? &commandLists[snap.unitDefId] : nullptr;
+			if (cached != nullptr && cached->source != nullptr && *cached->source == descriptions) {
+				snap.commandDescOffset = cached->offset;
+				continue;
+			}
+			snap.commandDescOffset = out.unitCommandDescIndices.size();
+			if (cached != nullptr)
+				*cached = {&descriptions, snap.commandDescOffset};
+			for (const auto* description : descriptions) {
+				const auto [it, added] = descriptionIndices.emplace(description, out.commandDescriptions.size());
+				if (added)
+					out.commandDescriptions.push_back(*description);
+				out.unitCommandDescIndices.push_back(it->second);
+			}
+		}
+	}
+	for (std::size_t i = 0; i < features.size(); ++i) {
+		auto& snap = out.features[i];
+		snap.rulesParamOffset = out.featureRulesParams.size();
+		CopyRulesParams(features[i]->modParams, out.featureRulesParams);
+		snap.rulesParamCount = out.featureRulesParams.size() - snap.rulesParamOffset;
+	}
+
+	for (const int quad : out.occupiedUnitQuads)
+		out.unitQuadRanges[quad] = {};
+	out.occupiedUnitQuads.clear();
+	out.unitQuadRanges.resize(static_cast<std::size_t>(out.quadStride) * quadField.GetNumQuadsZ());
+	for (const CUnit* unit : units) {
+		for (const int quad : unit->quads) {
+			auto& count = out.unitQuadRanges[quad].second;
+			if (count == 0) {
+				count = 1; // Marked occupied until the exact count is written below.
+				out.occupiedUnitQuads.push_back(quad);
+			}
+		}
+	}
+	// Preserve the simulation's traversal order within each occupied quad.
+	for (const int quad : out.occupiedUnitQuads) {
+		const auto offset = static_cast<std::uint32_t>(out.quadUnitIndices.size());
+		for (const auto* unit : quadField.GetQuad(quad).units) {
+			if (unit->id < 0 || unit->id > maxUnitId)
+				continue;
+			const auto index = out.unitIdToIdx[unit->id];
+			if (index >= 0)
+				out.quadUnitIndices.push_back(index);
+		}
+		out.unitQuadRanges[quad] = {offset, static_cast<std::uint32_t>(out.quadUnitIndices.size() - offset)};
+	}
+}
+
+void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+
+	out.frameNum = (gs != nullptr) ? gs->frameNum : 0;
+	out.paused = (gs != nullptr) ? gs->paused : false;
+	out.gameOver = (gamePtr != nullptr) ? gamePtr->IsGameOver() : false;
+	out.mapDraw = inMapDrawerModel->CaptureDrawData();
+	waitCommandsAI.CaptureDrawData(out);
+	out.minHeight = readMap->GetCurrMinHeight();
+	out.maxHeight = readMap->GetCurrMaxHeight();
+	const auto nanoGeneration = NanoParticles::system.GetGeneration();
+	if (out.nanoParticleGeneration != nanoGeneration) {
+		const auto& particles = NanoParticles::system.GetParticles();
+		out.nanoParticles.assign(particles.begin(), particles.end());
+		out.nanoParticleGeneration = nanoGeneration;
+	}
+#ifdef SYNCCHECK
+	out.prevFrameChecksum = CSyncChecker::GetPrevChecksum();
+#endif
+	out.cheatEnabled = gs->cheatEnabled;
+	out.godMode = gs->godMode;
+	out.editDefsEnabled = gs->editDefsEnabled;
+	out.noCost = unitDefHandler->GetNoCost();
+	const auto& defs = unitDefHandler->GetUnitDefsVec();
+	out.unitDefCosts.resize(defs.size());
+	for (std::size_t i = 0; i < defs.size(); ++i) {
+		const auto& def = defs[i];
+		out.unitDefCosts[i] = {def.cost.metal, def.cost.energy, def.buildTime, def.upkeep.metal, def.upkeep.energy};
+	}
+	out.noHelperAIs = gs->noHelperAIs;
+	out.tidal = envResHandler.GetCurrentTidalStrength();
+	out.wind = envResHandler.GetCurrentWindVec();
+	out.windStrength = envResHandler.GetCurrentWindStrength();
+	out.speedFactor = (gs != nullptr) ? gs->speedFactor : 1.0f;
+	out.wantedSpeedFactor = (gs != nullptr) ? gs->wantedSpeedFactor : 1.0f;
+	out.simTime = (gamePtr != nullptr) ? gamePtr->lastFrameTime : spring_gettime();
+
+	const int numAlliances = teamHandler.ActiveAllyTeams();
+	out.alliances.resize(numAlliances);
+	for (int allyTeam = 0; allyTeam < numAlliances; ++allyTeam)
+		out.alliances[allyTeam] = teamHandler.GetAllyTeam(allyTeam).allies;
+
+	out.collisionReach = 0.0f;
+	out.globalLos.reset();
+	out.allyRadarErrorSize.fill(0.0f);
+	out.baseRadarErrorSize = (losHandler != nullptr) ? losHandler->GetBaseRadarErrorSize() : 0.0f;
+	if (losHandler != nullptr) {
+		out.baseRadarErrorMult = losHandler->GetBaseRadarErrorMult();
+		for (int at = 0; at < numAlliances; ++at) {
+			out.globalLos[at] = losHandler->GetGlobalLOS(at);
+			out.allyRadarErrorSize[at] = losHandler->GetAllyTeamRadarErrorSize(at);
+		}
+	}
+
+	out.units.clear();
+	out.quadStride = quadField.GetNumQuadsX();
+	out.quadUnitIndices.clear();
+	out.unitRulesParams.clear();
+	out.featureRulesParams.clear();
+	out.unitCommands.clear();
+	out.commandDescriptions.clear();
+	out.unitCommandDescIndices.clear();
+	out.unitCommandParams.clear();
+	out.factoryBuildQueues.clear();
+	out.features.clear();
+	out.geothermalSpots.clear();
+	out.projectiles.clear();
+	out.teamRulesParams.clear();
+	out.playerRulesParams.clear();
+	out.gameRulesParams.clear();
+	out.ClearLazyIndices();
+
+	CaptureObjects(out, numAlliances);
+
+	// Teams
+	const int numTeams = teamHandler.ActiveTeams();
+	out.teams.resize(static_cast<std::size_t>(numTeams));
+	for (int t = 0; t < numTeams; ++t) {
+		const CTeam* team = teamHandler.Team(t);
+		TeamSnap& ts = out.teams[t];
+		ts.teamId = t;
+		if (team != nullptr) {
+			std::copy_n(team->color, ts.color.size(), ts.color.begin());
+			std::copy_n(team->origColor, ts.origColor.size(), ts.origColor.begin());
+			ts.allyTeam = teamHandler.AllyTeam(t);
+			ts.isDead = team->isDead;
+			ts.gaia = team->gaia;
+			ts.hasAI = skirmishAIHandler.HasSkirmishAIsInTeam(t);
+			ts.hasLeader = team->HasLeader();
+			ts.leader = team->GetLeader();
+			ts.side = team->GetSideName();
+			ts.controllerName = team->GetControllerName();
+			ts.options.assign(team->GetAllValues().begin(), team->GetAllValues().end());
+			ts.luaAI.clear();
+			for (const auto id : skirmishAIHandler.GetSkirmishAIsInTeam(t)) {
+				const auto* ai = skirmishAIHandler.GetSkirmishAI(id);
+				if (ai != nullptr && ai->isLuaAI) {
+					ts.luaAI = ai->shortName;
+					break;
+				}
+			}
+			ts.metal = team->res.metal;
+			ts.metalStorage = team->resStorage.metal;
+			ts.metalPull = team->resPrevPull.metal;
+			ts.metalIncome = team->resPrevIncome.metal;
+			ts.metalExpense = team->resPrevExpense.metal;
+			ts.metalShare = team->resShare.metal;
+			ts.metalSent = team->resSent.metal;
+			ts.energy = team->res.energy;
+			ts.energyStorage = team->resStorage.energy;
+			ts.energyPull = team->resPrevPull.energy;
+			ts.energyIncome = team->resPrevIncome.energy;
+			ts.energyExpense = team->resPrevExpense.energy;
+			ts.energyShare = team->resShare.energy;
+			ts.energySent = team->resSent.energy;
+			ts.unitCount = static_cast<std::uint32_t>(unitHandler.GetUnitsByTeam(t).size());
+			ts.maxUnits = team->GetMaxUnits();
+			ts.rulesParamOffset = static_cast<std::uint32_t>(out.teamRulesParams.size());
+			if (!team->modParams.empty())
+				CopyRulesParams(team->modParams, out.teamRulesParams);
+			ts.rulesParamCount = static_cast<std::uint32_t>(out.teamRulesParams.size()) - ts.rulesParamOffset;
+			ts.currentStats = team->GetCurrentStats();
+			if (out.gameOver)
+				ts.finalStats = team->statHistory;
+			ts.startPos = team->GetStartPos();
+			ts.hasValidStartPos = team->HasValidStartPos();
+		}
+	}
+
+	// Players
+	const int numPlayers = playerHandler.ActivePlayers();
+	out.directControlWeapons.clear();
+	out.directControlUsesHeading = false;
+	out.players.resize(static_cast<std::size_t>(numPlayers));
+	for (int p = 0; p < numPlayers; ++p) {
+		const CPlayer* player = playerHandler.Player(p);
+		PlayerSnap& ps = out.players[p];
+		ps.playerId = p;
+		if (player != nullptr) {
+			ps.name = player->name;
+			ps.country = player->countryCode;
+			ps.options.assign(player->GetAllValues().begin(), player->GetAllValues().end());
+			ps.cpuUsage = player->cpuUsage;
+			ps.ping = player->ping;
+			ps.rank = player->rank;
+			ps.desynced = player->desynced;
+			ps.isFromDemo = player->isFromDemo;
+			ps.hasSkirmishAIsInTeam = skirmishAIHandler.HasSkirmishAIsInTeam(player->team);
+			ps.team = player->team;
+			ps.active = player->active;
+			ps.spectator = player->spectator;
+			ps.currentStats = player->currentStats;
+			ps.controlledTeams.reset();
+			for (int team = 0; team < teamHandler.ActiveTeams(); ++team)
+				ps.controlledTeams[team] = player->CanControlTeam(team);
+			const CUnit* ctrl = player->fpsController.GetControllee();
+			ps.controlledUnitId = (ctrl != nullptr) ? ctrl->id : -1;
+			ps.directControlCameraPos = ctrl != nullptr ? player->fpsController.oldDCpos : ZeroVector;
+			ps.directControlFreeFire = player->fpsController.mouse2;
+			ps.directControlTargetDistance = player->fpsController.targetDist;
+			if (p == gu->myPlayerNum && ctrl != nullptr) {
+				out.directControlUsesHeading = ctrl->moveType->UseHeading();
+				for (const auto* weapon : ctrl->weapons) {
+					auto& state = out.directControlWeapons.emplace_back();
+					if (weapon == nullptr)
+						continue;
+					state = {weapon->weaponDef, weapon->aimFromPos, weapon->wantedDir, weapon->range,
+						weapon->reloadTime / ctrl->reloadSpeed, weapon->buildPercent, weapon->reloadStatus,
+						weapon->numStockpiled, weapon->numStockpileQued, weapon->angleGood, weapon->onlyForward};
+				}
+			}
+			ps.rulesParamOffset = static_cast<std::uint32_t>(out.playerRulesParams.size());
+			if (!player->modParams.empty())
+				CopyRulesParams(player->modParams, out.playerRulesParams);
+			ps.rulesParamCount = static_cast<std::uint32_t>(out.playerRulesParams.size()) - ps.rulesParamOffset;
+		}
+	}
+
+	CUnitDrawer::CaptureGhostState(out);
+	out.groundDecals = groundDecals->CaptureDrawState();
+	projectileDrawer->CaptureDrawState(out);
+
+	// Synced Projectiles
+	const auto& activeProjs = projectileHandler.GetActiveProjectiles(true);
+	out.projectiles.reserve(activeProjs.size());
+	int maxProjId = -1;
+	for (const CProjectile* p : activeProjs) {
+		if (p != nullptr && p->id > maxProjId)
+			maxProjId = p->id;
+	}
+	out.projIdToIdx.assign(static_cast<std::size_t>(maxProjId + 1), -1);
+
+	for (const CProjectile* p : activeProjs) {
+		if (p == nullptr || p->id < 0)
+			continue;
+		const std::int32_t idx = static_cast<std::int32_t>(out.projectiles.size());
+		out.projIdToIdx[p->id] = idx;
+
+		out.projectiles.push_back(CaptureProjectileSnap(p));
+	}
+
+	// Game rules params
+	CopyRulesParams(CSplitLuaHandle::GetGameParams(), out.gameRulesParams);
+
+	// LOS / radar / jammer maps
+	if (losHandler != nullptr) {
+		CaptureLosType(losHandler->los, out.losMap);
+		CaptureLosType(losHandler->airLos, out.airLosMap);
+		CaptureLosType(losHandler->radar, out.radarMap);
+		CaptureLosType(losHandler->jammer, out.jammerMap);
+		CaptureLosType(losHandler->sonar, out.sonarMap);
+		CaptureLosType(losHandler->sonarJammer, out.sonarJammerMap);
+		out.separateJammers = modInfo.separateJammers;
+	}
+}
+
+void PublishSnapshot(CGame* gamePtr)
+{
+	SCOPED_SPECIAL_TIMER("Sim::PublishSnapshot");
+	TimingInterval timing("publish", CollectIntervals(), true);
+	auto& snapshot = g_snapshotMailbox.WriteBuffer();
+	TimingInterval capture("capture", timing.Active(), true);
+	CaptureSnapshot(gamePtr, snapshot);
+	capture.Finish(gs->frameNum);
+	// The new snapshot contains all player telemetry up to this boundary.
+	g_simPlayerTelemetry.clear();
+	snapshot.publication = g_publishedSnapshots + 1;
+
+	decltype(g_snapshotMailbox)::EventQueue events;
+	std::vector<CReadMap::TerrainUpdate> terrain;
+	readMap->TakeTerrainUpdates(terrain);
+	if (!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
+		!g_simDyingUnits.empty() || !g_simDyingFeatures.empty() || !g_simBuildReplies.empty() || !terrain.empty() || !g_simWaterExplosions.empty()) {
+		auto& batch = events.emplace_back();
+		batch.events.swap(g_simFrameEvents);
+		batch.actions.swap(g_simRenderActions);
+		batch.dyingUnits.swap(g_simDyingUnits);
+		batch.dyingFeatures.swap(g_simDyingFeatures);
+		batch.buildReplies.swap(g_simBuildReplies);
+		batch.terrain.swap(terrain);
+		batch.waterExplosions.swap(g_simWaterExplosions);
+	}
+
+	g_snapshotMailbox.Publish(events);
+	++g_publishedSnapshots;
+	timing.Finish(gs->frameNum);
+}
+
+void PublishPlayerTelemetry()
+{
+	decltype(g_snapshotMailbox)::EventQueue events;
+	auto& batch = events.emplace_back();
+	batch.telemetryPublication = g_publishedSnapshots;
+	batch.playerTelemetry.swap(g_simPlayerTelemetry);
+	g_snapshotMailbox.PublishEvents(events);
+}
+
+void SimThreadMain(CGame* gamePtr)
+{
+	isSimThread = true;
+	Threading::SetThreadName("SimThread");
+	good_fpu_control_registers("SimThread");
+
+	std::unique_lock lock(g_simMutex);
+	g_simCv.wait(lock, [] { return g_stopRequested || IsRunning(); });
+	LOG("[SimRenderBridge] Dedicated Sim thread started");
+	while (!g_stopRequested) {
+		if (!g_pendingSaves.empty()) {
+			g_saveReady.store(true, std::memory_order_release);
+			g_simCv.wait(lock, [] { return g_stopRequested || !g_saveReady.load(std::memory_order_relaxed); });
+			continue;
+		}
+		lock.unlock();
+		const int previousFrame = gs->frameNum;
+		try {
+			const bool previousPause = gs->paused;
+			const float previousSpeed = gs->speedFactor;
+			const float previousWantedSpeed = gs->wantedSpeedFactor;
+			{
+				std::lock_guard cameraLock(g_cameraMutex);
+				g_simCameraPos = g_renderCameraPos;
+			}
+			gamePtr->StepSimThreadOnce();
+
+			if (g_simStateDirty || gs->paused != previousPause ||
+				gs->speedFactor != previousSpeed || gs->wantedSpeedFactor != previousWantedSpeed ||
+				!g_simFrameEvents.empty() || !g_simRenderActions.empty() ||
+				!g_simDyingUnits.empty() || !g_simDyingFeatures.empty()) {
+				PublishSimBoundary(gamePtr);
+			} else if (!g_simPlayerTelemetry.empty()) {
+				PublishPlayerTelemetry();
+			}
+			++g_completedSteps;
+		} catch (...) {
+			lock.lock();
+			g_simError = std::current_exception();
+			g_simThreadFailed.store(true, std::memory_order_release);
+			break;
+		}
+		lock.lock();
+		if (!g_stopRequested && g_pendingSaves.empty() && gs->frameNum == previousFrame)
+			g_simCv.wait_for(lock, std::chrono::milliseconds(1));
+	}
+	isSimThread = false;
+	LOG("[SimRenderBridge] Dedicated Sim thread stopped (polls=%llu published=%llu)",
+		static_cast<unsigned long long>(g_completedSteps),
+		static_cast<unsigned long long>(g_publishedSnapshots));
+}
+
+} // namespace
+
+bool RenderSnapshot::InRadar(const float3& pos, int allyTeam) const
+{
+	const bool underwater = pos.y < 0.0f;
+	const auto& sensor = underwater ? sonarMap : radarMap;
+	const auto& interference = underwater ? sonarJammerMap : jammerMap;
+	return sensor.InSight(pos, allyTeam) && (separateJammers || !interference.InSight(pos, 0));
+}
+
+float3 PieceSnap::GetEmitPos() const
+{
+	return original != nullptr ? currentTransform * original->GetEmitPos() * WORLD_TO_OBJECT_SPACE : ZeroVector;
+}
+
+float3 PieceSnap::GetEmitDir() const
+{
+	return original != nullptr ? currentTransform * float4(original->GetEmitDir(), 0.0f) * WORLD_TO_OBJECT_SPACE : FwdVector;
+}
+
+Command CommandSnap::Decode(std::span<const float> params) const
+{
+	Command command(cmdID, options);
+	command.SetTag(tag);
+	command.SetTimeOut(timeOut);
+	for (float value : params.subspan(paramOffset, paramCount))
+		command.PushParam(value);
+	return command;
+}
+
+bool RenderSnapshot::InJammer(const float3& pos, int allyTeam) const
+{
+	return jammerMap.InSight(pos, separateJammers ? allyTeam : 0);
+}
+
+float3 RenderSnapshot::GetUnitErrorVector(const UnitSnap& u, int allyTeam) const
+{
+	if (allyTeam < 0 || allyTeam >= MAX_TEAMS)
+		return u.posErrorVector * (baseRadarErrorSize * 2.0f);
+	if (!u.posErrorMask.Contains(allyTeam))
+		return ZeroVector;
+	if (u.inLosMask.Contains(allyTeam) || teamHandler.Ally(allyTeam, u.allyTeam))
+		return ZeroVector;
+	if (u.prevLosMask.Contains(allyTeam) && u.leavesGhost)
+		return ZeroVector;
+	if (u.inRadarMask.Contains(allyTeam))
+		return u.posErrorVector * allyRadarErrorSize[allyTeam];
+	return u.posErrorVector * (baseRadarErrorSize * 2.0f);
+}
+
+void RenderSnapshot::EnsureTeamIndex() const
+{
+	if (teamIndexBuilt)
+		return;
+	teamIndexBuilt = true;
+	const std::size_t nTeams = teams.size();
+	unitsByTeam.resize(nTeams);
+	for (auto& vec : unitsByTeam)
+		vec.clear();
+	for (std::uint32_t i = 0; i < static_cast<std::uint32_t>(units.size()); ++i) {
+		const int t = units[i].team;
+		if (t >= 0 && static_cast<std::size_t>(t) < nTeams)
+			unitsByTeam[t].push_back(i);
+	}
+}
+
+void RenderSnapshot::EnsureSpatialGrid() const
+{
+	if (spatialGridBuilt)
+		return;
+	spatialGridBuilt = true;
+	const float mapW = std::max(256.0f, static_cast<float>(mapDims.mapx * SQUARE_SIZE));
+	const float mapH = std::max(256.0f, static_cast<float>(mapDims.mapy * SQUARE_SIZE));
+	constexpr float kCellSize = 256.0f;
+	spatialInvCellSize = 1.0f / kCellSize;
+	spatialGridW = std::max(1, static_cast<int>(mapW * spatialInvCellSize) + 1);
+	spatialGridH = std::max(1, static_cast<int>(mapH * spatialInvCellSize) + 1);
+	const std::size_t nCells = static_cast<std::size_t>(spatialGridW) * static_cast<std::size_t>(spatialGridH);
+
+	unitCellHeads.assign(nCells, -1);
+	unitCellNext.assign(units.size(), -1);
+	for (std::int32_t i = 0; i < static_cast<std::int32_t>(units.size()); ++i) {
+		const int cx = SpatialCell(units[i].pos.x, spatialGridW);
+		const int cz = SpatialCell(units[i].pos.z, spatialGridH);
+		const int cell = cz * spatialGridW + cx;
+		unitCellNext[i] = unitCellHeads[cell];
+		unitCellHeads[cell] = i;
+	}
+
+	featureCellHeads.assign(nCells, -1);
+	featureCellNext.assign(features.size(), -1);
+	for (std::int32_t i = 0; i < static_cast<std::int32_t>(features.size()); ++i) {
+		const int cx = SpatialCell(features[i].pos.x, spatialGridW);
+		const int cz = SpatialCell(features[i].pos.z, spatialGridH);
+		const int cell = cz * spatialGridW + cx;
+		featureCellNext[i] = featureCellHeads[cell];
+		featureCellHeads[cell] = i;
+	}
+}
+
+bool LosMapSnap::InSight(const float3& p, int allyTeam) const
+{
+	if (allyTeam < 0 || static_cast<std::size_t>(allyTeam) >= allyMaps.size())
+		return false;
+	if (sizeX <= 0 || sizeY <= 0)
+		return false;
+	const int gx = std::clamp(static_cast<int>(p.x * invGridSize), 0, sizeX - 1);
+	const int gz = std::clamp(static_cast<int>(p.z * invGridSize), 0, sizeY - 1);
+	const auto& map = allyMaps[allyTeam];
+	const std::size_t idx = static_cast<std::size_t>(gz) * static_cast<std::size_t>(sizeX) + static_cast<std::size_t>(gx);
+	return (idx < map.size()) && (map[idx] != 0);
+}
+
+bool IsEnabled()
+{
+#ifdef HEADLESS
+	return false;
+#else
+	const char* value = std::getenv("SPRING_SIM_RENDER_OVERLAP");
+	if (value != nullptr && std::string_view(value) == "0")
+		return false;
+	if (value != nullptr && std::string_view(value) == "1")
+		return true;
+	return configHandler != nullptr && configHandler->GetBool("SimRenderOverlap");
+#endif
+}
+
+ScopedWasmEventReplay::ScopedWasmEventReplay(const DeferredWasmEvent& event, const ProjectileEventSnap* projectile)
+	: previousEvent(std::exchange(g_replayEvent, &event))
+	, previousProjectile(std::exchange(g_replayProjectile, projectile))
+{}
+
+ScopedWasmEventReplay::~ScopedWasmEventReplay()
+{
+	g_replayEvent = previousEvent;
+	g_replayProjectile = previousProjectile;
+}
+
+int RenderGameFrame()
+{
+	if (const auto* snap = RenderSnapshotPtr())
+		return g_replayEvent != nullptr ? g_replayEvent->frameNum : snap->frameNum;
+	return gs->frameNum;
+}
+
+const DeferredWasmEvent* GetReplayEvent()
+{
+	return g_replayEvent;
+}
+
+LocalPerspective SimulationPerspective()
+{
+	if (IsSimulationContext())
+		return g_simPerspective;
+	return {gu->myTeam, gu->myAllyTeam, gu->spectating, gu->spectatingFullView};
+}
+
+void PublishLocalPerspective()
+{
+	const auto view = SimulationPerspective();
+	const auto bits = std::uint64_t(std::uint16_t(view.team)) | (std::uint64_t(std::uint16_t(view.allyTeam)) << 16) |
+		(std::uint64_t(view.spectating) << 32) | (std::uint64_t(view.fullView) << 33);
+	g_renderPerspective.store(bits, std::memory_order_relaxed);
+}
+
+void ApplyLocalPerspective()
+{
+	const bool refreshTerrain = g_terrainRefreshRequested.exchange(false, std::memory_order_acq_rel);
+	const auto bits = g_renderPerspective.load(std::memory_order_relaxed);
+	if (bits != g_seenPerspective) {
+		g_seenPerspective = bits;
+		g_simPerspective = {std::int16_t(bits), std::int16_t(bits >> 16), bool(bits & (1ULL << 32)), bool(bits & (1ULL << 33))};
+	}
+	if (refreshTerrain)
+		readMap->BecomeSpectator();
+}
+
+void SetSimulationPerspective(LocalPerspective perspective)
+{
+	g_simPerspective = perspective;
+}
+
+void RecordInputStats(int keyPresses, int mouseClicks, int mousePixels)
+{
+	if (IsRunning()) {
+		if (keyPresses != 0) g_keyPresses.fetch_add(keyPresses, std::memory_order_relaxed);
+		if (mouseClicks != 0) g_mouseClicks.fetch_add(mouseClicks, std::memory_order_relaxed);
+		if (mousePixels != 0) g_mousePixels.fetch_add(mousePixels, std::memory_order_relaxed);
+		return;
+	}
+	auto& stats = playerHandler.Player(gu->myPlayerNum)->currentStats;
+	stats.keyPresses += keyPresses;
+	stats.mouseClicks += mouseClicks;
+	stats.mousePixels += mousePixels;
+}
+
+void RecordCommandStats(int unitCommands)
+{
+	if (IsRenderThread()) {
+		g_commands.fetch_add(1, std::memory_order_relaxed);
+		g_unitCommands.fetch_add(unitCommands, std::memory_order_relaxed);
+		return;
+	}
+	auto& stats = playerHandler.Player(gu->myPlayerNum)->currentStats;
+	stats.numCommands++;
+	stats.unitCommands += unitCommands;
+}
+
+void ApplyInputStats()
+{
+	auto& stats = playerHandler.Player(gu->myPlayerNum)->currentStats;
+	stats.keyPresses += g_keyPresses.exchange(0, std::memory_order_relaxed);
+	stats.mouseClicks += g_mouseClicks.exchange(0, std::memory_order_relaxed);
+	stats.mousePixels += g_mousePixels.exchange(0, std::memory_order_relaxed);
+	stats.numCommands += g_commands.exchange(0, std::memory_order_relaxed);
+	stats.unitCommands += g_unitCommands.exchange(0, std::memory_order_relaxed);
+}
+
+const ProjectileEventSnap* GetReplayProjectileEvent(int projectileId)
+{
+	return IsRunning() && g_replayProjectile != nullptr && g_replayProjectile->projectile.id == projectileId
+		? g_replayProjectile : nullptr;
+}
+
+static bool IntersectSnapVolume(
+	const CollisionVolume& v,
+	const float3& relMidPos,
+	const CMatrix44f& m,
+	const float3& start,
+	const float3& dir,
+	const float3& p1,
+	float& outIngressDist,
+	float& outEgressDist)
+{
+	CollisionQuery cq;
+	if (v.IgnoreHits())
+		return false;
+
+	CMatrix44f mr = m;
+	mr.Translate(relMidPos);
+	mr.Translate(v.GetOffsets());
+
+	const CMatrix44f mInv = mr.InvertAffine();
+	const float3 pi0 = mInv.Mul(start);
+	const float3 pi1 = mInv.Mul(p1);
+	const float3 rmin = float3::min(pi0, pi1);
+	const float3 rmax = float3::max(pi0, pi1);
+	const float3 vmin = -v.GetHScales();
+	const float3 vmax = v.GetHScales();
+	if (rmax.x < vmin.x || rmin.x > vmax.x ||
+	    rmax.y < vmin.y || rmin.y > vmax.y ||
+	    rmax.z < vmin.z || rmin.z > vmax.z)
+		return false;
+
+	bool hit = false;
+	switch (v.GetVolumeType()) {
+		case CollisionVolume::COLVOL_TYPE_ELLIPSOID:
+		case CollisionVolume::COLVOL_TYPE_SPHERE:
+			hit = CCollisionHandler::IntersectEllipsoid(&v, pi0, pi1, &cq);
+			break;
+		case CollisionVolume::COLVOL_TYPE_CYLINDER:
+			hit = CCollisionHandler::IntersectCylinder(&v, pi0, pi1, &cq);
+			break;
+		case CollisionVolume::COLVOL_TYPE_BOX:
+			hit = CCollisionHandler::IntersectBox(&v, pi0, pi1, &cq);
+			break;
+		default:
+			break;
+	}
+	if (!hit)
+		return false;
+
+	cq.SwapParams();
+	if (v.GetMesh() != nullptr) {
+		if (!CCollisionHandler::IntersectMesh(v.GetMesh(), m, start, p1, &cq))
+			return false;
+		outIngressDist = cq.GetIngressPosDist(start, dir);
+		outEgressDist = cq.GetEgressPosDist(start, dir);
+		return true;
+	}
+
+	const float3 worldIn = cq.IngressHit() ? mr.Mul(cq.GetIngressPos()) : start;
+	const float3 worldOut = cq.EgressHit() ? mr.Mul(cq.GetEgressPos()) : worldIn;
+	outIngressDist = std::max(0.0f, dir.dot(worldIn - start));
+	outEgressDist = std::max(outIngressDist, dir.dot(worldOut - start));
+	return true;
+}
+
+template <typename Object>
+static bool IntersectObjectVolume(const RenderSnapshot& snap, const Object& object,
+	const CollisionVolume& volume, const CMatrix44f& matrix, const float3& start,
+	const float3& dir, const float3& end, float& ingress, float& egress)
+{
+	if (!volume.DefaultToPieceTree())
+		return IntersectSnapVolume(volume, object.relMidPos, matrix, start, dir, end, ingress, egress);
+
+	float closest = std::numeric_limits<float>::infinity();
+	for (std::uint32_t i = 0; i < object.pieceCount; ++i) {
+		const auto& piece = snap.pieces[object.pieceOffset + i];
+		if (!piece.scriptVisible)
+			continue;
+		const auto& pieceVolume = snap.pieceVolumes[object.pieceVolumeOffset + i];
+		float pieceIngress, pieceEgress;
+		if (IntersectSnapVolume(pieceVolume, ZeroVector, matrix * piece.GetModelSpaceMatrix(),
+			start, dir, end, pieceIngress, pieceEgress) && pieceIngress < closest) {
+			closest = pieceIngress;
+			ingress = pieceIngress;
+			egress = pieceEgress;
+		}
+	}
+	return std::isfinite(closest);
+}
+
+bool IntersectSnapshotObject(const RenderSnapshot& snap, const UnitSnap& object,
+	const float3& start, const float3& dir, const float3& end, float& distance)
+{
+	float egress;
+	// Traces use the simulation basis directly, as CUnit::GetTransformMatrix(true) does.
+	const CMatrix44f matrix(object.pos, -object.rightdir, object.updir, object.frontdir);
+	return IntersectObjectVolume(snap, object, object.collisionVolume, matrix,
+		start, dir, end, distance, egress);
+}
+
+bool IntersectSnapshotObject(const RenderSnapshot& snap, const FeatureSnap& object,
+	const float3& start, const float3& dir, const float3& end, float& distance)
+{
+	float egress;
+	const CMatrix44f matrix(object.pos, -object.rightdir, object.updir, object.frontdir);
+	return IntersectObjectVolume(snap, object, object.collisionVolume, matrix,
+		start, dir, end, distance, egress);
+}
+
+float GuiTraceRaySnapshot(
+	const RenderSnapshot& snap,
+	const float3& start,
+	const float3& dir,
+	float length,
+	std::int32_t& outHitUnitId,
+	std::int32_t& outHitFeatureId,
+	bool useRadar,
+	bool groundOnly,
+	bool ignoreWater)
+{
+	outHitUnitId = -1;
+	outHitFeatureId = -1;
+	if (dir == ZeroVector)
+		return -1.0f;
+
+	const float guiRayLength = length;
+	const float groundRayLength = CGround::LineGroundCol(start, dir, guiRayLength, false);
+	const float waterRayLength = CGround::LinePlaneCol(start, dir, guiRayLength, CGround::GetWaterPlaneLevel());
+	float minRayLength = ignoreWater ? groundRayLength : std::min(groundRayLength, waterRayLength);
+	if (groundOnly)
+		return minRayLength;
+
+	const float rayLimit = minRayLength >= 0.0f ? minRayLength : (waterRayLength >= 0.0f ? waterRayLength : length);
+	const float maxRayLength = std::min(rayLimit + globalConfig.selectThroughGround, length);
+	float minIngressDist = maxRayLength;
+	float minEgressDist = maxRayLength;
+	bool hitFactory = false;
+	const float3 p1 = start + dir * maxRayLength;
+
+	const int myAllyTeam = (gu != nullptr) ? gu->myAllyTeam : 0;
+	const bool myGlobalLos = snap.globalLos.Contains(myAllyTeam);
+	const bool fullView = (gu != nullptr && gu->spectatingFullView) || myGlobalLos;
+
+	for (const UnitSnap& u : snap.units) {
+		if (u.isDead || u.isInVoid)
+			continue;
+		if (GetRenderUnitNoSelect(u.id, u.noSelect))
+			continue;
+
+		const bool unitIsEnemy = !teamHandler.Ally(u.allyTeam, myAllyTeam);
+		const bool unitInSight = u.inLosMask.Contains(myAllyTeam);
+		const bool unitOnRadar = useRadar && u.inRadarMask.Contains(myAllyTeam);
+		if (unitIsEnemy && !unitInSight && !unitOnRadar && !fullView)
+			continue;
+
+		const float3 errVec = (!fullView && unitIsEnemy && !unitInSight) ? snap.GetUnitErrorVector(u, myAllyTeam) : ZeroVector;
+		const float3 pickMidPos = u.midPos + errVec;
+		const float3 pickPos = u.pos + errVec;
+
+		// Quick bounding-sphere reject before affine matrix inversion.
+		const float boundR = std::max(u.drawRadius, std::max(u.radius, u.isIcon ? u.drawIconRadius : u.iconRadius)) * 1.5f + 4.0f;
+		const float3 toCenter = pickMidPos - start;
+		const float proj = toCenter.dot(dir);
+		if (proj < -boundR || proj > guiRayLength + boundR)
+			continue;
+		const float perpSq = toCenter.SqLength() - proj * proj;
+		if (perpSq > boundR * boundR)
+			continue;
+
+		CollisionVolume cv = u.selectionVolume;
+		const bool asIcon = u.isIcon || (!fullView && !unitInSight && unitOnRadar && unitIsEnemy);
+		if (asIcon) {
+			const float ir = (u.drawIconRadius > 0.0f) ? u.drawIconRadius : u.iconRadius;
+			cv.InitSphere(std::max(ir, 1.0f));
+		}
+
+		const CMatrix44f mat(pickPos, u.rightdir, u.updir, u.frontdir);
+		float ingressDist = 0.0f;
+		float egressDist = 0.0f;
+		if (IntersectObjectVolume(snap, u, cv, mat, start, dir, p1, ingressDist, egressDist)) {
+			const bool factoryUnderCursor = u.isFactory;
+			const bool factoryHitBeforeUnit = (hitFactory && ingressDist < minIngressDist) || (!hitFactory && egressDist < minIngressDist);
+			const bool unitHitInsideFactory = (hitFactory && ingressDist < minEgressDist) || (!hitFactory && ingressDist < minIngressDist);
+			if (outHitUnitId < 0 || (factoryUnderCursor && factoryHitBeforeUnit) || (!factoryUnderCursor && unitHitInsideFactory)) {
+				hitFactory = factoryUnderCursor;
+				minIngressDist = ingressDist;
+				minEgressDist = egressDist;
+				outHitUnitId = u.id;
+				outHitFeatureId = -1;
+			}
+		}
+	}
+
+	for (const FeatureSnap& f : snap.features) {
+		if (f.isInVoid || GetRenderFeatureNoSelect(f.id, f.noSelect))
+			continue;
+		if (!fullView && !f.inLosMask.Contains(myAllyTeam))
+			continue;
+
+		const float boundR = std::max(f.drawRadius, f.radius) * 1.5f + 4.0f;
+		const float3 toCenter = f.midPos - start;
+		const float proj = toCenter.dot(dir);
+		if (proj < -boundR || proj > guiRayLength + boundR)
+			continue;
+		const float perpSq = toCenter.SqLength() - proj * proj;
+		if (perpSq > boundR * boundR)
+			continue;
+
+		const CMatrix44f mat(f.pos, f.rightdir, f.updir, f.frontdir);
+		float ingressDist = 0.0f;
+		float egressDist = 0.0f;
+		if (IntersectObjectVolume(snap, f, f.selectionVolume, mat, start, dir, p1, ingressDist, egressDist)) {
+			if (ingressDist < (hitFactory ? minEgressDist : minIngressDist)) {
+				hitFactory = false;
+				outHitUnitId = -1;
+				minIngressDist = ingressDist;
+				outHitFeatureId = f.id;
+			}
+		}
+	}
+
+	if (outHitUnitId >= 0 || outHitFeatureId >= 0)
+		return minIngressDist;
+	return minRayLength;
+}
+
+static void ClearOverlapState()
+{
+	g_simStateDirty = false;
+	renderSnapshot = nullptr;
+	g_simFrameEvents.clear();
+	g_simFrameEvents.shrink_to_fit();
+	g_simRenderActions.clear();
+	g_simRenderActions.shrink_to_fit();
+	g_simDyingUnits.clear();
+	g_simDyingUnits.shrink_to_fit();
+	g_simDyingFeatures.clear();
+	g_simDyingFeatures.shrink_to_fit();
+	g_simBuildReplies.clear();
+	g_simPlayerTelemetry.clear();
+	g_simWaterExplosions.clear();
+	g_terrainRefreshRequested.store(false, std::memory_order_relaxed);
+	g_pendingBuildPlacement.clear();
+	g_buildPlacementCache.clear();
+	g_cursorBuildRequests.clear();
+	g_overlayBuildRequests.clear();
+	g_requestedMovementRows.reset();
+	g_pendingMovementRows.reset();
+	g_movementOverlaySpeeds.clear();
+	g_nextBuildRequest = 1;
+	g_nextEventSequence = 0;
+#ifdef SIM_RENDER_OVERLAP_CHECKS
+	g_nextRenderEventSequence = 0;
+#endif
+	g_keyPresses = 0;
+	g_mouseClicks = 0;
+	g_mousePixels = 0;
+	g_commands = 0;
+	g_unitCommands = 0;
+	g_snapshotMailbox.Reset();
+	g_paramKeyMap.clear();
+	g_internedParamKeys.reset();
+	ClearRenderTables();
+	SnapshotWorldRenderer::ClearCaches();
+	if (readMap != nullptr)
+		readMap->StopTerrainOverlap();
+}
+
+void StartSimThread(CGame* gamePtr)
+{
+	g_stopRequested = false;
+	g_simThreadFailed.store(false, std::memory_order_relaxed);
+	g_completedSteps = 0;
+	g_publishedSnapshots = 0;
+
+	try {
+		g_simFrameEvents.clear();
+		if (auto* native = NativeInterfaceSystem::s_instance) {
+			if (auto* wasm = native->GetWasmInterfaceSystem(); wasm != nullptr && !wasm->PrepareOverlap()) {
+				LOG("SimRenderOverlap is unavailable for the match's loaded Wasm modules");
+				return;
+			}
+			native->PrepareDeferredNativeCallins();
+		}
+		g_internedParamKeys.emplace();
+		g_simPerspective = SimulationPerspective();
+		PublishLocalPerspective();
+		g_seenPerspective = g_renderPerspective.load(std::memory_order_relaxed);
+		readMap->StartTerrainOverlap();
+		CaptureSnapshot(gamePtr, g_snapshotMailbox.ReadBuffer());
+		// Allocate the render tables before transferring ownership of GameStart materials.
+		std::vector<std::pair<LuaObjectMaterialData*, LuaObjectMaterialData*>> materialTransfers;
+		const auto prepareMaterialTransfer = [&materialTransfers](auto& materials, CSolidObject& object) {
+			auto* material = object.GetLuaMaterialData();
+			if (!material->Enabled())
+				return;
+			auto& renderMaterial = materials[object.id];
+			renderMaterial = std::make_unique<LuaObjectMaterialData>();
+			materialTransfers.emplace_back(material, renderMaterial.get());
+		};
+		for (CUnit* u : unitHandler.GetActiveUnits()) {
+			if (u != nullptr) {
+				prepareMaterialTransfer(g_unitMaterials, *u);
+				if (const CGroup* g = u->GetGroup(); g != nullptr)
+					g_unitGroup[u->id] = g->id;
+				for (std::size_t pi = 0; pi < u->localModel.pieces.size(); ++pi) {
+					const auto& lists = u->localModel.pieces[pi].lodDispLists;
+					for (std::size_t li = 0; li < lists.size(); ++li) {
+						if (lists[li] != 0)
+							SetRenderUnitPieceList(u->id, static_cast<std::uint32_t>(li), static_cast<std::uint32_t>(pi), lists[li]);
+					}
+				}
+			}
+		}
+		for (int fid : featureHandler.GetActiveFeatureIDs()) {
+			CFeature* f = featureHandler.GetFeature(fid);
+			if (f != nullptr) {
+				SetRenderFeatureTransform(fid, f->GetTransformMatrixRef());
+				prepareMaterialTransfer(g_featureMaterials, *f);
+				for (std::size_t pi = 0; pi < f->localModel.pieces.size(); ++pi) {
+					const auto& lists = f->localModel.pieces[pi].lodDispLists;
+					for (std::size_t li = 0; li < lists.size(); ++li) {
+						if (lists[li] != 0)
+							SetRenderFeaturePieceList(f->id, static_cast<std::uint32_t>(li), static_cast<std::uint32_t>(pi), lists[li]);
+					}
+				}
+			}
+		}
+
+		PublishRenderTiming(camera->GetPos(), gu->avgDrawFrameTime, gu->gameTime);
+		g_simThread = std::thread(SimThreadMain, gamePtr);
+		// The worker still waits. Move material references entirely to render
+		// ownership before simulation can destroy a live object.
+		static_assert(std::is_nothrow_swappable_v<LuaObjectMaterialData>);
+		for (const auto& [liveMaterial, renderMaterial] : materialTransfers)
+			std::swap(*liveMaterial, *renderMaterial);
+		// No allocation or other fallible work after changing live objects.
+		selectedUnitsHandler.DetachDeathDependencesForOverlap();
+		renderSnapshot = &g_snapshotMailbox.ReadBuffer();
+		log_framePrefixer_setConcurrentFrame(gs->frameNum);
+		{
+			std::lock_guard lock(g_simMutex);
+			running.store(true, std::memory_order_release);
+		}
+		g_simCv.notify_one();
+	} catch (const std::exception& ex) {
+		ClearOverlapState();
+		LOG("SimRenderOverlap initialization failed, using normal simulation: %s", ex.what());
+	} catch (...) {
+		ClearOverlapState();
+		LOG("SimRenderOverlap initialization failed, using normal simulation");
+	}
+}
+
+void StopSimThread()
+{
+	if (!g_simThread.joinable())
+		return;
+
+	{
+		std::lock_guard lock(g_simMutex);
+		g_stopRequested = true;
+	}
+	g_simCv.notify_one();
+	g_simThread.join();
+
+	running.store(false, std::memory_order_release);
+	clientNet->FlushClientSends();
+	log_framePrefixer_clearConcurrentFrame();
+	g_simError = nullptr;
+	g_simulationActions.clear();
+	g_waitCommands.clear();
+	g_pendingParticleLimits.reset();
+	g_pendingSaves.clear();
+	g_saveReady.store(false, std::memory_order_relaxed);
+	ClearOverlapState();
+}
+
+void PublishRenderTiming(const float3& cameraPosition, float drawTime, float time)
+{
+	{
+		std::lock_guard lock(g_cameraMutex);
+		g_renderCameraPos = cameraPosition;
+	}
+	g_renderDrawTime.store(drawTime, std::memory_order_relaxed);
+	g_renderGameTime.store(time, std::memory_order_relaxed);
+}
+
+float PublishedDrawTime() { return g_renderDrawTime.load(std::memory_order_relaxed); }
+float PublishedGameTime() { return g_renderGameTime.load(std::memory_order_relaxed); }
+
+const float3& SimStepCameraPos()
+{
+	assert(IsSimThread());
+	return g_simCameraPos;
+}
+
+void NotifySimWorker()
+{
+	g_simCv.notify_one();
+}
+
+void QueueSimulationAction(std::string action)
+{
+	{
+		std::lock_guard lock(g_simMutex);
+		g_simulationActions.push_back(std::move(action));
+	}
+	NotifySimWorker();
+}
+
+void QueueWaitCommand(const Command& command)
+{
+	const auto* snapshot = RenderSnapshotPtr();
+	if (snapshot == nullptr)
+		return;
+	WaitCommandRequest request;
+	request.command = command;
+	for (const int id : selectedUnitsHandler.selectedUnits) {
+		if (const auto* unit = snapshot->FindUnit(id))
+			request.selection.emplace_back(id, unit->lifetime);
+	}
+	if (command.GetID() == CMD_DEATHWAIT && command.GetNumParams() == 1) {
+		const auto* target = snapshot->FindUnit(static_cast<int>(command.GetParam(0)));
+		if (target == nullptr)
+			return;
+		request.target.emplace(target->id, target->lifetime);
+	}
+	{
+		std::lock_guard lock(g_simMutex);
+		g_waitCommands.push_back(std::move(request));
+	}
+	NotifySimWorker();
+}
+
+void ApplySimulationActions(CGame* gamePtr)
+{
+	std::vector<std::string> actions;
+	std::vector<WaitCommandRequest> waits;
+	std::optional<std::pair<int, int>> particleLimits;
+	{
+		std::lock_guard lock(g_simMutex);
+		actions.swap(g_simulationActions);
+		waits.swap(g_waitCommands);
+		particleLimits.swap(g_pendingParticleLimits);
+	}
+	if (particleLimits) {
+		projectileHandler.SetMaxParticles(particleLimits->first);
+		projectileHandler.SetMaxNanoParticles(particleLimits->second);
+	}
+	for (const auto& action : actions)
+		gamePtr->ActionPressed(Action(action), false);
+	const auto stillExists = [](const auto& identity) {
+		const auto* unit = unitHandler.GetUnit(identity.first);
+		return unit != nullptr && !unit->isDead && unit->GetSyncID() == identity.second;
+	};
+	for (const auto& wait : waits) {
+		if (wait.target.has_value() && !stillExists(*wait.target))
+			continue;
+		CWaitCommandsAI::CUnitSet selection;
+		for (const auto& identity : wait.selection) {
+			if (stillExists(identity))
+				selection.insert(identity.first);
+		}
+		if (!selection.empty())
+			waitCommandsAI.AddQueuedWait(wait.command, selection);
+		g_simStateDirty = true;
+	}
+}
+
+void QueueParticleLimits(int particles, int nanoParticles)
+{
+	{
+		std::lock_guard lock(g_simMutex);
+		g_pendingParticleLimits.emplace(particles, nanoParticles);
+	}
+	NotifySimWorker();
+}
+
+void QueueSave(std::string path, std::string args)
+{
+	{
+		std::lock_guard lock(g_simMutex);
+		g_pendingSaves.push_back({std::move(path), std::move(args)});
+	}
+	NotifySimWorker();
+}
+
+bool SaveReady()
+{
+	return g_saveReady.load(std::memory_order_acquire);
+}
+
+void WritePendingSaves()
+{
+	assert(SaveReady() && IsRenderThread());
+	// The worker is at a frame boundary. The save includes main-thread
+	// state such as groups as well as the live simulation.
+	std::vector<SaveFileData> saves;
+	{
+		std::lock_guard lock(g_simMutex);
+		saves.swap(g_pendingSaves);
+	}
+	struct ResumeWorker {
+		~ResumeWorker()
+		{
+			detail::serializingSave = false;
+			{
+				std::lock_guard lock(g_simMutex);
+				g_saveReady.store(false, std::memory_order_relaxed);
+			}
+			g_simCv.notify_one();
+		}
+	} resumeWorker;
+	detail::serializingSave = true;
+	TimingInterval timing("save");
+	for (auto& save : saves)
+		ILoadSaveHandler::CreateSave(std::move(save));
+	timing.Finish(gs->frameNum);
+}
+
+void QueueWaterExplosion(const float3& pos, float strength, float size)
+{
+	g_simWaterExplosions.push_back({pos, strength, size});
+	g_simStateDirty = true;
+}
+
+void RequestTerrainRefresh()
+{
+	PublishLocalPerspective();
+	g_terrainRefreshRequested.store(true, std::memory_order_release);
+	NotifySimWorker();
+}
+
+void PublishSimBoundary(CGame* gamePtr)
+{
+	g_simStateDirty = false;
+	PublishSnapshot(gamePtr);
+}
+
+void CheckSimThreadError()
+{
+	if (!g_simThreadFailed.load(std::memory_order_acquire))
+		return;
+	const auto error = g_simError;
+	StopSimThread();
+	std::rethrow_exception(error);
+}
+
+void QueueDeferredRenderAction(DeferredRenderAction action)
+{
+	assert(isSimThread);
+	action.sequence = g_nextEventSequence++;
+	g_simRenderActions.push_back(std::move(action));
+}
+
+void CaptureDyingUnit(const CUnit* unit)
+{
+	assert(isSimThread);
+	if (unit == nullptr || unit->id < 0)
+		return;
+	const int numAllyTeams = teamHandler.ActiveAllyTeams();
+	UnitSnap us;
+	CaptureUnitSnap(unit, numAllyTeams, us);
+	g_simDyingUnits.push_back(std::move(us));
+}
+
+void CaptureDyingFeature(const CFeature* feature)
+{
+	assert(isSimThread);
+	if (feature == nullptr || feature->id < 0)
+		return;
+	const int numAllyTeams = teamHandler.ActiveAllyTeams();
+	FeatureSnap fs;
+	CaptureFeatureSnap(feature, numAllyTeams, fs);
+	g_simDyingFeatures.push_back(std::move(fs));
+}
+
+void MarkSimStateDirty()
+{
+	assert(isSimThread);
+	g_simStateDirty = true;
+}
+
+void QueuePlayerTelemetry(int playerId, float cpuUsage, std::uint32_t ping)
+{
+	assert(isSimThread);
+	g_simPlayerTelemetry.push_back({playerId, cpuUsage, ping});
+}
+
+void QueueDeferredWasmEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize,
+	const void* extra, std::size_t extraSize)
+{
+	DeferredWasmEvent ev;
+	ev.callinOrdinal = callinOrdinal;
+	ev.sequence = g_nextEventSequence++;
+	ev.frameNum = gs->frameNum;
+	ev.perspective = SimulationPerspective();
+	if (query != nullptr && querySize > 0) {
+		ev.queryBytes.resize(querySize);
+		std::memcpy(ev.queryBytes.data(), query, querySize);
+	}
+	if (extra != nullptr && extraSize > 0) {
+		ev.extraBytes.resize(extraSize);
+		std::memcpy(ev.extraBytes.data(), extra, extraSize);
+	}
+	g_simFrameEvents.push_back(std::move(ev));
+}
+
+void CaptureDeferredEventObjects(int unitId, int otherUnitId, int attackerId, int featureId, const float3* position)
+{
+	auto& event = g_simFrameEvents.back();
+	const int allyTeams = teamHandler.ActiveAllyTeams();
+	const std::array unitIds{unitId, otherUnitId, attackerId};
+	for (std::size_t i = 0; i < unitIds.size(); ++i) {
+		if (unitIds[i] < 0)
+			continue;
+		if (const auto* unit = unitHandler.GetUnit(unitIds[i]); unit != nullptr) {
+			auto captured = std::make_shared<UnitSnap>();
+			CaptureUnitSnap(unit, allyTeams, *captured);
+			captured->rulesParamOffset = static_cast<std::uint32_t>(event.unitRulesParams.size());
+			CopyRulesParams(unit->modParams, event.unitRulesParams);
+			captured->rulesParamCount = static_cast<std::uint32_t>(event.unitRulesParams.size()) - captured->rulesParamOffset;
+			event.units[i] = std::move(captured);
+		}
+	}
+	if (featureId >= 0) {
+		if (const auto* feature = featureHandler.GetFeature(featureId); feature != nullptr) {
+			auto captured = std::make_shared<FeatureSnap>();
+			CaptureFeatureSnap(feature, allyTeams, *captured);
+			event.feature = std::move(captured);
+		}
+	}
+	if (position != nullptr) {
+		event.visiblePosition = *position;
+		auto& visible = event.positionVisible.emplace();
+		for (int allyTeam = 0; allyTeam < allyTeams; ++allyTeam)
+			visible[allyTeam] = losHandler->InLos(*position, allyTeam) || losHandler->InAirLos(*position, allyTeam);
+	}
+}
+
+void QueueDeferredProjectileEvent(std::uint32_t callinOrdinal, const void* query, std::size_t querySize, int projectileId)
+{
+	const CProjectile* p = projectileHandler.GetProjectileBySyncedID(projectileId);
+	if (p == nullptr) {
+		QueueDeferredWasmEvent(callinOrdinal, query, querySize);
+		return;
+	}
+
+	static_assert(std::is_trivially_copyable_v<ProjectileEventSnap>);
+	ProjectileEventSnap event;
+	event.projectile = CaptureProjectileSnap(p);
+	for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at)
+		event.visible[at] = at == p->GetAllyteamID() || (losHandler != nullptr && losHandler->InLos(p->pos, at));
+	QueueDeferredWasmEvent(callinOrdinal, query, querySize, &event, sizeof(event));
+}
+
+void QueueDeferredSyncedMessage(std::string_view message)
+{
+	DeferredWasmEvent ev;
+	ev.sequence = g_nextEventSequence++;
+	ev.perspective = SimulationPerspective();
+	ev.isSyncedMessage = true;
+	ev.frameNum = gs->frameNum;
+	ev.extraBytes.resize(message.size());
+	if (!message.empty())
+		std::memcpy(ev.extraBytes.data(), message.data(), message.size());
+	g_simFrameEvents.push_back(std::move(ev));
+}
+
+void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents,
+	std::vector<DeferredRenderAction>& outActions)
+{
+	gotNewSnapshot = false;
+	outEvents.clear();
+	outActions.clear();
+
+	if (!running.load(std::memory_order_acquire)) {
+		renderSnapshot = nullptr;
+		return;
+	}
+
+	decltype(g_snapshotMailbox)::EventQueue events;
+	gotNewSnapshot = g_snapshotMailbox.Adopt(events);
+	auto& snapshot = g_snapshotMailbox.ReadBuffer();
+	renderSnapshot = &snapshot;
+	for (const auto& batch : events) {
+		if (batch.telemetryPublication != snapshot.publication)
+			continue;
+		for (const auto& update : batch.playerTelemetry) {
+			if (static_cast<std::size_t>(update.playerId) >= snapshot.players.size())
+				continue;
+			auto& player = snapshot.players[update.playerId];
+			player.cpuUsage = update.cpuUsage;
+			player.ping = update.ping;
+		}
+	}
+
+	// Unconditionally prune dead unit IDs from selection and control groups on snapshot adoption,
+	// even when no Wasm modules are loaded to replay UnitDestroyed events.
+	if (gotNewSnapshot) {
+		snapshot.dyingUnits.clear();
+		snapshot.dyingFeatures.clear();
+		snapshot.dyingUnitIdToIdx.clear();
+		snapshot.dyingFeatureIdToIdx.clear();
+		{
+			std::lock_guard lock(g_buildPlacementMutex);
+			for (auto& batch : events) {
+				for (auto& reply : batch.buildReplies) {
+					const auto found = g_pendingBuildPlacement.find(reply.serial);
+					if (found == g_pendingBuildPlacement.end())
+						continue;
+					found->second->reply = std::make_shared<BuildPlacementReply>(std::move(reply));
+					found->second->pending = 0;
+					g_pendingBuildPlacement.erase(found);
+				}
+			}
+			if ((globalRendering->drawFrame % 60) == 0) {
+				std::erase_if(g_buildPlacementCache, [](const auto& item) {
+					return item.second.pending == 0 && globalRendering->drawFrame - item.second.lastUsed > 120;
+				});
+			}
+		}
+		for (auto& batch : events) {
+			readMap->QueueTerrainUpdates(batch.terrain);
+			if (const auto& water = IWater::GetWater(); water != nullptr) {
+				for (const auto& splash : batch.waterExplosions)
+					water->AddExplosion(splash.pos, splash.strength, splash.size);
+			}
+			const auto append = [](auto& dst, auto& src) {
+				if (dst.empty()) {
+					dst.swap(src);
+				} else {
+					dst.insert(dst.end(), std::make_move_iterator(src.begin()), std::make_move_iterator(src.end()));
+				}
+			};
+			append(outEvents, batch.events);
+			append(outActions, batch.actions);
+			append(snapshot.dyingUnits, batch.dyingUnits);
+			append(snapshot.dyingFeatures, batch.dyingFeatures);
+		}
+#ifdef SIM_RENDER_OVERLAP_CHECKS
+		// Wasm callbacks and native actions share one sequence, even across skipped snapshots.
+		auto wasm = outEvents.begin();
+		auto action = outActions.begin();
+		while (wasm != outEvents.end() || action != outActions.end()) {
+			const auto sequence = action == outActions.end() ||
+				(wasm != outEvents.end() && wasm->sequence < action->sequence)
+				? (wasm++)->sequence
+				: (action++)->sequence;
+			if (sequence != g_nextRenderEventSequence) {
+				LOG_L(L_FATAL, "[SimRenderBridge] expected event %llu, received %llu",
+					static_cast<unsigned long long>(g_nextRenderEventSequence),
+					static_cast<unsigned long long>(sequence));
+				std::abort();
+			}
+			++g_nextRenderEventSequence;
+		}
+#endif
+		for (std::size_t i = 0; i < snapshot.dyingUnits.size(); ++i)
+			snapshot.dyingUnitIdToIdx[snapshot.dyingUnits[i].id] = static_cast<std::int32_t>(i);
+		for (std::size_t i = 0; i < snapshot.dyingFeatures.size(); ++i)
+			snapshot.dyingFeatureIdToIdx[snapshot.dyingFeatures[i].id] = static_cast<std::int32_t>(i);
+
+		std::vector<std::int32_t> deadSelected;
+		for (int uid : selectedUnitsHandler.selectedUnits) {
+			const auto* u = renderSnapshot->FindUnit(uid);
+			if (u == nullptr || u->isDead)
+				deadSelected.push_back(uid);
+		}
+		for (std::int32_t uid : deadSelected)
+			selectedUnitsHandler.RemoveUnitSnapshot(uid);
+
+		// Features are removed at destruction. Dying units retain their
+		// materials until the unit handler finishes their death sequence.
+		g_dyingFeatureTransforms.clear();
+		for (const auto& df : renderSnapshot->dyingFeatures) {
+			if (const auto it = g_featureTransforms.find(df.id); it != g_featureTransforms.end())
+				g_dyingFeatureTransforms.emplace(df.id, it->second);
+			OnRenderFeatureDestroyed(df.id);
+		}
+	}
+}
+
+std::shared_ptr<const BuildPlacementReply> QueryBuildPlacement(const RenderSnapshot& snapshot, const BuildInfo& build, int allyTeam, bool nativeQuery, bool prioritize)
+{
+	const float3& pos = build.pos;
+	if (!std::isfinite(pos.y) || !(std::abs(pos.x) <= float(mapDims.mapx * SQUARE_SIZE + 1024)) ||
+		!(std::abs(pos.z) <= float(mapDims.mapy * SQUARE_SIZE + 1024)))
+		return nullptr;
+
+	const BuildPlacementKey key{build.def->id, build.buildFacing, allyTeam, nativeQuery, pos.x, pos.y, pos.z};
+	{
+		std::lock_guard lock(g_buildPlacementMutex);
+		if (const auto found = g_buildPlacementCache.find(key); found != g_buildPlacementCache.end()) {
+			auto& entry = found->second;
+			entry.lastUsed = globalRendering->drawFrame;
+			if (entry.pending != 0 || entry.requestedFrame == snapshot.frameNum)
+				return entry.reply;
+		}
+		if (!prioritize && g_overlayBuildRequests.size() >= 512)
+			return nullptr;
+	}
+
+	BuildPlacementRequest request;
+	request.unitDefId = build.def->id;
+	request.facing = build.buildFacing;
+	request.allyTeam = allyTeam;
+	request.position = pos;
+	request.nativeQuery = nativeQuery;
+	if (!nativeQuery) {
+		const int xsize = build.GetXSize();
+		const int zsize = build.GetZSize();
+		const int x1 = int(pos.x / SQUARE_SIZE) - (xsize >> 1);
+		const int z1 = int(pos.z / SQUARE_SIZE) - (zsize >> 1);
+		const auto* moveDef = build.def->pathType == -1U ? nullptr : moveDefHandler.GetMoveDefByPathType(build.def->pathType);
+		request.height = CGameHelper::GetBuildHeight(pos, build.def, false);
+		request.allowedTerrain.resize(xsize * zsize);
+		for (int z = 0; z < zsize; ++z) {
+			for (int x = 0; x < xsize; ++x) {
+				const int sqx = x1 + x;
+				const int sqz = z1 + z;
+				if (sqx < 0 || sqx >= mapDims.mapx || sqz < 0 || sqz >= mapDims.mapy)
+					continue;
+				request.allowedTerrain[z * xsize + x] = CGameHelper::CheckTerrainConstraints(build.def, moveDef, request.height,
+					CGround::GetApproximateHeightUnsafe(sqx, sqz, false), CGround::GetSlope(sqx * SQUARE_SIZE, sqz * SQUARE_SIZE, false));
+			}
+		}
+	}
+
+	std::lock_guard lock(g_buildPlacementMutex);
+	auto& queue = prioritize ? g_cursorBuildRequests : g_overlayBuildRequests;
+	if (!prioritize && queue.size() >= 512)
+		return nullptr;
+	auto& entry = g_buildPlacementCache[key];
+	entry.lastUsed = globalRendering->drawFrame;
+	if (entry.pending == 0 && entry.requestedFrame != snapshot.frameNum) {
+		request.serial = g_nextBuildRequest++;
+		entry.pending = request.serial;
+		entry.requestedFrame = snapshot.frameNum;
+		g_pendingBuildPlacement.emplace(request.serial, &entry);
+		queue.push_back(std::move(request));
+	}
+	return entry.reply;
+}
+
+bool QueryMovementOverlay(const MovementOverlayRows& rows, std::vector<float>& speeds)
+{
+	{
+		std::lock_guard lock(g_buildPlacementMutex);
+		if (g_requestedMovementRows == rows) {
+			if (g_movementOverlaySpeeds.empty())
+				return false;
+			speeds.swap(g_movementOverlaySpeeds);
+			g_movementOverlaySpeeds.clear();
+			g_requestedMovementRows.reset();
+			return true;
+		}
+		g_requestedMovementRows = rows;
+		g_pendingMovementRows = rows;
+		g_movementOverlaySpeeds.clear();
+	}
+	NotifySimWorker();
+	return false;
+}
+
+void ApplyBuildPlacementRequests()
+{
+	std::vector<BuildPlacementRequest> cursorRequests;
+	std::vector<BuildPlacementRequest> overlayRequests;
+	std::optional<MovementOverlayRows> movementRows;
+	{
+		std::lock_guard lock(g_buildPlacementMutex);
+		cursorRequests.swap(g_cursorBuildRequests);
+		overlayRequests.swap(g_overlayBuildRequests);
+		movementRows.swap(g_pendingMovementRows);
+	}
+	const auto evaluate = [](const BuildPlacementRequest& request) {
+		const auto* definition = unitDefHandler->GetUnitDefByID(request.unitDefId);
+		BuildInfo build(definition, request.position, request.facing);
+		if (request.nativeQuery)
+			build.pos = CGameHelper::Pos2BuildPos(build, true);
+		auto& reply = g_simBuildReplies.emplace_back();
+		reply.serial = request.serial;
+		CFeature* feature = nullptr;
+		reply.status = CGameHelper::TestUnitBuildSquare(build, feature, request.allyTeam, request.nativeQuery,
+			request.nativeQuery ? nullptr : &reply.cells, nullptr, 0, nullptr, &request);
+		reply.featureId = feature == nullptr ? -1 : feature->id;
+	};
+	for (const auto& request : cursorRequests)
+		evaluate(request);
+	for (const auto& request : overlayRequests)
+		evaluate(request);
+	g_simStateDirty |= !g_simBuildReplies.empty();
+
+	if (!movementRows)
+		return;
+	const auto& rows = *movementRows;
+	const auto* moveDef = moveDefHandler.GetMoveDefByPathType(rows.pathType);
+	const bool fullView = rows.fullView || losHandler->GetGlobalLOS(rows.allyTeam);
+	std::vector<float> speeds((rows.endRow - rows.firstRow) * mapDims.hmapx);
+	for_mt(rows.firstRow, rows.endRow, [&](const int row) {
+		const int thread = ThreadPool::GetThreadNum();
+		for (int x = 0; x < mapDims.hmapx; ++x) {
+			const float3 pos = float3(x << 1, 0.0f, row << 1) * SQUARE_SIZE;
+			const bool visible = fullView || losHandler->InLos(pos, rows.allyTeam);
+			speeds[(row - rows.firstRow) * mapDims.hmapx + x] = CMoveMath::GetMovementOverlaySpeed(*moveDef, x << 1, row << 1, visible, thread);
+		}
+	});
+	std::lock_guard lock(g_buildPlacementMutex);
+	if (g_requestedMovementRows == rows)
+		g_movementOverlaySpeeds.swap(speeds);
+}
+
+LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return nullptr;
+	auto& slot = g_unitMaterials[unitId];
+	if (!slot)
+		slot = std::make_unique<LuaObjectMaterialData>();
+	return slot.get();
+}
+
+LuaObjectMaterialData* FindUnitMaterial(std::int32_t unitId)
+{
+	auto it = g_unitMaterials.find(unitId);
+	return (it != g_unitMaterials.end()) ? it->second.get() : nullptr;
+}
+
+void EraseUnitMaterial(std::int32_t unitId)
+{
+	g_unitMaterials.erase(unitId);
+}
+
+LuaObjectMaterialData* GetOrCreateFeatureMaterial(std::int32_t featureId)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return nullptr;
+	auto& slot = g_featureMaterials[featureId];
+	if (!slot)
+		slot = std::make_unique<LuaObjectMaterialData>();
+	return slot.get();
+}
+
+LuaObjectMaterialData* FindFeatureMaterial(std::int32_t featureId)
+{
+	auto it = g_featureMaterials.find(featureId);
+	return (it != g_featureMaterials.end()) ? it->second.get() : nullptr;
+}
+
+void EraseFeatureMaterial(std::int32_t featureId)
+{
+	g_featureMaterials.erase(featureId);
+}
+
+void SetRenderUnitNoDraw(std::int32_t unitId, bool noDraw)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitNoDraw[unitId] = noDraw;
+}
+bool GetRenderUnitNoDraw(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitNoDraw.find(unitId);
+	return (it != g_unitNoDraw.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureNoDraw(std::int32_t featureId, bool noDraw)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureNoDraw[featureId] = noDraw;
+}
+bool GetRenderFeatureNoDraw(std::int32_t featureId, bool fallback)
+{
+	auto it = g_featureNoDraw.find(featureId);
+	return (it != g_featureNoDraw.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureNoSelect(std::int32_t featureId, bool noSelect)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureNoSelect[featureId] = noSelect;
+}
+bool GetRenderFeatureNoSelect(std::int32_t featureId, bool fallback)
+{
+	auto it = g_featureNoSelect.find(featureId);
+	return (it != g_featureNoSelect.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureLuaDraw(std::int32_t featureId, bool luaDraw)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureLuaDraw[featureId] = luaDraw;
+}
+bool GetRenderFeatureLuaDraw(std::int32_t featureId, bool fallback)
+{
+	auto it = g_featureLuaDraw.find(featureId);
+	return (it != g_featureLuaDraw.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t mask)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureEngineDrawMask[featureId] = mask;
+}
+std::uint32_t GetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t fallback)
+{
+	auto it = g_featureEngineDrawMask.find(featureId);
+	return (it != g_featureEngineDrawMask.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool alwaysUpdate)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureAlwaysUpdateMat[featureId] = alwaysUpdate;
+}
+bool GetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool fallback)
+{
+	auto it = g_featureAlwaysUpdateMat.find(featureId);
+	return (it != g_featureAlwaysUpdateMat.end()) ? it->second : fallback;
+}
+
+void SetRenderFeatureTransform(int featureId, const CMatrix44f& transform)
+{
+	g_featureTransforms[featureId] = transform;
+}
+
+CMatrix44f GetRenderFeatureTransform(int featureId, bool dying)
+{
+	const auto& transforms = dying ? g_dyingFeatureTransforms : g_featureTransforms;
+	const auto it = transforms.find(featureId);
+	return it != transforms.end() ? it->second : CMatrix44f{};
+}
+
+void SetRenderFeatureFade(std::int32_t featureId, bool allowFade)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureFade[featureId] = allowFade;
+}
+bool GetRenderFeatureFade(std::int32_t featureId, bool fallback)
+{
+	auto it = g_featureFade.find(featureId);
+	return (it != g_featureFade.end()) ? it->second : fallback;
+}
+
+void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindProjectile(projId) == nullptr)
+		return;
+	g_projectileLuaDraw[projId] = luaDraw;
+}
+bool GetRenderProjectileLuaDraw(std::int32_t projId, bool fallback)
+{
+	auto it = g_projectileLuaDraw.find(projId);
+	return (it != g_projectileLuaDraw.end()) ? it->second : fallback;
+}
+
+static constexpr std::uint32_t kMaxPieceLods = 16;
+static constexpr std::uint32_t kMaxPiecesPerModel = 1024;
+
+void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId)
+{
+	if (lodIdx >= kMaxPieceLods || pieceIdx >= kMaxPiecesPerModel)
+		return;
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	auto& lods = g_unitPieceLists[unitId];
+	if (lods.size() <= lodIdx)
+		lods.resize(lodIdx + 1);
+	auto& pieces = lods[lodIdx];
+	if (pieces.size() <= pieceIdx)
+		pieces.resize(pieceIdx + 1, 0);
+	pieces[pieceIdx] = glListId;
+}
+
+const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, std::uint32_t lodIdx)
+{
+	auto it = g_unitPieceLists.find(unitId);
+	if (it == g_unitPieceLists.end() || lodIdx >= it->second.size())
+		return nullptr;
+	return &it->second[lodIdx];
+}
+
+void SetRenderFeaturePieceList(std::int32_t featureId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId)
+{
+	if (lodIdx >= kMaxPieceLods || pieceIdx >= kMaxPiecesPerModel)
+		return;
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	auto& lods = g_featurePieceLists[featureId];
+	if (lods.size() <= lodIdx)
+		lods.resize(lodIdx + 1);
+	auto& pieces = lods[lodIdx];
+	if (pieces.size() <= pieceIdx)
+		pieces.resize(pieceIdx + 1, 0);
+	pieces[pieceIdx] = glListId;
+}
+
+const std::vector<std::uint32_t>* GetRenderFeaturePieceLists(std::int32_t featureId, std::uint32_t lodIdx)
+{
+	auto it = g_featurePieceLists.find(featureId);
+	if (it == g_featurePieceLists.end() || lodIdx >= it->second.size())
+		return nullptr;
+	return &it->second[lodIdx];
+}
+
+void SetRenderUnitDrawIcon(std::int32_t unitId, bool drawIcon)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitDrawIcon[unitId] = drawIcon;
+}
+
+bool GetRenderUnitDrawIcon(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitDrawIcon.find(unitId);
+	return (it != g_unitDrawIcon.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitNoSelect(std::int32_t unitId, bool noSelect)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitNoSelect[unitId] = noSelect;
+}
+
+bool GetRenderUnitNoSelect(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitNoSelect.find(unitId);
+	return (it != g_unitNoSelect.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitGroup(std::int32_t unitId, std::int32_t groupId)
+{
+	if (groupId < 0)
+		g_unitGroup.erase(unitId);
+	else
+		g_unitGroup[unitId] = groupId;
+}
+
+std::int32_t GetRenderUnitGroup(std::int32_t unitId)
+{
+	auto it = g_unitGroup.find(unitId);
+	return (it != g_unitGroup.end()) ? it->second : -1;
+}
+
+void SetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t mask)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitEngineDrawMask[unitId] = mask;
+}
+std::uint32_t GetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t fallback)
+{
+	auto it = g_unitEngineDrawMask.find(unitId);
+	return (it != g_unitEngineDrawMask.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitLuaDraw(std::int32_t unitId, bool luaDraw)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitLuaDraw[unitId] = luaDraw;
+}
+bool GetRenderUnitLuaDraw(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitLuaDraw.find(unitId);
+	return (it != g_unitLuaDraw.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool alwaysUpdate)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitAlwaysUpdateMat[unitId] = alwaysUpdate;
+}
+bool GetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitAlwaysUpdateMat.find(unitId);
+	return (it != g_unitAlwaysUpdateMat.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitNoMinimap(std::int32_t unitId, bool noMinimap)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitNoMinimap[unitId] = noMinimap;
+}
+bool GetRenderUnitNoMinimap(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitNoMinimap.find(unitId);
+	return (it != g_unitNoMinimap.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitNoGroup(std::int32_t unitId, bool noGroup)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitNoGroup[unitId] = noGroup;
+}
+bool GetRenderUnitNoGroup(std::int32_t unitId, bool fallback)
+{
+	auto it = g_unitNoGroup.find(unitId);
+	return (it != g_unitNoGroup.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitIcon(std::int32_t unitId, std::size_t iconIndex)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitIcon[unitId] = iconIndex;
+}
+std::size_t GetRenderUnitIcon(std::int32_t unitId, std::size_t fallback)
+{
+	auto it = g_unitIcon.find(unitId);
+	return (it != g_unitIcon.end()) ? it->second : fallback;
+}
+
+void SetRenderUnitDefIcon(const UnitDef& definition, const char* name)
+{
+	g_unitDefIcons[definition.id] = name;
+}
+
+const std::string& GetRenderUnitDefIcon(const UnitDef& definition)
+{
+	const auto it = g_unitDefIcons.find(definition.id);
+	return it != g_unitDefIcons.end() ? it->second : definition.iconName;
+}
+
+void SetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t paletteIndex)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
+		return;
+	g_unitPaletteIndex[unitId] = paletteIndex;
+}
+std::uint16_t GetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t fallback)
+{
+	auto it = g_unitPaletteIndex.find(unitId);
+	return (it != g_unitPaletteIndex.end()) ? it->second : fallback;
+}
+
+void SetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t paletteIndex)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featurePaletteIndex[featureId] = paletteIndex;
+}
+std::uint16_t GetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t fallback)
+{
+	auto it = g_featurePaletteIndex.find(featureId);
+	return (it != g_featurePaletteIndex.end()) ? it->second : fallback;
+}
+
+void RemoveRenderUnitFromGroup(std::int32_t unitId)
+{
+	const auto group = g_unitGroup.find(unitId);
+	if (group == g_unitGroup.end())
+		return;
+	for (auto& handler : uiGroupHandlers) {
+		if (!handler.HasGroup(group->second))
+			continue;
+		if (CGroup* existing = handler.GetGroup(group->second); existing != nullptr && existing->units.erase(unitId) != 0) {
+			handler.PushGroupChange(group->second);
+			break;
+		}
+	}
+	g_unitGroup.erase(group);
+}
+
+void OnRenderUnitDestroyed(std::int32_t unitId)
+{
+	selectedUnitsHandler.RemoveUnitSnapshot(unitId);
+	RemoveRenderUnitFromGroup(unitId);
+	g_unitMaterials.erase(unitId);
+	g_unitNoDraw.erase(unitId);
+	g_unitDrawIcon.erase(unitId);
+	g_unitNoSelect.erase(unitId);
+	g_unitEngineDrawMask.erase(unitId);
+	g_unitLuaDraw.erase(unitId);
+	g_unitAlwaysUpdateMat.erase(unitId);
+	g_unitNoMinimap.erase(unitId);
+	g_unitNoGroup.erase(unitId);
+	g_unitIcon.erase(unitId);
+	g_unitPaletteIndex.erase(unitId);
+	g_unitPieceLists.erase(unitId);
+}
+
+void OnRenderFeatureDestroyed(std::int32_t featureId)
+{
+	g_featureMaterials.erase(featureId);
+	g_featureNoDraw.erase(featureId);
+	g_featureNoSelect.erase(featureId);
+	g_featureLuaDraw.erase(featureId);
+	g_featureEngineDrawMask.erase(featureId);
+	g_featureAlwaysUpdateMat.erase(featureId);
+	g_featureTransforms.erase(featureId);
+	g_featureFade.erase(featureId);
+	g_featurePaletteIndex.erase(featureId);
+	g_featurePieceLists.erase(featureId);
+}
+
+void OnRenderProjectileDestroyed(std::int32_t projId)
+{
+	g_projectileLuaDraw.erase(projId);
+}
+
+void ClearRenderTables()
+{
+	g_unitMaterials.clear();
+	g_featureMaterials.clear();
+	g_unitNoDraw.clear();
+	g_unitDrawIcon.clear();
+	g_unitNoSelect.clear();
+	g_unitGroup.clear();
+	g_unitEngineDrawMask.clear();
+	g_unitLuaDraw.clear();
+	g_unitAlwaysUpdateMat.clear();
+	g_unitNoMinimap.clear();
+	g_unitNoGroup.clear();
+	g_unitIcon.clear();
+	g_unitDefIcons.clear();
+	g_unitPaletteIndex.clear();
+	g_featureNoDraw.clear();
+	g_featureNoSelect.clear();
+	g_featureLuaDraw.clear();
+	g_featureEngineDrawMask.clear();
+	g_featureAlwaysUpdateMat.clear();
+	g_featureTransforms.clear();
+	g_dyingFeatureTransforms.clear();
+	g_featureFade.clear();
+	g_featurePaletteIndex.clear();
+	g_projectileLuaDraw.clear();
+	g_unitPieceLists.clear();
+	g_featurePieceLists.clear();
+}
+
+
+} // namespace SimRenderBridge

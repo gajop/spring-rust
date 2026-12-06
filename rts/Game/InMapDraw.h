@@ -3,10 +3,11 @@
 #ifndef IN_MAP_DRAW_H
 #define IN_MAP_DRAW_H
 
-#include <string>
 #include <array>
-#include <vector>
+#include <atomic>
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/float3.h"
@@ -41,6 +42,7 @@ public:
 	void SendWaitingInput(const std::string& label);
 
 	void PromptLabel(const float3& pos);
+	void NotifyPoint(const float3& pos, const std::string& message);
 
 	void GetPoints(std::vector<PointMarker>& points, size_t maxPoints, const std::array<int, MAX_TEAMS>& teamIDs);
 	void GetLines(std::vector<LineMarker>& lines, size_t maxLines, const std::array<int, MAX_TEAMS>& teamIDs);
@@ -53,10 +55,10 @@ public:
 	bool IsWantLabel() const { return wantLabel; }
 
 	void SetSpecMapDrawingAllowed(bool state);
-	bool GetSpecMapDrawingAllowed() const { return allowSpecMapDrawing; }
+	bool GetSpecMapDrawingAllowed() const { return allowSpecMapDrawing.load(std::memory_order_relaxed); }
 
 	void SetLuaMapDrawingAllowed(bool state);
-	bool GetLuaMapDrawingAllowed() const { return allowLuaMapDrawing; }
+	bool GetLuaMapDrawingAllowed() const { return allowLuaMapDrawing.load(std::memory_order_relaxed); }
 
 private:
 	float lastLeftClickTime = 0.0f;
@@ -76,9 +78,9 @@ private:
 	bool wantLabel = false;
 
 	/// whether spectators can send out MAPDRAW net-messages (synced)
-	bool allowSpecMapDrawing = true;
+	std::atomic<bool> allowSpecMapDrawing{true};
 	/// whether client ignores incoming Lua MAPDRAW net-messages (unsynced)
-	bool allowLuaMapDrawing = true;
+	std::atomic<bool> allowLuaMapDrawing{true};
 
 	std::unique_ptr<CNotificationPeeper> notificationPeeper;
 };

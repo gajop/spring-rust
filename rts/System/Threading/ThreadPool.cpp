@@ -18,6 +18,7 @@
 #include "System/Log/ILog.h"
 #include "System/Platform/CpuTopology.h"
 #include "System/Platform/Threading.h"
+#include "System/SimRenderTiming.h"
 #include "System/Threading/SpringThreading.h"
 
 #ifdef   likely
@@ -28,6 +29,7 @@
 #include <utility>
 #include <functional>
 #include <cinttypes>
+#include <mutex>
 
 #define USE_TASK_STATS_TRACKING
 
@@ -80,6 +82,8 @@ static std::vector<void*> workerThreads[2];
 // The controlling thread requests exit while workers poll their own flag.
 static std::array<std::atomic<bool>, ThreadPool::MAX_THREADS> exitFlags{};
 static std::array<ThreadStats, ThreadPool::MAX_THREADS> threadStats[2];
+static std::mutex callerStatsMutex;
+static thread_local bool asyncWorker = false;
 static spring::signal newTasksSignal[2];
 
 static _threadlocal int threadnum(0);
@@ -103,6 +107,25 @@ namespace ThreadPool {
 int GetThreadNum() { return threadnum; }
 static void SetThreadNum(const int idx) { threadnum = idx; }
 
+#ifdef USE_TASK_STATS_TRACKING
+static void RecordTaskStats(int tid, uint64_t execTime, uint64_t waitTime)
+{
+	// A worker can help the other queue in WaitForFinished without changing
+	// its own slot. Non-pool callers share slot 0.
+	std::unique_lock lock(callerStatsMutex, std::defer_lock);
+	if (tid == 0)
+		lock.lock();
+
+	auto& stats = threadStats[asyncWorker][tid];
+	stats.numTasksRun += 1;
+	stats.sumExecTime += execTime;
+	stats.sumWaitTime += waitTime;
+	stats.minExecTime = std::min(stats.minExecTime, execTime);
+	stats.maxExecTime = std::max(stats.maxExecTime, execTime);
+	stats.minWaitTime = std::min(stats.minWaitTime, waitTime);
+	stats.maxWaitTime = std::max(stats.maxWaitTime, waitTime);
+}
+#endif
 
 int IsInMultiThreadedSection() { return inMultiThreadedSection; }
 void SetInMultiThreadedSection(const bool value) { inMultiThreadedSection = value; }
@@ -192,13 +215,7 @@ static bool DoTask(int tid, bool async)
 			const uint64_t wdt = tg->GetDeltaTime(spring_now());
 			const uint64_t edt = tg->ExecuteLoop(tid, false);
 
-			threadStats[async][tid].numTasksRun += 1;
-			threadStats[async][tid].sumExecTime += edt;
-			threadStats[async][tid].sumWaitTime += wdt;
-			threadStats[async][tid].minExecTime  = std::min(threadStats[async][tid].minExecTime, edt);
-			threadStats[async][tid].maxExecTime  = std::max(threadStats[async][tid].maxExecTime, edt);
-			threadStats[async][tid].minWaitTime  = std::min(threadStats[async][tid].minWaitTime, wdt);
-			threadStats[async][tid].maxWaitTime  = std::max(threadStats[async][tid].maxWaitTime, wdt);
+			RecordTaskStats(tid, edt, wdt);
 			#else
 			tg->ExecuteLoop(tid, false);
 			#endif
@@ -227,13 +244,7 @@ static bool DoTask(int tid, bool async)
 			const uint64_t wdt = tg->GetDeltaTime(spring_now());
 			const uint64_t edt = tg->ExecuteLoop(tid, false);
 
-			threadStats[async][tid].numTasksRun += 1;
-			threadStats[async][tid].sumExecTime += edt;
-			threadStats[async][tid].sumWaitTime += wdt;
-			threadStats[async][tid].minExecTime  = std::min(threadStats[async][tid].minExecTime, edt);
-			threadStats[async][tid].maxExecTime  = std::max(threadStats[async][tid].maxExecTime, edt);
-			threadStats[async][tid].minWaitTime  = std::min(threadStats[async][tid].minWaitTime, wdt);
-			threadStats[async][tid].maxWaitTime  = std::max(threadStats[async][tid].maxWaitTime, wdt);
+			RecordTaskStats(tid, edt, wdt);
 			#else
 			tg->ExecuteLoop(tid, false);
 			#endif
@@ -255,6 +266,7 @@ static void WorkerLoop(int tid, bool async)
 {
 	assert(tid != 0);
 	SetThreadNum(tid);
+	asyncWorker = async;
 	SetInMultiThreadedSection(true);
 	#ifndef UNIT_TEST
 	Threading::SetThreadName(IntToString(tid, "worker%i"));
@@ -300,6 +312,25 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 	drain |= !taskGroup->IsInTaskPool();
 	// can be any worker-thread (for_mt inside another for_mt, etc)
 	const int tid = GetThreadNum();
+	constexpr bool canOverlap =
+#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
+		true;
+#else
+		false;
+#endif
+	const bool sampleJoin = canOverlap && tid == 0 && SimRenderBridge::CollectIntervals();
+	const char* joinKind = sampleJoin && SimRenderBridge::IsSimThread() ? "worker-pool-join" : "render-pool-join";
+	const auto help = [tid]() {
+		#if !defined(UNITSYNC) && !defined(UNIT_TEST) && !defined(DEDICATED)
+		// The sim and render callers each finish their own group. Pool workers
+		// can help either side without making one caller run the other's work.
+		if (tid == 0 && SimRenderBridge::IsRunning()) {
+			std::this_thread::yield();
+			return false;
+		}
+		#endif
+		return DoTask(tid, false);
+	};
 
 	{
 		#ifndef UNIT_TEST
@@ -324,10 +355,12 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 		}
 		// Main-thread help may finish the callbacks before sleeping workers
 		// have drained their queue entries. Wake them before waiting for reuse.
+		SimRenderBridge::TimingInterval wait(joinKind, sampleJoin && taskGroup->IsInJobQueue());
 		NotifyWorkerThreads(true, false);
 		while (taskGroup->IsInJobQueue()) {
-			DoTask(tid, false);
+			help();
 		}
+		wait.Finish();
 
 		taskGroup->ResetState(false, taskGroup->IsInTaskPool(), false);
 		return;
@@ -335,12 +368,13 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 
 
 	// task hasn't completed yet, use waiting time to execute other tasks
+	SimRenderBridge::TimingInterval wait(joinKind, sampleJoin);
 	NotifyWorkerThreads(true, false);
 
 	do {
 		const auto spinlockEnd = spring_now() + spring_time::fromMilliSecs(500);
 
-		while (!DoTask(tid, false) && !taskGroup->IsFinished() && !exitFlags[tid]) {
+		while (!help() && !taskGroup->IsFinished() && !exitFlags[tid]) {
 			if (spring_now() < spinlockEnd)
 				continue;
 
@@ -351,12 +385,14 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 	} while (!taskGroup->IsFinished() && !exitFlags[tid]);
 
 	if (!drain) {
+		wait.Finish();
 		taskGroup->ReleaseToPool();
 		return;
 	}
 	while (taskGroup->IsInJobQueue()) {
-		DoTask(tid, false);
+		help();
 	}
+	wait.Finish();
 
 	taskGroup->ResetState(false, taskGroup->IsInTaskPool(), false);
 }
@@ -559,6 +595,7 @@ void SetThreadCount(int wantedNumThreads)
 		#endif
 
 		#ifdef USE_TASK_STATS_TRACKING
+		std::lock_guard statsLock(callerStatsMutex);
 		for (bool async: {false, true}) {
 			for (int i = 0; i < MAX_THREADS; i++) {
 				threadStats[async][i].numTasksRun = std::numeric_limits<uint64_t>::min();
@@ -600,6 +637,7 @@ void SetThreadCount(int wantedNumThreads)
 	#ifdef USE_TASK_STATS_TRACKING
 	if (workerThreads[false].empty()) {
 		assert(workerThreads[true].empty());
+		std::lock_guard statsLock(callerStatsMutex);
 
 		for (bool async: {false, true}) {
 			for (int i = 0; i < curNumThreads; i++) {

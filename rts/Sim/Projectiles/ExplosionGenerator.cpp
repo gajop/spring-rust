@@ -42,6 +42,7 @@
 #include "System/Log/ILog.h"
 #include "System/SpringHash.h"
 #include "System/Exceptions.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 #include "System/SafeUtil.h"
 #include "System/StringHash.h"
@@ -456,7 +457,8 @@ bool CStdExplosionGenerator::Explosion(
 	const float groundHeight = CGround::GetHeightReal(pos.x, pos.z);
 	const float altitude = pos.y - groundHeight;
 
-	float3 camVect = camera->GetPos() - pos;
+	const auto& cameraPos = SimRenderBridge::IsSimThread() ? SimRenderBridge::SimStepCameraPos() : camera->GetPos();
+	float3 camVect = cameraPos - pos;
 
 	const unsigned int flags = CCustomExplosionGenerator::GetFlagsFromHeight(pos.y, groundHeight);
 	const bool    airExplosion = ((flags & CCustomExplosionGenerator::CEG_SPWF_AIR       ) != 0);
@@ -482,7 +484,7 @@ bool CStdExplosionGenerator::Explosion(
 		lock.lock();
 	}
 	else {
-		assert(Threading::IsMainThread());
+		assert(Threading::IsMainThread() || SimRenderBridge::IsSimThread());
 	}
 
 	projMemPool.alloc<CHeatCloudProjectile>(owner, npos, UpVector * 0.3f, 8.0f + sqrtDmg * 0.5f, 7 + damage * 2.8f);
@@ -1103,7 +1105,7 @@ bool CCustomExplosionGenerator::Explosion(
 		lock.lock();
 	}
 	else {
-		assert(Threading::IsMainThread() || Threading::IsGameLoadThread());
+		assert(Threading::IsMainThread() || Threading::IsGameLoadThread() || SimRenderBridge::IsSimThread());
 	}
 
 	for (int a = 0; a < spawnInfo.size(); a++) {

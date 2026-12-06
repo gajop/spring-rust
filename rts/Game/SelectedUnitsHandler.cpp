@@ -20,6 +20,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
@@ -32,6 +33,7 @@
 #include "System/Color.h"
 #include "System/EventHandler.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "System/StringUtil.h"
 #include "Net/Protocol/NetProtocol.h"
 #include "System/Net/PackPacket.h"
@@ -89,6 +91,8 @@ bool CSelectedUnitsHandler::IsUnitSelected(const CUnit* unit) const
 bool CSelectedUnitsHandler::IsUnitSelected(const int unitID) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return (selectedUnits.find(unitID) != selectedUnits.end());
 	return (IsUnitSelected(unitHandler.GetUnit(unitID)));
 }
 
@@ -106,72 +110,51 @@ CSelectedUnitsHandler::AvailableCommandsStruct CSelectedUnitsHandler::GetAvailab
 	RECOIL_DETAILED_TRACY_ZONE;
 	possibleCommandsChanged = false;
 
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
 	int commandPage = 1000;
-
-	spring::unordered_map<int, int> states;
-	std::vector<SCommandDescription> commands;
-
-	for (const int unitID: selectedUnits) {
-		const CUnit* u = unitHandler.GetUnit(unitID);
-		const CCommandAI* cai = u->commandAI;
-
-		for (const SCommandDescription* cmdDesc: cai->GetPossibleCommands()) {
-			// Disable unit commands if we have a group selected.
-			if (cmdDesc->showUnique && selectedUnits.size() > 1)
-				states[cmdDesc->id] = 0;
-			else
-				states[cmdDesc->id] = cmdDesc->disabled ? 2 : 1;
-		}
-
-		if (cai->lastSelectedCommandPage < commandPage)
-			commandPage = cai->lastSelectedCommandPage;
-	}
-
-	// load the first set (separating build and non-build commands)
-	for (const int unitID: selectedUnits) {
-		const CUnit* u = unitHandler.GetUnit(unitID);
-		const CCommandAI* cai = u->commandAI;
-
-		for (const SCommandDescription* cmdDesc: cai->GetPossibleCommands()) {
-			// If the id < 0, it is a build command.
-			if (buildIconsFirst != (cmdDesc->id < 0))
+	const auto forEachCommand = [&](const auto& visit) {
+		for (const int unitID : selectedUnits) {
+			if (snap != nullptr) {
+				const auto* u = snap->FindUnit(unitID);
+				if (u == nullptr || u->isDead)
+					continue;
+				commandPage = std::min(commandPage, u->commandPage);
+				for (std::uint32_t i = 0; i < u->commandDescCount; ++i)
+					visit(snap->commandDescriptions[snap->unitCommandDescIndices[u->commandDescOffset + i]]);
 				continue;
-
-			// Prevent duplicates across different units.
-			if (states[cmdDesc->id] > 0) {
-				commands.push_back(*cmdDesc);
-				states[cmdDesc->id] = 0;
 			}
+
+			const auto* u = unitHandler.GetUnit(unitID);
+			const auto* ai = u->commandAI;
+			commandPage = std::min(commandPage, ai->lastSelectedCommandPage);
+			for (const auto* description : ai->GetPossibleCommands())
+				visit(*description);
 		}
+	};
+
+	spring::unordered_map<int, bool> available;
+	forEachCommand([&](const SCommandDescription& description) {
+		available[description.id] = !description.showUnique || selectedUnits.size() == 1;
+	});
+
+	AvailableCommandsStruct result;
+	for (const bool buildFirst : {buildIconsFirst, !buildIconsFirst}) {
+		forEachCommand([&](const SCommandDescription& description) {
+			if ((description.id < 0) != buildFirst || !available[description.id])
+				return;
+			result.commands.push_back(description);
+			available[description.id] = false;
+		});
 	}
-
-	// load the second set (all those that have not already been included)
-	for (const int unitID: selectedUnits) {
-		const CUnit* u = unitHandler.GetUnit(unitID);
-		const CCommandAI* cai = u->commandAI;
-
-		for (const SCommandDescription* cmdDesc: cai->GetPossibleCommands()) {
-			if (buildIconsFirst != (cmdDesc->id >= 0))
-				continue;
-
-			if (states[cmdDesc->id] > 0) {
-				commands.push_back(*cmdDesc);
-				states[cmdDesc->id] = 0;
-			}
-		}
-	}
-
-	AvailableCommandsStruct ac;
-	ac.commandPage = commandPage;
-	ac.commands = commands;
-	return ac;
+	result.commandPage = commandPage;
+	return result;
 }
 
 
 void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (gu->spectating && gs->godMode == 0)
+	if (gu->spectating && (SimRenderBridge::RenderSnapshotPtr() ? SimRenderBridge::RenderSnapshotPtr()->godMode : gs->godMode) == 0)
 		return;
 	if (selectedUnits.empty())
 		return;
@@ -179,17 +162,74 @@ void CSelectedUnitsHandler::GiveCommand(const Command& c, bool fromUser)
 	const int cmdID = c.GetID();
 
 	if (fromUser) {
-		// add some statistics
-		CPlayer* myPlayer = playerHandler.Player(gu->myPlayerNum);
-		PlayerStatistics* myPlayerStats = &myPlayer->currentStats;
+		const int unitCount = selectedGroup != -1
+			? uiGroupHandlers[gu->myTeam].GetGroupSize(selectedGroup)
+			: static_cast<int>(selectedUnits.size());
+		SimRenderBridge::RecordCommandStats(unitCount);
+	}
 
-		myPlayerStats->numCommands++;
-
-		if (selectedGroup != -1) {
-			myPlayerStats->unitCommands += uiGroupHandlers[gu->myTeam].GetGroupSize(selectedGroup);
-		} else {
-			myPlayerStats->unitCommands += selectedUnits.size();
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (cmdID == CMD_GROUPCLEAR) {
+			for (const int unitID : selectedUnits) {
+				const int oldGid = SimRenderBridge::GetRenderUnitGroup(unitID);
+				if (oldGid >= 0 && gu != nullptr && gu->myTeam >= 0 &&
+					static_cast<std::size_t>(gu->myTeam) < uiGroupHandlers.size()) {
+					if (CGroup* g = uiGroupHandlers[gu->myTeam].GetGroup(oldGid); g != nullptr) {
+						g->units.erase(unitID);
+						uiGroupHandlers[gu->myTeam].PushGroupChange(oldGid);
+					}
+					SimRenderBridge::SetRenderUnitGroup(unitID, -1);
+					possibleCommandsChanged = true;
+				}
+			}
+			return;
 		}
+		if (cmdID == CMD_GROUPSELECT) {
+			const int gid = SimRenderBridge::GetRenderUnitGroup(*selectedUnits.begin());
+			if (gid >= 0)
+				SelectGroup(gid);
+			return;
+		}
+		if (cmdID == CMD_GROUPADD) {
+			int targetGid = -1;
+			for (const int unitID : selectedUnits) {
+				const int gid = SimRenderBridge::GetRenderUnitGroup(unitID);
+				if (gid >= 0) {
+					targetGid = gid;
+					possibleCommandsChanged = true;
+					break;
+				}
+			}
+			if (targetGid >= 0 && gu != nullptr && gu->myTeam >= 0 &&
+				static_cast<std::size_t>(gu->myTeam) < uiGroupHandlers.size()) {
+				CGroup* g = uiGroupHandlers[gu->myTeam].GetGroup(targetGid);
+				if (g != nullptr) {
+					for (const int unitID : selectedUnits) {
+						if (SimRenderBridge::GetRenderUnitGroup(unitID) >= 0)
+							continue;
+						const auto* u = snap->FindUnit(unitID);
+						if (u == nullptr || u->team != gu->myTeam || SimRenderBridge::GetRenderUnitNoGroup(u->id, u->noGroup))
+							continue;
+						g->units.insert(unitID);
+						SimRenderBridge::SetRenderUnitGroup(unitID, targetGid);
+					}
+					uiGroupHandlers[gu->myTeam].PushGroupChange(targetGid);
+					SelectGroup(targetGid);
+				}
+			}
+			return;
+		}
+		if (cmdID == CMD_TIMEWAIT || cmdID == CMD_DEATHWAIT || cmdID == CMD_SQUADWAIT || cmdID == CMD_GATHERWAIT) {
+			SimRenderBridge::QueueWaitCommand(c);
+			return;
+		}
+
+		SendCommand(c);
+		if (!selectedUnits.empty()) {
+			if (const auto* u = snap->FindUnit(*selectedUnits.begin()); u != nullptr && u->unitDef != nullptr)
+				Channels::UnitReply->PlayRandomSample(u->unitDef->sounds.ok, u->pos, u->speed);
+		}
+		return;
 	}
 
 	if (cmdID == CMD_GROUPCLEAR) {
@@ -289,8 +329,13 @@ bool CSelectedUnitsHandler::CanISelectTeam(const CPlayer* myPlayer, int teamID)
 	/* Not redundant with the check above, because
 	 * players can control other teams with godmode.
 	 * Also, ideally this would be a feature (#567). */
-	if (myPlayer->CanControlTeam(teamID))
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* player = snapshot->FindPlayer(gu->myPlayerNum);
+		if (player != nullptr && player->controlledTeams.Contains(teamID))
+			return true;
+	} else if (myPlayer->CanControlTeam(teamID)) {
 		return true;
+	}
 
 	if (gu->spectatingFullSelect)
 		return true;
@@ -301,6 +346,40 @@ bool CSelectedUnitsHandler::CanISelectTeam(const CPlayer* myPlayer, int teamID)
 void CSelectedUnitsHandler::HandleUnitBoxSelection(const float4& planeRight, const float4& planeLeft, const float4& planeTop, const float4& planeBottom)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		int numUnits = 0;
+		const SimRenderBridge::UnitSnap* lastUnit = nullptr;
+		int minTeam = gu->myTeam;
+		int maxTeam = gu->myTeam;
+		if (gu->spectatingFullSelect || snap->godMode != 0) {
+			minTeam = 0;
+			maxTeam = static_cast<int>(snap->teams.size()) - 1;
+		}
+		for (const auto& u : snap->units) {
+			if (u.team < minTeam || u.team > maxTeam || !CanISelectTeam(nullptr, u.team))
+				continue;
+			const float4 vec(u.midPos, 1.0f);
+			if (vec.dot4(planeRight) >= 0.0f || vec.dot4(planeLeft) >= 0.0f ||
+				vec.dot4(planeTop) >= 0.0f || vec.dot4(planeBottom) >= 0.0f)
+				continue;
+			if (KeyInput::GetKeyModState(KMOD_CTRL) && (selectedUnits.find(u.id) != selectedUnits.end())) {
+				RemoveUnitSnapshot(u.id);
+				continue;
+			}
+			const bool noSel = SimRenderBridge::GetRenderUnitNoSelect(u.id, u.noSelect);
+			AddUnitSnapshot(u.id, noSel);
+			if (!noSel) {
+				lastUnit = &u;
+				numUnits++;
+			}
+		}
+		if (numUnits == 1 && lastUnit != nullptr && lastUnit->unitDef != nullptr) {
+			Channels::UnitReply->PlayRandomSample(lastUnit->unitDef->sounds.select, lastUnit->pos, lastUnit->speed);
+		} else if (numUnits > 1) {
+			Channels::UserInterface->PlaySample(soundMultiselID);
+		}
+		return;
+	}
 	CUnit* unit = nullptr;
 	const CPlayer* myPlayer = gu->GetMyPlayer();
 
@@ -399,11 +478,181 @@ void CSelectedUnitsHandler::HandleSingleUnitClickSelection(CUnit* unit, bool doI
 	Channels::UnitReply->PlayRandomSample(unit->unitDef->sounds.select, unit);
 }
 
+int CSelectedUnitsHandler::GetDefaultCmdSnapshot(int hitUnitID, int hitFeatureID)
+{
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	if (snap == nullptr || selectedUnits.empty())
+		return CMD_STOP;
+
+	const SimRenderBridge::UnitSnap* snapTargetUnit = (hitUnitID >= 0) ? snap->FindUnit(hitUnitID) : nullptr;
+	if (snapTargetUnit != nullptr && snapTargetUnit->isDead)
+		snapTargetUnit = nullptr;
+	const SimRenderBridge::FeatureSnap* snapTargetFeature = (hitFeatureID >= 0) ? snap->FindFeature(hitFeatureID) : nullptr;
+	const bool snapTargetIsEnemy = (snapTargetUnit != nullptr) && !teamHandler.Ally(gu->myAllyTeam, snapTargetUnit->allyTeam);
+
+	auto isBetterLeaderSnap = [&](const UnitDef* newDef, const UnitDef* oldDef) -> bool {
+		if (snapTargetUnit != nullptr) {
+			if (snapTargetIsEnemy) {
+				const bool newCanDamage = newDef->CanDamage();
+				const bool oldCanDamage = oldDef->CanDamage();
+				if ( newCanDamage && !oldCanDamage) return true;
+				if (!newCanDamage &&  oldCanDamage) return false;
+				if (snapTargetUnit->unitDef != nullptr && !snapTargetUnit->unitDef->CanDamage()) {
+					if ( newDef->canReclaim && !oldDef->canReclaim) return true;
+					if (!newDef->canReclaim &&  oldDef->canReclaim) return false;
+				}
+			} else {
+				if (snapTargetUnit->health < snapTargetUnit->maxHealth) {
+					if ( newDef->canRepair && !oldDef->canRepair) return true;
+					if (!newDef->canRepair &&  oldDef->canRepair) return false;
+				}
+				const bool newCanLoad = (newDef->transportCapacity > 0);
+				const bool oldCanLoad = (oldDef->transportCapacity > 0);
+				if ( newCanLoad && !oldCanLoad) return true;
+				if (!newCanLoad &&  oldCanLoad) return false;
+				if ( newDef->canGuard && !oldDef->canGuard) return true;
+				if (!newDef->canGuard &&  oldDef->canGuard) return false;
+			}
+		} else if (snapTargetFeature != nullptr) {
+			if (snapTargetFeature->resurrectUnitDefId >= 0) {
+				if ( newDef->canResurrect && !oldDef->canResurrect) return true;
+				if (!newDef->canResurrect &&  oldDef->canResurrect) return false;
+			}
+			if ( newDef->canReclaim && !oldDef->canReclaim) return true;
+			if (!newDef->canReclaim &&  oldDef->canReclaim) return false;
+		}
+		return (newDef->speed > oldDef->speed);
+	};
+
+	const SimRenderBridge::UnitSnap* leaderUnit = nullptr;
+	const UnitDef* leaderDef = nullptr;
+	for (const int unitID : selectedUnits) {
+		const auto* testUnit = snap->FindUnit(unitID);
+		if (testUnit == nullptr || testUnit->isDead || testUnit->unitDef == nullptr)
+			continue;
+		const UnitDef* testDef = testUnit->unitDef;
+		if (leaderDef == nullptr || (testDef != leaderDef && isBetterLeaderSnap(testDef, leaderDef))) {
+			leaderDef = testDef;
+			leaderUnit = testUnit;
+		}
+	}
+
+	int cmd = CMD_STOP;
+	if (leaderUnit != nullptr && leaderDef != nullptr) {
+		if (leaderUnit->isFactory) {
+			if (snapTargetUnit != nullptr && !snapTargetIsEnemy && leaderDef->canGuard)
+				cmd = CMD_GUARD;
+			else
+				cmd = CMD_MOVE;
+		} else if (leaderUnit->isBuilder) {
+			if (snapTargetUnit != nullptr) {
+				if (snapTargetIsEnemy) {
+					if (leaderDef->canAttack && leaderUnit->maxRange > 0.0f)
+						cmd = CMD_ATTACK;
+					else if (leaderDef->canReclaim && snapTargetUnit->unitDef != nullptr && snapTargetUnit->unitDef->reclaimable)
+						cmd = CMD_RECLAIM;
+					else
+						cmd = leaderDef->canmove ? CMD_MOVE : CMD_STOP;
+				} else {
+					const bool canRepair = leaderDef->canRepair && snapTargetUnit->health < snapTargetUnit->maxHealth;
+					const bool canAssist = leaderDef->canAssist && (snapTargetUnit->beingBuilt || snapTargetUnit->isFactory);
+					if (canAssist || canRepair)
+						cmd = CMD_REPAIR;
+					else if (leaderDef->canGuard)
+						cmd = CMD_GUARD;
+					else
+						cmd = leaderDef->canmove ? CMD_MOVE : CMD_STOP;
+				}
+			} else if (snapTargetFeature != nullptr) {
+				if (leaderDef->canResurrect && snapTargetFeature->resurrectUnitDefId >= 0)
+					cmd = CMD_RESURRECT;
+				else if (leaderDef->canReclaim && snapTargetFeature->featureDef != nullptr && snapTargetFeature->featureDef->reclaimable)
+					cmd = CMD_RECLAIM;
+				else
+					cmd = leaderDef->canmove ? CMD_MOVE : CMD_STOP;
+			} else {
+				cmd = leaderDef->canmove ? CMD_MOVE : CMD_STOP;
+			}
+		} else if (leaderDef->IsAirUnit() || leaderDef->canmove) {
+			if (snapTargetUnit != nullptr) {
+				if (snapTargetIsEnemy) {
+					if (leaderDef->canAttack)
+						cmd = CMD_ATTACK;
+					else
+						cmd = CMD_MOVE;
+				} else {
+					if (leaderDef->canGuard)
+						cmd = CMD_GUARD;
+					else
+						cmd = CMD_MOVE;
+				}
+			} else {
+				cmd = CMD_MOVE;
+			}
+		} else {
+			// Immobile non-factory/non-builder (CCommandAI)
+			if (snapTargetUnit != nullptr && snapTargetIsEnemy &&
+				(leaderDef->canAttack && (leaderUnit->maxRange > 0.0f || leaderDef->canManualFire))) {
+				cmd = CMD_ATTACK;
+			} else {
+				cmd = CMD_STOP;
+			}
+		}
+	}
+
+	eventHandler.DefaultCommandByID(
+		(snapTargetUnit != nullptr) ? snapTargetUnit->id : -1,
+		(snapTargetFeature != nullptr) ? snapTargetFeature->id : -1,
+		cmd);
+	return cmd;
+}
+
+void CSelectedUnitsHandler::HandleSingleUnitClickSelectionSnapshot(int unitID, bool doInViewTest, bool selectType)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	if (snap == nullptr || unitID < 0)
+		return;
+	const auto* unit = snap->FindUnit(unitID);
+	if (unit == nullptr || unit->isDead)
+		return;
+
+	if (!CanISelectTeam(nullptr, unit->team))
+		return;
+
+	if (!selectType) {
+		if (KeyInput::GetKeyModState(KMOD_CTRL) && (selectedUnits.find(unit->id) != selectedUnits.end())) {
+			RemoveUnitSnapshot(unit->id);
+		} else {
+			AddUnitSnapshot(unit->id, SimRenderBridge::GetRenderUnitNoSelect(unit->id, unit->noSelect));
+		}
+	} else {
+		for (const auto& u : snap->units) {
+			if (u.isDead || u.unitDefId != unit->unitDefId)
+				continue;
+			if (!CanISelectTeam(nullptr, u.team))
+				continue;
+			if (!doInViewTest || KeyInput::GetKeyModState(KMOD_CTRL) || camera->InView(u.midPos))
+				AddUnitSnapshot(u.id, SimRenderBridge::GetRenderUnitNoSelect(u.id, u.noSelect));
+		}
+	}
+
+	if (unit->unitDef != nullptr)
+		Channels::UnitReply->PlayRandomSample(unit->unitDef->sounds.select, unit->pos, unit->speed);
+}
+
 
 
 void CSelectedUnitsHandler::AddUnit(CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (unit == nullptr)
+		return;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* u = snap->FindUnit(unit->id))
+			AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+		return;
+	}
 	// if unit is being transported, we should not be able to select it
 	const CUnit* trans = unit->GetTransporter();
 
@@ -432,6 +681,19 @@ void CSelectedUnitsHandler::AddUnit(CUnit* unit)
 void CSelectedUnitsHandler::RemoveUnit(CUnit* unit)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (unit == nullptr)
+		return;
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::DeferredRenderAction act;
+		act.kind = SimRenderBridge::DeferredRenderAction::Kind::RemoveSelectedUnit;
+		act.intArg = unit->id;
+		SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+		return;
+	}
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		RemoveUnitSnapshot(unit->id);
+		return;
+	}
 	if (selectedUnits.erase(unit->id)) {
 		DeleteDeathDependence(unit, DEPENDENCE_SELECTED);
 
@@ -444,9 +706,61 @@ void CSelectedUnitsHandler::RemoveUnit(CUnit* unit)
 }
 
 
+void CSelectedUnitsHandler::AddUnitSnapshot(int unitID, bool noSelect)
+{
+	if (noSelect)
+		return;
+	if (selectedUnits.insert(unitID).second) {
+		selectionChanged = true;
+		possibleCommandsChanged = true;
+		const int g = SimRenderBridge::GetRenderUnitGroup(unitID);
+		if (g < 0 || g != selectedGroup)
+			selectedGroup = -1;
+	}
+}
+
+void CSelectedUnitsHandler::RemoveUnitSnapshot(int unitID)
+{
+	if (selectedUnits.erase(unitID)) {
+		selectionChanged = true;
+		possibleCommandsChanged = true;
+		selectedGroup = -1;
+	}
+}
+
+void CSelectedUnitsHandler::ClearSelectedSnapshot()
+{
+	if (selectedUnits.empty())
+		return;
+	selectedUnits.clear();
+	selectionChanged = true;
+	possibleCommandsChanged = true;
+	selectedGroup = -1;
+}
+
+void CSelectedUnitsHandler::DetachDeathDependencesForOverlap()
+{
+	for (const int unitID : selectedUnits) {
+		if (CUnit* u = unitHandler.GetUnit(unitID); u != nullptr) {
+			DeleteDeathDependence(u, DEPENDENCE_SELECTED);
+		}
+	}
+}
+
 void CSelectedUnitsHandler::ClearSelected()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::DeferredRenderAction act;
+		act.kind = SimRenderBridge::DeferredRenderAction::Kind::ClearSelection;
+		SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+		return;
+	}
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		ClearSelectedSnapshot();
+		return;
+	}
 
 	if (selectedUnits.empty()) {
 		return;
@@ -492,6 +806,22 @@ void CSelectedUnitsHandler::SelectGroup(int num)
 	ClearSelected();
 	selectedGroup = num;
 	CGroup* group = uiGroupHandlers[gu->myTeam].GetGroup(num);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (group != nullptr) {
+			for (const int unitID : group->units) {
+				if (const auto* u = snap->FindUnit(unitID); u != nullptr) {
+					const bool noSel = SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect);
+					if (!noSel)
+						selectedUnits.insert(u->id);
+				}
+			}
+		}
+		if (!selectedUnits.empty()) {
+			selectionChanged = true;
+			possibleCommandsChanged = true;
+		}
+		return;
+	}
 
 	for (const int unitID: group->units) {
 		CUnit* u = unitHandler.GetUnit(unitID);
@@ -514,6 +844,30 @@ void CSelectedUnitsHandler::SelectGroup(int num)
 void CSelectedUnitsHandler::SelectUnits(const std::string& line)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const std::string& arg : CSimpleParser::Tokenize(line, 0)) {
+			if (arg == "clear") {
+				ClearSelectedSnapshot();
+			} else if ((arg[0] == '+') || (arg[0] == '-')) {
+				char* endPtr;
+				const char* startPtr = arg.c_str() + 1;
+				const int unitIndex = strtol(startPtr, &endPtr, 10);
+				if (endPtr == startPtr)
+					continue;
+				const auto* u = snap->FindUnit(unitIndex);
+				if (u == nullptr || u->isDead)
+					continue;
+				if (!gu->spectatingFullSelect && (u->team != gu->myTeam))
+					continue;
+				if (arg[0] == '+') {
+					AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+				} else {
+					RemoveUnitSnapshot(u->id);
+				}
+			}
+		}
+		return;
+	}
 	for (const std::string& arg : CSimpleParser::Tokenize(line, 0)) {
 		if (arg == "clear") {
 			selectedUnitsHandler.ClearSelected();
@@ -550,6 +904,50 @@ void CSelectedUnitsHandler::SelectCycle(const std::string& command)
 	RECOIL_DETAILED_TRACY_ZONE;
 	static spring::unordered_set<int> unitIDs;
 	static int lastID = -1;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (command == "restore") {
+			ClearSelectedSnapshot();
+			for (const int unitID : unitIDs) {
+				if (const auto* u = snap->FindUnit(unitID); u != nullptr && !u->isDead)
+					AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+			}
+			return;
+		}
+		if (selectedUnits.size() >= 2) {
+			unitIDs.clear();
+			for (const int unitID : selectedUnits) {
+				if (const auto* u = snap->FindUnit(unitID); u != nullptr && !u->isDead)
+					unitIDs.insert(u->id);
+			}
+			ClearSelectedSnapshot();
+			if (!unitIDs.empty()) {
+				lastID = *unitIDs.begin();
+				if (const auto* u = snap->FindUnit(lastID); u != nullptr)
+					AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+			}
+			return;
+		}
+		spring::unordered_set<int> tmpSet;
+		for (const int unitID : unitIDs) {
+			if (const auto* u = snap->FindUnit(unitID); u != nullptr && !u->isDead)
+				tmpSet.insert(unitID);
+		}
+		unitIDs = std::move(tmpSet);
+		if (lastID >= 0 && snap->FindUnit(lastID) == nullptr)
+			lastID = -1;
+		ClearSelectedSnapshot();
+		if (unitIDs.empty())
+			return;
+		auto fit = unitIDs.find(lastID);
+		if (fit == unitIDs.end() || (++fit) == unitIDs.end())
+			lastID = *unitIDs.begin();
+		else
+			lastID = *fit;
+		if (const auto* u = snap->FindUnit(lastID); u != nullptr)
+			AddUnitSnapshot(u->id, SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect));
+		return;
+	}
 
 	if (command == "restore") {
 		ClearSelected();
@@ -615,6 +1013,46 @@ void CSelectedUnitsHandler::SelectCycle(const std::string& command)
 }
 
 
+namespace {
+struct SelectionFootprint {
+	float3 pos;
+	int unitX;
+	int unitZ;
+	int moveX;
+	int moveZ;
+};
+
+std::vector<SelectionFootprint> snapshotSelection;
+
+SelectionFootprint GetSelectionFootprint(const CUnit& unit)
+{
+	const int x = (unit.xsize * SQUARE_SIZE) >> 1;
+	const int z = (unit.zsize * SQUARE_SIZE) >> 1;
+	return {unit.drawPos, x, z,
+		unit.moveDef != nullptr ? (unit.moveDef->xsize * SQUARE_SIZE) >> 1 : x,
+		unit.moveDef != nullptr ? (unit.moveDef->zsize * SQUARE_SIZE) >> 1 : z};
+}
+}
+
+void CSelectedUnitsHandler::CaptureDraw()
+{
+	snapshotSelection.clear();
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	assert(snapshot != nullptr);
+	const auto* unitSet = &selectedUnits;
+	if (selectedGroup != -1) {
+		if (const auto* group = uiGroupHandlers[gu->myTeam].GetGroup(selectedGroup))
+			unitSet = &group->units;
+	}
+	for (int id : *unitSet) {
+		if (const auto* unit = snapshot->FindUnit(id); unit != nullptr && !unit->isIcon && !unit->isDead) {
+			constexpr int halfSquare = SQUARE_SIZE / 2;
+			snapshotSelection.push_back({unit->drawPos, unit->footprint.x * halfSquare, unit->footprint.y * halfSquare,
+				unit->moveFootprint.x * halfSquare, unit->moveFootprint.y * halfSquare});
+		}
+	}
+}
+
 void CSelectedUnitsHandler::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -633,50 +1071,32 @@ void CSelectedUnitsHandler::Draw()
 	color2.b = 255 - color2.b;
 
 	if (color1.a > 0) {
-		const auto* unitSet = &selectedUnits;
-
-		// note: units in this set are not necessarily all selected themselves,
-		// so we check IsUnitSelected for each
-		if (selectedGroup != -1) {
-			const CGroupHandler* gh = &uiGroupHandlers[gu->myTeam];
-			const CGroup* g = gh->GetGroup(selectedGroup);
-
-			unitSet = &g->units;
-		}
-
-		static auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
-
-		for (const int unitID : *unitSet) {
-			const CUnit* unit = unitHandler.GetUnit(unitID);
-			const MoveDef* moveDef = unit->moveDef;
-
-			if (unit->GetIsIcon())
-				continue;
-			if (!IsUnitSelected(unit))
-				continue;
-
-			const int
-				uhxsize = (unit->xsize * SQUARE_SIZE) >> 1,
-				uhzsize = (unit->zsize * SQUARE_SIZE) >> 1,
-				mhxsize = (moveDef == nullptr) ? uhxsize : ((moveDef->xsize * SQUARE_SIZE) >> 1),
-				mhzsize = (moveDef == nullptr) ? uhzsize : ((moveDef->zsize * SQUARE_SIZE) >> 1);
-
-			// UnitDef footprint corners
-			rb.AddQuadLines(
-				{ float3(unit->drawPos.x + uhxsize, unit->drawPos.y, unit->drawPos.z + uhzsize), color1 },
-				{ float3(unit->drawPos.x - uhxsize, unit->drawPos.y, unit->drawPos.z + uhzsize), color1 },
-				{ float3(unit->drawPos.x - uhxsize, unit->drawPos.y, unit->drawPos.z - uhzsize), color1 },
-				{ float3(unit->drawPos.x + uhxsize, unit->drawPos.y, unit->drawPos.z - uhzsize), color1 }
-			);
-
-			if (globalRendering->drawDebug && (mhxsize != uhxsize || mhzsize != uhzsize)) {
-				// MoveDef footprint corners
+		auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
+		const auto emit = [&](const SelectionFootprint& footprint) {
+			const auto addBox = [&](int x, int z, SColor color) {
+				const float3& pos = footprint.pos;
 				rb.AddQuadLines(
-					{ float3(unit->drawPos.x + mhxsize, unit->drawPos.y, unit->drawPos.z + mhzsize), color2 },
-					{ float3(unit->drawPos.x - mhxsize, unit->drawPos.y, unit->drawPos.z + mhzsize), color2 },
-					{ float3(unit->drawPos.x - mhxsize, unit->drawPos.y, unit->drawPos.z - mhzsize), color2 },
-					{ float3(unit->drawPos.x + mhxsize, unit->drawPos.y, unit->drawPos.z - mhzsize), color2 }
+					{pos + float3(x, 0, z), color},
+					{pos + float3(-x, 0, z), color},
+					{pos + float3(-x, 0, -z), color},
+					{pos + float3(x, 0, -z), color}
 				);
+			};
+			addBox(footprint.unitX, footprint.unitZ, color1);
+			if (globalRendering->drawDebug && (footprint.unitX != footprint.moveX || footprint.unitZ != footprint.moveZ))
+				addBox(footprint.moveX, footprint.moveZ, color2);
+		};
+		if (SimRenderBridge::IsRenderThread()) {
+			for (const auto& footprint : snapshotSelection)
+				emit(footprint);
+		} else {
+			const auto* unitSet = &selectedUnits;
+			if (selectedGroup != -1)
+				unitSet = &uiGroupHandlers[gu->myTeam].GetGroup(selectedGroup)->units;
+			for (int id : *unitSet) {
+				const auto* unit = unitHandler.GetUnit(id);
+				if (unit != nullptr && !unit->GetIsIcon() && IsUnitSelected(unit))
+					emit(GetSelectionFootprint(*unit));
 			}
 		}
 
@@ -767,6 +1187,8 @@ void CSelectedUnitsHandler::AINetOrder(int unitID, int aiTeamID, int playerID, c
 	// (fromSynced determines whether CMD_UNLOAD_UNITS uses
 	// synced or unsynced randomized position sampling, etc)
 	unit->commandAI->GiveCommand(c, playerID, true, false);
+	if (SimRenderBridge::IsSimThread())
+		SimRenderBridge::MarkSimStateDirty();
 }
 
 
@@ -847,7 +1269,7 @@ int CSelectedUnitsHandler::GetDefaultCmd(const CUnit* unit, const CFeature* feat
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// return the default if there are no units selected
-	if (selectedUnits.empty())
+	if (selectedUnits.empty() || SimRenderBridge::RenderSnapshotPtr() != nullptr)
 		return CMD_STOP;
 
 	// setup the locals for IsBetterLeader()
@@ -886,6 +1308,13 @@ int CSelectedUnitsHandler::GetDefaultCmd(const CUnit* unit, const CFeature* feat
 void CSelectedUnitsHandler::PossibleCommandChange(CUnit* sender)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::DeferredRenderAction act;
+		act.kind = SimRenderBridge::DeferredRenderAction::Kind::PossibleCommandChange;
+		act.intArg = (sender != nullptr) ? sender->id : -1;
+		SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+		return;
+	}
 	possibleCommandsChanged |= (sender == nullptr || selectedUnits.find(sender->id) != selectedUnits.end());
 }
 
@@ -894,39 +1323,54 @@ void CSelectedUnitsHandler::PossibleCommandChange(CUnit* sender)
 // CMiniMap::DrawForReal --> DrawCommands
 void CSelectedUnitsHandler::DrawCommands()
 {
-	glDisable(GL_TEXTURE_2D);
-	glDisable(GL_DEPTH_TEST);
-
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	const bool capture = commandDrawer->IsCapturing();
 	lineDrawer.Configure(cmdColors.UseColorRestarts(),
 	                     cmdColors.UseRestartColor(),
 	                     cmdColors.restart,
 	                     cmdColors.RestartAlpha());
 	lineDrawer.SetupLineStipple();
 
-	glEnable(GL_BLEND);
-	glBlendFunc((GLenum) cmdColors.QueuedBlendSrc(), (GLenum) cmdColors.QueuedBlendDst());
+	if (!capture) {
+		glDisable(GL_TEXTURE_2D);
+		glDisable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc((GLenum) cmdColors.QueuedBlendSrc(), (GLenum) cmdColors.QueuedBlendDst());
+		glLineWidth(cmdColors.QueuedLineWidth());
+	}
 
-	glLineWidth(cmdColors.QueuedLineWidth());
-
-	if (selectedGroup != -1) {
+	if (snapshot != nullptr) {
+		const auto* unitSet = &selectedUnits;
+		if (selectedGroup != -1) {
+			if (const auto* group = uiGroupHandlers[gu->myTeam].GetGroup(selectedGroup))
+				unitSet = &group->units;
+		}
+		for (int id : *unitSet) {
+			if (const auto* unit = snapshot->FindUnit(id))
+				commandDrawer->Draw(*snapshot, *unit);
+		}
+	} else if (selectedGroup != -1) {
 		const auto& groupHandler = uiGroupHandlers[gu->myTeam];
 		const auto& groupUnits = groupHandler.GetGroup(selectedGroup)->units;
 
 		for (const int unitID: groupUnits) {
-			commandDrawer->Draw((unitHandler.GetUnit(unitID))->commandAI);
+			if (const auto* unit = unitHandler.GetUnit(unitID); unit != nullptr && unit->commandAI != nullptr)
+				commandDrawer->Draw(unit->commandAI);
 		}
 	} else {
 		for (const int unitID: selectedUnits) {
-			commandDrawer->Draw((unitHandler.GetUnit(unitID))->commandAI);
+			if (const auto* unit = unitHandler.GetUnit(unitID); unit != nullptr && unit->commandAI != nullptr)
+				commandDrawer->Draw(unit->commandAI);
 		}
 	}
 
 	// draw the commands from AIs
 	waitCommandsAI.DrawCommands();
 
-	glLineWidth(1.0f);
-
-	glEnable(GL_DEPTH_TEST);
+	if (!capture) {
+		glLineWidth(1.0f);
+		glEnable(GL_DEPTH_TEST);
+	}
 }
 
 
@@ -938,6 +1382,8 @@ void CSelectedUnitsHandler::DrawCommands()
 std::string CSelectedUnitsHandler::GetTooltip()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return {};
 	std::string s;
 
 	{
@@ -998,6 +1444,8 @@ std::string CSelectedUnitsHandler::GetTooltip()
 void CSelectedUnitsHandler::SetCommandPage(int page)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return;
 	for (const int unitID: selectedUnits) {
 		CUnit* u = unitHandler.GetUnit(unitID);
 		CCommandAI* c = u->commandAI;
@@ -1037,7 +1485,8 @@ void CSelectedUnitsHandler::SendCommandsToUnits(const std::vector<int>& unitIDs,
 	// by any spectator, but not given orders without
 	// god-mode)
 	// note: clients verify this every NETMSG_SELECT
-	if (gu->spectating && gs->godMode == 0)
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	if (SimRenderBridge::SimulationPerspective().spectating && (snapshot != nullptr ? snapshot->godMode : gs->godMode) == 0)
 		return;
 
 	const unsigned unitIDCount  = unitIDs.size();

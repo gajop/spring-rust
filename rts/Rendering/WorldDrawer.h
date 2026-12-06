@@ -14,13 +14,15 @@ public:
 	void Update(bool newSimFrame);
 	void Draw(unsigned int worldFBO = 0) const;
 
-	void GenerateIBLTextures() const;
+	void CaptureWorldDraw() const;
+	void DrawShadows() const;
+	void UpdateEnvironmentTextures() const;
 	void ResetMVPMatrices() const;
 
 private:
 	void DrawOpaqueObjects() const;
 	void DrawAlphaObjects() const;
-	void DrawMiscObjects() const;
+	void DrawMiscObjects(bool overlapped) const;
 	void DrawBelowWaterOverlay() const;
 
 private:

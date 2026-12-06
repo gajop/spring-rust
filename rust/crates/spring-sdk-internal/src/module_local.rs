@@ -1,4 +1,4 @@
-//! Thread-local state for modules whose full lifecycle stays on one engine thread.
+//! Match state that the SDK drops before unloading a native module.
 //!
 //! Wasm gets ordinary thread locals. A native module's values are dropped when
 //! its exported lifecycle ends, without registering a thread-exit destructor
@@ -31,26 +31,74 @@ macro_rules! module_local {
 mod native {
     extern crate std;
 
-    use alloc::vec::Vec;
-    use core::cell::{Cell, RefCell};
+    use alloc::{collections::BTreeMap, rc::Rc, vec::Vec};
     use core::mem::ManuallyDrop;
+    use core::{
+        any::Any,
+        cell::{Cell, RefCell},
+    };
     use std::thread::LocalKey;
 
     std::thread_local! {
         static ACTIVE: Cell<bool> = const { Cell::new(false) };
         static CLEANUP: ManuallyDrop<RefCell<Vec<fn()>>> =
             const { ManuallyDrop::new(RefCell::new(Vec::new())) };
+        static OWNER: Cell<Option<core::ptr::NonNull<State>>> = const { Cell::new(None) };
+    }
+
+    /// Storage for a native module that follows engine ownership.
+    #[doc(hidden)]
+    pub struct State {
+        active: Cell<bool>,
+        values: RefCell<BTreeMap<usize, Rc<dyn Any>>>,
+        cleanup: RefCell<Vec<fn()>>,
+    }
+
+    impl State {
+        pub const fn new() -> Self {
+            Self {
+                active: Cell::new(false),
+                values: RefCell::new(BTreeMap::new()),
+                cleanup: RefCell::new(Vec::new()),
+            }
+        }
+
+        pub fn enter<R>(&self, call: impl FnOnce() -> R) -> R {
+            struct Restore(Option<core::ptr::NonNull<State>>);
+            impl Drop for Restore {
+                fn drop(&mut self) {
+                    OWNER.set(self.0);
+                }
+            }
+            let _restore = Restore(OWNER.replace(Some(self.into())));
+            call()
+        }
+    }
+
+    fn with_owner<R>(call: impl FnOnce(&State) -> R) -> Option<R> {
+        // The entry guard keeps the owner alive and on this thread through the call.
+        OWNER.get().map(|owner| call(unsafe { owner.as_ref() }))
     }
 
     #[doc(hidden)]
     pub fn begin() {
-        ACTIVE.set(true);
+        if with_owner(|owner| owner.active.set(true)).is_none() {
+            ACTIVE.set(true);
+        }
     }
 
     /// Register a teardown for match state that lives outside an SDK local.
     /// Call once when initializing the state. Returns false outside a managed
     /// module lifecycle, where the caller continues to own that state.
     pub fn on_shutdown(drop: fn()) -> bool {
+        if let Some(registered) = with_owner(|owner| {
+            if owner.active.get() {
+                owner.cleanup.borrow_mut().push(drop);
+            }
+            owner.active.get()
+        }) {
+            return registered;
+        }
         if !ACTIVE.get() {
             return false;
         }
@@ -60,6 +108,22 @@ mod native {
 
     #[doc(hidden)]
     pub fn finish() -> bool {
+        if let Some(clean) = with_owner(|owner| {
+            if !owner.active.replace(false) {
+                return true;
+            }
+            let cleanup = owner.cleanup.take();
+            let mut clean = true;
+            for drop in cleanup.into_iter().rev() {
+                clean &= std::panic::catch_unwind(drop).is_ok();
+            }
+            let values = owner.values.take();
+            clean &=
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| drop(values))).is_ok();
+            clean
+        }) {
+            return clean;
+        }
         let mut clean = true;
         if ACTIVE.replace(false) {
             let cleanup = CLEANUP.with(|cleanup| core::mem::take(&mut *cleanup.borrow_mut()));
@@ -93,7 +157,21 @@ mod native {
         }
 
         #[inline]
-        pub fn with<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        pub fn with<R>(&'static self, f: impl FnOnce(&T) -> R) -> R {
+            if let Some(owner) = OWNER.get() {
+                // The owning slot serializes entries, including initialization and shutdown.
+                let owner = unsafe { owner.as_ref() };
+                if owner.active.get() {
+                    let key = core::ptr::from_ref(self).addr();
+                    let existing = owner.values.borrow().get(&key).cloned();
+                    let value = existing.unwrap_or_else(|| {
+                        let value = Rc::new((self.init)());
+                        owner.values.borrow_mut().insert(key, value.clone());
+                        value
+                    });
+                    return f(value.downcast_ref::<T>().expect("module local type"));
+                }
+            }
             if !ACTIVE.get() {
                 return self.ordinary.with(f);
             }
@@ -110,22 +188,22 @@ mod native {
     }
     impl<T> Local<Cell<T>> {
         #[inline]
-        pub fn get(&self) -> T
+        pub fn get(&'static self) -> T
         where
             T: Copy,
         {
             self.with(Cell::get)
         }
         #[inline]
-        pub fn set(&self, value: T) {
+        pub fn set(&'static self, value: T) {
             self.with(|cell| cell.set(value));
         }
         #[inline]
-        pub fn replace(&self, value: T) -> T {
+        pub fn replace(&'static self, value: T) -> T {
             self.with(|cell| cell.replace(value))
         }
         #[inline]
-        pub fn take(&self) -> T
+        pub fn take(&'static self) -> T
         where
             T: Default,
         {
@@ -134,11 +212,11 @@ mod native {
     }
     impl<T> Local<RefCell<T>> {
         #[inline]
-        pub fn with_borrow<R>(&self, f: impl FnOnce(&T) -> R) -> R {
+        pub fn with_borrow<R>(&'static self, f: impl FnOnce(&T) -> R) -> R {
             self.with(|cell| f(&cell.borrow()))
         }
         #[inline]
-        pub fn with_borrow_mut<R>(&self, f: impl FnOnce(&mut T) -> R) -> R {
+        pub fn with_borrow_mut<R>(&'static self, f: impl FnOnce(&mut T) -> R) -> R {
             self.with(|cell| f(&mut cell.borrow_mut()))
         }
     }

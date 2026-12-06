@@ -18,6 +18,7 @@
 #include "Game/UI/KeyCodes.h"
 #include "Game/UI/KeySet.h"
 #include "Game/UI/MouseHandler.h"
+#include "System/SimRenderBridge.h"
 #include "Game/UI/PlayerRoster.h"
 #include "Game/UI/PlayerRosterDrawer.h"
 #include "Lua/LuaHandle.h"
@@ -392,7 +393,10 @@ static void NativeSetShareLevel(const SetShareLevelQuery* query, SetShareLevelRe
 	result->error = nullptr;
 	result->success = false;
 
-	if (gu->spectating || gs->noHelperAIs || gs->PreSimFrame()) {
+	if (gu->spectating || gs->noHelperAIs || [&] {
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		return snap != nullptr ? snap->frameNum < 0 : gs->PreSimFrame();
+	}()) {
 		result->error = &NOT_AVAILABLE_ERROR;
 		return;
 	}
@@ -434,7 +438,10 @@ static void NativeShareResources(const ShareResourcesQuery* query, ShareResource
 	result->error = nullptr;
 	result->success = false;
 
-	if (gu->spectating || gs->noHelperAIs || gs->PreSimFrame()) {
+	if (gu->spectating || gs->noHelperAIs || [&] {
+		const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+		return snap != nullptr ? snap->frameNum < 0 : gs->PreSimFrame();
+	}()) {
 		result->error = &NOT_AVAILABLE_ERROR;
 		return;
 	}

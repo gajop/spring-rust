@@ -785,8 +785,8 @@ void Patch::UpdateVisibility(CCamera* cam, std::vector<Patch>& patches, const in
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(cam->GetCamType() < CCamera::CAMTYPE_VISCUL);
 
-	const float minHeight = readMap->GetCurrMinHeight() - 100.0f;
-	const float maxHeight = readMap->GetCurrMaxHeight() + 100.0f;
+	const float minHeight = readMap->GetDrawMinHeight() - 100.0f;
+	const float maxHeight = readMap->GetDrawMaxHeight() + 100.0f;
 
 	static constexpr float wsEdge = PATCH_SIZE * SQUARE_SIZE;
 

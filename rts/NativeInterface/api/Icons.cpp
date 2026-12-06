@@ -9,6 +9,7 @@
 #include "Rendering/IconHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/float4.h"
 
 namespace {
@@ -174,6 +175,16 @@ static void NativeUnitIconGetDraw(const UnitIconGetDrawQuery* query, UnitIconGet
 	result->error = nullptr;
 	result->drawIcon = false;
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		result->drawIcon = SimRenderBridge::GetRenderUnitDrawIcon(u->id, u->drawIcon);
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -188,6 +199,17 @@ static void NativeUnitIconSetDraw(const UnitIconSetDrawQuery* query, UnitIconSet
 	bufferPos = 0;
 	result->error = nullptr;
 	result->success = false;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderUnitDrawIcon(u->id, query->drawIcon);
+		result->success = true;
+		return;
+	}
 
 	CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {

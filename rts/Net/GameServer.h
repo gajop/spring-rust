@@ -86,6 +86,7 @@ public:
 	 * WARNING! No checks are done, so be careful
 	 */
 	void PostLoad(int serverFrameNum);
+	void AdvanceVideoFrame(int renderedFrame);
 
 	void CreateNewFrame(bool fromServerThread, bool fixedFrameTime);
 

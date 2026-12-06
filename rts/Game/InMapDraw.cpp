@@ -21,6 +21,7 @@
 #include "System/EventHandler.h"
 #include "System/EventClient.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "System/Sound/ISound.h"
 #include "System/Sound/ISoundChannels.h"
 
@@ -52,16 +53,28 @@ public:
 	bool MapDrawCmd(int playerID, int type, const float3* pos0, const float3* pos1, const std::string* label) override {
 		if (type == MAPDRAW_POINT) {
 			const CPlayer* sender = playerHandler.Player(playerID);
+			const std::string message = sender->name + " added point: " + *label;
 
-			// if we happen to be in drawAll mode, notify us now
-			// even if this message is not intended for our ears
-			LOG("%s added point: %s", sender->name.c_str(), label->c_str());
-			eventHandler.LastMessagePosition(*pos0);
-			Channels::UserInterface->PlaySample(blipSoundID, *pos0);
-			minimap->AddNotification(*pos0, OnesVector, 1.0f);
+			if (SimRenderBridge::IsSimThread()) {
+				SimRenderBridge::DeferredRenderAction action;
+				action.kind = SimRenderBridge::DeferredRenderAction::Kind::MapPointNotification;
+				action.position = *pos0;
+				action.byteArgs.assign(message.begin(), message.end());
+				SimRenderBridge::QueueDeferredRenderAction(std::move(action));
+			} else {
+				NotifyPoint(*pos0, message);
+			}
 		}
 
 		return false;
+	}
+
+	void NotifyPoint(const float3& pos, const std::string& message)
+	{
+		LOG("%s", message.c_str());
+		eventHandler.LastMessagePosition(pos);
+		Channels::UserInterface->PlaySample(blipSoundID, pos);
+		minimap->AddNotification(pos, OnesVector, 1.0f);
 	}
 
 private:
@@ -178,7 +191,7 @@ int CInMapDraw::GotNetMsg(std::shared_ptr<const netcode::RawPacket>& packet)
 				string label;
 				pckt >> label;
 
-				if (!fromLua || allowLuaMapDrawing)
+				if (!fromLua || GetLuaMapDrawingAllowed())
 					inMapDrawerModel->AddPoint(pos, label, playerID);
 			} break;
 			case MAPDRAW_LINE: {
@@ -192,7 +205,7 @@ int CInMapDraw::GotNetMsg(std::shared_ptr<const netcode::RawPacket>& packet)
 				unsigned char fromLua;
 				pckt >> fromLua;
 
-				if (!fromLua || allowLuaMapDrawing)
+				if (!fromLua || GetLuaMapDrawingAllowed())
 					inMapDrawerModel->AddLine(pos1, pos2, playerID);
 			} break;
 			case MAPDRAW_ERASE: {
@@ -215,13 +228,20 @@ int CInMapDraw::GotNetMsg(std::shared_ptr<const netcode::RawPacket>& packet)
 void CInMapDraw::SetSpecMapDrawingAllowed(bool state)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	LOG("[%s] spectator map-drawing is %s", __func__, (allowSpecMapDrawing = state)? "enabled": "disabled");
+	allowSpecMapDrawing.store(state, std::memory_order_relaxed);
+	LOG("[%s] spectator map-drawing is %s", __func__, state ? "enabled" : "disabled");
 }
 
 void CInMapDraw::SetLuaMapDrawingAllowed(bool state)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	LOG("[%s] Lua map-drawing is %s", __func__, (allowLuaMapDrawing = state)? "enabled": "disabled");
+	allowLuaMapDrawing.store(state, std::memory_order_relaxed);
+	LOG("[%s] Lua map-drawing is %s", __func__, state ? "enabled" : "disabled");
+}
+
+void CInMapDraw::NotifyPoint(const float3& pos, const std::string& message)
+{
+	notificationPeeper->NotifyPoint(pos, message);
 }
 
 
@@ -229,7 +249,7 @@ void CInMapDraw::SetLuaMapDrawingAllowed(bool state)
 void CInMapDraw::SendErase(const float3& pos)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!gu->spectating || allowSpecMapDrawing)
+	if (!SimRenderBridge::SimulationPerspective().spectating || GetSpecMapDrawingAllowed())
 		clientNet->Send(CBaseNetProtocol::Get().SendMapErase(gu->myPlayerNum, (uint32_t)pos.x, (uint32_t)pos.z));
 }
 
@@ -237,14 +257,14 @@ void CInMapDraw::SendErase(const float3& pos)
 void CInMapDraw::SendPoint(const float3& pos, const std::string& label, bool fromLua)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!gu->spectating || allowSpecMapDrawing)
+	if (!SimRenderBridge::SimulationPerspective().spectating || GetSpecMapDrawingAllowed())
 		clientNet->Send(CBaseNetProtocol::Get().SendMapDrawPoint(gu->myPlayerNum, (uint32_t)pos.x, (uint32_t)pos.z, label, fromLua));
 }
 
 void CInMapDraw::SendLine(const float3& pos, const float3& pos2, bool fromLua)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!gu->spectating || allowSpecMapDrawing)
+	if (!SimRenderBridge::SimulationPerspective().spectating || GetSpecMapDrawingAllowed())
 		clientNet->Send(CBaseNetProtocol::Get().SendMapDrawLine(gu->myPlayerNum, (uint32_t)pos.x, (uint32_t)pos.z, (uint32_t)pos2.x, (uint32_t)pos2.z, fromLua));
 }
 

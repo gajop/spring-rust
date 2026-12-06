@@ -3,6 +3,7 @@
 #ifndef _COMMAND_QUEUE_H
 #define _COMMAND_QUEUE_H
 
+#include "System/SimRenderState.h"
 #include <deque>
 #include "Command.h"
 
@@ -36,9 +37,9 @@ class CCommandQueue {
 		typedef basis::reverse_iterator       reverse_iterator;
 		typedef basis::const_reverse_iterator const_reverse_iterator;
 
-		inline bool empty() const { return queue.empty(); }
+		inline bool empty() const { SimRenderBridge::CheckSimAccess(); return queue.empty(); }
 
-		inline size_type size() const { return queue.size(); }
+		inline size_type size() const { SimRenderBridge::CheckSimAccess(); return queue.size(); }
 
 		inline void push_back(const Command& cmd);
 		inline void push_front(const Command& cmd);
@@ -76,23 +77,23 @@ class CCommandQueue {
 			queue.clear();
 		}
 
-		inline iterator       end()         { return queue.end(); }
-		inline const_iterator end()   const { return queue.end(); }
-		inline iterator       begin()       { return queue.begin(); }
-		inline const_iterator begin() const { return queue.begin(); }
+		inline iterator       end()         { SimRenderBridge::CheckSimAccess(); return queue.end(); }
+		inline const_iterator end()   const { SimRenderBridge::CheckSimAccess(); return queue.end(); }
+		inline iterator       begin()       { SimRenderBridge::CheckSimAccess(); return queue.begin(); }
+		inline const_iterator begin() const { SimRenderBridge::CheckSimAccess(); return queue.begin(); }
 
-		inline reverse_iterator       rend()         { return queue.rend(); }
-		inline const_reverse_iterator rend()   const { return queue.rend(); }
-		inline reverse_iterator       rbegin()       { return queue.rbegin(); }
-		inline const_reverse_iterator rbegin() const { return queue.rbegin(); }
+		inline reverse_iterator       rend()         { SimRenderBridge::CheckSimAccess(); return queue.rend(); }
+		inline const_reverse_iterator rend()   const { SimRenderBridge::CheckSimAccess(); return queue.rend(); }
+		inline reverse_iterator       rbegin()       { SimRenderBridge::CheckSimAccess(); return queue.rbegin(); }
+		inline const_reverse_iterator rbegin() const { SimRenderBridge::CheckSimAccess(); return queue.rbegin(); }
 
-		inline       Command& back()        { return queue.back(); }
-		inline const Command& back()  const { return queue.back(); }
-		inline       Command& front()       { return queue.front(); }
-		inline const Command& front() const { return queue.front(); }
+		inline       Command& back()        { SimRenderBridge::CheckSimAccess(); return queue.back(); }
+		inline const Command& back()  const { SimRenderBridge::CheckSimAccess(); return queue.back(); }
+		inline       Command& front()       { SimRenderBridge::CheckSimAccess(); return queue.front(); }
+		inline const Command& front() const { SimRenderBridge::CheckSimAccess(); return queue.front(); }
 
-		inline       Command& at(size_type i)       { return queue.at(i); }
-		inline const Command& at(size_type i) const { return queue.at(i); }
+		inline       Command& at(size_type i)       { SimRenderBridge::CheckSimAccess(); return queue.at(i); }
+		inline const Command& at(size_type i) const { SimRenderBridge::CheckSimAccess(); return queue.at(i); }
 
 		inline       Command& operator[](size_type i)       { return queue[i]; }
 		inline const Command& operator[](size_type i) const { return queue[i]; }

@@ -3,6 +3,8 @@
 #ifndef TEAMHIGHLIGHT_H
 #define TEAMHIGHLIGHT_H
 
+namespace SimRenderBridge { struct TeamSnap; }
+
 class CTeamHighlight
 {
 public:
@@ -10,6 +12,7 @@ public:
 	static void Enable(unsigned currentTime);
 	static void Disable();
 	static void Update(int frameNum);
+	static const unsigned char* SnapshotColor(const SimRenderBridge::TeamSnap& team);
 	static bool highlight;
 };
 

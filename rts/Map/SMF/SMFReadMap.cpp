@@ -474,6 +474,13 @@ void CSMFReadMap::UpdateHeightMapUnsynced(const SRectangle& update)
 	UpdateVisNormalsAndShadingTexture(update);
 }
 
+void CSMFReadMap::UploadPublishedHeightMap(const SRectangle& update)
+{
+	UpdateHeightMapTexture(update);
+	UpdateHeightBoundsUnsynced(update);
+	UpdateVisNormalsAndShadingTexture(update);
+}
+
 void CSMFReadMap::UpdateHeightMapUnsyncedPost()
 {
 	RECOIL_DETAILED_TRACY_ZONE;

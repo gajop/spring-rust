@@ -11,6 +11,7 @@
 #include "NativeInterface/api/Callins.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Units/UnitDef.h"
+#include "System/SimRenderBridge.h"
 #include "System/float3.h"
 #include "WasmCoreCallinId.h"
 #include "WasmCoreCallinPolicy.h"
@@ -63,12 +64,30 @@ public:
 
 	static bool VisibleUnit(int unitID)
 	{
-		return unitID >= 0 && WasmUiVisibility::FindUnit(
+		if (unitID < 0)
+			return false;
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+			return WasmUiVisibility::FindUnitSnap(*snap, unitID, WasmUiVisibility::UnitAccess::Visible, true) != nullptr;
+		return WasmUiVisibility::FindUnit(
 			unitID, WasmUiVisibility::UnitAccess::Visible) != nullptr;
+	}
+
+	static bool VisibleFeature(int featureID)
+	{
+		if (featureID < 0)
+			return false;
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+			return WasmUiVisibility::FindFeatureSnap(*snap, featureID, true) != nullptr;
+		return WasmUiVisibility::FindFeature(featureID) != nullptr;
 	}
 
 	static bool VisibleFeatureTeam(int featureID)
 	{
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			const auto* feature = WasmUiVisibility::FindFeatureSnap(*snap, featureID, true);
+			return feature != nullptr &&
+				(feature->allyTeam < 0 || WasmUiVisibility::IsAllyTeamVisible(feature->allyTeam));
+		}
 		const CFeature* feature = WasmUiVisibility::FindFeature(featureID);
 		return feature != nullptr &&
 			(feature->allyteam < 0 || WasmUiVisibility::IsAllyTeamVisible(feature->allyteam));
@@ -79,6 +98,23 @@ public:
 	{
 		if (value.attackerID < 0)
 			return;
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			const auto* attacker = WasmUiVisibility::FindUnitSnap(*snap,
+				value.attackerID, WasmUiVisibility::UnitAccess::Visible, true);
+			if (attacker == nullptr) {
+				value.attackerID = -1;
+				value.attackerDefID = -1;
+				value.attackerTeam = -1;
+				return;
+			}
+			if (!WasmUiVisibility::IsUnitTyped(*attacker)) {
+				value.attackerDefID = -1;
+				return;
+			}
+			if (const UnitDef* def = WasmUiVisibility::EffectiveUnitDef(*attacker))
+				value.attackerDefID = def->id;
+			return;
+		}
 		const CUnit* attacker = WasmUiVisibility::FindUnit(
 			value.attackerID, WasmUiVisibility::UnitAccess::Visible);
 		if (attacker == nullptr) {
@@ -103,7 +139,7 @@ public:
 		const auto* value = Require<DefaultCommandQuery>(filter, query, error);
 		if (value == nullptr) return false;
 		include = (value->unitID < 0 || VisibleUnit(value->unitID)) &&
-			(value->featureID < 0 || WasmUiVisibility::FindFeature(value->featureID) != nullptr);
+			(value->featureID < 0 || VisibleFeature(value->featureID));
 		return true;
 	}
 
@@ -115,10 +151,10 @@ public:
 		if (value->kind == 1)
 			include = VisibleUnit(value->unitID);
 		else if (value->kind == 2)
-			include = value->featureID >= 0 && WasmUiVisibility::FindFeature(value->featureID) != nullptr;
+			include = VisibleFeature(value->featureID);
 		else if (value->kind == 0)
 			include = (value->unitID < 0 || VisibleUnit(value->unitID)) &&
-				(value->featureID < 0 || WasmUiVisibility::FindFeature(value->featureID) != nullptr);
+				(value->featureID < 0 || VisibleFeature(value->featureID));
 		return true;
 	}
 
@@ -156,8 +192,15 @@ public:
 	{
 		const auto* value = Require<ProjectileEventQuery>(filter, query, error);
 		if (value == nullptr) return false;
-		include = value->ownerID < 0 ||
-			WasmUiVisibility::FindUnit(value->ownerID, WasmUiVisibility::UnitAccess::Ally) != nullptr;
+		if (value->ownerID < 0) {
+			include = true;
+			return true;
+		}
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			include = WasmUiVisibility::FindUnitSnap(*snap, value->ownerID, WasmUiVisibility::UnitAccess::Ally, true) != nullptr;
+		} else {
+			include = WasmUiVisibility::FindUnit(value->ownerID, WasmUiVisibility::UnitAccess::Ally) != nullptr;
+		}
 		return true;
 	}
 
@@ -173,8 +216,14 @@ public:
 		}
 		if (value->ownerID >= 0 && !VisibleUnit(value->ownerID))
 			value->ownerID = -1;
-		if (value->projectileID >= 0 && WasmUiVisibility::FindProjectile(value->projectileID) == nullptr)
-			value->projectileID = -1;
+		if (value->projectileID >= 0) {
+			if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+				if (WasmUiVisibility::FindProjectileSnap(*snap, value->projectileID) == nullptr)
+					value->projectileID = -1;
+			} else if (WasmUiVisibility::FindProjectile(value->projectileID) == nullptr) {
+				value->projectileID = -1;
+			}
+		}
 		return true;
 	}
 
@@ -199,11 +248,20 @@ public:
 		include = WasmUiVisibility::IsAllyTeamVisible(value->allyTeam);
 		if (!include || WasmUiVisibility::FullRead())
 			return true;
-		const CUnit* unit = WasmUiVisibility::FindUnit(
-			value->unitID, WasmUiVisibility::UnitAccess::Visible);
-		if (unit != nullptr && WasmUiVisibility::IsUnitInLos(unit)) {
-			include = false;
-			return true;
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			const auto* unit = WasmUiVisibility::FindUnitSnap(*snap,
+				value->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+			if (unit != nullptr && WasmUiVisibility::IsUnitInLos(*unit)) {
+				include = false;
+				return true;
+			}
+		} else {
+			const CUnit* unit = WasmUiVisibility::FindUnit(
+				value->unitID, WasmUiVisibility::UnitAccess::Visible);
+			if (unit != nullptr && WasmUiVisibility::IsUnitInLos(unit)) {
+				include = false;
+				return true;
+			}
 		}
 		value->allyTeam = -1;
 		value->unitID = -1;
@@ -308,8 +366,7 @@ public:
 	{
 		const auto* value = Require<UnitFeatureCollisionQuery>(filter, query, error);
 		if (value == nullptr) return false;
-		include = VisibleUnit(value->colliderID) &&
-			WasmUiVisibility::FindFeature(value->collideeID) != nullptr;
+		include = VisibleUnit(value->colliderID) && VisibleFeature(value->collideeID);
 		return true;
 	}
 

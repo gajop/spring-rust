@@ -11,6 +11,7 @@
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
 #include "System/MainDefines.h"
+#include "System/SimRenderBridge.h"
 #include "WasmCoreHost.h"
 #include "WasmInterface/core/host/WasmCoreValidation.h"
 #include "NativeInterface/api/RmlUi.h"
@@ -48,9 +49,10 @@ namespace {
 }
 
 WasmInterfaceSystem::WasmInterfaceSystem(NativeInterface* nativeInterface,
-	WasmRuntimeConfig runtimeConfig)
+	WasmRuntimeConfig runtimeConfig, NativeInterfaceSystem* nativeSystem)
 	: runtime(std::make_unique<WasmRuntime>(std::move(runtimeConfig)))
 	, nativeInterface(nativeInterface)
+	, nativeSystem(nativeSystem)
 {
 	LOG("Wasm Core interface system initialized (backend: %s)",
 		runtime->IsAvailable() ? "Wasmtime" : "unavailable");
@@ -63,6 +65,10 @@ WasmInterfaceSystem::~WasmInterfaceSystem()
 
 bool WasmInterfaceSystem::LoadModule(WasmModuleDescriptor descriptor, std::string& error)
 {
+	if (SimRenderBridge::IsRunning() && !LocalReloadable(descriptor.environment)) {
+		error = "Only local Wasm modules can be loaded during simulation overlap";
+		return false;
+	}
 	if (descriptor.name.empty()) {
 		error = "Wasm module name is empty";
 		return false;
@@ -106,7 +112,7 @@ bool WasmInterfaceSystem::LoadModule(WasmModuleDescriptor descriptor, std::strin
 		WasmCoreHost::Unload(module.descriptor.name);
 		return false;
 	}
-	if (unitScriptEngine != nullptr)
+	if (unitScriptEngine != nullptr && !SimRenderBridge::IsRunning())
 		unitScriptEngine->AddCusBackend(module.host);
 	if (LocalReloadable(module.descriptor.environment)) {
 		std::erase_if(localReloadModules, [&](const auto& old) { return old.name == module.descriptor.name; });
@@ -213,16 +219,18 @@ bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& s
 
 bool WasmInterfaceSystem::UnloadModule(std::string_view moduleName)
 {
-	std::erase_if(localReloadModules, [moduleName](const auto& module) { return module.name == moduleName; });
 	const auto iter = std::find_if(coreModules.begin(), coreModules.end(),
 		[moduleName](const CoreModuleRecord& module) {
 			return module.descriptor.name == moduleName;
 		});
 	if (iter == coreModules.end())
 		return false;
+	if (SimRenderBridge::IsRunning() && !LocalReloadable(iter->descriptor.environment))
+		return false;
+	std::erase_if(localReloadModules, [moduleName](const auto& module) { return module.name == moduleName; });
 	// CUS detach is a guest call: finish it before SDK Shutdown releases the
 	// module instance. Keep the host, module record and Rml services alive.
-	if (unitScriptEngine != nullptr)
+	if (unitScriptEngine != nullptr && !SimRenderBridge::IsRunning())
 		unitScriptEngine->RemoveCusBackend(iter->host);
 	ShutdownAndClearModule(*iter);
 	coreModules.erase(iter);
@@ -242,6 +250,7 @@ void WasmInterfaceSystem::UnloadAll()
 		WasmCoreHost::Unload(module.descriptor.name);
 	}
 	coreModules.clear();
+	simModules.clear();
 	InvalidateSubscribers();
 }
 
@@ -334,9 +343,12 @@ void WasmInterfaceSystem::ProcessDeferredRmlCleanup()
 
 void WasmInterfaceSystem::Tick(std::uint32_t frame)
 {
+	if (WasmCoreHost::PendingFaults() != 0 && SimRenderBridge::IsSimThread())
+		RemoveFaultedSyncedBackends();
 	// A host the unit script engine drives is ticked there, before piece animations are
 	// integrated; ticking it here too ran every CUS script twice a frame.
-	for (const CoreModuleRecord& module : coreModules) {
+	const auto& modules = SimRenderBridge::IsSimThread() ? simModules : coreModules;
+	for (const CoreModuleRecord& module : modules) {
 		if (module.host != nullptr &&
 			(unitScriptEngine == nullptr || !unitScriptEngine->HasCusBackend(module.host)))
 			module.host->Tick(frame);
@@ -345,6 +357,10 @@ void WasmInterfaceSystem::Tick(std::uint32_t frame)
 
 bool WasmInterfaceSystem::DispatchSyncedMessage(std::string_view message, std::string& error)
 {
+	if (SimRenderBridge::IsSimThread()) {
+		SimRenderBridge::QueueDeferredSyncedMessage(message);
+		return true;
+	}
 	if (message.size() > std::numeric_limits<std::uint32_t>::max()) {
 		error = "synced Wasm message exceeds the 32-bit length limit";
 		return false;
@@ -368,7 +384,8 @@ bool WasmInterfaceSystem::HasModules(WasmEnvironment environment) const
 std::vector<std::string> WasmInterfaceSystem::SyncedConfiguration() const
 {
 	std::vector<std::pair<int, std::string>> ordered;
-	for (const CoreModuleRecord& module : coreModules) {
+	const auto& modules = SimRenderBridge::IsSimThread() ? simModules : coreModules;
+	for (const CoreModuleRecord& module : modules) {
 		if (!WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced)
 			continue;
 		ordered.emplace_back(module.descriptor.order,

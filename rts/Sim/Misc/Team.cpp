@@ -2,6 +2,8 @@
 
 #include "Team.h"
 
+#include <cstdio>
+
 #include "TeamHandler.h"
 #include "GlobalSynced.h"
 #include "ExternalAI/SkirmishAIHandler.h"
@@ -404,44 +406,32 @@ void CTeam::RemoveUnit(CUnit* unit, RemoveType type)
 	}
 }
 
-void CTeam::UpdateControllerName() {
+void CTeam::UpdateControllerName()
+{
 	RECOIL_DETAILED_TRACY_ZONE;
 	// format is "Joe[, AI: ABCAI 0.1 ('Killer')[, AI: DEFAI 1.2 ('Slayer')[, ...]]]"
-	memset(controllerName, 0, sizeof(controllerName));
-
 	if (!HasLeader()) {
 		std::snprintf(controllerName, sizeof(controllerName), "%s", UncontrolledPlayerName.c_str());
 		return;
 	}
 
 	const CPlayer* leadPlayer = playerHandler.Player(leader);
-	char* ptr = controllerName;
-
-	if (leadPlayer->team == this->teamNum) {
-		ptr += std::snprintf(ptr, sizeof(controllerName) - (ptr - controllerName), "%s", leadPlayer->name.c_str());
-	} else {
-		const CTeam*   realLeadPlayerTeam = teamHandler.Team(leadPlayer->team);
-		const CPlayer* realLeadPlayer     = nullptr;
-
-		if (realLeadPlayerTeam->HasLeader()) {
-			realLeadPlayer = playerHandler.Player(realLeadPlayerTeam->GetLeader());
-
-			ptr += std::snprintf(ptr, sizeof(controllerName) - (ptr - controllerName), "%s", realLeadPlayer->name.c_str());
-		} else {
-			ptr += std::snprintf(ptr, sizeof(controllerName) - (ptr - controllerName), "%s", "N/A"); // weird
-		}
+	if (leadPlayer->team != teamNum) {
+		const CTeam* leaderTeam = teamHandler.Team(leadPlayer->team);
+		leadPlayer = leaderTeam->HasLeader() ? playerHandler.Player(leaderTeam->GetLeader()) : nullptr;
 	}
 
-	for (const auto& aiId: skirmishAIHandler.GetSkirmishAIsInTeam(this->teamNum)) {
+	int length = std::snprintf(controllerName, sizeof(controllerName), "%s", leadPlayer != nullptr ? leadPlayer->name.c_str() : "N/A");
+	for (const auto aiId: skirmishAIHandler.GetSkirmishAIsInTeam(teamNum)) {
+		if (length < 0 || static_cast<std::size_t>(length) >= sizeof(controllerName) - 1)
+			break;
+
 		const SkirmishAIData* aiData = skirmishAIHandler.GetSkirmishAI(aiId);
-
-		const char* vs = aiData->version.c_str();
-		const char* sn = aiData->shortName.c_str();
-		const char* nn = aiData->name.c_str();
-
-		ptr += snprintf(ptr, sizeof(controllerName) - (ptr - controllerName), ", AI: %s %s ('%s')", sn, vs, nn);
+		const int written = std::snprintf(controllerName + length, sizeof(controllerName) - length,
+			", AI: %s %s ('%s')", aiData->shortName.c_str(), aiData->version.c_str(), aiData->name.c_str());
+		if (written < 0 || static_cast<std::size_t>(written) >= sizeof(controllerName) - length)
+			break;
+		length += written;
 	}
-
-	controllerName[sizeof(controllerName) - 1] = 0;
 }
 

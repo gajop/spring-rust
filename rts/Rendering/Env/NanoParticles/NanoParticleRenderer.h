@@ -17,6 +17,10 @@ namespace Shader {
 	struct IProgramObject;
 }
 
+namespace SimRenderBridge {
+	struct RenderSnapshot;
+}
+
 namespace NanoParticles {
 
 /*
@@ -54,6 +58,7 @@ public:
 	/// Re-reads the config-derived shader state; called after a live config change.
 	void ConfigChanged();
 
+	void PrepareDraw();
 	void Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction);
 
 	/// Adds this frame's visible particles to the shared projectile minimap buffer.
@@ -105,12 +110,12 @@ private:
 	void Upload(bool persistentChanged);
 	void DrawInstances() const;
 
-	static InstanceVertex MakeVertex(const Particle& particle);
-	void RebuildAllyVisibility();
+	static InstanceVertex MakeVertex(const ParticleDrawState& particle);
+	void RebuildAllyVisibility(const SimRenderBridge::RenderSnapshot* snapshot);
 
-	void SyncPersistentBuffer();
+	void SyncPersistentBuffer(const SimRenderBridge::RenderSnapshot* snapshot, int frame);
 	void BuildEnemyCells(int frame);
-	void GatherVisibleEnemies(int frame);
+	void GatherVisibleEnemies(const SimRenderBridge::RenderSnapshot* snapshot, int frame);
 
 	Shader::IProgramObject* shader = nullptr;
 	bool usesGeometryShader = false;
@@ -129,7 +134,7 @@ private:
 	std::vector<InstanceVertex> persistentVertices;
 	std::vector<InstanceVertex> transientVertices;
 
-	std::vector<Particle> enemyParticles;
+	std::vector<ParticleDrawState> enemyParticles;
 	std::vector<EnemyCell> enemyCells;
 	spring::unordered_map<std::uint64_t, std::size_t> enemyCellIndices;
 	std::size_t enemyCellCount = 0;
@@ -160,6 +165,7 @@ private:
 	 */
 	std::uint32_t gatheredDrawFrame = 0;
 	int gatheredCamType = -1;
+	int preparedFrame = 0;
 	bool gatheredValid = false;
 };
 
@@ -167,6 +173,7 @@ private:
 extern Renderer* renderer;
 
 /// Null-safe wrappers for the draw call sites.
+void PrepareDraw();
 void Draw(bool drawAboveWater, bool drawBelowWater, bool drawReflection, bool drawRefraction);
 void DrawOnMinimap();
 

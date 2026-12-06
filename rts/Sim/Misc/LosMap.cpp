@@ -9,9 +9,9 @@
 #include "System/SpringMath.h"
 #include "System/float3.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "System/StringUtil.h"
 #include "System/Threading/ThreadPool.h"
-#include "Game/GlobalUnsynced.h" // for myAllyTeam
 
 constexpr float LOS_BONUS_HEIGHT = 5.0f;
 
@@ -436,7 +436,8 @@ void CLosMap::AddRaycast(SLosInstance* instance, int amount)
 		return;
 
 	// inform ReadMap when squares enter LoS
-	const bool visibleInstanceSquares = (instance->allyteam >= 0 && (instance->allyteam == gu->myAllyTeam || gu->spectatingFullView));
+	const auto perspective = SimRenderBridge::SimulationPerspective();
+	const bool visibleInstanceSquares = instance->allyteam >= 0 && (instance->allyteam == perspective.allyTeam || perspective.fullView);
 	const bool updateUnsyncedHeightMap = sendReadmapEvents && visibleInstanceSquares;
 
 	if ((amount > 0) && updateUnsyncedHeightMap) {

@@ -3,6 +3,7 @@
 #include "System/FrameStageProfile.h"
 
 #include "Projectiles.h"
+#include "System/SimRenderBridge.h"
 
 #include "NativeInterface/WasmUiVisibility.h"
 
@@ -50,6 +51,21 @@ static void NativeGetProjectilesInRectangle(const GetProjectilesInRectangleQuery
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		projectileIDs.clear();
+		for (const auto& p : snap->projectiles) {
+			if (!p.synced) continue;
+			if (!WasmUiVisibility::IsProjectileVisible(p, *snap)) continue;
+			if (p.weapon && query->options.excludeWeaponProjectiles) continue;
+			if (p.piece && query->options.excludePieceProjectiles) continue;
+			if (p.pos.x < query->minX || p.pos.x > query->maxX || p.pos.z < query->minZ || p.pos.z > query->maxZ) continue;
+			projectileIDs.push_back(p.id);
+		}
+		result->projectiles = projectileIDs.empty() ? nullptr : projectileIDs.data();
+		result->count = projectileIDs.size();
+		return;
+	}
+
 	const float3 mins(query->minX, 0.0f, query->minZ);
 	const float3 maxs(query->maxX, 0.0f, query->maxZ);
 
@@ -89,6 +105,20 @@ static void NativeGetProjectilesInSphere(const GetProjectilesInSphereQuery* quer
 
 	projectileIDs.clear();
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& p : snap->projectiles) {
+			if (!p.synced) continue;
+			if (!WasmUiVisibility::IsProjectileVisible(p, *snap)) continue;
+			if (p.weapon && query->options.excludeWeaponProjectiles) continue;
+			if (p.piece && query->options.excludePieceProjectiles) continue;
+			if (p.pos.SqDistance(pos) <= radiusSq)
+				projectileIDs.push_back(p.id);
+		}
+		result->projectiles = projectileIDs.empty() ? nullptr : projectileIDs.data();
+		result->count = projectileIDs.size();
+		return;
+	}
+
 	QuadFieldQuery qfq;
 	quadField.GetProjectilesExact(qfq, pos, query->radius);
 	if (qfq.projectiles != nullptr) {
@@ -123,6 +153,15 @@ static void NativeGetProjectilePosition(const GetProjectilePositionQuery* query,
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->position.x = p->pos.x;
+		result->position.y = p->pos.y;
+		result->position.z = p->pos.z;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -143,6 +182,15 @@ static void NativeGetProjectileDirection(const GetProjectileDirectionQuery* quer
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->direction.x = p->dir.x;
+		result->direction.y = p->dir.y;
+		result->direction.z = p->dir.z;
 		return;
 	}
 
@@ -170,6 +218,15 @@ static void NativeGetProjectileVelocity(const GetProjectileVelocityQuery* query,
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->velocity.x = p->speed.x;
+		result->velocity.y = p->speed.y;
+		result->velocity.z = p->speed.z;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -194,6 +251,13 @@ static void NativeGetProjectileGravity(const GetProjectileGravityQuery* query, G
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->gravity.y = p->mygravity;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -213,7 +277,7 @@ static void NativeGetPieceProjectileParams(const GetPieceProjectileParamsQuery* 
 	result->params.spinAngle = 0.0f;
 	result->params.spinSpeed = 0.0f;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -273,6 +337,27 @@ static void NativeGetProjectileTarget(const GetProjectileTargetQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		if (p->targetType == 'u') {
+			if (WasmUiVisibility::FindUnitSnap(*snap, p->targetId, WasmUiVisibility::UnitAccess::Visible) == nullptr)
+				return;
+		} else if (p->targetType == 'f') {
+			if (WasmUiVisibility::FindFeatureSnap(*snap, p->targetId) == nullptr)
+				return;
+		} else if (p->targetType == 'p') {
+			if (WasmUiVisibility::FindProjectileSnap(*snap, p->targetId) == nullptr)
+				return;
+		}
+		result->target.targetType = p->targetType;
+		result->target.targetID = p->targetId;
+		result->target.targetPos.x = p->targetPos.x;
+		result->target.targetPos.y = p->targetPos.y;
+		result->target.targetPos.z = p->targetPos.z;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -320,6 +405,13 @@ static void NativeGetProjectileIsIntercepted(const GetProjectileIsInterceptedQue
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->isIntercepted = p->intercepted;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -339,6 +431,16 @@ static void NativeGetProjectileTimeToLive(const GetProjectileTimeToLiveQuery* qu
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) {
+			result->error = &INVALID_PROJECTILE_ERROR;
+			return;
+		}
+		result->ttl = p->ttl;
 		return;
 	}
 
@@ -365,6 +467,13 @@ static void NativeGetProjectileOwnerID(const GetProjectileOwnerIDQuery* query, G
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->ownerID = p->ownerId;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -384,6 +493,13 @@ static void NativeGetProjectileTeamID(const GetProjectileTeamIDQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->teamID = p->team;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -400,6 +516,13 @@ static void NativeGetProjectileAllyTeamID(const GetProjectileAllyTeamIDQuery* qu
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->allyTeamID = p->allyTeam;
 		return;
 	}
 
@@ -424,6 +547,14 @@ static void NativeGetProjectileType(const GetProjectileTypeQuery* query, GetProj
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->weapon = p->weapon;
+		result->piece = p->piece;
+		return;
+	}
+
 	const CProjectile* proj = WasmUiVisibility::FindProjectile(query->projectileID);
 	if (proj == nullptr) {
 		result->error = &INVALID_PROJECTILE_ERROR;
@@ -441,6 +572,13 @@ static void NativeGetProjectileDefID(const GetProjectileDefIDQuery* query, GetPr
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		result->defID = p->weaponDefId;
 		return;
 	}
 
@@ -477,7 +615,7 @@ static void NativeGetProjectileDamages(const GetProjectileDamagesQuery* query, G
 	result->damages.edgeEffectiveness = 0.0f;
 	result->damages.explosionSpeed = 0.0f;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -526,6 +664,21 @@ static void NativeGetAllProjectiles(const GetAllProjectilesQuery* query, GetAllP
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		projectileIDs.clear();
+		projectileIDs.reserve(snap->projectiles.size());
+		for (const auto& p : snap->projectiles) {
+			if (!p.synced) continue;
+			if (!WasmUiVisibility::IsProjectileVisible(p, *snap)) continue;
+			if (p.weapon && query->options.excludeWeaponProjectiles) continue;
+			if (p.piece && query->options.excludePieceProjectiles) continue;
+			projectileIDs.push_back(p.id);
+		}
+		result->projectiles = projectileIDs.empty() ? nullptr : projectileIDs.data();
+		result->count = projectileIDs.size();
 		return;
 	}
 

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 
 #include "Game/GameHelper.h"
 #include "Lua/LuaCallInCheck.h"
@@ -498,8 +499,14 @@ bool CEventHandler::SyncedActionFallback(const std::string& line, int playerID)
 /******************************************************************************/
 
 template<typename T, typename F, typename... A> void IterateEventClientList(T& list, const F& func, A&&... args) {
+	const bool onSimThread = SimRenderBridge::IsSimThread();
 	for (size_t i = 0; i < list.size(); ) {
 		CEventClient* ec = list[i];
+
+		if (onSimThread && SkipEventClientOnSimThread(ec)) {
+			++i;
+			continue;
+		}
 
 		(ec->*func)(std::forward<A>(args)...);
 
@@ -764,9 +771,52 @@ void CEventHandler::DrawInMiniMapBackground()
 
 
 DRAW_ENTITY_CALLIN(Unit, (const CUnit* unit), (unit))
+
+bool CEventHandler::DrawUnitByID(int id)
+{
+	bool handled = false;
+	for (std::size_t i = 0; i < listDrawUnit.size(); ) {
+		auto* client = listDrawUnit[i];
+		handled |= client->DrawUnitByID(id);
+		i += (i < listDrawUnit.size() && listDrawUnit[i] == client);
+	}
+	return handled;
+}
 DRAW_ENTITY_CALLIN(Feature, (const CFeature* feature), (feature))
+
+bool CEventHandler::DrawFeatureByID(int id)
+{
+	bool handled = false;
+	for (std::size_t i = 0; i < listDrawFeature.size(); ) {
+		auto* client = listDrawFeature[i];
+		handled |= client->DrawFeatureByID(id);
+		i += (i < listDrawFeature.size() && listDrawFeature[i] == client);
+	}
+	return handled;
+}
 DRAW_ENTITY_CALLIN(Shield, (const CUnit* unit, const CWeapon* weapon), (unit, weapon))
+bool CEventHandler::DrawShieldByID(int unitId, int weaponId)
+{
+	bool handled = false;
+	for (std::size_t i = 0; i < listDrawShield.size(); ) {
+		auto* client = listDrawShield[i];
+		handled |= client->DrawShieldByID(unitId, weaponId);
+		i += (i < listDrawShield.size() && listDrawShield[i] == client);
+	}
+	return handled;
+}
+
 DRAW_ENTITY_CALLIN(Projectile, (const CProjectile* projectile), (projectile))
+bool CEventHandler::DrawProjectileByID(int id)
+{
+	bool handled = false;
+	for (std::size_t i = 0; i < listDrawProjectile.size(); ) {
+		auto* client = listDrawProjectile[i];
+		handled |= client->DrawProjectileByID(id);
+		i += (i < listDrawProjectile.size() && listDrawProjectile[i] == client);
+	}
+	return handled;
+}
 DRAW_ENTITY_CALLIN(Material, (const LuaMaterial* material), (material))
 
 /******************************************************************************/

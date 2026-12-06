@@ -95,14 +95,13 @@ void log_enable_and_disable(const bool enable);
 #endif
 
 #ifdef __cplusplus
-#include <array>
+#include <vector>
 
 
 /**
- * Returns the registered sections.
- * This is simply to be more C++ friendly.
+ * Returns a snapshot of the registered sections.
  */
-const char** log_filter_section_getRegisteredSet();
+std::vector<const char*> log_filter_section_getRegisteredSet();
 
 const char* log_filter_section_getSectionCString(const char* section_cstr_tmp);
 

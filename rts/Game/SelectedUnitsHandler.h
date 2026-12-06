@@ -32,6 +32,7 @@ public:
 	void NetSelect(std::vector<int>& s, int playerId);
 	void ClearNetSelect(int playerId);
 	void DependentDied(CObject* o);
+	void CaptureDraw();
 	void Draw();
 
 	struct AvailableCommandsStruct {
@@ -43,10 +44,16 @@ public:
 	void AddUnit(CUnit* unit);
 	void RemoveUnit(CUnit* unit);
 	void ClearSelected();
+	void AddUnitSnapshot(int unitID, bool noSelect);
+	void RemoveUnitSnapshot(int unitID);
+	void ClearSelectedSnapshot();
+	void DetachDeathDependencesForOverlap();
 
 	/// used by MouseHandler.cpp & MiniMap.cpp
 	void HandleUnitBoxSelection(const float4& planeRight, const float4& planeLeft, const float4& planeTop, const float4& planeBottom);
 	void HandleSingleUnitClickSelection(CUnit* unit, bool doInViewTest, bool selectType);
+	void HandleSingleUnitClickSelectionSnapshot(int unitID, bool doInViewTest, bool selectType);
+	int GetDefaultCmdSnapshot(int hitUnitID, int hitFeatureID);
 
 	void ToggleBuildIconsFirst();
 	bool BuildIconsFirst() const { return buildIconsFirst; }

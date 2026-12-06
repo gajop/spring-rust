@@ -16,6 +16,7 @@
 #include "Sim/Misc/TeamHandler.h"
 #include "Sim/Misc/TeamStatistics.h"
 #include "System/Exceptions.h"
+#include "System/SimRenderBridge.h"
 
 #include <sstream>
 #include <fmt/printf.h>
@@ -315,7 +316,8 @@ void CEndGameBox::Draw()
 		}
 	}
 
-	if (gs->PreSimFrame()) {
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	if (snapshot != nullptr ? snapshot->frameNum < 0 : gs->PreSimFrame()) {
 		font->DrawBuffered();
 		return;
 	}
@@ -333,11 +335,8 @@ void CEndGameBox::Draw()
 			xpos += 0.1f;
 		}
 
-		for (int a = 0; a < playerHandler.ActivePlayers(); ++a) {
-			const CPlayer* p = playerHandler.Player(a);
-			const PlayerStatistics& pStats = p->currentStats;
-
-			SNPRINTF(values[0], 100, "%s", p->name.c_str());
+		const auto drawPlayerStats = [&](const std::string& name, const PlayerStatistics& pStats) {
+			SNPRINTF(values[0], 100, "%s", name.c_str());
 
 			if (game->totalGameTime > 0) {
 				SNPRINTF(values[1], 100, "%i", int(pStats.mouseClicks * 60 / game->totalGameTime));
@@ -358,6 +357,15 @@ void CEndGameBox::Draw()
 			}
 
 			ypos -= 0.02f;
+		};
+		if (snapshot != nullptr) {
+			for (const auto& player : snapshot->players)
+				drawPlayerStats(player.name, player.currentStats);
+		} else {
+			for (int a = 0; a < playerHandler.ActivePlayers(); ++a) {
+				const CPlayer* player = playerHandler.Player(a);
+				drawPlayerStats(player->name, player->currentStats);
+			}
 		}
 	} else {
 		if (stats.empty())
@@ -445,15 +453,10 @@ void CEndGameBox::Draw()
 		rbC.AddVertex({{box.x1 + 0.55f, box.y1 + 0.64f, 0.0f}, {1.0f, 1.0f, 1.0f, 0.8f}});
 
 
-		for (int teamNum = 0; teamNum < teamHandler.ActiveTeams(); teamNum++) {
-			const CTeam* team = teamHandler.Team(teamNum);
-
-			if (team->gaia)
-				continue;
-
+		const auto drawTeamLines = [&](int teamNum, SColor color) {
 			{
 				const std::vector<float>& statValues = stats[stat1].values[teamNum];
-				addVertices(rbC, statValues, numPoints, scalex, scaley, team->color);
+				addVertices(rbC, statValues, numPoints, scalex, scaley, color);
 			}
 
 			if (stat2 != -1) {
@@ -462,7 +465,19 @@ void CEndGameBox::Draw()
 				// ditto
 				// glLineStipple(3, 0x5555);
 
-				addVertices(rbC, statValues, numPoints, scalex, scaley, team->color);
+				addVertices(rbC, statValues, numPoints, scalex, scaley, color);
+			}
+		};
+		if (snapshot != nullptr) {
+			for (const auto& team : snapshot->teams) {
+				if (!team.gaia)
+					drawTeamLines(team.teamId, SColor(team.color.data()));
+			}
+		} else {
+			for (int teamNum = 0; teamNum < teamHandler.ActiveTeams(); ++teamNum) {
+				const CTeam* team = teamHandler.Team(teamNum);
+				if (!team->gaia)
+					drawTeamLines(teamNum, SColor(team->color));
 			}
 		}
 
@@ -475,7 +490,7 @@ void CEndGameBox::Draw()
 	font->DrawBuffered();
 }
 
-void CEndGameBox::addVertices(TypedRenderBuffer<VA_TYPE_C> &rbC, const std::vector<float>& statValues, size_t numPoints, float scalex, float scaley, const uint8_t (&color)[4])
+void CEndGameBox::addVertices(TypedRenderBuffer<VA_TYPE_C> &rbC, const std::vector<float>& statValues, size_t numPoints, float scalex, float scaley, SColor color)
 {
 	float v0 = 0.0f;
 	for (size_t a = 0, n = numPoints - 1; a < n; ++a) {
@@ -563,13 +578,8 @@ void CEndGameBox::FillTeamStats()
 	stats.emplace_back("Damage Dealt");
 	stats.emplace_back("Damage Received");
 
-	for (int team = 0; team < teamHandler.ActiveTeams(); team++) {
-		const CTeam* pteam = teamHandler.Team(team);
-
-		if (pteam->gaia)
-			continue;
-
-		for (const auto& si: pteam->statHistory) {
+	const auto addHistory = [&](int team, const std::vector<TeamStatistics>& history) {
+		for (const auto& si : history) {
 			stats[ 0].AddStat(team, 0);
 
 			stats[ 1].AddStat(team, si.metalUsed);
@@ -602,6 +612,18 @@ void CEndGameBox::FillTeamStats()
 
 			stats[21].AddStat(team, si.damageDealt);
 			stats[22].AddStat(team, si.damageReceived);
+		}
+	};
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		for (const auto& team : snapshot->teams) {
+			if (!team.gaia)
+				addHistory(team.teamId, team.finalStats);
+		}
+	} else {
+		for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
+			const CTeam* liveTeam = teamHandler.Team(team);
+			if (!liveTeam->gaia)
+				addHistory(team, liveTeam->statHistory);
 		}
 	}
 }

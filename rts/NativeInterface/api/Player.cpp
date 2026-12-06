@@ -13,6 +13,7 @@
 #include "Game/Players/PlayerHandler.h"
 #include "Game/UI/PlayerRoster.h"
 #include "Sim/Misc/TeamHandler.h"
+#include "System/SimRenderBridge.h"
 
 namespace {
 
@@ -102,22 +103,20 @@ static void NativeGetPlayerRoster(const GetPlayerRosterQuery* query, GetPlayerRo
 		return;
 	}
 
-	const PlayerRoster::SortType oldSortType = playerRoster.GetSortType();
-	playerRoster.SetSortTypeByCode(static_cast<PlayerRoster::SortType>(query->sortMode));
+	static thread_local PlayerRoster simulationRoster;
+	auto& roster = SimRenderBridge::IsSimulationContext() ? simulationRoster : playerRoster;
+	const PlayerRoster::SortType oldSortType = roster.GetSortType();
+	roster.SetSortTypeByCode(static_cast<PlayerRoster::SortType>(query->sortMode));
 
-	const std::vector<int>& playerIndices = playerRoster.GetIndices(query->showPathingPlayers);
-	playerRoster.SetSortTypeByCode(oldSortType);
+	const std::vector<int>& playerIndices = roster.GetIndices(query->showPathingPlayers);
+	roster.SetSortTypeByCode(oldSortType);
 
 	rosterEntries.clear();
 	rosterEntries.reserve(playerIndices.size());
 
-	for (size_t i = 0; i < playerIndices.size(); i++) {
-		const int playerID = playerIndices[i];
-		const CPlayer* p = playerHandler.Player(playerID);
-
-		if (p == nullptr || !p->active) {
-			continue;
-		}
+	const auto appendPlayer = [&](const auto* p, int playerID, const std::string& country) {
+		if (!p->active)
+			return;
 
 		RosterEntry& entry = rosterEntries.emplace_back();
 		entry.name = p->name.c_str();
@@ -131,9 +130,18 @@ static void NativeGetPlayerRoster(const GetPlayerRosterQuery* query, GetPlayerRo
 			? static_cast<float>(p->ping)
 			: p->ping * 0.001f;
 		entry.cpuUsage = p->cpuUsage;
-		entry.country = p->countryCode.empty() ? nullptr : p->countryCode.c_str();
+		entry.country = country.empty() ? nullptr : country.c_str();
 		entry.rank = p->rank;
+	};
 
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	for (const int playerID : playerIndices) {
+		if (snapshot != nullptr) {
+			if (const auto* player = snapshot->FindPlayer(playerID))
+				appendPlayer(player, playerID, player->country);
+		} else if (const auto* player = playerHandler.Player(playerID)) {
+			appendPlayer(player, playerID, player->countryCode);
+		}
 	}
 
 	result->error = nullptr;
@@ -146,7 +154,7 @@ static void NativeGetPlayerTraffic(const GetPlayerTrafficQuery* query, GetPlayer
 {
 	bufferPos = 0;
 
-	if (!PlayerSystemReady()) {
+	if (!PlayerSystemReady() || SimRenderBridge::IsRenderThread()) {
 		result->error = &PLAYER_NOT_AVAILABLE_ERROR;
 		return;
 	}
@@ -196,18 +204,19 @@ static void NativeGetPlayerStatistics(const GetPlayerStatisticsQuery* query, Get
 		return;
 	}
 
-	if (!playerHandler.IsValidPlayer(query->playerID)) {
+	const PlayerStatistics* stats = nullptr;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		if (const auto* player = snapshot->FindPlayer(query->playerID))
+			stats = &player->currentStats;
+	} else if (playerHandler.IsValidPlayer(query->playerID)) {
+		stats = &playerHandler.Player(query->playerID)->currentStats;
+	}
+	if (stats == nullptr) {
 		result->error = &INVALID_PLAYER_ERROR;
 		return;
 	}
 
-	const CPlayer* player = playerHandler.Player(query->playerID);
-	if (player == nullptr) {
-		result->error = &INVALID_PLAYER_ERROR;
-		return;
-	}
-
-	const PlayerStatistics& pStats = player->currentStats;
+	const PlayerStatistics& pStats = *stats;
 	result->error = nullptr;
 	result->stats.mousePixels = pStats.mousePixels;
 	result->stats.mouseClicks = pStats.mouseClicks;

@@ -158,8 +158,9 @@
 //         GL_UNSIGNED_BYTE, image[0].get_mipmap(i));
 // }
 
-#include <cstring>
 #include <cassert>
+#include <cstdint>
+#include <cstring>
 
 #include <nowide/cstdio.hpp>
 
@@ -1220,78 +1221,21 @@ void CDDSImage::flip_blocks_dxtc3(DXTColBlock *line, unsigned int numBlocks) con
 void CDDSImage::flip_dxt5_alpha(DXT5AlphaBlock *block) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-    unsigned char gBits[4][4];
+	// Four rows of four 3-bit indices, packed into six little-endian bytes.
+	std::uint64_t indices = 0;
+	for (unsigned int i = 0; i < sizeof(block->row); ++i)
+		indices |= std::uint64_t{block->row[i]} << (8 * i);
 
-    const unsigned int mask = 0x00000007;          // bits = 00 00 01 11
-    unsigned int bits = 0;
-    memcpy(&bits, &block->row[0], sizeof(unsigned char) * 3);
+	constexpr unsigned int rowBits = 12;
+	constexpr std::uint64_t rowMask = (1u << rowBits) - 1;
+	std::uint64_t flipped = 0;
+	for (unsigned int row = 0; row < 4; ++row) {
+		const auto rowIndices = (indices >> (rowBits * row)) & rowMask;
+		flipped |= rowIndices << (rowBits * (3 - row));
+	}
 
-    gBits[0][0] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[0][1] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[0][2] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[0][3] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[1][0] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[1][1] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[1][2] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[1][3] = (unsigned char)(bits & mask);
-
-    bits = 0;
-    memcpy(&bits, &block->row[3], sizeof(unsigned char) * 3);
-
-    gBits[2][0] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[2][1] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[2][2] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[2][3] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[3][0] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[3][1] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[3][2] = (unsigned char)(bits & mask);
-    bits >>= 3;
-    gBits[3][3] = (unsigned char)(bits & mask);
-
-    memset(block->row, 0, sizeof(unsigned char) * 6);
-
-    unsigned int *pBits = ((unsigned int*) &(block->row[0]));
-
-    *pBits = *pBits | (gBits[3][0] << 0);
-    *pBits = *pBits | (gBits[3][1] << 3);
-    *pBits = *pBits | (gBits[3][2] << 6);
-    *pBits = *pBits | (gBits[3][3] << 9);
-
-    *pBits = *pBits | (gBits[2][0] << 12);
-    *pBits = *pBits | (gBits[2][1] << 15);
-    *pBits = *pBits | (gBits[2][2] << 18);
-    *pBits = *pBits | (gBits[2][3] << 21);
-
-    pBits = ((unsigned int*) &(block->row[3]));
-
-#ifdef MACOS
-    *pBits &= 0x000000ff;
-#else
-    *pBits &= 0xff000000;
-#endif
-
-    *pBits = *pBits | (gBits[1][0] << 0);
-    *pBits = *pBits | (gBits[1][1] << 3);
-    *pBits = *pBits | (gBits[1][2] << 6);
-    *pBits = *pBits | (gBits[1][3] << 9);
-
-    *pBits = *pBits | (gBits[0][0] << 12);
-    *pBits = *pBits | (gBits[0][1] << 15);
-    *pBits = *pBits | (gBits[0][2] << 18);
-    *pBits = *pBits | (gBits[0][3] << 21);
+	for (unsigned int i = 0; i < sizeof(block->row); ++i)
+		block->row[i] = static_cast<unsigned char>(flipped >> (8 * i));
 }
 
 ///////////////////////////////////////////////////////////////////////////////

@@ -1,4 +1,6 @@
 #include "ModelDrawerHelpers.h"
+#include "System/SimRenderBridge.h"
+#include "Rendering/TeamHighlight.h"
 #include "ModelDrawer.h"
 #include "System/float3.h"
 #include "Map/Ground.h"
@@ -103,6 +105,14 @@ void CModelDrawerHelper::PopTransform()
 
 float4 CModelDrawerHelper::GetTeamColor(int team, float alpha)
 {
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* snapTeam = snapshot->FindTeam(team);
+		if (snapTeam == nullptr)
+			return {1.0f, 1.0f, 1.0f, alpha};
+		const auto* color = CTeamHighlight::SnapshotColor(*snapTeam);
+		return {color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, alpha};
+	}
+
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(teamHandler.IsValidTeam(team));
 

@@ -5,6 +5,7 @@
 #include <cmath>
 
 #include "MouseHandler.h"
+#include "TeamDisplayInfo.h"
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
@@ -98,12 +99,11 @@ CQuitBox::CQuitBox()
 	for (int team = 0; team < teamHandler.ActiveTeams(); ++team) {
 		if (team == gu->myTeam)
 			continue;
-		if (teamHandler.Team(team)->gaia)
-			continue;
-		if (teamHandler.Team(team)->isDead)
+		const auto candidate = TeamDisplayInfo::Read(team);
+		if (candidate.gaia || candidate.isDead)
 			continue;
 
-		if (shareTeam == gu->myTeam || teamHandler.Team(shareTeam)->isDead)
+		if (shareTeam == gu->myTeam || TeamDisplayInfo::Read(shareTeam).isDead)
 			shareTeam = team;
 		if (teamHandler.Ally(gu->myAllyTeam, teamHandler.AllyTeam(team))) {
 			noAlliesLeft = false;
@@ -175,12 +175,12 @@ void CQuitBox::Draw()
 	for (int teamNum = startTeam, teamPos = 0; teamNum < MAX_QUIT_TEAMS && teamPos < numTeamsDisp; ++teamNum, ++teamPos) {
 		const int actualTeamNum = teamNum + int(teamNum >= gu->myTeam);
 
-		const CTeam* team = teamHandler.Team(actualTeamNum);
+		const auto team = TeamDisplayInfo::Read(actualTeamNum, true);
 
-		if (team->gaia)
+		if (team.gaia)
 			continue;
 
-		const char* name = team->GetControllerName();
+		const char* name = team.controllerName;
 		const char* ally = "";
 		const char* dead = "";
 
@@ -189,7 +189,7 @@ void CQuitBox::Draw()
 		} else {
 			ally = " <Enemy>";
 		}
-		if (team->isDead)
+		if (team.isDead)
 			dead = " <Dead>";
 
 		if (actualTeamNum == teamHandler.GaiaTeamID()) {
@@ -295,7 +295,7 @@ bool CQuitBox::MousePress(int x, int y, int button)
 	const int teamIdx = startTeam + (box.y1 + teamBox.y2 - my) / 0.025f;
 	const int teamNum = teamIdx + (teamIdx >= gu->myTeam);
 
-	if (teamHandler.IsValidTeam(teamNum) && !teamHandler.Team(teamNum)->isDead) {
+	if (!TeamDisplayInfo::Read(teamNum).isDead) {
 		// we don't want to give everything to the enemy if there are allies left
 		if (noAlliesLeft || (!noAlliesLeft && teamHandler.Ally(gu->myAllyTeam, teamHandler.AllyTeam(teamNum))))
 			shareTeam = teamNum;
@@ -313,21 +313,31 @@ void CQuitBox::MouseRelease(int x, int y, int button)
 	scrolling = false;
 	scrollGrab = 0.0f;
 
-	const CTeam* localTeam = teamHandler.Team(gu->myTeam);
-	const CTeam* recipTeam = teamHandler.Team(shareTeam);
-	const CPlayer* localPlayer = playerHandler.Player(gu->myPlayerNum);
+	const auto localTeam = TeamDisplayInfo::Read(gu->myTeam);
+	const auto recipient = TeamDisplayInfo::Read(shareTeam);
 
 	const bool resign = InBox(mx, my, box + resignBox);
 	const bool   save = InBox(mx, my, box + saveBox);
 	const bool   give = InBox(mx, my, box + giveAwayBox);
 
-	if (resign || (save && !localTeam->isDead) || (give && !recipTeam->isDead && !localTeam->isDead)) {
+	if (resign || (save && !localTeam.isDead) || (give && !recipient.isDead && !localTeam.isDead)) {
+		bool spectator;
+		int playingTeam;
+		if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+			const auto* localPlayer = snapshot->FindPlayer(gu->myPlayerNum);
+			spectator = localPlayer == nullptr || localPlayer->spectator;
+			playingTeam = localPlayer == nullptr ? -1 : localPlayer->team;
+		} else {
+			const auto* localPlayer = playerHandler.Player(gu->myPlayerNum);
+			spectator = localPlayer->spectator;
+			playingTeam = localPlayer->team;
+		}
 		// give away all units (and resources)
-		if (give && !localPlayer->spectator)
-			clientNet->Send(CBaseNetProtocol::Get().SendGiveAwayEverything(gu->myPlayerNum, shareTeam, localPlayer->team));
+		if (give && !spectator)
+			clientNet->Send(CBaseNetProtocol::Get().SendGiveAwayEverything(gu->myPlayerNum, shareTeam, playingTeam));
 
 		// resign, so self-d all units
-		if (resign && !localPlayer->spectator)
+		if (resign && !spectator)
 			clientNet->Send(CBaseNetProtocol::Get().SendResign(gu->myPlayerNum));
 
 		// save current game state
@@ -399,7 +409,7 @@ void CQuitBox::MouseMove(int x, int y, int dx, int dy, int button)
 	if (team >= gu->myTeam)
 		team++;
 
-	if (teamHandler.IsValidTeam(team) && !teamHandler.Team(team)->isDead) {
+	if (!TeamDisplayInfo::Read(team).isDead) {
 		// we don't want to give everything to the enemy if there are allies left
 		if (noAlliesLeft || (!noAlliesLeft && teamHandler.Ally(gu->myAllyTeam, teamHandler.AllyTeam(team)))) {
 			shareTeam=team;

@@ -6,6 +6,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/Exceptions.h"
 #include "System/SafeUtil.h"
+#include "System/SimRenderBridge.h"
 #include "System/Log/ILog.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -44,7 +45,7 @@ void IGroundDecalDrawer::SetDrawDecals(bool v)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 
-	if (groundDecals && v == GetDrawDecals())
+	if (SimRenderBridge::IsRunning() || (groundDecals && v == GetDrawDecals()))
 		return;
 
 	// switched in a running game: the new handler starts empty

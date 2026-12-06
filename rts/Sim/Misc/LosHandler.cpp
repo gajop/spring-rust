@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/SimRenderState.h"
 #include "LosHandler.h"
 
 #include "Sim/Units/Unit.h"
@@ -71,9 +72,9 @@ inline void SLosInstance::Init(int radius, int allyteam, int2 basePos, float bas
 // ILosType
 //////////////////////////////////////////////////////////////////////
 
-size_t ILosType::cacheFails = 1;
-size_t ILosType::cacheHits  = 1;
-size_t ILosType::cacheRefs  = 1;
+std::atomic<size_t> ILosType::cacheFails{1};
+std::atomic<size_t> ILosType::cacheHits{1};
+std::atomic<size_t> ILosType::cacheRefs{1};
 
 constexpr float CLosHandler::defBaseRadarErrorSize;
 constexpr float CLosHandler::defBaseRadarErrorMult;
@@ -247,7 +248,8 @@ inline void ILosType::UpdateUnit(CUnit* unit, bool ignore)
 	if (vit != instanceHashes.end()) {
 		for (SLosInstance* li: vit->second) {
 			if (CanRefInstance(li)) {
-				cacheHits += (algoType == LOS_ALGO_RAYCAST);
+				if (algoType == LOS_ALGO_RAYCAST)
+					cacheHits.fetch_add(1, std::memory_order_relaxed);
 				unit->los[type] = li;
 				RefInstance(li);
 				return;
@@ -256,7 +258,8 @@ inline void ILosType::UpdateUnit(CUnit* unit, bool ignore)
 	}
 
 	// New - create a new one
-	cacheFails += (algoType == LOS_ALGO_RAYCAST);
+	if (algoType == LOS_ALGO_RAYCAST)
+		cacheFails.fetch_add(1, std::memory_order_relaxed);
 	SLosInstance* li = CreateInstance();
 	li->Init(radius, allyteam, baseLos, height, hash);
 	li->refCount++;
@@ -314,7 +317,8 @@ inline void ILosType::RefInstance(SLosInstance* li)
 
 	if (li->isCached) {
 		// reactivate cached instance
-		cacheRefs += (algoType == LOS_ALGO_RAYCAST);
+		if (algoType == LOS_ALGO_RAYCAST)
+			cacheRefs.fetch_add(1, std::memory_order_relaxed);
 		auto it = std::find(losCache.begin(), losCache.end(), li);
 		li->isCached = false;
 		losCache.erase(it);
@@ -684,9 +688,9 @@ void CLosHandler::InitStatic()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// reset globals
-	ILosType::cacheFails = 1;
-	ILosType::cacheHits  = 1;
-	ILosType::cacheRefs  = 1;
+	ILosType::cacheFails.store(1, std::memory_order_relaxed);
+	ILosType::cacheHits.store(1, std::memory_order_relaxed);
+	ILosType::cacheRefs.store(1, std::memory_order_relaxed);
 
 	if (losHandler == nullptr)
 		losHandler = new (losHandlerMem) CLosHandler();
@@ -764,10 +768,13 @@ void CLosHandler::Kill()
 	}
 	LOG_L(L_WARNING, "LosHandler MemUsage: ~%.1fMB", memUsage / (1024.f * 1024.f));*/
 
+	const auto cacheHits = ILosType::cacheHits.load(std::memory_order_relaxed);
+	const auto cacheFails = ILosType::cacheFails.load(std::memory_order_relaxed);
+	const auto cacheRefs = ILosType::cacheRefs.load(std::memory_order_relaxed);
 	LOG("[LosHandler::%s] raycast instance cache-{hits,misses}={%u,%u}; shared=%.0f%%; cached=%.0f%%",
-		__func__, unsigned(ILosType::cacheHits), unsigned(ILosType::cacheFails),
-		100.0f * float(ILosType::cacheHits - ILosType::cacheRefs) / (ILosType::cacheHits + ILosType::cacheFails),
-		100.0f * float(ILosType::cacheRefs) / (ILosType::cacheHits + ILosType::cacheFails)
+		__func__, unsigned(cacheHits), unsigned(cacheFails),
+		100.0f * float(cacheHits - cacheRefs) / (cacheHits + cacheFails),
+		100.0f * float(cacheRefs) / (cacheHits + cacheFails)
 	);
 
 	losTypes.fill(nullptr);
@@ -871,6 +878,7 @@ void CLosHandler::UpdateHeightMapSynced(SRectangle rect)
 
 bool CLosHandler::InLos(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	// NOTE: units are treated differently than world objects in two ways:
 	//   1. they can be cloaked (has to be checked BEFORE all other cases)
@@ -909,6 +917,7 @@ bool CLosHandler::InLos(const CUnit* unit, int allyTeam) const
 
 bool CLosHandler::InAirLos(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	// NOTE: units are treated differently than world objects in two ways:
 	//   1. they can be cloaked (has to be checked BEFORE all other cases)
@@ -943,6 +952,7 @@ bool CLosHandler::InAirLos(const CUnit* unit, int allyTeam) const
 
 bool CLosHandler::InRadar(const float3 pos, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	// position is underwater, only sonar can see it
 	// note: only check jammers when we have a common jammer map, else jammers only apply to objects!
@@ -955,6 +965,7 @@ bool CLosHandler::InRadar(const float3 pos, int allyTeam) const
 
 bool CLosHandler::InRadar(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	// first attempt to discover with sonar:
 	// unit is discoverable by sonar only if not sonarStealth or not sonarJammed
@@ -980,6 +991,7 @@ bool CLosHandler::InRadar(const CUnit* unit, int allyTeam) const
 
 bool CLosHandler::InJammer(const float3 pos, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int jammerAlly = modInfo.separateJammers ? allyTeam : 0;
 
@@ -988,6 +1000,7 @@ bool CLosHandler::InJammer(const float3 pos, int allyTeam) const
 
 bool CLosHandler::InJammer(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (allyTeam == unit->allyteam)
 		return false;
@@ -1000,6 +1013,7 @@ bool CLosHandler::InJammer(const CUnit* unit, int allyTeam) const
 
 bool CLosHandler::InSonarJammer(const float3 pos, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int jammerAlly = modInfo.separateJammers ? allyTeam : 0;
 
@@ -1008,6 +1022,7 @@ bool CLosHandler::InSonarJammer(const float3 pos, int allyTeam) const
 
 bool CLosHandler::InSonarJammer(const CUnit* unit, int allyTeam) const
 {
+	SimRenderBridge::CheckSimAccess();
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (allyTeam == unit->allyteam)
 		return false;

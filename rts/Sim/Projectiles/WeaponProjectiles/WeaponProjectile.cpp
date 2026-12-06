@@ -183,7 +183,8 @@ CWeaponProjectile::CWeaponProjectile(const ProjectileParams& params)
 CWeaponProjectile::~CWeaponProjectile()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	DynDamageArray::DecRef(damages);
+	if (!IsDrawCopy())
+		DynDamageArray::DecRef(damages);
 }
 
 

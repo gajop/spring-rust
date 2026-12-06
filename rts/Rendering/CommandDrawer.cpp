@@ -6,6 +6,7 @@
 #include "Game/UI/CommandColors.h"
 #include "Game/WaitCommandsAI.h"
 #include "Game/WorldDrawBounds.h"
+#include "Sim/Units/BuildInfo.h"
 #include "Map/Ground.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
@@ -24,6 +25,7 @@
 #include "Sim/Units/UnitDefHandler.h"
 #include "System/SpringMath.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 
 static const CUnit* GetTrackableUnit(const CUnit* caiOwner, const CUnit* cmdUnit)
 {
@@ -63,13 +65,48 @@ void CommandDrawer::AddLuaQueuedUnit(const CUnit* unit, int queueDrawDepth) {
 	luaQueuedUnitSet.insert({ unit->id, queueDrawDepth });
 }
 
-void CommandDrawer::DrawLuaQueuedUnitSetCommands() const
+void CommandDrawer::BeginCapture()
 {
-	if (luaQueuedUnitSet.empty())
+	circles.clear();
+	capture = true;
+}
+
+void CommandDrawer::EndCapture()
+{
+	capture = false;
+}
+
+void CommandDrawer::DrawCommandCircle(const float3& center, float radius, const SColor& color, uint32_t resolution) const
+{
+	if (capture)
+		circles.push_back({center, radius, color, resolution});
+	else
+		glSurfaceCircle(center, radius, color, resolution);
+}
+
+void CommandDrawer::DrawCapturedCircles() const
+{
+	if (circles.empty())
 		return;
 
 	glDisable(GL_TEXTURE_2D);
 	glDisable(GL_DEPTH_TEST);
+	glEnable(GL_BLEND);
+	glBlendFunc((GLenum)cmdColors.QueuedBlendSrc(), (GLenum)cmdColors.QueuedBlendDst());
+	glLineWidth(cmdColors.QueuedLineWidth());
+
+	for (const auto& circle : circles)
+		glSurfaceCircle(circle.center, circle.radius, circle.color, circle.resolution);
+
+	glLineWidth(1.0f);
+	glEnable(GL_DEPTH_TEST);
+	circles.clear();
+}
+
+void CommandDrawer::DrawLuaQueuedUnitSetCommands() const
+{
+	if (luaQueuedUnitSet.empty())
+		return;
 
 	lineDrawer.Configure(cmdColors.UseColorRestarts(),
 	                     cmdColors.UseRestartColor(),
@@ -77,13 +114,20 @@ void CommandDrawer::DrawLuaQueuedUnitSetCommands() const
 	                     cmdColors.RestartAlpha());
 	lineDrawer.SetupLineStipple();
 
-	glEnable(GL_BLEND);
-	glBlendFunc((GLenum)cmdColors.QueuedBlendSrc(),
-	            (GLenum)cmdColors.QueuedBlendDst());
-
-	glLineWidth(cmdColors.QueuedLineWidth());
+	if (!capture) {
+		glDisable(GL_TEXTURE_2D);
+		glDisable(GL_DEPTH_TEST);
+		glEnable(GL_BLEND);
+		glBlendFunc((GLenum)cmdColors.QueuedBlendSrc(), (GLenum)cmdColors.QueuedBlendDst());
+		glLineWidth(cmdColors.QueuedLineWidth());
+	}
 
 	for (const auto& [unitID, qDrawDepth] : luaQueuedUnitSet) {
+		if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+			if (const auto* unit = snapshot->FindUnit(unitID))
+				Draw(*snapshot, *unit, qDrawDepth);
+			continue;
+		}
 		const CUnit* unit = unitHandler.GetUnit(unitID);
 
 		if (unit == nullptr || unit->commandAI == nullptr)
@@ -92,8 +136,120 @@ void CommandDrawer::DrawLuaQueuedUnitSetCommands() const
 		Draw(unit->commandAI, qDrawDepth);
 	}
 
-	glLineWidth(1.0f);
-	glEnable(GL_DEPTH_TEST);
+	if (!capture) {
+		glLineWidth(1.0f);
+		glEnable(GL_DEPTH_TEST);
+	}
+}
+
+void CommandDrawer::Draw(const SimRenderBridge::RenderSnapshot& snapshot, const SimRenderBridge::UnitSnap& owner, int queueDrawDepth) const
+{
+	if (!owner.hasCommandAI || !worldDrawBounds::Contains(owner.drawPos))
+		return;
+	lineDrawer.StartPath(owner.drawMidPos, cmdColors.start);
+	if (owner.selfDCountdown != 0)
+		lineDrawer.DrawIconAtLastPos(CMD_SELFD);
+
+	const unsigned depth = queueDrawDepth <= 0 ? owner.commandCount : std::min<unsigned>(queueDrawDepth + 1, owner.commandCount);
+	for (unsigned i = 0; i < depth; ++i) {
+		const auto& command = snapshot.unitCommands[owner.commandOffset + i];
+		const auto params = std::span(snapshot.unitCommandParams).subspan(command.paramOffset, command.paramCount);
+		const int id = command.cmdID;
+		if (id == CMD_WAIT) {
+			Command wait(id, command.options);
+			for (float param : params)
+				wait.PushParam(param);
+			DrawWaitIcon(wait);
+			continue;
+		}
+		if (id == CMD_SELFD) {
+			lineDrawer.DrawIconAtLastPos(id);
+			continue;
+		}
+		if (params.empty())
+			continue;
+
+		float3 position;
+		if (params.size() >= 3) {
+			position = {params[0], params[1], params[2]};
+		} else if (id == CMD_RECLAIM || id == CMD_RESURRECT) {
+			const int targetId = static_cast<int>(params[0]);
+			if (targetId >= int(unitHandler.MaxUnits())) {
+				const auto* feature = snapshot.FindFeature(targetId - unitHandler.MaxUnits());
+				if (feature == nullptr)
+					continue;
+				position = feature->drawMidPos;
+			} else {
+				const auto* unit = snapshot.FindUnit(targetId);
+				if (unit == nullptr || (!unit->inLosMask.Contains(owner.allyTeam) && !unit->inRadarMask.Contains(owner.allyTeam)))
+					continue;
+				position = unit->drawMidPos + snapshot.GetUnitErrorVector(*unit, owner.allyTeam);
+			}
+		} else {
+			const auto* unit = snapshot.FindUnit(static_cast<int>(params[0]));
+			if (unit == nullptr || (!unit->inLosMask.Contains(owner.allyTeam) && !unit->inRadarMask.Contains(owner.allyTeam)))
+				continue;
+			position = unit->drawMidPos + snapshot.GetUnitErrorVector(*unit, owner.allyTeam);
+		}
+
+		if (id < 0 && owner.isBuilder && params.size() >= 3) {
+			const auto* definition = unitDefHandler->GetUnitDefByID(-id);
+			if (definition != nullptr) {
+				const int facing = params.size() == 4 ? std::abs(int(params[3])) % NUM_FACINGS : FACING_SOUTH;
+				cursorIcons.AddBuildIcon(id, position, owner.team, facing);
+				lineDrawer.DrawLine(position, cmdColors.build);
+				if (definition->extractRange > 0.0f) {
+					lineDrawer.Break(position, cmdColors.build);
+					DrawCommandCircle(position, definition->extractRange, {cmdColors.rangeExtract}, 40);
+					lineDrawer.Restart();
+				}
+			}
+			continue;
+		}
+
+		int icon = id;
+		const float* color = nullptr;
+		bool area = false;
+		switch (id) {
+			case CMD_MOVE: color = cmdColors.move; break;
+			case CMD_FIGHT: color = cmdColors.fight; break;
+			case CMD_PATROL: color = cmdColors.patrol; break;
+			case CMD_GUARD: color = cmdColors.guard; break;
+			case CMD_ATTACK:
+			case CMD_MANUALFIRE:
+				color = cmdColors.attack;
+				if (params.size() >= 3)
+					position.y = CGround::GetHeightReal(position.x, position.z, false) + 3.0f;
+				break;
+			case CMD_RESTORE: color = cmdColors.restore; area = true; break;
+			case CMD_RECLAIM: color = cmdColors.reclaim; area = true; break;
+			case CMD_RESURRECT: color = cmdColors.resurrect; area = true; break;
+			case CMD_REPAIR: color = cmdColors.repair; area = true; break;
+			case CMD_CAPTURE: color = cmdColors.capture; area = true; break;
+			case CMD_LOAD_UNITS:
+			case CMD_LOAD_ONTO: color = cmdColors.load; area = true; break;
+			case CMD_UNLOAD_UNITS:
+			case CMD_UNLOAD_UNIT: color = cmdColors.unload; area = id == CMD_UNLOAD_UNITS; break;
+			default:
+				if (const auto* data = cmdColors.GetCustomCmdData(id)) {
+					icon = data->cmdIconID;
+					color = data->color;
+					area = data->showArea;
+					if (params.size() >= 3)
+						position.y += 3.0f;
+				}
+				break;
+		}
+		if (color == nullptr)
+			continue;
+		lineDrawer.DrawLineAndIcon(icon, position, color);
+		if (area && params.size() >= 4) {
+			lineDrawer.Break(position, color);
+			DrawCommandCircle(position, params[3], {color}, cmdCircleResolution);
+			lineDrawer.RestartWithColor(color);
+		}
+	}
+	lineDrawer.FinishPath();
 }
 
 void CommandDrawer::DrawCommands(const CCommandAI* cai, int queueDrawDepth) const
@@ -207,7 +363,7 @@ void CommandDrawer::DrawAirCAICommands(const CAirCAI* cai, int queueDrawDepth) c
 				lineDrawer.DrawLineAndIcon(cmdID, endPos, cmdColors.attack);
 				lineDrawer.Break(endPos, cmdColors.attack);
 
-				glSurfaceCircle(endPos, ci->GetParam(3), { cmdColors.attack }, cmdCircleResolution);
+				DrawCommandCircle(endPos, ci->GetParam(3), { cmdColors.attack }, cmdCircleResolution);
 
 				lineDrawer.RestartWithColor(cmdColors.attack);
 			} break;
@@ -270,7 +426,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 				// draw metal extraction range
 				if (bi.def->extractRange > 0.0f) {
 					lineDrawer.Break(bi.pos, cmdColors.build);
-					glSurfaceCircle(bi.pos, bi.def->extractRange, { cmdColors.rangeExtract }, 40.0f);
+					DrawCommandCircle(bi.pos, bi.def->extractRange, { cmdColors.rangeExtract }, 40.0f);
 					lineDrawer.Restart();
 				}
 			}
@@ -302,7 +458,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 				lineDrawer.DrawLineAndIcon(cmdID, endPos, cmdColors.restore);
 				lineDrawer.Break(endPos, cmdColors.restore);
 
-				glSurfaceCircle(endPos, ci->GetParam(3), { cmdColors.restore }, cmdCircleResolution);
+				DrawCommandCircle(endPos, ci->GetParam(3), { cmdColors.restore }, cmdCircleResolution);
 
 				lineDrawer.RestartWithColor(cmdColors.restore);
 			} break;
@@ -336,7 +492,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 					lineDrawer.DrawLineAndIcon(cmdID, endPos, color);
 					lineDrawer.Break(endPos, color);
 
-					glSurfaceCircle(endPos, ci->GetParam(3), { color }, cmdCircleResolution);
+					DrawCommandCircle(endPos, ci->GetParam(3), { color }, cmdCircleResolution);
 
 					lineDrawer.RestartWithColor(color);
 				} else {
@@ -370,7 +526,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 					lineDrawer.DrawLineAndIcon(cmdID, endPos, color);
 					lineDrawer.Break(endPos, color);
 
-					glSurfaceCircle(endPos, ci->GetParam(3), { color }, cmdCircleResolution);
+					DrawCommandCircle(endPos, ci->GetParam(3), { color }, cmdCircleResolution);
 
 					lineDrawer.RestartWithColor(color);
 				} else {
@@ -490,7 +646,7 @@ void CommandDrawer::DrawFactoryCAICommands(const CFactoryCAI* cai, int queueDraw
 			// draw metal extraction range
 			if (bi.def->extractRange > 0.0f) {
 				lineDrawer.Break(bi.pos, cmdColors.build);
-				glSurfaceCircle(bi.pos, bi.def->extractRange, { cmdColors.rangeExtract }, 40.0f);
+				DrawCommandCircle(bi.pos, bi.def->extractRange, { cmdColors.rangeExtract }, 40.0f);
 				lineDrawer.Restart();
 			}
 		}
@@ -569,7 +725,7 @@ void CommandDrawer::DrawMobileCAICommands(const CMobileCAI* cai, int queueDrawDe
 					lineDrawer.DrawLineAndIcon(cmdID, endPos, cmdColors.load);
 					lineDrawer.Break(endPos, cmdColors.load);
 
-					glSurfaceCircle(endPos, ci->GetParam(3), { cmdColors.load }, cmdCircleResolution);
+					DrawCommandCircle(endPos, ci->GetParam(3), { cmdColors.load }, cmdCircleResolution);
 
 					lineDrawer.RestartWithColor(cmdColors.load);
 				} else {
@@ -588,7 +744,7 @@ void CommandDrawer::DrawMobileCAICommands(const CMobileCAI* cai, int queueDrawDe
 					lineDrawer.DrawLineAndIcon(cmdID, endPos, cmdColors.unload);
 					lineDrawer.Break(endPos, cmdColors.unload);
 
-					glSurfaceCircle(endPos, ci->GetParam(3), { cmdColors.unload }, cmdCircleResolution);
+					DrawCommandCircle(endPos, ci->GetParam(3), { cmdColors.unload }, cmdCircleResolution);
 
 					lineDrawer.RestartWithColor(cmdColors.unload);
 				}
@@ -639,7 +795,7 @@ void CommandDrawer::DrawDefaultCommand(const Command& c, const CUnit* owner) con
 			} else {
 				lineDrawer.DrawLineAndIcon(dd->cmdIconID, endPos, dd->color);
 				lineDrawer.Break(endPos, dd->color);
-				glSurfaceCircle(endPos, c.GetParam(3), { dd->color }, cmdCircleResolution);
+				DrawCommandCircle(endPos, c.GetParam(3), { dd->color }, cmdCircleResolution);
 				lineDrawer.RestartWithColor(dd->color);
 			}
 
@@ -656,20 +812,18 @@ void CommandDrawer::DrawDefaultCommand(const Command& c, const CUnit* owner) con
 	lineDrawer.DrawLineAndIcon(dd->cmdIconID, unit->GetObjDrawErrorPos(owner->allyteam), dd->color);
 }
 
-void CommandDrawer::DrawQuedBuildingSquares(
-	const CBuilderCAI* cai,
+template<typename Queue, typename IsBuildCommand>
+static void DrawBuildSquareQueue(
+	const Queue& commandQue, IsBuildCommand isBuildCommand,
 	const spring::unordered_set<unsigned int>& cancelledCommandTags,
 	const float* overlapColor
-) const
+)
 {
-	const CCommandQueue& commandQue = cai->commandQue;
-	const auto& buildOptions = cai->buildOptions;
-
 	unsigned int  buildCommands = 0;
 	unsigned int uwaterCommands = 0;
 
 	for (const Command& c: commandQue) {
-		if (buildOptions.find(c.GetID()) == buildOptions.end())
+		if (!isBuildCommand(c.GetID()))
 			continue;
 		BuildInfo bi;
 
@@ -697,7 +851,7 @@ void CommandDrawer::DrawQuedBuildingSquares(
 	unsigned int   linecounter = 0;
 
 	for (const Command& c: commandQue) {
-		if (buildOptions.find(c.GetID()) == buildOptions.end())
+		if (!isBuildCommand(c.GetID()))
 			continue;
 		BuildInfo bi;
 
@@ -816,4 +970,21 @@ void CommandDrawer::DrawQuedBuildingSquares(
 
 		glDisableClientState(GL_VERTEX_ARRAY);
 	}
+}
+
+void CommandDrawer::DrawQuedBuildingSquares(const CBuilderCAI* builder,
+	const spring::unordered_set<unsigned int>& cancelledCommandTags, const float* overlapColor) const
+{
+	DrawBuildSquareQueue(builder->commandQue, [&](int id) { return builder->buildOptions.contains(id); }, cancelledCommandTags, overlapColor);
+}
+
+void CommandDrawer::DrawQueuedBuildingSquares(const SimRenderBridge::RenderSnapshot& snapshot, const SimRenderBridge::UnitSnap& unit,
+	const spring::unordered_set<unsigned int>& cancelledCommandTags, const float* overlapColor) const
+{
+	std::vector<Command> commands;
+	for (const auto& command : std::span(snapshot.unitCommands).subspan(unit.commandOffset, unit.commandCount)) {
+		if (command.cmdID < 0)
+			commands.push_back(command.Decode(snapshot.unitCommandParams));
+	}
+	DrawBuildSquareQueue(commands, [](int id) { return id < 0; }, cancelledCommandTags, overlapColor);
 }

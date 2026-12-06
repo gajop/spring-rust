@@ -6,10 +6,9 @@
 #include <array>
 
 #include "System/float3.h"
-#include "Sim/Projectiles/ExplosionListener.h"
 class CGame;
 
-class IWater : public IExplosionListener
+class IWater
 {
 public:
 	enum WATER_RENDERER {
@@ -34,18 +33,17 @@ public:
 	virtual bool CanDrawReflectionPass() const { return false; }
 	virtual bool CanDrawRefractionPass() const { return false; }
 
-	void ExplosionOccurred(const CExplosionParams& event) override;
-
 	bool DrawReflectionPass() const { return drawReflection; }
 	bool DrawRefractionPass() const { return drawRefraction; }
-	bool BlockWakeProjectiles() const { return (GetID() == WATER_RENDERER_DYNAMIC); }
 	bool& WireFrameModeRef() { return wireFrameMode; }
 
 	static void SetModelClippingPlane(const double* planeEq);
 
 	static void SetWater(int rendererMode); // not enum on purpose, -1 means cycling 
+	static bool BlocksWakeProjectiles();
+	static void NotifyExplosion(const float3& pos, float strength, float size);
 	static auto& GetWater() { return water; }
-	static void KillWater() { water = nullptr; }
+	static void KillWater();
 	static const char* GetWaterName(WATER_RENDERER wr) { return WaterNames[wr]; }
 protected:
 	void DrawReflections(const double* clipPlaneEqs, bool drawGround, bool drawSky);

@@ -66,6 +66,7 @@
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Weapons/WeaponLoader.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/Log/ILog.h"
 #include "System/Matrix44f.h"
 #include "System/SpringMath.h"
@@ -499,6 +500,8 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 
 	// pre-destruction event; unit may be kept around for its death sequence
 	spring::game_perf::Count(spring::game_perf::Event::Destroyed);
+	if (SimRenderBridge::IsSimThread())
+		SimRenderBridge::CaptureDyingUnit(this);
 	eventHandler.UnitDestroyed(this, attacker, weaponDefID);
 	eoh->UnitDestroyed(*this, attacker, weaponDefID);
 
@@ -1968,6 +1971,15 @@ void CUnit::CalculateTerrainType()
 bool CUnit::SetGroup(CGroup* newGroup, bool autoSelect)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (SimRenderBridge::IsSimThread()) {
+		if (newGroup == nullptr) {
+			SimRenderBridge::DeferredRenderAction act;
+			act.kind = SimRenderBridge::DeferredRenderAction::Kind::ClearUnitGroup;
+			act.intArg = id;
+			SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+		}
+		return true;
+	}
 	CGroup* group = GetGroup();
 
 	if (group != nullptr)

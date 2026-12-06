@@ -3,6 +3,7 @@
 #ifndef QUAD_FIELD_H
 #define QUAD_FIELD_H
 
+#include "System/SimRenderState.h"
 #include <algorithm>
 #include <array>
 #include <vector>
@@ -92,6 +93,10 @@ public:
 	void GetQuadsRectangle(QuadFieldQuery& qfq, const float3& mins, const float3& maxs);
 	void GetQuadsOnRay(QuadFieldQuery& qfq, const float3& start, const float3& dir, float length);
 	void GetQuadsOnWideRay(QuadFieldQuery& qfq, const float3& start, const float3& dir, float length, float width);
+
+	// Geometry-only queries, with caller-owned storage for snapshot readers.
+	void CollectQuads(std::vector<int>& quads, float3 pos, float radius) const;
+	void CollectQuadsOnRay(std::vector<int>& quads, const float3& start, const float3& dir, float length) const;
 
 	void GetUnitsAndFeaturesColVol(
 		const float3& pos,
@@ -254,10 +259,12 @@ public:
 	};
 
 	const Quad& GetQuad(unsigned i) const {
+		SimRenderBridge::CheckSimAccess();
 		assert(i < baseQuads.size());
 		return baseQuads[i];
 	}
 	const Quad& GetQuadAt(unsigned x, unsigned z) const {
+		SimRenderBridge::CheckSimAccess();
 		assert(unsigned(numQuadsX * z + x) < baseQuads.size() || baseQuads.IsSparse());
 		return baseQuads[numQuadsX * z + x];
 	}
@@ -269,7 +276,7 @@ public:
 	// A conservative high-water bound; features may enlarge it too. It only
 	// changes query work, never the result or quad membership.
 	void TrackSolidMidPosOffset(const float3& offset) { maxSolidMidPosOffsetSq = std::max(maxSolidMidPosOffsetSq, offset.SqLength()); }
-	float GetMaxSolidMidPosOffset() const { return math::sqrt(maxSolidMidPosOffsetSq); }
+	float GetMaxSolidMidPosOffset() const { SimRenderBridge::CheckSimAccess(); return math::sqrt(maxSolidMidPosOffsetSq); }
 
 	int GetQuadSizeX() const { return quadSizeX; }
 	int GetQuadSizeZ() const { return quadSizeZ; }

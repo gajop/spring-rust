@@ -5,6 +5,8 @@
 #ifndef TEAMHANDLER_H
 #define TEAMHANDLER_H
 
+#include "System/SimRenderState.h"
+
 #include "System/creg/creg_cond.h"
 #include "Team.h"
 #include "AllyTeam.h"
@@ -37,6 +39,7 @@ public:
 	 */
 	CTeam* Team(int i)
 	{
+		SimRenderBridge::CheckSimAccess();
 		assert(i >=            0);
 		assert(i <  teams.size());
 		return &teams[i];
@@ -50,7 +53,11 @@ public:
 	 *
 	 * Returns ally at [a][b]
 	 */
-	bool Ally(int a, int b) const { return allyTeams[a].allies[b]; }
+	bool Ally(int a, int b) const {
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr())
+			return SnapshotAlly(*snap, a, b);
+		return allyTeams[a].allies[b];
+	}
 
 	/**
 	 * @brief ally team
@@ -59,8 +66,13 @@ public:
 	 *
 	 * returns the team2ally at given index
 	 */
-	int AllyTeam(int team) const { return teams[team].teamAllyteam; }
-	::AllyTeam& GetAllyTeam(size_t id) { return allyTeams[id]; };
+	int AllyTeam(int team) const {
+		if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+			return SnapshotAllyTeam(*snapshot, team);
+		SimRenderBridge::CheckSimAccess();
+		return teams[team].teamAllyteam;
+	}
+	::AllyTeam& GetAllyTeam(size_t id) { SimRenderBridge::CheckSimAccess(); return allyTeams[id]; };
 
 	bool ValidAllyTeam(size_t id) const
 	{
@@ -75,7 +87,7 @@ public:
 	 *
 	 * Tests whether teams are allied
 	 */
-	bool AlliedTeams(int teamA, int teamB) const { return allyTeams[AllyTeam(teamA)].allies[AllyTeam(teamB)]; }
+	bool AlliedTeams(int teamA, int teamB) const { return Ally(AllyTeam(teamA), AllyTeam(teamB)); }
 
 	/**
 	 * @brief allied allyteams
@@ -85,7 +97,7 @@ public:
 	 *
 	 * Tests whether allyteams are allied
 	 */
-	bool AlliedAllyTeams(int allyA, int allyB) const { return allyTeams[allyA].allies[allyB]; }
+	bool AlliedAllyTeams(int allyA, int allyB) const { return Ally(allyA, allyB); }
 
 
 	/**
@@ -141,6 +153,7 @@ public:
 		return ((id >= 0) && (id < ActiveTeams()));
 	}
 	bool IsActiveTeam(int id) const {
+		SimRenderBridge::CheckSimAccess();
 		return (IsValidTeam(id) && !teams[id].isDead);
 	}
 
@@ -161,6 +174,8 @@ public:
 	bool TransferTeamMaxUnits(CTeam* fromTeam, CTeam* toTeam, int transferAmnt);
 
 private:
+	static bool SnapshotAlly(const SimRenderBridge::RenderSnapshot& snap, int a, int b);
+	static int SnapshotAllyTeam(const SimRenderBridge::RenderSnapshot& snapshot, int team);
 	void HandleFrameExcess();
 
 	/**

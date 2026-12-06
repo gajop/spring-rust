@@ -2,6 +2,7 @@
 
 #include "System/FrameStageProfile.h"
 #include "WasmCoreHost.h"
+#include "System/SimRenderBridge.h"
 #include "System/GamePerformanceLog.h"
 #include "System/TimeProfiler.h"
 #include "System/Log/ILog.h"
@@ -271,7 +272,8 @@ WasmCoreHost::~WasmCoreHost()
 	// The host owns the backend object, so every script must stop referring to
 	// it before the backend member is destroyed. This also covers direct host
 	// registry teardown paths which do not pass through WasmInterfaceSystem.
-	if (unitScriptEngine != nullptr)
+	// Overlap removes render hosts from the script engine before starting the worker.
+	if (unitScriptEngine != nullptr && !SimRenderBridge::IsRenderThread())
 		unitScriptEngine->RemoveCusBackend(this);
 	pendingCusCalls.clear();
 }
@@ -463,15 +465,18 @@ void WasmCoreHost::DeliverJobResults(std::span<const WasmSyncedJobs::Delivery> d
 			host->Fault("Wasm job result delivery budget exhausted");
 			continue;
 		}
+		const bool touchRml = !SimRenderBridge::IsSimThread();
 		struct Scope {
 			WasmExecutionBudget& budget;
+			bool touchRml;
 			void* previousOwner;
 			bool previousMenuPhase;
 			bool active = true;
 			void Finish() { if (active) { budget.LeaveCallback(); active = false; } }
-			~Scope() { Finish(); RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase); }
-		} scope{budget, RmlGui::GetCurrentContextOwner(), RmlGui::IsCurrentContextMenuPhase()};
-		RmlGui::SetCurrentContextOwner(host, host->IsMenuEnvironment());
+			~Scope() { Finish(); if (touchRml) RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase); }
+		} scope{budget, touchRml, touchRml ? RmlGui::GetCurrentContextOwner() : nullptr, touchRml && RmlGui::IsCurrentContextMenuPhase()};
+		if (touchRml)
+			RmlGui::SetCurrentContextOwner(host, host->IsMenuEnvironment());
 		WasmUiVisibility::ConditionalScopedContext uiContext(host->environment == WasmEnvironment::UI);
 		std::array<wasmtime_val_raw_t, 4> slots{};
 		auto* context = wasmtime_store_context(b.store);
@@ -699,6 +704,8 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 		error = "Core Wasm host could not create a linker";
 		return false;
 	}
+	backend->bindings.Host().restrictRenderAccess = !synced &&
+		(SimRenderBridge::IsRunning() || SimRenderBridge::IsEnabled());
 	if (!backend->bindings.RegisterImports(backend->linker, error)) {
 		error = "Core Wasm import registration failed: " + error;
 		return false;
@@ -838,6 +845,10 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 			backend->cusCallNamed.Present() || backend->cusTick.Present() ||
 			backend->cusDetach.Present();
 		if (hasTransport) {
+			if (!synced && SimRenderBridge::IsRunning()) {
+				error = "Unsynced Core Wasm unit script transport is unavailable during SimRenderOverlap";
+				return false;
+			}
 			if (!backend->cusInit.Present() || !backend->cusBuffer.Present() ||
 				!backend->cusBufferSize.Present()) {
 				error = "Core Wasm CUS exports are incomplete; expected init, buffer, "
@@ -946,13 +957,16 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 		if (registered->ResetBudgetImpl(error)) {
 			auto& budget = registered->backend->hot.budget;
 			if (budget.EnterCallback(true)) {
+				const bool touchRml = !SimRenderBridge::IsSimThread();
 				struct Scope {
 					WasmExecutionBudget& budget;
+					bool touchRml;
 					void* owner;
 					bool menu;
-					~Scope() { budget.LeaveCallback(); RmlGui::SetCurrentContextOwner(owner, menu); }
-				} scope{budget, RmlGui::GetCurrentContextOwner(), RmlGui::IsCurrentContextMenuPhase()};
-				RmlGui::SetCurrentContextOwner(registered, registered->IsMenuEnvironment());
+					~Scope() { budget.LeaveCallback(); if (touchRml) RmlGui::SetCurrentContextOwner(owner, menu); }
+				} scope{budget, touchRml, touchRml ? RmlGui::GetCurrentContextOwner() : nullptr, touchRml && RmlGui::IsCurrentContextMenuPhase()};
+				if (touchRml)
+					RmlGui::SetCurrentContextOwner(registered, registered->IsMenuEnvironment());
 				WasmUiVisibility::ConditionalScopedContext uiContext(environment == WasmEnvironment::UI);
 				initialized = sdkInitialize.Call(context, nullptr, 0, error)
 					&& !registered->backend->hot.faulted;
@@ -1021,8 +1035,19 @@ bool WasmCoreHost::HasModule(std::string_view moduleName)
 	return Find(moduleName) != nullptr;
 }
 
+bool WasmCoreHost::SupportsOverlap(const WasmCoreHost* host)
+{
+#if defined(RECOIL_WASMTIME_AVAILABLE)
+	return host == nullptr || WasmEnvironmentMatrix::Policy(host->environment).synced ||
+		(!host->backend->hasCus && host->backend->bindings.Host().restrictRenderAccess);
+#else
+	return host == nullptr;
+#endif
+}
+
 bool WasmCoreHost::ModuleFaulted(std::string_view moduleName)
 {
+	std::lock_guard registryLock(RegistryMutex());
 	const WasmCoreHost* host = Find(moduleName);
 	return host != nullptr && host->backend != nullptr && host->backend->hot.faulted;
 }
@@ -1034,14 +1059,18 @@ void WasmCoreHost::Fault(std::string reason)
 		return;
 	backend->hot.faulted = true;
 	backend->faultReason = reason.empty() ? "Core Wasm module faulted" : std::move(reason);
-	DropPendingCusCalls();
-	if (unitScriptEngine != nullptr)
-		unitScriptEngine->CancelCusBackend(this);
+	// Synced unit scripts are owned by the worker for the entire match.
+	if (!SimRenderBridge::IsRunning() || SimRenderBridge::IsSimThread()) {
+		DropPendingCusCalls();
+		if (unitScriptEngine != nullptr)
+			unitScriptEngine->CancelCusBackend(this);
+	}
 	++PendingFaultCount();
 }
 
 bool WasmCoreHost::FaultModule(std::string_view moduleName, std::string reason)
 {
+	std::lock_guard registryLock(RegistryMutex());
 	WasmCoreHost* host = Find(moduleName);
 	if (host == nullptr)
 		return false;
@@ -2028,12 +2057,14 @@ bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan
 	}
 #endif
 #if defined(RECOIL_WASMTIME_AVAILABLE)
-	void* previousOwner = RmlGui::GetCurrentContextOwner();
-	const bool previousMenuPhase = RmlGui::IsCurrentContextMenuPhase();
-	if (plan != nullptr && plan->host != nullptr)
+	const bool touchRml = !SimRenderBridge::IsSimThread();
+	void* previousOwner = touchRml ? RmlGui::GetCurrentContextOwner() : nullptr;
+	const bool previousMenuPhase = touchRml && RmlGui::IsCurrentContextMenuPhase();
+	if (touchRml && plan != nullptr && plan->host != nullptr)
 		RmlGui::SetCurrentContextOwner(plan->host, plan->host->IsMenuEnvironment());
 	const bool success = recoil::wasm::core::DispatchPlan(plan, query, result, error);
-	RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase);
+	if (touchRml)
+		RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase);
 	if (plan != nullptr && plan->host != nullptr)
 		plan->host->FlushPendingCusCalls();
 	return success;

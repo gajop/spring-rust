@@ -80,6 +80,7 @@ public:
 		return (GetPosSpeedMod(moveDef, pos.x / SQUARE_SIZE, pos.z / SQUARE_SIZE, moveDir));
 	}
 	static float GetPosSpeedMod(const MoveDef& moveDef, unsigned squareIndex);
+	static float GetMovementOverlaySpeed(const MoveDef& moveDef, int x, int z, bool checkStructures, int thread);
 
 	// tells whether a position is blocked (inaccessible for a given object's MoveDef)
 	static inline BlockType IsBlocked(const MoveDef& moveDef, const float3& pos, const CSolidObject* collider, int thread);

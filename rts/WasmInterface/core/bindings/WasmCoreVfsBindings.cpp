@@ -72,8 +72,8 @@ bool RegisterVfsImports(wasmtime_linker_t* linker, HostState* state,
 	const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32, WASM_I32};
 	const wasm_valkind_t results[] = {WASM_I64};
 	wasm_functype_t* type = MakeFuncType(params, 4, results, 1);
-	wasmtime_error_t* defineError = wasmtime_linker_define_func_unchecked(
-		linker, "spring:vfs", 10, "use-archive", 11, type, UseArchive, state, nullptr);
+	wasmtime_error_t* defineError = DefineCoreImport(
+		linker, "spring:vfs", 10, "use-archive", 11, type, UseArchive, state);
 	wasm_functype_delete(type);
 	if (defineError == nullptr)
 		return true;

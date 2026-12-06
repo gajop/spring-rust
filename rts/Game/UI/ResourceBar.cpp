@@ -9,6 +9,7 @@
 #include "Rendering/Fonts/glFont.h"
 #include "Sim/Misc/TeamHandler.h"
 #include "Net/Protocol/NetProtocol.h"
+#include "System/SimRenderBridge.h"
 #include "System/SpringMath.h"
 
 #include "System/Misc/TracyDefs.h"
@@ -64,14 +65,18 @@ void CResourceBar::Draw()
 	if (!enabled)
 		return;
 
-	const CTeam* myTeam = teamHandler.Team(gu->myTeam);
+	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+	const auto* team = snapshot != nullptr ? snapshot->FindTeam(gu->myTeam) : nullptr;
+	if (snapshot != nullptr && team == nullptr)
+		return;
+	const CTeam* myTeam = team == nullptr ? teamHandler.Team(gu->myTeam) : nullptr;
 
-	const SResourcePack& rpp  = myTeam->resPrevPull;
-	const SResourcePack& rpi  = myTeam->resPrevIncome;
-	const SResourcePack& rsnt = myTeam->resSent;
-	const SResourcePack& rshr = myTeam->resShare;
-	const SResourcePack& rcs  = myTeam->resStorage;
-	const SResourcePack& rcr  = myTeam->res;
+	const auto rpp = team != nullptr ? SResourcePack(team->metalPull, team->energyPull) : myTeam->resPrevPull;
+	const auto rpi = team != nullptr ? SResourcePack(team->metalIncome, team->energyIncome) : myTeam->resPrevIncome;
+	const auto rsnt = team != nullptr ? SResourcePack(team->metalSent, team->energySent) : myTeam->resSent;
+	const auto rshr = team != nullptr ? SResourcePack(team->metalShare, team->energyShare) : myTeam->resShare;
+	const auto rcs = team != nullptr ? SResourcePack(team->metalStorage, team->energyStorage) : myTeam->resStorage;
+	const auto rcr = team != nullptr ? SResourcePack(team->metal, team->energy) : myTeam->res;
 
 	auto& rb = RenderBuffer::GetTypedRenderBuffer<VA_TYPE_C>();
 	auto& shader = rb.GetShader();
@@ -208,15 +213,20 @@ bool CResourceBar::MousePress(int x, int y, int button)
 	moveBox = true;
 
 	if (!gu->spectating) {
+		const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
+		const auto* team = snapshot != nullptr ? snapshot->FindTeam(gu->myTeam) : nullptr;
+		if (snapshot != nullptr && team == nullptr)
+			return true;
+		const auto share = team != nullptr ? SResourcePack(team->metalShare, team->energyShare) : teamHandler.Team(gu->myTeam)->resShare;
 		if (InBox(mx, my, box + metalBox)) {
 			moveBox = false;
 			const float metalShare = std::clamp((mx - (box.x1 + metalBox.x1)) / (metalBox.x2 - metalBox.x1), 0.f, 1.f);
-			clientNet->Send(CBaseNetProtocol::Get().SendSetShare(gu->myPlayerNum, gu->myTeam, metalShare, teamHandler.Team(gu->myTeam)->resShare.energy));
+			clientNet->Send(CBaseNetProtocol::Get().SendSetShare(gu->myPlayerNum, gu->myTeam, metalShare, share.energy));
 		}
 		if (InBox(mx, my, box + energyBox)) {
 			moveBox = false;
 			const float energyShare = std::clamp((mx - (box.x1 + energyBox.x1)) / (energyBox.x2 - energyBox.x1), 0.f, 1.f);
-			clientNet->Send(CBaseNetProtocol::Get().SendSetShare(gu->myPlayerNum, gu->myTeam, teamHandler.Team(gu->myTeam)->resShare.metal, energyShare));
+			clientNet->Send(CBaseNetProtocol::Get().SendSetShare(gu->myPlayerNum, gu->myTeam, share.metal, energyShare));
 		}
 	}
 

@@ -37,6 +37,7 @@ public:
 	static bool AnyActive();
 	static bool AnyActive(WasmEnvironment environment);
 	static bool HasModule(std::string_view moduleName);
+	static bool SupportsOverlap(const WasmCoreHost* host);
 	static bool ModuleFaulted(std::string_view moduleName);
 
 	static WasmCoreCallin ResolveCallin(std::string_view name);

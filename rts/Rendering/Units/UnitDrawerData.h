@@ -17,6 +17,10 @@ namespace GL {
 	struct GeometryBuffer;
 }
 
+namespace SimRenderBridge {
+	struct RenderSnapshot;
+}
+
 class GhostSolidObject {
 	CR_DECLARE_STRUCT(GhostSolidObject)
 public:
@@ -26,6 +30,7 @@ public:
 	void PostLoad();
 	// (re)allocate and fill the batched-draw world transform slot from pos/facing
 	void InitWorldTransform();
+	static Transform WorldTransform(const float3& pos, int facing);
 public:
 	std::string modelName;
 
@@ -149,6 +154,7 @@ public:
 	void AddTempDrawUnit(const TempDrawUnit& tempDrawUnit);
 
 	void UpdateGhostedBuildings();
+	void CaptureGhosts(SimRenderBridge::RenderSnapshot& snapshot) const;
 	void UpdateUnitIconsByUnitDef(const UnitDef* ud);
 public:
 	void UpdateCurrentUnitIcon(const CUnit* unit);

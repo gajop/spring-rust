@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -17,14 +18,19 @@
 #include "WasmRuntime.h"
 
 struct NativeInterface;
+class NativeInterfaceSystem;
 class WasmCoreHost;
 enum class WasmCoreCallin : std::uint16_t;
 namespace recoil::wasm::core { struct WasmCoreDispatchPlan; }
 
+namespace SimRenderBridge {
+	struct DeferredWasmEvent;
+}
+
 class WasmInterfaceSystem {
 public:
 	explicit WasmInterfaceSystem(NativeInterface* nativeInterface,
-		WasmRuntimeConfig runtimeConfig = {});
+		WasmRuntimeConfig runtimeConfig = {}, NativeInterfaceSystem* nativeSystem = nullptr);
 	~WasmInterfaceSystem();
 
 	WasmInterfaceSystem(const WasmInterfaceSystem&) = delete;
@@ -49,6 +55,7 @@ public:
 		std::string& error);
 	void UnloadAll();
 	void Update();
+	bool PrepareOverlap();
 	// Advance every synced Core guest exactly once at the simulation frame
 	// boundary. This is separate from Update(), which runs on the unsynced
 	// render/update path and cannot drive deterministic CUS tasks.
@@ -67,6 +74,7 @@ public:
 		std::span<const CoreCallinInvocation> invocations, void* nativeResult,
 		bool& handled, std::string& error);
 	bool DispatchSyncedMessage(std::string_view message, std::string& error);
+	void ReplayDeferredEvents(std::span<const SimRenderBridge::DeferredWasmEvent> events);
 
 	std::size_t ModuleCount() const;
 	bool HasModules(WasmEnvironment environment) const;
@@ -113,7 +121,7 @@ private:
 			Range perEnvironment[kEnvironmentCount];
 		};
 
-		void Rebuild(const std::vector<CoreModuleRecord>& modules);
+		void Rebuild(const std::vector<CoreModuleRecord>& modules, bool renderOnly = false);
 		const CallinRoute& Route(WasmCoreCallin callin) const;
 		// Entries are resolved dispatch plans, not module handles: a dispatch
 		// reads the plan and calls the guest, with no lookup in between.
@@ -128,21 +136,27 @@ private:
 	};
 
 	const CoreSubscriberIndex& Subscribers();
-	void InvalidateSubscribers() { coreSubscribersDirty = true; }
+	void InvalidateSubscribers();
 	bool DispatchIgnoredCallin(WasmCoreCallin callin,
 		const CoreSubscriberIndex::CallinRoute& route, const void* query,
 		std::uint32_t reachable, std::span<const WasmEnvironment> primary,
 		bool& handled, std::string& error);
 	bool ResetBudgetWindow(bool synced, std::string& error);
 	void RemoveFaultedModules();
+	void RemoveFaultedSyncedBackends();
 	void RemoveFaultedUnsyncedModules() { RemoveFaultedModules(); }
 
 	std::unique_ptr<WasmRuntime> runtime;
 	NativeInterface* nativeInterface = nullptr;
+	NativeInterfaceSystem* nativeSystem = nullptr;
 	std::vector<CoreModuleRecord> coreModules;
+	std::vector<CoreModuleRecord> simModules;
 	// Keep the last good binaries after a fault so a developer can repair and reload them.
 	std::vector<WasmModuleDescriptor> localReloadModules;
 	std::vector<void*> deferredRmlOwners;
 	CoreSubscriberIndex coreSubscribers;
+	CoreSubscriberIndex simSubscribers;
+	std::array<std::atomic<bool>, recoil::wasm::core::CORE_CALLIN_COUNT> renderSubscribers{};
 	bool coreSubscribersDirty = true;
+	bool renderOnlySubscribers = false;
 };

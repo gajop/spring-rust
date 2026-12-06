@@ -241,10 +241,12 @@ public:
 	void LoadSymbols();
 
 	// Initialize the native module
-	void* Initialize();
+	void* Initialize(int jobBudget = -1);
+	void ReplayDeferredCallin(WasmCoreCallin callin, const void* query, bool ui);
 	bool HasNativeFault() const { return m_loggedNativeError; }
 	bool IsInitialized() const { return m_initialized; }
 	bool IsMenuModule() const { return m_menuModule; }
+	bool IsUiModule() const;
 	void ActivateMenu(const std::string& message);
 	void ActivateGame();
 	void* ContextOwner() const { return const_cast<NativeInterfaceEventClient*>(this); }
@@ -258,6 +260,7 @@ public:
 
 	// CEventClient interface
 	bool WantsEvent(const std::string& eventName) override;
+	bool CanRunOnSimThread() const override { return GetSynced() || m_wasmSystem != nullptr; }
 	bool GetFullRead() const override { return true; }
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 
@@ -383,9 +386,13 @@ public:
 	void DrawShadowUnitsLua() override;
 	void DrawShadowFeaturesLua() override;
 	bool DrawUnit(const CUnit* unit) override;
+	bool DrawUnitByID(int id) override;
 	bool DrawFeature(const CFeature* feature) override;
+	bool DrawFeatureByID(int id) override;
 	bool DrawShield(const CUnit* unit, const CWeapon* weapon) override;
+	bool DrawShieldByID(int unitId, int weaponId) override;
 	bool DrawProjectile(const CProjectile* projectile) override;
+	bool DrawProjectileByID(int id) override;
 	bool DrawMaterial(const LuaMaterial* material) override;
 
 	// Unsynced events
@@ -417,6 +424,7 @@ public:
 	bool IsAbove(int x, int y) override;
 	std::string GetTooltip(int x, int y) override;
 	bool DefaultCommand(const CUnit* unit, const CFeature* feature, int& cmd) override;
+	bool DefaultCommandByID(int unitID, int featureID, int& cmd) override;
 	void ActiveCommandChanged(const SCommandDescription* cmdDesc) override;
 	void CameraRotationChanged(const float3& rot) override;
 	void CameraPositionChanged(const float3& pos) override;

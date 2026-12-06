@@ -8,7 +8,9 @@
 #include "WorldDrawer.h"
 
 #include "Rendering/RenderProfile.h"
+#include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDefHandler.h"
+#include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDefHandler.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Rendering/Env/CubeMapHandler.h"
@@ -24,6 +26,8 @@
 #include "Rendering/DebugVisibilityDrawer.h"
 #include "Rendering/LineDrawer.h"
 #include "Rendering/LuaObjectDrawer.h"
+#include "Rendering/SnapshotWorldRenderer.h"
+#include "System/SimRenderBridge.h"
 #include "Rendering/Features/FeatureDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleRenderer.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
@@ -223,8 +227,12 @@ void CWorldDrawer::UpdatePoses()
 	// raycasts them for icon zoom distance.
 	readMap->UpdateDraw(numUpdates == 0);
 	readMapDrawUpdated = true;
-	CUnitDrawer::UpdatePosesStatic();
-	CFeatureDrawer::UpdatePosesStatic();
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		SnapshotWorldRenderer::UpdatePoses(*snap, true);
+	} else {
+		CUnitDrawer::UpdatePosesStatic();
+		CFeatureDrawer::UpdatePosesStatic();
+	}
 }
 
 void CWorldDrawer::Update(bool newSimFrame)
@@ -244,8 +252,15 @@ void CWorldDrawer::Update(bool newSimFrame)
 	// (it updates unitdrawpos which is used for maximized minimap too)
 	// unitDrawer->Update();
 	// lineDrawer.UpdateLineStipple();
-	CUnitDrawer::UpdateStatic();
-	CFeatureDrawer::UpdateStatic();
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		CUnitDrawer::UpdateImplementation();
+		CFeatureDrawer::UpdateImplementation();
+		SnapshotWorldRenderer::CaptureModelPasses(*snap);
+		CUnitDrawer::CaptureGhosts(*snap);
+	} else {
+		CUnitDrawer::UpdateStatic();
+		CFeatureDrawer::UpdateStatic();
+	}
 	projectileDrawer->UpdateDrawFlags();
 
 	if (newSimFrame) {
@@ -268,9 +283,22 @@ void CWorldDrawer::Update(bool newSimFrame)
 
 
 
-void CWorldDrawer::GenerateIBLTextures() const
+void CWorldDrawer::CaptureWorldDraw() const
 {
+	projectileDrawer->CaptureWorldDraw(globalRendering->drawWater && readMap->HasVisibleWater());
+	NanoParticles::PrepareDraw();
+	selectedUnitsHandler.CaptureDraw();
+	commandDrawer->BeginCapture();
+	commandDrawer->DrawLuaQueuedUnitSetCommands();
+	if (configHandler->GetBool("DrawSelectedCommandQueues") &&
+		(cmdColors.AlwaysDrawQueue() || guihandler->GetQueueKeystate()))
+		selectedUnitsHandler.DrawCommands();
+	commandDrawer->EndCapture();
+}
 
+
+void CWorldDrawer::DrawShadows() const
+{
 	if (shadowHandler.ShadowsLoaded()) {
 		SCOPED_TIMER("Draw::World::CreateShadows");
 		SCOPED_GL_DEBUGGROUP("Draw::World::CreateShadows");
@@ -280,7 +308,10 @@ void CWorldDrawer::GenerateIBLTextures() const
 		shadowHandler.CreateShadows();
 		game->SetDrawMode(CGame::gameNormalDraw);
 	}
+}
 
+void CWorldDrawer::UpdateEnvironmentTextures() const
+{
 	RenderProfile::Scope renderProfile(RenderProfile::Pass::Environment);
 	{
 		SCOPED_TIMER("Draw::World::UpdateReflTex");
@@ -353,7 +384,8 @@ void CWorldDrawer::Draw(unsigned int worldFBO) const
 	}
 
 
-	DrawMiscObjects();
+	const bool overlapped = SimRenderBridge::IsRenderThread();
+	DrawMiscObjects(overlapped);
 	DrawBelowWaterOverlay();
 
 	glDisable(GL_FOG);
@@ -389,7 +421,8 @@ void CWorldDrawer::DrawOpaqueObjects() const
 			RenderProfile::Scope renderProfile(RenderProfile::Pass::Foliage);
 			grassDrawer->Draw();
 		}
-		smoothHeightMeshDrawer->Draw(1.0f);
+		if (!SimRenderBridge::IsRenderThread())
+			smoothHeightMeshDrawer->Draw(1.0f);
 	} else {
 		// No terrain (a space game): soft particles must not read a copy that was never
 		// made, whose contents are undefined and on some drivers fade every particle out.
@@ -423,13 +456,24 @@ void CWorldDrawer::DrawOpaqueObjects() const
 				glGenQueries(2, queries);
 			glBeginQuery(GL_SAMPLES_PASSED, queries[frame & 1]);
 		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
-			unitDrawer->Draw(false);
-		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueFeatures);
-			featureDrawer->Draw(false);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
+				SnapshotWorldRenderer::DrawOpaqueUnits(*snap);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueFeatures);
+				SnapshotWorldRenderer::DrawOpaqueFeatures(*snap);
+			}
+		} else {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueUnits);
+				unitDrawer->Draw(false);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::OpaqueFeatures);
+				featureDrawer->Draw(false);
+			}
 		}
 		if (overdraw) {
 			glEndQuery(GL_SAMPLES_PASSED);
@@ -451,9 +495,11 @@ void CWorldDrawer::DrawOpaqueObjects() const
 	{
 		SCOPED_TIMER("Draw::OpaqueObjects::Debug");
 		SCOPED_GL_DEBUGGROUP("Draw::OpaqueObjects::Debug");
-		DebugColVolDrawer::Draw();
 		DebugVisibilityDrawer::DrawWorld();
-		pathDrawer->DrawAll();
+		if (!SimRenderBridge::IsRenderThread()) {
+			DebugColVolDrawer::Draw();
+			pathDrawer->DrawAll();
+		}
 	}
 }
 
@@ -482,13 +528,24 @@ void CWorldDrawer::DrawAlphaObjects() const
 		}
 
 		// draw alpha-objects below water surface (farthest)
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
-			unitDrawer->DrawAlphaPass(false);
-		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
-			featureDrawer->DrawAlphaPass(false);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+				SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+				SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+			}
+		} else {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+				unitDrawer->DrawAlphaPass(false);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+				featureDrawer->DrawAlphaPass(false);
+			}
 		}
 	}
 	{
@@ -531,13 +588,24 @@ void CWorldDrawer::DrawAlphaObjects() const
 		glEnable(GL_CLIP_PLANE3);
 
 		// draw alpha-objects above water surface (closest)
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
-			unitDrawer->DrawAlphaPass(false);
-		}
-		{
-			RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
-			featureDrawer->DrawAlphaPass(false);
+		if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+				SnapshotWorldRenderer::DrawAlphaUnits(*snap);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+				SnapshotWorldRenderer::DrawAlphaFeatures(*snap);
+			}
+		} else {
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaUnits);
+				unitDrawer->DrawAlphaPass(false);
+			}
+			{
+				RenderProfile::Scope renderProfile(RenderProfile::Pass::AlphaFeatures);
+				featureDrawer->DrawAlphaPass(false);
+			}
 		}
 	}
 	{
@@ -551,10 +619,12 @@ void CWorldDrawer::DrawAlphaObjects() const
 	}
 }
 
-void CWorldDrawer::DrawMiscObjects() const
+void CWorldDrawer::DrawMiscObjects(bool overlapped) const
 {
 
-	{
+	if (overlapped) {
+		commandDrawer->DrawCapturedCircles();
+	} else {
 		// note: duplicated in CMiniMap::DrawWorldStuff()
 		commandDrawer->DrawLuaQueuedUnitSetCommands();
 

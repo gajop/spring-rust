@@ -1,11 +1,13 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
-#include <cstdarg>
-#include <cassert>
-
-#include <string>
-
 #include <algorithm>
+#include <array>
+#include <atomic>
+#include <cassert>
+#include <cstdarg>
+#include <mutex>
+#include <shared_mutex>
 #include <stack>
+#include <string>
 
 #include "DefaultFilter.h"
 #include "Level.h"
@@ -36,8 +38,15 @@ struct log_filter_section_compare {
 
 
 namespace log_filter {
-	static int minLogLevel = LOG_LEVEL_ALL;
-	static int repeatLimit = 1;
+	static std::atomic<int> minLogLevel{LOG_LEVEL_ALL};
+	static std::atomic<int> repeatLimit{1};
+
+	// Model loading and other workers log while scripts register or change sections.
+	static std::shared_mutex& SectionMutex()
+	{
+		static std::shared_mutex mutex;
+		return mutex;
+	}
 
 	static size_t numLevels = 0;
 	static size_t numSections = 0;
@@ -96,16 +105,20 @@ static inline void log_filter_checkCompileTimeMinLevel(int level)
 
 
 
-int log_filter_global_getMinLevel() { return log_filter::minLogLevel; }
-void log_filter_global_setMinLevel(int level) { log_filter_checkCompileTimeMinLevel(log_filter::minLogLevel = level); }
+int log_filter_global_getMinLevel() { return log_filter::minLogLevel.load(std::memory_order_relaxed); }
+void log_filter_global_setMinLevel(int level) {
+	log_filter::minLogLevel.store(level, std::memory_order_relaxed);
+	log_filter_checkCompileTimeMinLevel(level);
+}
 
-int log_filter_getRepeatLimit() { return log_filter::repeatLimit; }
-void log_filter_setRepeatLimit(int limit) { log_filter::repeatLimit = limit; }
+int log_filter_getRepeatLimit() { return log_filter::repeatLimit.load(std::memory_order_relaxed); }
+void log_filter_setRepeatLimit(int limit) { log_filter::repeatLimit.store(limit, std::memory_order_relaxed); }
 
 
 
 int log_filter_section_getMinLevel(const char* section)
 {
+	std::shared_lock lock(log_filter::SectionMutex());
 	int level = -1;
 
 	using P = decltype(log_filter::sectionMinLevels)::value_type;
@@ -129,6 +142,7 @@ void log_filter_section_setMinLevel(int level, const char* section)
 {
 	log_filter_checkCompileTimeMinLevel(level);
 
+	std::unique_lock lock(log_filter::SectionMutex());
 	auto& regSecs = log_filter::registeredSections;
 	auto& secLvls = log_filter::sectionMinLevels;
 
@@ -142,10 +156,12 @@ void log_filter_section_setMinLevel(int level, const char* section)
 	const auto registeredSection = std::lower_bound(regSecs.begin(), regSecs.begin() + log_filter::numSections, section, log_filter_section_compare());
 
 	if (log_filter::numLevels >= secLvls.size()) {
+		lock.unlock();
 		LOG_L(L_WARNING, "[%s] too many section-levels", __func__);
 		return;
 	}
 	if (registeredSection == (regSecs.begin() + log_filter::numSections) || strcmp(*registeredSection, section) != 0) {
+		lock.unlock();
 		LOG_L(L_WARNING, "[%s] section \"%s\" is not registered", __func__, section);
 		return;
 	}
@@ -198,26 +214,32 @@ void log_filter_section_setMinLevel(int level, const char* section)
 
 void log_enable_and_disable(const bool enable)
 {
+	static std::mutex mutex;
 	static std::stack<int> oldLevels;
 	int newLevel;
 
-	if (enable) {
-		assert(!oldLevels.empty());
-		newLevel = oldLevels.top();
-		oldLevels.pop();
-	} else {
-		oldLevels.push(log_filter_global_getMinLevel());
-		newLevel = LOG_LEVEL_FATAL;
+	{
+		std::lock_guard lock(mutex);
+		if (enable) {
+			assert(!oldLevels.empty());
+			newLevel = oldLevels.top();
+			oldLevels.pop();
+		} else {
+			oldLevels.push(log_filter_global_getMinLevel());
+			newLevel = LOG_LEVEL_FATAL;
+		}
+		log_filter::minLogLevel.store(newLevel, std::memory_order_relaxed);
 	}
-
-	log_filter_global_setMinLevel(newLevel);
+	log_filter_checkCompileTimeMinLevel(newLevel);
 }
 
 int log_filter_section_getNumRegisteredSections() {
+	std::shared_lock lock(log_filter::SectionMutex());
 	return log_filter::numSections;
 }
 
 const char* log_filter_section_getRegisteredIndex(int index) {
+	std::shared_lock lock(log_filter::SectionMutex());
 	if (index < 0)
 		return nullptr;
 	if (index >= static_cast<int>(log_filter::numSections))
@@ -259,6 +281,7 @@ void log_frontend_register_section(const char* section) {
 	if (LOG_SECTION_IS_DEFAULT(section))
 		return;
 
+	std::unique_lock lock(log_filter::SectionMutex());
 	auto& regSecs = log_filter::registeredSections;
 	auto regSec = std::lower_bound(regSecs.begin(), regSecs.begin() + log_filter::numSections, section, log_filter_section_compare());
 
@@ -316,9 +339,11 @@ void log_frontend_cleanup() {
 
 
 
-const char** log_filter_section_getRegisteredSet()
+std::vector<const char*> log_filter_section_getRegisteredSet()
 {
-	return &log_filter::registeredSections[0];
+	std::shared_lock lock(log_filter::SectionMutex());
+	const auto begin = log_filter::registeredSections.begin();
+	return {begin, begin + log_filter::numSections};
 }
 
 const char* log_filter_section_getSectionCString(const char* section_cstr_tmp)
@@ -327,6 +352,7 @@ const char* log_filter_section_getSectionCString(const char* section_cstr_tmp)
 	static std::array<char[1024], MAX_LOG_SECTIONS> cache;
 	static spring::unordered_map<std::string, size_t> index;
 
+	std::unique_lock lock(log_filter::SectionMutex());
 	// see if str is already mapped to a cache-index
 	const auto str = std::string(section_cstr_tmp);
 	const auto iter = index.find(str);

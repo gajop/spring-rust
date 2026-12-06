@@ -3,6 +3,7 @@
 #include "System/FrameStageProfile.h"
 
 #include "UnitsCommands.h"
+#include "NativeInterface/WasmUiVisibility.h"
 
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
@@ -15,6 +16,7 @@
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/GlobalUnsynced.h"
 #include "Lua/LuaConfig.h"
+#include "System/SimRenderBridge.h"
 #include <algorithm>
 #include <map>
 #include <vector>
@@ -48,8 +50,12 @@ static bool CanIssueOrders()
 	if (!IsReady())
 		return false;
 
-	if (gs->PreSimFrame())
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->frameNum < 0)
+			return false;
+	} else if (gs->PreSimFrame()) {
 		return false;
+	}
 
 	if (gs->noHelperAIs)
 		return false;
@@ -58,6 +64,28 @@ static bool CanIssueOrders()
 	if (gu->spectating && gs->godMode == 0)
 		return false;
 
+	return true;
+}
+
+static bool ConvertCommandSnap(const SimRenderBridge::RenderSnapshot& snap, const SimRenderBridge::CommandSnap& cs, CommandFFI& outCmd)
+{
+	outCmd.cmdID = cs.cmdID;
+	outCmd.options = cs.options;
+	outCmd.tag = cs.tag;
+	outCmd.aiCommandID = cs.aiCmdID;
+	outCmd.timeOut = static_cast<float>(cs.timeOut);
+
+	if (cs.paramCount > 0) {
+		commandParameterStorage.emplace_back();
+		auto& params = commandParameterStorage.back();
+		params.assign(
+			snap.unitCommandParams.begin() + cs.paramOffset,
+			snap.unitCommandParams.begin() + cs.paramOffset + cs.paramCount);
+		outCmd.params = params.data();
+	} else {
+		outCmd.params = nullptr;
+	}
+	outCmd.paramCount = cs.paramCount;
 	return true;
 }
 
@@ -163,6 +191,14 @@ static void NativeGetUnitCommandCount(const GetUnitCommandCountQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
+		result->count = u->commandCount;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -185,6 +221,21 @@ static void NativeGetUnitCommands(const GetUnitCommandsQuery* query, GetUnitComm
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
+		const uint32_t count = std::min(u->commandCount, query->maxCommands);
+		BeginCommandStorage(count);
+		if (count > 0) {
+			for (uint32_t i = 0; i < count; ++i)
+				ConvertCommandSnap(*snap, snap->unitCommands[u->commandOffset + i], commandStorage[i]);
+			result->commands = commandStorage.data();
+		}
+		result->count = count;
 		return;
 	}
 
@@ -223,6 +274,26 @@ static void NativeGetUnitCurrentCommand(const GetUnitCurrentCommandQuery* query,
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
+		const uint32_t qOff = u->isFactory ? u->factoryCmdOffset : u->commandOffset;
+		const uint32_t qCnt = u->isFactory ? u->factoryCmdCount : u->commandCount;
+		int cmdIndex = query->cmdIndex;
+		if (cmdIndex > 0)
+			cmdIndex -= 1;
+		else
+			cmdIndex = static_cast<int>(qCnt) + cmdIndex;
+		if (cmdIndex >= 0 && cmdIndex < static_cast<int>(qCnt)) {
+			BeginCommandStorage(1);
+			ConvertCommandSnap(*snap, snap->unitCommands[qOff + cmdIndex], commandStorage[0]);
+			result->command = commandStorage[0];
+			result->hasCommand = true;
+		}
 		return;
 	}
 
@@ -267,6 +338,38 @@ static void NativeGetFactoryCounts(const GetFactoryCountsQuery* query, GetFactor
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->isFactory) return;
+		int count = query->count;
+		if (count < 0) count = static_cast<int>(u->commandCount);
+		std::map<int, uint32_t> cmdCounts;
+		int processed = 0;
+		for (uint32_t i = 0; i < u->commandCount && processed < count; ++i) {
+			const int id = snap->unitCommands[u->commandOffset + i].cmdID;
+			if (!query->addCmds && id >= 0) continue;
+			cmdCounts[id] += 1;
+			processed++;
+		}
+		if (cmdCounts.empty()) return;
+		integerStorage.clear();
+		countStorage.clear();
+		integerStorage.reserve(cmdCounts.size());
+		countStorage.reserve(cmdCounts.size());
+		uint32_t totalCount = 0;
+		for (const auto& pair : cmdCounts) {
+			integerStorage.push_back(pair.first);
+			countStorage.push_back(pair.second);
+			totalCount += pair.second;
+		}
+		result->info.unitDefIDs = integerStorage.data();
+		result->info.counts = countStorage.data();
+		result->info.uniqueCount = static_cast<uint32_t>(integerStorage.size());
+		result->info.totalCount = totalCount;
 		return;
 	}
 
@@ -338,6 +441,15 @@ static void NativeGetFactoryCommandCount(const GetFactoryCommandCountQuery* quer
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->isFactory)
+			return;
+		result->count = u->commandCount;
+		return;
+	}
+
 	const CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr) {
 		result->error = &INVALID_UNIT_ERROR;
@@ -360,6 +472,22 @@ static void NativeGetFactoryCommands(const GetFactoryCommandsQuery* query, GetFa
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->isFactory)
+			return;
+		const uint32_t count = std::min(u->commandCount, query->maxCommands);
+		BeginCommandStorage(count);
+		if (count > 0) {
+			for (uint32_t i = 0; i < count; ++i)
+				ConvertCommandSnap(*snap, snap->unitCommands[u->commandOffset + i], commandStorage[i]);
+			result->commands = commandStorage.data();
+		}
+		result->count = count;
 		return;
 	}
 
@@ -401,7 +529,7 @@ static void NativeGetFactoryBuggerOff(const GetFactoryBuggerOffQuery* query, Get
 	result->spherical = false;
 	result->forced = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -434,6 +562,21 @@ static void NativeGetCommandQueue(const GetCommandQueueQuery* query, GetCommandQ
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->hasCommandAI) { result->error = &NO_COMMAND_AI_ERROR; return; }
+		const uint32_t count = std::min(u->commandCount, query->maxCommands);
+		BeginCommandStorage(count);
+		if (count > 0) {
+			for (uint32_t i = 0; i < count; ++i)
+				ConvertCommandSnap(*snap, snap->unitCommands[u->commandOffset + i], commandStorage[i]);
+			result->commands = commandStorage.data();
+		}
+		result->count = count;
 		return;
 	}
 
@@ -473,6 +616,22 @@ static void NativeGetFullBuildQueue(const GetFullBuildQueueQuery* query, GetFull
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->isFactory || u->buildQueueCount == 0)
+			return;
+		buildQueueStorage.clear();
+		buildQueueStorage.reserve(u->buildQueueCount);
+		for (uint32_t i = 0; i < u->buildQueueCount; ++i) {
+			const auto& bq = snap->factoryBuildQueues[u->buildQueueOffset + i];
+			buildQueueStorage.push_back({.unitDefID = bq.unitDefID, .numOrdered = bq.numOrdered});
+		}
+		result->entries = buildQueueStorage.data();
+		result->count = static_cast<uint32_t>(buildQueueStorage.size());
 		return;
 	}
 
@@ -516,6 +675,25 @@ static void NativeGetRealBuildQueue(const GetRealBuildQueueQuery* query, GetReal
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Ally);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		if (!u->isFactory || u->commandCount == 0)
+			return;
+		integerStorage.clear();
+		integerStorage.reserve(u->commandCount);
+		for (uint32_t i = 0; i < u->commandCount; ++i) {
+			const int32_t cid = snap->unitCommands[u->commandOffset + i].cmdID;
+			if (cid < 0)
+				integerStorage.push_back(cid);
+		}
+		if (!integerStorage.empty()) {
+			result->unitDefIDs = integerStorage.data();
+			result->count = static_cast<uint32_t>(integerStorage.size());
+		}
 		return;
 	}
 
@@ -565,7 +743,7 @@ static void NativeGetUnitCmdDescs(const GetUnitCmdDescsQuery* query, GetUnitCmdD
 	result->cmdDescs = nullptr;
 	result->count = 0;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -642,7 +820,7 @@ static void NativeFindUnitCmdDesc(const FindUnitCmdDescQuery* query, FindUnitCmd
 	result->cmdIndex = -1;
 	result->found = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -721,6 +899,21 @@ static void NativeGiveOrderToUnit(const GiveOrderToUnitQuery* query, GiveOrderTo
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr || SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect))
+			return;
+		Command cmd;
+		if (!BuildCommandSimple(query->cmdID, query->options, query->params,
+			query->paramCount, query->timeout, cmd)) {
+			result->error = &BUFFER_OVERFLOW_ERROR;
+			return;
+		}
+		selectedUnitsHandler.SendCommandsToUnits({u->id}, {cmd});
+		result->success = true;
+		return;
+	}
+
 	CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr || unit->noSelect)
 		return;
@@ -755,10 +948,18 @@ static void NativeGiveOrderToUnitMap(const GiveOrderToUnitMapQuery* query, GiveO
 	std::vector<int> unitIDs;
 	unitIDs.reserve(query->count);
 
-	for (uint32_t i = 0; i < query->count; ++i) {
-		CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
-		if (unit != nullptr && !unit->noSelect) {
-			unitIDs.push_back(unit->id);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (uint32_t i = 0; i < query->count; ++i) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]);
+				u != nullptr && !SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect))
+				unitIDs.push_back(u->id);
+		}
+	} else {
+		for (uint32_t i = 0; i < query->count; ++i) {
+			CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
+			if (unit != nullptr && !unit->noSelect) {
+				unitIDs.push_back(unit->id);
+			}
 		}
 	}
 
@@ -787,10 +988,18 @@ static void NativeGiveOrderToUnitArray(const GiveOrderToUnitArrayQuery* query, G
 
 	std::vector<int> unitIDs;
 	unitIDs.reserve(query->count);
-	for (uint32_t i = 0; i < query->count; ++i) {
-		CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
-		if (unit != nullptr && !unit->noSelect)
-			unitIDs.push_back(unit->id);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (uint32_t i = 0; i < query->count; ++i) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]);
+				u != nullptr && !SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect))
+				unitIDs.push_back(u->id);
+		}
+	} else {
+		for (uint32_t i = 0; i < query->count; ++i) {
+			CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
+			if (unit != nullptr && !unit->noSelect)
+				unitIDs.push_back(unit->id);
+		}
 	}
 
 	if (!unitIDs.empty()) {
@@ -806,6 +1015,25 @@ static void NativeGiveOrderArrayToUnit(const GiveOrderArrayToUnitQuery* query, G
 
 	if (!CanIssueOrders()) {
 		result->error = &ORDERS_BLOCKED_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr || SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect) || query->commandCount == 0)
+			return;
+		std::vector<Command> commands;
+		commands.reserve(query->commandCount);
+		for (uint32_t i = 0; i < query->commandCount; ++i) {
+			Command cmd;
+			if (!BuildCommand(query->commands[i], cmd)) {
+				result->error = &BUFFER_OVERFLOW_ERROR;
+				return;
+			}
+			commands.push_back(cmd);
+		}
+		selectedUnitsHandler.SendCommandsToUnits({u->id}, commands);
+		result->success = true;
 		return;
 	}
 
@@ -841,10 +1069,18 @@ static void NativeGiveOrderArrayToUnitMap(const GiveOrderArrayToUnitMapQuery* qu
 	std::vector<int> unitIDs;
 	unitIDs.reserve(query->unitCount);
 
-	for (uint32_t i = 0; i < query->unitCount; ++i) {
-		CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
-		if (unit != nullptr && !unit->noSelect) {
-			unitIDs.push_back(unit->id);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (uint32_t i = 0; i < query->unitCount; ++i) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]);
+				u != nullptr && !SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect))
+				unitIDs.push_back(u->id);
+		}
+	} else {
+		for (uint32_t i = 0; i < query->unitCount; ++i) {
+			CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
+			if (unit != nullptr && !unit->noSelect) {
+				unitIDs.push_back(unit->id);
+			}
 		}
 	}
 
@@ -878,10 +1114,18 @@ static void NativeGiveOrderArrayToUnitArray(const GiveOrderArrayToUnitArrayQuery
 
 	std::vector<int> unitIDs;
 	unitIDs.reserve(query->unitCount);
-	for (uint32_t i = 0; i < query->unitCount; ++i) {
-		CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
-		if (unit != nullptr && !unit->noSelect)
-			unitIDs.push_back(unit->id);
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		for (uint32_t i = 0; i < query->unitCount; ++i) {
+			if (const auto* u = snap->FindUnit(query->unitIDs[i]);
+				u != nullptr && !SimRenderBridge::GetRenderUnitNoSelect(u->id, u->noSelect))
+				unitIDs.push_back(u->id);
+		}
+	} else {
+		for (uint32_t i = 0; i < query->unitCount; ++i) {
+			CUnit* unit = unitHandler.GetUnit(query->unitIDs[i]);
+			if (unit != nullptr && !unit->noSelect)
+				unitIDs.push_back(unit->id);
+		}
 	}
 
 	std::vector<Command> commands;

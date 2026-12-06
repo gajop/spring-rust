@@ -104,6 +104,22 @@ float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsign
 	return 0.0f;
 }
 
+float CMoveMath::GetMovementOverlaySpeed(const MoveDef& moveDef, int x, int z, bool checkStructures, int thread)
+{
+	const float speed = GetPosSpeedMod(moveDef, x, z);
+	if (!checkStructures)
+		return speed;
+
+	float scale = 1.0f;
+	for (int y = z; y < z + 2; ++y) {
+		for (int column = x; column < x + 2; ++column) {
+			if (IsBlocked(moveDef, column, y, nullptr, thread) & BLOCK_STRUCTURE)
+				scale -= 0.25f;
+		}
+	}
+	return speed * scale;
+}
+
 float CMoveMath::GetPosSpeedMod(const MoveDef& moveDef, unsigned xSquare, unsigned zSquare, float3 moveDir)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

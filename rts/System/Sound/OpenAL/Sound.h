@@ -4,6 +4,7 @@
 #define _SOUND_H_
 
 #include <atomic>
+#include <mutex>
 #include <string>
 #include <vector>
 #include <al.h>
@@ -41,14 +42,7 @@ public:
 	CSoundSource* GetNextBestSource(bool lock = true) override;
 
 	void NewFrame() override;
-	void UpdateListener(const float3& campos, const float3& camdir, const float3& camup) override {
-		myPos  = campos;
-		camDir = camdir;
-		camUp  = camup;
-
-		// schedule UpdateListenerReal
-		updateListener = true;
-	}
+	void UpdateListener(const float3& position, const float3& direction, const float3& up) override;
 
 	/// @see ConfigHandler::ConfigNotifyCallback
 	void ConfigNotify(const std::string& key, const std::string& value) override;
@@ -67,7 +61,7 @@ public:
 	bool CanLoadSoundDefs() const override { return canLoadDefs; }
 
 	bool LoadSoundDefsImpl(LuaParser* defsParser) override;
-	const float3& GetListenerPos() const override { return myPos; }
+	float3 GetListenerPos() const override;
 
 	ALCdevice* GetCurrentDevice() { return curDevice; }
 	int GetFrameSize() const { return frameSize; }
@@ -121,10 +115,14 @@ private:
 
 	float masterVolume = 0.0f;
 
-	/// unscaled
-	float3 myPos;
-	float3 camDir;
-	float3 camUp;
+	struct ListenerPose {
+		float3 position;
+		float3 direction;
+		float3 up;
+	};
+
+	mutable std::mutex listenerMutex;
+	ListenerPose listenerPose;
 	float3 prevVelocity;
 
 	int pitchAdjustMode = 0;

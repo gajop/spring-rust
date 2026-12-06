@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/SimRenderBridge.h"
 #include <cmath>
 
 #include "GrassDrawer.h"
@@ -358,7 +359,7 @@ void CGrassDrawer::EnableShader(const GrassShaderProgram type) {
 	grassShader->SetFlag("HAVE_SHADOWS", shadowHandler.ShadowsLoaded());
 	grassShader->Enable();
 
-	grassShader->SetUniform("frame", gs->frameNum + globalRendering->timeOffset);
+	grassShader->SetUniform("frame", SimRenderBridge::RenderGameFrame() + globalRendering->timeOffset);
 	grassShader->SetUniform3v("windSpeed", &windSpeed.x);
 	grassShader->SetUniform3v("camPos",    &camera->GetPos().x);
 	grassShader->SetUniform3v("camDir",    &camera->GetDir().x);

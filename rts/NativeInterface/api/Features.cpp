@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Features.h"
+#include "System/SimRenderBridge.h"
 
 #include "NativeInterface/WasmUiVisibility.h"
 
@@ -74,6 +75,10 @@ static void NativeValidFeatureID(const ValidFeatureIDQuery* query, ValidFeatureI
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		result->valid = (WasmUiVisibility::FindFeatureSnap(*snap, query->featureID) != nullptr);
+		return;
+	}
 	result->valid = WasmUiVisibility::FindFeature(query->featureID) != nullptr;
 }
 
@@ -90,6 +95,17 @@ static void NativeGetAllFeatures(const GetAllFeaturesQuery* query, GetAllFeature
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		featureIDs.clear();
+		featureIDs.reserve(snap->features.size());
+		for (const auto& f : snap->features) {
+			if (WasmUiVisibility::IsFeatureVisible(f))
+				featureIDs.push_back(f.id);
+		}
+		result->features = featureIDs.empty() ? nullptr : featureIDs.data();
+		result->count = featureIDs.size();
+		return;
+	}
 	featureIDs.clear();
 
 	for (const auto featureID : featureHandler.GetActiveFeatureIDs()) {
@@ -111,6 +127,18 @@ static void NativeGetFeaturesInRectangle(const GetFeaturesInRectangleQuery* quer
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		featureIDs.clear();
+		snap->ForEachFeatureInBox(query->minX, query->minZ, query->maxX, query->maxZ, [&](const SimRenderBridge::FeatureSnap& f) {
+			if (!WasmUiVisibility::IsFeatureVisible(f)) return;
+			if (f.pos.x < query->minX || f.pos.x > query->maxX || f.pos.z < query->minZ || f.pos.z > query->maxZ) return;
+			featureIDs.push_back(f.id);
+		});
+		result->features = featureIDs.empty() ? nullptr : featureIDs.data();
+		result->count = featureIDs.size();
 		return;
 	}
 
@@ -149,6 +177,18 @@ static void NativeGetFeaturesInSphere(const GetFeaturesInSphereQuery* query, Get
 
 	featureIDs.clear();
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const float r = query->radius;
+		snap->ForEachFeatureInBox(pos.x - r, pos.z - r, pos.x + r, pos.z + r, [&](const SimRenderBridge::FeatureSnap& f) {
+			if (!WasmUiVisibility::IsFeatureVisible(f)) return;
+			if (f.pos.SqDistance(pos) <= radiusSq)
+				featureIDs.push_back(f.id);
+		});
+		result->features = featureIDs.empty() ? nullptr : featureIDs.data();
+		result->count = featureIDs.size();
+		return;
+	}
+
 	QuadFieldQuery qfq;
 	quadField.GetFeaturesExact(qfq, pos, query->radius);
 	if (qfq.features != nullptr) {
@@ -185,6 +225,21 @@ static void NativeGetFeaturesInCylinder(const GetFeaturesInCylinderQuery* query,
 
 	featureIDs.clear();
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const float r = query->radius;
+		snap->ForEachFeatureInBox(pos.x - r, pos.z - r, pos.x + r, pos.z + r, [&](const SimRenderBridge::FeatureSnap& f) {
+			if (!WasmUiVisibility::IsFeatureVisible(f)) return;
+			const float dx = f.pos.x - pos.x;
+			const float dz = f.pos.z - pos.z;
+			const float dy = std::abs(f.pos.y - pos.y);
+			if (dx * dx + dz * dz <= radiusSq && dy <= halfHeight)
+				featureIDs.push_back(f.id);
+		});
+		result->features = featureIDs.empty() ? nullptr : featureIDs.data();
+		result->count = featureIDs.size();
+		return;
+	}
+
 	QuadFieldQuery qfq;
 	quadField.GetFeaturesExact(qfq, pos, query->radius, false);
 	if (qfq.features != nullptr) {
@@ -218,6 +273,13 @@ static void NativeGetFeatureDefID(const GetFeatureDefIDQuery* query, GetFeatureD
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr || f->featureDefId < 0) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->defID = f->featureDefId;
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -235,6 +297,13 @@ static void NativeGetFeatureTeam(const GetFeatureTeamQuery* query, GetFeatureTea
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->teamID = f->team;
 		return;
 	}
 
@@ -258,6 +327,13 @@ static void NativeGetFeatureAllyTeam(const GetFeatureAllyTeamQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->allyTeamID = f->allyTeam;
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -275,6 +351,16 @@ static void NativeGetFeatureHealth(const GetFeatureHealthQuery* query, GetFeatur
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->health.health = f->health;
+		result->health.maxHealth = f->maxHealth;
+		result->health.reclaimLeft = f->reclaimLeft;
+		result->health.resurrectProgress = 0.0f;
 		return;
 	}
 
@@ -302,6 +388,13 @@ static void NativeGetFeatureHeight(const GetFeatureHeightQuery* query, GetFeatur
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->height = (f->model != nullptr) ? f->model->height : f->radius;
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -322,6 +415,13 @@ static void NativeGetFeatureRadius(const GetFeatureRadiusQuery* query, GetFeatur
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->radius = f->radius;
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -339,6 +439,13 @@ static void NativeGetFeatureMass(const GetFeatureMassQuery* query, GetFeatureMas
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->mass = (f->featureDef != nullptr) ? f->featureDef->mass : 0.0f;
 		return;
 	}
 
@@ -365,6 +472,13 @@ static void NativeGetFeaturePosition(const GetFeaturePositionQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->position = {f->pos.x, f->pos.y, f->pos.z};
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -384,6 +498,15 @@ static void NativeGetFeaturePositionExt(const GetFeaturePositionExtQuery* query,
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->position.position    = {f->pos.x, f->pos.y, f->pos.z};
+		result->position.midPosition = {f->midPos.x, f->midPos.y, f->midPos.z};
+		result->position.aimPosition = {f->midPos.x, f->midPos.y, f->midPos.z};
 		return;
 	}
 
@@ -412,6 +535,15 @@ static void NativeGetFeatureSeparation(const GetFeatureSeparationQuery* query, G
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f1 = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID1, true);
+		const auto* f2 = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID2, true);
+		if (f1 == nullptr || f2 == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		const float dist = f1->pos.distance(f2->pos);
+		result->separation = query->positional ? dist : std::max(0.0f, dist - (f1->radius + f2->radius));
 		return;
 	}
 
@@ -445,6 +577,13 @@ static void NativeGetFeatureDirection(const GetFeatureDirectionQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->direction = {f->frontdir.x, f->frontdir.y, f->frontdir.z};
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -470,6 +609,13 @@ static void NativeGetFeatureVelocity(const GetFeatureVelocityQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->velocity = {f->speed.x, f->speed.y, f->speed.z};
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -492,6 +638,13 @@ static void NativeGetFeatureHeading(const GetFeatureHeadingQuery* query, GetFeat
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->heading = f->heading;
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -511,6 +664,17 @@ static void NativeGetFeatureRotation(const GetFeatureRotationQuery* query, GetFe
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		const CMatrix44f m = f->currTra.ToMatrix();
+		const float3 angles = m.GetEulerAnglesLftHand();
+		result->rotation.pitch = angles[CMatrix44f::ANGLE_P];
+		result->rotation.yaw = angles[CMatrix44f::ANGLE_Y];
+		result->rotation.roll = angles[CMatrix44f::ANGLE_R];
 		return;
 	}
 
@@ -538,6 +702,18 @@ static void NativeGetFeatureResources(const GetFeatureResourcesQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->resources.metal = f->metal;
+		result->resources.defMetal = (f->featureDef != nullptr) ? f->featureDef->cost.metal : f->metal;
+		result->resources.energy = f->energy;
+		result->resources.defEnergy = (f->featureDef != nullptr) ? f->featureDef->cost.energy : f->energy;
+		result->resources.reclaimLeft = f->reclaimLeft;
+		result->resources.reclaimTime = (f->featureDef != nullptr) ? f->featureDef->reclaimTime : 0.0f;
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -560,6 +736,19 @@ static void NativeGetFeatureBlocking(const GetFeatureBlockingQuery* query, GetFe
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->blockingState.isBlocking = f->blocking;
+		result->blockingState.isSolidObjectCollidable = (f->collidableState & CSolidObject::CSTATE_BIT_SOLIDOBJECTS) != 0;
+		result->blockingState.isProjectileCollidable = (f->collidableState & CSolidObject::CSTATE_BIT_PROJECTILES) != 0;
+		result->blockingState.isRaySegmentCollidable = (f->collidableState & CSolidObject::CSTATE_BIT_QUADMAPRAYS) != 0;
+		result->blockingState.crushable = f->crushable;
+		result->blockingState.blockEnemyPushing = f->blockEnemyPushing;
+		result->blockingState.blockHeightChanges = f->blockHeightChanges;
 		return;
 	}
 
@@ -590,6 +779,13 @@ static void NativeGetFeatureNoSelect(const GetFeatureNoSelectQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->noSelect = SimRenderBridge::GetRenderFeatureNoSelect(f->id, f->noSelect);
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -606,7 +802,7 @@ static void NativeGetFeatureResurrect(const GetFeatureResurrectQuery* query, Get
 	result->error = nullptr;
 	result->canResurrect = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -635,7 +831,7 @@ static void NativeGetFeatureLastAttackedPiece(const GetFeatureLastAttackedPieceQ
 	result->piece.frame = -1;
 	result->piece.wasHit = false;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -668,6 +864,23 @@ static void NativeGetFeatureCollisionVolumeData(const GetFeatureCollisionVolumeD
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		const CollisionVolume& cv = (f->featureDef != nullptr) ? f->featureDef->collisionVolume : f->selectionVolume;
+		result->volume.scaleX = cv.GetScales().x;
+		result->volume.scaleY = cv.GetScales().y;
+		result->volume.scaleZ = cv.GetScales().z;
+		result->volume.offsetX = cv.GetOffsets().x;
+		result->volume.offsetY = cv.GetOffsets().y;
+		result->volume.offsetZ = cv.GetOffsets().z;
+		result->volume.volumeType = cv.GetVolumeType();
+		result->volume.testType = cv.UseContHitTest() ? 1 : 0;
+		result->volume.primaryAxis = cv.GetPrimaryAxis();
+		result->volume.disabled = cv.IgnoreHits();
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -692,7 +905,7 @@ static void NativeGetFeaturePieceCollisionVolumeData(const GetFeaturePieceCollis
 	bufferPos = 0;
 	result->error = nullptr;
 
-	if (!IsReady()) {
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
@@ -734,6 +947,11 @@ static void NativeClearFeaturesPreviousDrawFlag(const ClearFeaturesPreviousDrawF
 	result->error = nullptr;
 	result->success = false;
 
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
 	if (!IsReady() || featureDrawer == nullptr) {
 		result->error = &NOT_READY_ERROR;
 		return;
@@ -751,6 +969,13 @@ static void NativeGetFeatureNoDraw(const GetFeatureNoDrawQuery* query, GetFeatur
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->noDraw = SimRenderBridge::GetRenderFeatureNoDraw(f->id, f->noDraw);
 		return;
 	}
 
@@ -774,6 +999,13 @@ static void NativeGetFeatureLuaDraw(const GetFeatureLuaDrawQuery* query, GetFeat
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->luaDraw = SimRenderBridge::GetRenderFeatureLuaDraw(f->id, f->luaDraw);
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -791,6 +1023,13 @@ static void NativeGetFeatureEngineDrawMask(const GetFeatureEngineDrawMaskQuery* 
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->mask = SimRenderBridge::GetRenderFeatureEngineDrawMask(f->id, 0xFF);
 		return;
 	}
 
@@ -814,6 +1053,13 @@ static void NativeGetFeatureDrawFlag(const GetFeatureDrawFlagQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->flag = (f->drawFlag != 0);
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -834,6 +1080,13 @@ static void NativeGetFeatureAlwaysUpdateMatrix(const GetFeatureAlwaysUpdateMatri
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		result->update = SimRenderBridge::GetRenderFeatureAlwaysUpdateMat(f->id, f->alwaysUpdateMat);
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -850,6 +1103,15 @@ static void NativeGetFeatureTransformMatrix(const GetFeatureTransformMatrixQuery
 
 	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		const CMatrix44f m = SimRenderBridge::GetRenderFeatureTransform(f->id, f != snap->FindFeature(f->id));
+		for (size_t i = 0; i < 16; ++i)
+			result->matrix.values[i] = m[i];
 		return;
 	}
 
@@ -881,6 +1143,19 @@ static void NativeGetFeatureSelectionVolumeData(const GetFeatureSelectionVolumeD
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		const CollisionVolume& vol = f->selectionVolume;
+		result->data.scales = {vol.GetScales().x, vol.GetScales().y, vol.GetScales().z};
+		result->data.offsets = {vol.GetOffsets().x, vol.GetOffsets().y, vol.GetOffsets().z};
+		result->data.volumeType = vol.GetVolumeType();
+		result->data.primaryAxis = vol.GetPrimaryAxis();
+		result->data.useContHitTest = vol.UseContHitTest();
+		result->data.ignoreHits = vol.IgnoreHits();
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -907,6 +1182,12 @@ static void NativeGetFeatureFireTime(const GetFeatureFireTimeQuery* query, GetFe
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -927,6 +1208,12 @@ static void NativeGetFeatureSmokeTime(const GetFeatureSmokeTimeQuery* query, Get
 		return;
 	}
 
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->featureID, true);
+		if (f == nullptr) { result->error = &INVALID_FEATURE_ERROR; return; }
+		return;
+	}
+
 	const CFeature* feature = WasmUiVisibility::FindFeature(query->featureID);
 	if (feature == nullptr) {
 		result->error = &INVALID_FEATURE_ERROR;
@@ -942,6 +1229,19 @@ static void NativeGetRenderFeatures(const GetRenderFeaturesQuery* query, GetRend
 	result->error = nullptr;
 	result->features = nullptr;
 	result->count = 0;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		featureIDs.clear();
+		for (const auto& f : snap->features) {
+			if (!WasmUiVisibility::IsFeatureVisible(f) || (f.drawFlag & query->drawMask) == 0)
+				continue;
+			featureIDs.push_back(f.id);
+		}
+		result->features = featureIDs.empty() ? nullptr : featureIDs.data();
+		(void)query->sendMask;
+		result->count = featureIDs.size();
+		return;
+	}
 
 	if (!IsReady() || featureDrawer == nullptr) {
 		result->error = &NOT_READY_ERROR;
@@ -973,6 +1273,12 @@ static void NativeGetRenderFeaturesDrawFlagChanged(const GetRenderFeaturesDrawFl
 	result->error = nullptr;
 	result->features = nullptr;
 	result->count = 0;
+
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		(void)query->sendMask;
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 
 	if (!IsReady() || featureDrawer == nullptr) {
 		result->error = &NOT_READY_ERROR;

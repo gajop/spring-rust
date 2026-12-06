@@ -68,6 +68,10 @@ class CEventClient
 		inline int                GetOrder()  const { return order;  }
 		inline bool               GetSynced() const { return synced_; }
 
+		// CPU-only event clients can maintain the live records that the
+		// renderer snapshots between simulation requests.
+		virtual bool CanRunOnSimThread() const { return GetSynced(); }
+
 		/**
 		 * Used by the eventHandler to register
 		 * call-ins when an EventClient is being added.
@@ -310,6 +314,7 @@ class CEventClient
 		virtual std::string GetTooltip(int x, int y);
 
 		virtual bool DefaultCommand(const CUnit* unit, const CFeature* feature, int& cmd);
+		virtual bool DefaultCommandByID(int unitID, int featureID, int& cmd);
 
 		virtual void ActiveCommandChanged(const SCommandDescription* cmdDesc);
 		virtual void CameraRotationChanged(const float3& rot);
@@ -366,9 +371,13 @@ class CEventClient
 		virtual void DrawInMiniMapBackground() {}
 
 		virtual bool DrawUnit(const CUnit* unit) { return false; }
+		virtual bool DrawUnitByID(int id) { return false; }
 		virtual bool DrawFeature(const CFeature* feature) { return false; }
+		virtual bool DrawFeatureByID(int id) { return false; }
 		virtual bool DrawShield(const CUnit* unit, const CWeapon* weapon) { return false; }
+		virtual bool DrawShieldByID(int unitId, int weaponId) { return false; }
 		virtual bool DrawProjectile(const CProjectile* projectile) { return false; }
+		virtual bool DrawProjectileByID(int id) { return false; }
 		virtual bool DrawMaterial(const LuaMaterial* material) { return false; }
 
 		virtual void DrawOpaqueUnitsLua(bool deferredPass, bool drawReflection, bool drawRefraction) {}

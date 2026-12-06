@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <mutex>
 #include <vector>
 #include <string>
 #include <tuple>
@@ -29,6 +30,10 @@ class CTextureAtlas;
 class CSMFGroundDrawer;
 class GhostSolidObject;
 class CColorMap;
+
+namespace SimRenderBridge {
+	struct RenderSnapshot;
+}
 
 namespace Shader {
 	struct IProgramObject;
@@ -128,6 +133,7 @@ private:
 	void UnbindTextures();
 	void AddExplosion(AddExplosionInfo&& explInfo);
 	void MoveSolidObject(const CSolidObject* object, const float3& pos);
+
 public:
 	// CEventClient
 	bool WantsEvent(const std::string& eventName) override {
@@ -146,6 +152,7 @@ public:
 
 	void ConfigNotify(const std::string& key, const std::string& value);
 
+	bool CanRunOnSimThread() const override { return true; }
 	bool GetFullRead() const override { return true; }
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 
@@ -170,6 +177,8 @@ public:
 	void ReloadTextures() override;
 	void DumpAtlasTextures(const std::string& fileExt) override;
 
+	void PrepareDraw() override;
+	std::shared_ptr<const GroundDecalSnapshot> CaptureDrawState() override;
 	void Draw() override;
 
 	uint32_t GetTexID() const override;
@@ -194,6 +203,13 @@ public:
 
 	void SetUnitLeaveTracks(CUnit* unit, bool leaveTracks) override;
 private:
+	size_t preparedDecalCount = 0;
+	float preparedDecalFrame = 0.0f;
+	std::shared_ptr<const GroundDecalSnapshot> publishedDecals;
+	std::shared_ptr<const GroundDecalSnapshot> appliedDecals;
+	std::vector<GroundDecal> drawDecals;
+	UpdateList drawDecalUpdates;
+
 	static void BindVertexAttributes();
 	static void UnbindVertexAttributes();
 
@@ -211,6 +227,7 @@ private:
 	void CompactDecalsVector(int frameNum);
 
 	void UpdateDecalsVisibility();
+	void ApplyDrawState(const SimRenderBridge::RenderSnapshot& snapshot);
 
 	void AddBuildingDecalTextures();
 	void AddTexturesFromTable();

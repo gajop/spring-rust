@@ -25,6 +25,8 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/MiniMap.h"
 #include "Map/MapInfo.h"
+#include "System/SimRenderBridge.h"
+#include "NativeInterface/WasmUiVisibility.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
@@ -1690,11 +1692,21 @@ static void SetObjectBufferUniforms(const GfxObjectBufferUniformsQuery* query, G
 
 static void SetUnitBufferUniforms(const GfxObjectBufferUniformsQuery* query, GfxObjectBufferUniformsResult* result)
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		result->count = 0;
+		return;
+	}
 	SetObjectBufferUniforms(query, result, unitHandler.GetUnit(query->objectID));
 }
 
 static void SetFeatureBufferUniforms(const GfxObjectBufferUniformsQuery* query, GfxObjectBufferUniformsResult* result)
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		result->count = 0;
+		return;
+	}
 	SetObjectBufferUniforms(query, result, featureHandler.GetFeature(query->objectID));
 }
 
@@ -3481,11 +3493,21 @@ static void InstanceDataFromFeatureDefsVBO(const GfxVBOInstanceDataQuery* query,
 
 static void InstanceDataFromUnitsVBO(const GfxVBOInstanceDataQuery* query, GfxUIntResult* result)
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		result->value = 0;
+		return;
+	}
 	InstanceDataFromObjectsVBO<CUnit>(query, result, [](uint32_t id) { return unitHandler.GetUnit(id); });
 }
 
 static void InstanceDataFromFeaturesVBO(const GfxVBOInstanceDataQuery* query, GfxUIntResult* result)
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		result->value = 0;
+		return;
+	}
 	InstanceDataFromObjectsVBO<CFeature>(query, result, [](uint32_t id) { return featureHandler.GetFeature(id); });
 }
 
@@ -3493,6 +3515,10 @@ static void MatrixDataFromProjectilesVBO(const GfxVBOInstanceDataQuery* query, G
 {
 	result->error = nullptr;
 	result->value = 0;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 	NativeVBO* vbo = GetNativeVBO(query->vboID);
 	if (vbo == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
@@ -3970,11 +3996,21 @@ static void ClearSubmissionVAO(const GfxUIntQuery* query, GfxEmptyResult* result
 
 static void AddUnitsToSubmissionVAO(const GfxVAOSubmissionQuery* query, GfxUIntResult* result)
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		result->value = 0;
+		return;
+	}
 	AddNativeSubmissionVBO<CUnit>(query, result, [](uint32_t id) { return unitHandler.GetUnit(id); });
 }
 
 static void AddFeaturesToSubmissionVAO(const GfxVAOSubmissionQuery* query, GfxUIntResult* result)
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		result->value = 0;
+		return;
+	}
 	AddNativeSubmissionVBO<CFeature>(query, result, [](uint32_t id) { return featureHandler.GetFeature(id); });
 }
 
@@ -5313,12 +5349,13 @@ static void ObjectTextures(const CSolidObject* obj, bool push, GfxEmptyResult* r
 
 static void ObjectShapeTextures(const SolidObjectDef* def, bool push, GfxEmptyResult* result)
 {
-	if (def == nullptr || def->LoadModel() == nullptr) {
+	const auto* model = def != nullptr ? def->LoadModel() : nullptr;
+	if (model == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
 
-	push ? CModelDrawerHelper::PushModelRenderState(def->model) : CModelDrawerHelper::PopModelRenderState(def->model);
+	push ? CModelDrawerHelper::PushModelRenderState(model) : CModelDrawerHelper::PopModelRenderState(model);
 }
 
 static void ObjectShape(const SolidObjectDef* def, const GfxObjectShapeQuery* query, GfxEmptyResult* result)
@@ -5401,6 +5438,10 @@ static bool ObjectDrawWithLuaMat(CSolidObject* obj, LuaObjType objType, bool has
 static void UnitCommon(const GfxUnitDrawQuery* query, bool applyTransform, bool defaultNoLuaCall, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 	CUnit* unit = unitHandler.GetUnit(query->unitID);
 	if (unit == nullptr || unitDrawer == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
@@ -5444,6 +5485,10 @@ static void UnitRaw(const GfxUnitDrawQuery* query, GfxEmptyResult* result) { Uni
 static void UnitTextures(const GfxObjectTextureStateQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 	ObjectTextures(unitHandler.GetUnit(query->objectID), query->push, result);
 }
 
@@ -5462,6 +5507,15 @@ static void UnitShapeTextures(const GfxObjectTextureStateQuery* query, GfxEmptyR
 static void UnitMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->value, WasmUiVisibility::UnitAccess::InLos);
+		if (u == nullptr) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		glMultMatrixf(u->drawTransform);
+		return;
+	}
 	const CUnit* unit = unitHandler.GetUnit(query->value);
 	if (unit == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
@@ -5473,24 +5527,40 @@ static void UnitMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 static void UnitPiece(const GfxObjectPieceQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 	DrawObjectPiece(unitHandler.GetUnit(query->objectID), query->pieceID, result);
 }
 
 static void UnitPieceMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->objectID, WasmUiVisibility::UnitAccess::InLos);
+		if (u == nullptr || query->pieceID < 0 || static_cast<std::uint32_t>(query->pieceID) >= u->pieceCount) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		glMultMatrixf(snap->pieces[u->pieceOffset + query->pieceID].GetModelSpaceMatrix());
+		return;
+	}
 	MultObjectPieceMatrix(unitHandler.GetUnit(query->objectID), query->pieceID, result);
 }
 
 static void UnitPieceMultMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult* result)
 {
-	result->error = nullptr;
-	MultObjectPieceMatrix(unitHandler.GetUnit(query->objectID), query->pieceID, result);
+	UnitPieceMatrix(query, result);
 }
 
 static void FeatureCommon(const GfxFeatureDrawQuery* query, bool applyTransform, bool defaultNoLuaCall, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
 	if (feature == nullptr || feature->model == nullptr || featureDrawer == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
@@ -5534,6 +5604,10 @@ static void FeatureRaw(const GfxFeatureDrawQuery* query, GfxEmptyResult* result)
 static void FeatureTextures(const GfxObjectTextureStateQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 	ObjectTextures(featureHandler.GetFeature(query->objectID), query->push, result);
 }
 
@@ -5552,6 +5626,15 @@ static void FeatureShapeTextures(const GfxObjectTextureStateQuery* query, GfxEmp
 static void FeatureMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->value);
+		if (f == nullptr) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		glMultMatrixf(f->drawTransform);
+		return;
+	}
 	const CFeature* feature = featureHandler.GetFeature(query->value);
 	if (feature == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
@@ -5563,23 +5646,37 @@ static void FeatureMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 static void FeaturePiece(const GfxObjectPieceQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 	DrawObjectPiece(featureHandler.GetFeature(query->objectID), query->pieceID, result);
 }
 
 static void FeaturePieceMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->objectID);
+		if (f == nullptr || query->pieceID < 0 || static_cast<std::uint32_t>(query->pieceID) >= f->pieceCount) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		glMultMatrixf(snap->pieces[f->pieceOffset + query->pieceID].GetModelSpaceMatrix());
+		return;
+	}
 	MultObjectPieceMatrix(featureHandler.GetFeature(query->objectID), query->pieceID, result);
 }
 
 static void FeaturePieceMultMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult* result)
 {
-	result->error = nullptr;
-	MultObjectPieceMatrix(featureHandler.GetFeature(query->objectID), query->pieceID, result);
+	FeaturePieceMatrix(query, result);
 }
 
 static const CUnit* DrawUnitForTransform(int32_t unitID)
 {
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return nullptr;
 	const CUnit* unit = unitHandler.GetUnit(unitID);
 	while (unit != nullptr && unit->GetTransporter() != nullptr) {
 		unit = unit->GetTransporter();
@@ -5590,9 +5687,29 @@ static const CUnit* DrawUnitForTransform(int32_t unitID)
 static void DrawListAtUnit(const GfxDrawListAtUnitQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
-	const CUnit* unit = DrawUnitForTransform(query->unitID);
 	const auto listIt = nativeDisplayLists.find(query->listID);
-	if (unit == nullptr || listIt == nativeDisplayLists.end()) {
+	if (listIt == nativeDisplayLists.end()) {
+		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = snap->FindUnit(query->unitID);
+		if (u == nullptr) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		const float3 drawPos = query->useMidPos ? u->drawMidPos : u->drawPos;
+		glPushMatrix();
+		glTranslatef(drawPos.x, drawPos.y, drawPos.z);
+		glRotatef(query->degrees, query->rot.x, query->rot.y, query->rot.z);
+		glScalef(query->scale.x, query->scale.y, query->scale.z);
+		RenderProfile::AddDisplayList(listIt->second);
+		glCallList(listIt->second);
+		glPopMatrix();
+		return;
+	}
+	const CUnit* unit = DrawUnitForTransform(query->unitID);
+	if (unit == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}

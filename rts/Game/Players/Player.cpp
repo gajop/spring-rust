@@ -19,6 +19,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/SpringMath.h"
 #include "System/EventHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/Log/ILog.h"
 #include "System/creg/STL_Set.h"
 
@@ -103,17 +104,29 @@ void CPlayer::StartSpectating()
 	spectator = true;
 
 	if (gu->myPlayerNum == this->playerNum) {
-		// HACK: unsynced code should just listen for the PlayerChanged event
-		gu->spectating           = true;
-		gu->spectatingFullView   = true;
-		gu->spectatingFullSelect = true;
+		if (SimRenderBridge::IsSimThread()) {
+			auto view = SimRenderBridge::SimulationPerspective();
+			view.spectating = true;
+			view.fullView = true;
+			SimRenderBridge::SetSimulationPerspective(view);
+			SimRenderBridge::DeferredRenderAction act;
+			act.kind = SimRenderBridge::DeferredRenderAction::Kind::PlayerStartSpectating;
+			SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+			if (readMap != nullptr)
+				readMap->BecomeSpectator();
+		} else {
+			// HACK: unsynced code should just listen for the PlayerChanged event
+			gu->spectating           = true;
+			gu->spectatingFullView   = true;
+			gu->spectatingFullSelect = true;
 
-		//FIXME use eventHandler?
-		CLuaUI::UpdateTeams();
-		selectedUnitsHandler.ClearSelected();
-		if (readMap != nullptr)
-			readMap->BecomeSpectator();
-		unitTracker.Disable();
+			//FIXME use eventHandler?
+			CLuaUI::UpdateTeams();
+			selectedUnitsHandler.ClearSelected();
+			if (readMap != nullptr)
+				readMap->BecomeSpectator();
+			unitTracker.Disable();
+		}
 	}
 
 	StopControllingUnit();
@@ -128,17 +141,26 @@ void CPlayer::JoinTeam(int newTeam)
 	team = newTeam;
 
 	if (gu->myPlayerNum == this->playerNum) {
-		// HACK: see StartSpectating
-		gu->myPlayingTeam = gu->myTeam = newTeam;
-		gu->myPlayingAllyTeam = gu->myAllyTeam = teamHandler.AllyTeam(gu->myTeam);
+		if (SimRenderBridge::IsSimThread()) {
+			SimRenderBridge::DeferredRenderAction act;
+			act.kind = SimRenderBridge::DeferredRenderAction::Kind::PlayerJoinTeam;
+			act.intArg = newTeam;
+			act.secondIntArg = teamHandler.AllyTeam(newTeam);
+			SimRenderBridge::SetSimulationPerspective({newTeam, act.secondIntArg, false, false});
+			SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+		} else {
+			// HACK: see StartSpectating
+			gu->myPlayingTeam = gu->myTeam = newTeam;
+			gu->myPlayingAllyTeam = gu->myAllyTeam = teamHandler.AllyTeam(gu->myTeam);
 
-		gu->spectating           = false;
-		gu->spectatingFullView   = false;
-		gu->spectatingFullSelect = false;
+			gu->spectating           = false;
+			gu->spectatingFullView   = false;
+			gu->spectatingFullSelect = false;
 
-		CLuaUI::UpdateTeams();
-		selectedUnitsHandler.ClearSelected();
-		unitTracker.Disable();
+			CLuaUI::UpdateTeams();
+			selectedUnitsHandler.ClearSelected();
+			unitTracker.Disable();
+		}
 	}
 
 	eventHandler.PlayerChanged(playerNum);
@@ -195,18 +217,24 @@ void CPlayer::StartControllingUnit()
 			selectedUnitsHandler.ClearNetSelect(this->playerNum);
 
 			if (this->playerNum == gu->myPlayerNum) {
-				// update the unsynced state
-				selectedUnitsHandler.ClearSelected();
+				if (SimRenderBridge::IsSimThread()) {
+					SimRenderBridge::DeferredRenderAction act;
+					act.kind = SimRenderBridge::DeferredRenderAction::Kind::FpsControlStart;
+					SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+				} else {
+					// update the unsynced state
+					selectedUnitsHandler.ClearSelected();
 
-				gu->fpsMode = true;
-				mouse->wasLocked = mouse->locked;
+					gu->fpsMode = true;
+					mouse->wasLocked = mouse->locked;
 
-				if (!mouse->locked) {
-					mouse->locked = true;
-					mouse->HideMouse();
+					if (!mouse->locked) {
+						mouse->locked = true;
+						mouse->HideMouse();
+					}
+					camHandler->PushMode();
+					camHandler->SetCameraMode(0);
 				}
-				camHandler->PushMode();
-				camHandler->SetCameraMode(0);
 			}
 		}
 	}
@@ -229,18 +257,24 @@ void CPlayer::StopControllingUnit()
 	selectedUnitsHandler.ClearNetSelect(this->playerNum);
 
 	if (thatUnit == thisUnit) {
-		// update the unsynced state
-		selectedUnitsHandler.ClearSelected();
+		if (SimRenderBridge::IsSimThread()) {
+			SimRenderBridge::DeferredRenderAction act;
+			act.kind = SimRenderBridge::DeferredRenderAction::Kind::FpsControlStop;
+			SimRenderBridge::QueueDeferredRenderAction(std::move(act));
+		} else {
+			// update the unsynced state
+			selectedUnitsHandler.ClearSelected();
 
-		gu->fpsMode = false;
-		assert(gu->myPlayerNum == this->playerNum);
+			gu->fpsMode = false;
+			assert(gu->myPlayerNum == this->playerNum);
 
-		// switch back to the camera we were using before
-		camHandler->PopMode();
+			// switch back to the camera we were using before
+			camHandler->PopMode();
 
-		if (mouse->locked && !mouse->wasLocked) {
-			mouse->locked = false;
-			mouse->ShowMouse();
+			if (mouse->locked && !mouse->wasLocked) {
+				mouse->locked = false;
+				mouse->ShowMouse();
+			}
 		}
 	}
 }

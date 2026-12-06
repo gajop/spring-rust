@@ -11,6 +11,7 @@
 #include "System/GlobalRNG.h"
 #include "System/StringHash.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderState.h"
 #include "System/Threading/SpringThreading.h"
 
 #ifdef THREADPOOL
@@ -23,7 +24,7 @@ using HashNamMutexType = spring::mutex; //spring::spinlock
 static ProfileMutexType profileMutex;
 static HashNamMutexType hashToNameMutex;
 static spring::unordered_map<unsigned, std::string> hashToName;
-static spring::unordered_map<unsigned, int> refCounters;
+static thread_local spring::unordered_map<unsigned, int> timerRefCounters;
 
 static CGlobalUnsyncedRNG profileColorRNG;
 
@@ -88,10 +89,11 @@ ScopedTimer::ScopedTimer(const unsigned _nameHash, bool _autoShowGraph, bool _sp
 	, autoShowGraph(_autoShowGraph)
 	, specialTimer(_specialTimer)
 {
-	auto iter = refCounters.find(nameHash);
+	auto& counters = timerRefCounters;
+	auto iter = counters.find(nameHash);
 
-	if (iter == refCounters.end())
-		iter = refCounters.insert(std::pair<unsigned, int>(nameHash, 0)).first;
+	if (iter == counters.end())
+		iter = counters.insert(std::pair<unsigned, int>(nameHash, 0)).first;
 
 	++(iter->second);
 }
@@ -99,9 +101,10 @@ ScopedTimer::ScopedTimer(const unsigned _nameHash, bool _autoShowGraph, bool _sp
 ScopedTimer::~ScopedTimer()
 {
 	// no avoiding a second lookup since iterators can be invalidated with unordered_map
-	auto iter = refCounters.find(nameHash);
+	auto& counters = timerRefCounters;
+	auto iter = counters.find(nameHash);
 
-	assert(iter != refCounters.end());
+	assert(iter != counters.end());
 	assert(iter->second > 0);
 
 	if (--(iter->second) == 0) {
@@ -261,7 +264,7 @@ void CTimeProfiler::ToggleLock(bool lock)
 
 void CTimeProfiler::Update()
 {
-	if (!enabled) {
+	if (!enabled && !SimRenderBridge::IsRunning()) {
 		UpdateRaw();
 		ResortProfilesRaw();
 		RefreshProfilesRaw();
@@ -279,7 +282,8 @@ void CTimeProfiler::Update()
 	RefreshProfilesRaw();
 	// Now cleanup old thread profiles, no need to do it if
 	// disabled since won't be accepting data.
-	CleanupOldThreadProfiles();
+	if (enabled)
+		CleanupOldThreadProfiles();
 }
 
 void CTimeProfiler::UpdateRaw()
@@ -397,11 +401,9 @@ void CTimeProfiler::CleanupOldThreadProfiles()
 	#endif
 }
 
-const CTimeProfiler::TimeRecord& CTimeProfiler::GetTimeRecord(const char* name) const
+CTimeProfiler::TimeRecord CTimeProfiler::GetTimeRecord(const char* name) const
 {
-	// if disabled, only special timers can pass AddTime
-	// all of those are non-threaded, so no need to lock
-	if (!enabled)
+	if (!enabled && !SimRenderBridge::IsRunning())
 		return (GetTimeRecordRaw(name));
 
 	std::lock_guard<ProfileMutexType> lock(profileMutex);
@@ -420,11 +422,12 @@ void CTimeProfiler::AddTime(
 	const bool threadTimer
 ) {
 	const spring_time t0 = spring_now();
+	const bool profilingEnabled = enabled;
 
-	if (!enabled) {
-		if (!specialTimer)
-			return;
+	if (!profilingEnabled && !specialTimer)
+		return;
 
+	if (!profilingEnabled && !SimRenderBridge::IsRunning()) {
 		assert(!threadTimer);
 		AddTimeRaw(nameHash, startTime, deltaTime, showGraph, threadTimer);
 		AddTimeRaw(hashString("Misc::Profiler::AddTime"), t0, spring_now() - t0, false, false);

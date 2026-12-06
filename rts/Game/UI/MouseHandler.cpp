@@ -1,5 +1,7 @@
  /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <utility>
+
 #include "MouseHandler.h"
 
 #include "CommandColors.h"
@@ -28,9 +30,12 @@
 #include "Rendering/GL/SubState.h"
 #include "Rendering/Textures/Bitmap.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitDef.h"
 #include "Game/UI/Groups/Group.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SimRenderBridge.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
 #include "System/FastMath.h"
@@ -280,7 +285,7 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 	buttons[SDL_BUTTON_RIGHT].movement += movedPixels;
 
 	if (game != nullptr && !game->IsGameOver())
-		playerHandler.Player(gu->myPlayerNum)->currentStats.mousePixels += movedPixels;
+		SimRenderBridge::RecordInputStats(0, 0, movedPixels);
 
 	/* Only want to give a mouse event to RmlUI if the mouse isn't currently performing a drag.
 	 * Otherwise box selections get stuck when the mouse goes over an Rml element.
@@ -346,7 +351,7 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	y = y - globalRendering->viewWindowOffsetY;
 
 	if (game != nullptr && !game->IsGameOver())
-		playerHandler.Player(gu->myPlayerNum)->currentStats.mouseClicks++;
+		SimRenderBridge::RecordInputStats(0, 1, 0);
 
 	if (RmlGui::ProcessMousePress(x, y, button)) {
 		mouseOverUI = true;
@@ -533,6 +538,8 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 	RECOIL_DETAILED_TRACY_ZONE;
 	const CUnit *_lastClicked = lastClicked;
 	lastClicked = nullptr;
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	const int previousSnapshotUnit = snap != nullptr ? std::exchange(lastClickedUnitId, -1) : -1;
 
 	if (button > NUM_BUTTONS)
 		return;
@@ -644,6 +651,15 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 			const float4 plane4(norm4, -(norm4.dot(camera->GetPos())));
 
 			selectedUnitsHandler.HandleUnitBoxSelection(plane1, plane2, plane3, plane4);
+		} else if (snap != nullptr) {
+			std::int32_t hitUnitId = -1;
+			std::int32_t hitFeatureId = -1;
+			SimRenderBridge::GuiTraceRaySnapshot(
+				*snap, camera->GetPos(), dir, camera->GetFarPlaneDist() * 1.4f, hitUnitId, hitFeatureId, false, false, true);
+			lastClickedUnitId = hitUnitId;
+
+			const bool selectType = (bp.lastRelease >= (gu->gameTime - doubleClickTime) && hitUnitId >= 0 && hitUnitId == previousSnapshotUnit);
+			selectedUnitsHandler.HandleSingleUnitClickSelectionSnapshot(hitUnitId, true, selectType);
 		} else {
 			const CUnit* unit = nullptr;
 			const CFeature* feature = nullptr;
@@ -780,7 +796,28 @@ std::string CMouseHandler::GetCurrentTooltip() const
 	const CUnit* unit = nullptr;
 	const CFeature* feature = nullptr;
 
-	{
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		std::int32_t hitUnitId = -1;
+		std::int32_t hitFeatureId = -1;
+		dist = SimRenderBridge::GuiTraceRaySnapshot(*snap, camera->GetPos(), dir, range, hitUnitId, hitFeatureId, true, false, true);
+		if (hitUnitId >= 0) {
+			if (const auto* u = snap->FindUnit(hitUnitId); u != nullptr && u->unitDef != nullptr) {
+				const int allyTeam = gu->myAllyTeam;
+				const bool enemy = !gu->spectatingFullView && u->allyTeam != allyTeam;
+				if (enemy && !u->inLosMask.Contains(allyTeam) &&
+					!(u->prevLosMask.Contains(allyTeam) && u->contraRadarMask.Contains(allyTeam)))
+					return "Enemy unit";
+
+				const UnitDef* definition = enemy && u->unitDef->decoyDef != nullptr
+					? u->unitDef->decoyDef : u->unitDef;
+				return definition->humanName;
+			}
+		}
+		if (hitFeatureId >= 0) {
+			if (const auto* f = snap->FindFeature(hitFeatureId); f != nullptr && f->featureDef != nullptr)
+				return f->featureDef->description;
+		}
+	} else {
 		dist = TraceRay::GuiTraceRay(camera->GetPos(), dir, range, nullptr, unit, feature, true, false, true);
 
 		if (unit    != nullptr) return CTooltipConsole::MakeUnitString(unit);

@@ -65,7 +65,8 @@ CNanoProjectile::CNanoProjectile(float3 pos, float3 speed, int lifeTime, SColor 
 CNanoProjectile::~CNanoProjectile()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	projectileHandler.currentNanoParticles -= 1;
+	if (!IsDrawCopy())
+		projectileHandler.currentNanoParticles -= 1;
 }
 
 void CNanoProjectile::Update()
@@ -80,7 +81,7 @@ void CNanoProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	{
-		const float t = (gs->frameNum - createFrame + globalRendering->timeOffset);
+		const float t = (GetDrawFrame() - createFrame + globalRendering->timeOffset);
 		// rotParams.y is acceleration in angle per frame^2
 		rotVel = rotVel0 + rotAcc * t;
 		rotVal = rotVal0 + rotVel * t;

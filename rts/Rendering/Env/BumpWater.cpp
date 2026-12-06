@@ -5,6 +5,7 @@
  */
 
 #include "BumpWater.h"
+#include "System/SimRenderBridge.h"
 
 #include "ISky.h"
 #include "SunLighting.h"
@@ -549,10 +550,11 @@ void CBumpWater::Update()
 		UpdateDynWaves();
 
 	if (shoreWaves) {
-		if ((gs->frameNum % 10) == 0 && !heightmapUpdates.empty())
+		const int renderFrame = SimRenderBridge::RenderGameFrame();
+		if ((renderFrame % 10) == 0 && !heightmapUpdates.empty())
 			UploadCoastline();
 
-		if ((gs->frameNum % 10) == 5 && !coastmapAtlasRects.empty())
+		if ((renderFrame % 10) == 5 && !coastmapAtlasRects.empty())
 			UpdateCoastmap();
 	}
 }
@@ -636,7 +638,7 @@ void CBumpWater::UploadCoastline(const bool forceFull)
 	// create a texture atlas for the to-be-updated areas
 	CTextureAtlas atlas;
 
-	const float* heightMap = (!gs->PreSimFrame()) ? readMap->GetCornerHeightMapUnsynced() : readMap->GetCornerHeightMapSynced();
+	const float* heightMap = (SimRenderBridge::RenderSnapshotPtr() != nullptr || !gs->PreSimFrame()) ? readMap->GetCornerHeightMapUnsynced() : readMap->GetCornerHeightMapSynced();
 
 	for (size_t i = 0; i < coastmapAtlasRects.size(); i++) {
 		CoastAtlasRect& caRect = coastmapAtlasRects[i];
@@ -820,12 +822,12 @@ void CBumpWater::UpdateDynWaves(const bool initialize)
 	const unsigned char ntiles = tiles * tiles;
 
 	const float tilesize = 1.0f / tiles;
-	const int modFrameNum = (gs->frameNum + 1) % 60;
+	const int modFrameNum = (SimRenderBridge::RenderGameFrame() + 1) % 60;
 
 	if (modFrameNum == 0) {
 		for (unsigned char i = 0; i < ntiles; ++i) {
 			do {
-				tileOffsets[i] = (unsigned char)(guRNG.NextFloat()*ntiles);
+				tileOffsets[i] = (unsigned char)(guRenderRNG.NextFloat()*ntiles);
 			} while (tileOffsets[i] == i);
 		}
 	}
@@ -930,7 +932,7 @@ void CBumpWater::Draw()
 
 	waterShader->Enable();
 	waterShader->SetUniform("eyePos", camera->GetPos().x, camera->GetPos().y, camera->GetPos().z);
-	waterShader->SetUniform("frame", (gs->frameNum + globalRendering->timeOffset) / 15000.0f);
+	waterShader->SetUniform("frame", (SimRenderBridge::RenderGameFrame() + globalRendering->timeOffset) / 15000.0f);
 
 	if (shadowHandler.ShadowsLoaded()) {
 		waterShader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
@@ -939,7 +941,7 @@ void CBumpWater::Draw()
 		glActiveTexture(GL_TEXTURE11); glBindTexture(GL_TEXTURE_2D, shadowHandler.GetColorTextureID());
 	}
 
-	const int causticTexNum = (gs->frameNum % caustTextures.size());
+	const int causticTexNum = (SimRenderBridge::RenderGameFrame() % caustTextures.size());
 	glActiveTexture(GL_TEXTURE1); glBindTexture(GL_TEXTURE_2D, readMap->GetShadingTexture());
 	glActiveTexture(GL_TEXTURE2); glBindTexture(GL_TEXTURE_2D, caustTextures[causticTexNum]);
 	glActiveTexture(GL_TEXTURE3); glBindTexture(GL_TEXTURE_2D, foamTexture);

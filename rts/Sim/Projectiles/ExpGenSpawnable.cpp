@@ -17,6 +17,7 @@
 #include "Rendering/Env/Particles/Classes/SpherePartProjectile.h"
 #include "Rendering/Env/Particles/Classes/TracerProjectile.h"
 #include "Rendering/GL/RenderBuffers.h"
+#include "System/SimRenderState.h"
 #include "System/SpringHash.h"
 #include "System/TemplateUtils.hpp"
 #include "Sim/Misc/GlobalSynced.h"
@@ -68,22 +69,33 @@ CExpGenSpawnable::CExpGenSpawnable()
 CExpGenSpawnable::~CExpGenSpawnable()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	assert(projMemPool.mapped(this));
+	assert(IsDrawCopy() || projMemPool.mapped(this));
 }
 
+int CExpGenSpawnable::GetDrawFrame() const
+{
+	return IsDrawCopy() ? drawCopy.frame : gs->frameNum;
+}
 void CExpGenSpawnable::Init(const CUnit* owner, const float3& offset)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	createFrame = std::max(gs->frameNum, 0);
 	rotParams *= float3(math::DEG_TO_RAD / GAME_SPEED, math::DEG_TO_RAD / (GAME_SPEED * GAME_SPEED), math::DEG_TO_RAD);
 
-	UpdateRotation();
+	// The simulation creates effects at a frame boundary. Draw copies apply the
+	// render thread's interpolation when they draw.
+	if (SimRenderBridge::IsSimulationContext()) {
+		rotVel = rotParams.x;
+		rotVal = rotParams.z;
+	} else {
+		UpdateRotation();
+	}
 }
 
 void CExpGenSpawnable::UpdateRotation()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float t = (gs->frameNum - createFrame + globalRendering->timeOffset);
+	const float t = (GetDrawFrame() - createFrame + globalRendering->timeOffset);
 	// rotParams.y is acceleration in angle per frame^2
 	rotVel = rotParams.x + rotParams.y * t;
 	rotVal = rotParams.z + rotVel      * t;
@@ -97,7 +109,7 @@ void CExpGenSpawnable::UpdateAnimParamsImpl(const float3& ap, float& p) const
 		return;
 	}
 
-	const float t = (gs->frameNum - createFrame + globalRendering->timeOffset);
+	const float t = (GetDrawFrame() - createFrame + globalRendering->timeOffset);
 	const float animSpeed = math::fabs(ap.z);
 	if (ap.z < 0.0f) {
 		#if 0

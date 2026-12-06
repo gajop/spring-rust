@@ -50,7 +50,7 @@ CWakeProjectile::CWakeProjectile(
 	rotation = guRNG.NextFloat() * math::TWOPI;
 	rotSpeed = (guRNG.NextFloat() - 0.5f) * math::TWOPI * 0.01f;
 	checkCol = false;
-	if (IWater::GetWater()->BlockWakeProjectiles()) {
+	if (IWater::BlocksWakeProjectiles()) {
 		this->alpha = 0;
 		alphaAddTime = 0;
 		size = 0;

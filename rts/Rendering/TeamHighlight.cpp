@@ -11,6 +11,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/GlobalConfig.h"
+#include "System/SimRenderBridge.h"
 #include "System/UnorderedMap.hpp"
 
 #include <algorithm>
@@ -20,11 +21,32 @@
 bool CTeamHighlight::highlight = false;
 
 static spring::unsynced_map<int, int> oldColors;
+static std::array<float, MAX_TEAMS> snapshotHighlights;
+static std::array<std::array<unsigned char, 4>, MAX_TEAMS> snapshotColors;
+static bool haveSnapshotColors = false;
+
+const unsigned char* CTeamHighlight::SnapshotColor(const SimRenderBridge::TeamSnap& team)
+{
+	return haveSnapshotColors ? snapshotColors[team.teamId].data() : team.color.data();
+}
 
 void CTeamHighlight::Enable(unsigned currentTime)
 {
 	if (!highlight)
 		return;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const float s = float(currentTime & 255) * 4.0f / 255.0f;
+		const int shift = int(255.0f * (s > 2.0f ? 3.0f - s : s - 1.0f));
+		for (const auto& team : snapshot->teams) {
+			auto& color = snapshotColors[team.teamId];
+			color = team.color;
+			const int change = shift * snapshotHighlights[team.teamId];
+			for (int channel = 0; channel < 3; ++channel)
+				color[channel] = std::clamp(color[channel] + change, 0, 255);
+		}
+		haveSnapshotColors = true;
+		return;
+	}
 
 	oldColors.clear();
 	oldColors.reserve(teamHandler.ActiveTeams());
@@ -48,6 +70,7 @@ void CTeamHighlight::Enable(unsigned currentTime)
 
 void CTeamHighlight::Disable()
 {
+	haveSnapshotColors = false;
 	if (oldColors.empty())
 		return;
 
@@ -60,6 +83,35 @@ void CTeamHighlight::Disable()
 }
 
 void CTeamHighlight::Update(int frameNum) {
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		highlight = false;
+		snapshotHighlights.fill(0.0f);
+		if ((globalConfig.teamHighlight != HIGHLIGHT_PLAYERS || gu->spectatingFullView) && globalConfig.teamHighlight != HIGHLIGHT_ALL)
+			return;
+		const int maxPing = 1000 * (globalConfig.networkTimeout + 1);
+		for (const auto& team : snapshot->teams) {
+			if (team.gaia || team.isDead || team.unitCount == 0 || team.hasAI ||
+				(!gu->spectatingFullView && !teamHandler.Ally(gu->myAllyTeam, team.allyTeam)))
+				continue;
+			bool hasPlayer = false;
+			int bestPing = INT_MAX;
+			for (const auto& player : snapshot->players) {
+				if (!player.active || player.spectator || player.team != team.teamId)
+					continue;
+				hasPlayer = true;
+				if (player.ping != PATHING_FLAG && player.ping >= 0)
+					bestPing = std::min(bestPing, player.ping);
+			}
+			float intensity = 0.0f;
+			if (!hasPlayer || !team.hasLeader)
+				intensity = 1.0f;
+			else if (bestPing != INT_MAX && bestPing > 1000)
+				intensity = std::clamp(bestPing, 0, maxPing) / float(maxPing);
+			snapshotHighlights[team.teamId] = intensity;
+			highlight |= intensity > 0.0f;
+		}
+		return;
+	}
 	if ((frameNum % TEAM_SLOWUPDATE_RATE))
 		return;
 

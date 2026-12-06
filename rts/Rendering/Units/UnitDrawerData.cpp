@@ -8,6 +8,7 @@
 #include "System/EventHandler.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/Config/ConfigHandler.h"
+#include "System/SimRenderBridge.h"
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
@@ -41,7 +42,7 @@
 static FixedDynMemPoolT<MAX_UNITS / 1000, MAX_UNITS / 32, GhostSolidObject> ghostMemPool;
 
 // world transform of a (static) ghost building, matching the legacy staticModelMatrix construction
-static Transform MakeGhostWorldTransform(const float3& pos, int facing)
+Transform GhostSolidObject::WorldTransform(const float3& pos, int facing)
 {
 	CMatrix44f m;
 	m.Translate(pos);
@@ -122,7 +123,7 @@ void GhostSolidObject::PostLoad()
 void GhostSolidObject::InitWorldTransform()
 {
 	worldTransformAlloc = ScopedTransformMemAlloc(1);
-	worldTransformAlloc.UpdateForced(0, MakeGhostWorldTransform(pos, facing));
+	worldTransformAlloc.UpdateForced(0, WorldTransform(pos, facing));
 }
 
 const S3DModel* GhostSolidObject::GetModel() const
@@ -678,7 +679,8 @@ bool CUnitDrawerData::UpdateUnitGhosts(const CUnit* unit, const bool addNewGhost
 
 				gso->iconRadius = u->iconRadius;
 
-				gso->InitWorldTransform();
+				if (!SimRenderBridge::IsRunning())
+					gso->InitWorldTransform();
 
 				groundDecals->GhostCreated(u, gso);
 
@@ -774,7 +776,7 @@ void CUnitDrawerData::UpdateLiveGhostTransforms()
 			const auto it = liveGhostTransforms.find(u);
 			if (it == liveGhostTransforms.end()) {
 				ScopedTransformMemAlloc alloc(1);
-				alloc.UpdateForced(0, MakeGhostWorldTransform(u->pos, u->buildFacing));
+				alloc.UpdateForced(0, GhostSolidObject::WorldTransform(u->pos, u->buildFacing));
 				liveGhostTransforms.emplace(u, std::make_pair(std::move(alloc), stamp));
 			}
 			else {
@@ -788,6 +790,29 @@ void CUnitDrawerData::UpdateLiveGhostTransforms()
 			it = liveGhostTransforms.erase(it); // ScopedTransformMemAlloc frees the slot on erase
 		else
 			++it;
+	}
+}
+
+void CUnitDrawerData::CaptureGhosts(SimRenderBridge::RenderSnapshot& snapshot) const
+{
+	snapshot.ghostsByAllyTeam.resize(savedData.deadGhostBuildings.size());
+	for (std::size_t ally = 0; ally < snapshot.ghostsByAllyTeam.size(); ++ally) {
+		auto& ghosts = snapshot.ghostsByAllyTeam[ally];
+		ghosts.clear();
+		for (int type = MODELTYPE_3DO; type < MODELTYPE_CNT; ++type) {
+			for (const auto* ghost : savedData.deadGhostBuildings[ally][type]) {
+				ghosts.push_back({ghost->GetModel(), ghost->pos, ghost->midPos, ghost->radius,
+					ghost->currentIconIndex, -1, ghost->facing, ghost->team, ghost->paletteIndex});
+			}
+			for (const auto& ghost : savedData.liveGhostBuildings[ally][type]) {
+				const CUnit* unit = ghost.unit;
+				const auto* model = GetUnitModel(unit);
+				if (model->type != type)
+					continue;
+				ghosts.push_back({model, unit->pos, unit->midPos, unit->radius,
+					unit->currentIconIndex, unit->id, unit->buildFacing, ghost.team, ghost.paletteIndex});
+			}
+		}
 	}
 }
 

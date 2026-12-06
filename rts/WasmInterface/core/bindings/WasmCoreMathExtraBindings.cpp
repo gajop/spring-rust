@@ -77,8 +77,8 @@ bool RegisterMathExtraImports(wasmtime_linker_t* linker, HostState* state,
 	const wasm_valkind_t params[] = {WASM_F32, WASM_F32, WASM_F32, WASM_I32};
 	const wasm_valkind_t results[] = {WASM_I32};
 	wasm_functype_t* type = MakeFuncType(params, 4, results, 1);
-	wasmtime_error_t* defineError = wasmtime_linker_define_func_unchecked(
-		linker, "spring:math-extra", 17, "normalize", 9, type, Normalize, state, nullptr);
+	wasmtime_error_t* defineError = DefineCoreImport(
+		linker, "spring:math-extra", 17, "normalize", 9, type, Normalize, state);
 	wasm_functype_delete(type);
 	if (defineError == nullptr)
 		return true;

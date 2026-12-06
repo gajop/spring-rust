@@ -29,6 +29,11 @@ struct UnitDef;
 struct MoveDef;
 struct BuildInfo;
 
+namespace SimRenderBridge {
+	struct RenderSnapshot;
+	struct BuildPlacementRequest;
+}
+
 namespace QueuedBuildOverlap {
 	enum class Result;
 }
@@ -177,7 +182,8 @@ public:
 		const MoveDef* moveDef,
 		CFeature*& feature,
 		int allyteam,
-		bool synced
+		bool synced,
+		bool terrainChecked = false
 	);
 
 	///< test if a unit can be built at specified position
@@ -188,7 +194,10 @@ public:
 		bool synced,
 		std::vector<uint8_t>* statuses = nullptr,
 		const std::vector<Command>* commands = nullptr,
-		int threadOwner = 0
+		int threadOwner = 0,
+		const SimRenderBridge::RenderSnapshot* renderSnapshot = nullptr,
+		const SimRenderBridge::BuildPlacementRequest* buildRequest = nullptr,
+		int* featureId = nullptr
 	);
 
 	static float GetBuildHeight(const float3& pos, const UnitDef* unitdef, bool synced = true);

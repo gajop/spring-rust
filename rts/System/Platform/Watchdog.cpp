@@ -7,6 +7,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <functional>
 
 #include "Game/GameVersion.h"
@@ -128,21 +129,40 @@ namespace Watchdog
 			const spring_time curtime = spring_gettime();
 
 			bool hangDetected = false;
-			bool hangThreads[WDT_COUNT] = {false};
+			std::array<bool, WDT_COUNT> hangThreads{};
 
-			for (unsigned int i = 0; i < WDT_COUNT; ++i) {
-				hangThreads[i] = false;
+			#ifdef _WIN32
+			std::array<Threading::NativeThreadHandle, WDT_COUNT> traceThreads{};
+			#else
+			std::array<std::shared_ptr<Threading::ThreadControls>, WDT_COUNT> traceThreads{};
+			#endif
 
-				if (!threadSlots[i].active)
-					continue;
+			{
+				std::lock_guard<spring::mutex> lock(wdmutex);
+				for (unsigned int i = 0; i < WDT_COUNT; ++i) {
+					if (!threadSlots[i].active)
+						continue;
 
-				WatchDogThreadInfo* threadInfo = registeredThreads[i];
-				const spring_time curwdt = threadInfo->timer;
+					WatchDogThreadInfo* threadInfo = registeredThreads[i];
+					const spring_time curwdt = threadInfo->timer;
 
-				if (spring_istime(curwdt) && (curtime - curwdt) > hangTimeout) {
-					hangDetected = true;
-					hangThreads[i] = true;
-					threadInfo->timer = curtime;
+					if (spring_istime(curwdt) && (curtime - curwdt) > hangTimeout) {
+						hangDetected = true;
+						hangThreads[i] = true;
+						threadInfo->timer = curtime;
+					}
+				}
+
+				if (hangDetected) {
+					for (unsigned int i = 0; i < WDT_COUNT; ++i) {
+						if (!threadSlots[i].active)
+							continue;
+						#ifdef _WIN32
+						traceThreads[i] = registeredThreads[i]->thread.load();
+						#else
+						traceThreads[i] = registeredThreads[i]->ctls;
+						#endif
+					}
 				}
 			}
 
@@ -157,13 +177,13 @@ namespace Watchdog
 
 				// generate traces for all active (including non-hanged) threads
 				for (unsigned int i = 0; i < WDT_COUNT; ++i) {
-					if (!threadSlots[i].active)
+					if (!traceThreads[i])
 						continue;
 
 					#ifdef _WIN32
-					CrashHandler::Stacktrace(registeredThreads[i]->thread, threadNames[i], LOG_LEVEL_WARNING);
+					CrashHandler::Stacktrace(traceThreads[i], threadNames[i], LOG_LEVEL_WARNING);
 					#else
-					CrashHandler::SuspendedStacktrace(registeredThreads[i]->ctls.get(), threadNames[i]);
+					CrashHandler::SuspendedStacktrace(traceThreads[i].get(), threadNames[i]);
 					#endif
 				}
 
@@ -275,19 +295,20 @@ namespace Watchdog
 	}
 
 	bool HasThread(WatchdogThreadnum num) {
+		std::lock_guard<spring::mutex> lock(wdmutex);
 		return ((registeredThreads[num] != nullptr) && (registeredThreads[num] != &registeredThreadsData[WDT_COUNT]));
 	}
 
 
 	void ClearTimer(Threading::NativeThreadId* _threadId, bool disable)
 	{
-		// bail if Watchdog isn't running
-		if (!hangDetectorThread.joinable())
-			return;
 		// calling thread can be the watchdog thread
 		// itself (see HangDetectorLoop), which does
 		// not count here and is unregistered anyway
 		if (Threading::IsWatchDogThread())
+			return;
+		std::lock_guard<spring::mutex> lock(wdmutex);
+		if (!hangDetectorThread.joinable())
 			return;
 
 		Threading::NativeThreadId threadId;
@@ -319,9 +340,10 @@ namespace Watchdog
 
 	void ClearTimer(WatchdogThreadnum num, bool disable)
 	{
-		if (!hangDetectorThread.joinable())
-			return;
 		if (Threading::IsWatchDogThread())
+			return;
+		std::lock_guard<spring::mutex> lock(wdmutex);
+		if (!hangDetectorThread.joinable())
 			return;
 
 		WatchDogThreadInfo* threadInfo;
@@ -336,9 +358,10 @@ namespace Watchdog
 
 	void ClearTimer(const char* name, bool disable)
 	{
-		if (!hangDetectorThread.joinable())
-			return;
 		if (Threading::IsWatchDogThread())
+			return;
+		std::lock_guard<spring::mutex> lock(wdmutex);
+		if (!hangDetectorThread.joinable())
 			return;
 
 		const auto i = threadNumTable.find(hashString(name));
@@ -356,6 +379,7 @@ namespace Watchdog
 	void ClearTimers(bool disable, bool primary)
 	{
 		// bail if Watchdog is not running
+		std::lock_guard<spring::mutex> lock(wdmutex);
 		if (!hangDetectorThread.joinable())
 			return;
 
@@ -405,6 +429,7 @@ namespace Watchdog
 		hangTimeout = spring_secs(hangTimeoutSecs);
 
 		// start the watchdog thread
+		hangDetectorThreadInterrupted = false;
 		hangDetectorThread = spring::thread(&HangDetectorLoop);
 
 		LOG("[WatchDog::%s] installed (hang-timeout: %is)", __func__, hangTimeoutSecs);
@@ -413,19 +438,23 @@ namespace Watchdog
 
 	void Uninstall()
 	{
-		LOG_L(L_INFO, "[WatchDog::%s][1] hangDetectorThread=%p (joinable=%d)", __func__, &hangDetectorThread, hangDetectorThread.joinable());
+		spring::thread detector;
+		{
+			std::lock_guard<spring::mutex> lock(wdmutex);
+			LOG_L(L_INFO, "[WatchDog::%s][1] hangDetectorThread=%p (joinable=%d)", __func__, &hangDetectorThread, hangDetectorThread.joinable());
 
-		if (!hangDetectorThread.joinable())
-			return;
+			if (!hangDetectorThread.joinable())
+				return;
 
-		std::lock_guard<spring::mutex> lock(wdmutex);
-
-		hangDetectorThreadInterrupted = true;
+			hangDetectorThreadInterrupted = true;
+			detector = std::move(hangDetectorThread);
+		}
 
 		LOG_L(L_INFO, "[WatchDog::%s][2]", __func__);
-		hangDetectorThread.join();
+		detector.join();
 		LOG_L(L_INFO, "[WatchDog::%s][3]", __func__);
 
+		std::lock_guard<spring::mutex> lock(wdmutex);
 		for (auto& info : registeredThreadsData) {
 			info.ResetThreadInfo();
 			info.ResetThreadControls();
