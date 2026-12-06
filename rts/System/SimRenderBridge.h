@@ -105,13 +105,14 @@ struct DeferredRenderAction {
 };
 
 struct PieceSnap {
-	CMatrix44f modelSpaceMatrix;
 	Transform previousTransform;
 	Transform currentTransform;
-	float3 emitPos = ZeroVector;
-	float3 emitDir = FwdVector;
 	const S3DModelPiece* original = nullptr;
 	bool scriptVisible = true;
+
+	CMatrix44f GetModelSpaceMatrix() const { return currentTransform.ToMatrix(); }
+	float3 GetEmitPos() const;
+	float3 GetEmitDir() const;
 };
 
 struct RulesParamSnap {
@@ -563,7 +564,8 @@ struct RenderSnapshot {
 	std::vector<UnitSnap> units;
 	std::vector<std::int32_t> unitIdToIdx;
 	int quadStride = 0;
-	spring::unordered_map<int, std::pair<std::uint32_t, std::uint32_t>> unitQuadRanges;
+	std::vector<std::pair<std::uint32_t, std::uint32_t>> unitQuadRanges;
+	std::vector<int> occupiedUnitQuads;
 	std::vector<std::uint32_t> quadUnitIndices;
 	std::vector<UnitSnap> dyingUnits;
 	spring::unordered_map<std::int32_t, std::int32_t> dyingUnitIdToIdx;
@@ -654,10 +656,9 @@ struct RenderSnapshot {
 	void EnsureSpatialGrid() const;
 
 	std::span<const std::uint32_t> GetQuadUnitIndices(int quad) const {
-		const auto it = unitQuadRanges.find(quad);
-		if (it == unitQuadRanges.end())
+		if (quad < 0 || static_cast<std::size_t>(quad) >= unitQuadRanges.size())
 			return {};
-		const auto [offset, count] = it->second;
+		const auto [offset, count] = unitQuadRanges[quad];
 		return std::span(quadUnitIndices).subspan(offset, count);
 	}
 

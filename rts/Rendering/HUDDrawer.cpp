@@ -338,7 +338,7 @@ void HUDDrawer::Draw(const SimRenderBridge::RenderSnapshot& snapshot, const SimR
 		if (piece.original == nullptr || !piece.scriptVisible)
 			continue;
 		glPushMatrix();
-		glMultMatrixf(piece.modelSpaceMatrix.m);
+		glMultMatrixf(piece.GetModelSpaceMatrix().m);
 		piece.original->DrawStaticLegacy(true, false);
 		glPopMatrix();
 	}

@@ -5541,7 +5541,7 @@ static void UnitPieceMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult* re
 			result->error = &NOT_FOUND_ERROR;
 			return;
 		}
-		glMultMatrixf(snap->pieces[u->pieceOffset + query->pieceID].modelSpaceMatrix);
+		glMultMatrixf(snap->pieces[u->pieceOffset + query->pieceID].GetModelSpaceMatrix());
 		return;
 	}
 	MultObjectPieceMatrix(unitHandler.GetUnit(query->objectID), query->pieceID, result);
@@ -5660,7 +5660,7 @@ static void FeaturePieceMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult*
 			result->error = &NOT_FOUND_ERROR;
 			return;
 		}
-		glMultMatrixf(snap->pieces[f->pieceOffset + query->pieceID].modelSpaceMatrix);
+		glMultMatrixf(snap->pieces[f->pieceOffset + query->pieceID].GetModelSpaceMatrix());
 		return;
 	}
 	MultObjectPieceMatrix(featureHandler.GetFeature(query->objectID), query->pieceID, result);

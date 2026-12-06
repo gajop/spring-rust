@@ -529,7 +529,7 @@ static void NativeGetUnitPiecePosition(const GetUnitPiecePositionQuery* query, G
 			return;
 		}
 		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
-		const float3 pos = p.modelSpaceMatrix.GetPos();
+		const float3 pos = p.currentTransform.t;
 		result->position = {pos.x, pos.y, pos.z};
 		return;
 	}
@@ -573,7 +573,8 @@ static void NativeGetUnitPieceDirection(const GetUnitPieceDirectionQuery* query,
 			return;
 		}
 		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
-		result->direction = {p.emitDir.x, p.emitDir.y, p.emitDir.z};
+		const float3 dir = p.GetEmitDir();
+		result->direction = {dir.x, dir.y, dir.z};
 		return;
 	}
 
@@ -617,8 +618,10 @@ static void NativeGetUnitPiecePosDir(const GetUnitPiecePosDirQuery* query, GetUn
 		}
 		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
 		const float3 err = WasmUiVisibility::EffectiveUnitErrorVector(*u, *snap);
-		const float3 pos = u->pos + err + u->rightdir * p.emitPos.x + u->updir * p.emitPos.y + u->frontdir * p.emitPos.z;
-		const float3 dir =                u->rightdir * p.emitDir.x + u->updir * p.emitDir.y + u->frontdir * p.emitDir.z;
+		const float3 emitPos = p.GetEmitPos();
+		const float3 emitDir = p.GetEmitDir();
+		const float3 pos = u->pos + err + u->rightdir * emitPos.x + u->updir * emitPos.y + u->frontdir * emitPos.z;
+		const float3 dir =                u->rightdir * emitDir.x + u->updir * emitDir.y + u->frontdir * emitDir.z;
 		result->posDir.position  = {pos.x, pos.y, pos.z};
 		result->posDir.direction = {dir.x, dir.y, dir.z};
 		return;
@@ -667,7 +670,7 @@ static void NativeGetFeaturePiecePosition(const GetFeaturePiecePositionQuery* qu
 			return;
 		}
 		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
-		const float3 pos = p.modelSpaceMatrix.GetPos();
+		const float3 pos = p.currentTransform.t;
 		result->position = {pos.x, pos.y, pos.z};
 		return;
 	}
@@ -711,7 +714,8 @@ static void NativeGetFeaturePieceDirection(const GetFeaturePieceDirectionQuery* 
 			return;
 		}
 		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
-		result->direction = {p.emitDir.x, p.emitDir.y, p.emitDir.z};
+		const float3 dir = p.GetEmitDir();
+		result->direction = {dir.x, dir.y, dir.z};
 		return;
 	}
 
@@ -751,8 +755,10 @@ static void NativeGetFeaturePiecePosDir(const GetFeaturePiecePosDirQuery* query,
 			return;
 		}
 		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
-		const float3 pos = f->pos + f->rightdir * p.emitPos.x + f->updir * p.emitPos.y + f->frontdir * p.emitPos.z;
-		const float3 dir =          f->rightdir * p.emitDir.x + f->updir * p.emitDir.y + f->frontdir * p.emitDir.z;
+		const float3 emitPos = p.GetEmitPos();
+		const float3 emitDir = p.GetEmitDir();
+		const float3 pos = f->pos + f->rightdir * emitPos.x + f->updir * emitPos.y + f->frontdir * emitPos.z;
+		const float3 dir =          f->rightdir * emitDir.x + f->updir * emitDir.y + f->frontdir * emitDir.z;
 		result->posDir.position  = {pos.x, pos.y, pos.z};
 		result->posDir.direction = {dir.x, dir.y, dir.z};
 		return;
@@ -801,8 +807,8 @@ static void NativeGetUnitPieceMatrix(const GetUnitPieceMatrixQuery* query, GetUn
 			return;
 		}
 		const auto& p = snap->pieces[u->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
-		for (int i = 0; i < 16; ++i)
-			result->matrix.m[i] = p.modelSpaceMatrix.m[i];
+		const auto matrix = p.GetModelSpaceMatrix();
+		std::ranges::copy(matrix.m, result->matrix.m);
 		return;
 	}
 
@@ -843,8 +849,8 @@ static void NativeGetFeaturePieceMatrix(const GetFeaturePieceMatrixQuery* query,
 			return;
 		}
 		const auto& p = snap->pieces[f->pieceOffset + static_cast<uint32_t>(query->pieceNum - 1)];
-		for (int i = 0; i < 16; ++i)
-			result->matrix.m[i] = p.modelSpaceMatrix.m[i];
+		const auto matrix = p.GetModelSpaceMatrix();
+		std::ranges::copy(matrix.m, result->matrix.m);
 		return;
 	}
 

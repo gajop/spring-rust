@@ -42,6 +42,7 @@
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/Models/3DModel.hpp"
+#include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
 #include "Rendering/SnapshotWorldRenderer.h"
@@ -289,7 +290,46 @@ void CaptureLosType(const ILosType& src, LosMapSnap& dst)
 	}
 }
 
-void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, UnitSnap& us)
+template <typename Object, typename Snap>
+void SizePieceSnapshot(const Object& object, Snap& snap, std::size_t& pieces, std::size_t& volumes)
+{
+	snap.pieceOffset = pieces;
+	snap.pieceCount = object.localModel.pieces.size();
+	snap.pieceVolumeOffset = volumes;
+	pieces += snap.pieceCount;
+	if (object.collisionVolume.DefaultToPieceTree() || object.selectionVolume.DefaultToPieceTree())
+		volumes += snap.pieceCount;
+}
+
+template <typename Object, typename Snap>
+float CapturePieces(const Object& object, const Snap& snap, std::span<PieceSnap> pieces,
+	std::span<CollisionVolume> volumes)
+{
+	const auto& volume = snap.collisionVolume;
+	float reach = std::max(snap.drawRadius,
+		snap.relMidPos.Length() + volume.GetOffsets().Length() + volume.GetBoundingRadius());
+	const bool captureVolumes = volume.DefaultToPieceTree() || snap.selectionVolume.DefaultToPieceTree();
+	for (std::size_t i = 0; i < snap.pieceCount; ++i) {
+		const auto& piece = object.localModel.pieces[i];
+		auto& dst = pieces[snap.pieceOffset + i];
+		dst.currentTransform = piece.GetModelSpaceTransform();
+		dst.previousTransform = piece.GetEffectivePrevModelSpaceTransform();
+		dst.original = piece.original;
+		dst.scriptVisible = piece.GetScriptVisible();
+
+		if (captureVolumes) {
+			const auto& pieceVolume = *piece.GetCollisionVolume();
+			volumes[snap.pieceVolumeOffset + i] = pieceVolume;
+			if (!pieceVolume.IgnoreHits()) {
+				const float pieceReach = (piece.GetModelSpaceMatrix() * pieceVolume.GetOffsets()).Length() + pieceVolume.GetBoundingRadius();
+				reach = std::max(reach, pieceReach);
+			}
+		}
+	}
+	return reach;
+}
+
+void CaptureUnitSnap(const CUnit* u, int numAllyTeams, UnitSnap& us)
 {
 	us.id = u->id;
 	us.lifetime = u->GetSyncID();
@@ -368,7 +408,8 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 	us.updir = u->updir;
 	us.rightdir = u->rightdir;
 	us.preFrameTra = u->preFrameTra;
-	us.currTra = Transform::FromMatrix(u->GetTransformMatrix(true));
+	us.drawTransform = u->GetTransformMatrix(true);
+	us.currTra = Transform::FromMatrix(us.drawTransform);
 
 	us.radius = u->radius;
 	us.drawRadius = u->GetDrawRadius();
@@ -417,100 +458,70 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, RenderSnapshot* arrays, U
 	us.iconRadius = u->iconRadius;
 	us.drawPos = u->pos;
 	us.drawMidPos = u->midPos;
-	us.drawTransform = u->GetTransformMatrix(true);
+}
 
-	if (arrays != nullptr) {
-		const auto& volume = us.collisionVolume;
-		arrays->collisionReach = std::max(arrays->collisionReach,
-			std::max(us.drawRadius, us.relMidPos.Length() + volume.GetOffsets().Length() + volume.GetBoundingRadius()));
-		us.pieceOffset = static_cast<std::uint32_t>(arrays->pieces.size());
-		us.pieceCount = static_cast<std::uint32_t>(u->localModel.pieces.size());
-		const bool capturePieceVolumes = us.collisionVolume.DefaultToPieceTree() || us.selectionVolume.DefaultToPieceTree();
-		us.pieceVolumeOffset = static_cast<std::uint32_t>(arrays->pieceVolumes.size());
-		for (const auto& p : u->localModel.pieces) {
-			if (capturePieceVolumes) {
-				const auto& pieceVolume = *p.GetCollisionVolume();
-				arrays->pieceVolumes.push_back(pieceVolume);
-				if (!pieceVolume.IgnoreHits()) {
-					const float reach = (p.GetModelSpaceMatrix() * pieceVolume.GetOffsets()).Length() + pieceVolume.GetBoundingRadius();
-					arrays->collisionReach = std::max(arrays->collisionReach, reach);
-				}
+void CaptureWeapons(const CUnit* u, std::span<WeaponSnap> weapons)
+{
+	for (std::size_t i = 0; i < u->weapons.size(); ++i) {
+		const auto* w = u->weapons[i];
+		WeaponSnap ws;
+		if (w != nullptr) {
+			const auto* definition = w->weaponDef;
+			if (w->range > 300.0f && definition->interceptor) {
+				ws.interceptionCoverage = definition->coverageRange;
+				ws.interceptorAvailable = w->numStockpiled || !definition->stockpile;
 			}
-			PieceSnap ps;
-			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
-			ps.currentTransform = p.GetModelSpaceTransform();
-			ps.previousTransform = p.GetEffectivePrevModelSpaceTransform();
-			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
-			ps.original = p.original;
-			ps.scriptVisible = p.GetScriptVisible();
-			arrays->pieces.push_back(ps);
-		}
-
-		us.rulesParamOffset = static_cast<std::uint32_t>(arrays->unitRulesParams.size());
-		if (!u->modParams.empty())
-			CopyRulesParams(u->modParams, arrays->unitRulesParams);
-		us.rulesParamCount = static_cast<std::uint32_t>(arrays->unitRulesParams.size()) - us.rulesParamOffset;
-
-		us.weaponOffset = static_cast<std::uint32_t>(arrays->unitWeapons.size());
-		us.weaponCount = static_cast<std::uint32_t>(u->weapons.size());
-		for (const CWeapon* w : u->weapons) {
-			WeaponSnap ws;
-			if (w != nullptr) {
-				const auto* definition = w->weaponDef;
-				if (w->range > 300.0f && definition->interceptor) {
-					ws.interceptionCoverage = definition->coverageRange;
-					ws.interceptorAvailable = w->numStockpiled || !definition->stockpile;
-				}
-				const SWeaponTarget& tgt = w->GetCurrentTarget();
-				ws.targetPos = w->GetCurrentTargetPos();
-				switch (tgt.type) {
-					case Target_Pos:
-						ws.targetType = 1;
-						break;
-					case Target_Unit:
-						ws.targetType = 2;
-						ws.targetId = (tgt.unit != nullptr) ? tgt.unit->id : -1;
-						break;
-					case Target_Intercept:
-						ws.targetType = 3;
-						ws.targetId = (tgt.intercept != nullptr) ? tgt.intercept->id : -1;
-						break;
-					default:
-						ws.targetType = 0;
-						break;
-				}
-			}
-			arrays->unitWeapons.push_back(ws);
-		}
-
-		us.commandOffset = static_cast<std::uint32_t>(arrays->unitCommands.size());
-		if (u->commandAI != nullptr && !u->commandAI->commandQue.empty())
-			CopyCommandQueue(u->commandAI->commandQue, arrays->unitCommands, arrays->unitCommandParams);
-			us.activeBuildCommandTag.reset();
-			if (const auto* builder = dynamic_cast<const CBuilderCAI*>(u->commandAI)) {
-				unsigned int tag;
-				if (builder->GetCurrentBuildCommandTag(tag))
-					us.activeBuildCommandTag = tag;
-			}
-		us.commandCount = static_cast<std::uint32_t>(arrays->unitCommands.size()) - us.commandOffset;
-
-		us.factoryCmdOffset = static_cast<std::uint32_t>(arrays->unitCommands.size());
-		us.buildQueueOffset = static_cast<std::uint32_t>(arrays->factoryBuildQueues.size());
-		if (us.isFactory && u->commandAI != nullptr) {
-			if (const auto* factoryCAI = dynamic_cast<const CFactoryCAI*>(u->commandAI)) {
-				if (!factoryCAI->newUnitCommands.empty())
-					CopyCommandQueue(factoryCAI->newUnitCommands, arrays->unitCommands, arrays->unitCommandParams);
-				for (const auto& [negDefId, numOrdered] : factoryCAI->buildOptions) {
-					arrays->factoryBuildQueues.push_back({-negDefId, static_cast<std::uint32_t>(numOrdered)});
-				}
+			const SWeaponTarget& tgt = w->GetCurrentTarget();
+			ws.targetPos = w->GetCurrentTargetPos();
+			switch (tgt.type) {
+				case Target_Pos:
+					ws.targetType = 1;
+					break;
+				case Target_Unit:
+					ws.targetType = 2;
+					ws.targetId = (tgt.unit != nullptr) ? tgt.unit->id : -1;
+					break;
+				case Target_Intercept:
+					ws.targetType = 3;
+					ws.targetId = (tgt.intercept != nullptr) ? tgt.intercept->id : -1;
+					break;
+				default:
+					ws.targetType = 0;
+					break;
 			}
 		}
-		us.factoryCmdCount = static_cast<std::uint32_t>(arrays->unitCommands.size()) - us.factoryCmdOffset;
-		us.buildQueueCount = static_cast<std::uint32_t>(arrays->factoryBuildQueues.size()) - us.buildQueueOffset;
+		weapons[i] = ws;
 	}
 }
 
-void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arrays, FeatureSnap& fs)
+void CaptureUnitCommands(const CUnit* u, RenderSnapshot& out, UnitSnap& us)
+{
+	us.commandOffset = static_cast<std::uint32_t>(out.unitCommands.size());
+	if (u->commandAI != nullptr && !u->commandAI->commandQue.empty())
+		CopyCommandQueue(u->commandAI->commandQue, out.unitCommands, out.unitCommandParams);
+	if (const auto* builder = dynamic_cast<const CBuilderCAI*>(u->commandAI)) {
+		unsigned int tag;
+		if (builder->GetCurrentBuildCommandTag(tag))
+			us.activeBuildCommandTag = tag;
+	}
+	us.commandCount = static_cast<std::uint32_t>(out.unitCommands.size()) - us.commandOffset;
+
+	us.factoryCmdOffset = static_cast<std::uint32_t>(out.unitCommands.size());
+	us.buildQueueOffset = static_cast<std::uint32_t>(out.factoryBuildQueues.size());
+	if (us.isFactory && u->commandAI != nullptr) {
+		if (const auto* factoryCAI = dynamic_cast<const CFactoryCAI*>(u->commandAI)) {
+			if (!factoryCAI->newUnitCommands.empty())
+				CopyCommandQueue(factoryCAI->newUnitCommands, out.unitCommands, out.unitCommandParams);
+			for (const auto& [negDefId, numOrdered] : factoryCAI->buildOptions) {
+				out.factoryBuildQueues.push_back({-negDefId, static_cast<std::uint32_t>(numOrdered)});
+			}
+		}
+	}
+	us.factoryCmdCount = static_cast<std::uint32_t>(out.unitCommands.size()) - us.factoryCmdOffset;
+	us.buildQueueCount = static_cast<std::uint32_t>(out.factoryBuildQueues.size()) - us.buildQueueOffset;
+}
+
+void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, FeatureSnap& fs)
 {
 	fs.id = f->id;
 	fs.lifetime = f->GetSyncID();
@@ -538,7 +549,8 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.updir = f->updir;
 	fs.rightdir = f->rightdir;
 	fs.preFrameTra = f->preFrameTra;
-	fs.currTra = Transform::FromMatrix(f->GetTransformMatrix(true));
+	fs.drawTransform = f->GetTransformMatrix(true);
+	fs.currTra = Transform::FromMatrix(fs.drawTransform);
 	fs.radius = f->radius;
 	fs.drawRadius = f->GetDrawRadius();
 	fs.health = f->health;
@@ -562,40 +574,6 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, RenderSnapshot* arr
 	fs.paletteIndex = f->paletteIndex;
 	fs.drawPos = f->pos;
 	fs.drawMidPos = f->midPos;
-	fs.drawTransform = f->GetTransformMatrix(true);
-
-	if (arrays != nullptr) {
-		const auto& volume = fs.collisionVolume;
-		arrays->collisionReach = std::max(arrays->collisionReach,
-			std::max(fs.drawRadius, fs.relMidPos.Length() + volume.GetOffsets().Length() + volume.GetBoundingRadius()));
-		fs.pieceOffset = static_cast<std::uint32_t>(arrays->pieces.size());
-		fs.pieceCount = static_cast<std::uint32_t>(f->localModel.pieces.size());
-		const bool capturePieceVolumes = fs.collisionVolume.DefaultToPieceTree() || fs.selectionVolume.DefaultToPieceTree();
-		fs.pieceVolumeOffset = static_cast<std::uint32_t>(arrays->pieceVolumes.size());
-		for (const auto& p : f->localModel.pieces) {
-			if (capturePieceVolumes) {
-				const auto& pieceVolume = *p.GetCollisionVolume();
-				arrays->pieceVolumes.push_back(pieceVolume);
-				if (!pieceVolume.IgnoreHits()) {
-					const float reach = (p.GetModelSpaceMatrix() * pieceVolume.GetOffsets()).Length() + pieceVolume.GetBoundingRadius();
-					arrays->collisionReach = std::max(arrays->collisionReach, reach);
-				}
-			}
-			PieceSnap ps;
-			ps.modelSpaceMatrix = p.GetModelSpaceMatrix();
-			ps.currentTransform = p.GetModelSpaceTransform();
-			ps.previousTransform = p.GetEffectivePrevModelSpaceTransform();
-			p.GetEmitDirPos(ps.emitPos, ps.emitDir);
-			ps.original = p.original;
-			ps.scriptVisible = p.GetScriptVisible();
-			arrays->pieces.push_back(ps);
-		}
-
-		fs.rulesParamOffset = static_cast<std::uint32_t>(arrays->featureRulesParams.size());
-		if (!f->modParams.empty())
-			CopyRulesParams(f->modParams, arrays->featureRulesParams);
-		fs.rulesParamCount = static_cast<std::uint32_t>(arrays->featureRulesParams.size()) - fs.rulesParamOffset;
-	}
 }
 
 ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
@@ -637,6 +615,149 @@ ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
 		}
 	}
 	return ps;
+}
+
+void CaptureObjects(RenderSnapshot& out, int numAllyTeams)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	// Establish the snapshot's order and offsets before dispatching. A job
+	// only reads its own live objects and writes its own slices of the slot.
+	static thread_local std::vector<const CUnit*> units;
+	static thread_local std::vector<const CFeature*> features;
+	static thread_local std::vector<float> collisionReach;
+	units.clear();
+	features.clear();
+	std::size_t pieceCount = 0;
+	std::size_t volumeCount = 0;
+	std::size_t weaponCount = 0;
+
+	const auto& activeUnits = unitHandler.GetActiveUnits();
+	out.units.reserve(activeUnits.size());
+	int maxUnitId = -1;
+	for (const CUnit* unit : activeUnits) {
+		if (unit == nullptr || unit->id < 0)
+			continue;
+		units.push_back(unit);
+		auto& snap = out.units.emplace_back();
+		SizePieceSnapshot(*unit, snap, pieceCount, volumeCount);
+		snap.weaponOffset = weaponCount;
+		snap.weaponCount = unit->weapons.size();
+		weaponCount += snap.weaponCount;
+		maxUnitId = std::max(maxUnitId, unit->id);
+	}
+
+	const auto& activeFeatureIds = featureHandler.GetActiveFeatureIDs();
+	out.features.reserve(activeFeatureIds.size());
+	int maxFeatureId = -1;
+	for (int id : activeFeatureIds) {
+		const CFeature* feature = featureHandler.GetFeature(id);
+		if (feature == nullptr || feature->id < 0)
+			continue;
+		features.push_back(feature);
+		SizePieceSnapshot(*feature, out.features.emplace_back(), pieceCount, volumeCount);
+		maxFeatureId = std::max(maxFeatureId, feature->id);
+		if (feature->def->geoThermal)
+			out.geothermalSpots.push_back({feature->pos, feature->radius});
+	}
+
+	out.unitIdToIdx.assign(maxUnitId + 1, -1);
+	out.featureIdToIdx.assign(maxFeatureId + 1, -1);
+	out.pieces.resize(pieceCount);
+	out.pieceVolumes.resize(volumeCount);
+	out.unitWeapons.resize(weaponCount);
+	const int unitCount = units.size();
+	const int objectCount = unitCount + features.size();
+	collisionReach.resize(objectCount);
+	for_mt_chunk(0, objectCount, [&, &unitSources = units, &featureSources = features, &reaches = collisionReach](int i) {
+		if (i < unitCount) {
+			const CUnit* unit = unitSources[i];
+			auto& snap = out.units[i];
+			CaptureUnitSnap(unit, numAllyTeams, snap);
+			reaches[i] = CapturePieces(*unit, snap, out.pieces, out.pieceVolumes);
+			CaptureWeapons(unit, std::span(out.unitWeapons).subspan(snap.weaponOffset, snap.weaponCount));
+			out.unitIdToIdx[snap.id] = i;
+		} else {
+			const int index = i - unitCount;
+			const CFeature* feature = featureSources[index];
+			auto& snap = out.features[index];
+			CaptureFeatureSnap(feature, numAllyTeams, snap);
+			reaches[i] = CapturePieces(*feature, snap, out.pieces, out.pieceVolumes);
+			out.featureIdToIdx[snap.id] = index;
+		}
+	}, 64);
+	if (!collisionReach.empty())
+		out.collisionReach = *std::max_element(collisionReach.begin(), collisionReach.end());
+
+	// Rules-param name interning and command description deduplication share
+	// state across objects, so retain their single ordered pass.
+	static thread_local spring::unordered_map<const SCommandDescription*, std::uint32_t> descriptionIndices;
+	struct CommandList {
+		const std::vector<const SCommandDescription*>* source = nullptr;
+		std::uint32_t offset = 0;
+	};
+	static thread_local std::vector<CommandList> commandLists;
+	descriptionIndices.clear();
+	commandLists.assign(out.unitDefCosts.size(), {});
+	for (std::size_t i = 0; i < units.size(); ++i) {
+		const CUnit* unit = units[i];
+		auto& snap = out.units[i];
+		snap.rulesParamOffset = out.unitRulesParams.size();
+		CopyRulesParams(unit->modParams, out.unitRulesParams);
+		snap.rulesParamCount = out.unitRulesParams.size() - snap.rulesParamOffset;
+		CaptureUnitCommands(unit, out, snap);
+		if (const auto* ai = unit->commandAI; ai != nullptr) {
+			snap.commandPage = ai->lastSelectedCommandPage;
+			const auto& descriptions = ai->GetPossibleCommands();
+			snap.commandDescCount = descriptions.size();
+			auto* cached = snap.unitDefId >= 0 && static_cast<std::size_t>(snap.unitDefId) < commandLists.size()
+				? &commandLists[snap.unitDefId] : nullptr;
+			if (cached != nullptr && cached->source != nullptr && *cached->source == descriptions) {
+				snap.commandDescOffset = cached->offset;
+				continue;
+			}
+			snap.commandDescOffset = out.unitCommandDescIndices.size();
+			if (cached != nullptr)
+				*cached = {&descriptions, snap.commandDescOffset};
+			for (const auto* description : descriptions) {
+				const auto [it, added] = descriptionIndices.emplace(description, out.commandDescriptions.size());
+				if (added)
+					out.commandDescriptions.push_back(*description);
+				out.unitCommandDescIndices.push_back(it->second);
+			}
+		}
+	}
+	for (std::size_t i = 0; i < features.size(); ++i) {
+		auto& snap = out.features[i];
+		snap.rulesParamOffset = out.featureRulesParams.size();
+		CopyRulesParams(features[i]->modParams, out.featureRulesParams);
+		snap.rulesParamCount = out.featureRulesParams.size() - snap.rulesParamOffset;
+	}
+
+	for (const int quad : out.occupiedUnitQuads)
+		out.unitQuadRanges[quad] = {};
+	out.occupiedUnitQuads.clear();
+	out.unitQuadRanges.resize(static_cast<std::size_t>(out.quadStride) * quadField.GetNumQuadsZ());
+	for (const CUnit* unit : units) {
+		for (const int quad : unit->quads) {
+			auto& count = out.unitQuadRanges[quad].second;
+			if (count == 0) {
+				count = 1; // Marked occupied until the exact count is written below.
+				out.occupiedUnitQuads.push_back(quad);
+			}
+		}
+	}
+	// Preserve the simulation's traversal order within each occupied quad.
+	for (const int quad : out.occupiedUnitQuads) {
+		const auto offset = static_cast<std::uint32_t>(out.quadUnitIndices.size());
+		for (const auto* unit : quadField.GetQuad(quad).units) {
+			if (unit->id < 0 || unit->id > maxUnitId)
+				continue;
+			const auto index = out.unitIdToIdx[unit->id];
+			if (index >= 0)
+				out.quadUnitIndices.push_back(index);
+		}
+		out.unitQuadRanges[quad] = {offset, static_cast<std::uint32_t>(out.quadUnitIndices.size() - offset)};
+	}
 }
 
 void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
@@ -696,13 +817,9 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 
 	out.units.clear();
 	out.quadStride = quadField.GetNumQuadsX();
-	out.unitQuadRanges.clear();
 	out.quadUnitIndices.clear();
-	out.pieces.clear();
-	out.pieceVolumes.clear();
 	out.unitRulesParams.clear();
 	out.featureRulesParams.clear();
-	out.unitWeapons.clear();
 	out.unitCommands.clear();
 	out.commandDescriptions.clear();
 	out.unitCommandDescIndices.clear();
@@ -716,57 +833,7 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 	out.gameRulesParams.clear();
 	out.ClearLazyIndices();
 
-	const auto& activeUnits = unitHandler.GetActiveUnits();
-	out.units.reserve(activeUnits.size());
-	int maxUnitId = -1;
-	for (const CUnit* u : activeUnits) {
-		if (u != nullptr && u->id > maxUnitId)
-			maxUnitId = u->id;
-	}
-	out.unitIdToIdx.assign(static_cast<std::size_t>(maxUnitId + 1), -1);
-
-	const int numAllyTeams = teamHandler.ActiveAllyTeams();
-	// Descriptions are shared by CCommandAIs but their cache slots can be
-	// recycled on the sim thread. Copy each distinct description once.
-	static thread_local spring::unordered_map<const SCommandDescription*, std::uint32_t> descriptionIndices;
-	descriptionIndices.clear();
-
-	for (const CUnit* u : activeUnits) {
-		if (u == nullptr || u->id < 0)
-			continue;
-
-		const std::int32_t idx = static_cast<std::int32_t>(out.units.size());
-		out.unitIdToIdx[u->id] = idx;
-
-		UnitSnap us;
-		CaptureUnitSnap(u, numAllyTeams, &out, us);
-		for (const int quad : u->quads)
-			out.unitQuadRanges.emplace(quad, std::pair{0u, 0u});
-		if (const auto* ai = u->commandAI; ai != nullptr) {
-			us.commandPage = ai->lastSelectedCommandPage;
-			us.commandDescOffset = out.unitCommandDescIndices.size();
-			for (const auto* description : ai->GetPossibleCommands()) {
-				const auto [it, added] = descriptionIndices.emplace(description, static_cast<std::uint32_t>(out.commandDescriptions.size()));
-				if (added)
-					out.commandDescriptions.push_back(*description);
-				out.unitCommandDescIndices.push_back(it->second);
-			}
-			us.commandDescCount = out.unitCommandDescIndices.size() - us.commandDescOffset;
-		}
-		out.units.push_back(std::move(us));
-	}
-	// Preserve the simulation's traversal order within each occupied quad.
-	for (auto& [quadId, range] : out.unitQuadRanges) {
-		const auto offset = static_cast<std::uint32_t>(out.quadUnitIndices.size());
-		for (const auto* unit : quadField.GetQuad(quadId).units) {
-			if (unit->id < 0 || static_cast<std::size_t>(unit->id) >= out.unitIdToIdx.size())
-				continue;
-			const auto index = out.unitIdToIdx[unit->id];
-			if (index >= 0)
-				out.quadUnitIndices.push_back(index);
-		}
-		range = {offset, static_cast<std::uint32_t>(out.quadUnitIndices.size() - offset)};
-	}
+	CaptureObjects(out, numAlliances);
 
 	// Teams
 	const int numTeams = teamHandler.ActiveTeams();
@@ -870,31 +937,6 @@ void CaptureSnapshot(CGame* gamePtr, RenderSnapshot& out)
 				CopyRulesParams(player->modParams, out.playerRulesParams);
 			ps.rulesParamCount = static_cast<std::uint32_t>(out.playerRulesParams.size()) - ps.rulesParamOffset;
 		}
-	}
-
-	// Features
-	const auto& activeFeatureIds = featureHandler.GetActiveFeatureIDs();
-	out.features.reserve(activeFeatureIds.size());
-	int maxFeatId = -1;
-	for (int fid : activeFeatureIds) {
-		if (fid > maxFeatId)
-			maxFeatId = fid;
-	}
-	out.featureIdToIdx.assign(static_cast<std::size_t>(maxFeatId + 1), -1);
-
-	for (int fid : activeFeatureIds) {
-		const CFeature* f = featureHandler.GetFeature(fid);
-		if (f == nullptr || f->id < 0)
-			continue;
-		if (f->def->geoThermal)
-			out.geothermalSpots.push_back({f->pos, f->radius});
-
-		const std::int32_t idx = static_cast<std::int32_t>(out.features.size());
-		out.featureIdToIdx[f->id] = idx;
-
-		FeatureSnap fs;
-		CaptureFeatureSnap(f, numAllyTeams, &out, fs);
-		out.features.push_back(std::move(fs));
 	}
 
 	CUnitDrawer::CaptureGhostState(out);
@@ -1020,6 +1062,16 @@ bool RenderSnapshot::InRadar(const float3& pos, int allyTeam) const
 	const auto& sensor = underwater ? sonarMap : radarMap;
 	const auto& interference = underwater ? sonarJammerMap : jammerMap;
 	return sensor.InSight(pos, allyTeam) && (separateJammers || !interference.InSight(pos, 0));
+}
+
+float3 PieceSnap::GetEmitPos() const
+{
+	return original != nullptr ? currentTransform * original->GetEmitPos() * WORLD_TO_OBJECT_SPACE : ZeroVector;
+}
+
+float3 PieceSnap::GetEmitDir() const
+{
+	return original != nullptr ? currentTransform * float4(original->GetEmitDir(), 0.0f) * WORLD_TO_OBJECT_SPACE : FwdVector;
 }
 
 Command CommandSnap::Decode(std::span<const float> params) const
@@ -1305,7 +1357,7 @@ static bool IntersectObjectVolume(const RenderSnapshot& snap, const Object& obje
 			continue;
 		const auto& pieceVolume = snap.pieceVolumes[object.pieceVolumeOffset + i];
 		float pieceIngress, pieceEgress;
-		if (IntersectSnapVolume(pieceVolume, ZeroVector, matrix * piece.modelSpaceMatrix,
+		if (IntersectSnapVolume(pieceVolume, ZeroVector, matrix * piece.GetModelSpaceMatrix(),
 			start, dir, end, pieceIngress, pieceEgress) && pieceIngress < closest) {
 			closest = pieceIngress;
 			ingress = pieceIngress;
@@ -1785,7 +1837,7 @@ void CaptureDyingUnit(const CUnit* unit)
 		return;
 	const int numAllyTeams = teamHandler.ActiveAllyTeams();
 	UnitSnap us;
-	CaptureUnitSnap(unit, numAllyTeams, nullptr, us);
+	CaptureUnitSnap(unit, numAllyTeams, us);
 	g_simDyingUnits.push_back(std::move(us));
 }
 
@@ -1796,7 +1848,7 @@ void CaptureDyingFeature(const CFeature* feature)
 		return;
 	const int numAllyTeams = teamHandler.ActiveAllyTeams();
 	FeatureSnap fs;
-	CaptureFeatureSnap(feature, numAllyTeams, nullptr, fs);
+	CaptureFeatureSnap(feature, numAllyTeams, fs);
 	g_simDyingFeatures.push_back(std::move(fs));
 }
 
@@ -1835,7 +1887,7 @@ void CaptureDeferredEventObjects(int unitId, int otherUnitId, int attackerId, in
 			continue;
 		if (const auto* unit = unitHandler.GetUnit(unitIds[i]); unit != nullptr) {
 			auto captured = std::make_shared<UnitSnap>();
-			CaptureUnitSnap(unit, allyTeams, nullptr, *captured);
+			CaptureUnitSnap(unit, allyTeams, *captured);
 			captured->rulesParamOffset = static_cast<std::uint32_t>(event.unitRulesParams.size());
 			CopyRulesParams(unit->modParams, event.unitRulesParams);
 			captured->rulesParamCount = static_cast<std::uint32_t>(event.unitRulesParams.size()) - captured->rulesParamOffset;
@@ -1845,7 +1897,7 @@ void CaptureDeferredEventObjects(int unitId, int otherUnitId, int attackerId, in
 	if (featureId >= 0) {
 		if (const auto* feature = featureHandler.GetFeature(featureId); feature != nullptr) {
 			auto captured = std::make_shared<FeatureSnap>();
-			CaptureFeatureSnap(feature, allyTeams, nullptr, *captured);
+			CaptureFeatureSnap(feature, allyTeams, *captured);
 			event.feature = std::move(captured);
 		}
 	}

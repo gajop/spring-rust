@@ -55,6 +55,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/GamePerformanceLog.h"
 #include "System/Misc/TracyDefs.h"
+#include "System/Threading/ThreadPool.h"
 #include "System/UnorderedMap.hpp"
 
 namespace SnapshotWorldRenderer {
@@ -193,7 +194,7 @@ void DrawSnapshotPieces(
 		if (list == LocalModelPiece::HIDE_LOD_GEOMETRY)
 			continue;
 		glPushMatrix();
-		glMultMatrixf(p.modelSpaceMatrix);
+		glMultMatrixf(p.GetModelSpaceMatrix());
 		if (list == 0u) {
 			if (!vboBound) {
 				S3DModelHelpers::BindLegacyAttrVBOs();
@@ -817,7 +818,8 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 	const int myAllyTeam = gu->myAllyTeam;
 	const bool fullView = gu->spectatingFullView;
 
-	for (const auto& u : snap.units) {
+	for_mt_chunk(0, snap.units.size(), [&](int index) {
+		const auto& u = snap.units[index];
 		const auto* transporter = snap.FindUnit(u.transporterId);
 		u.drawPos = transporter != nullptr
 			? u.preFrameTra.t + (transporter->pos - transporter->preFrameTra.t) * timeOffset
@@ -835,18 +837,18 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 		if (!useScreenIcons) {
 			u.isIcon = false;
 			if (iconIdx == icon::INVALID_ICON_INDEX)
-				continue;
+				return;
 			const float distance = useGroundDistance ? groundDistance * groundDistance : u.pos.SqDistance(camera->GetPos());
 			const float threshold = iconDistance * iconDistance * 750.0f * icon::iconHandler.GetIconData(iconIdx).GetDistanceSq();
 			u.isIcon = inLos ? (!noDraw && !u.isInVoid && distance > threshold && u.inView) : inRadar;
-			continue;
+			return;
 		}
 		if (!drawIcon || (game->hideInterface && iconHideWithUI) ||
 			iconIdx == icon::INVALID_ICON_INDEX || u.health <= 0.0f || u.beingBuilt || noDraw || u.isInVoid)
 		{
 			u.isIcon = false;
 			u.drawIconRadius = u.iconRadius;
-			continue;
+			return;
 		}
 
 		const auto& iconData = icon::iconHandler.GetIconData(iconIdx);
@@ -864,13 +866,14 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 		} else {
 			u.isIcon = (iconZoomDist / mult > iconFadeStart) && (projectedRadius < limit * 0.9);
 		}
-	}
+	}, 256);
 
 	const float featureDrawDistance = g_cfgFeatureDrawDist;
 	const float featureFadeDistance = std::min(g_cfgFeatureFadeDist, featureDrawDistance);
 	const float3 playerCamPos = camera->GetPos();
 
-	for (const auto& f : snap.features) {
+	for_mt_chunk(0, snap.features.size(), [&](int index) {
+		const auto& f = snap.features[index];
 		f.drawPos = mix(f.preFrameTra.t, f.pos, timeOffset);
 		f.drawTransform = CMatrix44f(f.drawPos, -f.rightdir, f.updir, f.frontdir);
 		f.drawMidPos = f.drawPos + f.modelMidOffset;
@@ -891,7 +894,7 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 				f.drawAlpha = std::max(0.0f, 1.0f - (camDist - featureFadeDistance) / (featureDrawDistance - featureFadeDistance));
 			}
 		}
-	}
+	}, 256);
 }
 
 void CaptureModelPasses(const SimRenderBridge::RenderSnapshot& snap)
