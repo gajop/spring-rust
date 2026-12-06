@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "Projectiles.h"
 #include "System/SimRenderBridge.h"
 
@@ -707,29 +709,31 @@ static void NativeGetAllProjectiles(const GetAllProjectilesQuery* query, GetAllP
 
 } // namespace
 
+using spring::frame_stage::ProfiledHostCall;
+
 const ProjectilesApi PROJECTILES_API = {
-	.GetAllProjectiles = NativeGetAllProjectiles,
-	.GetProjectilesInRectangle = NativeGetProjectilesInRectangle,
-	.GetProjectilesInSphere = NativeGetProjectilesInSphere,
+	.GetAllProjectiles = ProfiledHostCall<NativeGetAllProjectiles>(),
+	.GetProjectilesInRectangle = ProfiledHostCall<NativeGetProjectilesInRectangle>(),
+	.GetProjectilesInSphere = ProfiledHostCall<NativeGetProjectilesInSphere>(),
 
-	.GetProjectilePosition = NativeGetProjectilePosition,
-	.GetProjectileDirection = NativeGetProjectileDirection,
-	.GetProjectileVelocity = NativeGetProjectileVelocity,
-	.GetProjectileGravity = NativeGetProjectileGravity,
+	.GetProjectilePosition = ProfiledHostCall<NativeGetProjectilePosition>(),
+	.GetProjectileDirection = ProfiledHostCall<NativeGetProjectileDirection>(),
+	.GetProjectileVelocity = ProfiledHostCall<NativeGetProjectileVelocity>(),
+	.GetProjectileGravity = ProfiledHostCall<NativeGetProjectileGravity>(),
 
-	.GetPieceProjectileParams = NativeGetPieceProjectileParams,
+	.GetPieceProjectileParams = ProfiledHostCall<NativeGetPieceProjectileParams>(),
 
-	.GetProjectileTarget = NativeGetProjectileTarget,
+	.GetProjectileTarget = ProfiledHostCall<NativeGetProjectileTarget>(),
 
-	.GetProjectileIsIntercepted = NativeGetProjectileIsIntercepted,
-	.GetProjectileTimeToLive = NativeGetProjectileTimeToLive,
+	.GetProjectileIsIntercepted = ProfiledHostCall<NativeGetProjectileIsIntercepted>(),
+	.GetProjectileTimeToLive = ProfiledHostCall<NativeGetProjectileTimeToLive>(),
 
-	.GetProjectileOwnerID = NativeGetProjectileOwnerID,
-	.GetProjectileTeamID = NativeGetProjectileTeamID,
-	.GetProjectileAllyTeamID = NativeGetProjectileAllyTeamID,
+	.GetProjectileOwnerID = ProfiledHostCall<NativeGetProjectileOwnerID>(),
+	.GetProjectileTeamID = ProfiledHostCall<NativeGetProjectileTeamID>(),
+	.GetProjectileAllyTeamID = ProfiledHostCall<NativeGetProjectileAllyTeamID>(),
 
-	.GetProjectileType = NativeGetProjectileType,
-	.GetProjectileDefID = NativeGetProjectileDefID,
+	.GetProjectileType = ProfiledHostCall<NativeGetProjectileType>(),
+	.GetProjectileDefID = ProfiledHostCall<NativeGetProjectileDefID>(),
 
-	.GetProjectileDamages = NativeGetProjectileDamages,
+	.GetProjectileDamages = ProfiledHostCall<NativeGetProjectileDamages>(),
 };

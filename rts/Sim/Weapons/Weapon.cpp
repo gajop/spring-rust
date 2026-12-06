@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include "System/GamePerformanceLog.h"
 #include "Weapon.h"
 #include "WeaponDefHandler.h"
@@ -359,6 +360,7 @@ void CWeapon::Update()
 
 void CWeapon::UpdateAim()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponAim, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!HaveTarget())
 		return;
@@ -471,6 +473,7 @@ bool CWeapon::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRe
 
 void CWeapon::UpdateFire()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponFire, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!CanFire(false, false, false))
 		return;
@@ -548,6 +551,7 @@ bool CWeapon::UpdateStockpile()
 
 void CWeapon::UpdateSalvo()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponSalvo, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!salvoLeft || nextSalvo > gs->frameNum)
 		return;
@@ -733,6 +737,7 @@ bool CWeapon::AllowWeaponAutoTarget() const
 
 bool CWeapon::AutoTarget()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponAutoTarget);
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!AllowWeaponAutoTarget())
 		return false;

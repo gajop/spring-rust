@@ -475,6 +475,7 @@ namespace NativeRmlUi {
 	void ClearAllContexts(ContextRemover removeContext);
 	void ClearMenuContexts(ContextRemover removeContext);
 	void ClearNonMenuContexts(ContextRemover removeContext);
+	void IsolateReplacementContexts(void* owner);
 	void ClearOwnerContexts(void* owner, ContextRemover removeContext);
 	void ForgetContext(Rml::Context* context);
 }

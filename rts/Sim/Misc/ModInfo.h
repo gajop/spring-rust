@@ -48,8 +48,10 @@ public:
 	std::string version;
 	std::string mutator;
 	std::string description;
-	/// Platform-neutral VFS path stem declared by the selected game's modinfo.lua.
+	/// Comma-separated, platform-neutral VFS path stems from the selected game's modinfo.lua.
 	std::string nativeModule;
+	std::string nativeSyncedModule;
+	std::string nativeUnsyncedModules;
 
 	// Movement behaviour
 	bool allowAircraftToLeaveMap;    //< determines if gunships are allowed to leave map boundaries

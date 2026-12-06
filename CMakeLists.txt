@@ -308,6 +308,10 @@ endif (USE_ASAN)
 
 ### Tracy related stuff
 option(RECOIL_DETAILED_TRACY_ZONING "Enable additional detailed tracy zones (only enable this for testing/debugging)" FALSE)
+option(RECOIL_FRAME_STAGE_PROFILE "Compile the diagnostic frame stage clocks" OFF)
+if(RECOIL_FRAME_STAGE_PROFILE)
+	add_definitions(-DRECOIL_FRAME_STAGE_PROFILE)
+endif()
 option(NATIVE_API_TEST_HOOKS "Enable private native/Wasm API table mutants for parity tests" FALSE)
 if(NATIVE_API_TEST_HOOKS)
 	add_definitions(-DNATIVE_API_TEST_HOOKS)

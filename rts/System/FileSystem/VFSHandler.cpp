@@ -169,6 +169,14 @@ bool CVFSHandler::AddArchive(const std::string& archiveName, bool overwrite)
 
 			archives[rawSection].emplace(archivePath, ar);
 		}
+	} else if (!temporaryView) {
+		// A remounted archive must be visible to both file lookup and
+		// archive-specific callers. Keep one owner for the cached archive.
+		const auto [entry, inserted] = archives[rawSection].emplace(archivePath, ar);
+		if (inserted)
+			archives[tmpSection].erase(archivePath);
+		else
+			ar = entry->second;
 	}
 
 
@@ -361,6 +369,7 @@ void CVFSHandler::UnMapArchives(bool reload)
 		archives[Section::Map ].clear();
 		archives[Section::Menu].clear();
 	} else {
+		temporaryView = true;
 		std::swap(files[Section::Mod ], files[Section::TempMod ]);
 		std::swap(files[Section::Map ], files[Section::TempMap ]);
 		std::swap(files[Section::Menu], files[Section::TempMenu]);
@@ -387,6 +396,7 @@ void CVFSHandler::ReMapArchives(bool reload)
 		files[Section::TempMod ].clear();
 		files[Section::TempMap ].clear();
 		files[Section::TempMenu].clear();
+		temporaryView = false;
 	}
 }
 

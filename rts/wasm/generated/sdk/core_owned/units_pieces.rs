@@ -245,7 +245,7 @@
 
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct PieceMatrix {
-            pub m: Vec<f32>,
+            pub m: [f32; 16],
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -358,7 +358,7 @@
         #[inline]
         pub fn get_feature_piece_matrix(feature_id: i32, piece_num: i32) -> Result<PieceMatrix> {
             let value = crate::generated::units_pieces::get_feature_piece_matrix(feature_id, piece_num)?;
-            Ok(PieceMatrix { m: value.m.into_iter().collect::<Vec<_>>() })
+            Ok(PieceMatrix { m: value.m })
         }
 
         #[inline]
@@ -533,7 +533,7 @@
         #[inline]
         pub fn get_unit_piece_matrix(unit_id: i32, piece_num: i32) -> Result<PieceMatrix> {
             let value = crate::generated::units_pieces::get_unit_piece_matrix(unit_id, piece_num)?;
-            Ok(PieceMatrix { m: value.m.into_iter().collect::<Vec<_>>() })
+            Ok(PieceMatrix { m: value.m })
         }
 
         #[inline]

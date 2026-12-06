@@ -4,7 +4,7 @@ use alloc::{rc::Rc, vec::Vec};
 use core::cell::RefCell;
 
 type Logger = Rc<dyn Fn(i32, &str)>;
-std::thread_local! {
+spring::module_local! {
     static LOGGERS: RefCell<Vec<Logger>> = const { RefCell::new(Vec::new()) };
 }
 

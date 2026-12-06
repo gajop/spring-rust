@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "UnitsWeapons.h"
 #include "NativeInterface/WasmUiVisibility.h"
 #include "System/SimRenderBridge.h"
@@ -473,16 +475,18 @@ static void NativeGetUnitWeaponTarget(const GetUnitWeaponTargetQuery* query, Get
 
 } // namespace
 
+using spring::frame_stage::ProfiledHostCall;
+
 const UnitsWeaponsApi UNITS_WEAPONS_API = {
-	.GetUnitWeaponCount = NativeGetUnitWeaponCount,
-	.GetUnitMaxRange = NativeGetUnitMaxRange,
-	.GetUnitWeaponState = NativeGetUnitWeaponState,
-	.GetUnitWeaponDamages = NativeGetUnitWeaponDamages,
-	.GetUnitWeaponVectors = NativeGetUnitWeaponVectors,
-	.GetUnitWeaponTryTarget = NativeGetUnitWeaponTryTarget,
-	.GetUnitWeaponTestTarget = NativeGetUnitWeaponTestTarget,
-	.GetUnitWeaponTestRange = NativeGetUnitWeaponTestRange,
-	.GetUnitWeaponHaveFreeLineOfFire = NativeGetUnitWeaponHaveFreeLineOfFire,
-	.GetUnitWeaponCanFire = NativeGetUnitWeaponCanFire,
-	.GetUnitWeaponTarget = NativeGetUnitWeaponTarget,
+	.GetUnitWeaponCount = ProfiledHostCall<NativeGetUnitWeaponCount>(),
+	.GetUnitMaxRange = ProfiledHostCall<NativeGetUnitMaxRange>(),
+	.GetUnitWeaponState = ProfiledHostCall<NativeGetUnitWeaponState>(),
+	.GetUnitWeaponDamages = ProfiledHostCall<NativeGetUnitWeaponDamages>(),
+	.GetUnitWeaponVectors = ProfiledHostCall<NativeGetUnitWeaponVectors>(),
+	.GetUnitWeaponTryTarget = ProfiledHostCall<NativeGetUnitWeaponTryTarget>(),
+	.GetUnitWeaponTestTarget = ProfiledHostCall<NativeGetUnitWeaponTestTarget>(),
+	.GetUnitWeaponTestRange = ProfiledHostCall<NativeGetUnitWeaponTestRange>(),
+	.GetUnitWeaponHaveFreeLineOfFire = ProfiledHostCall<NativeGetUnitWeaponHaveFreeLineOfFire>(),
+	.GetUnitWeaponCanFire = ProfiledHostCall<NativeGetUnitWeaponCanFire>(),
+	.GetUnitWeaponTarget = ProfiledHostCall<NativeGetUnitWeaponTarget>(),
 };

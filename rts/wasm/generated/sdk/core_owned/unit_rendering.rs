@@ -149,9 +149,9 @@
         }
 
         #[inline]
-        pub fn get_frustum_planes(unused: u8) -> Result<Vec<f32>> {
+        pub fn get_frustum_planes(unused: u8) -> Result<[f32; 16]> {
             let value = crate::generated::unit_rendering::get_frustum_planes(unused)?;
-            Ok(value.into_iter().collect::<Vec<_>>())
+            Ok(value)
         }
 
         #[inline]
@@ -248,9 +248,9 @@
         }
 
         #[inline]
-        pub fn get_unit_transform_matrix(unit_id: i32) -> Result<Vec<f32>> {
+        pub fn get_unit_transform_matrix(unit_id: i32) -> Result<[f32; 16]> {
             let value = crate::generated::unit_rendering::get_unit_transform_matrix(unit_id)?;
-            Ok(value.into_iter().collect::<Vec<_>>())
+            Ok(value)
         }
 
         #[inline]

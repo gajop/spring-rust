@@ -865,7 +865,7 @@
 
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GetFrustumPlanesResult {
-            pub planes: Vec<f32>,
+            pub planes: [f32; 16],
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -1260,7 +1260,7 @@
 
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GetUnitTransformMatrixResult {
-            pub matrix: Vec<f32>,
+            pub matrix: [f32; 16],
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -2602,7 +2602,7 @@
         pub struct SetFeaturePieceMatrixQuery {
             pub feature_id: i32,
             pub piece_index: i32,
-            pub matrix: Vec<f32>,
+            pub matrix: [f32; 16],
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -3859,7 +3859,7 @@
         pub struct SetUnitPieceMatrixQuery {
             pub unit_id: i32,
             pub piece_index: i32,
-            pub matrix: Vec<f32>,
+            pub matrix: [f32; 16],
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]

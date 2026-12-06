@@ -3,6 +3,7 @@
 #include "WasmSyncedJobs.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
@@ -14,6 +15,7 @@
 #include <stdexcept>
 
 #include "System/Log/ILog.h"
+#include "System/MainDefines.h"
 #include "System/SpringHash.h"
 #include "System/Misc/TracyDefs.h"
 #include "System/Threading/ThreadPool.h"
@@ -37,12 +39,13 @@ struct JobClock {
 		return std::uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(b - a).count());
 	}
 	WasmJobResult Run(const WasmJobProgram& program, std::string_view exportName,
-		std::span<const std::uint8_t> input, std::size_t maxOutputBytes, WasmJobInstanceMode instanceMode) {
+		std::span<const std::uint8_t> input, std::size_t maxOutputBytes, WasmJobInstanceMode instanceMode,
+		std::optional<std::span<std::uint8_t>> destination = std::nullopt) {
 		if (!on)
-			return program.Run(exportName, input, nullptr, maxOutputBytes, instanceMode);
+			return program.Run(exportName, input, nullptr, maxOutputBytes, instanceMode, destination);
 		WasmJobTiming timing;
 		const auto start = Clock::now();
-		auto result = program.Run(exportName, input, &timing, maxOutputBytes, instanceMode);
+		auto result = program.Run(exportName, input, &timing, maxOutputBytes, instanceMode, destination);
 		const auto total = Ns(start, Clock::now());
 		jobs.fetch_add(1, std::memory_order_relaxed);
 		instantiateNs.fetch_add(timing.instantiateNs, std::memory_order_relaxed);
@@ -82,7 +85,7 @@ void LogFailure(std::string_view kind, std::uint32_t id, int frame, const std::s
 {
 	if (result.status == WasmJobStatus::Ok)
 		return;
-	LOG_L(L_WARNING, "[Wasm jobs] %.*s job %u (frame %d, %s, %zu input bytes): status %u: %s",
+	LOG_L(L_WARNING, "[Wasm jobs] %.*s job %u (frame %d, %s, " _STPF_ " input bytes): status %u: %s",
 		static_cast<int>(kind.size()), kind.data(), id, frame, exportName.c_str(), inputBytes,
 		static_cast<unsigned>(result.status), result.diagnostic.c_str());
 }
@@ -182,7 +185,7 @@ std::uint32_t WasmSyncedJobs::Submit(void* owner,
 	const int deliverFrame = state->frame + static_cast<int>(delayTicks);
 	ZoneValue(id);
 	if (ZoneIsActive)
-		ZoneTextF("frame=%d deliver=%d job=%u export=%s input=%zu", state->frame, deliverFrame, id, exportName.c_str(), input.size());
+		ZoneTextF("frame=%d deliver=%d job=%u export=%s input=" _STPF_ "", state->frame, deliverFrame, id, exportName.c_str(), input.size());
 	state->pending.push_back({owner, id, state->frame, deliverFrame, std::move(program),
 		std::move(exportName), {input.begin(), input.end()}, 0, instanceMode
 #if defined(TRACY_ENABLE)
@@ -273,7 +276,8 @@ void WasmSyncedJobs::FailBatch(std::exception_ptr failure)
 
 WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 	std::shared_ptr<const WasmJobProgram> program, std::string exportName,
-	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode) try
+	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode,
+	std::optional<std::span<std::uint8_t>> destination) try
 {
 	if (!Accepting() || state->frame < 0)
 		return BatchStatus::InvalidState;
@@ -294,9 +298,20 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 	if (inputBytes > MAX_FRAME_INPUT_BYTES - state->inputBytes - state->sealedInputBytes - state->batchInputBytes ||
 		outputBytes > WasmJobBatch::MAX_TOTAL_BYTES - state->batchOutputBytes)
 		return BatchStatus::BufferOverflow;
+	if (destination && destination->size() != outputBytes)
+		return BatchStatus::InvalidArgument;
 
-	// Allocate every result/exception slot before committing admission. Nothing
-	// below refers to caller memory or mutable host/queue state in workers.
+	// Every worker gets its own range. The submitting instance is suspended
+	// until the join, so its span stays valid and the writes cannot race it.
+	std::array<std::size_t, MAX_JOBS_PER_FRAME> offsets;
+	if (destination) {
+		std::size_t offset = 0;
+		for (std::size_t i = 0; i < inputs.size(); ++i) {
+			offsets[i] = offset;
+			offset += inputs[i].maxOutputBytes;
+		}
+	}
+	// Allocate every result/exception slot before committing admission.
 	std::vector<WasmJobResult> completed(inputs.size());
 	std::vector<std::exception_ptr> exceptions(inputs.size());
 	state->batchJobs += inputs.size();
@@ -314,14 +329,18 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 	ZoneScopedN("Wasm::Jobs::RunBatch");
 	ZoneValue(inputs.size());
 	if (ZoneIsActive)
-		ZoneTextF("frame=%d jobs=%zu input=%zu output-reserved=%zu threads=%d export=%s",
+		ZoneTextF("frame=%d jobs=" _STPF_ " input=" _STPF_ " output-reserved=" _STPF_ " threads=%d export=%s",
 			state->frame, inputs.size(), inputBytes, outputBytes, ThreadPool::GetNumThreads(), exportName.c_str());
 	const auto batchStart = JobClock::Clock::now();
 	for_mt(0, inputs.size(), 1, [&](int index) {
 		ZoneScopedN("Wasm::Jobs::BatchWorker");
 		ZoneValue(index);
 		try {
-			completed[index] = Timing().Run(*program, exportName, inputs[index].bytes, inputs[index].maxOutputBytes, instanceMode);
+			const auto target = destination
+				? std::optional{destination->subspan(offsets[index], inputs[index].maxOutputBytes)}
+				: std::nullopt;
+			completed[index] = Timing().Run(*program, exportName, inputs[index].bytes,
+				inputs[index].maxOutputBytes, instanceMode, target);
 		} catch (...) {
 			exceptions[index] = std::current_exception();
 		}
@@ -393,7 +412,7 @@ void WasmSyncedJobs::State::Seal()
 	ZoneScopedN("Wasm::Jobs::Seal");
 	ZoneValue(frame);
 	if (ZoneIsActive)
-		ZoneTextF("frame=%d jobs=%zu input=%zu threads=%d", frame,
+		ZoneTextF("frame=%d jobs=" _STPF_ " input=" _STPF_ " threads=%d", frame,
 		pending.size(), inputBytes, ThreadPool::GetNumThreads());
 	std::map<int, std::vector<Job>> byDeliver;
 	for (auto& job: pending)
@@ -418,7 +437,7 @@ void WasmSyncedJobs::State::Seal()
 			ZoneScopedN("Wasm::Jobs::Worker");
 			ZoneValue(job.id);
 			if (ZoneIsActive)
-				ZoneTextF("frame=%d deliver=%d job=%u worker=%d owner=%.*s export=%s module=%.12s input=%zu",
+				ZoneTextF("frame=%d deliver=%d job=%u worker=%d owner=%.*s export=%s module=%.12s input=" _STPF_ "",
 					job.frame, job.deliverFrame, job.id, ThreadPool::GetThreadNum(),
 					static_cast<int>(job.profileOwner.size()), job.profileOwner.data(),
 					job.exportName.c_str(), job.program->Identity().c_str(), job.input.size());
@@ -428,7 +447,7 @@ void WasmSyncedJobs::State::Seal()
 				batch->exceptions[index] = std::current_exception();
 			}
 			if (ZoneIsActive)
-				ZoneTextF("status=%u output=%zu exception=%d", static_cast<unsigned>(batch->results[index].status),
+				ZoneTextF("status=%u output=" _STPF_ " exception=%d", static_cast<unsigned>(batch->results[index].status),
 					batch->results[index].bytes.size(), int(batch->exceptions[index] != nullptr));
 		};
 #if defined(THREADPOOL)

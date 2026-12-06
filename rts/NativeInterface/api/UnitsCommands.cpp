@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "UnitsCommands.h"
 #include "NativeInterface/WasmUiVisibility.h"
 
@@ -1145,25 +1147,27 @@ static void NativeGiveOrderArrayToUnitArray(const GiveOrderArrayToUnitArrayQuery
 
 } // namespace
 
+using spring::frame_stage::ProfiledHostCall;
+
 const UnitsCommandsApi UNITS_COMMANDS_API = {
-	.GetUnitCommandCount = NativeGetUnitCommandCount,
-	.GetUnitCommands = NativeGetUnitCommands,
-	.GetUnitCurrentCommand = NativeGetUnitCurrentCommand,
-	.GetFactoryCounts = NativeGetFactoryCounts,
-	.GetFactoryCommandCount = NativeGetFactoryCommandCount,
-	.GetFactoryCommands = NativeGetFactoryCommands,
-	.GetFactoryBuggerOff = NativeGetFactoryBuggerOff,
-	.GetCommandQueue = NativeGetCommandQueue,
-	.GetFullBuildQueue = NativeGetFullBuildQueue,
-	.GetRealBuildQueue = NativeGetRealBuildQueue,
-	.GetUnitCmdDescs = NativeGetUnitCmdDescs,
-	.FindUnitCmdDesc = NativeFindUnitCmdDesc,
-	.GetCommandParams = NativeGetCommandParams,
-	.GiveOrder = NativeGiveOrder,
-	.GiveOrderToUnit = NativeGiveOrderToUnit,
-	.GiveOrderToUnitMap = NativeGiveOrderToUnitMap,
-	.GiveOrderToUnitArray = NativeGiveOrderToUnitArray,
-	.GiveOrderArrayToUnit = NativeGiveOrderArrayToUnit,
-	.GiveOrderArrayToUnitMap = NativeGiveOrderArrayToUnitMap,
-	.GiveOrderArrayToUnitArray = NativeGiveOrderArrayToUnitArray,
+	.GetUnitCommandCount = ProfiledHostCall<NativeGetUnitCommandCount>(),
+	.GetUnitCommands = ProfiledHostCall<NativeGetUnitCommands>(),
+	.GetUnitCurrentCommand = ProfiledHostCall<NativeGetUnitCurrentCommand>(),
+	.GetFactoryCounts = ProfiledHostCall<NativeGetFactoryCounts>(),
+	.GetFactoryCommandCount = ProfiledHostCall<NativeGetFactoryCommandCount>(),
+	.GetFactoryCommands = ProfiledHostCall<NativeGetFactoryCommands>(),
+	.GetFactoryBuggerOff = ProfiledHostCall<NativeGetFactoryBuggerOff>(),
+	.GetCommandQueue = ProfiledHostCall<NativeGetCommandQueue>(),
+	.GetFullBuildQueue = ProfiledHostCall<NativeGetFullBuildQueue>(),
+	.GetRealBuildQueue = ProfiledHostCall<NativeGetRealBuildQueue>(),
+	.GetUnitCmdDescs = ProfiledHostCall<NativeGetUnitCmdDescs>(),
+	.FindUnitCmdDesc = ProfiledHostCall<NativeFindUnitCmdDesc>(),
+	.GetCommandParams = ProfiledHostCall<NativeGetCommandParams>(),
+	.GiveOrder = ProfiledHostCall<NativeGiveOrder>(),
+	.GiveOrderToUnit = ProfiledHostCall<NativeGiveOrderToUnit>(),
+	.GiveOrderToUnitMap = ProfiledHostCall<NativeGiveOrderToUnitMap>(),
+	.GiveOrderToUnitArray = ProfiledHostCall<NativeGiveOrderToUnitArray>(),
+	.GiveOrderArrayToUnit = ProfiledHostCall<NativeGiveOrderArrayToUnit>(),
+	.GiveOrderArrayToUnitMap = ProfiledHostCall<NativeGiveOrderArrayToUnitMap>(),
+	.GiveOrderArrayToUnitArray = ProfiledHostCall<NativeGiveOrderArrayToUnitArray>(),
 };

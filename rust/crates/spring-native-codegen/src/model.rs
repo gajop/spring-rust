@@ -119,6 +119,13 @@ pub enum SemanticType {
 }
 
 impl SemanticType {
+    /// Sixteen floats use a fixed Rust array for both matrix results and other
+    /// fixed-width values. Inputs may still accept borrowed prefixes.
+    pub fn is_float_array_16(&self) -> bool {
+        matches!(self, Self::FixedArray { element, length: 16 }
+            if matches!(element.as_ref(), Self::Scalar { name } if name == "f32"))
+    }
+
     pub fn is_variable_size(&self) -> bool {
         match self {
             Self::String | Self::Bytes | Self::List { .. } => true,

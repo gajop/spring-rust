@@ -57,11 +57,13 @@ public:
 	void EndUpdate();
 	bool Accepting() const;
 	enum class BatchStatus { Ok, InvalidState, InvalidArgument, BufferOverflow };
-	// Same-frame owned results, with no callback and no interaction with active
-	// next-frame deliveries. Admission shares this window's job/input quotas.
+	// Same-frame results. An optional caller buffer holds fixed spans of each
+	// job's declared size. It must remain valid and unobserved until the join.
+	// Admission shares this window's job/input quotas.
 	BatchStatus RunBatch(void* owner, std::shared_ptr<const WasmJobProgram> program,
 		std::string exportName, std::vector<WasmJobBatchInput> inputs,
-		std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode = WasmJobInstanceMode::Fresh);
+		std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode = WasmJobInstanceMode::Fresh,
+		std::optional<std::span<std::uint8_t>> destination = std::nullopt);
 	// A C-ABI import must unwind by returning a trap, not a C++ exception.
 	// Retain host failures so the native frame boundary still terminates the
 	// simulation instead of accepting a locally faulted/missing rules module.

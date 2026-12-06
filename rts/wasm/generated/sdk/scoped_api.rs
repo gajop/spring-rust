@@ -39426,7 +39426,7 @@ pub mod unit_rendering {
         }
     }
     impl<E: crate::capabilities::Local> UnitRendering<'_, E> {
-        pub fn get_frustum_planes(&self) -> Result<Vec<f32>> {
+        pub fn get_frustum_planes(&self) -> Result<[f32; 16]> {
             self._engine.check()?;
             let result = {
                 #[cfg(target_arch = "wasm32")]
@@ -39689,7 +39689,7 @@ pub mod unit_rendering {
         }
     }
     impl<E: crate::capabilities::Local> UnitRendering<'_, E> {
-        pub fn get_unit_transform_matrix(&self, unit_id: i32) -> Result<Vec<f32>> {
+        pub fn get_unit_transform_matrix(&self, unit_id: i32) -> Result<[f32; 16]> {
             self._engine.check()?;
             let result = {
                 #[cfg(target_arch = "wasm32")]

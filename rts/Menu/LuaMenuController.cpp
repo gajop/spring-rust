@@ -87,6 +87,8 @@ bool CLuaMenuController::Activate(const std::string& msg)
 {
 	LOG("[LuaMenuController::%s(msg=\"%s\")] luaMenu=%p", __func__, msg.c_str(), luaMenu);
 
+	RmlGui::SetMenuActive(true);
+
 	// LuaMenu might have failed to load, making the controller deadweight
 	if (luaMenu == nullptr && !HasWasmMenu())
 		return false;
@@ -211,17 +213,9 @@ int CLuaMenuController::TextEditing(const std::string& utf8Text, unsigned int st
 void CLuaMenuController::InitWasmMenu()
 {
 	m_wasmEnv = WasmStandaloneEnvironment::Create();
-	// Prefer the native menu when both package forms are present. Loading both
-	// would dispatch every menu event twice and create duplicate Rml contexts.
 	if (!m_wasmEnv->TryLoadNativeDLL("WasmMenu/NativeMenu"))
 		m_wasmEnv->LoadManifest("WasmMenu/manifest.json");
 	m_wasmEnv->EnsureEventClient();
-}
-
-void CLuaMenuController::ReloadWasmMenu()
-{
-	m_wasmEnv.reset();
-	InitWasmMenu();
 }
 
 bool CLuaMenuController::HasWasmMenu() const
@@ -244,7 +238,7 @@ void CLuaMenuController::DispatchWasmActivateMenu(const std::string& msg)
 	};
 	bool handled = false;
 	std::string error;
-	if (!WasmInterfaceSystem::DispatchActiveCoreCallin(
+	if (!m_wasmEnv->GetWasmSystem()->DispatchOwnCoreCallin(
 			CoreCallinOf("ActivateMenu"), &query, false, nullptr, handled, error)) {
 		if (!error.empty())
 			LOG_L(L_ERROR, "WasmMenu ActivateMenu failed: %s", error.c_str());
@@ -262,7 +256,7 @@ void CLuaMenuController::DispatchWasmActivateGame()
 	SimpleCallinQuery query = {};
 	bool handled = false;
 	std::string error;
-	if (!WasmInterfaceSystem::DispatchActiveCoreCallin(
+	if (!m_wasmEnv->GetWasmSystem()->DispatchOwnCoreCallin(
 			CoreCallinOf("ActivateGame"), &query, false, nullptr, handled, error)) {
 		if (!error.empty())
 			LOG_L(L_ERROR, "WasmMenu ActivateGame failed: %s", error.c_str());
@@ -277,7 +271,7 @@ bool CLuaMenuController::WasmAllowDraw()
 	BoolCallinResult result = {.error = nullptr, .value = true};
 	bool handled = false;
 	std::string error;
-	if (!WasmInterfaceSystem::DispatchActiveCoreCallin(
+	if (!m_wasmEnv->GetWasmSystem()->DispatchOwnCoreCallin(
 			CoreCallinOf("AllowDraw"), &query, false, &result, handled, error)) {
 		if (!error.empty())
 			LOG_L(L_ERROR, "WasmMenu AllowDraw failed: %s", error.c_str());

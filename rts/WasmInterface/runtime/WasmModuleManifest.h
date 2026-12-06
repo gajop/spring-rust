@@ -45,6 +45,7 @@ struct WasmModuleDeclaration {
 struct WasmManifestSource {
 	std::string archive;
 	std::string text;
+	std::uint32_t environments = ~0u;
 };
 
 class WasmModuleManifest {

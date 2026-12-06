@@ -1110,6 +1110,44 @@ impl module::Module<Menu> for StartedModule {
         Ok(())
     }
 }
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn failed_start_drops_native_state_and_leaves_the_slot_reusable() {
+    static ATTEMPTS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    thread_local! { static DROPS: Cell<usize> = const { Cell::new(0) }; }
+
+    struct App;
+    impl module::Module<Menu> for App {
+        fn initialize(_: &mut Spring<'_, Menu>) -> Result<Self> {
+            Ok(Self)
+        }
+        fn start(&self, _: &mut Spring<'_, Menu>) -> Result<()> {
+            let attempt = ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            match attempt {
+                0 => Err(ApiError::new(ErrorCode::InvalidState as i32)),
+                1 => panic!("start panicked"),
+                _ => Ok(()),
+            }
+        }
+    }
+    impl Drop for App {
+        fn drop(&mut self) {
+            DROPS.with(|drops| drops.set(drops.get() + 1));
+        }
+    }
+
+    let interface = crate::__sys::NativeInterface::default();
+    let slot = module::ModuleSlot::<Menu, App>::new();
+    for drops in 1..=2 {
+        assert!(unsafe { slot.initialize_native(&interface) }.is_err());
+        assert!(slot.identity().is_null());
+        assert_eq!(DROPS.with(Cell::get), drops);
+    }
+    assert!(unsafe { slot.initialize_native(&interface) }.is_ok());
+    slot.shutdown().unwrap();
+    assert_eq!(DROPS.with(Cell::get), 3);
+}
+
 #[test]
 fn module_starts_once_when_initialized_before_any_callin() {
     let interface = sys::NativeInterface::default();

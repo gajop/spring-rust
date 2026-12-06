@@ -13,6 +13,7 @@
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/VFSModes.h"
 #include "System/Log/ILog.h"
+#include "System/MainDefines.h"
 
 LuaParser* TryWasmDefsParser(std::string& errorOut)
 {
@@ -56,7 +57,7 @@ LuaParser* TryWasmDefsParser(std::string& errorOut)
 	bool handled = false;
 	std::string dispatchError;
 
-	if (!WasmInterfaceSystem::DispatchActiveCoreCallin(
+	if (!env->GetWasmSystem()->DispatchOwnCoreCallin(
 			CoreCallinOf("GenerateDefs"), &query, true, &result, handled, dispatchError)) {
 		if (!dispatchError.empty()) {
 			errorOut = "Wasm GenerateDefs failed: " + dispatchError;
@@ -75,7 +76,7 @@ LuaParser* TryWasmDefsParser(std::string& errorOut)
 	}
 
 	std::string luaSource(result.value);
-	LOG("Wasm GenerateDefs produced %zu bytes of Lua source", luaSource.size());
+	LOG("Wasm GenerateDefs produced " _STPF_ " bytes of Lua source", luaSource.size());
 
 	auto* parser = new LuaParser(luaSource, SPRING_VFS_MOD_BASE, 0, {true}, {false});
 	return parser;

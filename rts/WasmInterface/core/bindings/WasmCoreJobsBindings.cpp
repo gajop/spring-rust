@@ -52,6 +52,7 @@ wasm_trap_t* Submit(void* environment, wasmtime_caller_t*,
 	return nullptr;
 }
 
+template<bool WriteToBuffer>
 wasm_trap_t* RunBatch(void* environment, wasmtime_caller_t*,
 	wasmtime_val_raw_t* slots, std::size_t count)
 {
@@ -72,10 +73,13 @@ wasm_trap_t* RunBatch(void* environment, wasmtime_caller_t*,
 		return nullptr;
 	}
 	std::span<const std::uint8_t> worker, name, input;
+	std::span<std::uint8_t> output;
+	const bool outputValid = WriteToBuffer ? state->memory.MutableView(outputPointer, outputBytes, output)
+		: state->memory.Contains(outputPointer, outputBytes);
 	if (!state->memory.View(static_cast<std::uint32_t>(slots[0].i32), workerBytes, worker) ||
 		!state->memory.View(static_cast<std::uint32_t>(slots[2].i32), nameBytes, name) ||
 		!state->memory.View(static_cast<std::uint32_t>(slots[4].i32), inputBytes, input) ||
-		!state->memory.Contains(outputPointer, outputBytes)) {
+		!outputValid) {
 		slots[0].i64 = PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds));
 		return nullptr;
 	}
@@ -94,17 +98,27 @@ wasm_trap_t* RunBatch(void* environment, wasmtime_caller_t*,
 			return nullptr;
 		}
 		std::vector<WasmJobResult> results;
+		const auto headerBytes = WasmJobBatch::HeaderBytes(inputs.size());
+		std::optional<std::span<std::uint8_t>> destination;
+		if constexpr (WriteToBuffer)
+			destination = output.first(requiredCapacity).subspan(headerBytes);
 		const auto status = state->host->RunJobBatch(
 			std::string(reinterpret_cast<const char*>(name.data()), name.size()), std::move(inputs), results,
-			worker.empty() ? std::string_view{} : std::string_view(reinterpret_cast<const char*>(worker.data()), worker.size()), mode);
+			worker.empty() ? std::string_view{} : std::string_view(reinterpret_cast<const char*>(worker.data()), worker.size()),
+			mode, destination);
 		if (status != 0) {
 			slots[0].i64 = PackU32(0, status);
 			return nullptr;
 		}
-		const auto wire = WasmJobBatch::Encode(results);
-		if (wire.size() > outputBytes || !state->memory.Write(outputPointer, wire.data(), wire.size()))
-			return generated::Trap("Cannot copy Wasm batch results");
-		slots[0].i64 = PackU32(wire.size(), 0);
+		if constexpr (WriteToBuffer) {
+			WasmJobBatch::WriteBufferedHeader(output.first(headerBytes), results);
+			slots[0].i64 = PackU32(requiredCapacity, 0);
+		} else {
+			const auto wire = WasmJobBatch::Encode(results);
+			if (wire.size() > outputBytes || !state->memory.Write(outputPointer, wire.data(), wire.size()))
+				return generated::Trap("Cannot copy Wasm batch results");
+			slots[0].i64 = PackU32(wire.size(), 0);
+		}
 	} catch (const std::exception& failure) {
 		state->host->FailJobBatch(std::current_exception());
 		return generated::Trap(failure.what());
@@ -130,10 +144,11 @@ bool RegisterJobsImports(wasmtime_linker_t* linker, HostState* state, std::strin
 	} imports[] = {
 		{"submit", 4, Submit},
 		{"submit-to", 6, Submit},
-		{"run-batch-to", 8, RunBatch},
+		{"run-batch-to", 8, RunBatch<false>},
 		{"submit-to-with-mode", 7, Submit},
 		{"submit-to-after-ticks", 8, Submit},
-		{"run-batch-to-with-mode", 9, RunBatch},
+		{"run-batch-to-with-mode", 9, RunBatch<false>},
+		{"run-batch-to-buffer", 9, RunBatch<true>},
 	};
 	for (const auto& [name, arity, callback]: imports) {
 		auto* type = MakeFuncType(params, arity, results, 1);

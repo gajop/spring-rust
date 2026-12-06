@@ -197,6 +197,9 @@ namespace fptr {
 	using DefaultCommandFuncPtr = void(*)(NativeInterface*, void*, const DefaultCommandQuery*, DefaultCommandResult*);
 	using MapDrawCmdFuncPtr = void(*)(NativeInterface*, void*, const MapDrawCmdQuery*, BoolCallinResult*);
 	using ArchiveCallinFuncPtr = void(*)(NativeInterface*, void*, const ArchiveCallinQuery*, ArchiveCallinResult*);
+	using DrawLoadScreenFuncPtr = SimpleCallinFuncPtr;
+	using LoadProgressFuncPtr = void(*)(NativeInterface*, void*, const LoadProgressQuery*, LoadProgressResult*);
+	using RecvFromSyncedFuncPtr = void(*)(NativeInterface*, void*, const RecvFromSyncedQuery*, RecvFromSyncedResult*);
 	using LoadFuncPtr = ArchiveCallinFuncPtr;
 	using SaveFuncPtr = ArchiveCallinFuncPtr;
 	using UnitUnitCollisionFuncPtr = void(*)(NativeInterface*, void*, const UnitUnitCollisionQuery*, BoolCallinResult*);
@@ -231,13 +234,15 @@ namespace fptr {
 class NativeInterfaceEventClient : public CEventClient, public NativeUnitScriptBackend {
 public:
 	NativeInterfaceEventClient(NativeInterface* nativeInterface, SharedLib* sharedLib,
-		WasmInterfaceSystem* wasmSystem = nullptr, bool menuModule = false);
+		WasmInterfaceSystem* wasmSystem = nullptr, bool menuModule = false,
+		bool syncedModule = false, int order = 23253, const char* nativeScope = nullptr);
 
 	// Load symbols from DLL
 	void LoadSymbols();
 
 	// Initialize the native module
 	void* Initialize();
+	bool HasNativeFault() const { return m_loggedNativeError; }
 	bool IsInitialized() const { return m_initialized; }
 	bool IsMenuModule() const { return m_menuModule; }
 	void ActivateMenu(const std::string& message);
@@ -247,12 +252,13 @@ public:
 	// Release module-owned state before its shared object is unloaded. Must be
 	// called after the event client is unregistered and while m_sharedLib is valid.
 	void Shutdown();
+	void DrawLoadScreen();
+	void LoadProgress(const std::string& message, bool replaceLastLine);
+	void RecvFromSynced(std::string_view message);
 
 	// CEventClient interface
-	bool WantsEvent(const std::string& eventName) override {
-		return true;
-	}
-	bool CanRunOnSimThread() const override { return true; }
+	bool WantsEvent(const std::string& eventName) override;
+	bool CanRunOnSimThread() const override { return GetSynced() || m_wasmSystem != nullptr; }
 	bool GetFullRead() const override { return true; }
 	int GetReadAllyTeam() const override { return AllAccessTeam; }
 
@@ -452,11 +458,23 @@ public:
 		std::span<const float> args, std::span<float> retValues,
 		uint32_t& retCount, bool& found) override;
 	void Detach(uint32_t instanceId) override;
+	void StartCreate(CNativeUnitScript* script) override;
 	void Tick(uint32_t frame) override;
 
 	NativeUnitScriptBackend* CusBackend() { return this; }
 
 private:
+	void FlushCusCreates();
+
+	struct PendingCusCreate {
+		int unitID;
+		std::uint32_t instanceID;
+	};
+
+	std::vector<PendingCusCreate> m_pendingCusCreates;
+	std::uint32_t m_nativeCallDepth = 0;
+	bool m_flushingCusCreates = false;
+
 	// Dispatch a native query to the Core guest set. `nativeResult`, when
 	// supplied, points at the generated native result struct for result-bearing
 	// callins.
@@ -476,11 +494,19 @@ private:
 	void* m_moduleData = nullptr;
 	bool m_initialized = false;
 	bool m_menuModule = false;
+	bool m_loggedNativeError = false;
+	bool m_shuttingDown = false;
+	const char* m_nativeScope = nullptr;
+
+	void HandleNativeCallError(const char* callin, const Error& error);
 
 	// Function pointers to native module
 	fptr::InitializeNativeModuleFuncPtr m_InitializeNativeModuleFuncPtr = nullptr;
 	fptr::ActivateMenuFuncPtr m_ActivateMenuFuncPtr = nullptr;
 	fptr::ActivateGameFuncPtr m_ActivateGameFuncPtr = nullptr;
+	fptr::DrawLoadScreenFuncPtr m_DrawLoadScreenFuncPtr = nullptr;
+	fptr::LoadProgressFuncPtr m_LoadProgressFuncPtr = nullptr;
+	fptr::RecvFromSyncedFuncPtr m_RecvFromSyncedFuncPtr = nullptr;
 	fptr::DownloadFailedFuncPtr m_DownloadFailedFuncPtr = nullptr;
 	fptr::DownloadFinishedFuncPtr m_DownloadFinishedFuncPtr = nullptr;
 	fptr::DownloadProgressFuncPtr m_DownloadProgressFuncPtr = nullptr;

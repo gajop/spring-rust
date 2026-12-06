@@ -17,12 +17,31 @@ struct WasmJobBatchInput {
 // Explicit little-endian wire format, shared by the import and its tests.
 // Input: version, count, then (input length, output limit, input bytes).
 // Output: version, count, then (job status, output length, output bytes).
+// Buffered output: version 2, count, all (status, length) pairs, then one
+// range per job reserved at its declared output limit.
 // No pointers or native struct layout cross the boundary.
 namespace WasmJobBatch {
 inline constexpr std::size_t MAX_JOBS = 256;
 inline constexpr std::size_t MAX_BYTES = 1024 * 1024;
 inline constexpr std::size_t MAX_TOTAL_BYTES = 16 * MAX_BYTES;
 inline constexpr std::size_t MAX_WIRE_BYTES = MAX_TOTAL_BYTES + 8 + 8 * MAX_JOBS;
+
+inline std::size_t HeaderBytes(std::size_t jobs) { return 8 + 8 * jobs; }
+
+inline void WriteBufferedHeader(std::span<std::uint8_t> header, std::span<const WasmJobResult> results)
+{
+	const auto word = [&](std::uint32_t value) {
+		for (int shift = 0; shift < 32; shift += 8)
+			header[shift / 8] = static_cast<std::uint8_t>(value >> shift);
+		header = header.subspan(4);
+	};
+	word(2);
+	word(results.size());
+	for (const auto& result: results) {
+		word(static_cast<std::uint32_t>(result.status));
+		word(result.outputBytes);
+	}
+}
 
 inline bool ReadWord(std::span<const std::uint8_t>& wire, std::uint32_t& value)
 {
@@ -69,14 +88,14 @@ inline bool Decode(std::span<const std::uint8_t> wire,
 		owned.push_back({{cursor.begin(), cursor.begin() + size}, limit});
 		cursor = cursor.subspan(size);
 	}
-	outputCapacity = 8 + 8 * count + outputBytes;
+	outputCapacity = HeaderBytes(count) + outputBytes;
 	inputs = std::move(owned);
 	return true;
 }
 
 inline std::vector<std::uint8_t> Encode(std::span<const WasmJobResult> results)
 {
-	std::size_t size = 8 + 8 * results.size();
+	std::size_t size = HeaderBytes(results.size());
 	for (const auto& result: results) size += result.bytes.size();
 	std::vector<std::uint8_t> wire;
 	wire.reserve(size);

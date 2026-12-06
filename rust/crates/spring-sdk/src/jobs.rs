@@ -15,6 +15,8 @@
 use crate::{ApiError, Environment, ErrorCode, Result, Spring};
 pub use spring_sdk_internal::job_batch::{BatchJob, JobError, OwnedJobResult};
 #[cfg(target_arch = "wasm32")]
+pub use spring_sdk_internal::job_batch::{BufferedJobResults, output_buffer_size};
+#[cfg(target_arch = "wasm32")]
 pub use spring_sdk_internal::jobs::JobId;
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -181,6 +183,33 @@ impl<E: Environment> Jobs<'_, '_, E> {
         }
     }
 
+    /// Run a batch with results written into a caller-owned buffer. Use
+    /// [`output_buffer_size`] to reserve space and reuse it across batches.
+    /// Returned slices borrow the buffer until the caller finishes reading them.
+    /// Existing worker exports return their usual scratch pointer and length.
+    #[cfg(target_arch = "wasm32")]
+    pub fn run_this_tick_into<'jobs, 'output>(
+        &self,
+        worker: Worker,
+        jobs: &'jobs [BatchJob<'jobs>],
+        mode: InstanceMode,
+        output: &'output mut [u8],
+    ) -> Result<BufferedJobResults<'jobs, 'output>> {
+        self.0.engine.check()?;
+        if worker.wasm_module == Some("") {
+            return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
+        }
+        self.0
+            .engine
+            .finish(spring_sdk_internal::jobs::run_batch_into(
+                worker.wasm_module.unwrap_or(""),
+                worker.name,
+                jobs,
+                mode as i32,
+                output,
+            ))
+    }
+
     /// Like [`Self::run_next_tick`], with an explicit Wasm instance mode.
     /// Using this method in Wasm requires an engine with the instance-mode API.
     pub fn run_next_tick_with_mode(
@@ -343,61 +372,239 @@ macro_rules! export_jobs {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod native {
     use super::*;
-    use std::sync::{Arc, Mutex, mpsc};
+    use std::{
+        collections::VecDeque,
+        marker::PhantomData,
+        ptr::NonNull,
+        sync::{Arc, Condvar, Mutex, mpsc},
+    };
 
     type Outcome = core::result::Result<Vec<u8>, JobError>;
     type Delivery = (JobId, Outcome);
-    struct Work {
+
+    fn execute(worker: Worker, input: &[u8], max_output_bytes: usize) -> Outcome {
+        std::panic::catch_unwind(|| (worker.run)(input))
+            .map_err(|_| JobError(2))
+            .and_then(|bytes| {
+                if bytes.len() <= max_output_bytes {
+                    Ok(bytes)
+                } else {
+                    Err(JobError(4))
+                }
+            })
+    }
+
+    struct Deferred {
         worker: Worker,
         input: Vec<u8>,
         result: mpsc::SyncSender<Outcome>,
+    }
+
+    struct BatchInput {
+        worker: Worker,
+        input: NonNull<[u8]>,
         max_output_bytes: usize,
     }
+    // BatchJoin borrows the submitting slice and waits for every slot, even
+    // during unwinding. Workers only read that slice and retain no references.
+    unsafe impl Send for BatchInput {}
+
+    struct BatchSlot {
+        input: Option<BatchInput>,
+        result: Option<Outcome>,
+    }
+
+    #[derive(Default)]
+    struct Queue {
+        deferred: VecDeque<Deferred>,
+        batch: Vec<BatchSlot>,
+        next: usize,
+        running: usize,
+        stopping: bool,
+    }
+
+    #[derive(Default)]
+    struct Shared {
+        queue: Mutex<Queue>,
+        ready: Condvar,
+        finished: Condvar,
+    }
+
+    enum Work {
+        Deferred(Deferred),
+        Batch(usize, BatchInput),
+    }
+
+    impl Shared {
+        fn run(&self) {
+            loop {
+                let work = {
+                    let mut queue = self.queue.lock().unwrap();
+                    loop {
+                        if let Some(work) = queue.deferred.pop_front() {
+                            break Work::Deferred(work);
+                        }
+                        let index = queue.next;
+                        if let Some(slot) = queue.batch.get_mut(index) {
+                            let input = slot.input.take().unwrap();
+                            queue.next += 1;
+                            break Work::Batch(index, input);
+                        }
+                        if queue.stopping {
+                            return;
+                        }
+                        queue = self.ready.wait(queue).unwrap();
+                    }
+                };
+                match work {
+                    Work::Deferred(work) => {
+                        let _ = work
+                            .result
+                            .send(execute(work.worker, &work.input, MAX_BYTES));
+                    }
+                    Work::Batch(index, work) => {
+                        // The join guard keeps the batch's borrowed inputs alive.
+                        let result = execute(
+                            work.worker,
+                            unsafe { work.input.as_ref() },
+                            work.max_output_bytes,
+                        );
+                        let mut queue = self.queue.lock().unwrap();
+                        queue.batch[index].result = Some(result);
+                        queue.running -= 1;
+                        if queue.running == 0 {
+                            self.finished.notify_one();
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    struct BatchJoin<'a> {
+        shared: &'a Shared,
+        inputs: PhantomData<&'a [BatchJob<'a>]>,
+    }
+    impl<'a> BatchJoin<'a> {
+        fn start(shared: &'a Shared, worker: Worker, jobs: &'a [BatchJob<'a>]) -> Self {
+            let mut queue = shared.queue.lock().unwrap();
+            debug_assert!(queue.batch.is_empty());
+            queue.batch.extend(jobs.iter().map(|job| BatchSlot {
+                input: Some(BatchInput {
+                    worker,
+                    input: NonNull::from(job.input),
+                    max_output_bytes: job.max_output_bytes,
+                }),
+                result: None,
+            }));
+            queue.next = 0;
+            queue.running = jobs.len();
+            shared.ready.notify_all();
+            Self {
+                shared,
+                inputs: PhantomData,
+            }
+        }
+        fn wait(&self) -> std::sync::MutexGuard<'_, Queue> {
+            let queue = self.shared.queue.lock().unwrap();
+            self.shared
+                .finished
+                .wait_while(queue, |queue| queue.running != 0)
+                .unwrap()
+        }
+        fn collect(self) -> Vec<OwnedJobResult> {
+            self.wait()
+                .batch
+                .iter_mut()
+                .map(|slot| slot.result.take().unwrap())
+                .collect()
+        }
+    }
+    impl Drop for BatchJoin<'_> {
+        fn drop(&mut self) {
+            self.wait().batch.clear();
+        }
+    }
+
     struct Pool {
-        sender: Option<mpsc::Sender<Work>>,
+        shared: Arc<Shared>,
         threads: Vec<std::thread::JoinHandle<()>>,
     }
     impl Pool {
-        fn new() -> Result<Self> {
-            let (sender, receiver) = mpsc::channel::<Work>();
-            let receiver = Arc::new(Mutex::new(receiver));
-            let count = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+        fn new(config: Option<(u32, crate::module::NativeJobBootstrap)>) -> Result<Self> {
+            let Some((budget, bootstrap)) = config else {
+                let count = std::thread::available_parallelism()
+                    .map_or(1, |n| n.get())
+                    .min(4);
+                return Self::spawn(count);
+            };
+            if budget == 0 {
+                return Self::spawn(0);
+            }
+
+            struct Startup {
+                count: usize,
+                result: Option<Result<Pool>>,
+            }
+            unsafe extern "C" fn start(state: *mut core::ffi::c_void) {
+                // The host invokes this once and joins before the caller can
+                // access or release its stack-owned `Startup` again.
+                let state = unsafe { &mut *state.cast::<Startup>() };
+                state.result = std::panic::catch_unwind(|| Pool::spawn(state.count)).ok();
+            }
+            let mut state = Startup {
+                count: budget.min(4) as usize,
+                result: None,
+            };
+            fn assert_send(_: &impl Send) {}
+            assert_send(&state);
+            let launched = unsafe { bootstrap(start, (&raw mut state).cast()) };
+            if !launched {
+                return Err(ApiError::new(ErrorCode::InvalidState as i32));
+            }
+            state
+                .result
+                .unwrap_or_else(|| Err(ApiError::new(ErrorCode::InvalidState as i32)))
+        }
+        fn spawn(count: usize) -> Result<Self> {
             let mut pool = Self {
-                sender: Some(sender),
+                shared: Arc::new(Shared::default()),
                 threads: Vec::new(),
             };
             for _ in 0..count {
-                let receiver = receiver.clone();
+                let shared = Arc::clone(&pool.shared);
                 let thread = std::thread::Builder::new()
                     .name("spring-sdk-job".into())
-                    .spawn(move || {
-                        loop {
-                            let work = receiver.lock().unwrap().recv();
-                            let Ok(work) = work else {
-                                break;
-                            };
-                            let result =
-                                std::panic::catch_unwind(|| (work.worker.run)(&work.input))
-                                    .map_err(|_| JobError(2))
-                                    .and_then(|bytes| {
-                                        if bytes.len() <= work.max_output_bytes {
-                                            Ok(bytes)
-                                        } else {
-                                            Err(JobError(4))
-                                        }
-                                    });
-                            let _ = work.result.send(result);
-                        }
-                    })
+                    .spawn(move || shared.run())
                     .map_err(|_| ApiError::new(ErrorCode::InvalidState as i32))?;
                 pool.threads.push(thread);
             }
             Ok(pool)
         }
+        fn run_batch(&self, worker: Worker, jobs: &[BatchJob<'_>]) -> Vec<OwnedJobResult> {
+            if self.threads.is_empty() {
+                jobs.iter()
+                    .map(|job| execute(worker, job.input, job.max_output_bytes))
+                    .collect()
+            } else {
+                BatchJoin::start(&self.shared, worker, jobs).collect()
+            }
+        }
+        fn submit(&self, work: Deferred) {
+            if self.threads.is_empty() {
+                let _ = work
+                    .result
+                    .send(execute(work.worker, &work.input, MAX_BYTES));
+            } else {
+                self.shared.queue.lock().unwrap().deferred.push_back(work);
+                self.shared.ready.notify_one();
+            }
+        }
     }
     impl Drop for Pool {
         fn drop(&mut self) {
-            self.sender.take();
+            self.shared.queue.lock().unwrap().stopping = true;
+            self.shared.ready.notify_all();
             for thread in self.threads.drain(..) {
                 let _ = thread.join();
             }
@@ -408,6 +615,7 @@ pub(crate) mod native {
         pending: Vec<(u32, JobId, Worker, Vec<u8>)>,
         active: Vec<(u64, JobId, mpsc::Receiver<Outcome>)>,
         pool: Option<Pool>,
+        worker_config: Option<(u32, crate::module::NativeJobBootstrap)>,
         bytes: usize,
         next_id: u32,
         tick: u64,
@@ -422,6 +630,7 @@ pub(crate) mod native {
                 pending: Vec::new(),
                 active: Vec::new(),
                 pool: None,
+                worker_config: None,
                 bytes: 0,
                 next_id: 1,
                 tick: 0,
@@ -440,6 +649,13 @@ pub(crate) mod native {
         }
     }
     impl State {
+        pub(crate) fn configure(
+            &mut self,
+            budget: u32,
+            bootstrap: crate::module::NativeJobBootstrap,
+        ) {
+            self.worker_config = Some((budget, bootstrap));
+        }
         pub(crate) fn advancing(&self) -> bool {
             self.in_tick
         }
@@ -481,48 +697,18 @@ pub(crate) mod native {
             {
                 return Err(ApiError::new(ErrorCode::BufferOverflow as i32));
             }
-            // Own every input/result channel and initialize the pool before
-            // atomically reserving this complete batch. Never drain `active`.
-            let (work, receivers): (Vec<_>, Vec<_>) = jobs
-                .iter()
-                .map(|job| {
-                    let (result, receiver) = mpsc::sync_channel(1);
-                    (
-                        Work {
-                            worker,
-                            input: job.input.to_vec(),
-                            result,
-                            max_output_bytes: job.max_output_bytes,
-                        },
-                        receiver,
-                    )
-                })
-                .unzip();
+            if jobs.is_empty() {
+                return Ok(Vec::new());
+            }
             if self.pool.is_none() {
-                self.pool = Some(Pool::new()?);
+                self.pool = Some(Pool::new(self.worker_config)?);
             }
             self.batch_jobs += jobs.len();
             self.batch_bytes += input_bytes;
             self.batch_output += output_bytes;
-            for job in work {
-                self.pool
-                    .as_ref()
-                    .unwrap()
-                    .sender
-                    .as_ref()
-                    .unwrap()
-                    .send(job)
-                    .map_err(|_| ApiError::new(ErrorCode::InvalidState as i32))?;
-            }
-            receivers
-                .into_iter()
-                .map(|receiver| {
-                    receiver
-                        .recv()
-                        .map_err(|_| ApiError::new(ErrorCode::InvalidState as i32))
-                })
-                .collect()
+            Ok(self.pool.as_ref().unwrap().run_batch(worker, jobs))
         }
+
         pub(crate) fn begin(&mut self) -> Result<Vec<Delivery>> {
             if self.in_tick {
                 return Err(ApiError::new(ErrorCode::InvalidState as i32));
@@ -559,24 +745,16 @@ pub(crate) mod native {
                 return Err(ApiError::new(ErrorCode::InvalidState as i32));
             }
             if !self.pending.is_empty() && self.pool.is_none() {
-                self.pool = Some(Pool::new()?);
+                self.pool = Some(Pool::new(self.worker_config)?);
             }
             let now = self.tick;
             for (delay, id, worker, input) in self.pending.drain(..) {
                 let (sender, receiver) = mpsc::sync_channel(1);
-                self.pool
-                    .as_ref()
-                    .unwrap()
-                    .sender
-                    .as_ref()
-                    .unwrap()
-                    .send(Work {
-                        worker,
-                        input,
-                        result: sender,
-                        max_output_bytes: MAX_BYTES,
-                    })
-                    .map_err(|_| ApiError::new(ErrorCode::InvalidState as i32))?;
+                self.pool.as_ref().unwrap().submit(Deferred {
+                    worker,
+                    input,
+                    result: sender,
+                });
                 self.active.push((now + delay as u64, id, receiver));
             }
             self.tick += 1;

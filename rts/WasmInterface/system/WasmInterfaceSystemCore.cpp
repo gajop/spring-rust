@@ -20,12 +20,6 @@
 
 namespace {
 
-WasmInterfaceSystem*& ActiveCoreSystem()
-{
-	static thread_local WasmInterfaceSystem* system = nullptr;
-	return system;
-}
-
 using recoil::wasm::core::CallinName;
 using recoil::wasm::core::CallinPolicy;
 using recoil::wasm::core::CoreAggregation;
@@ -198,34 +192,6 @@ void WasmInterfaceSystem::InvalidateSubscribers()
 	// Only the render thread rebuilds this dispatch index during overlap.
 	if (SimRenderBridge::IsRunning())
 		(void)Subscribers();
-}
-
-WasmInterfaceSystem::CoreDispatchRegistration::CoreDispatchRegistration(
-	WasmInterfaceSystem* system)
-	: owner(system)
-	, previous(ActiveCoreSystem())
-{
-	ActiveCoreSystem() = owner;
-}
-
-WasmInterfaceSystem::CoreDispatchRegistration::~CoreDispatchRegistration()
-{
-	if (ActiveCoreSystem() == owner)
-		ActiveCoreSystem() = previous;
-}
-
-bool WasmInterfaceSystem::DispatchActiveCoreCallin(WasmCoreCallin callin,
-	const void* query, bool synced, void* nativeResult, bool& handled,
-	std::string& error)
-{
-	// Fallback for call sites that have no owning system in hand (standalone
-	// environment updates, defs parsing). Event clients must use the instance
-	// form so each one only ever drives its own modules.
-	handled = false;
-	WasmInterfaceSystem* system = ActiveCoreSystem();
-	if (system == nullptr)
-		return true;
-	return system->DispatchOwnCoreCallin(callin, query, synced, nativeResult, handled, error);
 }
 
 bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,

@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
 #include "WasmCoreHost.h"
 #include "System/SimRenderBridge.h"
 #include "System/GamePerformanceLog.h"
@@ -343,7 +344,8 @@ std::uint64_t WasmCoreHost::SubmitJob(std::string exportName, std::span<const st
 
 std::int32_t WasmCoreHost::RunJobBatch(std::string exportName,
 	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results,
-	std::string_view workerModule, WasmJobInstanceMode mode)
+	std::string_view workerModule, WasmJobInstanceMode mode,
+	std::optional<std::span<std::uint8_t>> destination)
 {
 	using namespace recoil::wasm::core;
 	if (!backend || backend->hot.faulted)
@@ -367,7 +369,8 @@ std::int32_t WasmCoreHost::RunJobBatch(std::string exportName,
 	// owner. Do not hold the registry lock, call guest exports or mutate callback,
 	// CUS or UI nesting flags while workers run. The caller's import stays active
 	// until this direct return; no result callback can re-enter its application.
-	switch (jobs->RunBatch(this, std::move(program), std::move(exportName), std::move(inputs), results, mode)) {
+	switch (jobs->RunBatch(this, std::move(program), std::move(exportName), std::move(inputs),
+			results, mode, destination)) {
 		case WasmSyncedJobs::BatchStatus::Ok: return static_cast<std::int32_t>(Status::Ok);
 		case WasmSyncedJobs::BatchStatus::InvalidState: return static_cast<std::int32_t>(Status::InvalidState);
 		case WasmSyncedJobs::BatchStatus::InvalidArgument: return static_cast<std::int32_t>(Status::InvalidArgument);
@@ -1199,6 +1202,7 @@ bool WasmCoreHost::CallCus(std::uint32_t instanceId, NativeUnitScriptCall call,
 	std::span<const float> floatArgs, std::span<const std::int32_t> intArgs,
 	NativeUnitScriptCallResult& result)
 {
+	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Script);
 	const bool success = CallCusGuest(instanceId, call, floatArgs, intArgs, result);
 	busyCusCall = false;
 	FlushPendingCusCalls();
@@ -1490,6 +1494,7 @@ void WasmCoreHost::DetachGuest(std::uint32_t instanceId)
 
 void WasmCoreHost::Tick(std::uint32_t frame)
 {
+	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 	TickGuest(frame);
 	FlushPendingCusCalls();
 }
@@ -2036,6 +2041,7 @@ void WasmCoreHost::FaultHost(WasmCoreHost* host, std::string reason)
 bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan,
 	const void* query, void* result, std::string& error)
 {
+	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 	spring::game_perf::Scope perfScope(spring::game_perf::Kind::Wasm);
 	static TimerNameRegistrar syncedTimer("Wasm::Callins::Synced");
 	static TimerNameRegistrar unsyncedTimer("Wasm::Callins::Unsynced");

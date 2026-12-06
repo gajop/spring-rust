@@ -23,6 +23,7 @@ public:
 	 * @param fileName DLL to load
 	 */
 	DllLib(const char* fileName);
+	DllLib(const wchar_t* fileName);
 
 	/**
 	 * Does a FreeLibrary on the given DLL

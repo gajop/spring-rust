@@ -35,6 +35,7 @@ CR_REG_METADATA(CGameSetup, (
 	CR_IGNORED(disableMapDamage),
 
 	CR_IGNORED(onlyLocal),
+	CR_IGNORED(allowNativeOverride),
 	CR_IGNORED(enforceArchiveChecks),
 	CR_IGNORED(hostDemo),
 	CR_IGNORED(recordDemo),
@@ -191,6 +192,7 @@ void CGameSetup::ResetState()
 	disableMapDamage = false;
 
 	onlyLocal = false;
+	allowNativeOverride = false;
 	enforceArchiveChecks = false;
 	hostDemo = false;
 	recordDemo = true;

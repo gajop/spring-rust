@@ -1,5 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/FrameStageProfile.h"
+
 #include "RulesParams.h"
 #include "System/SimRenderBridge.h"
 
@@ -789,20 +791,22 @@ static void NativeSetFeatureRulesParam(const SetFeatureRulesParamQuery* query, S
 
 } // namespace
 
+using spring::frame_stage::ProfiledHostCall;
+
 const RulesParamsApi RULES_PARAMS_API = {
-	.GetGameRulesParam = NativeGetGameRulesParam,
-	.GetGameRulesParams = NativeGetGameRulesParams,
-	.GetTeamRulesParam = NativeGetTeamRulesParam,
-	.GetTeamRulesParams = NativeGetTeamRulesParams,
-	.GetPlayerRulesParam = NativeGetPlayerRulesParam,
-	.GetPlayerRulesParams = NativeGetPlayerRulesParams,
-	.GetUnitRulesParam = NativeGetUnitRulesParam,
-	.GetUnitRulesParams = NativeGetUnitRulesParams,
-	.GetFeatureRulesParam = NativeGetFeatureRulesParam,
-	.GetFeatureRulesParams = NativeGetFeatureRulesParams,
-	.SetGameRulesParam = NativeSetGameRulesParam,
-	.SetTeamRulesParam = NativeSetTeamRulesParam,
-	.SetPlayerRulesParam = NativeSetPlayerRulesParam,
-	.SetUnitRulesParam = NativeSetUnitRulesParam,
-	.SetFeatureRulesParam = NativeSetFeatureRulesParam,
+	.GetGameRulesParam = ProfiledHostCall<NativeGetGameRulesParam>(),
+	.GetGameRulesParams = ProfiledHostCall<NativeGetGameRulesParams>(),
+	.GetTeamRulesParam = ProfiledHostCall<NativeGetTeamRulesParam>(),
+	.GetTeamRulesParams = ProfiledHostCall<NativeGetTeamRulesParams>(),
+	.GetPlayerRulesParam = ProfiledHostCall<NativeGetPlayerRulesParam>(),
+	.GetPlayerRulesParams = ProfiledHostCall<NativeGetPlayerRulesParams>(),
+	.GetUnitRulesParam = ProfiledHostCall<NativeGetUnitRulesParam>(),
+	.GetUnitRulesParams = ProfiledHostCall<NativeGetUnitRulesParams>(),
+	.GetFeatureRulesParam = ProfiledHostCall<NativeGetFeatureRulesParam>(),
+	.GetFeatureRulesParams = ProfiledHostCall<NativeGetFeatureRulesParams>(),
+	.SetGameRulesParam = ProfiledHostCall<NativeSetGameRulesParam>(),
+	.SetTeamRulesParam = ProfiledHostCall<NativeSetTeamRulesParam>(),
+	.SetPlayerRulesParam = ProfiledHostCall<NativeSetPlayerRulesParam>(),
+	.SetUnitRulesParam = ProfiledHostCall<NativeSetUnitRulesParam>(),
+	.SetFeatureRulesParam = ProfiledHostCall<NativeSetFeatureRulesParam>(),
 };

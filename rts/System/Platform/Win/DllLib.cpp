@@ -12,9 +12,15 @@
  * Attempts to LoadLibrary on the given DLL
  */
 DllLib::DllLib(const char* fileName)
-	: dll(nullptr)
+	: DllLib(nowide::widen(fileName).c_str())
 {
-	dll = LoadLibrary(nowide::widen(fileName).c_str());
+}
+
+DllLib::DllLib(const wchar_t* fileName)
+	: dll(LoadLibraryW(fileName))
+{
+	if (dll == nullptr)
+		reportError("LoadLibraryW failed", __FILE__, __LINE__, "DllLib::DllLib");
 }
 
 /**

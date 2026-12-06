@@ -39,11 +39,12 @@ public:
 	using ModuleBytesProvider = std::function<bool(std::string_view path,
 		std::vector<std::uint8_t>& bytes, std::string& error)>;
 	bool LoadManifest(std::string_view manifest, const ModuleBytesProvider& bytesProvider,
-		std::string& error);
+		std::string& error, std::uint32_t environments = ~0u);
 	using ArchiveModuleBytesProvider = std::function<bool(std::string_view archive,
 		std::string_view path, std::vector<std::uint8_t>& bytes, std::string& error)>;
 	bool LoadManifests(const std::vector<WasmManifestSource>& sources,
-		const ArchiveModuleBytesProvider& bytesProvider, std::string& error);
+		const ArchiveModuleBytesProvider& bytesProvider, std::string& error,
+		std::uint32_t environments = ~0u);
 	bool UnloadModule(std::string_view moduleName);
 	// Local development reload. All selects only UI/RulesUnsynced/GaiaUnsynced;
 	// simulation-capable guests are never restarted from an unsynced command.
@@ -59,11 +60,6 @@ public:
 	// render/update path and cannot drive deterministic CUS tasks.
 	void Tick(std::uint32_t frame);
 
-	// Dispatch is keyed by the numeric callin id, which every engine call site
-	// knows at compile time. No layer below this point looks at an event name
-	// except to build a diagnostic message.
-	static bool DispatchActiveCoreCallin(WasmCoreCallin callin, const void* query,
-		bool synced, void* nativeResult, bool& handled, std::string& error);
 	// Per-owner dispatch. Mirrors how each Lua handle receives every event and
 	// runs only its own state: one client, its own modules, exactly once.
 	bool DispatchOwnCoreCallin(WasmCoreCallin callin, const void* query,
@@ -149,17 +145,6 @@ private:
 	void RemoveFaultedSyncedBackends();
 	void RemoveFaultedUnsyncedModules() { RemoveFaultedModules(); }
 
-	class CoreDispatchRegistration {
-	public:
-		explicit CoreDispatchRegistration(WasmInterfaceSystem* owner);
-		~CoreDispatchRegistration();
-		CoreDispatchRegistration(const CoreDispatchRegistration&) = delete;
-		CoreDispatchRegistration& operator=(const CoreDispatchRegistration&) = delete;
-	private:
-		WasmInterfaceSystem* owner = nullptr;
-		WasmInterfaceSystem* previous = nullptr;
-	};
-
 	std::unique_ptr<WasmRuntime> runtime;
 	NativeInterface* nativeInterface = nullptr;
 	std::vector<CoreModuleRecord> coreModules;
@@ -172,5 +157,4 @@ private:
 	std::array<std::atomic<bool>, recoil::wasm::core::CORE_CALLIN_COUNT> renderSubscribers{};
 	bool coreSubscribersDirty = true;
 	bool renderOnlySubscribers = false;
-	CoreDispatchRegistration coreDispatchRegistration{this};
 };

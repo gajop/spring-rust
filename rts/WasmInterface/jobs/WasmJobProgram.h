@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -33,6 +34,7 @@ struct WasmJobResult {
 	WasmJobStatus status = WasmJobStatus::Ok;
 	std::vector<std::uint8_t> bytes;
 	std::string diagnostic;
+	std::uint32_t outputBytes = 0;
 };
 
 struct WasmJobTiming {
@@ -54,7 +56,8 @@ public:
 	const std::string& Identity() const;
 	WasmJobResult Run(std::string_view exportName, std::span<const std::uint8_t> input,
 		WasmJobTiming* timing = nullptr, std::size_t maxOutputBytes = 1024 * 1024,
-		WasmJobInstanceMode mode = WasmJobInstanceMode::Fresh) const;
+		WasmJobInstanceMode mode = WasmJobInstanceMode::Fresh,
+		std::optional<std::span<std::uint8_t>> destination = std::nullopt) const;
 
 private:
 	struct Backend;

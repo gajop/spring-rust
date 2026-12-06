@@ -4332,12 +4332,7 @@ pub(crate) mod units_pieces {
         })
     }
     fn from_piece_matrix(value: &sys::PieceMatrix) -> Result<PieceMatrix> {
-        Ok(PieceMatrix {
-            m: (value.m)
-                .iter()
-                .map(|item| -> Result<_> { Ok((*item) as _) })
-                .collect::<Result<Vec<_>>>()?,
-        })
+        Ok(PieceMatrix { m: value.m })
     }
     fn from_piece_pos_dir(value: &sys::PiecePosDir) -> Result<PiecePosDir> {
         Ok(PiecePosDir {
@@ -6050,10 +6045,7 @@ pub(crate) mod features {
         value: &sys::FeatureTransformMatrix,
     ) -> Result<FeatureTransformMatrix> {
         Ok(FeatureTransformMatrix {
-            values: (value.values)
-                .iter()
-                .map(|item| -> Result<_> { Ok((*item) as _) })
-                .collect::<Result<Vec<_>>>()?,
+            values: value.values,
         })
     }
     fn from_float3(value: &sys::Float3) -> Result<Float3> {
@@ -23199,10 +23191,7 @@ pub(crate) mod gfx {
                 .map(|item| -> Result<_> { Ok((*item) as _) })
                 .collect::<Result<Vec<_>>>()?,
             int_count: (result.intCount) as _,
-            floats: (result.floats)
-                .iter()
-                .map(|item| -> Result<_> { Ok((*item) as _) })
-                .collect::<Result<Vec<_>>>()?,
+            floats: result.floats,
             float_count: (result.floatCount) as _,
         })
     }
@@ -23405,10 +23394,7 @@ pub(crate) mod gfx {
             check_error(result.error)?;
         }
         Ok(GetNumberValue {
-            values: (result.values)
-                .iter()
-                .map(|item| -> Result<_> { Ok((*item) as _) })
-                .collect::<Result<Vec<_>>>()?,
+            values: result.values,
             count: (result.count) as _,
         })
     }
@@ -45223,7 +45209,7 @@ pub(crate) mod unit_rendering {
     pub(crate) fn get_frustum_planes(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::UnitRenderingApi>,
-    ) -> Result<Vec<f32>> {
+    ) -> Result<[f32; 16]> {
         let native_unused = 0 as _;
         let query = sys::GetFrustumPlanesQuery {
             _unused: native_unused,
@@ -45240,10 +45226,7 @@ pub(crate) mod unit_rendering {
         unsafe {
             check_error(result.error)?;
         }
-        (result.planes)
-            .iter()
-            .map(|item| -> Result<_> { Ok((*item) as _) })
-            .collect::<Result<Vec<_>>>()
+        Ok(result.planes)
     }
     pub(crate) fn get_unit_always_update_matrix(
         _engine: &crate::Backend<'_>,
@@ -45536,7 +45519,7 @@ pub(crate) mod unit_rendering {
         _engine: &crate::Backend<'_>,
         api: Option<&sys::UnitRenderingApi>,
         unit_id: i32,
-    ) -> Result<Vec<f32>> {
+    ) -> Result<[f32; 16]> {
         let native_unit_id = (unit_id) as _;
         let query = sys::GetUnitTransformMatrixQuery {
             unitID: native_unit_id,
@@ -45555,10 +45538,7 @@ pub(crate) mod unit_rendering {
         unsafe {
             check_error(result.error)?;
         }
-        (result.matrix)
-            .iter()
-            .map(|item| -> Result<_> { Ok((*item) as _) })
-            .collect::<Result<Vec<_>>>()
+        Ok(result.matrix)
     }
     pub(crate) fn get_unit_view_position(
         _engine: &crate::Backend<'_>,

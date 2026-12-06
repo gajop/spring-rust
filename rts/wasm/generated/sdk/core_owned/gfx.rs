@@ -438,7 +438,7 @@
             pub bool_count: u32,
             pub ints: Vec<i32>,
             pub int_count: u32,
-            pub floats: Vec<f32>,
+            pub floats: [f32; 16],
             pub float_count: u32,
         }
 
@@ -567,7 +567,7 @@
 
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GfxGetMatrixDataResult {
-            pub values: Vec<f32>,
+            pub values: [f32; 16],
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -578,7 +578,7 @@
 
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GfxGetNumberResult {
-            pub values: Vec<f32>,
+            pub values: [f32; 16],
             pub count: u32,
         }
 
@@ -670,7 +670,7 @@
 
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GfxMatrixQuery {
-            pub values: Vec<f32>,
+            pub values: [f32; 16],
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -1585,7 +1585,7 @@
             pub bool_count: u32,
             pub ints: Vec<i32>,
             pub int_count: u32,
-            pub floats: Vec<f32>,
+            pub floats: [f32; 16],
             pub float_count: u32,
         }
 
@@ -1622,7 +1622,7 @@
 
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GetNumberValue {
-            pub values: Vec<f32>,
+            pub values: [f32; 16],
             pub count: u32,
         }
 
@@ -2818,7 +2818,7 @@
                 bool_count: crate::generated::__core_wire::u32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?,
                 ints: { let mut __arr = Vec::with_capacity(16); for _ in 0..16usize { __arr.push(crate::generated::__core_wire::i32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?); } __arr },
                 int_count: crate::generated::__core_wire::u32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?,
-                floats: { let mut __arr = Vec::with_capacity(16); for _ in 0..16usize { __arr.push(crate::generated::__core_wire::f32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?); } __arr },
+                floats: { let mut __arr = [0.0; 16]; for item in &mut __arr { *item = crate::generated::__core_wire::f32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?; } __arr },
                 float_count: crate::generated::__core_wire::u32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?
             })
         }
@@ -2912,7 +2912,7 @@
         pub fn get_number(pname: u32, max_values: u32) -> Result<GetNumberValue> {
             let value = crate::generated::gfx::get_number(pname, max_values)?;
             Ok(GetNumberValue {
-                values: value.0.into_iter().collect::<Vec<_>>(),
+                values: value.0,
                 count: value.1
             })
         }
