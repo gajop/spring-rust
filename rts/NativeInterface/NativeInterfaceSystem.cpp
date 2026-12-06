@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include <algorithm>
+#include <bit>
 #include <charconv>
 #include <cctype>
 #include <cstdlib>
@@ -354,8 +355,11 @@ public:
 				}
 				// Keep the combined game pools within the cores left by the
 				// engine pool (which includes main) and the simulation thread.
+				// The job bootstrap inherits the engine thread's affinity.
+				const auto affinity = Threading::GetAffinity();
+				const int available = affinity != 0 ? std::popcount(affinity) : Threading::GetLogicalCpuCores();
 				const int spare = std::max(0,
-					Threading::GetLogicalCpuCores() - ThreadPool::GetNumThreads() - 1);
+					available - ThreadPool::GetNumThreads() - 1);
 				const int rulesBudget = nativeSynced ? std::min(4, spare) : 0;
 				const int localBudget = spare - rulesBudget;
 				const int overlapBudget = synced ? rulesBudget :
