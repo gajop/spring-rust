@@ -56,6 +56,7 @@ public:
 	void Start()
 	{
 		elapsed.fill({});
+		rulesBytes = 0;
 		begin = stamp = Clock::now();
 		stage = Header;
 	}
@@ -99,6 +100,7 @@ public:
 
 	void Finish(const RenderSnapshot& snap, const CInMapDrawModel& mapDraw, bool wroteNano);
 	std::vector<GatherRow> gather;
+	std::size_t rulesBytes = 0;
 
 private:
 	struct Totals {
@@ -232,7 +234,7 @@ inline void SnapshotCensus::Finish(const RenderSnapshot& snap, const CInMapDrawM
 	const auto rules = [this](std::span<const RulesParamSnap> params, std::uint64_t owner) {
 		for (const auto& param : params)
 			Row(Rules, CensusRow(owner, param.name), CensusRow(param.los, param.kind, param.numVal,
-				param.boolVal, param.strVal), sizeof(param) + (param.kind == 2 ? CensusStringBytes(param.strVal) : 0));
+				param.boolVal, param.strVal), 0);
 	};
 	const auto ownerKey = [](int kind, int id) {
 		return (static_cast<std::uint64_t>(kind) << 32) | static_cast<std::uint32_t>(id);
@@ -313,6 +315,7 @@ inline void SnapshotCensus::Finish(const RenderSnapshot& snap, const CInMapDrawM
 	}
 	totals[Players].bytes += CensusBytes(snap.directControlWeapons);
 	rules(snap.gameRulesParams, ownerKey(4, 0));
+	totals[Rules].bytes = rulesBytes;
 
 	for (const auto& projectile : snap.projectiles)
 		Row(Projectiles, projectile.id, CensusRow(projectile.pos, projectile.oldPos, projectile.speed,
