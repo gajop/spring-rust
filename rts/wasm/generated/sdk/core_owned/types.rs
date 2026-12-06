@@ -924,6 +924,16 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetProjectileViewPositionQuery {
+            pub projectile_id: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetProjectileViewPositionResult {
+            pub position: Float3,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetRenderUnitsDrawFlagChangedQuery {
             pub send_mask: bool,
         }

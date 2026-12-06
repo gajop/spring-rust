@@ -1,6 +1,24 @@
 {
   "schema": 1,
   "functions": {
+    "unit_rendering.GetProjectileViewPosition": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua has Spring.GetUnitViewPosition for units but no projectile counterpart. It returns the projectile drawer's interpolated position for the current drawn frame, which depends on the render clock, so a Lua run and a Wasm run have no common state to compare.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "gfx.DrawElementsIndirectVAO": {
       "level": "exempt",
       "reason": "No Lua equivalent: submits an indexed draw from a command in a shader storage buffer. Lua's VAO submission builds commands on the CPU and does not consume a buffer produced by a shader.",

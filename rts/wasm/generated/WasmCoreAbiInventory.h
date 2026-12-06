@@ -1121,6 +1121,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:unit-rendering", "get-camera-vectors", "i32,i32->i32", 26u, Strategy::fixedOutput},
 	{"spring:unit-rendering", "get-features-in-screen-rectangle", "f32,f32,f32,f32,i32->i32", 26u, Strategy::manual},
 	{"spring:unit-rendering", "get-frustum-planes", "i32,i32->i32", 26u, Strategy::fixedOutput},
+	{"spring:unit-rendering", "get-projectile-view-position", "i32,i32->i32", 26u, Strategy::fixedOutput},
 	{"spring:unit-rendering", "get-unit-always-update-matrix", "i32->i64", 26u, Strategy::direct},
 	{"spring:unit-rendering", "get-unit-draw-flag", "i32->i64", 26u, Strategy::direct},
 	{"spring:unit-rendering", "get-unit-engine-draw-mask", "i32->i64", 26u, Strategy::direct},

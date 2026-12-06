@@ -1435,6 +1435,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"unit_rendering", "GetCameraVectors", 26u, false, true, LoweringStatus::automatic},
 	{"unit_rendering", "GetFeaturesInScreenRectangle", 26u, false, true, LoweringStatus::annotated},
 	{"unit_rendering", "GetFrustumPlanes", 26u, false, true, LoweringStatus::automatic},
+	{"unit_rendering", "GetProjectileViewPosition", 26u, false, true, LoweringStatus::automatic},
 	{"unit_rendering", "GetUnitAlwaysUpdateMatrix", 26u, false, true, LoweringStatus::automatic},
 	{"unit_rendering", "GetUnitDrawFlag", 26u, false, true, LoweringStatus::automatic},
 	{"unit_rendering", "GetUnitEngineDrawMask", 26u, false, true, LoweringStatus::automatic},

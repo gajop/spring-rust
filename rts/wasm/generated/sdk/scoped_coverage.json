@@ -1110,6 +1110,7 @@
   "unit_rendering.GetCameraVectors": "generated",
   "unit_rendering.GetFeaturesInScreenRectangle": "generated",
   "unit_rendering.GetFrustumPlanes": "generated",
+  "unit_rendering.GetProjectileViewPosition": "generated",
   "unit_rendering.GetUnitAlwaysUpdateMatrix": "generated",
   "unit_rendering.GetUnitDrawFlag": "generated",
   "unit_rendering.GetUnitEngineDrawMask": "generated",

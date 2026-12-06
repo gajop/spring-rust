@@ -597,7 +597,7 @@ ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
 	ps.piece = p->piece;
 	ps.luaDraw = p->luaDraw;
 	ps.pos = p->pos;
-	ps.oldPos = p->pos - p->speed;
+	ps.oldPos = p->preFrameTra.t; // where the drawer interpolates from (CProjectile::GetDrawPos)
 	ps.speed = p->speed;
 	ps.dir = p->dir;
 	ps.mygravity = p->mygravity;

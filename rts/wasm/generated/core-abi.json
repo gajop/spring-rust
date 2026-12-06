@@ -24760,6 +24760,32 @@
     },
     {
       "module": "unit_rendering",
+      "function": "GetProjectileViewPosition",
+      "import_module": "spring:unit-rendering",
+      "import_name": "get-projectile-view-position",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": true,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 12,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "unit_rendering",
       "function": "GetUnitAlwaysUpdateMatrix",
       "import_module": "spring:unit-rendering",
       "import_name": "get-unit-always-update-matrix",
@@ -32349,7 +32375,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1227,
+  "automatic_count": 1228,
   "manual_count": 210,
   "unsupported_count": 17
 }
