@@ -10,6 +10,7 @@
 #include "Rendering/Textures/TextureAtlas.h"
 #include "Sim/Projectiles/ExpGenSpawnableMemberInfo.h"
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 
@@ -102,7 +103,33 @@ void CHeatCloudProjectile::Init(const CUnit* owner, const float3& offset)
 void CHeatCloudProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	UpdateRotation();
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CHeatCloudProjectile::DrawState CHeatCloudProjectile::GetDrawState() const
+{
+	return {texture, heat, maxheat, size, sizeGrowth, sizemod, rotParams, createFrame};
+}
+
+void CHeatCloudProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		&CProjectile::DrawRecordOnMinimap,
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CHeatCloudProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	const auto& texture = state.texture;
+	const auto& heat = state.heat;
+	const auto& maxheat = state.maxheat;
+	const auto& size = state.size;
+	const auto& sizeGrowth = state.sizeGrowth;
+	const auto& sizemod = state.sizemod;
+	const EffectAnim anim;
+	const float rotVal = RotationAt(state.rotParams, frame, state.createFrame);
 
 	unsigned char col[4];
 	const float dheat = std::max(0.0f, heat-globalRendering->timeOffset);
@@ -129,7 +156,7 @@ void CHeatCloudProjectile::Draw()
 		float3::rotate<false>(rotVal, camera->GetForward(), bounds);
 	}
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		texture->pageNum,
 		{ drawPos + bounds[0], texture->xstart, texture->ystart, col },
 		{ drawPos + bounds[1], texture->xend,   texture->ystart, col },

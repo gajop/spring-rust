@@ -6,6 +6,8 @@
 #include "Rendering/Textures/TextureAtlas.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
+#include "Rendering/Env/Particles/ProjectileDrawSnapshot.h"
 #include "Sim/Projectiles/ExpGenSpawnableMemberInfo.h"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Misc/QuadField.h"
@@ -177,6 +179,16 @@ void CProjectile::DrawOnMinimap() const
 	AddMiniMapVertices({ pos        , color4::whiteA }, { pos + speed, color4::whiteA });
 }
 
+void CProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	writer.Copy(ProjectileDrawSnapshot::CopyProjectile(*this, writer.Frame()));
+}
+
+void CProjectile::DrawRecordOnMinimap(const ProjectileDrawRecord& record, const void*)
+{
+	AddMiniMapVertices({ record.pos, color4::whiteA }, { record.pos + record.speed, color4::whiteA });
+}
+
 bool CProjectile::UpdateAnimParams()
 {
 	if (!validTextures[0])
@@ -208,6 +220,10 @@ CUnit* CProjectile::owner() const {
 
 
 CMatrix44f CProjectile::GetTransformMatrix(bool offsetPos) const {
+	return GetTransformMatrix(drawPos, dir, radius, offsetPos);
+}
+
+CMatrix44f CProjectile::GetTransformMatrix(const float3& drawPos, const float3& dir, float radius, bool offsetPos) {
 	float3 xdir;
 	float3 ydir;
 

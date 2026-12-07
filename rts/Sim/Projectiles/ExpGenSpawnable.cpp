@@ -101,15 +101,26 @@ void CExpGenSpawnable::UpdateRotation()
 	rotVal = rotParams.z + rotVel      * t;
 }
 
+float CExpGenSpawnable::RotationAt(const float3& rotParams, int frame, int createFrame)
+{
+	const float t = (frame - createFrame + globalRendering->timeOffset);
+	// rotParams.y is acceleration in angle per frame^2
+	const float rotVel = rotParams.x + rotParams.y * t;
+	return rotParams.z + rotVel * t;
+}
+
 void CExpGenSpawnable::UpdateAnimParamsImpl(const float3& ap, float& p) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (static_cast<int>(ap.x) <= 1 && static_cast<int>(ap.y) <= 1) {
-		p = 0.0f;
-		return;
-	}
+	p = AnimProgress(ap, GetDrawFrame(), createFrame);
+}
 
-	const float t = (GetDrawFrame() - createFrame + globalRendering->timeOffset);
+float CExpGenSpawnable::AnimProgress(const float3& ap, int frame, int createFrame)
+{
+	if (static_cast<int>(ap.x) <= 1 && static_cast<int>(ap.y) <= 1)
+		return 0.0f;
+
+	const float t = (frame - createFrame + globalRendering->timeOffset);
 	const float animSpeed = math::fabs(ap.z);
 	if (ap.z < 0.0f) {
 		#if 0
@@ -117,12 +128,11 @@ void CExpGenSpawnable::UpdateAnimParamsImpl(const float3& ap, float& p) const
 			if (p > 1.0)
 				p = 2.0f - p;
 		#else
-			p = 1.0f - math::fabs(math::fmod(t, 2.0f * animSpeed) / animSpeed - 1.0f);
+			return 1.0f - math::fabs(math::fmod(t, 2.0f * animSpeed) / animSpeed - 1.0f);
 		#endif
 	}
-	else {
-		p = math::fmod(t, animSpeed) / animSpeed;
-	}
+
+	return math::fmod(t, animSpeed) / animSpeed;
 }
 
 bool CExpGenSpawnable::GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo)

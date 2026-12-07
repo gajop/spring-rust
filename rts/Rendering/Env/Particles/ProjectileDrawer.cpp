@@ -39,6 +39,7 @@
 #include "Sim/Projectiles/PieceProjectile.h"
 #include "Rendering/Env/Particles/Classes/TracerProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileTypes.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Config/ConfigHandler.h"
@@ -53,6 +54,39 @@
 #include "System/Threading/ThreadPool.h"
 
 #include "System/Misc/TracyDefs.h"
+
+#ifdef RECOIL_SNAPSHOT_CENSUS
+#include <chrono>
+#include <cstdlib>
+
+namespace {
+// Census builds (SPRING_SNAPSHOT_CENSUS=1): wall time of each projectile draw stage on the
+// thread that runs it, one line per call, keyed by draw frame for the benchmark windows.
+class ProjectileDrawCensus {
+public:
+	explicit ProjectileDrawCensus(const char* stage): stage(stage), begin(Enabled() ? Clock::now() : Clock::time_point{}) {}
+	~ProjectileDrawCensus()
+	{
+		if (!Enabled())
+			return;
+		const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - begin).count();
+		LOG("[projdraw-census] stage=%s draw=%u ns=%lld", stage, globalRendering->drawFrame, static_cast<long long>(ns));
+	}
+private:
+	using Clock = std::chrono::steady_clock;
+	static bool Enabled()
+	{
+		static const bool enabled = std::getenv("SPRING_SNAPSHOT_CENSUS") != nullptr;
+		return enabled;
+	}
+	const char* stage;
+	Clock::time_point begin;
+};
+}
+#define PROJECTILE_DRAW_CENSUS(stage) const ProjectileDrawCensus projectileDrawCensus(stage)
+#else
+#define PROJECTILE_DRAW_CENSUS(stage)
+#endif
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
@@ -75,10 +109,15 @@ static inline uint32_t DistanceSortKey(float dist) noexcept
 }
 
 // ascending == draw order: drawOrder asc (high 32 bits), distance desc
+static inline uint64_t ParticleSortKey(int drawOrder, float sortDist, bool useDrawOrder) noexcept
+{
+	const uint64_t orderKey = useDrawOrder ? (static_cast<uint32_t>(drawOrder) ^ 0x80000000u) : 0u;
+	return (orderKey << 32) | DistanceSortKey(sortDist);
+}
+
 static inline uint64_t ParticleSortKey(const CProjectile* p, uint32_t camType, bool useDrawOrder) noexcept
 {
-	const uint64_t orderKey = useDrawOrder ? (static_cast<uint32_t>(p->drawOrder) ^ 0x80000000u) : 0u;
-	return (orderKey << 32) | DistanceSortKey(p->GetSortDist(camType));
+	return ParticleSortKey(p->drawOrder, p->GetSortDist(camType), useDrawOrder);
 }
 
 // The actual ordering is done by RadixSortByKey (System/RadixSort.h) on the
@@ -90,15 +129,16 @@ static inline uint64_t ParticleSortKey(const CProjectile* p, uint32_t camType, b
 // quad-generation work being distributed
 static constexpr size_t MT_FILL_MIN_CHUNK_SIZE = 96;
 
-// Runs p->Draw() over a particle list, generating quads on the ThreadPool
-// workers: the list is split into contiguous chunks, each chunk fills its own
-// scratch buffer, and the scratch buffers are merged into the primary buffer
-// in chunk order, so the emitted geometry is byte-identical to a serial fill.
-// Particles with mtDrawSafe == false (immediate GL calls, Lua callins) split
-// the list into segments and are drawn serially, in their exact position.
-template<typename GetParticle, typename DrawParticle>
+// Draws a particle list, generating quads on the ThreadPool workers: the list
+// is split into contiguous chunks, each chunk fills its own scratch buffer, and
+// the scratch buffers are merged into the primary buffer in chunk order, so the
+// emitted geometry is byte-identical to a serial fill. Particles that are not
+// MT-safe (immediate GL calls, Lua callins) split the list into segments and
+// are drawn serially by drawParticle, in their exact position.
+template<typename GetParticle, typename IsMtSafe, typename DrawSafe, typename DrawParticle>
 static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& scratchBufs,
-	TypedRenderBuffer<VA_TYPE_PROJ>& rb, size_t count, bool threaded, GetParticle&& getParticle, DrawParticle&& drawParticle)
+	TypedRenderBuffer<VA_TYPE_PROJ>& rb, size_t count, bool threaded, GetParticle&& getParticle,
+	IsMtSafe&& isMtSafe, DrawSafe&& drawSafe, DrawParticle&& drawParticle)
 {
 	const auto fillTarget = spring::ScopedNullResource(
 		[&] { CExpGenSpawnable::SetGeomFillTarget(&rb); },
@@ -106,8 +146,8 @@ static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& s
 
 	size_t segStart = 0;
 	for (size_t i = 0; i <= count; ++i) {
-		CProjectile* boundaryProj = (i < count) ? getParticle(i) : nullptr;
-		if (boundaryProj != nullptr && boundaryProj->mtDrawSafe)
+		const bool boundary = (i < count);
+		if (boundary && isMtSafe(getParticle(i)))
 			continue;
 
 		// [segStart, i) is a contiguous run of MT-safe particles.
@@ -129,7 +169,7 @@ static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& s
 			const size_t chunkSize = (segLen + numChunks - 1) / numChunks;
 			const size_t segEnd = i;
 
-			for_mt(0, static_cast<int>(numChunks), [&scratchBufs, &getParticle, segStart, segEnd, chunkSize](int ci) {
+			for_mt(0, static_cast<int>(numChunks), [&scratchBufs, &getParticle, &drawSafe, segStart, segEnd, chunkSize](int ci) {
 				ZoneScopedN("ProjectileDrawer::DrawAlpha(MTChunk)");
 				auto& scratch = scratchBufs[ci];
 				scratch.Clear();
@@ -138,7 +178,7 @@ static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& s
 				const size_t jb = segStart + ci * chunkSize;
 				const size_t je = std::min(jb + chunkSize, segEnd);
 				for (size_t j = jb; j < je; ++j)
-					getParticle(j)->Draw();
+					drawSafe(getParticle(j));
 				CExpGenSpawnable::SetGeomFillTarget(nullptr);
 			});
 			// Only the caller's subsequent sequential draws need a fill target.
@@ -164,8 +204,8 @@ static void FillParticleGeometry(std::vector<TypedRenderBuffer<VA_TYPE_PROJ>>& s
 
 		// the boundary particle itself is not MT-safe; draw it serially in its
 		// exact sorted position
-		if (boundaryProj != nullptr)
-			drawParticle(boundaryProj);
+		if (boundary)
+			drawParticle(getParticle(i));
 
 		segStart = i + 1;
 	}
@@ -492,6 +532,16 @@ void CProjectileDrawer::Kill() {
 	snapshotReflectionAlpha = {};
 	snapshotRefractionAlpha = {};
 
+	// publication ids restart with the next game's sim thread
+	recordDrawPos.clear();
+	recordDrawFlag.clear();
+	recordSortDist.clear();
+	recordVisible.clear();
+	recordVisiblePublication = 0;
+	sortedRecords.clear();
+	recordScratch.clear();
+	unsortedRecords.clear();
+
 	perlinFB.Kill();
 
 	perlinTexObjects = 0;
@@ -507,28 +557,79 @@ void CProjectileDrawer::Kill() {
 	configHandler->Set("SoftParticles", wantSoften);
 }
 
+// The fields every pass reads; the projectile's CaptureDraw adds its payload or a copy.
+static void FillDrawRecord(const CProjectile& p, ProjectileDrawRecord& record)
+{
+	using Flag = ProjectileDrawRecord::Flag;
+	record.prevPos = p.preFrameTra.t;
+	record.pos = p.pos;
+	record.speed = p.speed;
+	record.dir = p.dir;
+	record.radius = p.radius;
+	record.drawRadius = p.GetDrawRadius();
+	record.sortDistOffset = p.sortDistOffset;
+	record.id = p.id;
+	record.drawOrder = p.drawOrder;
+	record.allyTeam = p.GetAllyteamID();
+	record.team = p.GetTeamID();
+	record.payload = 0;
+	record.arena = 0;
+	record.flags =
+		(p.synced        ? Flag::Synced        : 0) |
+		(p.weapon        ? Flag::Weapon        : 0) |
+		(p.piece         ? Flag::Piece         : 0) |
+		(p.luaDraw       ? Flag::LuaDraw       : 0) |
+		(p.castShadow    ? Flag::CastShadow    : 0) |
+		(p.drawSorted    ? Flag::DrawSorted    : 0) |
+		(p.mtDrawSafe    ? Flag::MtDrawSafe    : 0) |
+		(p.alwaysVisible ? Flag::AlwaysVisible : 0) |
+		(p.useAirLos     ? Flag::UseAirLos     : 0) |
+		(p.weapon && p.GetProjectileType() == WEAPON_MISSILE_PROJECTILE ? Flag::OffsetModel : 0);
+	record.model = p.model;
+	record.ops = nullptr;
+}
+
 void CProjectileDrawer::CaptureDrawState(SimRenderBridge::RenderSnapshot& snapshot) const
 {
 	if (snapshot.projectileDraw == nullptr)
 		snapshot.projectileDraw = std::make_shared<ProjectileDrawSnapshot>();
 	auto& state = *snapshot.projectileDraw;
 	state.hasPerlinObjects = perlinTexObjects > 0;
-	state.projectiles.resize(renderProjectiles.size());
-	state.projectileCopies.resize(renderProjectiles.size());
-	std::exception_ptr copyError;
+
+	// Contiguous index ranges, one payload arena per range.
+	const std::size_t count = renderProjectiles.size();
+	const std::size_t threads = std::max(ThreadPool::GetNumThreads(), 1);
+	const std::size_t chunk = std::max<std::size_t>(256, (count + threads - 1) / threads);
+	const std::size_t jobs = (count + chunk - 1) / chunk;
+	state.records.resize(count);
+	state.copies.resize(count);
+	if (state.arenas.size() < jobs)
+		state.arenas.resize(jobs);
+
+	std::exception_ptr captureError;
 	std::mutex errorMutex;
-	for_mt_chunk(0, renderProjectiles.size(), [&](int index) {
-		try {
-			state.projectileCopies[index] = ProjectileDrawSnapshot::CopyProjectile(*renderProjectiles[index], snapshot.frameNum);
-			state.projectiles[index] = state.projectileCopies[index].get();
-		} catch (...) {
-			std::lock_guard lock(errorMutex);
-			if (copyError == nullptr)
-				copyError = std::current_exception();
+	for_mt(0, static_cast<int>(jobs), [&](int job) {
+		auto& arena = state.arenas[job];
+		arena.clear();
+		const std::size_t end = std::min(count, (job + 1) * chunk);
+		for (std::size_t index = job * chunk; index < end; ++index) {
+			try {
+				const CProjectile& projectile = *renderProjectiles[index];
+				auto& record = state.records[index];
+				auto& copy = state.copies[index];
+				FillDrawRecord(projectile, record);
+				copy.reset();
+				ProjectileDrawWriter writer(record, arena, static_cast<uint16_t>(job), copy, snapshot.frameNum);
+				projectile.CaptureDraw(writer);
+			} catch (...) {
+				std::lock_guard lock(errorMutex);
+				if (captureError == nullptr)
+					captureError = std::current_exception();
+			}
 		}
-	}, 256);
-	if (copyError != nullptr)
-		std::rethrow_exception(copyError);
+	});
+	if (captureError != nullptr)
+		std::rethrow_exception(captureError);
 
 	for (int type = MODELTYPE_3DO; type < MODELTYPE_CNT; ++type) {
 		auto& models = state.modelBins[type];
@@ -536,7 +637,7 @@ void CProjectileDrawer::CaptureDrawState(SimRenderBridge::RenderSnapshot& snapsh
 		const auto& bins = modelRenderers[type];
 		for (std::uint32_t i = 0; i < bins.GetNumObjectBins(); ++i) {
 			for (const auto* projectile : bins.GetObjectBin(i))
-				models.push_back(state.projectiles[projectile->GetRenderIndex()]);
+				models.push_back(projectile->GetRenderIndex());
 		}
 		const auto& pieces = projectileHandler.flyingPieces[type];
 		state.flyingPieces[type].assign(pieces.begin(), pieces.end());
@@ -547,52 +648,99 @@ void CProjectileDrawer::CaptureDrawState(SimRenderBridge::RenderSnapshot& snapsh
 		state.flashes.push_back(ProjectileDrawSnapshot::CopyFlash(*flash, snapshot.frameNum));
 }
 
-const std::vector<CProjectile*>& CProjectileDrawer::GetDrawProjectiles() const
+namespace {
+// Per-frame culling inputs and the pass flags of one projectile that is in LOS.
+struct ProjectileCulling {
+	float reflMinRadius;
+	bool drawReflPass;
+	bool drawShadowPass;
+	const CCamera* camPlayer;
+	const CCamera* camUWRefl;
+	const CCamera* camShadow;
+
+	template<typename SetSortDist>
+	uint8_t Flags(const float3& drawPos, float drawRadius, bool hasModel, bool piece, bool castShadow, SetSortDist&& setSortDist) const
+	{
+		uint8_t flags = DrawFlags::SO_DRICON_FLAG; //reuse as a minimap draw indication
+
+		if (!worldDrawBounds::Contains(drawPos))
+			return flags;
+
+		if (camPlayer->InView(drawPos, drawRadius)) {
+			setSortDist(CCamera::CAMTYPE_PLAYER, camPlayer->ProjectedDistance(drawPos));
+
+			if (hasModel)
+				flags |= DrawFlags::SO_OPAQUE_FLAG;
+			else
+				flags |= DrawFlags::SO_ALPHAF_FLAG;
+
+			if (drawPos.y - drawRadius < 0.0f)
+				flags |= DrawFlags::SO_REFRAC_FLAG;
+
+			// Special case of piece projectile, since it has a model and fire particle
+			if (piece)
+				flags |= DrawFlags::SO_ALPHAF_FLAG;
+		}
+
+		if (drawReflPass && (hasModel || drawRadius >= reflMinRadius) && camUWRefl->InView(drawPos, drawRadius)) {
+			setSortDist(CCamera::CAMTYPE_UWREFL, camUWRefl->ProjectedDistance(drawPos));
+
+			if (CModelDrawerHelper::ObjectVisibleReflection(drawPos, camUWRefl->GetPos(), drawRadius))
+				flags |= DrawFlags::SO_REFLEC_FLAG;
+		}
+
+		if (drawShadowPass && castShadow && camShadow->InView(drawPos, drawRadius)) {
+			setSortDist(CCamera::CAMTYPE_SHADOW, camShadow->ProjectedDistance(drawPos));
+
+			if unlikely(hasModel)
+				flags |= DrawFlags::SO_SHOPAQ_FLAG;
+			else
+				flags |= DrawFlags::SO_SHTRAN_FLAG;
+
+			// Special case of piece projectile, since it has a model and fire particle
+			if (piece)
+				flags |= DrawFlags::SO_SHTRAN_FLAG;
+		}
+
+		return flags;
+	}
+};
+
+ProjectileCulling FrameCulling()
 {
-	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
-		return snapshot->projectileDraw->projectiles;
-	return renderProjectiles;
+	return {
+		// water reflections are distorted enough that small particles contribute
+		// next to nothing visually; skipping them avoids most of the reflection
+		// pass' fill/sort/quad-generation cost on effect-heavy frames
+		configHandler->GetFloat("ProjectileReflectionMinRadius"),
+		// per-frame invariants, hoisted out of the per-particle loop (notably
+		// IWater::GetWater()->CanDrawReflectionPass(), a virtual call that was
+		// previously made once per particle)
+		IWater::GetWater()->CanDrawReflectionPass(),
+		(shadowHandler.shadowGenBits & CShadowHandler::SHADOWGEN_BIT_PROJ) != 0,
+		CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER),
+		CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL),
+		CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW),
+	};
+}
 }
 
 void CProjectileDrawer::UpdateDrawFlags()
 {
 	ZoneScopedN("ProjectileDrawer::UpdateDrawFlags");
+	PROJECTILE_DRAW_CENSUS("flags");
 
-	// water reflections are distorted enough that small particles contribute
-	// next to nothing visually; skipping them avoids most of the reflection
-	// pass' fill/sort/quad-generation cost on effect-heavy frames
-	const float reflMinRadius = configHandler->GetFloat("ProjectileReflectionMinRadius");
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		UpdateRecordDrawFlags(*snapshot);
+		return;
+	}
 
-	// per-frame invariants, hoisted out of the per-particle loop (notably
-	// IWater::GetWater()->CanDrawReflectionPass(), a virtual call that was
-	// previously made once per particle)
-	const bool drawReflPass = IWater::GetWater()->CanDrawReflectionPass();
-	const bool drawShadowPass = (shadowHandler.shadowGenBits & CShadowHandler::SHADOWGEN_BIT_PROJ) != 0;
+	const ProjectileCulling culling = FrameCulling();
 	const float timeOffset = globalRendering->timeOffset;
+	const auto& projectiles = renderProjectiles;
 
-	const CCamera* camPlayer = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
-	const CCamera* camUWRefl = CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL);
-	const CCamera* camShadow = CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW);
-	const auto* snapshot = SimRenderBridge::RenderSnapshotPtr();
-	const auto& projectiles = GetDrawProjectiles();
-	const int viewAlly = gu->myAllyTeam;
-	const bool fullView = gu->spectatingFullView;
-	const auto visible = [&](const CProjectile& projectile) {
-		if (snapshot == nullptr)
-			return CanDrawProjectile(&projectile, projectile.GetAllyteamID());
-		const int ally = projectile.GetAllyteamID();
-		if (fullView || projectile.alwaysVisible || snapshot->globalLos.Contains(viewAlly))
-			return true;
-		if (static_cast<std::size_t>(ally) < snapshot->alliances.size() &&
-		    static_cast<std::size_t>(viewAlly) < snapshot->alliances[ally].size() && snapshot->alliances[ally][viewAlly])
-			return true;
-		const auto& los = projectile.useAirLos ? snapshot->airLosMap : snapshot->losMap;
-		return los.InSight(projectile.pos, viewAlly) || los.InSight(projectile.pos + projectile.speed, viewAlly);
-	};
-
-	for_mt(0, projectiles.size(), [&, reflMinRadius, drawReflPass, drawShadowPass, timeOffset, camPlayer, camUWRefl, camShadow](int i) {
+	for_mt(0, projectiles.size(), [&culling, &projectiles, timeOffset](int i) {
 		CProjectile* p = projectiles[i];
-		const bool hasModel = (p->model != nullptr);
 
 		p->drawPos = p->GetDrawPos(timeOffset);
 
@@ -606,51 +754,11 @@ void CProjectileDrawer::UpdateDrawFlags()
 			return;
 #endif
 
-		if (!visible(*p))
+		if (!CanDrawProjectile(p, p->GetAllyteamID()))
 			return;
 
-		p->SetDrawFlag(DrawFlags::SO_DRICON_FLAG); //reuse as a minimap draw indication
-
-		if (!worldDrawBounds::Contains(p->drawPos))
-			return;
-
-		const float drawRadius = p->GetDrawRadius();
-
-		if (camPlayer->InView(p->drawPos, drawRadius)) {
-			p->SetSortDist(CCamera::CAMTYPE_PLAYER, camPlayer->ProjectedDistance(p->drawPos));
-
-			if (hasModel)
-				p->AddDrawFlag(DrawFlags::SO_OPAQUE_FLAG);
-			else
-				p->AddDrawFlag(DrawFlags::SO_ALPHAF_FLAG);
-
-			if (p->drawPos.y - drawRadius < 0.0f)
-				p->AddDrawFlag(DrawFlags::SO_REFRAC_FLAG);
-
-			// Special case of piece projectile, since it has a model and fire particle
-			if (p->piece)
-				p->AddDrawFlag(DrawFlags::SO_ALPHAF_FLAG);
-		}
-
-		if (drawReflPass && (hasModel || drawRadius >= reflMinRadius) && camUWRefl->InView(p->drawPos, drawRadius)) {
-			p->SetSortDist(CCamera::CAMTYPE_UWREFL, camUWRefl->ProjectedDistance(p->drawPos));
-
-			if (CModelDrawerHelper::ObjectVisibleReflection(p->drawPos, camUWRefl->GetPos(), drawRadius))
-				p->AddDrawFlag(DrawFlags::SO_REFLEC_FLAG);
-		}
-
-		if (drawShadowPass && p->castShadow && camShadow->InView(p->drawPos, drawRadius)) {
-			p->SetSortDist(CCamera::CAMTYPE_SHADOW, camShadow->ProjectedDistance(p->drawPos));
-
-			if unlikely(hasModel)
-				p->AddDrawFlag(DrawFlags::SO_SHOPAQ_FLAG);
-			else
-				p->AddDrawFlag(DrawFlags::SO_SHTRAN_FLAG);
-
-			// Special case of piece projectile, since it has a model and fire particle
-			if (p->piece)
-				p->AddDrawFlag(DrawFlags::SO_SHTRAN_FLAG);
-		}
+		p->drawFlag = culling.Flags(p->drawPos, p->GetDrawRadius(), p->model != nullptr, p->piece, p->castShadow,
+			[p](uint32_t camType, float dist) { p->SetSortDist(camType, dist); });
 	});
 
 	if (DrawClockTrace::Enabled()) {
@@ -662,6 +770,91 @@ void CProjectileDrawer::UpdateDrawFlags()
 		}
 		trace.End();
 	}
+}
+
+void CProjectileDrawer::UpdateRecordDrawFlags(const SimRenderBridge::RenderSnapshot& snapshot)
+{
+	using Flag = ProjectileDrawRecord::Flag;
+	const ProjectileCulling culling = FrameCulling();
+	const float timeOffset = globalRendering->timeOffset;
+	const auto& draw = *snapshot.projectileDraw;
+	const auto& records = draw.records;
+	const int viewAlly = gu->myAllyTeam;
+	const bool fullView = gu->spectatingFullView;
+
+	recordDrawPos.resize(records.size());
+	recordDrawFlag.resize(records.size());
+	recordSortDist.resize(records.size());
+
+	const bool knownVisibility = snapshot.publication != 0 && snapshot.publication == recordVisiblePublication &&
+		viewAlly == recordVisibleAlly && fullView == recordVisibleFullView && recordVisible.size() == records.size();
+	recordVisible.resize(records.size());
+	recordVisiblePublication = snapshot.publication;
+	recordVisibleAlly = viewAlly;
+	recordVisibleFullView = fullView;
+
+	// Contiguous chunks: per-record work is small, so per-index task claims would dominate.
+	for_mt_chunk(0, records.size(), [&](int i) {
+		const ProjectileDrawRecord& record = records[i];
+		CProjectile* copy = draw.copies[i].get();
+		float3& drawPos = recordDrawPos[i];
+		uint8_t& drawFlag = recordDrawFlag[i];
+
+		drawPos = mix(record.prevPos, record.pos, timeOffset);
+		drawFlag = DrawFlags::SO_NODRAW_FLAG;
+		if (copy != nullptr)
+			copy->drawPos = drawPos;
+
+#ifdef HEADLESS
+		if (!record.Has(Flag::LuaDraw))
+			return;
+#endif
+
+		if (!knownVisibility) {
+			const int ally = record.allyTeam;
+			recordVisible[i] = [&] {
+				if (fullView || record.Has(Flag::AlwaysVisible) || snapshot.globalLos.Contains(viewAlly))
+					return true;
+				if (static_cast<std::size_t>(ally) < snapshot.alliances.size() &&
+				    static_cast<std::size_t>(viewAlly) < snapshot.alliances[ally].size() && snapshot.alliances[ally][viewAlly])
+					return true;
+				const auto& los = record.Has(Flag::UseAirLos) ? snapshot.airLosMap : snapshot.losMap;
+				return los.InSight(record.pos, viewAlly) || los.InSight(record.pos + record.speed, viewAlly);
+			}();
+		}
+		if (recordVisible[i] == 0)
+			return;
+
+		auto& sortDist = recordSortDist[i];
+		const float sortDistOffset = record.sortDistOffset;
+		const float drawRadius = (copy != nullptr) ? copy->GetDrawRadius() : record.drawRadius;
+		drawFlag = culling.Flags(drawPos, drawRadius, record.model != nullptr, record.Has(Flag::Piece), record.Has(Flag::CastShadow),
+			[&sortDist, sortDistOffset](uint32_t camType, float dist) { sortDist[camType] = dist + sortDistOffset; });
+	}, 256);
+
+	if (DrawClockTrace::Enabled()) {
+		auto& trace = DrawClockTrace::Projectiles();
+		trace.Begin();
+		for (std::size_t i = 0; i < records.size(); ++i) {
+			const ProjectileDrawRecord& record = records[i];
+			if (record.Has(Flag::Weapon) && record.id >= 0)
+				trace.Add(record.id, recordDrawPos[i], record.pos - record.prevPos);
+		}
+		trace.End();
+	}
+}
+
+bool CProjectileDrawer::ShouldDrawRecord(uint32_t index, uint8_t thisPassMask) const
+{
+	if (thisPassMask != DrawFlags::SO_DRICON_FLAG && !worldDrawBounds::Contains(recordDrawPos[index]))
+		return false;
+
+	const uint8_t drawFlag = recordDrawFlag[index];
+	if (drawFlag == 0)
+		return false;
+
+	assert(std::popcount(thisPassMask) == 1);
+	return (drawFlag & thisPassMask) == thisPassMask;
 }
 
 bool CProjectileDrawer::CheckSoftenExt()
@@ -844,27 +1037,48 @@ bool CProjectileDrawer::ShouldDrawProjectile(const CProjectile* p, uint8_t thisP
 void CProjectileDrawer::DrawProjectilesMiniMap()
 {
 	ZoneScopedN("ProjectileDrawer::DrawMiniMap");
+	PROJECTILE_DRAW_CENSUS("minimap");
 
-	// draw opaque first
-	for (CProjectile* p : GetDrawProjectiles()) {
-		if (!p->model)
-			continue;
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto& draw = *snapshot->projectileDraw;
+		// draw opaque first, alpha second
+		for (const bool models: {true, false}) {
+			for (uint32_t i = 0; i < draw.records.size(); ++i) {
+				const ProjectileDrawRecord& record = draw.records[i];
+				if ((record.model != nullptr) != models)
+					continue;
 
-		if (!ShouldDrawProjectile(p, DrawFlags::SO_DRICON_FLAG))
-			continue;
+				if (!ShouldDrawRecord(i, DrawFlags::SO_DRICON_FLAG))
+					continue;
 
-		p->DrawOnMinimap();
-	}
+				if (record.ops != nullptr)
+					record.ops->minimap(record, draw.Payload(record));
+				else
+					draw.copies[i]->DrawOnMinimap();
+			}
+		}
+	} else {
+		// draw opaque first
+		for (CProjectile* p : renderProjectiles) {
+			if (!p->model)
+				continue;
 
-	// draw alpha second
-	for (CProjectile* p : GetDrawProjectiles()) {
-		if (p->model)
-			continue;
+			if (!ShouldDrawProjectile(p, DrawFlags::SO_DRICON_FLAG))
+				continue;
 
-		if (!ShouldDrawProjectile(p, DrawFlags::SO_DRICON_FLAG))
-			continue;
+			p->DrawOnMinimap();
+		}
 
-		p->DrawOnMinimap();
+		// draw alpha second
+		for (CProjectile* p : renderProjectiles) {
+			if (p->model)
+				continue;
+
+			if (!ShouldDrawProjectile(p, DrawFlags::SO_DRICON_FLAG))
+				continue;
+
+			p->DrawOnMinimap();
+		}
 	}
 
 	auto& sh = TypedRenderBuffer<VA_TYPE_C>::GetShader();
@@ -947,18 +1161,19 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 {
 	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto& draw = *snapshot->projectileDraw;
 		int boundTexture = -1;
-		for (const auto* projectile : snapshot->projectileDraw->modelBins[modelType]) {
-			if (!ShouldDrawProjectile(projectile, passMask))
+		for (const uint32_t index : draw.modelBins[modelType]) {
+			if (!ShouldDrawRecord(index, passMask))
 				continue;
-			const int texture = projectile->model->textureType;
+			const int texture = draw.records[index].model->textureType;
 			if (texture != boundTexture) {
 				if (boundTexture != -1)
 					CModelDrawerHelper::UnbindModelTypeTexture(modelType);
 				CModelDrawerHelper::BindModelTypeTexture(modelType, texture);
 				boundTexture = texture;
 			}
-			DrawProjectileModel(projectile);
+			DrawRecordModel(draw, index);
 		}
 		if (boundTexture != -1)
 			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
@@ -999,11 +1214,14 @@ void CProjectileDrawer::ParticleGeometry::Append(bool shadow) const
 size_t CProjectileDrawer::FillAlphaGeometry(uint8_t passMask, bool shadow,
 	TypedRenderBuffer<VA_TYPE_PROJ>& target, std::vector<std::array<VA_TYPE_TC, 2>>* tracers)
 {
+	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr())
+		return FillRecordAlphaGeometry(*snapshot, passMask, shadow, target, tracers);
+
 	sortedParticles.clear();
 	unsortedParticles.clear();
 
 	const auto cameraType = camera->GetCamType();
-	for (CProjectile* projectile : GetDrawProjectiles()) {
+	for (CProjectile* projectile : renderProjectiles) {
 		if (!ShouldDrawProjectile(projectile, passMask))
 			continue;
 
@@ -1024,11 +1242,63 @@ size_t CProjectileDrawer::FillAlphaGeometry(uint8_t passMask, bool shadow,
 		}
 		projectile->Draw();
 	};
+	const auto isMtSafe = [](const CProjectile* projectile) { return projectile->mtDrawSafe; };
+	const auto drawSafe = [](CProjectile* projectile) { projectile->Draw(); };
 	FillParticleGeometry(mtFillBuffers, target, sortedParticles.size(), threaded,
-		[this](size_t index) { return sortedParticles[index].proj; }, draw);
+		[this](size_t index) { return sortedParticles[index].proj; }, isMtSafe, drawSafe, draw);
 	FillParticleGeometry(mtFillBuffers, target, unsortedParticles.size(), threaded,
-		[this](size_t index) { return unsortedParticles[index]; }, draw);
+		[this](size_t index) { return unsortedParticles[index]; }, isMtSafe, drawSafe, draw);
 	const size_t count = sortedParticles.size() + unsortedParticles.size();
+	if (tracers == nullptr)
+		RenderProfile::CountLegacyParticles(count, shadow);
+	return count;
+}
+
+size_t CProjectileDrawer::FillRecordAlphaGeometry(const SimRenderBridge::RenderSnapshot& snapshot, uint8_t passMask, bool shadow,
+	TypedRenderBuffer<VA_TYPE_PROJ>& target, std::vector<std::array<VA_TYPE_TC, 2>>* tracers)
+{
+	using Flag = ProjectileDrawRecord::Flag;
+	const auto& draw = *snapshot.projectileDraw;
+	const auto& records = draw.records;
+	sortedRecords.clear();
+	unsortedRecords.clear();
+
+	const auto cameraType = camera->GetCamType();
+	for (uint32_t i = 0; i < records.size(); ++i) {
+		if (!ShouldDrawRecord(i, passMask))
+			continue;
+
+		if (!shadow && drawSorted && records[i].Has(Flag::DrawSorted))
+			sortedRecords.emplace_back(SortableRecord{ParticleSortKey(records[i].drawOrder, recordSortDist[i][cameraType], wantDrawOrder), i});
+		else
+			unsortedRecords.emplace_back(i);
+	}
+	RadixSortByKey(sortedRecords, recordScratch, [](const SortableRecord& sr) noexcept { return sr.sortKey; });
+
+	const bool threaded = configHandler->GetBool("ProjectileDrawThreadedFill") && ThreadPool::HasThreads();
+	const int frame = snapshot.frameNum;
+	const auto isMtSafe = [&records](uint32_t index) { return records[index].Has(Flag::MtDrawSafe); };
+	const auto drawSafe = [this, &draw, frame](uint32_t index) {
+		const ProjectileDrawRecord& record = draw.records[index];
+		if (record.ops != nullptr)
+			record.ops->draw(draw.Payload(record), recordDrawPos[index], frame);
+		else
+			draw.copies[index]->Draw();
+	};
+	const auto drawSerial = [&draw, &drawSafe, tracers](uint32_t index) {
+		if (tracers != nullptr && !draw.records[index].Has(Flag::MtDrawSafe)) {
+			if (auto* tracer = dynamic_cast<CTracerProjectile*>(draw.copies[index].get())) {
+				tracers->push_back(tracer->CaptureDrawVertices());
+				return;
+			}
+		}
+		drawSafe(index);
+	};
+	FillParticleGeometry(mtFillBuffers, target, sortedRecords.size(), threaded,
+		[this](size_t index) { return sortedRecords[index].index; }, isMtSafe, drawSafe, drawSerial);
+	FillParticleGeometry(mtFillBuffers, target, unsortedRecords.size(), threaded,
+		[this](size_t index) { return unsortedRecords[index]; }, isMtSafe, drawSafe, drawSerial);
+	const size_t count = sortedRecords.size() + unsortedRecords.size();
 	if (tracers == nullptr)
 		RenderProfile::CountLegacyParticles(count, shadow);
 	return count;
@@ -1037,6 +1307,7 @@ size_t CProjectileDrawer::FillAlphaGeometry(uint8_t passMask, bool shadow,
 void CProjectileDrawer::CaptureWorldDraw(bool drawWater)
 {
 	ZoneScopedN("ProjectileDrawer::CaptureWorldDraw");
+	PROJECTILE_DRAW_CENSUS("fill");
 	const auto prepareParticles = [&](ParticleGeometry& geometry, uint8_t flags, bool shadow) {
 		geometry.buffer.Clear();
 		geometry.tracers.clear();
@@ -1062,6 +1333,7 @@ void CProjectileDrawer::CaptureWorldDraw(bool drawWater)
 void CProjectileDrawer::DrawOpaque(bool drawReflection, bool drawRefraction)
 {
 	ZoneScopedN("ProjectileDrawer::DrawOpaque");
+	PROJECTILE_DRAW_CENSUS("opaque");
 
 	using namespace GL::State;
 	auto state = GL::SubState(
@@ -1224,6 +1496,7 @@ void CProjectileDrawer::DrawShadowOpaque()
 {
 	RenderProfile::WorkScope profile(RenderProfile::WorkPass::ProjectileShadows);
 	ZoneScopedN("ProjectileDrawer::DrawShadowOpaque");
+	PROJECTILE_DRAW_CENSUS("shadow-opaque");
 	Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE);
 
 	po->Enable();
@@ -1365,6 +1638,32 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 		default: {
 		} break;
 	}
+}
+
+void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index) const
+{
+	using Flag = ProjectileDrawRecord::Flag;
+	const ProjectileDrawRecord& record = draw.records[index];
+	if (record.ops == nullptr) {
+		DrawProjectileModel(draw.copies[index].get());
+		return;
+	}
+
+	// Projectile classes with a payload are weapon projectiles; pieces draw from their copy.
+	assert(record.model != nullptr && record.Has(Flag::Weapon) && !record.Has(Flag::Piece));
+	const bool scriptedDraw = record.Has(Flag::Synced)
+		? SimRenderBridge::GetRenderProjectileLuaDraw(record.id, record.Has(Flag::LuaDraw))
+		: record.Has(Flag::LuaDraw);
+
+	CUnitDrawer::SetTeamColor(record.team);
+
+	glPushMatrix();
+		glMultMatrixf(CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius, record.Has(Flag::OffsetModel)));
+
+		if (!(scriptedDraw && eventHandler.DrawProjectileByID(record.id)))
+			record.model->DrawStatic();
+
+	glPopMatrix();
 }
 
 void CProjectileDrawer::DrawGroundFlashes()

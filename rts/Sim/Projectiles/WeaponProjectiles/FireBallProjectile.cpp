@@ -12,6 +12,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND_DERIVED(CFireBallProjectile, CWeaponProjectile, )
@@ -54,10 +55,40 @@ CFireBallProjectile::CFireBallProjectile(const ProjectileParams& params)
 void CFireBallProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CFireBallProjectile::DrawState CFireBallProjectile::GetDrawState() const
+{
+	return {pos, speed, radius, checkCol, numSparks, std::to_array(sparks), {validTextures[0], validTextures[1], validTextures[2]}, animParams1, animParams2, createFrame};
+}
+
+void CFireBallProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		&CWeaponProjectile::DrawRecordOnMinimap,
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CFireBallProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	const auto& pos = state.pos;
+	const auto& speed = state.speed;
+	const auto& radius = state.radius;
+	const auto& checkCol = state.checkCol;
+	const auto& numSparks = state.numSparks;
+	const auto& sparks = state.sparks;
+	const auto& validTextures = state.validTextures;
 	if (!validTextures[0])
 		return;
 
-	UpdateAnimParams();
+	EffectAnim anim;
+	if (validTextures[1])
+		anim.Set(1, state.animParams1, frame, state.createFrame);
+	if (validTextures[2])
+		anim.Set(2, state.animParams2, frame, state.createFrame);
 
 	unsigned char col[4] = {255, 150, 100, 1};
 
@@ -74,7 +105,7 @@ void CFireBallProjectile::Draw()
 		col[2] = (numSparks - i) *  4;
 
 		const auto* ept = projectileDrawer->explotex;
-		AddEffectsQuad<1>(
+		anim.AddEffectsQuad<1>(
 			ept->pageNum,
 			{ sparks[i].pos - camera->GetRight() * sparks[i].size - camera->GetUp() * sparks[i].size, ept->xstart, ept->ystart, col },
 			{ sparks[i].pos + camera->GetRight() * sparks[i].size - camera->GetUp() * sparks[i].size, ept->xend  , ept->ystart, col },
@@ -89,7 +120,7 @@ void CFireBallProjectile::Draw()
 		col[1] = (maxCol - i) * 15;
 		col[2] = (maxCol - i) * 10;
 		const auto* dgt = projectileDrawer->dguntex;
-		AddEffectsQuad<2>(
+		anim.AddEffectsQuad<2>(
 			dgt->pageNum,
 			{ interPos - (speed * 0.5f * i) - camera->GetRight() * size - camera->GetUp() * size, dgt->xstart, dgt->ystart, col },
 			{ interPos - (speed * 0.5f * i) + camera->GetRight() * size - camera->GetUp() * size, dgt->xend ,  dgt->ystart, col },

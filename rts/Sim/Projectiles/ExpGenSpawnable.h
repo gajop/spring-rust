@@ -51,6 +51,10 @@ protected:
 	virtual bool UpdateAnimParams() = 0;
 
 	void UpdateAnimParamsImpl(const float3& ap, float& p) const;
+	// Animation progress of a texture with params <ap> at a draw frame; for drawing captured state.
+	static float AnimProgress(const float3& ap, int frame, int createFrame);
+	// UpdateRotation's rotVal at a draw frame; for drawing captured state.
+	static float RotationAt(const float3& rotParams, int frame, int createFrame);
 
 	template <uint32_t texIdx>
 	void AddEffectsQuad(uint32_t pageNum, const VA_TYPE_TC& tl, const VA_TYPE_TC& tr, const VA_TYPE_TC& br, const VA_TYPE_TC& bl) const;
@@ -59,6 +63,26 @@ protected:
 	static void AddEffectsQuadImpl(uint32_t pageNum, const VA_TYPE_TC& tl, const VA_TYPE_TC& tr, const VA_TYPE_TC& br, const VA_TYPE_TC& bl);
 
 	static bool GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo);
+
+	// Texture animation of captured draw state: AddEffectsQuad for static draw functions.
+	struct EffectAnim {
+		std::array<float3, 4> params = {};
+		std::array<float, 4> progress = {};
+
+		// Sets texture <texIdx>'s params and its progress at a draw frame.
+		void Set(uint32_t texIdx, const float3& ap, int frame, int createFrame) {
+			params[texIdx - 1] = ap;
+			progress[texIdx - 1] = AnimProgress(ap, frame, createFrame);
+		}
+
+		template <uint32_t texIdx>
+		void AddEffectsQuad(uint32_t pageNum, const VA_TYPE_TC& tl, const VA_TYPE_TC& tr, const VA_TYPE_TC& br, const VA_TYPE_TC& bl) const {
+			if constexpr (texIdx == 0)
+				AddEffectsQuadImpl(pageNum, tl, tr, br, bl);
+			else
+				AddEffectsQuadImpl(pageNum, tl, tr, br, bl, params[texIdx - 1], progress[texIdx - 1]);
+		}
+	};
 
 	// anim params for 4 textures (max) in an effect
 	float3 animParams1 = { 1.0f, 1.0f, 30.0f }; // numX, numY, animLength, 

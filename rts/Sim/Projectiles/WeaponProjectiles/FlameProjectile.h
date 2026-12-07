@@ -16,6 +16,19 @@ public:
 
 	void Update() override;
 	void Draw() override;
+
+	// What Draw() reads, captured for the renderer.
+	struct DrawState {
+		const WeaponDef* weaponDef;
+		float curTime;
+		float radius;
+		std::array<bool, 2> validTextures;
+		float3 animParams1;
+		int createFrame;
+	};
+	DrawState GetDrawState() const;
+	void CaptureDraw(ProjectileDrawWriter& writer) const override;
+	static void DrawFrom(const DrawState& state, const float3& drawPos, int frame);
 	void Collision() override;
 
 	int GetProjectilesCount() const override;

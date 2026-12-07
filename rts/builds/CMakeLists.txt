@@ -80,6 +80,7 @@ macro    (add_engine_build build)
 		add_subdirectory(${build})
 		if (RECOIL_SNAPSHOT_CENSUS)
 			set_property(SOURCE "${ENGINE_SRC_ROOT_DIR}/System/SimRenderBridge.cpp"
+				"${ENGINE_SRC_ROOT_DIR}/Rendering/Env/Particles/ProjectileDrawer.cpp"
 				DIRECTORY ${build} APPEND PROPERTY COMPILE_DEFINITIONS RECOIL_SNAPSHOT_CENSUS)
 		endif()
 	endif  ()

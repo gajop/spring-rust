@@ -11,6 +11,7 @@
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND_DERIVED(CExplosiveProjectile, CWeaponProjectile, )
@@ -81,14 +82,41 @@ void CExplosiveProjectile::Update()
 void CExplosiveProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CExplosiveProjectile::DrawState CExplosiveProjectile::GetDrawState() const
+{
+	return {weaponDef, dir, drawRadius, curTime, model != nullptr, {validTextures[0], validTextures[1]}, animParams1, createFrame};
+}
+
+void CExplosiveProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		&CWeaponProjectile::DrawRecordOnMinimap,
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CExplosiveProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	const auto& weaponDef = state.weaponDef;
+	const auto& dir = state.dir;
+	const auto& drawRadius = state.drawRadius;
+	const auto& curTime = state.curTime;
+	const auto& hasModel = state.hasModel;
+	const auto& validTextures = state.validTextures;
 	// do not draw if a 3D model has been defined for us
-	if (model != nullptr)
+	if (hasModel)
 		return;
 
 	if (!validTextures[0])
 		return;
 
-	UpdateAnimParams();
+	EffectAnim anim;
+	if (validTextures[1])
+		anim.Set(1, state.animParams1, frame, state.createFrame);
 
 	uint8_t col[4] = {0};
 
@@ -127,7 +155,7 @@ void CExplosiveProjectile::Draw()
 		col[2] = stageDecay * col[2];
 		col[3] = stageDecay * col[3];
 
-		AddEffectsQuad<1>(
+		anim.AddEffectsQuad<1>(
 			tex->pageNum,
 			{ stagePos - xdirCam - ydirCam, tex->xstart, tex->ystart, col },
 			{ stagePos + xdirCam - ydirCam, tex->xend,   tex->ystart, col },
