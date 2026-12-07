@@ -12,6 +12,7 @@
 #include "NativeInterface/GfxLifecycle.h"
 #include "Rendering/GL/glDebugGroup.hpp"
 #include "GlobalRenderingInfo.h"
+#include "Rendering/DrawClockTrace.h"
 #include "Rendering/VerticalSync.h"
 #include "Rendering/GL/StreamBuffer.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -687,6 +688,47 @@ void CGlobalRendering::PostInit() {
 	UpdateTimer();
 }
 
+namespace {
+	// DrawClockTrace::Stamp: the drawn frame's number as cells along the window's top edge.
+	void StampDrawFrame(SDL_Window* window, uint32_t number)
+	{
+		constexpr int CELL = 8;
+		constexpr int BITS = 24;
+		int width = 0;
+		int height = 0;
+		SDL_GL_GetDrawableSize(window, &width, &height);
+		if (width < CELL * (BITS + 2) || height < CELL)
+			return;
+
+		GLint drawFramebuffer = 0;
+		GLint scissorBox[4] = {};
+		GLfloat clearColor[4] = {};
+		GLboolean colorMask[4] = {};
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &drawFramebuffer);
+		glGetIntegerv(GL_SCISSOR_BOX, scissorBox);
+		glGetFloatv(GL_COLOR_CLEAR_VALUE, clearColor);
+		glGetBooleanv(GL_COLOR_WRITEMASK, colorMask);
+		const GLboolean scissorTest = glIsEnabled(GL_SCISSOR_TEST);
+
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+		glEnable(GL_SCISSOR_TEST);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		for (int cell = 0; cell < BITS + 2; ++cell) {
+			const bool on = (cell < BITS) ? ((number >> cell) & 1u) != 0 : (cell == BITS);
+			glScissor(cell * CELL, height - CELL, CELL, CELL);
+			glClearColor(on ? 1.0f : 0.0f, on ? 1.0f : 0.0f, on ? 1.0f : 0.0f, 1.0f);
+			glClear(GL_COLOR_BUFFER_BIT);
+		}
+
+		glClearColor(clearColor[0], clearColor[1], clearColor[2], clearColor[3]);
+		glColorMask(colorMask[0], colorMask[1], colorMask[2], colorMask[3]);
+		glScissor(scissorBox[0], scissorBox[1], scissorBox[2], scissorBox[3]);
+		if (!scissorTest)
+			glDisable(GL_SCISSOR_TEST);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, drawFramebuffer);
+	}
+}
+
 void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 {
 	spring_time pre;
@@ -719,6 +761,9 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 			}
 		#endif
 		
+		if (DrawClockTrace::Stamp())
+			StampDrawFrame(sdlWindow, drawFrame);
+
 		SDL_GL_SwapWindow(sdlWindow);
 		GL::CollectTracyGpuZones();
 

@@ -17,9 +17,23 @@ inline bool Enabled()
 {
 	static const bool enabled = [] {
 		const char* value = std::getenv("SPRING_DRAWCLOCK_TRACE");
-		return value != nullptr && value[0] == '1';
+		return value != nullptr && (value[0] == '1' || value[0] == '2');
 	}();
 	return enabled;
+}
+
+// `SPRING_DRAWCLOCK_TRACE=2`: the trace, and each drawn frame's number (the `draw=` of its
+// `[drawclock]` line) stamped into the picture's top-left corner just before the swap, so a
+// screen recording of real-time drawing can be matched to the trace frame by frame. Bit i of
+// the number is the 8x8 pixel cell i along the top edge (white 1, black 0); cells 24 and 25
+// are always white and black.
+inline bool Stamp()
+{
+	static const bool stamp = [] {
+		const char* value = std::getenv("SPRING_DRAWCLOCK_TRACE");
+		return value != nullptr && value[0] == '2';
+	}();
+	return stamp;
 }
 
 class Tracker {
