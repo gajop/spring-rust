@@ -557,6 +557,8 @@ struct RenderSnapshot {
 	float baseRadarErrorMult = 1.0f;
 	float collisionReach = 0.0f;
 	spring_time simTime = spring_notime;
+	// When the simulation published this state: from then on it can be drawn.
+	spring_time publishTime = spring_notime;
 	AllyTeamMask globalLos;
 	std::vector<std::vector<bool>> alliances;
 	std::array<float, MAX_TEAMS> allyRadarErrorSize{};
@@ -867,9 +869,18 @@ void CaptureDyingUnit(const CUnit* unit);
 void CaptureDyingFeature(const CFeature* feature);
 void CaptureDeferredEventObjects(int unit, int otherUnit, int attacker, int feature, const float3* position = nullptr);
 
-// Called at the start of CGame::Draw() on the Render/Main thread
+// Called at the start of CGame::Draw() on the Render/Main thread. `hold`: keep drawing the
+// adopted snapshot and leave a newer published one (and its events) waiting.
 void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents,
-	std::vector<DeferredRenderAction>& outActions);
+	std::vector<DeferredRenderAction>& outActions, bool hold = false);
+
+struct PendingSnapshot {
+	int frameNum = 0;
+	bool paused = false;
+	spring_time publishTime = spring_notime;
+};
+// Render thread: the published snapshot not adopted yet, if any.
+bool PeekPendingSnapshot(PendingSnapshot& out);
 
 
 // Render-thread-owned material & render-flag state (never touched by Sim thread)

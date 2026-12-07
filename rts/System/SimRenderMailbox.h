@@ -34,6 +34,18 @@ public:
 		queuedEvents.splice(queuedEvents.end(), events);
 	}
 
+	// Calls `look` with the published snapshot the reader has not adopted yet, if there is
+	// one. The writer swaps that slot out only under the lock.
+	template<typename Look>
+	bool PeekPublished(Look&& look)
+	{
+		std::lock_guard lock(mutex);
+		if (!ready)
+			return false;
+		look(static_cast<const Snapshot&>(slots[publishedIndex]));
+		return true;
+	}
+
 	bool Adopt(EventQueue& events)
 	{
 		std::lock_guard lock(mutex);

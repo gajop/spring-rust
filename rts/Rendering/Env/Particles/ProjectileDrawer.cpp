@@ -2,6 +2,7 @@
 
 
 #include "ProjectileDrawer.h"
+
 #include "ProjectileDrawSnapshot.h"
 
 #include <tuple>
@@ -15,6 +16,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/LoadScreen.h"
 #include "Lua/LuaParser.h"
+#include "Rendering/DrawClockTrace.h"
 #include "Rendering/GroundFlash.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/RenderProfile.h"
@@ -651,6 +653,15 @@ void CProjectileDrawer::UpdateDrawFlags()
 		}
 	});
 
+	if (DrawClockTrace::Enabled()) {
+		auto& trace = DrawClockTrace::Projectiles();
+		trace.Begin();
+		for (const CProjectile* p: projectiles) {
+			if (p->weapon && p->id >= 0)
+				trace.Add(p->id, p->drawPos, p->pos - p->preFrameTra.t);
+		}
+		trace.End();
+	}
 }
 
 bool CProjectileDrawer::CheckSoftenExt()

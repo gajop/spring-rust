@@ -1251,6 +1251,7 @@ void PublishSnapshot(CGame* gamePtr)
 		batch.waterExplosions.swap(g_simWaterExplosions);
 	}
 
+	snapshot.publishTime = spring_gettime();
 	g_snapshotMailbox.Publish(events);
 	++g_publishedSnapshots;
 	timing.Finish(gs->frameNum);
@@ -1847,6 +1848,7 @@ void StartSimThread(CGame* gamePtr)
 		g_seenPerspective = g_renderPerspective.load(std::memory_order_relaxed);
 		readMap->StartTerrainOverlap();
 		CaptureSnapshot(gamePtr, g_snapshotMailbox.ReadBuffer());
+		g_snapshotMailbox.ReadBuffer().publishTime = spring_gettime();
 		// Allocate the render tables before transferring ownership of GameStart materials.
 		std::vector<std::pair<LuaObjectMaterialData*, LuaObjectMaterialData*>> materialTransfers;
 		const auto prepareMaterialTransfer = [&materialTransfers](auto& materials, CSolidObject& object) {
@@ -2227,8 +2229,19 @@ void QueueDeferredSyncedMessage(std::string_view message)
 	g_simFrameEvents.push_back(std::move(ev));
 }
 
+bool PeekPendingSnapshot(PendingSnapshot& out)
+{
+	if (!running.load(std::memory_order_acquire))
+		return false;
+	return g_snapshotMailbox.PeekPublished([&out](const RenderSnapshot& snapshot) {
+		out.frameNum = snapshot.frameNum;
+		out.paused = snapshot.paused;
+		out.publishTime = snapshot.publishTime;
+	});
+}
+
 void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outEvents,
-	std::vector<DeferredRenderAction>& outActions)
+	std::vector<DeferredRenderAction>& outActions, bool hold)
 {
 	gotNewSnapshot = false;
 	outEvents.clear();
@@ -2240,7 +2253,7 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 	}
 
 	decltype(g_snapshotMailbox)::EventQueue events;
-	gotNewSnapshot = g_snapshotMailbox.Adopt(events);
+	gotNewSnapshot = !hold && g_snapshotMailbox.Adopt(events);
 	auto& snapshot = g_snapshotMailbox.ReadBuffer();
 	renderSnapshot = &snapshot;
 	for (const auto& batch : events) {
