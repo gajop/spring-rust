@@ -54,6 +54,39 @@
 
 #include "System/Misc/TracyDefs.h"
 
+#ifdef RECOIL_SNAPSHOT_CENSUS
+#include <chrono>
+#include <cstdlib>
+
+namespace {
+// Census builds (SPRING_SNAPSHOT_CENSUS=1): wall time of each projectile draw stage on the
+// thread that runs it, one line per call, keyed by draw frame for the benchmark windows.
+class ProjectileDrawCensus {
+public:
+	explicit ProjectileDrawCensus(const char* stage): stage(stage), begin(Enabled() ? Clock::now() : Clock::time_point{}) {}
+	~ProjectileDrawCensus()
+	{
+		if (!Enabled())
+			return;
+		const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - begin).count();
+		LOG("[projdraw-census] stage=%s draw=%u ns=%lld", stage, globalRendering->drawFrame, static_cast<long long>(ns));
+	}
+private:
+	using Clock = std::chrono::steady_clock;
+	static bool Enabled()
+	{
+		static const bool enabled = std::getenv("SPRING_SNAPSHOT_CENSUS") != nullptr;
+		return enabled;
+	}
+	const char* stage;
+	Clock::time_point begin;
+};
+}
+#define PROJECTILE_DRAW_CENSUS(stage) const ProjectileDrawCensus projectileDrawCensus(stage)
+#else
+#define PROJECTILE_DRAW_CENSUS(stage)
+#endif
+
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
 CONFIG(bool, ProjectileDrawThreadedFill).defaultValue(true).safemodeValue(false).description("Generate alpha-particle geometry on the ThreadPool workers instead of the render thread. Draw order is preserved; the few particle types whose Draw is not thread-safe stay on the render thread.");
@@ -557,6 +590,7 @@ const std::vector<CProjectile*>& CProjectileDrawer::GetDrawProjectiles() const
 void CProjectileDrawer::UpdateDrawFlags()
 {
 	ZoneScopedN("ProjectileDrawer::UpdateDrawFlags");
+	PROJECTILE_DRAW_CENSUS("flags");
 
 	// water reflections are distorted enough that small particles contribute
 	// next to nothing visually; skipping them avoids most of the reflection
@@ -844,6 +878,7 @@ bool CProjectileDrawer::ShouldDrawProjectile(const CProjectile* p, uint8_t thisP
 void CProjectileDrawer::DrawProjectilesMiniMap()
 {
 	ZoneScopedN("ProjectileDrawer::DrawMiniMap");
+	PROJECTILE_DRAW_CENSUS("minimap");
 
 	// draw opaque first
 	for (CProjectile* p : GetDrawProjectiles()) {
@@ -1037,6 +1072,7 @@ size_t CProjectileDrawer::FillAlphaGeometry(uint8_t passMask, bool shadow,
 void CProjectileDrawer::CaptureWorldDraw(bool drawWater)
 {
 	ZoneScopedN("ProjectileDrawer::CaptureWorldDraw");
+	PROJECTILE_DRAW_CENSUS("fill");
 	const auto prepareParticles = [&](ParticleGeometry& geometry, uint8_t flags, bool shadow) {
 		geometry.buffer.Clear();
 		geometry.tracers.clear();
@@ -1062,6 +1098,7 @@ void CProjectileDrawer::CaptureWorldDraw(bool drawWater)
 void CProjectileDrawer::DrawOpaque(bool drawReflection, bool drawRefraction)
 {
 	ZoneScopedN("ProjectileDrawer::DrawOpaque");
+	PROJECTILE_DRAW_CENSUS("opaque");
 
 	using namespace GL::State;
 	auto state = GL::SubState(
@@ -1224,6 +1261,7 @@ void CProjectileDrawer::DrawShadowOpaque()
 {
 	RenderProfile::WorkScope profile(RenderProfile::WorkPass::ProjectileShadows);
 	ZoneScopedN("ProjectileDrawer::DrawShadowOpaque");
+	PROJECTILE_DRAW_CENSUS("shadow-opaque");
 	Shader::IProgramObject* po = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE);
 
 	po->Enable();
