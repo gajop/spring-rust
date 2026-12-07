@@ -608,6 +608,15 @@ endif()
 	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 
 ################################################################################
+### Draw clock
+	set(test_name SimRenderClock)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/testSimRenderClock.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
 ### ThreadPool
 	set(test_name ThreadPool)
 	set(test_src
