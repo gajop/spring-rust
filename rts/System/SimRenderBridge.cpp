@@ -1158,23 +1158,23 @@ void CaptureSnapshotImpl(CGame* gamePtr, RenderSnapshot& out CENSUS_PARAM)
 
 	// Synced Projectiles
 	CENSUS_NEXT(Projectiles);
-	const auto& activeProjs = projectileHandler.GetActiveProjectiles(true);
-	out.projectiles.reserve(activeProjs.size());
+	// Fix the row order first; each job then writes its own rows and ID slots.
+	static thread_local std::vector<const CProjectile*> syncedProjectiles;
+	syncedProjectiles.clear();
 	int maxProjId = -1;
-	for (const CProjectile* p : activeProjs) {
-		if (p != nullptr && p->id > maxProjId)
-			maxProjId = p->id;
-	}
-	out.projIdToIdx.assign(static_cast<std::size_t>(maxProjId + 1), -1);
-
-	for (const CProjectile* p : activeProjs) {
+	for (const CProjectile* p : projectileHandler.GetActiveProjectiles(true)) {
 		if (p == nullptr || p->id < 0)
 			continue;
-		const std::int32_t idx = static_cast<std::int32_t>(out.projectiles.size());
-		out.projIdToIdx[p->id] = idx;
-
-		out.projectiles.push_back(CaptureProjectileSnap(p));
+		syncedProjectiles.push_back(p);
+		maxProjId = std::max(maxProjId, p->id);
 	}
+	out.projIdToIdx.assign(static_cast<std::size_t>(maxProjId + 1), -1);
+	out.projectiles.resize(syncedProjectiles.size());
+	for_mt_chunk(0, syncedProjectiles.size(), [&out, &sources = syncedProjectiles](int index) {
+		const CProjectile* p = sources[index];
+		out.projIdToIdx[p->id] = index;
+		out.projectiles[index] = CaptureProjectileSnap(p);
+	}, 256);
 
 	// Game rules params
 	CENSUS_NEXT(Rules);
