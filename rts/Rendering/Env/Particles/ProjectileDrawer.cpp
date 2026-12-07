@@ -532,6 +532,16 @@ void CProjectileDrawer::Kill() {
 	snapshotReflectionAlpha = {};
 	snapshotRefractionAlpha = {};
 
+	// publication ids restart with the next game's sim thread
+	recordDrawPos.clear();
+	recordDrawFlag.clear();
+	recordSortDist.clear();
+	recordVisible.clear();
+	recordVisiblePublication = 0;
+	sortedRecords.clear();
+	recordScratch.clear();
+	unsortedRecords.clear();
+
 	perlinFB.Kill();
 
 	perlinTexObjects = 0;
