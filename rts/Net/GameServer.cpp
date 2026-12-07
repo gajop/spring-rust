@@ -914,10 +914,12 @@ void CGameServer::LagProtection()
 	static const float headlessSimShare = configHandler->GetFloat("HeadlessSimShare");
 	const float localCpuScale = wantedCpuUsage / headlessSimShare;
 #elif !defined(DEDICATED)
-	// Drawing has its own thread. Leave worker headroom for sim spikes and
-	// contention on the shared pool, without charging the serial draw reserve.
+	// Drawing has its own thread, so the simulation worker is charged no draw reserve.
+	// overlapSimShare is the share of one core the worker may keep busy simulating and
+	// publishing: 1.0 is a full core. It caps both the load target below and the host's
+	// own sim frame rate (invSimDrawFract), so one number tunes the overlap regulator.
 	const bool overlap = SimRenderBridge::IsRunning();
-	constexpr float overlapSimShare = 0.75f;
+	constexpr float overlapSimShare = 1.0f;
 	const float localCpuScale = overlap ? wantedCpuUsage / overlapSimShare : 1.0f;
 #else
 	const float localCpuScale = 1.0f;

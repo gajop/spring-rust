@@ -3,6 +3,7 @@
 #include "Game/GameHelper.h"
 #include "Map/Ground.h"
 #include "Rendering/Colors.h"
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Misc/DamageArray.h"
@@ -423,6 +424,12 @@ void CWeaponProjectile::DrawOnMinimap() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	AddMiniMapVertices({ pos        , color4::yellow }, { pos + speed, color4::yellow });
+}
+
+
+void CWeaponProjectile::DrawRecordOnMinimap(const ProjectileDrawRecord& record, const void*)
+{
+	AddMiniMapVertices({ record.pos, color4::yellow }, { record.pos + record.speed, color4::yellow });
 }
 
 

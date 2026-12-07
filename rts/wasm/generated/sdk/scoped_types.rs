@@ -791,6 +791,14 @@ pub mod shared {
         pub checksum: String,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetProjectileViewPositionQuery {
+        pub projectile_id: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetProjectileViewPositionResult {
+        pub position: Float3,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetRenderUnitsDrawFlagChangedQuery {
         pub send_mask: bool,
     }
@@ -16127,6 +16135,7 @@ pub mod unsynced_read {
         pub is_unit_visible: u32,
         pub is_unit_in_view: u32,
         pub is_unit_icon: u32,
+        pub get_projectile_view_position: u32,
     }
     pub use super::shared::{
         ActiveCommandDescription, AtmosphereParams, BoolResult, CollisionVolumeData,
@@ -16147,7 +16156,8 @@ pub mod unsynced_read {
         GetLastMessagePositionsResult, GetNanoProjectileParamsQuery,
         GetNanoProjectileParamsResult, GetPieceProjectileNameQuery,
         GetPieceProjectileNameResult, GetPrevFrameSyncChecksumQuery,
-        GetPrevFrameSyncChecksumResult, GetTeamDamageStatsQuery,
+        GetPrevFrameSyncChecksumResult, GetProjectileViewPositionQuery,
+        GetProjectileViewPositionResult, GetTeamDamageStatsQuery,
         GetTeamDamageStatsResult, GetUnitAlwaysUpdateMatrixQuery,
         GetUnitAlwaysUpdateMatrixResult, GetUnitDrawFlagQuery, GetUnitDrawFlagResult,
         GetUnitEngineDrawMaskQuery, GetUnitEngineDrawMaskResult, GetUnitIconDataQuery,
@@ -18052,7 +18062,8 @@ pub mod unit_rendering {
         GetLastMessagePositionsResult, GetNanoProjectileParamsQuery,
         GetNanoProjectileParamsResult, GetPieceProjectileNameQuery,
         GetPieceProjectileNameResult, GetPrevFrameSyncChecksumQuery,
-        GetPrevFrameSyncChecksumResult, GetTeamDamageStatsQuery,
+        GetPrevFrameSyncChecksumResult, GetProjectileViewPositionQuery,
+        GetProjectileViewPositionResult, GetTeamDamageStatsQuery,
         GetTeamDamageStatsResult, GetUnitAlwaysUpdateMatrixQuery,
         GetUnitAlwaysUpdateMatrixResult, GetUnitDrawFlagQuery, GetUnitDrawFlagResult,
         GetUnitEngineDrawMaskQuery, GetUnitEngineDrawMaskResult, GetUnitIconDataQuery,

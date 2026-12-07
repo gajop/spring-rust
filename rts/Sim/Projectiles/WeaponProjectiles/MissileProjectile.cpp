@@ -8,6 +8,7 @@
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Env/Particles/Classes/SmokeTrailProjectile.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Textures/TextureAtlas.h"
 #include "Sim/Misc/GeometricObjects.h"
@@ -390,23 +391,38 @@ void CMissileProjectile::UpdateGroundBounce() {
 void CMissileProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!validTextures[1])
+	DrawFrom({weaponDef, animParams1, createFrame, radius, validTextures[1]}, drawPos, GetDrawFrame());
+}
+
+void CMissileProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		&CWeaponProjectile::DrawRecordOnMinimap,
+	};
+	writer.Write(ops, DrawState{weaponDef, animParams1, createFrame, radius, validTextures[1]});
+}
+
+void CMissileProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	if (!state.texture1)
 		return;
 
-	UpdateAnimParams();
+	const float animProgress1 = AnimProgress(state.animParams1, frame, state.createFrame);
 
 	// rocket flare
 	const SColor lightYellow(255, 210, 180, 1);
-	const float fsize = radius * 0.4f;
+	const float fsize = state.radius * 0.4f;
 
-	const auto* WT1 = weaponDef->visuals.texture1;
+	const auto* WT1 = state.weaponDef->visuals.texture1;
 
-	AddEffectsQuad<1>(
+	AddEffectsQuadImpl(
 		WT1->pageNum,
 		{ drawPos - camera->GetRight() * fsize - camera->GetUp() * fsize, WT1->xstart, WT1->ystart, lightYellow },
 		{ drawPos + camera->GetRight() * fsize - camera->GetUp() * fsize, WT1->xend,   WT1->ystart, lightYellow },
 		{ drawPos + camera->GetRight() * fsize + camera->GetUp() * fsize, WT1->xend,   WT1->yend,   lightYellow },
-		{ drawPos - camera->GetRight() * fsize + camera->GetUp() * fsize, WT1->xstart, WT1->yend,   lightYellow }
+		{ drawPos - camera->GetRight() * fsize + camera->GetUp() * fsize, WT1->xstart, WT1->yend,   lightYellow },
+		state.animParams1, animProgress1
 	);
 }
 

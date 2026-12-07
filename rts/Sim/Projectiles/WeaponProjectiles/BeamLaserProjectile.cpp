@@ -11,6 +11,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include <cstring> //memset
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND_DERIVED(CBeamLaserProjectile, CWeaponProjectile, )
@@ -108,10 +109,47 @@ void CBeamLaserProjectile::Update()
 void CBeamLaserProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CBeamLaserProjectile::DrawState CBeamLaserProjectile::GetDrawState() const
+{
+	return {weaponDef, startPos, targetPos, std::to_array(coreColStart), std::to_array(coreColEnd), std::to_array(edgeColStart), std::to_array(edgeColEnd), thickness, corethickness, flaresize, midtexx, {validTextures[0], validTextures[1], validTextures[2], validTextures[3]}, animParams1, animParams2, animParams3, createFrame};
+}
+
+void CBeamLaserProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		[](const ProjectileDrawRecord&, const void* state) { DrawOnMinimapFrom(*static_cast<const DrawState*>(state)); },
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CBeamLaserProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	const auto& weaponDef = state.weaponDef;
+	const auto& startPos = state.startPos;
+	const auto& targetPos = state.targetPos;
+	const uint8_t* coreColStart = state.coreColStart.data();
+	const uint8_t* coreColEnd = state.coreColEnd.data();
+	const uint8_t* edgeColStart = state.edgeColStart.data();
+	const uint8_t* edgeColEnd = state.edgeColEnd.data();
+	const auto& thickness = state.thickness;
+	const auto& corethickness = state.corethickness;
+	const auto& flaresize = state.flaresize;
+	const auto& midtexx = state.midtexx;
+	const auto& validTextures = state.validTextures;
 	if (!validTextures[0])
 		return;
 
-	UpdateAnimParams();
+	EffectAnim anim;
+	if (validTextures[1])
+		anim.Set(1, state.animParams1, frame, state.createFrame);
+	if (validTextures[2])
+		anim.Set(2, state.animParams2, frame, state.createFrame);
+	if (validTextures[3])
+		anim.Set(3, state.animParams3, frame, state.createFrame);
 
 	const float3 midPos = (targetPos + startPos) * 0.5f;
 	const float3 cameraDir = (midPos - camera->GetPos()).SafeANormalize();
@@ -138,14 +176,14 @@ void CBeamLaserProjectile::Draw()
 
 	if (playerCamDistSq < Square(1000.0f)) {
 		if (validTextures[2]) {
-			AddEffectsQuad<2>(
+			anim.AddEffectsQuad<2>(
 				WT2->pageNum,
 				{ pos1 - xdir * beamEdgeSize,                       midtexx  , WT2->ystart, edgeColStart },
 				{ pos1 - xdir * beamEdgeSize - ydir * beamEdgeSize, WT2->xend, WT2->ystart, edgeColStart },
 				{ pos1 + xdir * beamEdgeSize - ydir * beamEdgeSize, WT2->xend, WT2->yend  , edgeColStart },
 				{ pos1 + xdir * beamEdgeSize,                       midtexx  , WT2->yend  , edgeColStart }
 			);
-			AddEffectsQuad<2>(
+			anim.AddEffectsQuad<2>(
 				WT2->pageNum,
 				{ pos1 - xdir * beamCoreSize,                       midtexx  , WT2->ystart, coreColStart },
 				{ pos1 - xdir * beamCoreSize - ydir * beamCoreSize, WT2->xend, WT2->ystart, coreColStart },
@@ -155,7 +193,7 @@ void CBeamLaserProjectile::Draw()
 
 		}
 		if (validTextures[1]) {
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				WT1->pageNum,
 				{ pos1 - xdir * beamEdgeSize,                       WT1->xstart, WT1->ystart, edgeColStart },
 				{ pos2 - xdir * beamEdgeSize,                       WT1->xend  , WT1->ystart, edgeColEnd   },
@@ -163,7 +201,7 @@ void CBeamLaserProjectile::Draw()
 				{ pos1 + xdir * beamEdgeSize,                       WT1->xstart, WT1->yend  , edgeColStart }
 			);
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				WT1->pageNum,
 				{ pos1 - xdir * beamCoreSize,                       WT1->xstart, WT1->ystart, coreColStart },
 				{ pos2 - xdir * beamCoreSize,                       WT1->xend  , WT1->ystart, coreColEnd   },
@@ -172,7 +210,7 @@ void CBeamLaserProjectile::Draw()
 			);
 		}
 		if (validTextures[2]) {
-			AddEffectsQuad<2>(
+			anim.AddEffectsQuad<2>(
 				WT2->pageNum,
 				{ pos2 - xdir * beamEdgeSize,                       midtexx  , WT2->ystart, edgeColStart },
 				{ pos2 - xdir * beamEdgeSize + ydir * beamEdgeSize, WT2->xend, WT2->ystart, edgeColStart },
@@ -180,7 +218,7 @@ void CBeamLaserProjectile::Draw()
 				{ pos2 + xdir * beamEdgeSize,                       midtexx  , WT2->yend  , edgeColStart }
 			);
 
-			AddEffectsQuad<2>(
+			anim.AddEffectsQuad<2>(
 				WT2->pageNum,
 				{ pos2 - xdir * beamCoreSize,                       midtexx  , WT2->ystart, coreColStart },
 				{ pos2 - xdir * beamCoreSize + ydir * beamCoreSize, WT2->xend, WT2->ystart, coreColStart },
@@ -190,7 +228,7 @@ void CBeamLaserProjectile::Draw()
 		}
 	} else {
 		if (validTextures[1]) {
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				WT1->pageNum,
 				{ pos1 - xdir * beamEdgeSize,                       WT1->xstart, WT1->ystart, edgeColStart },
 				{ pos2 - xdir * beamEdgeSize,                       WT1->xend  , WT1->ystart, edgeColEnd   },
@@ -198,7 +236,7 @@ void CBeamLaserProjectile::Draw()
 				{ pos1 + xdir * beamEdgeSize,                       WT1->xstart, WT1->yend  , edgeColStart }
 			);
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				WT1->pageNum,
 				{ pos1 - xdir * beamCoreSize,                       WT1->xstart, WT1->ystart, coreColStart },
 				{ pos2 - xdir * beamCoreSize,                       WT1->xend  , WT1->ystart, coreColEnd   },
@@ -210,7 +248,7 @@ void CBeamLaserProjectile::Draw()
 
 	// draw flare
 	if (validTextures[3]) {
-		AddEffectsQuad<3>(
+		anim.AddEffectsQuad<3>(
 			WT3->pageNum,
 			{ pos1 - camera->GetRight() * flareEdgeSize - camera->GetUp() * flareEdgeSize, WT3->xstart, WT3->ystart, edgeColStart },
 			{ pos1 + camera->GetRight() * flareEdgeSize - camera->GetUp() * flareEdgeSize, WT3->xend,   WT3->ystart, edgeColStart },
@@ -218,7 +256,7 @@ void CBeamLaserProjectile::Draw()
 			{ pos1 - camera->GetRight() * flareEdgeSize + camera->GetUp() * flareEdgeSize, WT3->xstart, WT3->yend,   edgeColStart }
 		);
 
-		AddEffectsQuad<3>(
+		anim.AddEffectsQuad<3>(
 			WT3->pageNum,
 			{ pos1 - camera->GetRight() * flareCoreSize - camera->GetUp() * flareCoreSize, WT3->xstart, WT3->ystart, coreColStart },
 			{ pos1 + camera->GetRight() * flareCoreSize - camera->GetUp() * flareCoreSize, WT3->xend,   WT3->ystart, coreColStart },
@@ -231,6 +269,14 @@ void CBeamLaserProjectile::Draw()
 void CBeamLaserProjectile::DrawOnMinimap() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawOnMinimapFrom(GetDrawState());
+}
+
+void CBeamLaserProjectile::DrawOnMinimapFrom(const DrawState& state)
+{
+	const auto& startPos = state.startPos;
+	const auto& targetPos = state.targetPos;
+	const uint8_t* edgeColStart = state.edgeColStart.data();
 	const SColor color = { edgeColStart[0], edgeColStart[1], edgeColStart[2], 255u };
 
 	AddMiniMapVertices({ startPos , color }, { targetPos, color });

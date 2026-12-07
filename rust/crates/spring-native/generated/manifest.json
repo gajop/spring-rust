@@ -230,8 +230,8 @@
     },
     {
       "name": "unit_rendering_generated.rs",
-      "sha256": "c877a58e4d980765826636935ae6abd8f6c59b82e9069602ecf4e58f1b95d62d",
-      "bytes": 19523
+      "sha256": "395a89c2dbbdbb34fab2fa0d5d8f20b9c0e2609878167e2918d2e47366414c8e",
+      "bytes": 20188
     },
     {
       "name": "units_commands_generated.rs",

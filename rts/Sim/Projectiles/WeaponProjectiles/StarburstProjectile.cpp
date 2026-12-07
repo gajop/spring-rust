@@ -19,6 +19,7 @@
 #include "System/Matrix44f.h"
 #include "System/SpringMath.h"
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 
@@ -355,10 +356,38 @@ inline int CStarburstProjectile::GetSmokePeriod() const
 void CStarburstProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CStarburstProjectile::DrawState CStarburstProjectile::GetDrawState() const
+{
+	return {weaponDef, std::to_array(tracerParts), curTracerPart, missileAge, {validTextures[0], validTextures[1], validTextures[2], validTextures[3]}, animParams1, animParams3, createFrame};
+}
+
+void CStarburstProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		&CWeaponProjectile::DrawRecordOnMinimap,
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CStarburstProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	const auto& weaponDef = state.weaponDef;
+	const auto& tracerParts = state.tracerParts;
+	const auto& curTracerPart = state.curTracerPart;
+	const auto& missileAge = state.missileAge;
+	const auto& validTextures = state.validTextures;
 	if (!validTextures[0])
 		return;
 
-	UpdateAnimParams();
+	EffectAnim anim;
+	if (validTextures[1])
+		anim.Set(1, state.animParams1, frame, state.createFrame);
+	if (validTextures[3])
+		anim.Set(3, state.animParams3, frame, state.createFrame);
 
 	const auto wt3 = weaponDef->visuals.texture3;
 	const auto wt1 = weaponDef->visuals.texture1;
@@ -388,7 +417,7 @@ void CStarburstProjectile::Draw()
 			SColor col = lightYellow * std::clamp(alpha, 0.0f, 1.0f);
 			col.a = 1;
 
-			AddEffectsQuad<3>(
+			anim.AddEffectsQuad<3>(
 				wt3->pageNum,
 				{ interPos - camera->GetRight() * drawsize - camera->GetUp() * drawsize, wt3->xstart, wt3->ystart, col },
 				{ interPos + camera->GetRight() * drawsize - camera->GetUp() * drawsize, wt3->xend,   wt3->ystart, col },
@@ -405,7 +434,7 @@ void CStarburstProjectile::Draw()
 	constexpr float fsize = 25.0f;
 
 	if (validTextures[1]) {
-		AddEffectsQuad<1>(
+		anim.AddEffectsQuad<1>(
 			wt1->pageNum,
 			{ drawPos - camera->GetRight() * fsize - camera->GetUp() * fsize, wt1->xstart, wt1->ystart, lightRed },
 			{ drawPos + camera->GetRight() * fsize - camera->GetUp() * fsize, wt1->xend,   wt1->ystart, lightRed },

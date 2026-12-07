@@ -45228,6 +45228,31 @@ pub(crate) mod unit_rendering {
         }
         Ok(result.planes)
     }
+    pub(crate) fn get_projectile_view_position(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::UnitRenderingApi>,
+        projectile_id: i32,
+    ) -> Result<Float3> {
+        let native_projectile_id = (projectile_id) as _;
+        let query = sys::GetProjectileViewPositionQuery {
+            projectileID: native_projectile_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetProjectileViewPosition
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetProjectileViewPositionResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        from_float3(&(result.position))
+    }
     pub(crate) fn get_unit_always_update_matrix(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::UnitRenderingApi>,

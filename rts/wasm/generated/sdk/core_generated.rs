@@ -26775,6 +26775,11 @@ pub mod unit_rendering {
         }
         #[link(wasm_import_module = "spring:unit-rendering")]
         unsafe extern "C" {
+            #[link_name = "get-projectile-view-position"]
+            pub safe fn core_get_projectile_view_position(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:unit-rendering")]
+        unsafe extern "C" {
             #[link_name = "get-unit-always-update-matrix"]
             pub safe fn core_get_unit_always_update_matrix(p0: i32) -> i64;
         }
@@ -26943,6 +26948,30 @@ pub mod unit_rendering {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn get_projectile_view_position(projectile_id: i32) -> Result<Float3> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 12];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_get_projectile_view_position(projectile_id, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = { let core_value = Float3 { x: super::__core_wire::f32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, y: super::__core_wire::f32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, z: super::__core_wire::f32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))? }; super::__core_wire::align(&wire, &mut cursor, 4).ok_or(ApiError::new(ErrorCode::Internal as i32))?; core_value };
+            if !super::__core_wire::finish(&wire, &mut cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (projectile_id,);
             Err(unreachable!())
         }
     }

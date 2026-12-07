@@ -10,6 +10,7 @@
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND_DERIVED(CEmgProjectile, CWeaponProjectile, )
@@ -76,10 +77,36 @@ void CEmgProjectile::Update()
 void CEmgProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CEmgProjectile::DrawState CEmgProjectile::GetDrawState() const
+{
+	return {weaponDef, color, intensity, drawRadius, {validTextures[0], validTextures[1]}, animParams1, createFrame};
+}
+
+void CEmgProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		&CWeaponProjectile::DrawRecordOnMinimap,
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CEmgProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	const auto& weaponDef = state.weaponDef;
+	const auto& color = state.color;
+	const auto& intensity = state.intensity;
+	const auto& drawRadius = state.drawRadius;
+	const auto& validTextures = state.validTextures;
 	if (!validTextures[0])
 		return;
 
-	UpdateAnimParams();
+	EffectAnim anim;
+	if (validTextures[1])
+		anim.Set(1, state.animParams1, frame, state.createFrame);
 
 	const uint8_t col[4] {
 		(uint8_t)(color.x * intensity * 255),
@@ -90,7 +117,7 @@ void CEmgProjectile::Draw()
 
 	const auto* tex = weaponDef->visuals.texture1;
 
-	AddEffectsQuad<1>(
+	anim.AddEffectsQuad<1>(
 		tex->pageNum,
 		{ drawPos - camera->GetRight() * drawRadius - camera->GetUp() * drawRadius, tex->xstart, tex->ystart, col },
 		{ drawPos + camera->GetRight() * drawRadius - camera->GetUp() * drawRadius, tex->xend,   tex->ystart, col },

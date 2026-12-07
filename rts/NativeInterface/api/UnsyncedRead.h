@@ -45,6 +45,13 @@ struct GetUnitNoGroupResult { const Error* error; bool noGroup; };
 struct GetUnitViewPositionQuery { int32_t unitID; bool useMidPos; };
 struct GetUnitViewPositionResult { const Error* error; Float3 position; };
 
+// Where the engine draws a projectile this drawn frame: between its previous and current
+// simulation positions by the frame's interpolation fraction, the position its model is drawn
+// at (Lua's Spring.GetUnitViewPosition for units). Effects that follow a projectile read this,
+// rather than the simulation position, to stay on the drawn model.
+struct GetProjectileViewPositionQuery { int32_t projectileID; };
+struct GetProjectileViewPositionResult { const Error* error; Float3 position; };
+
 struct GetUnitTransformMatrixQuery { int32_t unitID; };
 struct GetUnitTransformMatrixResult { const Error* error; float matrix[16]; }; // 4x4 matrix
 
@@ -232,6 +239,7 @@ struct UnitRenderingApi {
 	void (*IsUnitVisible)(const IsUnitVisibleQuery* query, IsUnitVisibleResult* result);
 	void (*IsUnitInView)(const IsUnitInViewQuery* query, IsUnitInViewResult* result);
 	void (*IsUnitIcon)(const IsUnitIconQuery* query, IsUnitIconResult* result);
+	void (*GetProjectileViewPosition)(const GetProjectileViewPositionQuery* query, GetProjectileViewPositionResult* result);
 };
 
 struct UnsyncedReadApi {

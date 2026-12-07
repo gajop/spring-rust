@@ -2977,6 +2977,23 @@ static bool AddNativeVBOAttribute(NativeVBO& vbo, const GfxVBOAttributeOptions& 
 	return true;
 }
 
+// The largest buffer DefineVBO makes for `target`. A uniform buffer stays within 16 KiB, the
+// size every GL 3.1 driver takes as one block (GL_MAX_UNIFORM_BLOCK_SIZE's minimum). A shader
+// storage buffer is bound whole as one block, so it takes what the driver takes as one:
+// GL_MAX_SHADER_STORAGE_BLOCK_SIZE, which a module reads with GetNumber (16 MiB at least, 2 GiB on
+// common desktop drivers). Any buffer stays within INT32_MAX bytes, which every offset and size
+// this API takes can address. (Lua's VBOs keep their own 16 MiB sanity limit; these sizes were
+// copied from it before and refused every larger storage buffer the driver allowed.)
+static uint64_t NativeVBOMaxBytes(GLenum target)
+{
+	constexpr uint64_t addressable = std::numeric_limits<int32_t>::max();
+	if (target == GL_UNIFORM_BUFFER)
+		return 0x4000u;
+	if (target == GL_SHADER_STORAGE_BUFFER && globalRendering != nullptr && globalRendering->glslMaxStorageBufferSize > 0)
+		return std::min<uint64_t>(addressable, static_cast<uint64_t>(globalRendering->glslMaxStorageBufferSize));
+	return addressable;
+}
+
 static void SetNativeModelVBOAttributes(NativeVBO& vbo)
 {
 	vbo.attributes.clear();
@@ -3072,15 +3089,12 @@ static void DefineVBO(const GfxVBODefineQuery* query, GfxEmptyResult* result)
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
-	vbo->bufferSizeInBytes = vbo->elemSizeInBytes * vbo->elementsCount;
-	if (vbo->target == GL_UNIFORM_BUFFER && vbo->bufferSizeInBytes > 0x4000u) {
+	const uint64_t bufferSizeInBytes = uint64_t{vbo->elemSizeInBytes} * static_cast<uint64_t>(vbo->elementsCount);
+	if (bufferSizeInBytes > NativeVBOMaxBytes(vbo->target)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
-	if (vbo->bufferSizeInBytes > 0x1000000u) {
-		result->error = &INVALID_ARGUMENT_ERROR;
-		return;
-	}
+	vbo->bufferSizeInBytes = static_cast<uint32_t>(bufferSizeInBytes);
 
 	vbo->vbo->Bind(vbo->target);
 	vbo->vbo->New(vbo->bufferSizeInBytes, vbo->freqUpdated ? GL_STREAM_DRAW : GL_STATIC_DRAW);

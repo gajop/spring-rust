@@ -163,8 +163,10 @@
 #include "WasmCoreHost.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "Rendering/SnapshotWorldRenderer.h"
+#include "Rendering/DrawClockTrace.h"
 #include "System/SimRenderBridge.h"
 #include "System/SimRenderBuildPlacement.h"
+#include "System/SimRenderClock.h"
 #include "System/SimRenderTiming.h"
 
 #undef CreateDirectory
@@ -180,7 +182,6 @@ CONFIG(float, GuiOpacity).defaultValue(0.8f).minimumValue(0.0f).maximumValue(1.0
 CONFIG(std::string, InputTextGeo).defaultValue("");
 
 CONFIG(int, HeadlessDrawRate).defaultValue(30).minimumValue(0).description("Headless engine only: draw frames a second at most (each runs the unsynced update, the interface and the draw callins), 0 for no limit. The headless engine renders nothing; between its draw frames the main thread waits for the next simulation frame instead of drawing again.");
-CONFIG(int, SmoothTimeOffset).defaultValue(0).headlessValue(0).description("Enables frametimeoffset smoothing, 0 = off (old version), -1 = forced 0.5,  1-20 smooth, recommended = 2-3");
 
 CGame* game = nullptr;
 
@@ -1320,6 +1321,17 @@ int CGame::TextEditing(const std::string& utf8Text, unsigned int start, unsigned
 
 
 namespace {
+	// The draw's place in game time (globalRendering->timeOffset); see SimRenderClock.h.
+	SimRenderBridge::DrawClock drawClock;
+	// Set by BeginOverlapRenderFrame for this frame's draw.
+	bool overlapDrawClock = false;
+	// For the trace: the newest published frame this draw knew of, and when it was published.
+	int drawClockNewest = 0;
+	double drawClockNewestMs = 0.0;
+	bool drawClockHeld = false;
+
+	double ToMs(spring_time time) { return time.toMicroSecs<double>() / 1000; }
+
 	struct ScopedSyncedCode {
 		ScopedSyncedCode() { ENTER_SYNCED_CODE(); }
 		~ScopedSyncedCode() { LEAVE_SYNCED_CODE(); }
@@ -1505,90 +1517,37 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	numDrawFrames++;
 	globalRendering->drawFrame = std::max(1U, globalRendering->drawFrame + 1);
 	globalRendering->lastFrameStart = currentTime;
-	// Update the interpolation coefficient (globalRendering->timeOffset)
-	if (!curPaused && !IsSimLagging() && !curPreSim && !videoCapturing->AllowRecord()) {
-		const spring_time simFrameStart = (renderSnap != nullptr) ? renderSnap->simTime : lastFrameTime;
+	// Update the interpolation coefficient (globalRendering->timeOffset): the draw clock
+	// (SimRenderClock.h), or the video recorder's when it steps frame by frame.
+	const bool serialDrawClock = (renderSnap == nullptr && !curPreSim && !videoCapturing->AllowRecord());
+	if (renderSnap == nullptr) {
+		drawClockNewest = curFrameNum;
+		drawClockNewestMs = ToMs(lastFrameTime);
+		drawClockHeld = false;
+	}
+	if (renderSnap != nullptr && overlapDrawClock) {
+		// Set in BeginOverlapRenderFrame, before the snapshot was taken.
+		globalRendering->weightedSpeedFactor = 0.001f * simFPS;
+	} else if (serialDrawClock) {
+		SimRenderBridge::DrawClock::Input in;
+		in.nowMs = ToMs(currentTime);
+		in.frame = curFrameNum;
+		in.frameMs = ToMs(lastFrameTime);
+		in.paused = curPaused;
+		in.nominalPace = GAME_SPEED * curSpeedFactor * 0.001;
 		globalRendering->weightedSpeedFactor = 0.001f * simFPS;
 		globalRendering->lastTimeOffset = globalRendering->timeOffset;
-		globalRendering->timeOffset = (currentTime - simFrameStart).toMilliSecsf() * globalRendering->weightedSpeedFactor;
-
-		int SmoothTimeOffset = configHandler->GetInt("SmoothTimeOffset");
-		float strictness = 0.9f; // This defines how strict we are going to be when trying to keep frame timings
-		if (SmoothTimeOffset > 0) {
-			strictness = 1.0f - (SmoothTimeOffset) * 0.025f;
-		}
-
-		// The main issue that SmoothTimeOffset tries to fix:
-		// Is that lastFrameTime is reset when a sim frame is issued.
-		// This makes the calculation of the timeOffset of the next draw frame after simframe incorrect (too small),
-		// if the previous draw frame had a large timeOffset
-
-		float drawsimratio = simFPS * gu->avgFrameTime * 0.001f; // This should be like 0.5 for 60hz draw 30hz sim
-		float LTO = globalRendering->lastTimeOffset;
-		float CTO = globalRendering->timeOffset;
-
-		// This mode forces a strict time step of 0.5 simframes per draw frames. Only useful for testing @ 60hz
-		if (SmoothTimeOffset == -1) {
-			if (newSimFrame) {
-				if (LTO > (1.0f - drawsimratio * strictness))
-					globalRendering->timeOffset = drawsimratio;
-				else
-					globalRendering->timeOffset = 0.0f;
-			} else {
-				if (LTO > drawsimratio * strictness)
-					globalRendering->timeOffset = std::fmin(LTO + drawsimratio * strictness, 1.0f);
-				else
-					globalRendering->timeOffset = std::fmin(drawsimratio * strictness, 1.0f);
-			}
-		}
-
-		// This mode tries to correct for the wrongly calculated timeOffset adaptively,
-		// while trying to maintain a smooth interpolation rate
-		// As frame rates dip below 45fps, this method is only marginally better than old method
-		// But that is heavily dependent on whether the load is sim or draw based.
-		// TODO: the camera smoothing still seems to take sim load into account heavily. So large sim loads jitter the camera quite a bit when moving
-		if (SmoothTimeOffset > 0){
-
-			// if we have a new sim frame, then check when the time and CTO of the previous draw frame was.
-			drawsimratio = std::fmin(drawsimratio, 1.0);  // Clamp it otherwise we will accumulate delay when < 30 FPS
-			float oldCTO = globalRendering->timeOffset;
-			float newCTO = globalRendering->timeOffset;
-
-			if (newSimFrame) {
-				// newsimframe is a special case, as our new time offset is kind of wrong.
-				// What we want to know is when the last draw happened, and at what offset.
-				// There are two special cases here, if the last draw happened "on time", then we want to 'pull in' CTO to 0,
-				// irrespective of the time spent in sim.
-				// If the last draw frame didnt happen on time, and had a large CTO, then we need to 'carry over' some time offset
-
-				if ((LTO + drawsimratio - 1.0 > (CTO)* strictness)) {
-					newCTO = std::fmin((LTO + drawsimratio - 1.0f) * strictness, 1.3f);
-					//LOG_L(L_DEBUG, "UpdateUnsynced newframe skipping, last = %.3f, currtimeoffset = %.3f, averageoffset = %.3f, now cheating it to %.3f", globalRendering->lastTimeOffset, globalRendering->timeOffset, drawsimratio, newCTO);
-					globalRendering->timeOffset = newCTO;
-				}
-			}
-			else {
-				// On draw frames that dont have a preceding sim frame, we want to 'smooth' the CTO out a bit.
-				// Otherwise, the sim frame is also calculated into the offset, making things jittery
-				if ((CTO - LTO < (drawsimratio) * strictness)) {
-					newCTO = std::fmin(LTO + drawsimratio * strictness, 1.3f);
-					//LOG_L(L_DEBUG, "UpdateUnsynced Too short draw offset, last = %.3f, currtimeoffset = %.3f, averageoffset = %.3f, now cheating it to %.3f", globalRendering->lastTimeOffset, globalRendering->timeOffset, drawsimratio, newCTO);
-					globalRendering->timeOffset = newCTO;
-				}
-
-			}
-			//LOG_L(L_DEBUG, "oldCTO = %.3f newCTO = %.3f, drawsimratio = %.3f,  newframe = %d", oldCTO, newCTO, drawsimratio, newSimFrame);
-		}
-
-
-
+		globalRendering->timeOffset = drawClock.Update(in).t;
 	} else {
 		globalRendering->timeOffset = videoCapturing->GetTimeOffset();
-
-		if (renderSnap == nullptr) {
-			lastSimFrameTime = currentTime;
-			lastFrameTime = currentTime;
-		}
+	}
+	if (!overlapDrawClock && !serialDrawClock)
+		drawClock.Reset();
+	// A paused, stalled or not yet started simulation restarts its frame timer, so it does not
+	// count as lagging (IsSimLagging) once it runs again.
+	if (renderSnap == nullptr && (curPaused || IsSimLagging() || curPreSim || videoCapturing->AllowRecord())) {
+		lastSimFrameTime = currentTime;
+		lastFrameTime = currentTime;
 	}
 
 	if ((currentTime - frameStartTime).toMilliSecsf() >= 1000.0f) {
@@ -1677,8 +1636,33 @@ bool CGame::UpdateUnsynced(const spring_time currentTime)
 	{
 		SimRenderBridge::TimingInterval worldUpdate("update-world", collectIntervals, true);
 		worldDrawer.UpdatePoses();
+		if (DrawClockTrace::Enabled()) {
+			auto& trace = DrawClockTrace::Units();
+			trace.Begin();
+			if (renderSnap != nullptr) {
+				for (const auto& u: renderSnap->units)
+					trace.Add(u.id, u.drawPos, u.pos - u.preFrameTra.t);
+			} else {
+				for (const CUnit* u: unitHandler.GetActiveUnits())
+					trace.Add(u->id, u->drawPos, u->pos - u->preFrameTra.t);
+			}
+			trace.End();
+		}
 		shadowHandler.Update();
 		worldDrawer.Update(newSimFrame);
+		if (DrawClockTrace::Enabled()) {
+			// One line per drawn frame: the clock, then moving weapon projectiles and units drawn
+			// behind their previous draw along their motion (back), or not moved (frozen).
+			static const double traceStartMs = ToMs(currentTime);
+			const auto& shots = DrawClockTrace::Projectiles();
+			const auto& units = DrawClockTrace::Units();
+			LOG("[drawclock] draw=%u frame=%d newest=%d t=%.4f held=%d now=%.2f pub=%.2f dt=%.2f simfps=%.2f lag=%.3f overlap=%d"
+				" pmov=%d pback=%d pbackel=%.1f pfroz=%d umov=%d uback=%d ufroz=%d",
+				globalRendering->drawFrame, curFrameNum, drawClockNewest, globalRendering->timeOffset, int(drawClockHeld),
+				ToMs(currentTime) - traceStartMs, drawClockNewestMs - traceStartMs, deltaDrawFrameTime.toMilliSecsf(), simFPS,
+				drawClock.Lag(), int(renderSnap != nullptr),
+				shots.moving, shots.back, shots.backElmos, shots.frozen, units.moving, units.back, units.frozen);
+		}
 		SimRenderBridge::TimingInterval uploads("update-model-uploads", collectIntervals, true);
 		transformsUploader.Update();
 		modelUniformsUploader.Update();
@@ -1719,6 +1703,7 @@ bool CGame::HeadlessDrawDue()
 
 void CGame::BeginOverlapRenderFrame()
 {
+	overlapDrawClock = false;
 	if (!SimRenderBridge::IsRunning())
 		return;
 	SimRenderBridge::CheckSimThreadError();
@@ -1728,7 +1713,35 @@ void CGame::BeginOverlapRenderFrame()
 	bool gotNewSnapshot = false;
 	static std::vector<SimRenderBridge::DeferredWasmEvent> deferredEvents;
 	static std::vector<SimRenderBridge::DeferredRenderAction> deferredActions;
-	SimRenderBridge::BeginRenderFrame(gotNewSnapshot, deferredEvents, deferredActions);
+	// The draw clock decides whether a newer snapshot is taken now or waits for the draw to
+	// reach it.
+	const auto* adoptedSnap = SimRenderBridge::RenderSnapshotPtr();
+	SimRenderBridge::PendingSnapshot pending;
+	const bool hasPending = SimRenderBridge::PeekPendingSnapshot(pending);
+	bool hold = false;
+	overlapDrawClock = (adoptedSnap != nullptr && adoptedSnap->frameNum >= 0 && !videoCapturing->AllowRecord());
+	if (adoptedSnap != nullptr) {
+		drawClockNewest = hasPending ? pending.frameNum : adoptedSnap->frameNum;
+		drawClockNewestMs = ToMs(hasPending ? pending.publishTime : adoptedSnap->publishTime);
+	}
+	if (overlapDrawClock) {
+		SimRenderBridge::DrawClock::Input in;
+		in.nowMs = ToMs(spring_gettime());
+		in.frame = adoptedSnap->frameNum;
+		in.frameMs = ToMs(adoptedSnap->publishTime);
+		in.hasPending = hasPending;
+		in.pendingFrame = pending.frameNum;
+		in.pendingMs = ToMs(pending.publishTime);
+		in.canHold = true;
+		in.paused = hasPending ? pending.paused : adoptedSnap->paused;
+		in.nominalPace = GAME_SPEED * adoptedSnap->speedFactor * 0.001;
+		const auto out = drawClock.Update(in);
+		hold = hasPending && !out.adopt;
+		globalRendering->lastTimeOffset = globalRendering->timeOffset;
+		globalRendering->timeOffset = out.t;
+	}
+	drawClockHeld = hold;
+	SimRenderBridge::BeginRenderFrame(gotNewSnapshot, deferredEvents, deferredActions, hold);
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
 	// Update poses before replaying deferred events so handlers see valid draw positions/icon state.
 	if (activeSnap != nullptr && gotNewSnapshot)
@@ -2213,31 +2226,8 @@ void CGame::SimFrame() {
 	CSyncChecker::NewGameFrame();
 #endif
 	WasmCoreHost::BeginSyncedJobsFrame(gs->frameNum);
+	// The serial draw clock steers from when the newest frame began (SimRenderClock.h).
 	lastFrameTime = spring_gettime();
-	// This is not very ideal, as the timeoffset of each new draw frame is also calculated from this
-	// with a strange side effect: if the timeOffset was a high number, like 0.9, then this will force the next draw frame to have an offset of 0.0x
-	// What this means, is that in the case where we have frames to spare, and and over rendering, then the following can happen at 60hz:
-	// simframe
-	// drawframe timeOffset ~ 0.0
-	// drawframe timeoffset ~ 0.5
-	// drawframe timeoffset ~ 1.0 (1 extra draw!)
-	// simframe
-	// drawframe timeoffset ~ 0.0 // THIS is the problematic case, as visually, this frame is 'near identical' to the previously drawn one!
-	// simframe
-	// drawframe timeoffset ~ 0.0
-	// drawframe timeoffset ~ 0.5
-	// simframe
-	// etc...
-	// See SmoothTimeOffset for a fix to this
-
-
-#if 0
-	if (globalRendering->timeOffset > 1.0)
-		lastFrameTime += spring_time::fromNanoSecs(static_cast<int64_t>((globalRendering->timeOffset - 1.0f) / globalRendering->weightedSpeedFactor * std::int64_t(1e6)));
-
-	if (globalRendering->timeOffset < 0.0)
-		lastFrameTime += spring_time::fromNanoSecs(static_cast<int64_t>((globalRendering->timeOffset       ) / globalRendering->weightedSpeedFactor * std::int64_t(1e6)));
-#endif
 
 	// clear allocator statistics periodically
 	// note: allocator itself should do this (so that

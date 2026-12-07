@@ -16,6 +16,17 @@ public:
 	void Update() override;
 	void Draw() override;
 
+	// What Draw() reads, captured for the renderer.
+	struct DrawState {
+		float3 dir;
+		float texx;
+		float texy;
+		bool hasModel;
+	};
+	DrawState GetDrawState() const;
+	void CaptureDraw(ProjectileDrawWriter& writer) const override;
+	static void DrawFrom(const DrawState& state, const float3& drawPos, int frame);
+
 	int GetProjectilesCount() const override { return 8; }
 
 	void SetIgnoreError(bool b) { ignoreError = b; }

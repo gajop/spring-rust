@@ -485,4 +485,19 @@ impl<'a> UnitRendering<'a> {
         }
     }
 
+    pub fn get_projectile_view_position(&self, projectile_id: i32) -> Result<sys::Float3, Error> {
+        unsafe {
+            let query = sys::GetProjectileViewPositionQuery {
+                projectileID: projectile_id,
+            };
+            let mut result = MaybeUninit::<sys::GetProjectileViewPositionResult>::zeroed();
+            let func = self.api.GetProjectileViewPosition.expect("GetProjectileViewPosition function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.position
+            })
+        }
+    }
+
 }

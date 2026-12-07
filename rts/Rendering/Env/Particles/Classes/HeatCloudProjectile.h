@@ -24,6 +24,21 @@ public:
 	void Serialize(creg::ISerializer* s);
 
 	void Draw() override;
+
+	// What Draw() reads, captured for the renderer.
+	struct DrawState {
+		const AtlasedTexture* texture;
+		float heat;
+		float maxheat;
+		float size;
+		float sizeGrowth;
+		float sizemod;
+		float3 rotParams;
+		int createFrame;
+	};
+	DrawState GetDrawState() const;
+	void CaptureDraw(ProjectileDrawWriter& writer) const override;
+	static void DrawFrom(const DrawState& state, const float3& drawPos, int frame);
 	void Update() override;
 
 	void Init(const CUnit* owner, const float3& offset) override;

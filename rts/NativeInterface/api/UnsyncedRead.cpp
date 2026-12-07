@@ -72,6 +72,11 @@ static const Error INVALID_UNIT_ERROR = {
 	.message = "Invalid unit ID"
 };
 
+static const Error INVALID_PROJECTILE_ERROR = {
+	.code = native_error::InvalidArgument,
+	.message = "Invalid projectile ID"
+};
+
 static const Error INVALID_FEATURE_ERROR = {
 	.code = native_error::InvalidArgument,
 	.message = "Invalid feature ID"
@@ -606,6 +611,35 @@ static void NativeGetUnitViewPosition(const GetUnitViewPositionQuery* query, Get
 	result->position.x = unitPos.x;
 	result->position.y = unitPos.y;
 	result->position.z = unitPos.z;
+}
+
+static void NativeGetProjectileViewPosition(const GetProjectileViewPositionQuery* query, GetProjectileViewPositionResult* result)
+{
+	bufferPos = 0;
+	result->error = nullptr;
+	result->position = {0.0f, 0.0f, 0.0f};
+
+	if (!IsReady() || globalRendering == nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	// The projectile drawer's own interpolation (CProjectile::GetDrawPos): from the position
+	// the tick started at to the one it ended at, by the drawn frame's fraction of a tick.
+	const float t = globalRendering->timeOffset;
+	float3 drawPos;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		drawPos = mix(p->oldPos, p->pos, t);
+	} else {
+		const CProjectile* p = WasmUiVisibility::FindProjectile(query->projectileID);
+		if (p == nullptr) { result->error = &INVALID_PROJECTILE_ERROR; return; }
+		drawPos = p->GetDrawPos(t);
+	}
+	result->position.x = drawPos.x;
+	result->position.y = drawPos.y;
+	result->position.z = drawPos.z;
 }
 
 static void NativeGetUnitTransformMatrix(const GetUnitTransformMatrixQuery* query, GetUnitTransformMatrixResult* result)
@@ -1805,7 +1839,8 @@ static const UnitRenderingApi UNIT_RENDERING_API = {
 	.GetFeaturesInScreenRectangle = NativeGetFeaturesInScreenRectangle,
 	.IsUnitVisible = NativeIsUnitVisible,
 	.IsUnitInView = NativeIsUnitInView,
-	.IsUnitIcon = NativeIsUnitIcon
+	.IsUnitIcon = NativeIsUnitIcon,
+	.GetProjectileViewPosition = NativeGetProjectileViewPosition
 };
 
 } // namespace

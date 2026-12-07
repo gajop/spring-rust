@@ -5,6 +5,7 @@
 #include "LaserProjectile.h"
 #include "Map/Ground.h"
 #include "Rendering/Env/Particles/Classes/SimpleParticleSystem.h"
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Projectiles/ExplosionGenerator.h"
@@ -187,14 +188,56 @@ void CLaserProjectile::Collision()
 void CLaserProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CLaserProjectile::DrawState CLaserProjectile::GetDrawState() const
+{
+	return {
+		weaponDef, pos, dir, startPos, color, color2, animParams1, animParams2,
+		intensity, curLength, maxLength, speedf, midtexx, stayTime, createFrame,
+		model != nullptr, checkCol, {validTextures[0], validTextures[1], validTextures[2]},
+	};
+}
+
+void CLaserProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		&CWeaponProjectile::DrawRecordOnMinimap,
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CLaserProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
 	// dont draw if a 3d model has been defined for us
-	if (model != nullptr)
+	if (state.hasModel)
 		return;
 
+	const auto& validTextures = state.validTextures;
 	if (!validTextures[0])
 		return;
 
-	UpdateAnimParams();
+	EffectAnim anim;
+	if (validTextures[1])
+		anim.Set(1, state.animParams1, frame, state.createFrame);
+	if (validTextures[2])
+		anim.Set(2, state.animParams2, frame, state.createFrame);
+
+	const WeaponDef* weaponDef = state.weaponDef;
+	const float3& pos = state.pos;
+	const float3& dir = state.dir;
+	const float3& startPos = state.startPos;
+	const float3& color = state.color;
+	const float3& color2 = state.color2;
+	const float intensity = state.intensity;
+	const float curLength = state.curLength;
+	const float maxLength = state.maxLength;
+	const float speedf = state.speedf;
+	const float midtexx = state.midtexx;
+	const int stayTime = state.stayTime;
+	const bool checkCol = state.checkCol;
 
 	float3 dif(pos - camera->GetPos());
 	const float camDist = dif.LengthNormalize();
@@ -242,7 +285,7 @@ void CLaserProjectile::Draw()
 
 		if (validTextures[2]) {
 			const auto* tex2 = weaponDef->visuals.texture2;
-			AddEffectsQuad<2>(
+			anim.AddEffectsQuad<2>(
 				tex2->pageNum,
 				{ drawPos - (dir1 * size) - (dir2 * size),        tex2->xstart, tex2->ystart, col },
 				{ drawPos - (dir1 * size),                        midtexx,      tex2->ystart, col },
@@ -250,7 +293,7 @@ void CLaserProjectile::Draw()
 				{ drawPos + (dir1 * size) - (dir2 * size),        tex2->xstart, tex2->yend  , col }
 			);
 
-			AddEffectsQuad<2>(
+			anim.AddEffectsQuad<2>(
 				tex2->pageNum,
 				{ drawPos - (dir1 * coresize) - (dir2 * coresize), tex2->xstart, tex2->ystart, col2 },
 				{ drawPos - (dir1 * coresize),                     midtexx,      tex2->ystart, col2 },
@@ -260,7 +303,7 @@ void CLaserProjectile::Draw()
 		}
 		if (validTextures[1]) {
 			const auto* tex1 = weaponDef->visuals.texture1;
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex1->pageNum,
 				{ drawPos - (dir1 * size),     tex1->xstart + texStartOffset, tex1->ystart, col },
 				{ pos2    - (dir1 * size),     tex1->xend   + texEndOffset  , tex1->ystart, col },
@@ -268,7 +311,7 @@ void CLaserProjectile::Draw()
 				{ drawPos + (dir1 * size),     tex1->xstart + texStartOffset, tex1->yend  , col }
 			);
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex1->pageNum,
 				{ drawPos - (dir1 * coresize), tex1->xstart + texStartOffset, tex1->ystart, col2 },
 				{ pos2    - (dir1 * coresize), tex1->xend   + texEndOffset  , tex1->ystart, col2 },
@@ -278,7 +321,7 @@ void CLaserProjectile::Draw()
 		}
 		if (validTextures[2]) {
 			const auto* tex2 = weaponDef->visuals.texture2;
-			AddEffectsQuad<2>(
+			anim.AddEffectsQuad<2>(
 				tex2->pageNum,
 				{ pos2 - (dir1 * size),                         midtexx,    tex2->ystart, col },
 				{ pos2 - (dir1 * size) + (dir2 * size),         tex2->xend, tex2->ystart, col },
@@ -286,7 +329,7 @@ void CLaserProjectile::Draw()
 				{ pos2 + (dir1 * size),                         midtexx,    tex2->yend  , col }
 			);
 
-			AddEffectsQuad<2>(
+			anim.AddEffectsQuad<2>(
 				tex2->pageNum,
 				{ pos2 - (dir1 * coresize),                     midtexx,    tex2->ystart, col2 },
 				{ pos2 - (dir1 * coresize) + (dir2 * coresize), tex2->xend, tex2->ystart, col2 },
@@ -309,7 +352,7 @@ void CLaserProjectile::Draw()
 		}
 		if (validTextures[1]) {
 			const auto* tex1 = weaponDef->visuals.texture1;
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex1->pageNum,
 				{ pos1 - (dir1 * size),     tex1->xstart + texStartOffset, tex1->ystart, col },
 				{ pos2 - (dir1 * size),     tex1->xend +     texEndOffset, tex1->ystart, col },
@@ -317,7 +360,7 @@ void CLaserProjectile::Draw()
 				{ pos1 + (dir1 * size),     tex1->xstart + texStartOffset, tex1->yend  , col }
 			);
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex1->pageNum,
 				{ pos1 - (dir1 * coresize), tex1->xstart + texStartOffset, tex1->ystart, col2 },
 				{ pos2 - (dir1 * coresize), tex1->xend +     texEndOffset, tex1->ystart, col2 },

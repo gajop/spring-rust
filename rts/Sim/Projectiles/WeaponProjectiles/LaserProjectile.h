@@ -15,6 +15,31 @@ public:
 	CLaserProjectile(const ProjectileParams& params);
 
 	void Draw() override;
+
+	// What Draw() reads, captured for the renderer.
+	struct DrawState {
+		const WeaponDef* weaponDef;
+		float3 pos;
+		float3 dir;
+		float3 startPos;
+		float3 color;
+		float3 color2;
+		float3 animParams1;
+		float3 animParams2;
+		float intensity;
+		float curLength;
+		float maxLength;
+		float speedf;
+		float midtexx;
+		int stayTime;
+		int createFrame;
+		bool hasModel;
+		bool checkCol;
+		std::array<bool, 3> validTextures;
+	};
+	DrawState GetDrawState() const;
+	void CaptureDraw(ProjectileDrawWriter& writer) const override;
+	static void DrawFrom(const DrawState& state, const float3& drawPos, int frame);
 	void Update() override;
 	void Collision(CUnit* unit) override;
 	void Collision(CFeature* feature) override;

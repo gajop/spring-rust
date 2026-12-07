@@ -34,6 +34,7 @@ public:
 	virtual int ShieldRepulse(const float3& shieldPos, float shieldForce, float shieldMaxSpeed) { return 0; }
 
 	void DrawOnMinimap() const override;
+	static void DrawRecordOnMinimap(const ProjectileDrawRecord& record, const void* payload);
 
 	// Why is this here? Here is why:
 	// ProjectileCreated(id) issues Spring.SpawnExplosion(), but the projectile(id) construction

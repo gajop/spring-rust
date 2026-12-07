@@ -4,6 +4,7 @@
 
 #include "RulesParams.h"
 #include "System/SimRenderBridge.h"
+#include "System/SimRenderRulesParams.h"
 
 #include "NativeInterface/WasmUiVisibility.h"
 
@@ -20,6 +21,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaRulesParams.h"
+#include <bit>
 #include <cstring>
 #include <variant>
 #include <vector>
@@ -719,18 +721,11 @@ static void NativeSetPlayerRulesParam(const SetPlayerRulesParamQuery* query, Set
 	result->success = true;
 }
 
-static void NativeSetUnitRulesParam(const SetUnitRulesParamQuery* query, SetUnitRulesParamResult* result) {
-	bufferPos = 0;
-	result->error = nullptr;
-	result->success = false;
-
-	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		result->error = &NOT_READY_ERROR;
-		return;
-	}
-
-	CUnit* unit = unitHandler.GetUnit(query->unitID);
-	if (unit == nullptr) {
+template<SimRenderBridge::RulesParamObject Kind, bool TrackChanges>
+void StoreObjectRulesParam(const auto* query, auto* result, int id, const auto& findObject)
+{
+	auto* object = findObject(id);
+	if (object == nullptr) {
 		result->error = &INVALID_ID_ERROR;
 		return;
 	}
@@ -750,43 +745,68 @@ static void NativeSetUnitRulesParam(const SetUnitRulesParamQuery* query, SetUnit
 			break;
 	}
 
-	unit->modParams[query->paramName] = param;
+	auto& params = object->modParams;
+	if constexpr (TrackChanges) {
+		const auto size = params.size();
+		const auto first = params.empty() ? std::uintptr_t{0} : reinterpret_cast<std::uintptr_t>(&*params.begin());
+		auto& previous = params[query->paramName];
+		// operator[] can rehash before finding an existing key. Preserve the
+		// resulting iteration order even when the assigned value is identical.
+		bool changed = params.size() != size || first != reinterpret_cast<std::uintptr_t>(&*params.begin()) ||
+			previous.los != param.los;
+		if (!changed) {
+			// Float payloads, including signed zero and NaNs, must survive publication.
+			const auto* before = std::get_if<float>(&previous.value);
+			const auto* after = std::get_if<float>(&param.value);
+			if (before != nullptr && after != nullptr)
+				changed = std::bit_cast<std::uint32_t>(*before) != std::bit_cast<std::uint32_t>(*after);
+			else
+				changed = previous.value != param.value;
+		}
+		previous = param;
+		if (changed)
+			SimRenderBridge::RulesParamsChanged(Kind, id);
+	} else {
+		params[query->paramName] = param;
+	}
 	result->success = true;
 }
 
-static void NativeSetFeatureRulesParam(const SetFeatureRulesParamQuery* query, SetFeatureRulesParamResult* result) {
+template<SimRenderBridge::RulesParamObject Kind>
+void SetObjectRulesParam(const auto* query, auto* result, int id, const auto& findObject)
+{
 	bufferPos = 0;
 	result->error = nullptr;
 	result->success = false;
 
-	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
 		return;
 	}
 
-	CFeature* feature = featureHandler.GetFeature(query->featureID);
-	if (feature == nullptr) {
-		result->error = &INVALID_ID_ERROR;
-		return;
+	// Use the existing overlap check to select the write path. Legacy synced
+	// Lua and save loading run outside overlap and seed the first publications.
+	if (SimRenderBridge::IsRunning()) {
+		if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+			result->error = &NOT_READY_ERROR;
+			return;
+		}
+		StoreObjectRulesParam<Kind, true>(query, result, id, findObject);
+	} else {
+		StoreObjectRulesParam<Kind, false>(query, result, id, findObject);
 	}
+}
 
-	LuaRulesParams::Param param;
-	param.los = query->los;
+static void NativeSetUnitRulesParam(const SetUnitRulesParamQuery* query, SetUnitRulesParamResult* result)
+{
+	SetObjectRulesParam<SimRenderBridge::RulesParamObject::Unit>(
+		query, result, query->unitID, [](int id) { return unitHandler.GetUnit(id); });
+}
 
-	switch (query->value.type) {
-		case RULESPARAM_TYPE_BOOL:
-			param.value = query->value.boolValue;
-			break;
-		case RULESPARAM_TYPE_FLOAT:
-			param.value = query->value.floatValue;
-			break;
-		case RULESPARAM_TYPE_STRING:
-			param.value = std::string(query->value.stringValue);
-			break;
-	}
-
-	feature->modParams[query->paramName] = param;
-	result->success = true;
+static void NativeSetFeatureRulesParam(const SetFeatureRulesParamQuery* query, SetFeatureRulesParamResult* result)
+{
+	SetObjectRulesParam<SimRenderBridge::RulesParamObject::Feature>(
+		query, result, query->featureID, [](int id) { return featureHandler.GetFeature(id); });
 }
 
 } // namespace
