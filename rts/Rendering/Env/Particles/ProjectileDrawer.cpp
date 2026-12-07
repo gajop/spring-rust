@@ -776,7 +776,15 @@ void CProjectileDrawer::UpdateRecordDrawFlags(const SimRenderBridge::RenderSnaps
 	recordDrawFlag.resize(records.size());
 	recordSortDist.resize(records.size());
 
-	for_mt(0, records.size(), [&](int i) {
+	const bool knownVisibility = snapshot.publication != 0 && snapshot.publication == recordVisiblePublication &&
+		viewAlly == recordVisibleAlly && fullView == recordVisibleFullView && recordVisible.size() == records.size();
+	recordVisible.resize(records.size());
+	recordVisiblePublication = snapshot.publication;
+	recordVisibleAlly = viewAlly;
+	recordVisibleFullView = fullView;
+
+	// Contiguous chunks: per-record work is small, so per-index task claims would dominate.
+	for_mt_chunk(0, records.size(), [&](int i) {
 		const ProjectileDrawRecord& record = records[i];
 		CProjectile* copy = draw.copies[i].get();
 		float3& drawPos = recordDrawPos[i];
@@ -792,17 +800,19 @@ void CProjectileDrawer::UpdateRecordDrawFlags(const SimRenderBridge::RenderSnaps
 			return;
 #endif
 
-		const int ally = record.allyTeam;
-		const bool visible = [&] {
-			if (fullView || record.Has(Flag::AlwaysVisible) || snapshot.globalLos.Contains(viewAlly))
-				return true;
-			if (static_cast<std::size_t>(ally) < snapshot.alliances.size() &&
-			    static_cast<std::size_t>(viewAlly) < snapshot.alliances[ally].size() && snapshot.alliances[ally][viewAlly])
-				return true;
-			const auto& los = record.Has(Flag::UseAirLos) ? snapshot.airLosMap : snapshot.losMap;
-			return los.InSight(record.pos, viewAlly) || los.InSight(record.pos + record.speed, viewAlly);
-		}();
-		if (!visible)
+		if (!knownVisibility) {
+			const int ally = record.allyTeam;
+			recordVisible[i] = [&] {
+				if (fullView || record.Has(Flag::AlwaysVisible) || snapshot.globalLos.Contains(viewAlly))
+					return true;
+				if (static_cast<std::size_t>(ally) < snapshot.alliances.size() &&
+				    static_cast<std::size_t>(viewAlly) < snapshot.alliances[ally].size() && snapshot.alliances[ally][viewAlly])
+					return true;
+				const auto& los = record.Has(Flag::UseAirLos) ? snapshot.airLosMap : snapshot.losMap;
+				return los.InSight(record.pos, viewAlly) || los.InSight(record.pos + record.speed, viewAlly);
+			}();
+		}
+		if (recordVisible[i] == 0)
 			return;
 
 		auto& sortDist = recordSortDist[i];
@@ -810,7 +820,7 @@ void CProjectileDrawer::UpdateRecordDrawFlags(const SimRenderBridge::RenderSnaps
 		const float drawRadius = (copy != nullptr) ? copy->GetDrawRadius() : record.drawRadius;
 		drawFlag = culling.Flags(drawPos, drawRadius, record.model != nullptr, record.Has(Flag::Piece), record.Has(Flag::CastShadow),
 			[&sortDist, sortDistOffset](uint32_t camType, float dist) { sortDist[camType] = dist + sortDistOffset; });
-	});
+	}, 256);
 
 	if (DrawClockTrace::Enabled()) {
 		auto& trace = DrawClockTrace::Projectiles();

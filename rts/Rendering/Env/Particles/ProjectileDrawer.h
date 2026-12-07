@@ -160,6 +160,11 @@ private:
 	std::vector<float3> recordDrawPos;
 	std::vector<uint8_t> recordDrawFlag;
 	std::vector<std::array<float, 3>> recordSortDist;
+	// LOS visibility per record: snapshot data only, so worked out once per publication and view
+	std::vector<uint8_t> recordVisible;
+	uint64_t recordVisiblePublication = 0;
+	int recordVisibleAlly = -1;
+	bool recordVisibleFullView = false;
 
 	struct ParticleGeometry {
 		TypedRenderBuffer<VA_TYPE_PROJ> buffer;
