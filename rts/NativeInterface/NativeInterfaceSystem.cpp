@@ -591,8 +591,11 @@ bool NativeInterfaceSystem::LoadNativeModules(const NativeModuleSelection& selec
 }
 
 bool NativeInterfaceSystem::AllowsWasmManifests(const NativeModuleSelection& selection) const {
-	return selection.selectable ||
-		(pImpl->scopedModules.empty() && (selection.sources.empty() || selection.sources.front().isVfsFile));
+	// A legacy library from SPRING_NATIVE_MODULE stands in for the one the game declares
+	// (modinfo nativeModule) and is admitted as that one is: it does not take the place of the
+	// Wasm modules the game and its mutators declare. An editor that runs as such a library
+	// (SpringBoard) hosts a mounted game's Wasm modules beside it.
+	return selection.selectable || pImpl->scopedModules.empty();
 }
 
 bool NativeInterfaceSystem::FinalizeModuleAdmission(const NativeModuleSelection& selection)
