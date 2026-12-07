@@ -17,6 +17,7 @@
 #include <span>
 #include <utility>
 
+#include "System/Log/ILog.h"
 #include "System/Sync/SHA512.hpp"
 #include "WasmNanSinks.h"
 #include "wasm/generated/WasmCalloutRegistry.h"
@@ -608,11 +609,30 @@ WasmNanCanonicalization NanCanonicalizationFromEnvironment()
 }
 
 #if defined(RECOIL_WASMTIME_AVAILABLE)
+bool KeepCompiled()
+{
+	const char* value = std::getenv("SPRING_WASM_KEEP_COMPILED");
+	return value == nullptr || std::string_view(value) != "0";
+}
+
 wasm_engine_t* NewEngine(const WasmRuntimeConfig& config, bool canonicalizeAll, bool pooledJobs = false)
 {
 	wasm_config_t* wasmtimeConfig = wasm_config_new();
 	if (wasmtimeConfig == nullptr)
 		return nullptr;
+#if defined(WASMTIME_FEATURE_CACHE)
+	// Wasmtime handles compatibility, atomic writes and eviction in its local cache.
+	const char* cacheConfig = std::getenv("SPRING_WASM_CACHE_CONFIG");
+	if (KeepCompiled() && (cacheConfig == nullptr || std::string_view(cacheConfig) != "0")) {
+		if (auto* error = wasmtime_config_cache_config_load(wasmtimeConfig, cacheConfig)) {
+			const auto message = WasmtimeErrorMessage(error);
+			static std::once_flag reported;
+			std::call_once(reported, [&message] {
+				LOG_L(L_WARNING, "[Wasm] Compilation cache unavailable: %s", message.c_str());
+			});
+		}
+	}
+#endif
 	// Diagnostic-only opt-in: preserve JIT names and unwind metadata for perf.
 	const char* profiling = std::getenv("SPRING_WASM_JITDUMP");
 	if (profiling != nullptr && std::string_view(profiling) == "1") {
@@ -697,12 +717,6 @@ struct SharedCompilation {
 
 // The modules of one game (rules, its jobs, interface, look, loader) and a few more.
 constexpr std::size_t KEPT_MODULES = 8;
-
-bool KeepCompiled()
-{
-	const char* value = std::getenv("SPRING_WASM_KEEP_COMPILED");
-	return value == nullptr || std::string_view(value) != "0";
-}
 
 SharedCompilation& Shared()
 {
