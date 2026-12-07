@@ -10,6 +10,7 @@
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Weapons/WeaponDef.h"
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND_DERIVED(CLightningProjectile, CWeaponProjectile, )
@@ -70,10 +71,38 @@ void CLightningProjectile::Update()
 void CLightningProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CLightningProjectile::DrawState CLightningProjectile::GetDrawState() const
+{
+	return {weaponDef, color, startPos, targetPos, std::to_array(displacements1), std::to_array(displacements2), {validTextures[0], validTextures[1]}, animParams1, createFrame};
+}
+
+void CLightningProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		[](const ProjectileDrawRecord&, const void* state) { DrawOnMinimapFrom(*static_cast<const DrawState*>(state)); },
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CLightningProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	const auto& weaponDef = state.weaponDef;
+	const auto& color = state.color;
+	const auto& startPos = state.startPos;
+	const auto& targetPos = state.targetPos;
+	const float* displacements1 = state.displacements1.data();
+	const float* displacements2 = state.displacements2.data();
+	const auto& validTextures = state.validTextures;
 	if (!validTextures[0])
 		return;
 
-	UpdateAnimParams();
+	EffectAnim anim;
+	if (validTextures[1])
+		anim.Set(1, state.animParams1, frame, state.createFrame);
 
 	uint8_t col[4] {
 		(uint8_t)(color.x * 255),
@@ -96,7 +125,7 @@ void CLightningProjectile::Draw()
 			tempPos  = (startPos * (1.0f - f)) + (targetPos * f);
 
 			const auto& WDV = weaponDef->visuals;
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				WDV.texture1->pageNum,
 				{ tempPosO + (dir1 * (displacement[d    ] + WDV.thickness)), WDV.texture1->xstart, WDV.texture1->ystart, col },
 				{ tempPos  + (dir1 * (displacement[d + 1] + WDV.thickness)), WDV.texture1->xend,   WDV.texture1->ystart, col },
@@ -110,6 +139,14 @@ void CLightningProjectile::Draw()
 void CLightningProjectile::DrawOnMinimap() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawOnMinimapFrom(GetDrawState());
+}
+
+void CLightningProjectile::DrawOnMinimapFrom(const DrawState& state)
+{
+	const auto& color = state.color;
+	const auto& startPos = state.startPos;
+	const auto& targetPos = state.targetPos;
 	const SColor lcolor = SColor{
 		color[0],
 		color[1],

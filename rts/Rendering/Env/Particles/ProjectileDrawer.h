@@ -23,6 +23,7 @@ struct AtlasedTexture;
 class CGroundFlash;
 struct FlyingPiece;
 class LuaTable;
+struct ProjectileDrawSnapshot;
 
 
 namespace SimRenderBridge {
@@ -143,11 +144,22 @@ private:
 
 	void DrawModelBins(int modelType, uint8_t passMask) const;
 	void DrawFlyingPieces(int modelType) const;
-	const std::vector<CProjectile*>& GetDrawProjectiles() const;
 	size_t FillAlphaGeometry(uint8_t passMask, bool shadow, TypedRenderBuffer<VA_TYPE_PROJ>& target,
 		std::vector<std::array<VA_TYPE_TC, 2>>* tracers = nullptr);
 
 	static void DrawProjectileModel(const CProjectile* projectile);
+
+	// Render snapshot draw records: same passes as the live projectiles, drawn
+	// from the records and these renderer-owned per-record results.
+	void UpdateRecordDrawFlags(const SimRenderBridge::RenderSnapshot& snapshot);
+	bool ShouldDrawRecord(uint32_t index, uint8_t thisPassMask) const;
+	void DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index) const;
+	size_t FillRecordAlphaGeometry(const SimRenderBridge::RenderSnapshot& snapshot, uint8_t passMask, bool shadow,
+		TypedRenderBuffer<VA_TYPE_PROJ>& target, std::vector<std::array<VA_TYPE_TC, 2>>* tracers);
+
+	std::vector<float3> recordDrawPos;
+	std::vector<uint8_t> recordDrawFlag;
+	std::vector<std::array<float, 3>> recordSortDist;
 
 	struct ParticleGeometry {
 		TypedRenderBuffer<VA_TYPE_PROJ> buffer;
@@ -206,6 +218,15 @@ private:
 	std::vector<SortableParticle> sortScratch;
 	/// alpha particles that opt out of sorting, drawn after the sorted ones
 	std::vector<CProjectile*> unsortedParticles;
+
+	/// the same for render snapshot draw records, by record index
+	struct SortableRecord {
+		uint64_t sortKey;
+		uint32_t index;
+	};
+	std::vector<SortableRecord> sortedRecords;
+	std::vector<SortableRecord> recordScratch;
+	std::vector<uint32_t> unsortedRecords;
 
 	/// per-chunk scratch buffers for the multithreaded alpha-pass geometry
 	/// fill; only their CPU-side arrays are ever used (no GL objects). Grown

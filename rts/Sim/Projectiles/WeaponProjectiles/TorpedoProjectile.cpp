@@ -19,6 +19,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND_DERIVED(CTorpedoProjectile, CWeaponProjectile, )
@@ -177,8 +178,32 @@ void CTorpedoProjectile::Update()
 void CTorpedoProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CTorpedoProjectile::DrawState CTorpedoProjectile::GetDrawState() const
+{
+	return {dir, texx, texy, model != nullptr};
+}
+
+void CTorpedoProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		&CWeaponProjectile::DrawRecordOnMinimap,
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CTorpedoProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int)
+{
+	const auto& dir = state.dir;
+	const auto& texx = state.texx;
+	const auto& texy = state.texy;
+	const auto& hasModel = state.hasModel;
+	const EffectAnim anim;
 	// do not draw if a 3D model has been defined for us
-	if (model != nullptr)
+	if (hasModel)
 		return;
 
 	//UpdateAnimParams();
@@ -196,7 +221,7 @@ void CTorpedoProjectile::Draw()
 
 	const auto& pageNum = projectileDrawer->torpedotex->pageNum;
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		pageNum,
 		{ drawPos + (r * w),             texx, texy, col },
 		{ drawPos + (u * w),             texx, texy, col },
@@ -204,7 +229,7 @@ void CTorpedoProjectile::Draw()
 		{ drawPos + (r * w) + (dir * h), texx, texy, col }
 	);
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		pageNum,
 		{ drawPos + (u * w),             texx, texy, col },
 		{ drawPos - (r * w),             texx, texy, col },
@@ -212,7 +237,7 @@ void CTorpedoProjectile::Draw()
 		{ drawPos + (u * w) + (dir * h), texx, texy, col }
 	);
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		pageNum,
 		{ drawPos - (r * w),             texx, texy, col },
 		{ drawPos - (u * w),             texx, texy, col },
@@ -220,7 +245,7 @@ void CTorpedoProjectile::Draw()
 		{ drawPos - (r * w) + (dir * h), texx, texy, col }
 	);
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		pageNum,
 		{ drawPos - (u * w),             texx, texy, col },
 		{ drawPos + (r * w),             texx, texy, col },
@@ -228,7 +253,7 @@ void CTorpedoProjectile::Draw()
 		{ drawPos - (u * w) + (dir * h), texx, texy, col }
 	);
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		pageNum,
 		{ drawPos + (r * w) + (dir * h), texx, texy, col },
 		{ drawPos + (u * w) + (dir * h), texx, texy, col },
@@ -236,7 +261,7 @@ void CTorpedoProjectile::Draw()
 		{ drawPos + (dir * h * 1.2f),    texx, texy, col }
 	);
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		pageNum,
 		{ drawPos + (u * w) + (dir * h), texx, texy, col },
 		{ drawPos - (r * w) + (dir * h), texx, texy, col },
@@ -244,7 +269,7 @@ void CTorpedoProjectile::Draw()
 		{ drawPos + (dir * h * 1.2f),    texx, texy, col }
 	);
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		pageNum,
 		{ drawPos - (r * w) + (dir * h), texx, texy, col },
 		{ drawPos - (u * w) + (dir * h), texx, texy, col },
@@ -252,7 +277,7 @@ void CTorpedoProjectile::Draw()
 		{ drawPos + (dir * h * 1.2f),    texx, texy, col }
 	);
 
-	AddEffectsQuad<0>(
+	anim.AddEffectsQuad<0>(
 		pageNum,
 		{ drawPos - (u * w) + (dir * h), texx, texy, col },
 		{ drawPos + (r * w) + (dir * h), texx, texy, col },

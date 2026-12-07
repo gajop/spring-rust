@@ -15,6 +15,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/SpringMath.h"
 
+#include "Rendering/Env/Particles/ProjectileDrawRecord.h"
 #include "System/Misc/TracyDefs.h"
 
 CR_BIND_DERIVED(CLargeBeamLaserProjectile, CWeaponProjectile, )
@@ -101,10 +102,49 @@ void CLargeBeamLaserProjectile::Update()
 void CLargeBeamLaserProjectile::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawFrom(GetDrawState(), drawPos, GetDrawFrame());
+}
+
+CLargeBeamLaserProjectile::DrawState CLargeBeamLaserProjectile::GetDrawState() const
+{
+	return {weaponDef, startPos, targetPos, std::to_array(coreColStart), std::to_array(edgeColStart), thickness, corethickness, flaresize, tilelength, scrollspeed, pulseSpeed, {validTextures[0], validTextures[1], validTextures[2], validTextures[3], validTextures[4]}, animParams1, animParams2, animParams3, animParams4, createFrame};
+}
+
+void CLargeBeamLaserProjectile::CaptureDraw(ProjectileDrawWriter& writer) const
+{
+	static constexpr ProjectileDrawOps ops = {
+		[](const void* state, const float3& drawPos, int frame) { DrawFrom(*static_cast<const DrawState*>(state), drawPos, frame); },
+		[](const ProjectileDrawRecord&, const void* state) { DrawOnMinimapFrom(*static_cast<const DrawState*>(state)); },
+	};
+	writer.Write(ops, GetDrawState());
+}
+
+void CLargeBeamLaserProjectile::DrawFrom(const DrawState& state, const float3& drawPos, int frame)
+{
+	const auto& weaponDef = state.weaponDef;
+	const auto& startPos = state.startPos;
+	const auto& targetPos = state.targetPos;
+	const uint8_t* coreColStart = state.coreColStart.data();
+	const uint8_t* edgeColStart = state.edgeColStart.data();
+	const auto& thickness = state.thickness;
+	const auto& corethickness = state.corethickness;
+	const auto& flaresize = state.flaresize;
+	const auto& tilelength = state.tilelength;
+	const auto& scrollspeed = state.scrollspeed;
+	const auto& pulseSpeed = state.pulseSpeed;
+	const auto& validTextures = state.validTextures;
 	if (!validTextures[0])
 		return;
 
-	UpdateAnimParams();
+	EffectAnim anim;
+	if (validTextures[1])
+		anim.Set(1, state.animParams1, frame, state.createFrame);
+	if (validTextures[2])
+		anim.Set(2, state.animParams2, frame, state.createFrame);
+	if (validTextures[3])
+		anim.Set(3, state.animParams3, frame, state.createFrame);
+	if (validTextures[4])
+		anim.Set(4, state.animParams4, frame, state.createFrame);
 
 	const float3 midPos = (targetPos + startPos) * 0.5f;
 	const float3 cameraDir = (midPos - camera->GetPos()).SafeANormalize();
@@ -118,7 +158,7 @@ void CLargeBeamLaserProjectile::Draw()
 
 	// The scroll phase also determines the number of submitted beam tiles.
 	// Use the same simulation clock as the projectile's other animation.
-	const float drawSeconds = (GetDrawFrame() + globalRendering->timeOffset) / GAME_SPEED;
+	const float drawSeconds = (frame + globalRendering->timeOffset) / GAME_SPEED;
 	const float scrollPhase = drawSeconds * scrollspeed;
 	const float startTex = 1.0f - (scrollPhase - std::trunc(scrollPhase));
 	const float texSizeX = weaponDef->visuals.texture1->xend - weaponDef->visuals.texture1->xstart;
@@ -147,7 +187,7 @@ void CLargeBeamLaserProjectile::Draw()
 			// draw laser start
 			tex.xstart = WT1->xstart + startTex * texSizeX;
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex.pageNum,
 				{ pos1 - (xdir * beamEdgeSize), tex.xstart, tex.ystart, edgeColStart },
 				{ pos2 - (xdir * beamEdgeSize), tex.xend  , tex.ystart, edgeColStart },
@@ -155,7 +195,7 @@ void CLargeBeamLaserProjectile::Draw()
 				{ pos1 + (xdir * beamEdgeSize), tex.xstart, tex.yend  , edgeColStart }
 			);
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex.pageNum,
 				{ pos1 - (xdir * beamCoreSize), tex.xstart, tex.ystart, coreColStart },
 				{ pos2 - (xdir * beamCoreSize), tex.xend  , tex.ystart, coreColStart },
@@ -169,7 +209,7 @@ void CLargeBeamLaserProjectile::Draw()
 			// draw laser start
 			tex.xstart = WT1->xstart + startTex * texSizeX;
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex.pageNum,
 				{ pos1 - (xdir * beamEdgeSize), tex.xstart, tex.ystart, edgeColStart },
 				{ pos2 - (xdir * beamEdgeSize), tex.xend  , tex.ystart, edgeColStart },
@@ -177,7 +217,7 @@ void CLargeBeamLaserProjectile::Draw()
 				{ pos1 + (xdir * beamEdgeSize), tex.xstart, tex.yend  , edgeColStart }
 			);
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex.pageNum,
 				{ pos1 - (xdir * beamCoreSize), tex.xstart, tex.ystart, coreColStart },
 				{ pos2 - (xdir * beamCoreSize), tex.xend  , tex.ystart, coreColStart },
@@ -192,7 +232,7 @@ void CLargeBeamLaserProjectile::Draw()
 				pos1 = startPos + zdir * i;
 				pos2 = startPos + zdir * (i + tilelength);
 
-				AddEffectsQuad<1>(
+				anim.AddEffectsQuad<1>(
 					tex.pageNum,
 					{ pos1 - (xdir * beamEdgeSize), tex.xstart, tex.ystart, edgeColStart },
 					{ pos2 - (xdir * beamEdgeSize), tex.xend  , tex.ystart, edgeColStart },
@@ -200,7 +240,7 @@ void CLargeBeamLaserProjectile::Draw()
 					{ pos1 + (xdir * beamEdgeSize), tex.xstart, tex.yend  , edgeColStart }
 				);
 
-				AddEffectsQuad<1>(
+				anim.AddEffectsQuad<1>(
 					tex.pageNum,
 					{ pos1 - (xdir * beamCoreSize), tex.xstart, tex.ystart, coreColStart },
 					{ pos2 - (xdir * beamCoreSize), tex.xend  , tex.ystart, coreColStart },
@@ -214,7 +254,7 @@ void CLargeBeamLaserProjectile::Draw()
 			pos2 = targetPos;
 			tex.xend = tex.xstart + (pos1.distance(pos2) / tilelength) * texSizeX;
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex.pageNum,
 				{ pos1 - (xdir * beamEdgeSize), tex.xstart, tex.ystart, edgeColStart },
 				{ pos2 - (xdir * beamEdgeSize), tex.xend,   tex.ystart, edgeColStart },
@@ -222,7 +262,7 @@ void CLargeBeamLaserProjectile::Draw()
 				{ pos1 + (xdir * beamEdgeSize), tex.xstart, tex.yend  , edgeColStart }
 			);
 
-			AddEffectsQuad<1>(
+			anim.AddEffectsQuad<1>(
 				tex.pageNum,
 				{ pos1 - (xdir * beamCoreSize), tex.xstart, tex.ystart, coreColStart },
 				{ pos2 - (xdir * beamCoreSize), tex.xend  , tex.ystart, coreColStart },
@@ -233,7 +273,7 @@ void CLargeBeamLaserProjectile::Draw()
 	}
 
 	if (validTextures[2]) {
-		AddEffectsQuad<2>(
+		anim.AddEffectsQuad<2>(
 			WT2->pageNum,
 			{ pos2 - (xdir * beamEdgeSize),                         WT2->xstart, WT2->ystart, edgeColStart },
 			{ pos2 - (xdir * beamEdgeSize) + (ydir * beamEdgeSize), WT2->xend,   WT2->ystart, edgeColStart },
@@ -241,7 +281,7 @@ void CLargeBeamLaserProjectile::Draw()
 			{ pos2 + (xdir * beamEdgeSize),                         WT2->xstart, WT2->yend,   edgeColStart }
 		);
 
-		AddEffectsQuad<2>(
+		anim.AddEffectsQuad<2>(
 			WT2->pageNum,
 			{ pos2 - (xdir * beamCoreSize),                         WT2->xstart, WT2->ystart, coreColStart },
 			{ pos2 - (xdir * beamCoreSize) + (ydir * beamCoreSize), WT2->xend,   WT2->ystart, coreColStart },
@@ -267,7 +307,7 @@ void CLargeBeamLaserProjectile::Draw()
 		// draw muzzleflare
 		pos1 = startPos - zdir * (thickness * flaresize) * 0.02f;
 
-		AddEffectsQuad<3>(
+		anim.AddEffectsQuad<3>(
 			WT3->pageNum,
 			{ pos1 + (ydir * muzzleEdgeSize),                           WT3->xstart, WT3->ystart, edgeColor },
 			{ pos1 + (ydir * muzzleEdgeSize) + (zdir * muzzleEdgeSize), WT3->xend,   WT3->ystart, edgeColor },
@@ -275,7 +315,7 @@ void CLargeBeamLaserProjectile::Draw()
 			{ pos1 - (ydir * muzzleEdgeSize),                           WT3->xstart, WT3->yend,   edgeColor }
 		);
 
-		AddEffectsQuad<3>(
+		anim.AddEffectsQuad<3>(
 			WT3->pageNum,
 			{ pos1 + (ydir * muzzleCoreSize),                           WT3->xstart, WT3->ystart, coreColor },
 			{ pos1 + (ydir * muzzleCoreSize) + (zdir * muzzleCoreSize), WT3->xend,   WT3->ystart, coreColor },
@@ -294,7 +334,7 @@ void CLargeBeamLaserProjectile::Draw()
 
 		muzzleEdgeSize = thickness * flaresize * pulseStartTime;
 
-		AddEffectsQuad<3>(
+		anim.AddEffectsQuad<3>(
 			WT3->pageNum,
 			{ pos1 + (ydir * muzzleEdgeSize),                           WT3->xstart, WT3->ystart, edgeColor },
 			{ pos1 + (ydir * muzzleEdgeSize) + (zdir * muzzleEdgeSize), WT3->xend,   WT3->ystart, edgeColor },
@@ -304,7 +344,7 @@ void CLargeBeamLaserProjectile::Draw()
 
 		muzzleCoreSize = muzzleEdgeSize * 0.6f;
 
-		AddEffectsQuad<3>(
+		anim.AddEffectsQuad<3>(
 			WT3->pageNum,
 			{ pos1 + (ydir * muzzleCoreSize),                           WT3->xstart, WT3->ystart, coreColor },
 			{ pos1 + (ydir * muzzleCoreSize) + (zdir * muzzleCoreSize), WT3->xend,   WT3->ystart, coreColor },
@@ -317,7 +357,7 @@ void CLargeBeamLaserProjectile::Draw()
 		// draw flare (moved slightly along the camera direction)
 		pos1 = startPos - (camera->GetDir() * 3.0f);
 
-		AddEffectsQuad<4>(
+		anim.AddEffectsQuad<4>(
 			WT4->pageNum,
 			{ pos1 - (camera->GetRight() * flareEdgeSize) - (camera->GetUp() * flareEdgeSize), WT4->xstart, WT4->ystart, edgeColStart },
 			{ pos1 + (camera->GetRight() * flareEdgeSize) - (camera->GetUp() * flareEdgeSize), WT4->xend  , WT4->ystart, edgeColStart },
@@ -325,7 +365,7 @@ void CLargeBeamLaserProjectile::Draw()
 			{ pos1 - (camera->GetRight() * flareEdgeSize) + (camera->GetUp() * flareEdgeSize), WT4->xstart, WT4->yend  , edgeColStart }
 		);
 
-		AddEffectsQuad<4>(
+		anim.AddEffectsQuad<4>(
 			WT4->pageNum,
 			{ pos1 - (camera->GetRight() * flareCoreSize) - (camera->GetUp() * flareCoreSize), WT4->xstart, WT4->ystart, coreColStart },
 			{ pos1 + (camera->GetRight() * flareCoreSize) - (camera->GetUp() * flareCoreSize), WT4->xend  , WT4->ystart, coreColStart },
@@ -338,6 +378,14 @@ void CLargeBeamLaserProjectile::Draw()
 void CLargeBeamLaserProjectile::DrawOnMinimap() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	DrawOnMinimapFrom(GetDrawState());
+}
+
+void CLargeBeamLaserProjectile::DrawOnMinimapFrom(const DrawState& state)
+{
+	const auto& startPos = state.startPos;
+	const auto& targetPos = state.targetPos;
+	const uint8_t* edgeColStart = state.edgeColStart.data();
 	const SColor color = { edgeColStart[0], edgeColStart[1], edgeColStart[2], 255u };
 
 	AddMiniMapVertices({ startPos,  color }, { targetPos, color });

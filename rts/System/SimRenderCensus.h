@@ -322,12 +322,14 @@ inline void SnapshotCensus::Finish(const RenderSnapshot& snap, const CInMapDrawM
 			projectile.ttl, projectile.targetType, projectile.targetId, projectile.targetPos), sizeof(projectile));
 	totals[Projectiles].bytes += CensusBytes(snap.projIdToIdx);
 	if (const auto& draw = snap.projectileDraw) {
-		for (std::size_t i = 0; i < draw->projectiles.size(); ++i) {
-			const auto* projectile = draw->projectiles[i];
-			// Polymorphic payload is a lower bound (base object plus handles).
-			Row(ProjectileDraw, i, CensusRow(projectile->id, projectile->pos, projectile->speed),
-				sizeof(*projectile) + sizeof(draw->projectileCopies[i]) + sizeof(projectile));
+		for (std::size_t i = 0; i < draw->records.size(); ++i) {
+			const auto& record = draw->records[i];
+			// An object copy counts its base class: a lower bound.
+			Row(ProjectileDraw, i, CensusRow(record.id, record.pos, record.speed),
+				sizeof(record) + sizeof(draw->copies[i]) + (draw->copies[i] != nullptr ? sizeof(CProjectile) : 0));
 		}
+		for (const auto& arena : draw->arenas)
+			totals[ProjectileDraw].bytes += arena.size();
 		for (const auto& bin : draw->modelBins)
 			totals[ProjectileDraw].bytes += CensusBytes(bin);
 		for (const auto& flying : draw->flyingPieces) {

@@ -25,6 +25,7 @@ public:
 	void Update() override;
 	void Draw() override;
 
+
 	int GetProjectilesCount() const override;
 
 	int ShieldRepulse(const float3& shieldPos, float shieldForce, float shieldMaxSpeed) override;
@@ -82,6 +83,22 @@ private:
 
 	TracerPart tracerParts[NUM_TRACER_PARTS];
 	CSmokeTrailProjectile* smokeTrail = nullptr;
+
+public:
+	// What Draw() reads, captured for the renderer.
+	struct DrawState {
+		const WeaponDef* weaponDef;
+		std::array<TracerPart, NUM_TRACER_PARTS> tracerParts;
+		unsigned int curTracerPart;
+		int missileAge;
+		std::array<bool, 4> validTextures;
+		float3 animParams1;
+		float3 animParams3;
+		int createFrame;
+	};
+	DrawState GetDrawState() const;
+	void CaptureDraw(ProjectileDrawWriter& writer) const override;
+	static void DrawFrom(const DrawState& state, const float3& drawPos, int frame);
 };
 
 #endif /* STARBURST_PROJECTILE_H */

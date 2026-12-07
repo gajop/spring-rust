@@ -22,6 +22,8 @@ class CWeapon;
 class CMatrix44f;
 struct AtlasedTexture;
 class CProjectileDrawer;
+class ProjectileDrawWriter;
+struct ProjectileDrawRecord;
 
 class CProjectile: public CExpGenSpawnable
 {
@@ -53,6 +55,10 @@ public:
 
 	virtual void Draw() {}
 	virtual void DrawOnMinimap() const;
+	// Writes what the renderer needs to draw this projectile into a render snapshot.
+	// By default a copy of the object; classes with a compact payload write that instead.
+	virtual void CaptureDraw(ProjectileDrawWriter& writer) const;
+	static void DrawRecordOnMinimap(const ProjectileDrawRecord& record, const void* payload);
 
 	bool UpdateAnimParams() override;
 
@@ -97,6 +103,7 @@ public:
 
 	// UNSYNCED ONLY
 	CMatrix44f GetTransformMatrix(bool offsetPos) const;
+	static CMatrix44f GetTransformMatrix(const float3& drawPos, const float3& dir, float radius, bool offsetPos);
 
 	float GetSortDist(uint32_t camType) const { return sortDist[camType]; }
 	void SetSortDist(uint32_t camType, float d) { sortDist[camType] = d + sortDistOffset; }
