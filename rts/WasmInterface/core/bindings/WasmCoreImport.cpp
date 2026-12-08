@@ -90,7 +90,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name == "give-order" || name == "give-order-to-unit-array" || name == "give-order-to-unit-map";
 	if (module == "spring:input")
 		return name == "get-active-command" || name == "get-key-state" || name == "get-mod-key-state" ||
-			name == "get-mouse-state" || name == "is-above-mini-map";
+			name == "get-mouse-state" || name == "get-mouse-cursor" || name == "is-above-mini-map";
 	if (module == "spring:unsynced-ctrl")
 		return name == "set-auto-show-metal" || name == "load-cmd-colors-config" || name == "set-unit-def-icon" ||
 			name == "set-feature-fade" || name == "set-projectile-lua-draw" || name == "set-unit-no-draw" ||
@@ -100,7 +100,9 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name == "set-map-rendering-params" || name == "set-sky-box-texture" || name == "set-sun-direction" ||
 			name == "set-sun-lighting" || name == "set-water-params" || name == "set-window-geometry" ||
 			name == "set-video-capturing-mode" || name == "set-video-capturing-time-offset" ||
-			name == "show-load-progress" || name == "stop-tracking-units" || name == "warp-mouse";
+			name == "show-load-progress" || name == "stop-tracking-units" || name == "warp-mouse" ||
+			// The mouse handler picks, swaps and draws cursors on the render thread.
+			name == "set-mouse-cursor" || name == "assign-mouse-cursor" || name == "replace-mouse-cursor";
 	if (module == "spring:utils")
 		return name == "get-unit-def-dimensions" || name == "get-feature-def-dimensions" ||
 			name == "test-build-order" || name == "pos2-build-pos";
