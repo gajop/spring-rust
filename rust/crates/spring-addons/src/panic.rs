@@ -47,6 +47,11 @@ pub fn install_panic_hook() {
                 ));
             });
             previous(info);
+            // The panic's text becomes the fault's own account (`spring:fault/abort`) instead
+            // of a bare `unreachable` trap. Engines from before the import refuse a module that
+            // imports it, so a game opts in with `--cfg spring_fault_abort`.
+            #[cfg(all(target_arch = "wasm32", spring_fault_abort))]
+            spring::fault::abort(&format!("{info}"));
         }));
     }
 }

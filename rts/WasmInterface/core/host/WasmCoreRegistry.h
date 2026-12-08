@@ -53,6 +53,9 @@ inline constexpr std::string_view ColumnsModule = "spring:columns";
 // Nondeterministic by design and available to synced guests; see
 // WasmCoreDesyncBindings.cpp.
 inline constexpr std::string_view DesyncModule = "spring:desync";
+// A module stops itself with its own account of why; see
+// WasmCoreFaultBindings.cpp.
+inline constexpr std::string_view FaultModule = "spring:fault";
 
 inline constexpr std::string_view GameFrameExport = "spring:callin/game-frame";
 inline constexpr std::string_view GameFramePostExport = "spring:callin/game-frame-post";
@@ -236,6 +239,7 @@ inline constexpr ImportDescriptor kImports[] = {
 	{DesyncModule, "try-get-timer", "i32->i32", AllEnvironmentMask},
 	{DesyncModule, "try-get-timer-micros", "i32->i32", AllEnvironmentMask},
 	{DesyncModule, "diff-timers", "i64,i64,i32,i32->i64", AllEnvironmentMask},
+	{FaultModule, "abort", "i32,i32->", AllEnvironmentMask},
 	{BenchmarkModule, "consume-string", "i32,i32->i64", AllEnvironmentMask},
 	{BenchmarkModule, "consume-f32-list", "i32,i32->i64", AllEnvironmentMask},
 };

@@ -958,6 +958,23 @@ struct GotChatMsgQuery {
 	int32_t playerID;
 };
 
+/// A Wasm module the engine stopped after it faulted: unloaded, or (a synced module while the
+/// simulation runs on its own thread) left inert until the match ends. Sent once per fault, on the
+/// main thread, to the modules still running.
+struct ModuleFaultQuery {
+	/// The module's manifest name.
+	const char* name;
+	/// Its environment: rules-synced, rules-unsynced, gaia-synced, gaia-unsynced or ui.
+	const char* environment;
+	/// The engine's reason: the trap, a limit, the callin it was in.
+	const char* reason;
+	/// The module's own account, given through spring:fault/abort before it stopped; empty when
+	/// it gave none.
+	const char* message;
+	/// Whether the module ran the synced simulation.
+	bool synced;
+};
+
 struct GroupChangedQuery {
 	int32_t groupID;
 };

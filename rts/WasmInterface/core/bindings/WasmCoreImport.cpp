@@ -18,6 +18,8 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name != "add-unit-defs-to-submission-vao" && name != "add-feature-defs-to-submission-vao";
 	if (module == "spring:columns")
 		return name == "get-units" || name == "get-units-rules-param";
+	if (module == "spring:fault")
+		return true;
 	if (module == "spring:config")
 		return name != "set-log-section-filter-level";
 	if (module == "spring:camera")
@@ -113,9 +115,9 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name == "get-unit-def-health" || name == "get-unit-def-human-name" || name == "get-unit-def-count" ||
 			name == "get-unit-def-i-ds" || name == "get-unit-def-param-string";
 	if (module == "spring:vfs")
-		return name == "file-exists" || name == "get-file-size" ||
+		return name == "file-exists" || name == "get-file-size" || name == "get-file-absolute-path" ||
 			name == "load-file" || name == "load-file-range" || name == "read-file-as-string" ||
-			name == "set-map-square-texture";
+			name == "set-map-square-texture" || name == "create-dir";
 	// These queries read loaded definitions and use thread-local output buffers.
 	if (module == "spring:feature-defs" || module == "spring:weapon-defs")
 		return true;

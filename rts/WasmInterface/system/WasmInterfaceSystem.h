@@ -55,6 +55,19 @@ public:
 		std::string& error);
 	void UnloadAll();
 	void Update();
+	// A module the engine stopped after a fault, reported once: unloaded, or for
+	// a synced module while the simulation runs on its own thread, left inert
+	// until the match ends.
+	struct ModuleFaultReport {
+		std::string module;
+		std::string environment;
+		std::string reason;
+		// The module's own account (`spring:fault/abort`); empty when it gave none.
+		std::string message;
+		bool synced = false;
+	};
+	// Faults seen since the last call, oldest first. Main thread only.
+	std::vector<ModuleFaultReport> TakeFaultReports();
 	bool PrepareOverlap();
 	// Advance every synced Core guest exactly once at the simulation frame
 	// boundary. This is separate from Update(), which runs on the unsynced
@@ -87,6 +100,7 @@ private:
 		WasmModuleDescriptor descriptor;
 		WasmModuleIdentity identity;
 		WasmCoreHost* host = nullptr;
+		bool faultReported = false;
 	};
 
 	void ProcessDeferredRmlCleanup();
@@ -154,6 +168,7 @@ private:
 	// Keep the last good binaries after a fault so a developer can repair and reload them.
 	std::vector<WasmModuleDescriptor> localReloadModules;
 	std::vector<void*> deferredRmlOwners;
+	std::vector<ModuleFaultReport> faultReports;
 	CoreSubscriberIndex coreSubscribers;
 	CoreSubscriberIndex simSubscribers;
 	std::array<std::atomic<bool>, recoil::wasm::core::CORE_CALLIN_COUNT> renderSubscribers{};

@@ -4676,6 +4676,14 @@ pub mod callins {
         pub is_maximized: bool,
         pub is_slaved: bool,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct ModuleFaultQuery {
+        pub name: String,
+        pub environment: String,
+        pub reason: String,
+        pub message: String,
+        pub synced: bool,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct MouseMoveQuery {
         pub x: i32,

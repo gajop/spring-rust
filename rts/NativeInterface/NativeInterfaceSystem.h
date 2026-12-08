@@ -45,6 +45,8 @@ public:
 	void ReportNativeFault(const NativeInterfaceEventClient& client);
 	bool HasPendingNativeFault() const { return nativeFaultPending.load(std::memory_order_acquire); }
 	bool StopAfterNativeFault();
+	// SPRING_EXIT_ON_SYNCED_FAULT: end the run when a synced Wasm module faulted.
+	bool StopAfterSyncedWasmFault();
 	// Called by CGame after eventHandler.Update(), when native callbacks have
 	// returned and it is safe to unload a module.
 	void Update();

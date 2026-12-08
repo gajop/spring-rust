@@ -1013,6 +1013,28 @@ pub mod callins {
             is_slaved: (value.isSlaved) as _,
         })
     }
+    pub struct ModuleFaultQueryInput {
+        pub name: crate::native::InputString,
+        pub environment: crate::native::InputString,
+        pub reason: crate::native::InputString,
+        pub message: crate::native::InputString,
+        pub synced: bool,
+    }
+    /// # Safety
+    /// Host query and pointed-to inputs must be valid while decoding.
+    pub unsafe fn decode_module_fault_query(
+        pointer: *const sys::ModuleFaultQuery,
+    ) -> Result<ModuleFaultQueryInput> {
+        let value = unsafe { pointer.as_ref() }
+            .ok_or(ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        Ok(ModuleFaultQueryInput {
+            name: unsafe { read_callin_string(value.name, None)? },
+            environment: unsafe { read_callin_string(value.environment, None)? },
+            reason: unsafe { read_callin_string(value.reason, None)? },
+            message: unsafe { read_callin_string(value.message, None)? },
+            synced: (value.synced) as _,
+        })
+    }
     /// # Safety
     /// Host query and pointed-to inputs must be valid while decoding.
     pub unsafe fn decode_mouse_move_query(

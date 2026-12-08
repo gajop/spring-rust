@@ -225,3 +225,8 @@ CALLIN(LoadProgress, LoadProgressQuery, LoadProgressResult, intro, ignore, none)
 CALLIN(GenerateDefs, SimpleCallinQuery, StringCallinResult, rules-synced, first-non-empty, none)
 # A chat command or bound action the engine did not handle, as LuaUI's GotChatMsg receives it.
 CALLIN(GotChatMsg, GotChatMsgQuery, BoolCallinResult, ui, or-true, none)
+# A module the engine stopped after a fault (a trap, a host-work limit, its own
+# spring:fault/abort): which, its environment, the engine's reason and the
+# module's own account. Sent once per fault, on the main thread, to the modules
+# still running, with SimRenderOverlap on or off.
+CALLIN(ModuleFault, ModuleFaultQuery, SimpleCallinResult, rules-unsynced|gaia-unsynced|ui, ignore, none)

@@ -101,6 +101,7 @@ inline constexpr CallinDescriptor kCallins[] = {
 	{"MiniMapGeometryChanged", "MiniMapGeometryChanged", "MiniMapGeometryChangedQuery", "SimpleCallinResult", "ignore", 31u},
 	{"MiniMapRotationChanged", "MiniMapRotationChanged", "MiniMapRotationChangedQuery", "SimpleCallinResult", "ignore", 31u},
 	{"MiniMapStateChanged", "MiniMapStateChanged", "MiniMapStateChangedQuery", "SimpleCallinResult", "ignore", 31u},
+	{"ModuleFault", "ModuleFault", "ModuleFaultQuery", "SimpleCallinResult", "ignore", 26u},
 	{"MouseMove", "MouseMove", "MouseMoveQuery", "BoolCallinResult", "or-true", 63u},
 	{"MousePress", "MousePress", "MousePressQuery", "BoolCallinResult", "or-true", 63u},
 	{"MouseRelease", "MouseRelease", "MouseReleaseQuery", "MouseReleaseResult", "ignore", 63u},

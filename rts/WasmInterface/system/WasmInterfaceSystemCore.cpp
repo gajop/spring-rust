@@ -618,19 +618,28 @@ void WasmInterfaceSystem::RemoveFaultedModules()
 				unitScriptEngine->RemoveCusBackend(module.host);
 		}
 	}
-	for (const CoreModuleRecord& module : coreModules) {
-		if (!shouldRemove(module))
+	// Every fault is logged and reported once, whether the module is unloaded
+	// now or, a synced one beside the simulation thread, stays inert.
+	for (CoreModuleRecord& module : coreModules) {
+		if (module.faultReported || !WasmCoreHost::ModuleFaulted(module.descriptor.name))
 			continue;
-		const std::string reason = WasmCoreHost::FaultReason(module.host);
+		module.faultReported = true;
+		ModuleFaultReport report;
+		report.module = module.descriptor.name;
+		report.environment = std::string(WasmEnvironmentMatrix::Name(module.descriptor.environment));
+		report.synced = WasmEnvironmentMatrix::Policy(module.descriptor.environment).synced;
+		report.reason = WasmCoreHost::FaultReason(module.host);
+		report.message = WasmCoreHost::AbortMessage(module.host);
 		LOG_L(L_WARNING, "Core Wasm module %s was deregistered due to fault: %s",
-			module.descriptor.name.c_str(), reason.c_str());
-		if (reason.find("host-work budget exhausted") != std::string::npos) {
+			report.module.c_str(), report.reason.c_str());
+		if (report.reason.find("host-work budget exhausted") != std::string::npos) {
 			LOG_L(L_WARNING, "Core Wasm module %s made more than %llu units of engine calls in one "
 				"frame (one per call, plus the size of list and string arguments). Spread the "
 				"work over frames, or raise the limit with the wasm_host_work_limit mod option.",
-				module.descriptor.name.c_str(),
+				report.module.c_str(),
 				static_cast<unsigned long long>(runtime->Config().hostWorkLimit));
 		}
+		faultReports.push_back(std::move(report));
 	}
 	for (const CoreModuleRecord& module : coreModules) {
 		if (shouldRemove(module) && module.host != nullptr)

@@ -1,6 +1,6 @@
 {
-  "total": 133,
-  "executable_total": 133,
+  "total": 134,
+  "executable_total": 134,
   "verified_total": 0,
   "by_class": {
     "generated-direct": 27,
@@ -10,7 +10,7 @@
     "generated-fixed-flattened-ignored-result": 4,
     "generated-packed-result": 3,
     "generated-shared-scratch": 11,
-    "generated-shared-scratch-ignored-result": 13,
+    "generated-shared-scratch-ignored-result": 14,
     "specialized": 8
   },
   "executable": [
@@ -1168,6 +1168,20 @@
         "ui"
       ],
       "class": "generated-direct-ignored-result",
+      "verified": false,
+      "reason": null
+    },
+    {
+      "name": "ModuleFault",
+      "query": "ModuleFaultQuery",
+      "result": "SimpleCallinResult",
+      "aggregation": "ignore",
+      "environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "class": "generated-shared-scratch-ignored-result",
       "verified": false,
       "reason": null
     },

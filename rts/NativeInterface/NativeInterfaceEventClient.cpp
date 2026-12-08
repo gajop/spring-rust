@@ -595,6 +595,7 @@ void NativeInterfaceEventClient::LoadSymbols() {
 	LOAD_SYMBOL(CommandNotify);
 	LOAD_SYMBOL(AddConsoleLine);
 	LOAD_SYMBOL(GotChatMsg);
+	LOAD_OPTIONAL_SYMBOL(ModuleFault);
 	LOAD_SYMBOL(GroupChanged);
 	LOAD_SYMBOL(MiniMapRotationChanged);
 	LOAD_SYMBOL(MiniMapStateChanged);
@@ -2817,6 +2818,14 @@ bool NativeInterfaceEventClient::AddConsoleLine(const std::string& msg, const st
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
+}
+
+void NativeInterfaceEventClient::ModuleFault(const ModuleFaultQuery& query) {
+	DispatchWasmCallin(CoreCallinOf("ModuleFault"), &query, false);
+	if (m_ModuleFaultFuncPtr && m_initialized) {
+		SimpleCallinResult result = {};
+		INVOKE_NATIVE(m_ModuleFaultFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	}
 }
 
 bool NativeInterfaceEventClient::GotChatMsg(const std::string& msg, int playerID) {

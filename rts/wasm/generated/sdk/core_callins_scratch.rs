@@ -528,6 +528,26 @@ macro_rules! export_map_draw_cmd {
     };
 }
 
+/// Export `ModuleFault` through the shared-scratch Core ABI.
+#[macro_export]
+macro_rules! export_module_fault {
+    ($handler:path) => {
+        #[cfg(target_arch = "wasm32")]
+        #[unsafe(export_name = "spring:callin/module-fault")]
+        pub extern "C" fn __spring_wasm_core_callin_module_fault(used_bytes: i32) {
+            let bytes = match __spring_core_callin_scratch_view(used_bytes) { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let mut reader = $crate::generated::__core_callin_scratch_wire::Reader::new(bytes);
+            let name = match reader.bytes() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let environment = match reader.bytes() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let reason = match reader.bytes() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let message = match reader.bytes() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let synced = match reader.boolean() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            if !reader.finish() { core::arch::wasm32::unreachable(); }
+            $handler(name, environment, reason, message, synced);
+        }
+    };
+}
+
 /// Export `RecvFromSynced` through the shared-scratch Core ABI.
 #[macro_export]
 macro_rules! export_recv_from_synced {
@@ -657,4 +677,4 @@ macro_rules! export_unit_command {
 
 
 #[doc(hidden)]
-pub const __GENERATED_SCRATCH_CALLIN_COUNT: usize = 24;
+pub const __GENERATED_SCRATCH_CALLIN_COUNT: usize = 25;
