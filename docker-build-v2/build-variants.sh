@@ -10,6 +10,8 @@
 #   asan  -> build-{arch}-linux-asan/install
 #            AddressSanitizer, no Tracy, no mimalloc (so ASan sees every C++
 #            allocation). For debugging memory errors; do not profile it.
+#   tsan  -> build-{arch}-linux-tsan/install
+#            ThreadSanitizer, no Tracy, no mimalloc. For debugging data races.
 #
 # The variants share the ccache, and each is an ordinary build.sh build, so a
 # single variant can also be rebuilt later with
@@ -32,8 +34,10 @@ VARIANTS_HELP="Engine builds (point your game/launcher at the install directory)
            memory corruption; several times slower, never use it for timing.
            Leak reports at exit are on; the engine's known third-party leaks are
            suppressed by the binary itself (LeakSanitizerSuppressions.h).
+  tsan     build-{arch}-linux-tsan/install   (this script)
+           ThreadSanitizer, no Tracy, no mimalloc. Use when debugging races.
 
-Variants built by this script: tracy, asan (default: both)."
+Variants built by this script: tracy, asan, tsan (default: tracy and asan)."
 
 declare -A VARIANT_FLAGS=(
 	# Frame pointers let perf unwind with --call-graph fp through Wasm JIT
@@ -41,6 +45,7 @@ declare -A VARIANT_FLAGS=(
 	# for JIT code), at a small cost that only this variant pays.
 	[tracy]="-DTRACY_ENABLE=ON -DTRACY_ON_DEMAND=ON -DTRACY_NO_CRASH_HANDLER=ON -DCMAKE_CXX_FLAGS_RELWITHDEBINFO=-O3\ -g\ -DNDEBUG\ -fno-omit-frame-pointer\ -mno-omit-leaf-frame-pointer -DCMAKE_C_FLAGS_RELWITHDEBINFO=-O3\ -g\ -DNDEBUG\ -fno-omit-frame-pointer\ -mno-omit-leaf-frame-pointer"
 	[asan]="-DUSE_ASAN=ON -DUSE_MIMALLOC=OFF -DTRACY_ENABLE=OFF"
+	[tsan]="-DUSE_TSAN=ON -DUSE_MIMALLOC=OFF -DTRACY_ENABLE=OFF"
 )
 
 case $(uname -m) in
