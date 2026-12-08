@@ -482,7 +482,29 @@ public:
 		return ~replaced;
 	}
 
+	// Every module still running hears of a module the engine stopped: the
+	// Wasm ones through the managed client, the scoped native ones directly.
+	void ReportModuleFault(const WasmInterfaceSystem::ModuleFaultReport& fault) {
+		const ModuleFaultQuery query = {
+			.name = fault.module.c_str(),
+			.environment = fault.environment.c_str(),
+			.reason = fault.reason.c_str(),
+			.message = fault.message.c_str(),
+			.synced = fault.synced,
+		};
+		if (eventClient)
+			eventClient->ModuleFault(query);
+		for (auto& module : scopedModules) {
+			if (module.environment != WasmEnvironment::RulesSynced)
+				module.client->ModuleFault(query);
+		}
+	}
+
+	// Faults reported by the last Update, for the caller's policy.
+	std::vector<WasmInterfaceSystem::ModuleFaultReport> faults;
+
 	void Update() {
+		faults.clear();
 		if (reloadRequested && SimRenderBridge::IsRunning()) {
 			LOG("[ReloadNativeModules] Restart with SimRenderOverlap disabled to reload native modules.");
 			reloadRequested = false;
@@ -498,6 +520,10 @@ public:
 			}
 		}
 		wasmSystem->Update();
+		for (auto& fault : wasmSystem->TakeFaultReports()) {
+			ReportModuleFault(fault);
+			faults.push_back(std::move(fault));
+		}
 		if (wasmReloadRequested) {
 			wasmReloadRequested = false;
 			std::string error;
@@ -684,8 +710,37 @@ bool NativeInterfaceSystem::ReloadWasmModules(std::string_view selection)
 }
 
 void NativeInterfaceSystem::Update() {
-	if (!StopAfterNativeFault())
-		pImpl->Update();
+	if (StopAfterNativeFault())
+		return;
+	pImpl->Update();
+	StopAfterSyncedWasmFault();
+}
+
+// SPRING_EXIT_ON_SYNCED_FAULT=1: a run nobody watches (a test, a tool, an
+// agent) ends with a failing exit code when a synced module faults, rather
+// than going on with no rules or waiting on whatever the game shows a player.
+// The modules still running have already been told (ModuleFault), so a game
+// can log its own account first.
+bool NativeInterfaceSystem::StopAfterSyncedWasmFault()
+{
+	static const bool exitOnFault = [] {
+		const char* value = std::getenv("SPRING_EXIT_ON_SYNCED_FAULT");
+		return value != nullptr && *value != '\0' && std::string_view(value) != "0";
+	}();
+	if (!exitOnFault)
+		return false;
+	const auto& faults = pImpl->faults;
+	const auto fault = std::find_if(faults.begin(), faults.end(),
+		[](const auto& report) { return report.synced; });
+	if (fault == faults.end())
+		return false;
+	LOG_L(L_ERROR, "Ending the run after a synced module fault (SPRING_EXIT_ON_SYNCED_FAULT): "
+		"module %s (%s): %s%s%s", fault->module.c_str(), fault->environment.c_str(),
+		fault->reason.c_str(), fault->message.empty() ? "" : "\n  module's message: ",
+		fault->message.c_str());
+	spring::exitCode = spring::EXIT_CODE_FAILURE;
+	gu->globalQuit = true;
+	return true;
 }
 
 void NativeInterfaceSystem::Tick(std::uint32_t frame)

@@ -241,6 +241,7 @@ struct WasmCoreHost::Backend {
 	recoil::wasm::core::RawExport jobResultCapacity;
 #endif
 	std::string faultReason;
+	std::string abortMessage;
 #if defined(RECOIL_WASMTIME_AVAILABLE)
 	recoil::wasm::core::RawExport cusInit;
 	recoil::wasm::core::RawExport cusInvoke;
@@ -2036,6 +2037,22 @@ void WasmCoreHost::FaultHost(WasmCoreHost* host, std::string reason)
 {
 	if (host != nullptr)
 		host->Fault(std::move(reason));
+}
+
+void WasmCoreHost::SetAbortMessage(WasmCoreHost* host, std::string message)
+{
+	if (host == nullptr || message.empty())
+		return;
+	std::lock_guard registryLock(RegistryMutex());
+	if (host->backend == nullptr || host->backend->hot.faulted || !host->backend->abortMessage.empty())
+		return;
+	host->backend->abortMessage = std::move(message);
+}
+
+std::string WasmCoreHost::AbortMessage(const WasmCoreHost* host)
+{
+	std::lock_guard registryLock(RegistryMutex());
+	return host != nullptr && host->backend != nullptr ? host->backend->abortMessage : std::string();
 }
 
 bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan,

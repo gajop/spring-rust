@@ -153,6 +153,27 @@ For synced environments, peers must agree on:
 
 Callin fan-out uses that order.
 
+## Module faults
+
+A module that traps, runs past a limit (the host-work budget) or stops itself is faulted: the
+engine stops dispatching to it and unloads it. A synced module faulted while the simulation runs
+on its own thread (`SimRenderOverlap`) stays loaded but inert until the match ends. Either way the
+engine logs `Core Wasm module <name> was deregistered due to fault: <reason>` once.
+
+- `spring:fault/abort(text, length)`, every environment: the module stops at once and the engine
+  keeps the text (at most 4 KiB, cut at a UTF-8 character) as the fault's own account; the
+  reason reads `<callin>: ... module aborted: <first line>`. `spring-addons`' panic hook passes
+  the panic (`panicked at <file>:<line>:<column>:\n<message>`) when built with
+  `--cfg spring_fault_abort`; an engine without the import refuses a module that imports it.
+- `ModuleFault` callin (rules-unsynced, gaia-unsynced, ui; native modules too): `name`,
+  `environment`, `reason`, `message` (the module's account, empty when it gave none) and
+  `synced`. Sent once per fault, on the main thread at the next `Update`, to the modules still
+  running, with `SimRenderOverlap` on or off.
+- `SPRING_EXIT_ON_SYNCED_FAULT=1` (environment variable, for runs nobody watches): after the
+  `ModuleFault` callins of a synced fault, the engine logs
+  `Ending the run after a synced module fault ...` with the module, its reason and its message,
+  and quits with a failing exit code.
+
 ## Callin applicability
 
 The canonical callin inventory declares the environments that receive each callin.

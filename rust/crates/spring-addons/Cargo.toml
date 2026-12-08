@@ -14,6 +14,8 @@ spring = { package = "spring-sdk", path = "../spring-sdk" }
 
 [lints.rust]
 warnings = "deny"
+# `spring_fault_abort`: the panic hook stops the module through `spring:fault/abort`.
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(spring_fault_abort)"] }
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

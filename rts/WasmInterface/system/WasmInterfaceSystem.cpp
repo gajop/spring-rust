@@ -251,6 +251,7 @@ void WasmInterfaceSystem::UnloadAll()
 	}
 	coreModules.clear();
 	simModules.clear();
+	faultReports.clear();
 	InvalidateSubscribers();
 }
 
@@ -314,6 +315,11 @@ void WasmInterfaceSystem::Update()
 	if (WasmCoreHost::PendingFaults() == 0)
 		return;
 	RemoveFaultedModules();
+}
+
+std::vector<WasmInterfaceSystem::ModuleFaultReport> WasmInterfaceSystem::TakeFaultReports()
+{
+	return std::exchange(faultReports, {});
 }
 
 void WasmInterfaceSystem::ShutdownAndClearModule(CoreModuleRecord& module)

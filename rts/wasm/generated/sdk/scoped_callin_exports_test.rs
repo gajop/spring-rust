@@ -234,6 +234,8 @@ fn handler_mini_map_rotation_changed(module:&Fixture,_spring:&mut spring_sdk::Sp
 spring_sdk::export_mini_map_rotation_changed!(MODULE_RULES_SYNCED,handler_mini_map_rotation_changed);
 fn handler_mini_map_state_changed(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesSynced>,_arg0:bool,_arg1:bool,_arg2:bool)->spring_sdk::Result<()> {record_call(module);Ok(())}
 spring_sdk::export_mini_map_state_changed!(MODULE_RULES_SYNCED,handler_mini_map_state_changed);
+fn handler_module_fault(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesUnsynced>,_arg0:&str,_arg1:&str,_arg2:&str,_arg3:&str,_arg4:bool)->spring_sdk::Result<()> {record_call(module);Ok(())}
+spring_sdk::export_module_fault!(MODULE_RULES_UNSYNCED,handler_module_fault);
 fn handler_mouse_move(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::Menu>,_arg0:i32,_arg1:i32,_arg2:i32,_arg3:i32,_arg4:i32)->spring_sdk::Result<bool> {record_call(module);Ok(Default::default())}
 spring_sdk::export_mouse_move!(MODULE,handler_mouse_move);
 fn handler_mouse_press(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::Menu>,_arg0:i32,_arg1:i32,_arg2:i32)->spring_sdk::Result<bool> {record_call(module);Ok(Default::default())}

@@ -33,6 +33,7 @@ set(sources_engine_WasmInterface
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreConfigBindings.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreBenchmarkBindings.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreDesyncBindings.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreFaultBindings.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreVariableCallins.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/host/WasmCoreHost.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/host/WasmCoreValidation.cpp

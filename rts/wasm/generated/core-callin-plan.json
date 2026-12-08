@@ -1619,6 +1619,26 @@
       ]
     },
     {
+      "name": "ModuleFault",
+      "query": "ModuleFaultQuery",
+      "result": "SimpleCallinResult",
+      "aggregation": "ignore",
+      "environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "query_strategy": "variable-scratch",
+      "result_strategy": "empty",
+      "fixed_result_bytes": 0,
+      "scratch_query_eligible": true,
+      "packed_result_values": 0,
+      "notes": [
+        "variable payload should use one cached guest callin scratch region",
+        "ignored aggregation elides the guest result ABI"
+      ]
+    },
+    {
       "name": "MouseMove",
       "query": "MouseMoveQuery",
       "result": "BoolCallinResult",
@@ -2843,11 +2863,11 @@
     "direct": 93,
     "empty": 3,
     "fixed-wire": 11,
-    "variable-scratch": 26
+    "variable-scratch": 27
   },
   "by_result_strategy": {
     "direct": 45,
-    "empty": 80,
+    "empty": 81,
     "fixed-wire": 5,
     "manual": 3
   }

@@ -957,6 +957,17 @@
     "aggregation": "ignore"
   },
   {
+    "name": "ModuleFault",
+    "query": "ModuleFaultQuery",
+    "result": "SimpleCallinResult",
+    "environments": [
+      "rules-unsynced",
+      "gaia-unsynced",
+      "ui"
+    ],
+    "aggregation": "ignore"
+  },
+  {
     "name": "MouseMove",
     "query": "MouseMoveQuery",
     "result": "BoolCallinResult",

@@ -5775,6 +5775,51 @@ macro_rules! export_map_draw_cmd {
         }
     };
 }
+/// Shared scoped `ModuleFault` handler: `(&Module, &mut Spring, &str, &str, &str, &str, bool) -> Result<()>`.
+#[macro_export]
+macro_rules! export_module_fault {
+    ($slot:ident, $handler:path) => {
+        #[cfg(target_arch = "wasm32")] #[unsafe (export_name =
+        "spring:callin/module-fault")] pub extern "C" fn
+        __spring_wasm_core_callin_module_fault(used_bytes : i32) { let bytes = match
+        __spring_core_callin_scratch_view(used_bytes) { Some(value) => value, None =>
+        core::arch::wasm32::unreachable() }; let mut reader =
+        $crate::__callin_wire::Reader::new(bytes); let name = match reader.bytes() {
+        Some(value) => value, None => core::arch::wasm32::unreachable() }; let
+        environment = match reader.bytes() { Some(value) => value, None =>
+        core::arch::wasm32::unreachable() }; let reason = match reader.bytes() {
+        Some(value) => value, None => core::arch::wasm32::unreachable() }; let message =
+        match reader.bytes() { Some(value) => value, None =>
+        core::arch::wasm32::unreachable() }; let synced = match reader.boolean() {
+        Some(value) => value, None => core::arch::wasm32::unreachable() }; if ! reader
+        .finish() { core::arch::wasm32::unreachable(); } { let
+        value:$crate::types::callins::SimpleCallinResult
+        =$crate::module::wasm_boundary($slot .with(| slot | slot
+        .invoke_for_environment::< 26, _ > (| module, spring | { let query = { let name
+        =$crate::module::decode_string((name).to_vec()); let environment
+        =$crate::module::decode_string((environment).to_vec()); let reason
+        =$crate::module::decode_string((reason).to_vec()); let message
+        =$crate::module::decode_string((message).to_vec()); let synced = synced;
+        $crate::types::callins::ModuleFaultQuery { name, environment, reason, message,
+        synced } }; let returned =$handler (module, spring, query.name.as_ref(), query
+        .environment.as_ref(), query.reason.as_ref(), query.message.as_ref(), query
+        .synced) ?; Ok({ let () = returned;$crate::types::callins::SimpleCallinResult {}
+        }) }))); { let _ = value; } }; } #[cfg(not(target_arch = "wasm32"))] #[unsafe
+        (no_mangle)] pub unsafe extern "C" fn ModuleFault(_interface:* const
+        $crate::__sys::NativeInterface, data:* mut core::ffi::c_void, query:* const
+        $crate::__sys::ModuleFaultQuery, result:* mut $crate::__sys::SimpleCallinResult)
+        { let Some(result) = (unsafe { result.as_mut() }) else { return; }; * result =
+        Default::default(); result.error =$crate::module::error_pointer(unsafe { $slot
+        .with_host(| slot | { slot.validate_identity(data) ?; slot
+        .invoke_for_environment::< 26, _ > (| module, spring | { let query = unsafe {
+        $crate::__native_callins::decode_module_fault_query(query) } ?; let returned
+        =$handler (module, spring, query.name.as_ref(), query.environment.as_ref(), query
+        .reason.as_ref(), query.message.as_ref(), query.synced) ?; let value = { let () =
+        returned;$crate::types::callins::SimpleCallinResult {}
+        };$crate::__native_callins::encode_simple_callin_result(& value, result) }) })
+        }); }
+    };
+}
 /// Shared scoped `RecvFromSynced` handler: `(&Module, &mut Spring, &[u8]) -> Result<()>`.
 #[macro_export]
 macro_rules! export_recv_from_synced {

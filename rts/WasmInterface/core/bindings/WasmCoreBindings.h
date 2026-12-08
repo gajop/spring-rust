@@ -157,6 +157,9 @@ bool RegisterJobsImports(wasmtime_linker_t* linker, HostState* state, std::strin
 bool RegisterColumnsImports(wasmtime_linker_t* linker, HostState* state, std::string& error);
 bool RegisterDesyncImports(wasmtime_linker_t* linker, HostState* state,
 	std::string& error);
+// `spring:fault/abort`: a module stops itself with its own account of why
+// (WasmCoreFaultBindings.cpp).
+bool RegisterFaultImports(wasmtime_linker_t* linker, HostState* state, std::string& error);
 bool BindGuestMemory(HostState& state, wasmtime_context_t* context,
 	const wasmtime_instance_t& instance, std::string& error);
 
@@ -276,6 +279,8 @@ public:
 		if (!RegisterJobsImports(linker, &host, error))
 			return false;
 		if (!RegisterColumnsImports(linker, &host, error))
+			return false;
+		if (!RegisterFaultImports(linker, &host, error))
 			return false;
 		return RegisterDesyncImports(linker, &host, error);
 	}

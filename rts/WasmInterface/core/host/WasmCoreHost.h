@@ -95,6 +95,10 @@ public:
 	// Used by the out-of-line plan error paths, which must not see Backend.
 	static std::string FaultReason(const WasmCoreHost* host);
 	static void FaultHost(WasmCoreHost* host, std::string reason);
+	// The module's own account of its fault, given through `spring:fault/abort`
+	// just before it stops; empty when it gave none. The first account stands.
+	static void SetAbortMessage(WasmCoreHost* host, std::string message);
+	static std::string AbortMessage(const WasmCoreHost* host);
 
 	// Resolved dispatch plan for one callin, or null when the guest does not
 	// export it. Callers cache this; it is stable for the module's lifetime.

@@ -111,6 +111,7 @@
     "MiniMapGeometryChanged",
     "MiniMapRotationChanged",
     "MiniMapStateChanged",
+    "ModuleFault",
     "MouseMove",
     "MousePress",
     "MouseRelease",

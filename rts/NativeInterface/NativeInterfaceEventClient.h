@@ -193,6 +193,7 @@ namespace fptr {
 	using CommandNotifyFuncPtr = void(*)(NativeInterface*, void*, const CommandNotifyQuery*, BoolCallinResult*);
 	using AddConsoleLineFuncPtr = void(*)(NativeInterface*, void*, const AddConsoleLineQuery*, BoolCallinResult*);
 	using GotChatMsgFuncPtr = void(*)(NativeInterface*, void*, const GotChatMsgQuery*, BoolCallinResult*);
+	using ModuleFaultFuncPtr = void(*)(NativeInterface*, void*, const ModuleFaultQuery*, SimpleCallinResult*);
 	using GroupChangedFuncPtr = void(*)(NativeInterface*, void*, const GroupChangedQuery*, BoolCallinResult*);
 	using DefaultCommandFuncPtr = void(*)(NativeInterface*, void*, const DefaultCommandQuery*, DefaultCommandResult*);
 	using MapDrawCmdFuncPtr = void(*)(NativeInterface*, void*, const MapDrawCmdQuery*, BoolCallinResult*);
@@ -449,6 +450,8 @@ public:
 	void HandleLuaMsg(int playerID, int script, int mode, const std::vector<std::uint8_t>& data);
 	void HandleLuaCall(const char* msg, size_t msgLength, bool synced);
 	bool GotChatMsg(const std::string& msg, int playerID);
+	/// A Wasm module the engine stopped after a fault (the ModuleFault callin).
+	void ModuleFault(const ModuleFaultQuery& query);
 
 	// NativeUnitScriptBackend implementation.  These methods are intentionally
 	// independent of the ordinary event callback fan-out: a CUS instance is
@@ -631,6 +634,7 @@ private:
 	fptr::CommandNotifyFuncPtr m_CommandNotifyFuncPtr = nullptr;
 	fptr::AddConsoleLineFuncPtr m_AddConsoleLineFuncPtr = nullptr;
 	fptr::GotChatMsgFuncPtr m_GotChatMsgFuncPtr = nullptr;
+	fptr::ModuleFaultFuncPtr m_ModuleFaultFuncPtr = nullptr;
 	fptr::GroupChangedFuncPtr m_GroupChangedFuncPtr = nullptr;
 	fptr::MapDrawCmdFuncPtr m_MapDrawCmdFuncPtr = nullptr;
 	fptr::ArchiveCallinFuncPtr m_LoadFuncPtr = nullptr;
