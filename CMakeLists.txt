@@ -306,6 +306,18 @@ if    (USE_ASAN)
 	endif (MSVC)
 endif (USE_ASAN)
 
+option(USE_TSAN "Build/link with thread sanitizer enabled" FALSE)
+if (USE_TSAN)
+	if (USE_ASAN)
+		message(FATAL_ERROR "ThreadSanitizer and AddressSanitizer cannot be combined")
+	endif ()
+	if (NOT UNIX OR MINGW OR NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$")
+		message(FATAL_ERROR "ThreadSanitizer requires GCC or Clang on a supported Unix platform")
+	endif ()
+	add_compile_options("-fsanitize=thread" "-fno-omit-frame-pointer" "-fno-optimize-sibling-calls" "-O1")
+	add_link_options("-fsanitize=thread")
+endif ()
+
 ### Tracy related stuff
 option(RECOIL_DETAILED_TRACY_ZONING "Enable additional detailed tracy zones (only enable this for testing/debugging)" FALSE)
 option(RECOIL_FRAME_STAGE_PROFILE "Compile the diagnostic frame stage clocks" OFF)
