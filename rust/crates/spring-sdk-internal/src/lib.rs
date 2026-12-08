@@ -83,6 +83,8 @@ pub mod default_interface;
 /// importing anything here makes a synced guest desync. See `desync.rs`.
 #[cfg(target_arch = "wasm32")]
 pub mod desync;
+/// A module stops itself with its own account of why (`spring:fault/abort`).
+pub mod fault;
 #[cfg(all(feature = "alloc", target_arch = "wasm32"))]
 pub mod game_options;
 #[cfg(target_arch = "wasm32")]

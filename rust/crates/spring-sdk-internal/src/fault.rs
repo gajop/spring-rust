@@ -1,5 +1,3 @@
-/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
-
 //! A Wasm module stops itself with its own account of why (`spring:fault/abort`). The engine
 //! traps the module at once and reports the text with the fault: in the trap's reason and as the
 //! `ModuleFault` callin's `message`, which the modules still running receive. Without it a Rust

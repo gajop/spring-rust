@@ -587,7 +587,7 @@ pub mod commands;
 pub mod cus;
 pub mod default_interface;
 mod exports;
-pub mod fault;
+pub use spring_sdk_internal::fault;
 pub mod jobs;
 pub mod module;
 #[cfg(not(target_arch = "wasm32"))]
