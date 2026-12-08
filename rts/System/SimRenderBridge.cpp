@@ -46,6 +46,8 @@
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
+#include "Rendering/Models/IModelParser.h"
+#include "Rendering/Models/ModelsLock.h"
 #include "Rendering/SnapshotWorldRenderer.h"
 #include "Rendering/Units/UnitDrawer.h"
 #include "Sim/Features/Feature.h"
@@ -1846,6 +1848,9 @@ void StartSimThread(CGame* gamePtr)
 		g_simPerspective = SimulationPerspective();
 		PublishLocalPerspective();
 		g_seenPerspective = g_renderPerspective.load(std::memory_order_relaxed);
+		// PreloadModels may have disabled this lock after loading. First-use upload requests
+		// and the model cache are shared again as soon as the simulation runs concurrently.
+		CModelsLock::SetThreadSafety(true);
 		readMap->StartTerrainOverlap();
 		CaptureSnapshot(gamePtr, g_snapshotMailbox.ReadBuffer());
 		g_snapshotMailbox.ReadBuffer().publishTime = spring_gettime();
@@ -2256,6 +2261,8 @@ void BeginRenderFrame(bool& gotNewSnapshot, std::vector<DeferredWasmEvent>& outE
 	gotNewSnapshot = !hold && g_snapshotMailbox.Adopt(events);
 	auto& snapshot = g_snapshotMailbox.ReadBuffer();
 	renderSnapshot = &snapshot;
+	// Adopt first so every model referenced by this publication has already requested its upload.
+	modelLoader.UploadRequestedModels();
 	for (const auto& batch : events) {
 		if (batch.telemetryPublication != snapshot.publication)
 			continue;

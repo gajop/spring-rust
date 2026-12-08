@@ -197,6 +197,7 @@ void CModelLoader::Kill()
 void CModelLoader::KillModels()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	requestedUploads.clear();
 	decltype(models){}.swap(models);
 	modelID = 0;
 }
@@ -323,8 +324,14 @@ S3DModel* CModelLoader::LoadModel(std::string name, bool preload, const Geometry
 		return model->loadStatus == S3DModel::LoadStatus::LOADED;
 	});
 
-	if (!preload)
-		Upload(model);
+	if (!preload) {
+		// A first-use unit, feature or projectile can load on the dedicated sim thread.
+		// Publish CPU geometry now, then upload on the render thread before using the snapshot.
+		if (SimRenderBridge::IsSimulationContext())
+			requestedUploads.push_back(model);
+		else
+			Upload(model);
+	}
 
 	return model;
 }
@@ -446,6 +453,19 @@ void CModelLoader::UploadLoadedModels()
 
 	LOG("[CModelLoader] %u models queued while loading uploaded before the first frame (%u vertices, %u indices in all)", static_cast<uint32_t>(loaded.size()),
 		static_cast<uint32_t>(S3DModelVAO::GetInstance().GetVertElemCount()), static_cast<uint32_t>(S3DModelVAO::GetInstance().GetIndxElemCount()));
+}
+
+void CModelLoader::UploadRequestedModels()
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	assert(Threading::IsMainThread());
+	std::vector<S3DModel*> requested;
+	{
+		auto lock = CModelsLock::GetScopedLock();
+		requested.swap(requestedUploads);
+	}
+	for (S3DModel* model: requested)
+		Upload(model);
 }
 
 uint32_t CModelLoader::UploadQueuedModels(uint32_t maxModels, uint32_t& remaining)

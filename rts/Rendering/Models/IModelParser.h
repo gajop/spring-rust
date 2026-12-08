@@ -40,6 +40,8 @@ public:
 	/// Uploads every model loaded but not yet uploaded (those a game queued while loading,
 	/// with PreloadModels = 0), so their first appearance does not upload mid-game.
 	void UploadLoadedModels();
+	/// Upload first-use models requested by the simulation before consuming its render snapshot.
+	void UploadRequestedModels();
 	/// Uploads at most `maxModels` of the models a game queued with `PreloadModel` that have finished
 	/// loading on the loading threads, without waiting for the ones still loading, so a game spreads
 	/// the uploads (and the model buffer's growth) over frames. `remaining` counts the queued models
@@ -82,6 +84,8 @@ private:
 	std::vector<std::shared_future<void>> preloadFutures;
 
 	std::vector<S3DModel> models;
+	// Protected by CModelsLock. Only the render thread consumes requests or reads uploaded state.
+	std::vector<S3DModel*> requestedUploads;
 	std::vector< std::pair<std::string, std::string> > errors;
 
 	// all unique models loaded so far
