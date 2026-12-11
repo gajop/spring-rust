@@ -215,7 +215,7 @@ static std::unordered_map<uint32_t, NativeVAO> nativeVAOs;
 static std::unordered_map<uint32_t, NativeVBO> nativeVBOs;
 static std::unordered_map<uint32_t, std::shared_ptr<CglFont>> nativeFonts;
 static uint32_t nativeTextureCounter = 0;
-static std::bitset<CGlobalRendering::MAX_TEXTURE_UNITS> shadowSamplerUnits;
+static std::bitset<CGlobalRendering::MAX_TEXTURE_UNITS> depthCompareUnits;
 static uint32_t nativeAtlasCounter = 0;
 static uint32_t nativeDisplayListCounter = 0;
 static uint32_t nativeQueryCounter = 0;
@@ -1853,58 +1853,90 @@ static void DeleteTextureFBO(const GfxTextureNameQuery* query, GfxBoolResult* re
 	result->value = true;
 }
 
-static void BindTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
+// Samplers of the units bound by BindDepthTexture, one a unit, made on first use.
+static GLuint depthCompareSamplers[CGlobalRendering::MAX_TEXTURE_UNITS];
+
+// The one body of BindTexture and BindDepthTexture. `depthCompare` binds the depth texture with
+// hardware comparison (a sampler2DShadow reads it): a sampler object of the unit, taking the
+// texture's own wrap, filter and border as they are at this bind, with LEQUAL comparison, so the
+// texture's parameters stay the owner's and its filtering changes (the shadow presets') apply at
+// the next bind.
+static void BindTextureOnUnit(const char* name, int32_t texNum, bool enable, bool depthCompare, GfxBoolResult* result)
 {
 	result->error = nullptr;
 	result->value = false;
 
 	ResolvedTexture texture;
 	GLuint sampler = 0;
-	const bool compareShadow = query->name != nullptr && std::strcmp(query->name, "$shadow_compare") == 0;
-	if (compareShadow) {
-		if (!GLAD_GL_VERSION_3_3 && !GLAD_GL_ARB_sampler_objects) {
-			result->error = &NOT_READY_ERROR;
-			return;
-		}
-		texture.target = GL_TEXTURE_2D;
-		texture.id = shadowHandler.GetShadowTextureID();
-		if (query->enable && (sampler = shadowHandler.GetComparisonSampler()) == 0) {
-			result->error = &NOT_READY_ERROR;
-			return;
-		}
-	} else if (!query->enable && (query->name == nullptr || query->name[0] == '\0')) {
+	if (depthCompare && enable && !GLAD_GL_VERSION_3_3 && !GLAD_GL_ARB_sampler_objects) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+	if (!enable && (name == nullptr || name[0] == '\0')) {
 		// The unnamed disable is the equivalent of Lua's gl.Texture(false).
 		texture.target = GL_TEXTURE_2D;
-	} else if (!ResolveTexture(query->name, texture)) {
+	} else if (!ResolveTexture(name, texture)) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
+	if (depthCompare && enable && texture.target != GL_TEXTURE_2D) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
 
-	const bool switchUnit = query->texNum >= 0;
+	const bool switchUnit = texNum >= 0;
 	if (switchUnit) {
-		if (!IsValidTextureUnit(query->texNum)) {
+		if (!IsValidTextureUnit(texNum)) {
 			result->error = &INVALID_ARGUMENT_ERROR;
 			return;
 		}
-		glActiveTexture(GL_TEXTURE0 + query->texNum);
+		glActiveTexture(GL_TEXTURE0 + texNum);
 	}
 
 	// Only 2D texturing uses the fixed-function enable state, matching LuaMatTexture.
 	// Array and multisample targets are shader bindings, not glEnable capabilities.
 	if (texture.target == GL_TEXTURE_2D)
-		query->enable ? glEnable(texture.target) : glDisable(texture.target);
-	glBindTexture(texture.target, query->enable ? texture.id : 0);
+		enable ? glEnable(texture.target) : glDisable(texture.target);
+	glBindTexture(texture.target, enable ? texture.id : 0);
 
-	// Comparison belongs to this binding. Leave units untouched if we never installed it.
-	if (compareShadow || shadowSamplerUnits.any()) {
-		GLint textureUnit = query->texNum;
-		if (!switchUnit) {
-			glGetIntegerv(GL_ACTIVE_TEXTURE, &textureUnit);
-			textureUnit -= GL_TEXTURE0;
+	GLint textureUnit = texNum;
+	if (!switchUnit) {
+		glGetIntegerv(GL_ACTIVE_TEXTURE, &textureUnit);
+		textureUnit -= GL_TEXTURE0;
+	}
+
+	if (depthCompare && enable) {
+		GLint depthBits = 0;
+		glGetTexLevelParameteriv(texture.target, 0, GL_TEXTURE_DEPTH_SIZE, &depthBits);
+		if (depthBits <= 0 || !IsValidTextureUnit(textureUnit)) {
+			glBindTexture(texture.target, 0);
+			if (switchUnit)
+				glActiveTexture(GL_TEXTURE0);
+			result->error = &INVALID_ARGUMENT_ERROR;
+			return;
 		}
-		if (IsValidTextureUnit(textureUnit) && (compareShadow || shadowSamplerUnits.test(textureUnit))) {
+		GLuint& unitSampler = depthCompareSamplers[textureUnit];
+		if (unitSampler == 0)
+			glGenSamplers(1, &unitSampler);
+		for (const GLenum param : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) {
+			GLint value = 0;
+			glGetTexParameteriv(texture.target, param, &value);
+			glSamplerParameteri(unitSampler, param, value);
+		}
+		float border[4];
+		glGetTexParameterfv(texture.target, GL_TEXTURE_BORDER_COLOR, border);
+		glSamplerParameterfv(unitSampler, GL_TEXTURE_BORDER_COLOR, border);
+		glSamplerParameteri(unitSampler, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+		glSamplerParameteri(unitSampler, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
+		sampler = unitSampler;
+	}
+
+	// The comparison sampler belongs to the depth binding: any later bind of the unit (and the
+	// disable) removes it. Leave units untouched if we never installed one.
+	if (depthCompare || depthCompareUnits.any()) {
+		if (IsValidTextureUnit(textureUnit) && (depthCompare || depthCompareUnits.test(textureUnit))) {
 			glBindSampler(textureUnit, sampler);
-			shadowSamplerUnits.set(textureUnit, sampler != 0);
+			depthCompareUnits.set(textureUnit, sampler != 0);
 		}
 	}
 
@@ -1912,6 +1944,16 @@ static void BindTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
 		glActiveTexture(GL_TEXTURE0);
 
 	result->value = true;
+}
+
+static void BindTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
+{
+	BindTextureOnUnit(query->name, query->texNum, query->enable, false, result);
+}
+
+static void BindDepthTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
+{
+	BindTextureOnUnit(query->name, query->texNum, query->enable, true, result);
 }
 
 static void TextureInfo(const GfxTextureNameQuery* query, GfxTextureInfoResult* result)
@@ -5957,11 +5999,14 @@ static void Billboard(const GfxEmptyQuery*, GfxEmptyResult* result)
 
 void CleanupNativeGfxResources()
 {
-	for (size_t unit = 0; unit < shadowSamplerUnits.size(); ++unit) {
-		if (shadowSamplerUnits.test(unit))
+	for (size_t unit = 0; unit < depthCompareUnits.size(); ++unit) {
+		if (depthCompareUnits.test(unit))
 			glBindSampler(unit, 0);
+		if (depthCompareSamplers[unit] != 0)
+			glDeleteSamplers(1, &depthCompareSamplers[unit]);
+		depthCompareSamplers[unit] = 0;
 	}
-	shadowSamplerUnits.reset();
+	depthCompareUnits.reset();
 
 	// VAOs reference VBOs; neither may survive the context. Model VBO wrappers
 	// borrow their buffer and destroy only the buffers they actually own.
@@ -6256,4 +6301,5 @@ const GfxApi GFX_API = {
 	.PreloadTexture = ProfiledHostCall<PreloadTexture>(),
 	.TexturePreloadState = ProfiledHostCall<TexturePreloadState>(),
 	.DrawElementsIndirectVAO = ProfiledHostCall<DrawElementsIndirectVAO>(),
+	.BindDepthTexture = ProfiledHostCall<BindDepthTexture>(),
 };

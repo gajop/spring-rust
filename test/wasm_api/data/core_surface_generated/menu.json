@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 593,
+  "callout_count": 595,
   "callouts": [
     {
       "class": "fixed",
@@ -1204,6 +1204,12 @@
     },
     {
       "class": "variable-input-borrowed",
+      "function": "BindDepthTexture",
+      "module": "gfx",
+      "signature": "i32,i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
       "function": "BindImageTexture",
       "module": "gfx",
       "signature": "i32,i32,i32,i32,i32,i32,i32->i32"
@@ -1525,6 +1531,12 @@
       "function": "DrawArraysVAO",
       "module": "gfx",
       "signature": "i32,i32,i32,i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "DrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -4127,5 +4139,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 643
+  "surface_count": 645
 }

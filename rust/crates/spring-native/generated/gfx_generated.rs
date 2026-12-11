@@ -4423,4 +4423,22 @@ impl<'a> Gfx<'a> {
         }
     }
 
+    pub fn bind_depth_texture(&self, name: &str, tex_num: i32, enable: bool) -> Result<bool, Error> {
+        unsafe {
+            let name_cstr = std::ffi::CString::new(name).map_err(|_| Error::invalid_argument("name"))?;
+            let query = sys::GfxTextureBindQuery {
+                name: name_cstr.as_ptr(),
+                texNum: tex_num,
+                enable,
+            };
+            let mut result = MaybeUninit::<sys::GfxBoolResult>::zeroed();
+            let func = self.api.BindDepthTexture.expect("BindDepthTexture function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.value
+            })
+        }
+    }
+
 }

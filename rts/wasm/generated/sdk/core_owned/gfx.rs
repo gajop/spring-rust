@@ -1892,6 +1892,16 @@
         }
 
         #[inline]
+        pub fn bind_depth_texture(name: &str, tex_num: i32, enable: bool) -> Result<bool> {
+            let mut __core_string_0_scratch = [0u8; 256];
+            let __core_string_0_buf = match super::write_cstr(name, &mut __core_string_0_scratch) {
+                Some(s) => super::CStrBuf::Stack(s),
+                None => super::CStrBuf::Heap(super::str_to_cstr_heap(name)?),
+            };
+            crate::generated::borrowed::gfx::bind_depth_texture(__core_string_0_buf.as_cstr(), tex_num, enable)
+        }
+
+        #[inline]
         pub fn bind_image_texture(unit: u32, name: &str, level: i32, layer: i32, layered: bool, access: u32, format: u32) -> Result<()> {
             let mut __core_string_1_scratch = [0u8; 256];
             let __core_string_1_buf = match super::write_cstr(name, &mut __core_string_1_scratch) {

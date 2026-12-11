@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1453
+- callouts: 1456
 
 ## Modules
 
@@ -41,7 +41,7 @@
 | `tracing` | 7 |
 | `utils` | 7 |
 | `unsynced_ctrl` | 90 |
-| `gfx` | 249 |
+| `gfx` | 251 |
 | `lights` | 7 |
 | `icons` | 6 |
 | `markers` | 6 |
@@ -62,7 +62,7 @@
 | `unit_script` | 1 |
 | `synced_random` | 4 |
 | `unsynced_random` | 4 |
-| `unit_rendering` | 24 |
+| `unit_rendering` | 25 |
 | `object_rendering` | 12 |
 
 ## `units_query`
@@ -870,6 +870,7 @@
 | `BeginText` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `Billboard` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `BindBufferRangeVBO` | i32,i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `BindDepthTexture` | i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `BindImageTexture` | i32,i32,i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `BindTexture` | i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `BlendEquation` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
@@ -924,6 +925,7 @@
 | `DispatchCompute` | i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `DownloadVBO` | i32,i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `DrawArraysVAO` | i32,i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `DrawElementsIndirectVAO` | i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `DrawElementsVAO` | i32,i32,i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `DrawFuncAtUnit` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `DrawGroundCircle` | f32,i32,i32,f32,f32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
@@ -1760,6 +1762,7 @@
 | `GetCameraVectors` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetFeaturesInScreenRectangle` | f32,f32,f32,f32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetFrustumPlanes` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetProjectileViewPosition` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetUnitAlwaysUpdateMatrix` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetUnitDrawFlag` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetUnitEngineDrawMask` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |

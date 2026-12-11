@@ -608,6 +608,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:gfx", "begin-text", "i32->i32", 122u},
     {"spring:gfx", "billboard", "i32->i32", 122u},
     {"spring:gfx", "bind-buffer-range-vbo", "i32,i32,i32,i32,i32,i32->i64", 122u},
+    {"spring:gfx", "bind-depth-texture", "i32,i32,i32->i64", 122u},
     {"spring:gfx", "bind-image-texture", "i32,i32,i32,i32,i32,i32,i32->i32", 122u},
     {"spring:gfx", "bind-texture", "i32,i32,i32->i64", 122u},
     {"spring:gfx", "blend-equation", "i32->i32", 122u},
