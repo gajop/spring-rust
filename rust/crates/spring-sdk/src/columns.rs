@@ -277,6 +277,14 @@ impl UnitColumn {
         )
     }
 
+    /// Written only, never read (the per-unit setters): get-units refuses them.
+    const fn set_only(self) -> bool {
+        matches!(
+            self,
+            Self::MoveCtrlVelocity | Self::Direction | Self::WeaponAimReady
+        )
+    }
+
     const fn settable(self) -> bool {
         matches!(
             self,
@@ -363,7 +371,7 @@ impl<E: Game> Columns<'_, '_, E> {
         out: &mut [f32],
         found: Option<&mut [u8]>,
     ) -> Result<usize> {
-        if !property.floats() || property.settable() {
+        if !property.floats() || property.set_only() {
             return invalid();
         }
         // f32 and u32 share size and alignment; the engine writes IEEE bits
@@ -382,7 +390,7 @@ impl<E: Game> Columns<'_, '_, E> {
         found: Option<&mut [u8]>,
     ) -> Result<usize> {
         if property.floats()
-            || property.settable()
+            || property.set_only()
             || matches!(
                 property,
                 UnitColumn::WeaponTarget | UnitColumn::CurrentCommand | UnitColumn::CommandQueue
@@ -405,7 +413,7 @@ impl<E: Game> Columns<'_, '_, E> {
         planes: &mut [u32],
         found: Option<&mut [u8]>,
     ) -> Result<usize> {
-        if property.settable() {
+        if property.set_only() {
             return invalid();
         }
         check_shape(property, units.len(), planes.len(), found.as_deref(), arg)?;
@@ -678,7 +686,7 @@ impl<E: Game> Columns<'_, '_, E> {
         };
         if fields.is_empty()
             || fields.0 & !((2u32 << LAST_PROPERTY) - 2) != 0
-            || fields.iter().any(|p| p.settable())
+            || fields.iter().any(|p| p.set_only())
             || fields.iter().count() != fields.0.count_ones() as usize
             || out.len() != fields.planes(shared) * count
             || found.as_deref().is_some_and(|f| f.len() != count)
