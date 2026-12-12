@@ -894,68 +894,53 @@ CUnit* CGameHelper::GetClosestEnemyUnit(const CUnit* excludeUnit, const float3& 
 
 namespace {
 	/**
-	 * The enemies of one ally team that Filter::Enemy_InLos passes, filed under
-	 * every quad each is in (CUnit::quads), as GetClosestEnemyUnit reads them.
+	 * The enemies of one ally team that Filter::Enemy_InLos passes, per quad in
+	 * QueryUnits' team and insertion order, filed the first time a query of the
+	 * batch visits the quad and read again by the batch's later queries.
 	 */
 	struct VisibleEnemies {
 		struct Entry { float3 midPos; CUnit* unit; };
 
-		std::vector<Entry> entries;       // grouped by quad
-		std::vector<std::uint32_t> first; // per quad: where its entries start
-		std::vector<std::uint32_t> count; // per quad: how many (0 where stamp is old)
-		std::vector<std::uint32_t> stamp; // per quad: the build that filled it
-		std::vector<int> touched;
-		std::uint32_t build = 0;
+		std::vector<Entry> entries;       // each filed quad's run, in filing order
+		std::vector<std::uint32_t> first; // per quad: where its run starts
+		std::vector<std::uint32_t> count; // per quad: its length
+		std::vector<std::uint32_t> stamp; // per quad: the batch that filed it
+		std::uint32_t batch = 0;
+		int allyTeam = -1;
 
-		void Build(int allyTeam) {
+		void Reset(int team) {
 			const size_t quads = size_t(quadField.GetNumQuadsX()) * quadField.GetNumQuadsZ();
 			if (stamp.size() != quads) {
 				first.assign(quads, 0);
 				count.assign(quads, 0);
 				stamp.assign(quads, 0);
-				build = 0;
+				batch = 0;
 			}
-			if (++build == 0) {
+			if (++batch == 0) {
 				std::fill(stamp.begin(), stamp.end(), 0);
-				build = 1;
+				batch = 1;
 			}
-			touched.clear();
 			entries.clear();
-
-			Filter::Enemy_InLos filter(nullptr, allyTeam);
-			const auto& units = unitHandler.GetActiveUnits();
-			// count per quad
-			for (CUnit* u: units) {
-				if (!filter.Team(u->allyteam) || !filter.Unit(u))
-					continue;
-				for (const int q: u->quads) {
-					if (stamp[q] != build) {
-						stamp[q] = build;
-						count[q] = 0;
-						touched.push_back(q);
-					}
-					++count[q];
-				}
-			}
-			std::uint32_t at = 0;
-			for (const int q: touched) {
-				first[q] = at;
-				at += count[q];
-				count[q] = 0;
-			}
-			entries.resize(at);
-			for (CUnit* u: units) {
-				if (!filter.Team(u->allyteam) || !filter.Unit(u))
-					continue;
-				for (const int q: u->quads)
-					entries[first[q] + count[q]++] = {u->midPos, u};
-			}
+			allyTeam = team;
 		}
 
 		template<typename Visit>
-		void Quad(int q, Visit&& visit) const {
-			if (stamp[q] != build)
-				return;
+		void Quad(int q, Visit&& visit) {
+			if (stamp[q] != batch) {
+				stamp[q] = batch;
+				first[q] = entries.size();
+				Filter::Enemy_InLos filter(nullptr, allyTeam);
+				const auto& quad = quadField.GetQuad(q);
+				for (int t = 0; t < teamHandler.ActiveAllyTeams(); ++t) {
+					if (!filter.Team(t))
+						continue;
+					for (CUnit* u: quad.teamUnits[t]) {
+						if (filter.Unit(u))
+							entries.push_back({u->midPos, u});
+					}
+				}
+				count[q] = entries.size() - first[q];
+			}
 			for (std::uint32_t i = first[q], end = first[q] + count[q]; i < end; ++i)
 				visit(entries[i]);
 		}
@@ -989,7 +974,7 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 			continue;
 		}
 		if (built != unit->allyteam) {
-			enemies.Build(unit->allyteam);
+			enemies.Reset(unit->allyteam);
 			built = unit->allyteam;
 		}
 
