@@ -1,0 +1,227 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+// Direct unit access for the spring:columns bindings in a synced module: each
+// entry reads (or writes) the unit itself, looked up once, with the per-unit
+// imports' synced semantics, rather than running their native call (lookup,
+// visibility, per-call checks and result structs) per property.
+
+#include "WasmCoreColumns.h"
+
+#include <utility>
+
+#include "NativeInterface/WasmUiVisibility.h"
+#include "Sim/MoveTypes/ScriptMoveType.h"
+#include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
+#include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitChangeLog.h"
+#include "Sim/Units/UnitDef.h"
+#include "Sim/Units/UnitHandler.h"
+#include "Sim/Weapons/Weapon.h"
+#include "System/SimRenderBridge.h"
+
+namespace recoil::wasm::core::columns {
+namespace {
+
+constexpr std::uint8_t InternalOrderOption = 1u << 3;
+
+bool Active()
+{
+	return !WasmUiVisibility::Active() && SimRenderBridge::RenderSnapshotPtr() == nullptr;
+}
+
+const void* Find(std::int32_t unitID)
+{
+	// a negative ID wraps past MaxUnits: no unit
+	return unitHandler.GetUnit(static_cast<unsigned int>(unitID));
+}
+
+int Read(const void* object, UnitColumn property, std::int32_t arg, const Planes& out, std::uint32_t i)
+{
+	const auto* unit = static_cast<const CUnit*>(object);
+	if (property == UnitColumn::Alive) {
+		out.I32(0, i, (unit != nullptr && !unit->isDead) ? 1 : 0);
+		return 1;
+	}
+	if (unit == nullptr)
+		return 0;
+	const auto vector = [&](std::uint32_t first, const float3& v) {
+		out.F32(first + 0, i, v.x);
+		out.F32(first + 1, i, v.y);
+		out.F32(first + 2, i, v.z);
+	};
+	switch (property) {
+		case UnitColumn::Position: vector(0, unit->pos); return 1;
+		case UnitColumn::MidPosition: vector(0, unit->midPos); return 1;
+		case UnitColumn::AimPosition: vector(0, unit->aimPos); return 1;
+		case UnitColumn::Velocity: vector(0, unit->speed); return 1;
+		case UnitColumn::Vectors:
+			vector(0, unit->frontdir);
+			vector(3, unit->updir);
+			vector(6, unit->rightdir);
+			return 1;
+		case UnitColumn::AllyTeam: out.I32(0, i, unit->allyteam); return 1;
+		case UnitColumn::Team: out.I32(0, i, unit->team); return 1;
+		case UnitColumn::DefId:
+			if (unit->unitDef == nullptr) return 0;
+			out.I32(0, i, unit->unitDef->id);
+			return 1;
+		case UnitColumn::Cloaked: out.I32(0, i, unit->IsCloaked() ? 1 : 0); return 1;
+		case UnitColumn::Health:
+			out.F32(0, i, unit->health);
+			out.F32(1, i, unit->maxHealth);
+			return 1;
+		case UnitColumn::Radius: out.F32(0, i, unit->radius); return 1;
+		case UnitColumn::Stunned: out.I32(0, i, unit->IsStunned() ? 1 : 0); return 1;
+		case UnitColumn::WeaponTarget: {
+			if (arg < 1 || static_cast<std::size_t>(arg) > unit->weapons.size())
+				return 0;
+			const CWeapon* weapon = unit->weapons[arg - 1];
+			if (weapon == nullptr)
+				return 0;
+			const SWeaponTarget& target = weapon->GetCurrentTarget();
+			std::int32_t type = 0;
+			std::int32_t id = -1;
+			bool place = true;
+			switch (target.type) {
+				case Target_Unit: type = 1; id = target.unit != nullptr ? target.unit->id : -1; break;
+				case Target_Pos: type = 2; break;
+				case Target_Intercept: type = 3; id = target.intercept != nullptr ? target.intercept->id : -1; break;
+				default: place = false; break;
+			}
+			out.I32(0, i, type);
+			out.I32(1, i, id);
+			if (place)
+				vector(2, weapon->GetCurrentTargetPos());
+			return 1;
+		}
+		case UnitColumn::FireState:
+			if (unit->unitDef == nullptr) return 0;
+			out.I32(0, i, unit->fireState);
+			return 1;
+		case UnitColumn::MoveState:
+			if (unit->unitDef == nullptr) return 0;
+			out.I32(0, i, unit->moveState);
+			return 1;
+		case UnitColumn::Mass: out.F32(0, i, unit->mass); return 1;
+		case UnitColumn::CurrentCommand: {
+			if (unit->commandAI == nullptr) return 0;
+			// const: a non-const access counts as a change (CUnitChangeLog::Commands)
+			const CCommandQueue& queue = std::as_const(*unit->commandAI).commandQue;
+			const std::size_t look = std::min<std::size_t>(queue.size(), arg > 0 ? static_cast<std::size_t>(arg) : 1u);
+			for (std::size_t c = 0; c < look; ++c) {
+				const Command& command = queue[c];
+				if (arg > 0 && (command.GetOpts() & InternalOrderOption) != 0)
+					continue;
+				out.I32(0, i, 1);
+				out.I32(1, i, command.GetID(false));
+				out.I32(2, i, static_cast<std::int32_t>(command.GetOpts()));
+				out.I32(3, i, static_cast<std::int32_t>(command.GetTag()));
+				const std::uint32_t params = command.GetNumParams();
+				out.I32(4, i, static_cast<std::int32_t>(params));
+				for (std::uint32_t p = 0, n = std::min<std::uint32_t>(params, 3u); p < n; ++p)
+					out.F32(5u + p, i, command.GetParam(p));
+				break;
+			}
+			return 1;
+		}
+		case UnitColumn::CommandQueue: {
+			if (unit->commandAI == nullptr) return 0;
+			const CCommandQueue& queue = std::as_const(*unit->commandAI).commandQue;
+			const std::uint32_t count = std::min<std::uint32_t>(static_cast<std::uint32_t>(queue.size()), QueueEntries(arg));
+			out.I32(0, i, static_cast<std::int32_t>(count));
+			for (std::uint32_t c = 0; c < count; ++c) {
+				const Command& command = queue[c];
+				const std::uint32_t first = 1 + c * QUEUE_ENTRY_VALUES;
+				const std::uint32_t params = command.GetNumParams();
+				out.I32(first + 0, i, command.GetID(false));
+				out.I32(first + 1, i, static_cast<std::int32_t>(command.GetOpts()));
+				out.I32(first + 2, i, static_cast<std::int32_t>(command.GetTag()));
+				out.I32(first + 3, i, static_cast<std::int32_t>(params));
+				for (std::uint32_t p = 0, n = std::min(params, QUEUE_ENTRY_PARAMS); p < n; ++p)
+					out.F32(first + 4 + p, i, command.GetParam(p));
+			}
+			return 1;
+		}
+		default:
+			// in-los, in-radar: the per-unit import's own test
+			return -1;
+	}
+}
+
+
+const float* RulesParamF32(const void* object, const std::string& key)
+{
+	const auto* unit = static_cast<const CUnit*>(object);
+	if (unit == nullptr || unit->modParams.empty())
+		return nullptr;
+	const auto it = unit->modParams.find(key);
+	return it == unit->modParams.end() ? nullptr : std::get_if<float>(&it->second.value);
+}
+
+// set-unit-direction and move-ctrl set-velocity for one unit, as fly-units does them.
+std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocity, bool& all)
+{
+	CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(unitID));
+	if (unit == nullptr) {
+		all = false;
+		return 0;
+	}
+	std::uint8_t flags = 0;
+	if (heading != nullptr) {
+		const float3 front(heading[0], heading[1], heading[2]);
+		const float3 right(heading[3], heading[4], heading[5]);
+		// the caller normalised them (set-unit-direction normalises first, then refuses these)
+		if (math::fabsf(front.SqLength() - 1.0f) > float3::cmp_eps() ||
+			math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
+			all = false;
+		} else if (front.same(unit->frontdir) && right.same(unit->rightdir) &&
+			(right.cross(front)).Normalize().same(unit->updir)) {
+			// ForcedSpin would store these same axes and the heading they give; the
+			// middle and aim points it re-derives from them still follow the position
+			unit->UpdateMidAndAimPos();
+			flags |= FLY_HEADING_KEPT;
+		} else {
+			unit->ForcedSpin(front, right);
+			flags |= FLY_HEADING;
+		}
+	}
+	if (velocity != nullptr) {
+		auto* moveType = unit->UsingScriptMoveType()
+			? static_cast<CScriptMoveType*>(unit->moveType)
+			: dynamic_cast<CScriptMoveType*>(unit->moveType);
+		if (moveType != nullptr) {
+			moveType->SetVelocity(float3(velocity[0], velocity[1], velocity[2]));
+			flags |= FLY_VELOCITY;
+		} else {
+			all = false;
+		}
+	}
+	return flags;
+}
+
+int Changed(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
+	std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next)
+{
+	switch (unitChangeLog.Collect(cursor, mask, units, kinds, capacity, count, next)) {
+		case CUnitChangeLog::Read::Ok: return 0;
+		case CUnitChangeLog::Read::Lost: return 1;
+		case CUnitChangeLog::Read::Overflow: return 2;
+	}
+	return 1;
+}
+
+constexpr Direct kDirect{
+	.active = Active,
+	.find = Find,
+	.read = Read,
+	.rulesParamF32 = RulesParamF32,
+	.fly = Fly,
+	.changed = Changed,
+};
+
+// `direct` is constant-initialised to nullptr, so this runs after it.
+[[maybe_unused]] const bool installed = (direct = &kDirect, true);
+
+} // namespace
+} // namespace recoil::wasm::core::columns

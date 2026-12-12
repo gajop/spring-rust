@@ -60,6 +60,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitChangeLog.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitLoader.h"
 #include "Sim/Units/UnitToolTipMap.hpp"
@@ -1678,6 +1679,7 @@ int LuaSyncedCtrl::SetUnitRulesParam(lua_State* L)
 		return 0;
 
 	SetRulesParam(L, __func__, 1, unit->modParams);
+	unitChangeLog.Mark(unit->id, CUnitChangeLog::RulesParams);
 	return 0;
 }
 

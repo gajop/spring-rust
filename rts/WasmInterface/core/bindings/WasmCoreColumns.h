@@ -1,0 +1,109 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+#pragma once
+
+// Shared by the spring:columns bindings (WasmCoreColumnsBindings.cpp) and the
+// engine's direct unit access for them (WasmCoreColumnsDirect.cpp).
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <string>
+
+namespace recoil::wasm::core::columns {
+
+// Property numbers are the ABI; never renumber them.
+enum class UnitColumn : std::int32_t {
+	Position = 1,      // f32 x3
+	MidPosition = 2,   // f32 x3
+	AimPosition = 3,   // f32 x3
+	Velocity = 4,      // f32 x3
+	Vectors = 5,       // f32 x9: front xyz, up xyz, right xyz
+	AllyTeam = 6,      // i32
+	Team = 7,          // i32
+	DefId = 8,         // i32
+	Alive = 9,         // i32 0/1: a valid unit not yet dead (always found)
+	Cloaked = 10,      // i32 0/1
+	Health = 11,       // f32 x2: health, max health
+	Radius = 12,       // f32
+	InLos = 13,        // i32 0/1, arg: ally team (always found; 0 where the per-unit import errs)
+	InRadar = 14,      // i32 0/1, arg: ally team (as in-los)
+	Stunned = 15,      // i32 0/1
+	WeaponTarget = 16, // x5: type i32, unit i32, x y z f32; arg: weapon number from 1
+	FireState = 17,    // i32
+	MoveState = 18,    // i32
+	MoveCtrlVelocity = 20, // set only, f32 x3: MoveCtrl.SetVelocity
+	Direction = 21,        // set only, f32 x6: front xyz, right xyz (SetUnitDirection)
+	Mass = 22,             // f32: GetUnitMass
+	CurrentCommand = 23,   // x8: has i32, id i32, options i32, tag i32, paramCount i32, param0..2 f32
+	// x(1 + 10 k), arg k: the first k (1..8, <= 0 reads 1) queue entries as they are:
+	// count i32, then per entry id i32, options i32, tag i32, paramCount i32, param0..5 f32
+	CommandQueue = 24,
+};
+
+constexpr std::int32_t LAST_PROPERTY = 24;
+constexpr std::uint32_t QUEUE_ENTRY_VALUES = 10;
+constexpr std::uint32_t QUEUE_ENTRY_PARAMS = 6;
+constexpr std::int32_t MAX_QUEUE_ENTRIES = 8;
+
+inline std::uint32_t QueueEntries(std::int32_t arg)
+{
+	return static_cast<std::uint32_t>(std::clamp(arg, 1, MAX_QUEUE_ENTRIES));
+}
+
+
+// One plane per component, `count` 4-byte values each, in guest memory that
+// need not be aligned.
+struct Planes {
+	std::uint8_t* base;
+	std::uint32_t count;
+
+	void F32(std::uint32_t plane, std::uint32_t i, float value) const
+	{
+		std::memcpy(base + (std::size_t(plane) * count + i) * 4, &value, 4);
+	}
+	void I32(std::uint32_t plane, std::uint32_t i, std::int32_t value) const
+	{
+		std::memcpy(base + (std::size_t(plane) * count + i) * 4, &value, 4);
+	}
+	float GetF32(std::uint32_t plane, std::uint32_t i) const
+	{
+		float value;
+		std::memcpy(&value, base + (std::size_t(plane) * count + i) * 4, 4);
+		return value;
+	}
+};
+
+// Direct access to the simulation's units for a synced module, which sees
+// every unit unfiltered: each entry reads or writes the unit itself, looked up
+// once, rather than running the per-unit import's native call. Installed by
+// the engine (WasmCoreColumnsDirect.cpp); without it (the binding tests) every
+// entry runs the per-unit native call.
+struct Direct {
+	// Whether this call may read units directly: no visibility filter, no render snapshot.
+	bool (*active)();
+	// The unit with this ID, or nullptr.
+	const void* (*find)(std::int32_t unitID);
+	// Reads `property` of `unit` (may be nullptr) into `out` at entry `i`:
+	// 1 read, 0 refused (as the per-unit import), -1 not read directly (run the native call).
+	int (*read)(const void* unit, UnitColumn property, std::int32_t arg, const Planes& out, std::uint32_t i);
+	// The float rules parameter `key` of `unit`, or nullptr.
+	const float* (*rulesParamF32)(const void* unit, const std::string& key);
+	// fly-units for one entry: `heading` is front xyz, right xyz (or nullptr),
+	// `velocity` xyz (or nullptr). Returns the entry's done flags; `all` false
+	// where a part given was refused.
+	std::uint8_t (*fly)(std::int32_t unitID, const float* heading, const float* velocity, bool& all);
+	// CUnitChangeLog::Collect; returns 0 Ok, 1 Lost, 2 Overflow.
+	int (*changed)(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
+		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
+};
+
+extern const Direct* direct;
+
+// fly-units done flags
+constexpr std::uint8_t FLY_HEADING = 1;
+constexpr std::uint8_t FLY_HEADING_KEPT = 2;
+constexpr std::uint8_t FLY_VELOCITY = 4;
+
+} // namespace recoil::wasm::core::columns

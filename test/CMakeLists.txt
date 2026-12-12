@@ -183,6 +183,16 @@ endmacro()
 		"-DNOT_USING_CREG -DNOT_USING_STREFLOP" Catch2Wasm)
 
 ################################################################################
+### Which units changed what since a reader last asked (CUnitChangeLog).
+	set(test_name UnitChangeLog)
+	set(test_src
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testUnitChangeLog.cpp"
+		"${ENGINE_SOURCE_DIR}/Sim/Units/UnitChangeLog.cpp"
+		${test_Common_sources}
+	)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+
+################################################################################
 ### Column bulk reads (mass and current command) through spring:columns.
 	set(test_name WasmColumns)
 	set(test_src

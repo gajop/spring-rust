@@ -1,0 +1,109 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+#include <catch_amalgamated.hpp>
+
+#include <cstdint>
+#include <vector>
+
+#include "Sim/Units/UnitChangeLog.h"
+
+namespace {
+
+struct Read {
+	CUnitChangeLog::Read status;
+	std::vector<std::int32_t> units;
+	std::vector<std::uint32_t> kinds;
+	std::uint32_t count;
+};
+
+Read Collect(CUnitChangeLog& log, std::uint64_t& cursor, std::uint32_t mask, std::uint32_t capacity = 64)
+{
+	Read read{};
+	read.units.resize(capacity);
+	read.kinds.resize(capacity);
+	std::uint64_t next = 0;
+	read.status = log.Collect(cursor, mask, read.units.data(), read.kinds.data(), capacity, read.count, next);
+	if (read.status != CUnitChangeLog::Read::Overflow) {
+		read.units.resize(read.count);
+		read.kinds.resize(read.count);
+		cursor = next;
+	}
+	return read;
+}
+
+} // namespace
+
+TEST_CASE("UnitChangeLog lists each changed unit once since a reader's cursor", "[unit-change-log]")
+{
+	CUnitChangeLog log;
+	log.Init();
+	std::uint64_t cursor = 0;
+	// the first read has no history
+	CHECK(Collect(log, cursor, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
+	CHECK(cursor == log.Head());
+
+	log.Mark(5, CUnitChangeLog::Commands);
+	log.Mark(7, CUnitChangeLog::Team);
+	log.Mark(5, CUnitChangeLog::States);
+	log.Mark(-1, CUnitChangeLog::All);
+	const Read read = Collect(log, cursor, CUnitChangeLog::All);
+	REQUIRE(read.status == CUnitChangeLog::Read::Ok);
+	REQUIRE(read.units == std::vector<std::int32_t>{5, 7});
+	CHECK(read.kinds[0] == (CUnitChangeLog::Commands | CUnitChangeLog::States));
+	CHECK(read.kinds[1] == CUnitChangeLog::Team);
+
+	// nothing since
+	CHECK(Collect(log, cursor, CUnitChangeLog::All).units.empty());
+
+	// a mask leaves other kinds out
+	log.Mark(9, CUnitChangeLog::RulesParams);
+	log.Mark(10, CUnitChangeLog::Commands);
+	const Read masked = Collect(log, cursor, CUnitChangeLog::Commands);
+	CHECK(masked.units == std::vector<std::int32_t>{10});
+}
+
+TEST_CASE("UnitChangeLog keeps a change made after a reader read the unit's last entry", "[unit-change-log]")
+{
+	CUnitChangeLog log;
+	log.Init();
+	std::uint64_t a = log.Head();
+	std::uint64_t b = log.Head();
+
+	log.Mark(3, CUnitChangeLog::Commands);
+	CHECK(Collect(log, a, CUnitChangeLog::All).units == std::vector<std::int32_t>{3});
+	// unit 3 changes again after reader a read it: a sees it again, b sees it once
+	log.Mark(3, CUnitChangeLog::States);
+	const Read again = Collect(log, a, CUnitChangeLog::All);
+	REQUIRE(again.units == std::vector<std::int32_t>{3});
+	CHECK(again.kinds[0] == CUnitChangeLog::States);
+	const Read late = Collect(log, b, CUnitChangeLog::All);
+	REQUIRE(late.units == std::vector<std::int32_t>{3});
+	CHECK(late.kinds[0] == (CUnitChangeLog::Commands | CUnitChangeLog::States));
+}
+
+TEST_CASE("UnitChangeLog reports overflow and lost history", "[unit-change-log]")
+{
+	CUnitChangeLog log;
+	log.Init();
+	std::uint64_t cursor = log.Head();
+	for (int unit = 0; unit < 10; ++unit)
+		log.Mark(unit, CUnitChangeLog::Commands);
+	const std::uint64_t before = cursor;
+	const Read small = Collect(log, cursor, CUnitChangeLog::All, 4);
+	CHECK(small.status == CUnitChangeLog::Read::Overflow);
+	CHECK(small.count == 10);
+	CHECK(cursor == before);
+	CHECK(Collect(log, cursor, CUnitChangeLog::All, 16).count == 10);
+
+	// more entries than the ring holds: lost; a reader then starts over from now
+	std::uint64_t stale = cursor;
+	for (std::uint32_t i = 0; i <= CUnitChangeLog::CAPACITY; ++i) {
+		log.Mark(static_cast<int>(i % 7), CUnitChangeLog::Commands);
+		// another reader keeps reading, so every mark needs an entry
+		Collect(log, cursor, CUnitChangeLog::All, 16);
+	}
+	CHECK(Collect(log, stale, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
+	CHECK(stale == log.Head());
+	std::uint64_t ahead = log.Head() + 5;
+	CHECK(Collect(log, ahead, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
+}

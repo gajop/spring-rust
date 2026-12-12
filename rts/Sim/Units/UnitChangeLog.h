@@ -1,0 +1,91 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+#ifndef UNIT_CHANGE_LOG_H
+#define UNIT_CHANGE_LOG_H
+
+#include <cstdint>
+#include <vector>
+
+// Which units changed what since a reader last asked, so a reader that caches
+// rarely-changing unit state (team, states, command queue, rules parameters)
+// reads only what changed instead of every unit every frame.
+//
+// A reactive-storage / observer design (EnTT's `observer`, flecs' monitors)
+// rather than per-component change ticks (Bevy, Unity DOTS chunk versions):
+// a reader's cost is proportional to the changes, not to the units, because
+// units live scattered in memory and testing a per-unit version would cost a
+// cache miss per unit.
+//
+// The log is a ring of (unit, kinds) entries numbered by a sequence. A reader
+// keeps a cursor (the sequence it read up to) and asks for the distinct units
+// changed since. A unit marked again before any reader has read past its last
+// entry only widens that entry's kinds, so between two reads a unit has one
+// entry however often it changes. Marks are conservative: a reader may be told
+// of a change that left the value as it was, never miss one.
+//
+// Sim thread only.
+class CUnitChangeLog {
+public:
+	enum Kind : std::uint32_t {
+		// created, died (isDead) or deleted; a created unit is marked with every kind
+		Lifecycle = 1u << 0,
+		// team and ally team (CUnit::ChangeTeam)
+		Team = 1u << 1,
+		// fire state and move state
+		States = 1u << 2,
+		// the command queue: any change, and any non-const access to it
+		Commands = 1u << 3,
+		// unit rules parameters
+		RulesParams = 1u << 4,
+		All = (1u << 5) - 1,
+	};
+
+	static constexpr std::uint32_t CAPACITY = 1u << 17;
+
+	void Init();
+	void Kill();
+
+	void Mark(int unitID, std::uint32_t kinds)
+	{
+		if (unitID < 0)
+			return;
+		MarkSlow(unitID, kinds);
+	}
+
+	// The sequence the next entry gets; a reader that has read everything up
+	// to now has this as its cursor. Always >= 1, so cursor 0 means "never read".
+	std::uint64_t Head() const { return head; }
+
+	enum class Read { Ok, Lost, Overflow };
+
+	// The distinct units with a `mask` kind changed in [cursor, Head()), into
+	// `units`/`kinds` (at most `capacity`). Lost: `cursor` is 0, ahead of the
+	// log or older than what the ring holds; the reader must treat every unit as
+	// changed. Overflow: more than `capacity` units changed; `count` is how many,
+	// and nothing is consumed. On Ok and Lost, `next` is the cursor for the next read.
+	Read Collect(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
+		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
+
+private:
+	void MarkSlow(int unitID, std::uint32_t kinds);
+
+	struct Entry {
+		std::int32_t unit;
+		std::uint32_t kinds;
+	};
+
+	std::vector<Entry> ring;
+	// per unit ID: the sequence of its latest entry, 0 for none
+	std::vector<std::uint64_t> lastEntry;
+	// per unit ID, while collecting: the output slot + 1 in the current collection
+	std::vector<std::uint32_t> slot;
+	std::vector<std::int32_t> slotted;
+	std::uint64_t head = 1;
+	// the highest cursor any reader has been given: entries below it have been
+	// read by someone, so a later change needs an entry of its own
+	std::uint64_t consumed = 0;
+};
+
+extern CUnitChangeLog unitChangeLog;
+
+#endif

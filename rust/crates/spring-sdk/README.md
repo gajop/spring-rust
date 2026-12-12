@@ -74,8 +74,12 @@ Nested native Update calls run immediately; only the outer call advances jobs.
 `get_units_f32(UnitColumn::Velocity, &ids, ColumnArg::None, &mut out, Some(&mut found))`
 fills every unit's x, then every y, then every z. Each entry reads as the per-unit call reads
 it; refused entries are 0 and marked in `found`. `set_units_f32` (synced) writes MoveCtrl
-velocity or direction; `get_units_rules_param_f32` reads a float rules parameter. See
-[the property list and ABI](../../../rts/wasm/docs/columns_2026-10-31.md).
+velocity or direction; `get_units_rules_param_f32` reads a float rules parameter.
+`read_units(UnitFields, ...)` reads several properties of every unit in one pass;
+`fly_units` (synced) writes heading and MoveCtrl velocity in one pass, an unchanged heading
+kept; `units_changed(&mut cursor, change::ALL, ...)` lists the units whose team, states,
+command queue, rules parameters or life changed since the cursor (`Changed::Lost`: read
+everything). See [the property list and ABI](../../../rts/wasm/docs/columns_2026-10-31.md).
 
 The SDK depends on private `spring-sdk-internal` transport code and native FFI
 bindings. It no longer depends on the legacy public `spring` or `spring-native`

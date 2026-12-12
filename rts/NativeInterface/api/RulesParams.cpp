@@ -10,6 +10,7 @@
 
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitChangeLog.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/Team.h"
@@ -746,28 +747,28 @@ void StoreObjectRulesParam(const auto* query, auto* result, int id, const auto& 
 	}
 
 	auto& params = object->modParams;
-	if constexpr (TrackChanges) {
-		const auto size = params.size();
-		const auto first = params.empty() ? std::uintptr_t{0} : reinterpret_cast<std::uintptr_t>(&*params.begin());
-		auto& previous = params[query->paramName];
-		// operator[] can rehash before finding an existing key. Preserve the
-		// resulting iteration order even when the assigned value is identical.
-		bool changed = params.size() != size || first != reinterpret_cast<std::uintptr_t>(&*params.begin()) ||
-			previous.los != param.los;
-		if (!changed) {
-			// Float payloads, including signed zero and NaNs, must survive publication.
-			const auto* before = std::get_if<float>(&previous.value);
-			const auto* after = std::get_if<float>(&param.value);
-			if (before != nullptr && after != nullptr)
-				changed = std::bit_cast<std::uint32_t>(*before) != std::bit_cast<std::uint32_t>(*after);
-			else
-				changed = previous.value != param.value;
-		}
-		previous = param;
-		if (changed)
+	const auto size = params.size();
+	const auto first = params.empty() ? std::uintptr_t{0} : reinterpret_cast<std::uintptr_t>(&*params.begin());
+	auto& previous = params[query->paramName];
+	// operator[] can rehash before finding an existing key. Preserve the
+	// resulting iteration order even when the assigned value is identical.
+	bool changed = params.size() != size || first != reinterpret_cast<std::uintptr_t>(&*params.begin()) ||
+		previous.los != param.los;
+	if (!changed) {
+		// Float payloads, including signed zero and NaNs, must survive publication.
+		const auto* before = std::get_if<float>(&previous.value);
+		const auto* after = std::get_if<float>(&param.value);
+		if (before != nullptr && after != nullptr)
+			changed = std::bit_cast<std::uint32_t>(*before) != std::bit_cast<std::uint32_t>(*after);
+		else
+			changed = previous.value != param.value;
+	}
+	previous = param;
+	if (changed) {
+		if constexpr (TrackChanges)
 			SimRenderBridge::RulesParamsChanged(Kind, id);
-	} else {
-		params[query->paramName] = param;
+		if constexpr (Kind == SimRenderBridge::RulesParamObject::Unit)
+			unitChangeLog.Mark(id, CUnitChangeLog::RulesParams);
 	}
 	result->success = true;
 }

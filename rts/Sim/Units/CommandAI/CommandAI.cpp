@@ -3,6 +3,7 @@
 
 #include "System/GamePerformanceLog.h"
 #include "CommandAI.h"
+#include "Sim/Units/UnitChangeLog.h"
 
 #include "BuilderCAI.h"
 #include "FactoryCAI.h"
@@ -58,7 +59,8 @@ CR_BIND(CCommandQueue, )
 CR_REG_METADATA(CCommandQueue, (
 	CR_MEMBER(queue),
 	CR_MEMBER(queueType),
-	CR_MEMBER(tagCounter)
+	CR_MEMBER(tagCounter),
+	CR_MEMBER(ownerUnitID)
 ))
 
 CR_BIND_DERIVED(CCommandAI, CObject, )
@@ -115,6 +117,7 @@ CCommandAI::CCommandAI(CUnit* owner):
 	lastSelectedCommandPage(0),
 	targetLostTimer(TARGET_LOST_TIMER)
 {
+	commandQue.ownerUnitID = owner->id;
 	{
 		SCommandDescription c;
 
@@ -291,6 +294,7 @@ CCommandAI::CCommandAI(CUnit* owner):
 		possibleCommands.push_back(commandDescriptionCache.GetPtr(std::move(c)));
 	} else {
 		owner->moveState = MOVESTATE_HOLDPOS;
+		unitChangeLog.Mark(owner->id, CUnitChangeLog::States);
 	}
 
 	if (owner->unitDef->canRepeat) {
@@ -865,6 +869,7 @@ bool CCommandAI::ExecuteStateCommand(const Command& c)
 	switch (c.GetID()) {
 		case CMD_FIRE_STATE: {
 			owner->fireState = (int)c.GetParam(0);
+			unitChangeLog.Mark(owner->id, CUnitChangeLog::States);
 
 			if (owner->fireState == FIRESTATE_HOLDFIRE)
 				StopSelfChosenAttacks();
@@ -875,6 +880,7 @@ bool CCommandAI::ExecuteStateCommand(const Command& c)
 		}
 		case CMD_MOVE_STATE: {
 			owner->moveState = (int)c.GetParam(0);
+			unitChangeLog.Mark(owner->id, CUnitChangeLog::States);
 
 			SetCommandDescParam0(c);
 			selectedUnitsHandler.PossibleCommandChange(owner);

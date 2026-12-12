@@ -41,6 +41,33 @@ mod raw {
             out: i32,
             found: i32,
         ) -> i64;
+        #[link_name = "read-units"]
+        pub safe fn read_units(
+            fields: i32,
+            ids: i32,
+            count: i32,
+            args: i32,
+            arg: i32,
+            out: i32,
+            out_bytes: i32,
+            found: i32,
+        ) -> i64;
+        #[link_name = "fly-units"]
+        pub safe fn fly_units(
+            ids: i32,
+            count: i32,
+            directions: i32,
+            velocities: i32,
+            done: i32,
+        ) -> i64;
+        #[link_name = "units-changed"]
+        pub safe fn units_changed(
+            cursor: i32,
+            kinds: i32,
+            units: i32,
+            unit_kinds: i32,
+            capacity: i32,
+        ) -> i64;
     }
 }
 
@@ -149,4 +176,114 @@ pub fn get_units_rules_param(
         out,
         found,
     ))
+}
+
+/// Read every property in `fields` (bit n for property n) of every unit in `ids` in one
+/// engine pass: `planes` holds each property's planes in increasing property order; `found`
+/// (optional) a bit set per entry for every property read. Returns how many entries had any.
+pub fn read_units(
+    fields: u32,
+    ids: &[i32],
+    args: Option<&[i32]>,
+    arg: i32,
+    planes: &mut [u32],
+    found: Option<&mut [u32]>,
+) -> Result<usize> {
+    let count = ids.len();
+    let found = match found {
+        None => 0,
+        Some(found) if found.len() == count => wasm_mut_slice_parts(found)?.0,
+        Some(_) => return Err(ApiError::new(ErrorCode::InvalidArgument as i32)),
+    };
+    let args = arguments(args, count)?;
+    let (ids, _) = wasm_slice_parts(ids)?;
+    let bytes = planes.len() * 4;
+    let (out, _) = wasm_mut_slice_parts(planes)?;
+    unpack(raw::read_units(
+        fields as i32,
+        ids,
+        count as i32,
+        args,
+        arg,
+        out,
+        bytes as i32,
+        found,
+    ))
+}
+
+/// Set the heading (`directions`: front xyz, right xyz planes of unit vectors) and MoveCtrl
+/// velocity (`velocities`: xyz planes) of every unit in `ids` in one engine pass; synced
+/// modules only. `done` gets a byte per entry: 1 heading written, 2 heading unchanged, 4
+/// velocity written. Returns how many took every part given.
+pub fn fly_units(
+    ids: &[i32],
+    directions: Option<&[f32]>,
+    velocities: Option<&[f32]>,
+    done: Option<&mut [u8]>,
+) -> Result<usize> {
+    let count = ids.len();
+    let invalid = || ApiError::new(ErrorCode::InvalidArgument as i32);
+    let directions = match directions {
+        None => 0,
+        Some(values) if values.len() == 6 * count => wasm_slice_parts(values)?.0,
+        Some(_) => return Err(invalid()),
+    };
+    let velocities = match velocities {
+        None => 0,
+        Some(values) if values.len() == 3 * count => wasm_slice_parts(values)?.0,
+        Some(_) => return Err(invalid()),
+    };
+    let done = flags(done, count)?;
+    let (ids, _) = wasm_slice_parts(ids)?;
+    unpack(raw::fly_units(
+        ids,
+        count as i32,
+        directions,
+        velocities,
+        done,
+    ))
+}
+
+/// What [`units_changed`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Changed {
+    /// This many units, in the first entries of the output.
+    Units(usize),
+    /// The history is gone (the first call, a new game, too many changes): every unit may
+    /// have changed. The cursor moved on.
+    Lost,
+}
+
+/// The distinct units with a change of a `kinds` kind since `cursor` (0 before the first
+/// call), into `units` and `unit_kinds`; `cursor` moves on. More changed units than `units`
+/// holds is `BufferOverflow` with the cursor left as it was.
+pub fn units_changed(
+    cursor: &mut u64,
+    kinds: u32,
+    units: &mut [i32],
+    unit_kinds: Option<&mut [u32]>,
+) -> Result<Changed> {
+    let capacity = units.len();
+    let unit_kinds = match unit_kinds {
+        None => 0,
+        Some(values) if values.len() == capacity => wasm_mut_slice_parts(values)?.0,
+        Some(_) => return Err(ApiError::new(ErrorCode::InvalidArgument as i32)),
+    };
+    let cursor_pointer = crate::wasm_output_ptr(cursor)?;
+    let (units, _) = wasm_mut_slice_parts(units)?;
+    let packed = raw::units_changed(
+        cursor_pointer,
+        kinds as i32,
+        units,
+        unit_kinds,
+        capacity as i32,
+    ) as u64;
+    let status = (packed >> 32) as i32;
+    if status == ErrorCode::InvalidState as i32 {
+        return Ok(Changed::Lost);
+    }
+    if status != 0 {
+        return Err(ApiError::new(status));
+    }
+    Ok(Changed::Units(packed as u32 as usize))
 }

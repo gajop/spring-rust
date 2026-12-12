@@ -12,6 +12,22 @@
 // get-units(property, ids, count, args, arg, out, out-bytes, found) -> i64
 // set-units(property, ids, count, args, arg, values, values-bytes, done) -> i64   (synced only)
 // get-units-rules-param(name, name-bytes, ids, count, out, found) -> i64
+// read-units(fields, ids, count, args, arg, out, out-bytes, found) -> i64
+// fly-units(ids, count, directions, velocities, done) -> i64                       (synced only)
+// units-changed(cursor, kinds, units, unit-kinds, capacity) -> i64
+//
+// read-units reads several properties (`fields`: bit n for property n) of every
+// unit in one pass, each unit looked up once; `out` holds each requested
+// property's planes in increasing property order, `found` (optional) a u32 per
+// entry with bit n set where property n was read. fly-units writes the heading
+// (front and right, already unit length) and MoveCtrl velocity of every unit in
+// one pass, leaving an unchanged heading's axes as they are. units-changed lists
+// the units whose team, states, command queue, rules parameters or life changed
+// since a cursor (CUnitChangeLog), so a guest re-reads only those.
+//
+// A synced module (no visibility filter, no render snapshot) reads and writes
+// the units directly (WasmCoreColumnsDirect.cpp), with the per-unit imports'
+// synced results; elsewhere each entry runs the per-unit import's native call.
 //
 // `args` (an i32 column, or 0 to use `arg` for every entry) carries a
 // property's argument: the ally team for in-los/in-radar, the weapon number
@@ -27,45 +43,38 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <string>
+#include <vector>
 
+#include "WasmCoreColumns.h"
 #include "WasmCoreGeneratedSupport.h"
 #include "WasmCoreGuestInput.h"
 #include "NativeInterface/NativeInterface.h"
 
 namespace recoil::wasm::core {
+namespace columns {
+const Direct* direct = nullptr;
+}
 #if defined(RECOIL_WASMTIME_AVAILABLE)
 namespace {
+
+using columns::LAST_PROPERTY;
+using columns::Planes;
+using columns::QUEUE_ENTRY_PARAMS;
+using columns::QUEUE_ENTRY_VALUES;
+using columns::QueueEntries;
+using columns::UnitColumn;
+
+// The direct unit access for this call, or nullptr: per-unit native calls.
+const columns::Direct* DirectNow()
+{
+	return (columns::direct != nullptr && columns::direct->active()) ? columns::direct : nullptr;
+}
 
 using generated::ImportGuard;
 using generated::Trap;
 
 constexpr std::uint8_t InternalOrderOption = 1u << 3;
-
-// Property numbers are the ABI; never renumber them.
-enum class UnitColumn : std::int32_t {
-	Position = 1,      // f32 x3
-	MidPosition = 2,   // f32 x3
-	AimPosition = 3,   // f32 x3
-	Velocity = 4,      // f32 x3
-	Vectors = 5,       // f32 x9: front xyz, up xyz, right xyz
-	AllyTeam = 6,      // i32
-	Team = 7,          // i32
-	DefId = 8,         // i32
-	Alive = 9,         // i32 0/1: a valid unit not yet dead (always found)
-	Cloaked = 10,      // i32 0/1
-	Health = 11,       // f32 x2: health, max health
-	Radius = 12,       // f32
-	InLos = 13,        // i32 0/1, arg: ally team (always found; 0 where the per-unit import errs)
-	InRadar = 14,      // i32 0/1, arg: ally team (as in-los)
-	Stunned = 15,      // i32 0/1
-	WeaponTarget = 16, // x5: type i32, unit i32, x y z f32; arg: weapon number from 1
-	FireState = 17,    // i32
-	MoveState = 18,    // i32
-	MoveCtrlVelocity = 20, // set only, f32 x3: MoveCtrl.SetVelocity
-	Direction = 21,        // set only, f32 x6: front xyz, right xyz (SetUnitDirection)
-	Mass = 22,             // f32: GetUnitMass
-	CurrentCommand = 23,   // x8: has i32, id i32, options i32, tag i32, paramCount i32, param0..2 f32
-};
 
 constexpr std::uint32_t MAX_ENTRIES = 1u << 20;
 
@@ -92,6 +101,7 @@ std::uint32_t Components(std::int32_t property, bool set)
 		case UnitColumn::Health: return set ? 0 : 2;
 		case UnitColumn::WeaponTarget: return set ? 0 : 5;
 		case UnitColumn::CurrentCommand: return set ? 0 : 8;
+		case UnitColumn::CommandQueue: return 0; // depends on its argument: ReadComponents
 		case UnitColumn::MoveCtrlVelocity: return set ? 3 : 0;
 		case UnitColumn::Direction: return set ? 6 : 0;
 	}
@@ -100,27 +110,14 @@ std::uint32_t Components(std::int32_t property, bool set)
 
 bool Failed(const Error* error) { return error != nullptr; }
 
-// One plane per component, `count` 4-byte values each, in guest memory that
-// need not be aligned.
-struct Planes {
-	std::uint8_t* base;
-	std::uint32_t count;
-
-	void F32(std::uint32_t plane, std::uint32_t i, float value) const
-	{
-		std::memcpy(base + (std::size_t(plane) * count + i) * 4, &value, 4);
-	}
-	void I32(std::uint32_t plane, std::uint32_t i, std::int32_t value) const
-	{
-		std::memcpy(base + (std::size_t(plane) * count + i) * 4, &value, 4);
-	}
-	float GetF32(std::uint32_t plane, std::uint32_t i) const
-	{
-		float value;
-		std::memcpy(&value, base + (std::size_t(plane) * count + i) * 4, 4);
-		return value;
-	}
-};
+// The planes a read of `property` fills with the call's `arg` (a property whose
+// size depends on it takes the call's, never per-entry args).
+std::uint32_t ReadComponents(std::int32_t property, std::int32_t arg)
+{
+	if (property == static_cast<std::int32_t>(UnitColumn::CommandQueue))
+		return 1 + QUEUE_ENTRY_VALUES * QueueEntries(arg);
+	return Components(property, false);
+}
 
 std::int32_t Load(std::span<const std::uint8_t> column, std::uint32_t i)
 {
@@ -317,9 +314,44 @@ bool ReadUnit(const NativeInterface& native, UnitColumn property, std::int32_t u
 			}
 			return true;
 		}
+		case UnitColumn::CommandQueue: {
+			const std::uint32_t entries = QueueEntries(arg);
+			GetCommandQueueQuery query{unit, entries};
+			GetCommandQueueResult result{};
+			native.unitsCommands->GetCommandQueue(&query, &result);
+			if (Failed(result.error)) return false;
+			const std::uint32_t count = result.commands == nullptr ? 0u : std::min(result.count, entries);
+			out.I32(0, i, static_cast<std::int32_t>(count));
+			for (std::uint32_t c = 0; c < count; ++c) {
+				const CommandFFI& command = result.commands[c];
+				const std::uint32_t first = 1 + c * QUEUE_ENTRY_VALUES;
+				out.I32(first + 0, i, command.cmdID);
+				out.I32(first + 1, i, static_cast<std::int32_t>(command.options));
+				out.I32(first + 2, i, command.tag);
+				out.I32(first + 3, i, static_cast<std::int32_t>(command.paramCount));
+				if (command.params != nullptr) {
+					const std::uint32_t limit = std::min<std::uint32_t>(command.paramCount, QUEUE_ENTRY_PARAMS);
+					for (std::uint32_t p = 0; p < limit; ++p)
+						out.F32(first + 4 + p, i, command.params[p]);
+				}
+			}
+			return true;
+		}
 		default:
 			return false;
 	}
+}
+
+// ReadUnit through the direct access where it reads the property itself.
+bool ReadEntry(const columns::Direct* direct, const void* unit, const NativeInterface& native,
+	UnitColumn property, std::int32_t unitID, std::int32_t arg, const Planes& out, std::uint32_t i)
+{
+	if (direct != nullptr) {
+		const int read = direct->read(unit, property, arg, out, i);
+		if (read >= 0)
+			return read == 1;
+	}
+	return ReadUnit(native, property, unitID, arg, out, i);
 }
 
 bool WriteUnit(const NativeInterface& native, UnitColumn property, std::int32_t unit,
@@ -430,11 +462,282 @@ wasm_trap_t* Column(void* environment, wasmtime_caller_t* caller, wasmtime_val_r
 wasm_trap_t* GetUnits(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	const columns::Direct* direct = DirectNow();
 	return Column(environment, caller, slots, slotCount, false,
-		[](const NativeInterface& native, UnitColumn property, std::int32_t unit, std::int32_t arg,
+		[direct](const NativeInterface& native, UnitColumn property, std::int32_t unit, std::int32_t arg,
 			const Planes& out, std::uint32_t i) {
-			return ReadUnit(native, property, unit, arg, out, i);
+			return ReadEntry(direct, direct != nullptr ? direct->find(unit) : nullptr, native, property, unit,
+				arg, out, i);
 		});
+}
+
+// read-units(fields, ids, count, args, arg, out, out-bytes, found) -> i64
+wasm_trap_t* ReadUnits(void* environment, wasmtime_caller_t* caller,
+	wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+	auto* state = static_cast<HostState*>(environment);
+	if (state == nullptr || !Available(state))
+		return Trap("Column host binding is unavailable");
+	if (slots == nullptr || slotCount != 8)
+		return Trap("Column core ABI signature mismatch");
+
+	ImportGuard guard(state, 1);
+	if (!guard.Ok())
+		return Trap(guard.Error());
+	std::string memoryError;
+	if (!generated::EnsureMemory(state, caller, memoryError))
+		return Trap(memoryError);
+
+	const auto fields = static_cast<std::uint32_t>(slots[0].i32);
+	const auto idsPointer = static_cast<std::uint32_t>(slots[1].i32);
+	const auto count = static_cast<std::uint32_t>(slots[2].i32);
+	const auto argsPointer = static_cast<std::uint32_t>(slots[3].i32);
+	const std::int32_t arg = slots[4].i32;
+	const auto outPointer = static_cast<std::uint32_t>(slots[5].i32);
+	const auto outBytes = static_cast<std::uint32_t>(slots[6].i32);
+	const auto foundPointer = static_cast<std::uint32_t>(slots[7].i32);
+
+	// the requested properties in increasing order, and the first plane of each
+	std::array<UnitColumn, LAST_PROPERTY> properties{};
+	std::array<std::uint32_t, LAST_PROPERTY> firstPlane{};
+	std::uint32_t requested = 0;
+	std::uint32_t planes = 0;
+	const std::uint32_t known = (2u << LAST_PROPERTY) - 2u;
+	if ((fields & ~known) != 0 || count > MAX_ENTRIES) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	for (std::int32_t property = 1; property <= LAST_PROPERTY; ++property) {
+		if ((fields & (1u << property)) == 0)
+			continue;
+		const std::uint32_t components = ReadComponents(property, arg);
+		if (components == 0 || (argsPointer != 0 && property == static_cast<std::int32_t>(UnitColumn::CommandQueue))) {
+			Return(slots, 0, Status::InvalidArgument);
+			return nullptr;
+		}
+		properties[requested] = static_cast<UnitColumn>(property);
+		firstPlane[requested] = planes;
+		++requested;
+		planes += components;
+	}
+	if (requested == 0) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	const std::size_t needed = std::size_t(planes) * count * 4;
+	if (outBytes < needed) {
+		Return(slots, static_cast<std::uint32_t>(needed), Status::BufferOverflow);
+		return nullptr;
+	}
+	std::span<const std::uint8_t> ids, args;
+	std::span<std::uint8_t> out, found;
+	if (!state->memory.View(idsPointer, std::size_t(count) * 4, ids) ||
+		(argsPointer != 0 && !state->memory.View(argsPointer, std::size_t(count) * 4, args)) ||
+		!state->memory.MutableView(outPointer, needed, out) ||
+		(foundPointer != 0 && !state->memory.MutableView(foundPointer, std::size_t(count) * 4, found))) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	if (!guard.Charge(std::uint64_t(count) * (planes + 2)))
+		return Trap(guard.Error());
+
+	std::memset(out.data(), 0, needed);
+	const NativeInterface& native = *state->native;
+	const columns::Direct* direct = DirectNow();
+	std::uint32_t any = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		const std::int32_t unitID = Load(ids, i);
+		const std::int32_t unitArg = args.empty() ? arg : Load(args, i);
+		const void* unit = direct != nullptr ? direct->find(unitID) : nullptr;
+		std::uint32_t bits = 0;
+		for (std::uint32_t r = 0; r < requested; ++r) {
+			const Planes at{out.data() + std::size_t(firstPlane[r]) * count * 4, count};
+			if (ReadEntry(direct, unit, native, properties[r], unitID, unitArg, at, i))
+				bits |= 1u << static_cast<std::uint32_t>(properties[r]);
+		}
+		if (!found.empty())
+			std::memcpy(found.data() + std::size_t(i) * 4, &bits, 4);
+		any += (bits != 0) ? 1 : 0;
+	}
+	Return(slots, any, Status::Ok);
+	return nullptr;
+}
+
+// fly-units(ids, count, directions, velocities, done) -> i64, synced only.
+//
+// `directions`: 6 planes (front xyz, right xyz) of unit vectors, or 0: each as
+// set-unit-direction stores it once normalised, the caller having normalised
+// it (a vector off unit length is refused); one equal to the unit's axes, and
+// the up axis they give, keeps them and only re-derives the middle and aim
+// points as a write would. `velocities`: 3 planes, or 0: move-ctrl
+// set-velocity. `done`: a byte per entry, 1 heading written, 2 heading
+// unchanged, 4 velocity written. Returns how many units took every part given.
+// Without the direct access every entry runs the per-unit setters, which
+// normalise the heading again.
+wasm_trap_t* FlyUnits(void* environment, wasmtime_caller_t* caller,
+	wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+	auto* state = static_cast<HostState*>(environment);
+	if (state == nullptr || !Available(state))
+		return Trap("Column host binding is unavailable");
+	if (slots == nullptr || slotCount != 5)
+		return Trap("Column core ABI signature mismatch");
+
+	ImportGuard guard(state, 1);
+	if (!guard.Ok())
+		return Trap(guard.Error());
+	std::string memoryError;
+	if (!generated::EnsureMemory(state, caller, memoryError))
+		return Trap(memoryError);
+
+	const auto idsPointer = static_cast<std::uint32_t>(slots[0].i32);
+	const auto count = static_cast<std::uint32_t>(slots[1].i32);
+	const auto directionsPointer = static_cast<std::uint32_t>(slots[2].i32);
+	const auto velocitiesPointer = static_cast<std::uint32_t>(slots[3].i32);
+	const auto donePointer = static_cast<std::uint32_t>(slots[4].i32);
+	if (count > MAX_ENTRIES || (directionsPointer == 0 && velocitiesPointer == 0)) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	std::span<const std::uint8_t> ids, directions, velocities;
+	std::span<std::uint8_t> done;
+	if (!state->memory.View(idsPointer, std::size_t(count) * 4, ids) ||
+		(directionsPointer != 0 && !state->memory.View(directionsPointer, std::size_t(count) * 24, directions)) ||
+		(velocitiesPointer != 0 && !state->memory.View(velocitiesPointer, std::size_t(count) * 12, velocities)) ||
+		(donePointer != 0 && !state->memory.MutableView(donePointer, count, done))) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	if (!guard.Charge(std::uint64_t(count) * 11))
+		return Trap(guard.Error());
+
+	const Planes heading{const_cast<std::uint8_t*>(directions.data()), count};
+	const Planes velocity{const_cast<std::uint8_t*>(velocities.data()), count};
+	const columns::Direct* direct = DirectNow();
+	std::uint32_t applied = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		const std::int32_t unitID = Load(ids, i);
+		std::array<float, 6> frontRight{};
+		std::array<float, 3> speed{};
+		if (!directions.empty()) {
+			for (std::uint32_t c = 0; c < 6; ++c)
+				frontRight[c] = heading.GetF32(c, i);
+		}
+		if (!velocities.empty()) {
+			for (std::uint32_t c = 0; c < 3; ++c)
+				speed[c] = velocity.GetF32(c, i);
+		}
+		bool all = true;
+		std::uint8_t flags = 0;
+		if (direct != nullptr) {
+			flags = direct->fly(unitID, directions.empty() ? nullptr : frontRight.data(),
+				velocities.empty() ? nullptr : speed.data(), all);
+		} else {
+			if (!directions.empty()) {
+				SetUnitDirectionQuery query{};
+				query.unitID = unitID;
+				query.frontDir = {frontRight[0], frontRight[1], frontRight[2]};
+				query.rightDir = {frontRight[3], frontRight[4], frontRight[5]};
+				SetUnitDirectionResult result{};
+				state->native->syncedCtrl->unit->SetUnitDirection(&query, &result);
+				const bool ok = !Failed(result.error) && result.success;
+				flags |= ok ? columns::FLY_HEADING : 0;
+				all = all && ok;
+			}
+			if (!velocities.empty()) {
+				MoveCtrlFloat3Query query{};
+				query.unitID = unitID;
+				query.value = {speed[0], speed[1], speed[2]};
+				MoveCtrlResult result{};
+				state->native->moveCtrl->SetVelocity(&query, &result);
+				const bool ok = !Failed(result.error) && result.success;
+				flags |= ok ? columns::FLY_VELOCITY : 0;
+				all = all && ok;
+			}
+		}
+		if (!done.empty())
+			done[i] = flags;
+		applied += all ? 1 : 0;
+	}
+	Return(slots, applied, Status::Ok);
+	return nullptr;
+}
+
+// units-changed(cursor, kinds, units, unit-kinds, capacity) -> i64
+//
+// `cursor`: a u64 in guest memory, read and advanced; 0 before the first call.
+// Writes the distinct units with a `kinds` change since (CUnitChangeLog kinds)
+// to `units` (i32) and, unless 0, what changed to `unit-kinds` (u32), at most
+// `capacity`. Status InvalidState: the history is gone (the first call, a new
+// game, more changes than the log holds, or a module that does not see the
+// live simulation unfiltered): treat every unit as changed; the cursor moved
+// on. BufferOverflow: more than `capacity` units, the count needed; the cursor
+// is left as it was.
+wasm_trap_t* UnitsChanged(void* environment, wasmtime_caller_t* caller,
+	wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+	auto* state = static_cast<HostState*>(environment);
+	if (state == nullptr || !Available(state))
+		return Trap("Column host binding is unavailable");
+	if (slots == nullptr || slotCount != 5)
+		return Trap("Column core ABI signature mismatch");
+
+	ImportGuard guard(state, 1);
+	if (!guard.Ok())
+		return Trap(guard.Error());
+	std::string memoryError;
+	if (!generated::EnsureMemory(state, caller, memoryError))
+		return Trap(memoryError);
+
+	const auto cursorPointer = static_cast<std::uint32_t>(slots[0].i32);
+	const auto kinds = static_cast<std::uint32_t>(slots[1].i32);
+	const auto unitsPointer = static_cast<std::uint32_t>(slots[2].i32);
+	const auto kindsPointer = static_cast<std::uint32_t>(slots[3].i32);
+	const auto capacity = static_cast<std::uint32_t>(slots[4].i32);
+	if (capacity > MAX_ENTRIES) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	std::span<std::uint8_t> cursorBytes, units, unitKinds;
+	if (!state->memory.MutableView(cursorPointer, 8, cursorBytes) ||
+		(capacity != 0 && !state->memory.MutableView(unitsPointer, std::size_t(capacity) * 4, units)) ||
+		(capacity != 0 && kindsPointer != 0 &&
+			!state->memory.MutableView(kindsPointer, std::size_t(capacity) * 4, unitKinds))) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	std::uint64_t cursor;
+	std::memcpy(&cursor, cursorBytes.data(), 8);
+
+	// guest memory need not be aligned: collect here, then copy
+	thread_local std::vector<std::int32_t> changedUnits;
+	thread_local std::vector<std::uint32_t> changedKinds;
+	changedUnits.resize(capacity);
+	changedKinds.resize(capacity);
+	std::uint32_t count = 0;
+	std::uint64_t next = cursor + 1;
+	const columns::Direct* direct = DirectNow();
+	const int read = direct != nullptr
+		? direct->changed(cursor, kinds, changedUnits.data(), changedKinds.data(), capacity, count, next)
+		: 1;
+	if (!guard.Charge(std::uint64_t(count) + 1))
+		return Trap(guard.Error());
+	std::memcpy(cursorBytes.data(), &next, 8);
+	if (read == 1) {
+		Return(slots, 0, Status::InvalidState);
+		return nullptr;
+	}
+	if (read == 2) {
+		Return(slots, count, Status::BufferOverflow);
+		return nullptr;
+	}
+	if (count != 0) {
+		std::memcpy(units.data(), changedUnits.data(), std::size_t(count) * 4);
+		if (!unitKinds.empty())
+			std::memcpy(unitKinds.data(), changedKinds.data(), std::size_t(count) * 4);
+	}
+	Return(slots, count, Status::Ok);
+	return nullptr;
 }
 
 wasm_trap_t* SetUnits(void* environment, wasmtime_caller_t* caller,
@@ -486,6 +789,19 @@ wasm_trap_t* GetUnitsRulesParam(void* environment, wasmtime_caller_t* caller,
 
 	const Planes values{out.data(), count};
 	std::uint32_t done = 0;
+	if (const columns::Direct* direct = DirectNow()) {
+		// get-unit-rules-param-f32 for a synced module, the key made once
+		const std::string key(name.c_str());
+		for (std::uint32_t i = 0; i < count; ++i) {
+			const float* value = direct->rulesParamF32(direct->find(Load(ids, i)), key);
+			values.F32(0, i, value != nullptr ? *value : 0.0f);
+			if (!found.empty())
+				found[i] = value != nullptr ? 1 : 0;
+			done += value != nullptr ? 1 : 0;
+		}
+		Return(slots, done, Status::Ok);
+		return nullptr;
+	}
 	for (std::uint32_t i = 0; i < count; ++i) {
 		GetUnitRulesParamQuery query{};
 		query.unitID = Load(ids, i);
@@ -527,7 +843,10 @@ bool RegisterColumnsImports(wasmtime_linker_t* linker, HostState* state, std::st
 {
 	return Define(linker, "get-units", 8, GetUnits, state, error) &&
 		Define(linker, "set-units", 8, SetUnits, state, error) &&
-		Define(linker, "get-units-rules-param", 6, GetUnitsRulesParam, state, error);
+		Define(linker, "get-units-rules-param", 6, GetUnitsRulesParam, state, error) &&
+		Define(linker, "read-units", 8, ReadUnits, state, error) &&
+		Define(linker, "fly-units", 5, FlyUnits, state, error) &&
+		Define(linker, "units-changed", 5, UnitsChanged, state, error);
 }
 
 #endif

@@ -10,6 +10,17 @@
 //!
 //! In Wasm the whole column is one engine call (`spring:columns`, engines after `2026.10.3101`);
 //! the native backend runs the per-unit calls.
+//!
+//! Bulk unit I/O for a frame's worth of units (engines after `2026.12.12`), as entity systems
+//! read and write components in bulk (structure-of-arrays snapshots) and track changes
+//! (EnTT's observers, flecs' monitors):
+//! - [`Columns::read_units`]: several properties of every unit in one engine pass, each unit
+//!   looked up once ([`UnitFields`]).
+//! - [`Columns::fly_units`]: heading and MoveCtrl velocity of every unit in one pass; an
+//!   unchanged heading keeps its axes.
+//! - [`Columns::units_changed`]: the units whose team, states, command queue, rules
+//!   parameters or life changed since a cursor ([`change`]), so a module caching those reads
+//!   only what changed.
 
 use crate::capabilities::{Game, Synced};
 use crate::{ApiError, Environment, ErrorCode, Result, Spring};
@@ -68,10 +79,140 @@ pub enum UnitColumn {
     /// when `param_count > 3`, call `spring.units_commands().get_command_queue(unit, max)` for
     /// that unit to read parameters at index 3 and above. Read it with [`Columns::get_units_raw`].
     CurrentCommand = 23,
+    /// x(1 + 10 k): the first k queue entries as they are, k the argument (1..=8, `<= 0`
+    /// reads 1): the count i32, then per entry cmd_id i32, options i32, tag i32,
+    /// param_count i32, param0..5 f32 (`get_command_queue`). Its planes depend on the
+    /// argument, so it takes one for every unit ([`ColumnArg::All`] or `None`).
+    CommandQueue = 24,
+}
+
+/// The highest property number.
+pub const LAST_PROPERTY: i32 = UnitColumn::CommandQueue as i32;
+
+/// Queue entries a [`UnitColumn::CommandQueue`] read with `arg` returns at most.
+pub const fn queue_entries(arg: i32) -> usize {
+    if arg < 1 {
+        1
+    } else if arg > 8 {
+        8
+    } else {
+        arg as usize
+    }
+}
+
+/// Values a [`UnitColumn::CommandQueue`] read gives per queue entry, and parameters of each.
+pub const QUEUE_ENTRY_VALUES: usize = 10;
+pub const QUEUE_ENTRY_PARAMS: usize = 6;
+
+/// What changed, for [`Columns::units_changed`]: the engine's unit change log kinds.
+pub mod change {
+    /// Created, died or deleted (a created unit has every kind).
+    pub const LIFECYCLE: u32 = 1 << 0;
+    /// Team and ally team.
+    pub const TEAM: u32 = 1 << 1;
+    /// Fire state and move state.
+    pub const STATES: u32 = 1 << 2;
+    /// The command queue (any change, and any engine access that could change it).
+    pub const COMMANDS: u32 = 1 << 3;
+    /// Unit rules parameters.
+    pub const RULES_PARAMS: u32 = 1 << 4;
+    pub const ALL: u32 = (1 << 5) - 1;
+}
+
+/// What [`Columns::units_changed`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Changed {
+    /// This many units, in the first entries of the output.
+    Units(usize),
+    /// The history is gone (the first call, a new game, more changes than the engine keeps,
+    /// or a backend without the log): treat every unit as changed. The cursor moved on.
+    Lost,
+}
+
+/// A set of readable properties for [`Columns::read_units`]: bit n for property n.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct UnitFields(pub u32);
+
+impl UnitFields {
+    pub const fn of(properties: &[UnitColumn]) -> Self {
+        let mut bits = 0u32;
+        let mut i = 0;
+        while i < properties.len() {
+            bits |= 1 << properties[i] as i32;
+            i += 1;
+        }
+        Self(bits)
+    }
+    pub const fn with(self, property: UnitColumn) -> Self {
+        Self(self.0 | 1 << property as i32)
+    }
+    pub const fn contains(self, property: UnitColumn) -> bool {
+        self.0 & (1 << property as i32) != 0
+    }
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+    /// The properties in the set, in increasing order (the order of their planes).
+    pub fn iter(self) -> impl Iterator<Item = UnitColumn> {
+        (1..=LAST_PROPERTY)
+            .filter(move |&n| self.0 & (1 << n) != 0)
+            .filter_map(UnitColumn::from_number)
+    }
+    /// Planes a read of the set fills per unit, with `arg`.
+    pub fn planes(self, arg: i32) -> usize {
+        self.iter().map(|p| p.components_with(arg)).sum()
+    }
+    /// The first plane of `property` in a read of the set with `arg`.
+    pub fn first_plane(self, property: UnitColumn, arg: i32) -> usize {
+        self.iter()
+            .take_while(|&p| (p as i32) < property as i32)
+            .map(|p| p.components_with(arg))
+            .sum()
+    }
 }
 
 impl UnitColumn {
-    /// Values per unit: the planes a column of this property has.
+    /// The property with ABI number `number`.
+    pub const fn from_number(number: i32) -> Option<Self> {
+        Some(match number {
+            1 => Self::Position,
+            2 => Self::MidPosition,
+            3 => Self::AimPosition,
+            4 => Self::Velocity,
+            5 => Self::Vectors,
+            6 => Self::AllyTeam,
+            7 => Self::Team,
+            8 => Self::DefId,
+            9 => Self::Alive,
+            10 => Self::Cloaked,
+            11 => Self::Health,
+            12 => Self::Radius,
+            13 => Self::InLos,
+            14 => Self::InRadar,
+            15 => Self::Stunned,
+            16 => Self::WeaponTarget,
+            17 => Self::FireState,
+            18 => Self::MoveState,
+            20 => Self::MoveCtrlVelocity,
+            21 => Self::Direction,
+            22 => Self::Mass,
+            23 => Self::CurrentCommand,
+            24 => Self::CommandQueue,
+            _ => return None,
+        })
+    }
+
+    /// Values per unit read with `arg`: [`Self::components`], or a
+    /// [`UnitColumn::CommandQueue`]'s, which depends on it.
+    pub const fn components_with(self, arg: i32) -> usize {
+        match self {
+            Self::CommandQueue => 1 + QUEUE_ENTRY_VALUES * queue_entries(arg),
+            _ => self.components(),
+        }
+    }
+
+    /// Values per unit: the planes a column of this property has (a
+    /// [`UnitColumn::CommandQueue`] read with no argument).
     pub const fn components(self) -> usize {
         match self {
             Self::Position | Self::MidPosition | Self::AimPosition | Self::Velocity => 3,
@@ -80,6 +221,7 @@ impl UnitColumn {
             Self::Health => 2,
             Self::WeaponTarget => 5,
             Self::CurrentCommand => 8,
+            Self::CommandQueue => 1 + QUEUE_ENTRY_VALUES,
             Self::Direction => 6,
             _ => 1,
         }
@@ -153,11 +295,15 @@ fn check_shape(
     flags: Option<&[u8]>,
     arg: ColumnArg<'_>,
 ) -> Result<()> {
-    let args_ok = match arg {
-        ColumnArg::Each(values) => values.len() == count,
-        _ => true,
+    let (args_ok, shared) = match arg {
+        ColumnArg::Each(values) => (
+            values.len() == count && property != UnitColumn::CommandQueue,
+            0,
+        ),
+        ColumnArg::All(value) => (true, value),
+        ColumnArg::None => (true, 0),
     };
-    if planes != property.components() * count
+    if planes != property.components_with(shared) * count
         || flags.is_some_and(|f| f.len() != count)
         || !args_ok
     {
@@ -198,7 +344,7 @@ impl<E: Game> Columns<'_, '_, E> {
             || property.settable()
             || matches!(
                 property,
-                UnitColumn::WeaponTarget | UnitColumn::CurrentCommand
+                UnitColumn::WeaponTarget | UnitColumn::CurrentCommand | UnitColumn::CommandQueue
             )
         {
             return invalid();
@@ -421,11 +567,215 @@ impl<E: Game> Columns<'_, '_, E> {
                     Err(_) => false,
                 }
             }
+            UnitColumn::CommandQueue => {
+                let entries = queue_entries(arg);
+                match spring
+                    .units_commands()
+                    .get_command_queue(unit, entries as u32)
+                {
+                    Ok(queue) => {
+                        put(0, queue.len().min(entries) as u32);
+                        for (c, cmd) in queue.iter().take(entries).enumerate() {
+                            let first = 1 + c * QUEUE_ENTRY_VALUES;
+                            put(first, cmd.cmd_id as u32);
+                            put(first + 1, cmd.options as u32);
+                            put(first + 2, cmd.tag as u32);
+                            put(first + 3, cmd.params.len() as u32);
+                            for (p, &val) in cmd.params.iter().take(QUEUE_ENTRY_PARAMS).enumerate()
+                            {
+                                put(first + 4 + p, val.to_bits());
+                            }
+                        }
+                        true
+                    }
+                    Err(_) => false,
+                }
+            }
+        }
+    }
+
+    /// Read every property in `fields` of every unit in `units` in one engine pass, each unit
+    /// looked up once. `out` holds each property's planes (`components_with(arg)` planes of
+    /// `units.len()` values) in increasing property order ([`UnitFields::first_plane`]); an
+    /// entry a property's per-unit call would refuse is 0 there. `found` gets, per entry, bit
+    /// n set where property n was read. Returns how many entries had any property read.
+    pub fn read_units(
+        &self,
+        fields: UnitFields,
+        units: &[i32],
+        arg: ColumnArg<'_>,
+        out: &mut [u32],
+        found: Option<&mut [u32]>,
+    ) -> Result<usize> {
+        let count = units.len();
+        let shared = match arg {
+            ColumnArg::All(value) => value,
+            ColumnArg::Each(values) => {
+                if values.len() != count || fields.contains(UnitColumn::CommandQueue) {
+                    return invalid();
+                }
+                0
+            }
+            ColumnArg::None => 0,
+        };
+        if fields.is_empty()
+            || fields.0 & !((2u32 << LAST_PROPERTY) - 2) != 0
+            || fields.iter().any(|p| p.settable())
+            || fields.iter().count() != fields.0.count_ones() as usize
+            || out.len() != fields.planes(shared) * count
+            || found.as_deref().is_some_and(|f| f.len() != count)
+        {
+            return invalid();
+        }
+        self.0.engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (args, arg) = arg.parts();
+            self.0
+                .engine
+                .finish(spring_sdk_internal::columns::read_units(
+                    fields.0, units, args, arg, out, found,
+                ))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut found = found;
+            out.fill(0);
+            let mut any = 0;
+            for (i, &unit) in units.iter().enumerate() {
+                let mut bits = 0u32;
+                for property in fields.iter() {
+                    let first = fields.first_plane(property, shared) * count;
+                    let ok = self.read_one(property, unit, arg.of(i), &mut out[first..], count, i);
+                    bits |= (ok as u32) << property as i32;
+                }
+                if let Some(found) = found.as_deref_mut() {
+                    found[i] = bits;
+                }
+                any += (bits != 0) as usize;
+            }
+            Ok(any)
+        }
+    }
+
+    /// The distinct units with a change of a `kinds` kind ([`change`]) since `cursor` (0
+    /// before the first call; it moves on), into `units` and, if given, what changed into
+    /// `unit_kinds` (the same length). More changed units than `units` holds is an error with
+    /// the cursor left as it was. A backend without the engine's log answers
+    /// [`Changed::Lost`]: read everything again.
+    pub fn units_changed(
+        &self,
+        cursor: &mut u64,
+        kinds: u32,
+        units: &mut [i32],
+        unit_kinds: Option<&mut [u32]>,
+    ) -> Result<Changed> {
+        if unit_kinds
+            .as_deref()
+            .is_some_and(|k| k.len() != units.len())
+        {
+            return invalid();
+        }
+        self.0.engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            let changed = self
+                .0
+                .engine
+                .finish(spring_sdk_internal::columns::units_changed(
+                    cursor, kinds, units, unit_kinds,
+                ))?;
+            Ok(match changed {
+                spring_sdk_internal::columns::Changed::Units(n) => Changed::Units(n),
+                spring_sdk_internal::columns::Changed::Lost => Changed::Lost,
+            })
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (kinds, units, unit_kinds);
+            *cursor = cursor.wrapping_add(1).max(1);
+            Ok(Changed::Lost)
         }
     }
 }
 
 impl<E: Synced> Columns<'_, '_, E> {
+    /// Set the heading and MoveCtrl velocity of every unit in `units` in one engine pass.
+    /// `directions`: 6 planes (front xyz, right xyz) of unit-length vectors, as
+    /// `set_unit_direction` stores them after normalising (the caller normalises; a vector
+    /// off unit length is refused); a heading equal to the unit's axes leaves them as they
+    /// are. `velocities`: 3 planes, as `move_ctrl().set_velocity`. `done` gets a byte per
+    /// entry: 1 heading written, 2 heading unchanged, 4 velocity written. Returns how many
+    /// took every part given.
+    pub fn fly_units(
+        &self,
+        units: &[i32],
+        directions: Option<&[f32]>,
+        velocities: Option<&[f32]>,
+        done: Option<&mut [u8]>,
+    ) -> Result<usize> {
+        let count = units.len();
+        if (directions.is_none() && velocities.is_none())
+            || directions.is_some_and(|d| d.len() != 6 * count)
+            || velocities.is_some_and(|v| v.len() != 3 * count)
+            || done.as_deref().is_some_and(|d| d.len() != count)
+        {
+            return invalid();
+        }
+        self.0.engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.0
+                .engine
+                .finish(spring_sdk_internal::columns::fly_units(
+                    units, directions, velocities, done,
+                ))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut done = done;
+            let mut applied = 0;
+            for (i, &unit) in units.iter().enumerate() {
+                let vector = |values: &[f32], first: usize| crate::Float3 {
+                    x: values[first * count + i],
+                    y: values[(first + 1) * count + i],
+                    z: values[(first + 2) * count + i],
+                };
+                let mut flags = 0u8;
+                let mut all = true;
+                if let Some(d) = directions {
+                    if self
+                        .0
+                        .unit_control()
+                        .set_unit_direction(unit, vector(d, 0), vector(d, 3))
+                        .unwrap_or(false)
+                    {
+                        flags |= 1;
+                    } else {
+                        all = false;
+                    }
+                }
+                if let Some(v) = velocities {
+                    if self
+                        .0
+                        .move_ctrl()
+                        .set_velocity(unit, vector(v, 0))
+                        .unwrap_or(false)
+                    {
+                        flags |= 4;
+                    } else {
+                        all = false;
+                    }
+                }
+                if let Some(done) = done.as_deref_mut() {
+                    done[i] = flags;
+                }
+                applied += all as usize;
+            }
+            Ok(applied)
+        }
+    }
+
     /// Write a float property of every unit in `units` from `values` (planes as for reads);
     /// returns how many were applied.
     pub fn set_units_f32(

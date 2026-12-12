@@ -32,6 +32,7 @@ using recoil::wasm::core::UnpackStatus;
 
 constexpr std::int32_t COL_MASS = 22;
 constexpr std::int32_t COL_CURRENT_COMMAND = 23;
+constexpr std::int32_t COL_COMMAND_QUEUE = 24;
 constexpr std::uint8_t OPT_INTERNAL = 1u << 3;
 
 const Error INVALID_UNIT{10, "invalid unit"};
@@ -43,6 +44,28 @@ struct MockState {
 };
 
 MockState gMock;
+
+struct FlyCall {
+	std::int32_t unit;
+	float values[6];
+};
+std::vector<FlyCall> gDirections;
+std::vector<FlyCall> gVelocities;
+
+void MockSetUnitDirection(const SetUnitDirectionQuery* query, SetUnitDirectionResult* result)
+{
+	result->error = query->unitID == 999 ? &INVALID_UNIT : nullptr;
+	result->success = query->unitID != 999;
+	gDirections.push_back({query->unitID, {query->frontDir.x, query->frontDir.y, query->frontDir.z,
+		query->rightDir.x, query->rightDir.y, query->rightDir.z}});
+}
+
+void MockSetVelocity(const MoveCtrlFloat3Query* query, MoveCtrlResult* result)
+{
+	result->error = query->unitID == 999 ? &INVALID_UNIT : nullptr;
+	result->success = query->unitID != 999;
+	gVelocities.push_back({query->unitID, {query->value.x, query->value.y, query->value.z, 0, 0, 0}});
+}
 
 void MockGetUnitMass(const GetUnitMassQuery* query, GetUnitMassResult* result)
 {
@@ -112,11 +135,16 @@ struct Fixture {
 	wasmtime_instance_t instance{};
 	wasmtime_memory_t memory{};
 	wasmtime_func_t callGetUnits{};
+	wasmtime_func_t callRead{};
+	wasmtime_func_t callFly{};
+	wasmtime_func_t callChanged{};
 
 	Fixture()
 	{
 		unitsInfo.GetUnitMass = MockGetUnitMass;
 		unitsCommands.GetCommandQueue = MockGetCommandQueue;
+		unitControl.SetUnitDirection = MockSetUnitDirection;
+		moveCtrl.SetVelocity = MockSetVelocity;
 		syncedCtrl.unit = &unitControl;
 
 		native.unitsInfo = &unitsInfo;
@@ -135,7 +163,23 @@ struct Fixture {
 			(module
 				(import "spring:columns" "get-units"
 					(func $get_units (param i32 i32 i32 i32 i32 i32 i32 i32) (result i64)))
+				(import "spring:columns" "read-units"
+					(func $read_units (param i32 i32 i32 i32 i32 i32 i32 i32) (result i64)))
+				(import "spring:columns" "fly-units"
+					(func $fly_units (param i32 i32 i32 i32 i32) (result i64)))
+				(import "spring:columns" "units-changed"
+					(func $units_changed (param i32 i32 i32 i32 i32) (result i64)))
 				(memory (export "memory") 1)
+				(func (export "read") (param i32 i32 i32 i32 i32 i32 i32 i32) (result i64)
+					local.get 0 local.get 1 local.get 2 local.get 3
+					local.get 4 local.get 5 local.get 6 local.get 7
+					call $read_units)
+				(func (export "fly") (param i32 i32 i32 i32 i32) (result i64)
+					local.get 0 local.get 1 local.get 2 local.get 3 local.get 4
+					call $fly_units)
+				(func (export "changed") (param i32 i32 i32 i32 i32) (result i64)
+					local.get 0 local.get 1 local.get 2 local.get 3 local.get 4
+					call $units_changed)
 				(func (export "call") (param i32 i32 i32 i32 i32 i32 i32 i32) (result i64)
 					local.get 0
 					local.get 1
@@ -175,6 +219,32 @@ struct Fixture {
 		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "call", 4, &ext));
 		REQUIRE(ext.kind == WASMTIME_EXTERN_FUNC);
 		callGetUnits = ext.of.func;
+		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "read", 4, &ext));
+		callRead = ext.of.func;
+		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "fly", 3, &ext));
+		callFly = ext.of.func;
+		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "changed", 7, &ext));
+		callChanged = ext.of.func;
+	}
+
+	std::uint64_t Call(wasmtime_func_t& func, const std::vector<std::int32_t>& arguments)
+	{
+		std::vector<wasmtime_val_t> params(arguments.size());
+		for (std::size_t i = 0; i < arguments.size(); ++i) {
+			params[i].kind = WASMTIME_I32;
+			params[i].of.i32 = arguments[i];
+		}
+		wasmtime_val_t results[1]{};
+		wasm_trap_t* trap = nullptr;
+		REQUIRE(wasmtime_func_call(ctx, &func, params.data(), params.size(), results, 1, &trap) == nullptr);
+		REQUIRE(trap == nullptr);
+		return static_cast<std::uint64_t>(results[0].of.i64);
+	}
+
+	void WriteF32s(std::uint32_t addr, const std::vector<float>& values)
+	{
+		if (!values.empty())
+			std::memcpy(Mem() + addr, values.data(), values.size() * 4);
 	}
 
 	~Fixture()
@@ -350,4 +420,98 @@ TEST_CASE("Wasm columns read current command with lookahead and leading paramete
 			COL_MASS, 0xFFF8, 4, 0, 0, outAddr, 16, 0);
 		CHECK(UnpackStatus(oob) == static_cast<std::int32_t>(Status::OutOfBounds));
 	}
+}
+
+TEST_CASE("Wasm read-units reads several properties of each unit in one call", "[wasm][columns]")
+{
+	Fixture fx;
+	const std::uint32_t idsAddr = 0x100;
+	const std::uint32_t outAddr = 0x400;
+	const std::uint32_t foundAddr = 0x2000;
+	fx.WriteI32s(idsAddr, {10, 999, 12});
+	const std::int32_t fields = (1 << COL_MASS) | (1 << COL_COMMAND_QUEUE);
+	// mass: 1 plane; queue with arg 2: 1 + 2 * 10 planes
+	const std::uint32_t planes = 1 + 21;
+
+	const std::uint64_t small = fx.Call(fx.callRead, {fields, 0x100, 3, 0, 2, 0x400, 4, 0});
+	CHECK(UnpackStatus(small) == static_cast<std::int32_t>(Status::BufferOverflow));
+	CHECK(UnpackI32Value(small) == static_cast<std::int32_t>(planes * 3 * 4));
+
+	const std::uint64_t packed = fx.Call(fx.callRead,
+		{fields, static_cast<std::int32_t>(idsAddr), 3, 0, 2, static_cast<std::int32_t>(outAddr),
+			static_cast<std::int32_t>(planes * 3 * 4), static_cast<std::int32_t>(foundAddr)});
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 2);
+
+	auto i32 = [&](std::uint32_t plane, std::uint32_t i) { return fx.ReadI32(outAddr + (plane * 3 + i) * 4); };
+	auto f32 = [&](std::uint32_t plane, std::uint32_t i) { return fx.ReadF32(outAddr + (plane * 3 + i) * 4); };
+	CHECK(f32(0, 0) == 1200.0f);
+	CHECK(f32(0, 2) == 350.5f);
+	CHECK(fx.ReadI32(foundAddr + 0) == fields);
+	CHECK(fx.ReadI32(foundAddr + 4) == 0);
+	CHECK(fx.ReadI32(foundAddr + 8) == fields);
+
+	// unit 10: the internal order then the move, as they are
+	CHECK(i32(1, 0) == 2);
+	CHECK(i32(2, 0) == 20);
+	CHECK(i32(3, 0) == OPT_INTERNAL);
+	CHECK(i32(4, 0) == 11);
+	CHECK(i32(5, 0) == 1);
+	CHECK(f32(6, 0) == 42.0f);
+	CHECK(i32(12, 0) == 10);
+	CHECK(i32(14, 0) == 77);
+	CHECK(i32(15, 0) == 3);
+	CHECK(f32(16, 0) == 100.0f);
+	CHECK(f32(18, 0) == 300.0f);
+	CHECK(f32(19, 0) == 0.0f);
+	// unit 12: an empty queue
+	CHECK(i32(1, 2) == 0);
+
+	// a write-only property, an unknown one and per-entry args with the queue are refused
+	CHECK(UnpackStatus(fx.Call(fx.callRead, {1 << 21, 0x100, 3, 0, 0, 0x400, 4096, 0})) ==
+		static_cast<std::int32_t>(Status::InvalidArgument));
+	CHECK(UnpackStatus(fx.Call(fx.callRead, {1 << 30, 0x100, 3, 0, 0, 0x400, 4096, 0})) ==
+		static_cast<std::int32_t>(Status::InvalidArgument));
+	CHECK(UnpackStatus(fx.Call(fx.callRead, {1 << COL_COMMAND_QUEUE, 0x100, 3, 0x180, 0, 0x400, 4096, 0})) ==
+		static_cast<std::int32_t>(Status::InvalidArgument));
+}
+
+TEST_CASE("Wasm fly-units runs the per-unit setters without the engine's direct access", "[wasm][columns]")
+{
+	Fixture fx;
+	gDirections.clear();
+	gVelocities.clear();
+	fx.WriteI32s(0x100, {10, 999});
+	// planes: front x, y, z, right x, y, z
+	fx.WriteF32s(0x200, {0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f});
+	fx.WriteF32s(0x300, {3.0f, 4.0f, 0.5f, 0.5f, -1.0f, -1.0f});
+
+	const std::uint64_t packed = fx.Call(fx.callFly, {0x100, 2, 0x200, 0x300, 0x400});
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 1);
+	CHECK(fx.Mem()[0x400] == (1 | 4));
+	CHECK(fx.Mem()[0x401] == 0);
+	REQUIRE(gDirections.size() == 2);
+	CHECK(gDirections[0].unit == 10);
+	CHECK(gDirections[0].values[2] == 1.0f);
+	CHECK(gDirections[0].values[3] == 1.0f);
+	REQUIRE(gVelocities.size() == 2);
+	CHECK(gVelocities[0].values[0] == 3.0f);
+	CHECK(gVelocities[0].values[1] == 0.5f);
+	CHECK(gVelocities[0].values[2] == -1.0f);
+
+	CHECK(UnpackStatus(fx.Call(fx.callFly, {0x100, 2, 0, 0, 0})) ==
+		static_cast<std::int32_t>(Status::InvalidArgument));
+}
+
+TEST_CASE("Wasm units-changed reports a lost history without the engine's change log", "[wasm][columns]")
+{
+	Fixture fx;
+	const std::uint64_t start = 0;
+	std::memcpy(fx.Mem() + 0x100, &start, 8);
+	const std::uint64_t packed = fx.Call(fx.callChanged, {0x100, 31, 0x200, 0x300, 16});
+	CHECK(UnpackStatus(packed) == static_cast<std::int32_t>(Status::InvalidState));
+	std::uint64_t cursor = 0;
+	std::memcpy(&cursor, fx.Mem() + 0x100, 8);
+	CHECK(cursor != 0);
 }

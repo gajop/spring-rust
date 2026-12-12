@@ -5,6 +5,7 @@
 
 #include "UnitHandler.h"
 #include "Unit.h"
+#include "UnitChangeLog.h"
 #include "UnitDefHandler.h"
 #include "UnitMemPool.h"
 #include "UnitTypes/Builder.h"
@@ -99,6 +100,7 @@ void CUnitHandler::Init() {
 	GroundMoveSystem::Init();
 	GeneralMoveSystem::Init();
 	UnitTrapCheckSystem::Init();
+	unitChangeLog.Init();
 
 	{
 		// set the global (runtime-constant) unit-limit as the sum
@@ -166,6 +168,7 @@ void CUnitHandler::Kill()
 		maxUnits = 0;
 		maxUnitRadius = 0.0f;
 	}
+	unitChangeLog.Kill();
 }
 
 
@@ -223,6 +226,7 @@ bool CUnitHandler::AddUnit(CUnit* unit)
 
 	InsertActiveUnit(unit);
 	teamHandler.Team(unit->team)->AddUnit(unit, CTeam::AddBuilt);
+	unitChangeLog.Mark(unit->id, CUnitChangeLog::All);
 
 	// 0 is not a valid UnitDef id, so just use unitsByDefs[team][0]
 	// as an unsorted bin to store all units belonging to unit->team
@@ -319,6 +323,7 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam,           0), delUnit);
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam, delUnitType), delUnit);
 
+	unitChangeLog.Mark(delUnit->id, CUnitChangeLog::All);
 	idPool.FreeID(delUnit->id, true);
 
 	units[delUnit->id] = nullptr;

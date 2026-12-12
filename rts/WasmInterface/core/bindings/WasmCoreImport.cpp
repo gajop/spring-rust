@@ -17,7 +17,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		return name != "instance-data-from-unit-defs-vbo" && name != "instance-data-from-feature-defs-vbo" &&
 			name != "add-unit-defs-to-submission-vao" && name != "add-feature-defs-to-submission-vao";
 	if (module == "spring:columns")
-		return name == "get-units" || name == "get-units-rules-param";
+		return name == "get-units" || name == "get-units-rules-param" || name == "read-units";
 	if (module == "spring:fault")
 		return true;
 	if (module == "spring:config")

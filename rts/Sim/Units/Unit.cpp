@@ -6,6 +6,7 @@
 #include "UnitDef.h"
 #include "Unit.h"
 #include "UnitHandler.h"
+#include "UnitChangeLog.h"
 #include "UnitDefHandler.h"
 #include "UnitLoader.h"
 #include "UnitMemPool.h"
@@ -494,6 +495,7 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 		return;
 
 	isDead = true;
+	unitChangeLog.Mark(id, CUnitChangeLog::Lifecycle);
 
 	// release attached units
 	ReleaseTransportees(attacker, selfDestruct, reclaimed);
@@ -1605,6 +1607,7 @@ bool CUnit::ChangeTeam(int newteam, ChangeType type)
 		paletteIndex = static_cast<uint16_t>(newteam);
 	allyteam = teamHandler.AllyTeam(newteam);
 	neutral = false;
+	unitChangeLog.Mark(id, CUnitChangeLog::Team);
 
 	unitHandler.ChangeUnitTeam(this, oldteam, newteam);
 

@@ -6,8 +6,13 @@
 #include "System/SimRenderState.h"
 #include <deque>
 #include "Command.h"
+#include "Sim/Units/UnitChangeLog.h"
 
 /// A wrapper class for std::deque<Command> to keep track of commands
+///
+/// A unit's own queue reports every change, and every non-const access (a
+/// reference into it can change a command in place), to the unit change log
+/// (CUnitChangeLog::Commands), so a reader caching queues re-reads only those.
 class CCommandQueue {
 
 	friend class CCommandAI;
@@ -45,10 +50,12 @@ class CCommandQueue {
 		inline void push_front(const Command& cmd);
 
 		void emplace_back(Command&& cmd) {
+			Changed();
 			queue.emplace_back(cmd);
 			queue.back().SetTag(GetNextTag());
 		}
 		void emplace_front(Command&& cmd) {
+			Changed();
 			queue.emplace_front(cmd);
 			queue.front().SetTag(GetNextTag());
 		}
@@ -57,45 +64,50 @@ class CCommandQueue {
 
 		inline void pop_back()
 		{
+			Changed();
 			queue.pop_back();
 		}
 		inline void pop_front()
 		{
+			Changed();
 			queue.pop_front();
 		}
 
 		inline iterator erase(iterator pos)
 		{
+			Changed();
 			return queue.erase(pos);
 		}
 		inline iterator erase(iterator first, iterator last)
 		{
+			Changed();
 			return queue.erase(first, last);
 		}
 		inline void clear()
 		{
+			Changed();
 			queue.clear();
 		}
 
-		inline iterator       end()         { SimRenderBridge::CheckSimAccess(); return queue.end(); }
+		inline iterator       end()         { SimRenderBridge::CheckSimAccess(); Changed(); return queue.end(); }
 		inline const_iterator end()   const { SimRenderBridge::CheckSimAccess(); return queue.end(); }
-		inline iterator       begin()       { SimRenderBridge::CheckSimAccess(); return queue.begin(); }
+		inline iterator       begin()       { SimRenderBridge::CheckSimAccess(); Changed(); return queue.begin(); }
 		inline const_iterator begin() const { SimRenderBridge::CheckSimAccess(); return queue.begin(); }
 
-		inline reverse_iterator       rend()         { SimRenderBridge::CheckSimAccess(); return queue.rend(); }
+		inline reverse_iterator       rend()         { SimRenderBridge::CheckSimAccess(); Changed(); return queue.rend(); }
 		inline const_reverse_iterator rend()   const { SimRenderBridge::CheckSimAccess(); return queue.rend(); }
-		inline reverse_iterator       rbegin()       { SimRenderBridge::CheckSimAccess(); return queue.rbegin(); }
+		inline reverse_iterator       rbegin()       { SimRenderBridge::CheckSimAccess(); Changed(); return queue.rbegin(); }
 		inline const_reverse_iterator rbegin() const { SimRenderBridge::CheckSimAccess(); return queue.rbegin(); }
 
-		inline       Command& back()        { SimRenderBridge::CheckSimAccess(); return queue.back(); }
+		inline       Command& back()        { SimRenderBridge::CheckSimAccess(); Changed(); return queue.back(); }
 		inline const Command& back()  const { SimRenderBridge::CheckSimAccess(); return queue.back(); }
-		inline       Command& front()       { SimRenderBridge::CheckSimAccess(); return queue.front(); }
+		inline       Command& front()       { SimRenderBridge::CheckSimAccess(); Changed(); return queue.front(); }
 		inline const Command& front() const { SimRenderBridge::CheckSimAccess(); return queue.front(); }
 
-		inline       Command& at(size_type i)       { SimRenderBridge::CheckSimAccess(); return queue.at(i); }
+		inline       Command& at(size_type i)       { SimRenderBridge::CheckSimAccess(); Changed(); return queue.at(i); }
 		inline const Command& at(size_type i) const { SimRenderBridge::CheckSimAccess(); return queue.at(i); }
 
-		inline       Command& operator[](size_type i)       { return queue[i]; }
+		inline       Command& operator[](size_type i)       { Changed(); return queue[i]; }
 		inline const Command& operator[](size_type i) const { return queue[i]; }
 
 	private:
@@ -106,11 +118,14 @@ class CCommandQueue {
 	private:
 		inline int GetNextTag();
 		inline void SetQueueType(QueueType type) { queueType = type; }
+		inline void Changed() const { unitChangeLog.Mark(ownerUnitID, CUnitChangeLog::Commands); }
 
 	private:
 		std::deque<Command> queue;
 		QueueType queueType;
 		int tagCounter;
+		/// the unit whose own commands these are (CCommandAI), -1 for none
+		int ownerUnitID = -1;
 };
 
 
@@ -126,6 +141,7 @@ inline int CCommandQueue::GetNextTag()
 
 inline void CCommandQueue::push_back(const Command& cmd)
 {
+	Changed();
 	queue.push_back(cmd);
 	queue.back().SetTag(GetNextTag());
 }
@@ -133,6 +149,7 @@ inline void CCommandQueue::push_back(const Command& cmd)
 
 inline void CCommandQueue::push_front(const Command& cmd)
 {
+	Changed();
 	queue.push_front(cmd);
 	queue.front().SetTag(GetNextTag());
 }
@@ -142,6 +159,7 @@ inline CCommandQueue::iterator CCommandQueue::insert(iterator pos, const Command
 {
 	Command tmpCmd = cmd;
 	tmpCmd.SetTag(GetNextTag());
+	Changed();
 	return queue.insert(pos, tmpCmd);
 }
 
