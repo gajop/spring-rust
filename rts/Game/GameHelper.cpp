@@ -973,6 +973,12 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 			closest[i] = GetClosestEnemyUnit(unit, pos, radius, unit->allyteam);
 			continue;
 		}
+		// QueryUnits<true>'s empty-area check: no eligible unit in the area, no walk
+		Filter::Enemy_InLos eligible(unit, unit->allyteam);
+		if (!HasEligibleQuadUnits(eligible, pos, radius)) {
+			closest[i] = nullptr;
+			continue;
+		}
 		if (built != unit->allyteam) {
 			enemies.Reset(unit->allyteam);
 			built = unit->allyteam;
