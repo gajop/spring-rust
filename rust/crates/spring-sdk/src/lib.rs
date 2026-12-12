@@ -204,7 +204,7 @@ impl<E: Environment> ModuleContext<E> {
                 #[cfg(target_arch = "wasm32")]
                 cus_queue: Default::default(),
                 #[cfg(target_arch = "wasm32")]
-                cus_queued: Cell::new(false),
+                cus_flush: Cell::new(None),
             }),
             environment: PhantomData,
             affinity: PhantomData,
@@ -283,8 +283,10 @@ struct Authority {
     /// calls as one call each.
     #[cfg(target_arch = "wasm32")]
     cus_queue: std::cell::RefCell<alloc::vec::Vec<spring_sdk_internal::columns::CusOperation>>,
+    /// The flush while operations are queued. A pointer set by `queue_cus`, so that a module
+    /// that never animates (a pure worker) does not import `cus-operations`.
     #[cfg(target_arch = "wasm32")]
-    cus_queued: Cell<bool>,
+    cus_flush: Cell<Option<fn(&Authority)>>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -299,14 +301,14 @@ impl Authority {
             return false;
         }
         self.cus_queue.borrow_mut().push(operation);
-        self.cus_queued.set(true);
+        self.cus_flush.set(Some(Self::flush_cus));
         true
     }
 
     #[cold]
     #[inline(never)]
     fn flush_cus(&self) {
-        self.cus_queued.set(false);
+        self.cus_flush.set(None);
         // taken: an engine callback during the call may queue its own
         let mut queued = core::mem::take(&mut *self.cus_queue.borrow_mut());
         let sent = spring_sdk_internal::columns::cus_operations(&queued, None);
@@ -405,8 +407,10 @@ impl Drop for ActiveScope<'_> {
         #[cfg(target_arch = "wasm32")]
         {
             // the outermost scope of a callin: nothing queued outlives it
-            if self.owner.scopes.get() == 1 && self.owner.cus_queued.get() {
-                self.owner.flush_cus();
+            if self.owner.scopes.get() == 1
+                && let Some(flush) = self.owner.cus_flush.get()
+            {
+                flush(self.owner);
             }
             self.owner.scopes.set(self.owner.scopes.get() - 1);
         }
@@ -491,8 +495,8 @@ impl Backend<'_> {
     fn check(&self) -> Result<()> {
         // queued CUS operations go before this call
         #[cfg(target_arch = "wasm32")]
-        if self.owner.cus_queued.get() {
-            self.owner.flush_cus();
+        if let Some(flush) = self.owner.cus_flush.get() {
+            flush(self.owner);
         }
         // Every Backend borrows a live entry guard, or is constructed inside
         // that guard by a retained callback/ModuleRef. It is !Send. The gate
