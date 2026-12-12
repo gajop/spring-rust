@@ -9,8 +9,11 @@
 
 #include <bit>
 #include <utility>
+#include <vector>
 
+#include "Game/GameHelper.h"
 #include "NativeInterface/WasmUiVisibility.h"
+#include "NativeInterface/api/RulesParamsBulk.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -74,6 +77,15 @@ int Read(const void* object, UnitColumn property, std::int32_t arg, const Planes
 			return 1;
 		case UnitColumn::Radius: out.F32(0, i, unit->radius); return 1;
 		case UnitColumn::Stunned: out.I32(0, i, unit->IsStunned() ? 1 : 0); return 1;
+		case UnitColumn::PieceMatrix: {
+			const LocalModel& model = unit->localModel;
+			if (arg <= 0 || !model.HasPiece(arg - 1))
+				return 0;
+			const CMatrix44f& matrix = model.GetPiece(arg - 1)->GetModelSpaceMatrix();
+			for (std::uint32_t c = 0; c < 16; ++c)
+				out.F32(c, i, matrix.m[c]);
+			return 1;
+		}
 		case UnitColumn::WeaponTarget: {
 			if (arg < 1 || static_cast<std::size_t>(arg) > unit->weapons.size())
 				return 0;
@@ -235,6 +247,35 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 	return flags;
 }
 
+std::uint32_t NearestEnemies(const std::int32_t* ids, const float* ranges, std::uint32_t count, std::int32_t* out)
+{
+	static std::vector<const CUnit*> units;
+	static std::vector<float> radii;
+	static std::vector<std::uint32_t> at;
+	static std::vector<CUnit*> closest;
+	units.clear();
+	radii.clear();
+	at.clear();
+	for (std::uint32_t i = 0; i < count; ++i) {
+		out[i] = -1;
+		if (const auto* unit = static_cast<const CUnit*>(Find(ids[i]))) {
+			units.push_back(unit);
+			radii.push_back(ranges[i]);
+			at.push_back(i);
+		}
+	}
+	closest.resize(units.size());
+	CGameHelper::GetClosestEnemyUnits(units.data(), radii.data(), units.size(), closest.data());
+	std::uint32_t found = 0;
+	for (std::size_t k = 0; k < closest.size(); ++k) {
+		if (closest[k] != nullptr) {
+			out[at[k]] = closest[k]->id;
+			++found;
+		}
+	}
+	return found;
+}
+
 int Changed(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
 	std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next)
 {
@@ -253,6 +294,8 @@ constexpr Direct kDirect{
 	.rulesParamF32 = RulesParamF32,
 	.fly = Fly,
 	.prefetch = Prefetch,
+	.nearestEnemies = NearestEnemies,
+	.setRulesParamF32 = recoil::native::SetUnitsRulesParamF32,
 	.changed = Changed,
 };
 

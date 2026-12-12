@@ -87,10 +87,13 @@ pub enum UnitColumn {
     /// Set only, i32 0/1: `set_unit_weapon_state(.., "aimReady", ..)`; the argument is the
     /// weapon number from 1. Write it with [`Columns::set_units_i32`].
     WeaponAimReady = 25,
+    /// f32 x16, the argument the piece number from 1: the piece's model-space matrix,
+    /// column-major, as `get_unit_piece_matrix`.
+    PieceMatrix = 26,
 }
 
 /// The highest property number.
-pub const LAST_PROPERTY: i32 = UnitColumn::WeaponAimReady as i32;
+pub const LAST_PROPERTY: i32 = UnitColumn::PieceMatrix as i32;
 
 /// Queue entries a [`UnitColumn::CommandQueue`] read with `arg` returns at most.
 pub const fn queue_entries(arg: i32) -> usize {
@@ -108,6 +111,16 @@ pub const QUEUE_ENTRY_VALUES: usize = 10;
 pub const QUEUE_ENTRY_PARAMS: usize = 6;
 
 /// What changed, for [`Columns::units_changed`]: the engine's unit change log kinds.
+/// [`Columns::nearest_enemies`] options, as `get_unit_nearest_enemy`'s.
+pub mod nearest {
+    /// Only enemies in the side's line of sight or radar.
+    pub const LOS: u32 = 1;
+    /// Measure in 3D to the enemy's surface (without [`LOS`]).
+    pub const SPHERE: u32 = 2;
+    /// Only enemies whose own sight reaches the unit (without [`LOS`]).
+    pub const SIGHT: u32 = 4;
+}
+
 pub mod change {
     /// Created, died or deleted (a created unit has every kind).
     pub const LIFECYCLE: u32 = 1 << 0;
@@ -119,7 +132,10 @@ pub mod change {
     pub const COMMANDS: u32 = 1 << 3;
     /// Unit rules parameters.
     pub const RULES_PARAMS: u32 = 1 << 4;
-    pub const ALL: u32 = (1 << 5) - 1;
+    /// A weapon's target: its type, unit or projectile, and (not for a unit target, whose
+    /// position follows the unit) its position.
+    pub const WEAPON_TARGETS: u32 = 1 << 5;
+    pub const ALL: u32 = (1 << 6) - 1;
 }
 
 /// What [`Columns::units_changed`] found.
@@ -202,6 +218,7 @@ impl UnitColumn {
             23 => Self::CurrentCommand,
             24 => Self::CommandQueue,
             25 => Self::WeaponAimReady,
+            26 => Self::PieceMatrix,
             _ => return None,
         })
     }
@@ -227,6 +244,7 @@ impl UnitColumn {
             Self::CurrentCommand => 8,
             Self::CommandQueue => 1 + QUEUE_ENTRY_VALUES,
             Self::Direction => 6,
+            Self::PieceMatrix => 16,
             _ => 1,
         }
     }
@@ -244,6 +262,7 @@ impl UnitColumn {
                 | Self::Mass
                 | Self::MoveCtrlVelocity
                 | Self::Direction
+                | Self::PieceMatrix
         )
     }
 
@@ -550,6 +569,11 @@ impl<E: Game> Columns<'_, '_, E> {
                 false
             }
             UnitColumn::Mass => info.get_unit_mass(unit).map(|m| floats(&[m])).is_ok(),
+            UnitColumn::PieceMatrix => spring
+                .units_pieces()
+                .get_unit_piece_matrix(unit, arg)
+                .map(|m| floats(&m.m))
+                .is_ok(),
             UnitColumn::CurrentCommand => {
                 let max_commands = if arg > 0 { arg as u32 } else { 1 };
                 match spring
@@ -709,6 +733,95 @@ impl<E: Game> Columns<'_, '_, E> {
 }
 
 impl<E: Synced> Columns<'_, '_, E> {
+    /// `set_unit_rules_param_f32(unit, name, values[i], los)` for every unit in `units`, in
+    /// one engine call: the name built once, every entry stored as the per-unit call stores
+    /// it (a value and LOS a unit already has publishes nothing). `done`: a byte per entry,
+    /// 1 where the unit took it. Returns how many took it.
+    pub fn set_units_rules_param(
+        &self,
+        name: &str,
+        units: &[i32],
+        values: &[f32],
+        los: i32,
+        done: Option<&mut [u8]>,
+    ) -> Result<usize> {
+        if values.len() != units.len() || done.as_deref().is_some_and(|d| d.len() != units.len()) {
+            return invalid();
+        }
+        self.0.engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.0
+                .engine
+                .finish(spring_sdk_internal::columns::set_units_rules_param(
+                    name, units, values, los, done,
+                ))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut done = done;
+            let mut applied = 0;
+            for (i, &unit) in units.iter().enumerate() {
+                let ok = self
+                    .0
+                    .rules_params()
+                    .set_unit_rules_param_f32(unit, name, values[i], los)
+                    .unwrap_or(false);
+                if let Some(done) = done.as_deref_mut() {
+                    done[i] = ok as u8;
+                }
+                applied += ok as usize;
+            }
+            Ok(applied)
+        }
+    }
+
+    /// `get_unit_nearest_enemy` of every unit in `units` within its entry of `ranges`, into
+    /// `out` (the enemy's ID; -1 none or no such unit), the same answers in one engine call:
+    /// the line-of-sight cylinder query (`options` [`nearest::LOS`]) from one pass over each
+    /// side's visible enemies, other options one query per unit. Returns how many found one.
+    pub fn nearest_enemies(
+        &self,
+        units: &[i32],
+        ranges: &[f32],
+        options: u32,
+        out: &mut [i32],
+    ) -> Result<usize> {
+        if ranges.len() != units.len() || out.len() != units.len() || options > 7 {
+            return invalid();
+        }
+        self.0.engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.0
+                .engine
+                .finish(spring_sdk_internal::columns::nearest_enemies(
+                    units, ranges, options, out,
+                ))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut found = 0;
+            for (i, &unit) in units.iter().enumerate() {
+                out[i] = self
+                    .0
+                    .units_query()
+                    .get_unit_nearest_enemy(
+                        unit,
+                        ranges[i],
+                        crate::units_query::GetUnitNearestEnemyOptions {
+                            use_los: options & nearest::LOS != 0,
+                            sphere_dist_test: options & nearest::SPHERE != 0,
+                            check_sight_dist: options & nearest::SIGHT != 0,
+                        },
+                    )
+                    .unwrap_or(-1);
+                found += (out[i] >= 0) as usize;
+            }
+            Ok(found)
+        }
+    }
+
     /// Set the heading and MoveCtrl velocity of every unit in `units` in one engine pass.
     /// `directions`: 6 planes (front xyz, right xyz) of unit-length vectors, as
     /// `set_unit_direction` stores them after normalising (the caller normalises; a vector

@@ -37,7 +37,10 @@ public:
 		Commands = 1u << 3,
 		// unit rules parameters
 		RulesParams = 1u << 4,
-		All = (1u << 5) - 1,
+		// a weapon's target: its type, unit or projectile, and (not for a unit
+		// target, whose position follows the unit) its position (CWeapon::NoteTarget)
+		WeaponTargets = 1u << 5,
+		All = (1u << 6) - 1,
 	};
 
 	static constexpr std::uint32_t CAPACITY = 1u << 17;

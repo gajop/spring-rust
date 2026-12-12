@@ -42,9 +42,12 @@ enum class UnitColumn : std::int32_t {
 	CommandQueue = 24,
 	// set only, i32 0/1, arg: weapon number from 1 (SetUnitWeaponState "aimReady")
 	WeaponAimReady = 25,
+	// f32 x16, arg: piece number from 1: the piece's model-space matrix, column-major
+	// (GetUnitPieceMatrix)
+	PieceMatrix = 26,
 };
 
-constexpr std::int32_t LAST_PROPERTY = 25;
+constexpr std::int32_t LAST_PROPERTY = 26;
 constexpr std::uint32_t QUEUE_ENTRY_VALUES = 10;
 constexpr std::uint32_t QUEUE_ENTRY_PARAMS = 6;
 constexpr std::int32_t MAX_QUEUE_ENTRIES = 8;
@@ -104,6 +107,13 @@ struct Direct {
 	std::uint8_t (*fly)(std::int32_t unitID, const float* heading, const float* velocity, bool& all);
 	// Start loading what an entry for this unit will touch (`stage` 0 the unit, 1 what it points to).
 	void (*prefetch)(std::int32_t unitID, int stage);
+	// get-unit-nearest-enemy (LOS, cylinder) of every entry into `out` (-1 none);
+	// returns how many found one.
+	std::uint32_t (*nearestEnemies)(const std::int32_t* ids, const float* ranges, std::uint32_t count,
+		std::int32_t* out);
+	// set-unit-rules-param (float, `los`) of every entry: recoil::native::SetUnitsRulesParamF32.
+	std::uint32_t (*setRulesParamF32)(const std::string& name, const std::int32_t* ids, const float* values,
+		std::uint32_t count, std::int32_t los, std::uint8_t* done);
 	// CUnitChangeLog::Collect; returns 0 Ok, 1 Lost, 2 Overflow.
 	int (*changed)(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);

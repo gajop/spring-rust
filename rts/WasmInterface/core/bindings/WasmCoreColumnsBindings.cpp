@@ -14,6 +14,8 @@
 // get-units-rules-param(name, name-bytes, ids, count, out, found) -> i64
 // read-units(fields, ids, count, args, arg, out, out-bytes, found) -> i64
 // fly-units(ids, count, directions, velocities, done) -> i64                       (synced only)
+// nearest-enemies(ids, count, ranges, options, out) -> i64                          (synced only)
+// set-units-rules-param(name, name-bytes, ids, count, values, los, done) -> i64    (synced only)
 // units-changed(cursor, kinds, units, unit-kinds, capacity) -> i64
 //
 // read-units reads several properties (`fields`: bit n for property n) of every
@@ -105,6 +107,7 @@ std::uint32_t Components(std::int32_t property, bool set)
 		case UnitColumn::MoveCtrlVelocity: return set ? 3 : 0;
 		case UnitColumn::Direction: return set ? 6 : 0;
 		case UnitColumn::WeaponAimReady: return set ? 1 : 0;
+		case UnitColumn::PieceMatrix: return set ? 0 : 16;
 	}
 	return 0;
 }
@@ -254,6 +257,15 @@ bool ReadUnit(const NativeInterface& native, UnitColumn property, std::int32_t u
 			native.unitsInfo->GetUnitIsStunned(&query, &result);
 			if (Failed(result.error)) return false;
 			out.I32(0, i, result.isStunned ? 1 : 0);
+			return true;
+		}
+		case UnitColumn::PieceMatrix: {
+			GetUnitPieceMatrixQuery query{unit, arg};
+			GetUnitPieceMatrixResult result{};
+			native.unitsPieces->GetUnitPieceMatrix(&query, &result);
+			if (Failed(result.error)) return false;
+			for (std::uint32_t c = 0; c < 16; ++c)
+				out.F32(c, i, result.matrix.m[c]);
 			return true;
 		}
 		case UnitColumn::WeaponTarget: {
@@ -854,6 +866,170 @@ bool Define(wasmtime_linker_t* linker, const char* name, std::size_t params,
 
 } // namespace
 
+// nearest-enemies(ids, count, ranges, options, out) -> i64, synced only.
+//
+// get-unit-nearest-enemy of every entry: `ranges` an f32 per entry, `options`
+// bit 0 use LOS, bit 1 sphere distance, bit 2 check sight distance (as the
+// per-unit query's options), `out` an i32 per entry, the enemy's ID or -1
+// (none, or no such unit). Returns how many found one. The direct access
+// answers the LOS cylinder query (options 1) for all entries from one pass
+// over each side's visible enemies, with the per-unit query's results and tie
+// order; any other query runs the per-unit native call per entry.
+wasm_trap_t* NearestEnemies(void* environment, wasmtime_caller_t* caller,
+	wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+	auto* state = static_cast<HostState*>(environment);
+	if (state == nullptr || !Available(state))
+		return Trap("Column host binding is unavailable");
+	if (slots == nullptr || slotCount != 5)
+		return Trap("Column core ABI signature mismatch");
+
+	ImportGuard guard(state, 1);
+	if (!guard.Ok())
+		return Trap(guard.Error());
+	std::string memoryError;
+	if (!generated::EnsureMemory(state, caller, memoryError))
+		return Trap(memoryError);
+
+	const auto idsPointer = static_cast<std::uint32_t>(slots[0].i32);
+	const auto count = static_cast<std::uint32_t>(slots[1].i32);
+	const auto rangesPointer = static_cast<std::uint32_t>(slots[2].i32);
+	const auto options = static_cast<std::uint32_t>(slots[3].i32);
+	const auto outPointer = static_cast<std::uint32_t>(slots[4].i32);
+	if (count > MAX_ENTRIES || options > 7) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	std::span<const std::uint8_t> ids, ranges;
+	std::span<std::uint8_t> out;
+	if (!state->memory.View(idsPointer, std::size_t(count) * 4, ids) ||
+		!state->memory.View(rangesPointer, std::size_t(count) * 4, ranges) ||
+		!state->memory.MutableView(outPointer, std::size_t(count) * 4, out)) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	if (!guard.Charge(std::uint64_t(count) * 20))
+		return Trap(guard.Error());
+
+	const columns::Direct* direct = DirectNow();
+	if (direct != nullptr && options == 1) {
+		static std::vector<std::int32_t> idValues, found;
+		static std::vector<float> rangeValues;
+		idValues.resize(count);
+		rangeValues.resize(count);
+		found.resize(count);
+		std::memcpy(idValues.data(), ids.data(), std::size_t(count) * 4);
+		std::memcpy(rangeValues.data(), ranges.data(), std::size_t(count) * 4);
+		const std::uint32_t any = direct->nearestEnemies(idValues.data(), rangeValues.data(), count, found.data());
+		std::memcpy(out.data(), found.data(), std::size_t(count) * 4);
+		Return(slots, any, Status::Ok);
+		return nullptr;
+	}
+	std::uint32_t any = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		float range;
+		std::memcpy(&range, ranges.data() + std::size_t(i) * 4, 4);
+		GetUnitNearestEnemyQuery query{};
+		query.unitID = Load(ids, i);
+		query.range = range;
+		query.options.useLOS = (options & 1) != 0;
+		query.options.sphereDistTest = (options & 2) != 0;
+		query.options.checkSightDist = (options & 4) != 0;
+		GetUnitNearestEnemyResult result{};
+		state->native->unitsQuery->GetUnitNearestEnemy(&query, &result);
+		const std::int32_t enemy = Failed(result.error) ? -1 : result.unitID;
+		std::memcpy(out.data() + std::size_t(i) * 4, &enemy, 4);
+		any += (enemy >= 0) ? 1 : 0;
+	}
+	Return(slots, any, Status::Ok);
+	return nullptr;
+}
+
+// set-units-rules-param(name, name-bytes, ids, count, values, los, done) -> i64, synced only.
+//
+// set-unit-rules-param-f32 of every entry: the name once, `values` an f32 per
+// entry, one `los` for all. `done` (or 0): a byte per entry, 1 where the unit
+// took it. Returns how many took it. The direct access builds the name once and
+// stores every entry as the per-unit import does (a value and LOS the unit
+// already has publishes nothing); without it every entry runs the per-unit call.
+wasm_trap_t* SetUnitsRulesParam(void* environment, wasmtime_caller_t* caller,
+	wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+	auto* state = static_cast<HostState*>(environment);
+	if (state == nullptr || !Available(state))
+		return Trap("Column host binding is unavailable");
+	if (slots == nullptr || slotCount != 7)
+		return Trap("Column core ABI signature mismatch");
+
+	ImportGuard guard(state, 1);
+	if (!guard.Ok())
+		return Trap(guard.Error());
+	std::string memoryError;
+	if (!generated::EnsureMemory(state, caller, memoryError))
+		return Trap(memoryError);
+
+	GuestCString<> name;
+	if (!name.Read(state->memory, static_cast<std::uint32_t>(slots[0].i32),
+			static_cast<std::uint32_t>(slots[1].i32))) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	const auto idsPointer = static_cast<std::uint32_t>(slots[2].i32);
+	const auto count = static_cast<std::uint32_t>(slots[3].i32);
+	const auto valuesPointer = static_cast<std::uint32_t>(slots[4].i32);
+	const auto los = slots[5].i32;
+	const auto donePointer = static_cast<std::uint32_t>(slots[6].i32);
+	if (count > MAX_ENTRIES) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	std::span<const std::uint8_t> ids, values;
+	std::span<std::uint8_t> done;
+	if (!state->memory.View(idsPointer, std::size_t(count) * 4, ids) ||
+		!state->memory.View(valuesPointer, std::size_t(count) * 4, values) ||
+		(donePointer != 0 && !state->memory.MutableView(donePointer, count, done))) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	if (!guard.Charge(std::uint64_t(count) * 6))
+		return Trap(guard.Error());
+
+	const columns::Direct* direct = DirectNow();
+	if (direct != nullptr) {
+		static std::vector<std::int32_t> idValues;
+		static std::vector<float> floatValues;
+		static std::string key;
+		idValues.resize(count);
+		floatValues.resize(count);
+		std::memcpy(idValues.data(), ids.data(), std::size_t(count) * 4);
+		std::memcpy(floatValues.data(), values.data(), std::size_t(count) * 4);
+		key.assign(name.c_str());
+		const std::uint32_t applied = direct->setRulesParamF32(key, idValues.data(), floatValues.data(), count, los,
+			done.empty() ? nullptr : done.data());
+		Return(slots, applied, Status::Ok);
+		return nullptr;
+	}
+	std::uint32_t applied = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		float value;
+		std::memcpy(&value, values.data() + std::size_t(i) * 4, 4);
+		SetUnitRulesParamQuery query{};
+		query.unitID = Load(ids, i);
+		query.paramName = name.c_str();
+		query.value.type = RULESPARAM_TYPE_FLOAT;
+		query.value.floatValue = value;
+		query.los = los;
+		SetUnitRulesParamResult result{};
+		state->native->rulesParams->SetUnitRulesParam(&query, &result);
+		const bool ok = !Failed(result.error) && result.success;
+		if (!done.empty())
+			done[i] = ok ? 1 : 0;
+		applied += ok ? 1 : 0;
+	}
+	Return(slots, applied, Status::Ok);
+	return nullptr;
+}
+
 bool RegisterColumnsImports(wasmtime_linker_t* linker, HostState* state, std::string& error)
 {
 	return Define(linker, "get-units", 8, GetUnits, state, error) &&
@@ -861,6 +1037,8 @@ bool RegisterColumnsImports(wasmtime_linker_t* linker, HostState* state, std::st
 		Define(linker, "get-units-rules-param", 6, GetUnitsRulesParam, state, error) &&
 		Define(linker, "read-units", 8, ReadUnits, state, error) &&
 		Define(linker, "fly-units", 5, FlyUnits, state, error) &&
+		Define(linker, "nearest-enemies", 5, NearestEnemies, state, error) &&
+		Define(linker, "set-units-rules-param", 7, SetUnitsRulesParam, state, error) &&
 		Define(linker, "units-changed", 5, UnitsChanged, state, error);
 }
 

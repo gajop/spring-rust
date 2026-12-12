@@ -892,6 +892,130 @@ CUnit* CGameHelper::GetClosestEnemyUnit(const CUnit* excludeUnit, const float3& 
 	return q.GetClosestUnit();
 }
 
+namespace {
+	/**
+	 * The enemies of one ally team that Filter::Enemy_InLos passes, filed under
+	 * every quad each is in (CUnit::quads), as GetClosestEnemyUnit reads them.
+	 */
+	struct VisibleEnemies {
+		struct Entry { float3 midPos; CUnit* unit; };
+
+		std::vector<Entry> entries;       // grouped by quad
+		std::vector<std::uint32_t> first; // per quad: where its entries start
+		std::vector<std::uint32_t> count; // per quad: how many (0 where stamp is old)
+		std::vector<std::uint32_t> stamp; // per quad: the build that filled it
+		std::vector<int> touched;
+		std::uint32_t build = 0;
+
+		void Build(int allyTeam) {
+			const size_t quads = size_t(quadField.GetNumQuadsX()) * quadField.GetNumQuadsZ();
+			if (stamp.size() != quads) {
+				first.assign(quads, 0);
+				count.assign(quads, 0);
+				stamp.assign(quads, 0);
+				build = 0;
+			}
+			if (++build == 0) {
+				std::fill(stamp.begin(), stamp.end(), 0);
+				build = 1;
+			}
+			touched.clear();
+			entries.clear();
+
+			Filter::Enemy_InLos filter(nullptr, allyTeam);
+			const auto& units = unitHandler.GetActiveUnits();
+			// count per quad
+			for (CUnit* u: units) {
+				if (!filter.Team(u->allyteam) || !filter.Unit(u))
+					continue;
+				for (const int q: u->quads) {
+					if (stamp[q] != build) {
+						stamp[q] = build;
+						count[q] = 0;
+						touched.push_back(q);
+					}
+					++count[q];
+				}
+			}
+			std::uint32_t at = 0;
+			for (const int q: touched) {
+				first[q] = at;
+				at += count[q];
+				count[q] = 0;
+			}
+			entries.resize(at);
+			for (CUnit* u: units) {
+				if (!filter.Team(u->allyteam) || !filter.Unit(u))
+					continue;
+				for (const int q: u->quads)
+					entries[first[q] + count[q]++] = {u->midPos, u};
+			}
+		}
+
+		template<typename Visit>
+		void Quad(int q, Visit&& visit) const {
+			if (stamp[q] != build)
+				return;
+			for (std::uint32_t i = first[q], end = first[q] + count[q]; i < end; ++i)
+				visit(entries[i]);
+		}
+	};
+}
+
+void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* radii, size_t count, CUnit** closest)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	static VisibleEnemies enemies;
+	static std::vector<size_t> order;
+
+	// by ally team, each team's queries in their order
+	order.resize(count);
+	for (size_t i = 0; i < count; ++i)
+		order[i] = i;
+	std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return units[a]->allyteam < units[b]->allyteam; });
+
+	int built = -1;
+	const float maxOffset = quadField.GetMaxSolidMidPosOffset();
+	for (const size_t i: order) {
+		const CUnit* unit = units[i];
+		const float3& pos = unit->pos;
+		const float radius = radii[i];
+		QuadFieldUnitQueryRectangle area;
+
+		// what QueryUnits<true, true> walks in rings; anything else asks it
+		if (!(pos.x >= 0 && pos.x <= float3::maxxpos && pos.z >= 0 && pos.z <= float3::maxzpos &&
+			SupportedEmptyUnitQuery(pos, radius) && QuadFieldGetUnitQueryRectangle(quadField, pos, radius, area))) {
+			closest[i] = GetClosestEnemyUnit(unit, pos, radius, unit->allyteam);
+			continue;
+		}
+		if (built != unit->allyteam) {
+			enemies.Build(unit->allyteam);
+			built = unit->allyteam;
+		}
+
+		// Query::ClosestUnit's test and NearestUnitResult::Consider; a unit filed
+		// under several quads is the same unit again, never a tie with itself
+		NearestUnitResult<CUnit> best(radius * radius);
+		VisitNearestUnitQuads(quadField, pos, radius, area, maxOffset, [&](int q) {
+			enemies.Quad(q, [&](const VisibleEnemies::Entry& e) {
+				const float sqDist = (pos - e.midPos).SqLength2D();
+				if (sqDist > best.closeSqDist || e.unit == best.closeUnit)
+					return;
+				best.Consider(e.unit, sqDist);
+			});
+		}, [&] { return best.closeSqDist; });
+
+		if (best.tied) {
+			// equal distances take the legacy team / quad / insertion order
+			closest[i] = GetClosestEnemyUnit(unit, pos, radius, unit->allyteam);
+			continue;
+		}
+		// No unit is stamped, so no query generation is drawn: gs->tempNum's value is
+		// never compared across queries (unsynced code draws generations too).
+		closest[i] = best.closeUnit;
+	}
+}
+
 CUnit* CGameHelper::GetClosestValidTarget(const float3& pos, float searchRadius, int searchAllyteam, const CMobileCAI* cai)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

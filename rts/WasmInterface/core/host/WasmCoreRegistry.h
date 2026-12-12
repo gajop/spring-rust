@@ -101,6 +101,8 @@ inline constexpr ImportDescriptor kImports[] = {
 	// units in one pass; the units changed since a cursor (CUnitChangeLog).
 	{ColumnsModule, "read-units", "i32,i32,i32,i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
 	{ColumnsModule, "fly-units", "i32,i32,i32,i32,i32->i64", SyncedEnvironmentMask},
+	{ColumnsModule, "nearest-enemies", "i32,i32,i32,i32,i32->i64", SyncedEnvironmentMask},
+	{ColumnsModule, "set-units-rules-param", "i32,i32,i32,i32,i32,i32,i32->i64", SyncedEnvironmentMask},
 	{ColumnsModule, "units-changed", "i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
 	{UnitsInfoModule, "get-unit-def-id", "i32->i64", AllEnvironmentMask},
 	{UnitsInfoModule, "get-unit-team", "i32->i64", AllEnvironmentMask},

@@ -3,6 +3,7 @@
 #include "System/FrameStageProfile.h"
 
 #include "RulesParams.h"
+#include "RulesParamsBulk.h"
 #include "System/SimRenderBridge.h"
 #include "System/SimRenderRulesParams.h"
 
@@ -22,6 +23,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Lua/LuaHandleSynced.h"
 #include "Lua/LuaRulesParams.h"
+#include <algorithm>
 #include <bit>
 #include <cstring>
 #include <variant>
@@ -723,7 +725,7 @@ static void NativeSetPlayerRulesParam(const SetPlayerRulesParamQuery* query, Set
 }
 
 template<SimRenderBridge::RulesParamObject Kind, bool TrackChanges>
-void StoreObjectRulesParam(const auto* query, auto* result, int id, const auto& findObject)
+void StoreObjectRulesParam(const auto* query, auto* result, int id, const auto& findObject, const auto& name)
 {
 	auto* object = findObject(id);
 	if (object == nullptr) {
@@ -749,7 +751,7 @@ void StoreObjectRulesParam(const auto* query, auto* result, int id, const auto& 
 	auto& params = object->modParams;
 	const auto size = params.size();
 	const auto first = params.empty() ? std::uintptr_t{0} : reinterpret_cast<std::uintptr_t>(&*params.begin());
-	auto& previous = params[query->paramName];
+	auto& previous = params[name];
 	// operator[] can rehash before finding an existing key. Preserve the
 	// resulting iteration order even when the assigned value is identical.
 	bool changed = params.size() != size || first != reinterpret_cast<std::uintptr_t>(&*params.begin()) ||
@@ -792,9 +794,9 @@ void SetObjectRulesParam(const auto* query, auto* result, int id, const auto& fi
 			result->error = &NOT_READY_ERROR;
 			return;
 		}
-		StoreObjectRulesParam<Kind, true>(query, result, id, findObject);
+		StoreObjectRulesParam<Kind, true>(query, result, id, findObject, query->paramName);
 	} else {
-		StoreObjectRulesParam<Kind, false>(query, result, id, findObject);
+		StoreObjectRulesParam<Kind, false>(query, result, id, findObject, query->paramName);
 	}
 }
 
@@ -831,3 +833,43 @@ const RulesParamsApi RULES_PARAMS_API = {
 	.SetUnitRulesParam = ProfiledHostCall<NativeSetUnitRulesParam>(),
 	.SetFeatureRulesParam = ProfiledHostCall<NativeSetFeatureRulesParam>(),
 };
+
+
+namespace recoil::native {
+
+std::uint32_t SetUnitsRulesParamF32(const std::string& name, const std::int32_t* ids, const float* values,
+	std::uint32_t count, std::int32_t los, std::uint8_t* done)
+{
+	using Kind = SimRenderBridge::RulesParamObject;
+	// SetObjectRulesParam's checks, once for every entry
+	bufferPos = 0;
+	if (done != nullptr)
+		std::fill(done, done + count, std::uint8_t{0});
+	if (!IsReady())
+		return 0;
+	const bool running = SimRenderBridge::IsRunning();
+	if (running && SimRenderBridge::RenderSnapshotPtr() != nullptr)
+		return 0;
+	const auto find = [](int id) { return unitHandler.GetUnit(id); };
+	std::uint32_t applied = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		SetUnitRulesParamQuery query{};
+		query.unitID = ids[i];
+		query.value.type = RULESPARAM_TYPE_FLOAT;
+		query.value.floatValue = values[i];
+		query.los = los;
+		SetUnitRulesParamResult result{};
+		if (running)
+			StoreObjectRulesParam<Kind::Unit, true>(&query, &result, ids[i], find, name);
+		else
+			StoreObjectRulesParam<Kind::Unit, false>(&query, &result, ids[i], find, name);
+		if (result.success) {
+			++applied;
+			if (done != nullptr)
+				done[i] = 1;
+		}
+	}
+	return applied;
+}
+
+} // namespace recoil::native

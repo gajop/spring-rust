@@ -226,8 +226,19 @@ public:
 	unsigned int burstControlWhenOutOfArc;
 
 protected:
+	// Marks the owner's WeaponTargets change (CUnitChangeLog) where the target
+	// as get-unit-weapon-target reports it changed: its type, its unit or
+	// projectile, or, but for a unit target, its position. Called after every
+	// write of currentTarget or currentTargetPos.
+	void NoteTarget();
+
 	SWeaponTarget currentTarget;
 	float3 currentTargetPos;
+
+	// the target as NoteTarget last saw it
+	int notedTargetType = Target_None;
+	int notedTargetID = -1;
+	float3 notedTargetPos;
 
 	// projectiles that are on the way to our interception zone
 	// (eg. nuke toward a repulsor, or missile toward a shield)

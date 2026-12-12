@@ -25,6 +25,7 @@
 #include "Sim/Units/Scripts/NullUnitScript.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitChangeLog.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Weapons/Cannon.h"
 #include "Sim/Weapons/NoWeapon.h"
@@ -110,6 +111,9 @@ CR_REG_METADATA(CWeapon, (
 
 	CR_MEMBER(currentTarget),
 	CR_MEMBER(currentTargetPos),
+	CR_IGNORED(notedTargetType),
+	CR_IGNORED(notedTargetID),
+	CR_IGNORED(notedTargetPos),
 
 	CR_MEMBER(incomingProjectileIDs),
 
@@ -348,6 +352,7 @@ void CWeapon::Update()
 		UpdateInterceptTarget();
 
 	currentTargetPos = GetLeadTargetPos(currentTarget);
+	NoteTarget();
 
 	if (!UpdateStockpile())
 		return;
@@ -589,8 +594,10 @@ void CWeapon::UpdateSalvo()
 				// currentTargetPos gets restored every frame in Update(), so we can change it here without breaking aiming
 				// when the target is back in arc. If we don't have a target, then the currentTargetPos will be pointing at
 				// the last target point and so can be left.
-				if (haveTarget)
+				if (haveTarget) {
 					currentTargetPos = aimFromPos + (weaponDir * range);
+					NoteTarget();
+				}
 			}
 		}
 	}
@@ -661,6 +668,7 @@ void CWeapon::SetAttackTarget(const SWeaponTarget& newTarget)
 		AddDeathDependence(newTarget.unit, DEPENDENCE_TARGETUNIT);
 
 	currentTargetPos = GetLeadTargetPos(newTarget);
+	NoteTarget();
 	UpdateWantedDir();
 }
 
@@ -672,6 +680,26 @@ void CWeapon::DropCurrentTarget()
 		DeleteDeathDependence(currentTarget.unit, DEPENDENCE_TARGETUNIT);
 
 	currentTarget = SWeaponTarget();
+	NoteTarget();
+}
+
+
+void CWeapon::NoteTarget()
+{
+	const int type = currentTarget.type;
+	int id = -1;
+	if (type == Target_Unit && currentTarget.unit != nullptr)
+		id = currentTarget.unit->id;
+	if (type == Target_Intercept && currentTarget.intercept != nullptr)
+		id = currentTarget.intercept->id;
+	// a unit target's position follows the unit every frame: not part of the change
+	const float3 pos = (type == Target_Unit) ? ZeroVector : currentTargetPos;
+	if (type == notedTargetType && id == notedTargetID && pos == notedTargetPos)
+		return;
+	notedTargetType = type;
+	notedTargetID = id;
+	notedTargetPos = pos;
+	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponTargets);
 }
 
 
@@ -1347,6 +1375,7 @@ void CWeapon::UpdateInterceptTarget()
 	if (newTarget) {
 		DropCurrentTarget();
 		currentTarget = SWeaponTarget(newTarget);
+		NoteTarget();
 	}
 }
 

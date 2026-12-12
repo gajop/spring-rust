@@ -60,6 +60,24 @@ mod raw {
             velocities: i32,
             done: i32,
         ) -> i64;
+        #[link_name = "nearest-enemies"]
+        pub safe fn nearest_enemies(
+            ids: i32,
+            count: i32,
+            ranges: i32,
+            options: i32,
+            out: i32,
+        ) -> i64;
+        #[link_name = "set-units-rules-param"]
+        pub safe fn set_units_rules_param(
+            name: i32,
+            name_bytes: i32,
+            ids: i32,
+            count: i32,
+            values: i32,
+            los: i32,
+            done: i32,
+        ) -> i64;
         #[link_name = "units-changed"]
         pub safe fn units_changed(
             cursor: i32,
@@ -240,6 +258,60 @@ pub fn fly_units(
         count as i32,
         directions,
         velocities,
+        done,
+    ))
+}
+
+/// get-unit-nearest-enemy for every unit in `ids` within its entry of `ranges`, into `out`
+/// (the enemy's ID, -1 none or no such unit); `options` bit 0 use LOS, bit 1 sphere distance,
+/// bit 2 check sight distance. Synced modules only. Returns how many found one.
+pub fn nearest_enemies(
+    ids: &[i32],
+    ranges: &[f32],
+    options: u32,
+    out: &mut [i32],
+) -> Result<usize> {
+    let count = ids.len();
+    if ranges.len() != count || out.len() != count {
+        return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
+    }
+    let (ids, _) = wasm_slice_parts(ids)?;
+    let (ranges, _) = wasm_slice_parts(ranges)?;
+    let (out, _) = wasm_mut_slice_parts(out)?;
+    unpack(raw::nearest_enemies(
+        ids,
+        count as i32,
+        ranges,
+        options as i32,
+        out,
+    ))
+}
+
+/// `set-unit-rules-param-f32(id, name, values[i], los)` for every unit in `ids`; synced
+/// modules only. `done` gets a byte per entry, 1 where the unit took it. Returns how many
+/// took it.
+pub fn set_units_rules_param(
+    name: &str,
+    ids: &[i32],
+    values: &[f32],
+    los: i32,
+    done: Option<&mut [u8]>,
+) -> Result<usize> {
+    let count = ids.len();
+    if values.len() != count {
+        return Err(ApiError::new(ErrorCode::InvalidArgument as i32));
+    }
+    let done = flags(done, count)?;
+    let (name, name_bytes) = wasm_slice_parts(name.as_bytes())?;
+    let (ids, _) = wasm_slice_parts(ids)?;
+    let (values, _) = wasm_slice_parts(values)?;
+    unpack(raw::set_units_rules_param(
+        name,
+        name_bytes,
+        ids,
+        count as i32,
+        values,
+        los,
         done,
     ))
 }

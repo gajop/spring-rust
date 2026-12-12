@@ -33,6 +33,7 @@ using recoil::wasm::core::UnpackStatus;
 constexpr std::int32_t COL_MASS = 22;
 constexpr std::int32_t COL_CURRENT_COMMAND = 23;
 constexpr std::int32_t COL_COMMAND_QUEUE = 24;
+constexpr std::int32_t COL_PIECE_MATRIX = 26;
 constexpr std::uint8_t OPT_INTERNAL = 1u << 3;
 
 const Error INVALID_UNIT{10, "invalid unit"};
@@ -65,6 +66,42 @@ void MockSetVelocity(const MoveCtrlFloat3Query* query, MoveCtrlResult* result)
 	result->error = query->unitID == 999 ? &INVALID_UNIT : nullptr;
 	result->success = query->unitID != 999;
 	gVelocities.push_back({query->unitID, {query->value.x, query->value.y, query->value.z, 0, 0, 0}});
+}
+
+struct NearestCall {
+	std::int32_t unit;
+	float range;
+	bool los;
+};
+std::vector<NearestCall> gNearest;
+
+void MockGetUnitNearestEnemy(const GetUnitNearestEnemyQuery* query, GetUnitNearestEnemyResult* result)
+{
+	gNearest.push_back({query->unitID, query->range, query->options.useLOS});
+	result->error = query->unitID == 999 ? &INVALID_UNIT : nullptr;
+	result->unitID = query->unitID == 10 ? 20 : -1;
+}
+
+struct RulesCall {
+	std::int32_t unit;
+	std::string name;
+	float value;
+	std::int32_t los;
+};
+std::vector<RulesCall> gRules;
+
+void MockSetUnitRulesParam(const SetUnitRulesParamQuery* query, SetUnitRulesParamResult* result)
+{
+	gRules.push_back({query->unitID, query->paramName, query->value.floatValue, query->los});
+	result->error = query->unitID == 999 ? &INVALID_UNIT : nullptr;
+	result->success = query->unitID != 999;
+}
+
+void MockGetUnitPieceMatrix(const GetUnitPieceMatrixQuery* query, GetUnitPieceMatrixResult* result)
+{
+	result->error = query->unitID == 999 || query->pieceNum < 1 ? &INVALID_UNIT : nullptr;
+	for (int c = 0; c < 16; ++c)
+		result->matrix.m[c] = float(query->unitID * 100 + query->pieceNum * 16 + c);
 }
 
 void MockGetUnitMass(const GetUnitMassQuery* query, GetUnitMassResult* result)
@@ -124,6 +161,7 @@ struct Fixture {
 	UnitControlApi unitControl{};
 	SyncedCtrlApi syncedCtrl{};
 	RulesParamsApi rulesParams{};
+	UnitsPiecesApi unitsPieces{};
 	NativeInterface native{};
 	HostState state{};
 
@@ -138,6 +176,8 @@ struct Fixture {
 	wasmtime_func_t callRead{};
 	wasmtime_func_t callFly{};
 	wasmtime_func_t callChanged{};
+	wasmtime_func_t callNearest{};
+	wasmtime_func_t callRules{};
 
 	Fixture()
 	{
@@ -146,6 +186,10 @@ struct Fixture {
 		unitControl.SetUnitDirection = MockSetUnitDirection;
 		moveCtrl.SetVelocity = MockSetVelocity;
 		syncedCtrl.unit = &unitControl;
+		unitsQuery.GetUnitNearestEnemy = MockGetUnitNearestEnemy;
+		rulesParams.SetUnitRulesParam = MockSetUnitRulesParam;
+		unitsPieces.GetUnitPieceMatrix = MockGetUnitPieceMatrix;
+		native.unitsPieces = &unitsPieces;
 
 		native.unitsInfo = &unitsInfo;
 		native.unitsQuery = &unitsQuery;
@@ -169,6 +213,17 @@ struct Fixture {
 					(func $fly_units (param i32 i32 i32 i32 i32) (result i64)))
 				(import "spring:columns" "units-changed"
 					(func $units_changed (param i32 i32 i32 i32 i32) (result i64)))
+				(import "spring:columns" "nearest-enemies"
+					(func $nearest_enemies (param i32 i32 i32 i32 i32) (result i64)))
+				(import "spring:columns" "set-units-rules-param"
+					(func $set_units_rules_param (param i32 i32 i32 i32 i32 i32 i32) (result i64)))
+				(func (export "nearest") (param i32 i32 i32 i32 i32) (result i64)
+					local.get 0 local.get 1 local.get 2 local.get 3 local.get 4
+					call $nearest_enemies)
+				(func (export "rules") (param i32 i32 i32 i32 i32 i32 i32) (result i64)
+					local.get 0 local.get 1 local.get 2 local.get 3
+					local.get 4 local.get 5 local.get 6
+					call $set_units_rules_param)
 				(memory (export "memory") 1)
 				(func (export "read") (param i32 i32 i32 i32 i32 i32 i32 i32) (result i64)
 					local.get 0 local.get 1 local.get 2 local.get 3
@@ -225,6 +280,10 @@ struct Fixture {
 		callFly = ext.of.func;
 		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "changed", 7, &ext));
 		callChanged = ext.of.func;
+		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "nearest", 7, &ext));
+		callNearest = ext.of.func;
+		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "rules", 5, &ext));
+		callRules = ext.of.func;
 	}
 
 	std::uint64_t Call(wasmtime_func_t& func, const std::vector<std::int32_t>& arguments)
@@ -514,4 +573,61 @@ TEST_CASE("Wasm units-changed reports a lost history without the engine's change
 	std::uint64_t cursor = 0;
 	std::memcpy(&cursor, fx.Mem() + 0x100, 8);
 	CHECK(cursor != 0);
+}
+
+TEST_CASE("Wasm nearest-enemies runs the per-unit query without the engine's direct access", "[wasm][columns]")
+{
+	Fixture fx;
+	gNearest.clear();
+	fx.WriteI32s(0x100, {10, 999, 11});
+	fx.WriteF32s(0x200, {500.0f, 600.0f, 700.0f});
+	const std::uint64_t packed = fx.Call(fx.callNearest, {0x100, 3, 0x200, 1, 0x300});
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 1);
+	CHECK(fx.ReadI32(0x300) == 20);
+	CHECK(fx.ReadI32(0x304) == -1);
+	CHECK(fx.ReadI32(0x308) == -1);
+	REQUIRE(gNearest.size() == 3);
+	CHECK(gNearest[2].unit == 11);
+	CHECK(gNearest[2].range == 700.0f);
+	CHECK(gNearest[2].los);
+
+	CHECK(UnpackStatus(fx.Call(fx.callNearest, {0x100, 3, 0x200, 8, 0x300})) ==
+		static_cast<std::int32_t>(Status::InvalidArgument));
+}
+
+TEST_CASE("Wasm set-units-rules-param runs the per-unit setter without the engine's direct access", "[wasm][columns]")
+{
+	Fixture fx;
+	gRules.clear();
+	const char name[] = "fleet_group";
+	std::memcpy(fx.Mem() + 0x80, name, sizeof(name) - 1);
+	fx.WriteI32s(0x100, {10, 999, 11});
+	fx.WriteF32s(0x200, {1.0f, 2.0f, 3.5f});
+	const std::uint64_t packed =
+		fx.Call(fx.callRules, {0x80, std::int32_t(sizeof(name) - 1), 0x100, 3, 0x200, 4, 0x300});
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 2);
+	CHECK(fx.Mem()[0x300] == 1);
+	CHECK(fx.Mem()[0x301] == 0);
+	CHECK(fx.Mem()[0x302] == 1);
+	REQUIRE(gRules.size() == 3);
+	CHECK(gRules[2].unit == 11);
+	CHECK(gRules[2].name == "fleet_group");
+	CHECK(gRules[2].value == 3.5f);
+	CHECK(gRules[2].los == 4);
+}
+
+TEST_CASE("Wasm columns read a piece matrix per entry", "[wasm][columns]")
+{
+	Fixture fx;
+	fx.WriteI32s(0x100, {10, 999, 11});
+	fx.WriteI32s(0x140, {2, 1, 3});
+	const std::uint64_t packed = fx.CallGetUnits(COL_PIECE_MATRIX, 0x100, 3, 0x140, 0, 0x200, 3 * 16 * 4, 0x400);
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 2);
+	CHECK(fx.Mem()[0x401] == 0);
+	// planar: component c of entry i at (c * count + i)
+	CHECK(fx.ReadF32(0x200 + (0 * 3 + 0) * 4) == 1032.0f);
+	CHECK(fx.ReadF32(0x200 + (15 * 3 + 2) * 4) == 1100.0f + 48.0f + 15.0f);
 }
