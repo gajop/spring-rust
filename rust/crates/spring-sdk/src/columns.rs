@@ -1081,3 +1081,23 @@ impl<E: Synced> Columns<'_, '_, E> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::UnitColumn;
+
+    #[test]
+    fn weapon_reloads_read_and_write() {
+        // get-units refused the reload columns once (every read came back not found)
+        for property in [UnitColumn::WeaponReloadFrame, UnitColumn::WeaponReloadTime] {
+            assert!(property.floats() && property.settable() && !property.set_only());
+        }
+        for property in [
+            UnitColumn::MoveCtrlVelocity,
+            UnitColumn::Direction,
+            UnitColumn::WeaponAimReady,
+        ] {
+            assert!(property.settable() && property.set_only());
+        }
+    }
+}
