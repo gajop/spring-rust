@@ -84,10 +84,13 @@ pub enum UnitColumn {
     /// param_count i32, param0..5 f32 (`get_command_queue`). Its planes depend on the
     /// argument, so it takes one for every unit ([`ColumnArg::All`] or `None`).
     CommandQueue = 24,
+    /// Set only, i32 0/1: `set_unit_weapon_state(.., "aimReady", ..)`; the argument is the
+    /// weapon number from 1. Write it with [`Columns::set_units_i32`].
+    WeaponAimReady = 25,
 }
 
 /// The highest property number.
-pub const LAST_PROPERTY: i32 = UnitColumn::CommandQueue as i32;
+pub const LAST_PROPERTY: i32 = UnitColumn::WeaponAimReady as i32;
 
 /// Queue entries a [`UnitColumn::CommandQueue`] read with `arg` returns at most.
 pub const fn queue_entries(arg: i32) -> usize {
@@ -198,6 +201,7 @@ impl UnitColumn {
             22 => Self::Mass,
             23 => Self::CurrentCommand,
             24 => Self::CommandQueue,
+            25 => Self::WeaponAimReady,
             _ => return None,
         })
     }
@@ -244,7 +248,10 @@ impl UnitColumn {
     }
 
     const fn settable(self) -> bool {
-        matches!(self, Self::MoveCtrlVelocity | Self::Direction)
+        matches!(
+            self,
+            Self::MoveCtrlVelocity | Self::Direction | Self::WeaponAimReady
+        )
     }
 }
 
@@ -539,7 +546,9 @@ impl<E: Game> Columns<'_, '_, E> {
                     )
                 })
                 .is_ok(),
-            UnitColumn::MoveCtrlVelocity | UnitColumn::Direction => false,
+            UnitColumn::MoveCtrlVelocity | UnitColumn::Direction | UnitColumn::WeaponAimReady => {
+                false
+            }
             UnitColumn::Mass => info.get_unit_mass(unit).map(|m| floats(&[m])).is_ok(),
             UnitColumn::CurrentCommand => {
                 let max_commands = if arg > 0 { arg as u32 } else { 1 };
@@ -703,10 +712,10 @@ impl<E: Synced> Columns<'_, '_, E> {
     /// Set the heading and MoveCtrl velocity of every unit in `units` in one engine pass.
     /// `directions`: 6 planes (front xyz, right xyz) of unit-length vectors, as
     /// `set_unit_direction` stores them after normalising (the caller normalises; a vector
-    /// off unit length is refused); a heading equal to the unit's axes leaves them as they
-    /// are. `velocities`: 3 planes, as `move_ctrl().set_velocity`. `done` gets a byte per
-    /// entry: 1 heading written, 2 heading unchanged, 4 velocity written. Returns how many
-    /// took every part given.
+    /// off unit length is refused). `velocities`: 3 planes, as `move_ctrl().set_velocity`
+    /// (a velocity the unit already has is not written again). `done` gets a byte per
+    /// entry: 1 heading written, 4 velocity written, 8 velocity already that. Returns how
+    /// many took every part given.
     pub fn fly_units(
         &self,
         units: &[i32],
@@ -776,6 +785,65 @@ impl<E: Synced> Columns<'_, '_, E> {
         }
     }
 
+    /// Write an integer property ([`UnitColumn::WeaponAimReady`]) of every unit in `units`
+    /// from `values`, with its argument (the weapon number) for every unit or one per unit;
+    /// returns how many were applied.
+    pub fn set_units_i32(
+        &self,
+        property: UnitColumn,
+        units: &[i32],
+        arg: ColumnArg<'_>,
+        values: &[i32],
+        done: Option<&mut [u8]>,
+    ) -> Result<usize> {
+        if !property.settable() || property.floats() {
+            return invalid();
+        }
+        check_shape(property, units.len(), values.len(), done.as_deref(), arg)?;
+        self.0.engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (args, shared) = arg.parts();
+            let planes =
+                unsafe { core::slice::from_raw_parts(values.as_ptr().cast::<u32>(), values.len()) };
+            self.0
+                .engine
+                .finish(spring_sdk_internal::columns::set_units(
+                    property as i32,
+                    units,
+                    args,
+                    shared,
+                    planes,
+                    done,
+                ))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let mut done = done;
+            let mut applied = 0;
+            for (i, &unit) in units.iter().enumerate() {
+                let ok = match property {
+                    UnitColumn::WeaponAimReady => self
+                        .0
+                        .unit_control()
+                        .set_unit_weapon_state(
+                            unit,
+                            arg.of(i),
+                            "aimReady",
+                            if values[i] != 0 { 1.0 } else { 0.0 },
+                        )
+                        .unwrap_or(false),
+                    _ => false,
+                };
+                if let Some(done) = done.as_deref_mut() {
+                    done[i] = ok as u8;
+                }
+                applied += ok as usize;
+            }
+            Ok(applied)
+        }
+    }
+
     /// Write a float property of every unit in `units` from `values` (planes as for reads);
     /// returns how many were applied.
     pub fn set_units_f32(
@@ -785,7 +853,7 @@ impl<E: Synced> Columns<'_, '_, E> {
         values: &[f32],
         done: Option<&mut [u8]>,
     ) -> Result<usize> {
-        if !property.settable() {
+        if !property.settable() || !property.floats() {
             return invalid();
         }
         check_shape(

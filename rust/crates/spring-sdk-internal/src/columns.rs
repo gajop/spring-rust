@@ -213,8 +213,8 @@ pub fn read_units(
 
 /// Set the heading (`directions`: front xyz, right xyz planes of unit vectors) and MoveCtrl
 /// velocity (`velocities`: xyz planes) of every unit in `ids` in one engine pass; synced
-/// modules only. `done` gets a byte per entry: 1 heading written, 2 heading unchanged, 4
-/// velocity written. Returns how many took every part given.
+/// modules only. `done` gets a byte per entry: 1 heading written, 4 velocity written, 8
+/// velocity already that. Returns how many took every part given.
 pub fn fly_units(
     ids: &[i32],
     directions: Option<&[f32]>,

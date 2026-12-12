@@ -40,9 +40,11 @@ enum class UnitColumn : std::int32_t {
 	// x(1 + 10 k), arg k: the first k (1..8, <= 0 reads 1) queue entries as they are:
 	// count i32, then per entry id i32, options i32, tag i32, paramCount i32, param0..5 f32
 	CommandQueue = 24,
+	// set only, i32 0/1, arg: weapon number from 1 (SetUnitWeaponState "aimReady")
+	WeaponAimReady = 25,
 };
 
-constexpr std::int32_t LAST_PROPERTY = 24;
+constexpr std::int32_t LAST_PROPERTY = 25;
 constexpr std::uint32_t QUEUE_ENTRY_VALUES = 10;
 constexpr std::uint32_t QUEUE_ENTRY_PARAMS = 6;
 constexpr std::int32_t MAX_QUEUE_ENTRIES = 8;
@@ -66,6 +68,12 @@ struct Planes {
 	void I32(std::uint32_t plane, std::uint32_t i, std::int32_t value) const
 	{
 		std::memcpy(base + (std::size_t(plane) * count + i) * 4, &value, 4);
+	}
+	std::int32_t GetI32(std::uint32_t plane, std::uint32_t i) const
+	{
+		std::int32_t value;
+		std::memcpy(&value, base + (std::size_t(plane) * count + i) * 4, 4);
+		return value;
 	}
 	float GetF32(std::uint32_t plane, std::uint32_t i) const
 	{
@@ -94,6 +102,8 @@ struct Direct {
 	// `velocity` xyz (or nullptr). Returns the entry's done flags; `all` false
 	// where a part given was refused.
 	std::uint8_t (*fly)(std::int32_t unitID, const float* heading, const float* velocity, bool& all);
+	// Start loading what an entry for this unit will touch (`stage` 0 the unit, 1 what it points to).
+	void (*prefetch)(std::int32_t unitID, int stage);
 	// CUnitChangeLog::Collect; returns 0 Ok, 1 Lost, 2 Overflow.
 	int (*changed)(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
@@ -103,7 +113,11 @@ extern const Direct* direct;
 
 // fly-units done flags
 constexpr std::uint8_t FLY_HEADING = 1;
-constexpr std::uint8_t FLY_HEADING_KEPT = 2;
 constexpr std::uint8_t FLY_VELOCITY = 4;
+constexpr std::uint8_t FLY_VELOCITY_KEPT = 8;
+
+// How many entries ahead the bulk imports prefetch.
+constexpr std::uint32_t PREFETCH_UNIT = 8;
+constexpr std::uint32_t PREFETCH_POINTED = 4;
 
 } // namespace recoil::wasm::core::columns

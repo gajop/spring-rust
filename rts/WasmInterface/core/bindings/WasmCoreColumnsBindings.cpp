@@ -21,7 +21,7 @@
 // property's planes in increasing property order, `found` (optional) a u32 per
 // entry with bit n set where property n was read. fly-units writes the heading
 // (front and right, already unit length) and MoveCtrl velocity of every unit in
-// one pass, leaving an unchanged heading's axes as they are. units-changed lists
+// one pass, skipping a velocity the unit already has. units-changed lists
 // the units whose team, states, command queue, rules parameters or life changed
 // since a cursor (CUnitChangeLog), so a guest re-reads only those.
 //
@@ -104,6 +104,7 @@ std::uint32_t Components(std::int32_t property, bool set)
 		case UnitColumn::CommandQueue: return 0; // depends on its argument: ReadComponents
 		case UnitColumn::MoveCtrlVelocity: return set ? 3 : 0;
 		case UnitColumn::Direction: return set ? 6 : 0;
+		case UnitColumn::WeaponAimReady: return set ? 1 : 0;
 	}
 	return 0;
 }
@@ -355,9 +356,15 @@ bool ReadEntry(const columns::Direct* direct, const void* unit, const NativeInte
 }
 
 bool WriteUnit(const NativeInterface& native, UnitColumn property, std::int32_t unit,
-	const Planes& in, std::uint32_t i)
+	std::int32_t arg, const Planes& in, std::uint32_t i)
 {
 	switch (property) {
+		case UnitColumn::WeaponAimReady: {
+			SetUnitWeaponStateQuery query{unit, arg, "aimReady", in.GetI32(0, i) != 0 ? 1.0f : 0.0f};
+			SetUnitWeaponStateResult result{};
+			native.syncedCtrl->unit->SetUnitWeaponState(&query, &result);
+			return !Failed(result.error) && result.success;
+		}
 		case UnitColumn::MoveCtrlVelocity: {
 			MoveCtrlFloat3Query query{};
 			query.unitID = unit;
@@ -548,6 +555,8 @@ wasm_trap_t* ReadUnits(void* environment, wasmtime_caller_t* caller,
 	for (std::uint32_t i = 0; i < count; ++i) {
 		const std::int32_t unitID = Load(ids, i);
 		const std::int32_t unitArg = args.empty() ? arg : Load(args, i);
+		if (direct != nullptr && i + columns::PREFETCH_UNIT < count)
+			direct->prefetch(Load(ids, i + columns::PREFETCH_UNIT), 0);
 		const void* unit = direct != nullptr ? direct->find(unitID) : nullptr;
 		std::uint32_t bits = 0;
 		for (std::uint32_t r = 0; r < requested; ++r) {
@@ -567,11 +576,10 @@ wasm_trap_t* ReadUnits(void* environment, wasmtime_caller_t* caller,
 //
 // `directions`: 6 planes (front xyz, right xyz) of unit vectors, or 0: each as
 // set-unit-direction stores it once normalised, the caller having normalised
-// it (a vector off unit length is refused); one equal to the unit's axes, and
-// the up axis they give, keeps them and only re-derives the middle and aim
-// points as a write would. `velocities`: 3 planes, or 0: move-ctrl
-// set-velocity. `done`: a byte per entry, 1 heading written, 2 heading
-// unchanged, 4 velocity written. Returns how many units took every part given.
+// it (a vector off unit length is refused). `velocities`: 3 planes, or 0:
+// move-ctrl set-velocity, skipped where the unit already moves at exactly that
+// velocity. `done`: a byte per entry, 1 heading written, 4 velocity written,
+// 8 velocity already that. Returns how many units took every part given.
 // Without the direct access every entry runs the per-unit setters, which
 // normalise the heading again.
 wasm_trap_t* FlyUnits(void* environment, wasmtime_caller_t* caller,
@@ -617,6 +625,13 @@ wasm_trap_t* FlyUnits(void* environment, wasmtime_caller_t* caller,
 	std::uint32_t applied = 0;
 	for (std::uint32_t i = 0; i < count; ++i) {
 		const std::int32_t unitID = Load(ids, i);
+		if (direct != nullptr) {
+			// the units lie apart in memory: start loading the ones a few entries on
+			if (i + columns::PREFETCH_UNIT < count)
+				direct->prefetch(Load(ids, i + columns::PREFETCH_UNIT), 0);
+			if (i + columns::PREFETCH_POINTED < count)
+				direct->prefetch(Load(ids, i + columns::PREFETCH_POINTED), 1);
+		}
 		std::array<float, 6> frontRight{};
 		std::array<float, 3> speed{};
 		if (!directions.empty()) {
@@ -744,9 +759,9 @@ wasm_trap_t* SetUnits(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
 	return Column(environment, caller, slots, slotCount, true,
-		[](const NativeInterface& native, UnitColumn property, std::int32_t unit, std::int32_t,
+		[](const NativeInterface& native, UnitColumn property, std::int32_t unit, std::int32_t arg,
 			const Planes& in, std::uint32_t i) {
-			return WriteUnit(native, property, unit, in, i);
+			return WriteUnit(native, property, unit, arg, in, i);
 		});
 }
 

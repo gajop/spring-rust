@@ -7,6 +7,7 @@
 
 #include "WasmCoreColumns.h"
 
+#include <bit>
 #include <utility>
 
 #include "NativeInterface/WasmUiVisibility.h"
@@ -159,6 +160,36 @@ const float* RulesParamF32(const void* object, const std::string& key)
 	return it == unit->modParams.end() ? nullptr : std::get_if<float>(&it->second.value);
 }
 
+bool SameBits(float a, float b) { return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b); }
+bool SameBits(const float3& a, const float3& b) { return SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z); }
+
+// The cache lines a fly-units or read-units entry touches, `ahead` entries before it: the first
+// pass the unit, the second (its lines now near) its move type.
+void Prefetch(std::int32_t unitID, int stage)
+{
+	const CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(unitID));
+	if (unit == nullptr)
+		return;
+	if (stage == 0) {
+		__builtin_prefetch(&unit->pos);
+		__builtin_prefetch(&unit->speed);
+		__builtin_prefetch(&unit->frontdir);
+		__builtin_prefetch(&unit->rightdir);
+		__builtin_prefetch(&unit->updir);
+		__builtin_prefetch(&unit->midPos);
+		__builtin_prefetch(&unit->aimPos);
+		__builtin_prefetch(&unit->heading);
+		__builtin_prefetch(&unit->moveType);
+		__builtin_prefetch(&unit->isDead);
+		__builtin_prefetch(&unit->allyteam);
+		__builtin_prefetch(&unit->fireState);
+		__builtin_prefetch(&unit->commandAI);
+	} else if (unit->moveType != nullptr) {
+		__builtin_prefetch(unit->moveType);
+		__builtin_prefetch(&static_cast<const CScriptMoveType*>(unit->moveType)->velVec);
+	}
+}
+
 // set-unit-direction and move-ctrl set-velocity for one unit, as fly-units does them.
 std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocity, bool& all)
 {
@@ -172,15 +203,11 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 		const float3 front(heading[0], heading[1], heading[2]);
 		const float3 right(heading[3], heading[4], heading[5]);
 		// the caller normalised them (set-unit-direction normalises first, then refuses these)
+		// (ForcedSpin's work is all needed even for the axes the unit has: the middle and
+		// aim points it re-derives drift from them as the unit moves)
 		if (math::fabsf(front.SqLength() - 1.0f) > float3::cmp_eps() ||
 			math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
 			all = false;
-		} else if (front.same(unit->frontdir) && right.same(unit->rightdir) &&
-			(right.cross(front)).Normalize().same(unit->updir)) {
-			// ForcedSpin would store these same axes and the heading they give; the
-			// middle and aim points it re-derives from them still follow the position
-			unit->UpdateMidAndAimPos();
-			flags |= FLY_HEADING_KEPT;
 		} else {
 			unit->ForcedSpin(front, right);
 			flags |= FLY_HEADING;
@@ -191,8 +218,16 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 			? static_cast<CScriptMoveType*>(unit->moveType)
 			: dynamic_cast<CScriptMoveType*>(unit->moveType);
 		if (moveType != nullptr) {
-			moveType->SetVelocity(float3(velocity[0], velocity[1], velocity[2]));
-			flags |= FLY_VELOCITY;
+			const float3 v(velocity[0], velocity[1], velocity[2]);
+			const float4& speed = unit->speed;
+			if (SameBits(moveType->velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) &&
+				SameBits(speed.w, v.Length())) {
+				// SetVelocity would store these same values
+				flags |= FLY_VELOCITY_KEPT;
+			} else {
+				moveType->SetVelocity(v);
+				flags |= FLY_VELOCITY;
+			}
 		} else {
 			all = false;
 		}
@@ -217,6 +252,7 @@ constexpr Direct kDirect{
 	.read = Read,
 	.rulesParamF32 = RulesParamF32,
 	.fly = Fly,
+	.prefetch = Prefetch,
 	.changed = Changed,
 };
 
