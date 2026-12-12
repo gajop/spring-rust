@@ -73,7 +73,8 @@ void UnitState::Mark(int unitID)
 	const auto id = static_cast<std::size_t>(unitID);
 	if (id >= size)
 		return;
-	if (marks[id].exchange(1, std::memory_order_relaxed) == 0)
+	// a unit is marked by each of its writers: the plain load keeps the later ones cheap
+	if (marks[id].load(std::memory_order_relaxed) == 0 && marks[id].exchange(1, std::memory_order_relaxed) == 0)
 		marked[ThreadPool::GetThreadNum()].push_back(unitID);
 }
 
@@ -102,6 +103,18 @@ void UnitState::Flush()
 	}
 }
 
+void UnitState::Refresh(std::size_t unitID)
+{
+	// the id stays in its marked list; Flush skips it (mark cleared) or copies it again
+	if (unitID >= size || marks[unitID].load(std::memory_order_relaxed) == 0)
+		return;
+	if (const CUnit* unit = unitHandler.GetUnit(unitID); unit != nullptr) {
+		Store(unit);
+	} else {
+		Remove(unitID);
+	}
+}
+
 bool UnitState::CheckEnabled()
 {
 	static const bool enabled = [] {
@@ -117,6 +130,8 @@ std::size_t UnitState::Check(const char* where) const
 	static int logged = 0;
 	std::size_t found = 0;
 	for (std::size_t id = 0; id < size; ++id) {
+		if (marks[id].load(std::memory_order_relaxed) != 0)
+			continue;
 		const CUnit* unit = unitHandler.GetUnit(id);
 		const UnitMotion& r = records[id];
 		UnitMotion want;

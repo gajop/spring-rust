@@ -66,11 +66,14 @@ public:
 	void Remove(int unitID);
 	// copy every marked unit
 	void Flush();
+	// copy the unit if a writer changed it since its last copy (a read asks for just its units)
+	void Refresh(std::size_t unitID);
 
 	const UnitMotion* Records() const { return records.get(); }
 	std::size_t Size() const { return size; }
 
-	// every unit against its record; returns the differences (logs the first ones)
+	// every unit not marked against its record (a marked one is copied when read); returns the
+	// differences (logs the first ones)
 	std::size_t Check(const char* where) const;
 	static bool CheckEnabled();
 

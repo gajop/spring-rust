@@ -357,10 +357,9 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 	const std::uint32_t* firstPlane, std::uint32_t requested, std::uint8_t* out, std::uint8_t* found,
 	bool foundBytes)
 {
+	// only the units read are brought up to date: a write to every unit (fly-units) then a
+	// read of a few copies those few
 	auto& dense = recoil::dense::unitState;
-	dense.Flush();
-	if (dense.CheckEnabled())
-		dense.Check(foundBytes ? "get-units" : "read-units");
 	const recoil::dense::UnitMotion* records = dense.Records();
 	const std::size_t size = dense.Size();
 	const auto id = [&](std::uint32_t i) {
@@ -378,6 +377,7 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 			}
 		}
 		const std::uint32_t unitID = id(i);
+		dense.Refresh(unitID);
 		const recoil::dense::UnitMotion& r = unitID < size ? records[unitID] : none;
 		const bool exists = r.state != 0;
 		std::uint32_t bits = 0;
@@ -412,6 +412,9 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
 		any += (bits != 0) ? 1 : 0;
 	}
+	// every record read is unmarked now, so the check covers it
+	if (dense.CheckEnabled())
+		dense.Check(foundBytes ? "get-units" : "read-units");
 	return any;
 }
 #endif
