@@ -231,3 +231,24 @@ jobs:
         with:
           path: bazel-remote-data-overlay.tar
           key: ${{ steps.pr-cache-restore.outputs.cache-primary-key }}
+
+  # Both settings of the dense unit state option (rts/Sim/Units/DenseUnitState.h):
+  # OFF, the default, is the engine as it is; ON keeps the mirror. Each builds
+  # with tests and runs them.
+  dense-unit-state:
+    if: github.repository == 'beyond-all-reason/RecoilEngine' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        dense: ['OFF', 'ON']
+    name: Linux engine and tests, RECOIL_DENSE_UNIT_STATE=${{ matrix.dense }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Build
+        run: ./docker-build-v2/build.sh --build-dir build-dense-${{ matrix.dense }} linux -DRECOIL_DENSE_UNIT_STATE=${{ matrix.dense }}
+      - name: Run engine tests
+        run: ./docker-build-v2/build.sh --compile --build-dir build-dense-${{ matrix.dense }} linux --target check

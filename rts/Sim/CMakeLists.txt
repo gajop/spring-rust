@@ -170,6 +170,11 @@ if(ENABLE_STREFLOP)
 	target_link_libraries(engineSim streflop)
 endif()
 
+# the dense unit state mirror (Units/DenseUnitState.h), only with the option
+if(RECOIL_DENSE_UNIT_STATE)
+	target_sources(engineSim PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Units/DenseUnitState.cpp")
+endif()
+
 if( CMAKE_COMPILER_IS_GNUCXX)
 	# FIXME: hack to avoid linkers to remove not referenced symbols. required because of
 	# https://springrts.com/mantis/view.php?id=4511

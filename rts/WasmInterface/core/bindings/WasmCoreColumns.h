@@ -11,6 +11,8 @@
 #include <cstring>
 #include <string>
 
+#include "Sim/Units/DenseUnitState.h"
+
 namespace recoil::wasm::core::columns {
 
 // Property numbers are the ABI; never renumber them.
@@ -126,8 +128,26 @@ struct Direct {
 	// CUnitChangeLog::Collect; returns 0 Ok, 1 Lost, 2 Overflow.
 	int (*changed)(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
+	DENSE_UNIT_STATE_ONLY(
+	// read-units of only the properties in MIRRORED_FIELDS, from the dense unit
+	// state (Sim/Units/DenseUnitState.h) instead of each unit: the same values
+	// and found bits. `ids` is the guest's i32 column, `properties` and
+	// `firstPlane` the requested properties in order; returns how many entries
+	// found any. `foundBytes`: a found byte per entry, as get-units writes,
+	// instead of read-units' found bits.
+	std::uint32_t (*readMirrored)(const std::uint8_t* ids, std::uint32_t count, const UnitColumn* properties,
+		const std::uint32_t* firstPlane, std::uint32_t requested, std::uint8_t* out, std::uint8_t* found,
+		bool foundBytes);
+	)
 };
 
+DENSE_UNIT_STATE_ONLY(
+constexpr std::uint32_t MIRRORED_FIELDS = (1u << static_cast<std::uint32_t>(UnitColumn::Position)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::MidPosition)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::Velocity)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::Vectors)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::Alive));
+)
 
 extern const Direct* direct;
 

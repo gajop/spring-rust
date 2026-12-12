@@ -352,6 +352,70 @@ int Changed(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::
 	return 1;
 }
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const UnitColumn* properties,
+	const std::uint32_t* firstPlane, std::uint32_t requested, std::uint8_t* out, std::uint8_t* found,
+	bool foundBytes)
+{
+	auto& dense = recoil::dense::unitState;
+	dense.Flush();
+	if (dense.CheckEnabled())
+		dense.Check(foundBytes ? "get-units" : "read-units");
+	const recoil::dense::UnitMotion* records = dense.Records();
+	const std::size_t size = dense.Size();
+	const auto id = [&](std::uint32_t i) {
+		std::int32_t value;
+		std::memcpy(&value, ids + std::size_t(i) * 4, 4);
+		return static_cast<std::uint32_t>(value);
+	};
+	static constexpr recoil::dense::UnitMotion none{};
+	std::uint32_t any = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		if (i + PREFETCH_UNIT < count) {
+			if (const std::uint32_t ahead = id(i + PREFETCH_UNIT); ahead < size) {
+				__builtin_prefetch(&records[ahead]);
+				__builtin_prefetch(reinterpret_cast<const std::uint8_t*>(&records[ahead]) + 64);
+			}
+		}
+		const std::uint32_t unitID = id(i);
+		const recoil::dense::UnitMotion& r = unitID < size ? records[unitID] : none;
+		const bool exists = r.state != 0;
+		std::uint32_t bits = 0;
+		for (std::uint32_t k = 0; k < requested; ++k) {
+			const Planes at{out + std::size_t(firstPlane[k]) * count * 4, count};
+			const auto vector = [&](std::uint32_t first, const float (&v)[3]) {
+				at.F32(first + 0, i, v[0]);
+				at.F32(first + 1, i, v[1]);
+				at.F32(first + 2, i, v[2]);
+			};
+			const UnitColumn property = properties[k];
+			if (property == UnitColumn::Alive) {
+				at.I32(0, i, r.state == 1 ? 1 : 0);
+			} else if (!exists) {
+				continue;
+			} else if (property == UnitColumn::Position) {
+				vector(0, r.pos);
+			} else if (property == UnitColumn::MidPosition) {
+				vector(0, r.midPos);
+			} else if (property == UnitColumn::Velocity) {
+				vector(0, r.speed);
+			} else { // Vectors
+				vector(0, r.front);
+				vector(3, r.up);
+				vector(6, r.right);
+			}
+			bits |= 1u << static_cast<std::uint32_t>(property);
+		}
+		if (found != nullptr && foundBytes)
+			found[i] = (bits != 0) ? 1 : 0;
+		else if (found != nullptr)
+			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
+		any += (bits != 0) ? 1 : 0;
+	}
+	return any;
+}
+#endif
+
 constexpr Direct kDirect{
 	.active = Active,
 	.find = Find,
@@ -363,6 +427,7 @@ constexpr Direct kDirect{
 	.nearestEnemies = NearestEnemies,
 	.setRulesParamF32 = recoil::native::SetUnitsRulesParamF32,
 	.changed = Changed,
+	DENSE_UNIT_STATE_ONLY(.readMirrored = ReadMirrored,)
 };
 
 // `direct` is constant-initialised to nullptr, so this runs after it.

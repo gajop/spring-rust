@@ -496,6 +496,7 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 
 	isDead = true;
 	unitChangeLog.Mark(id, CUnitChangeLog::Lifecycle);
+	DENSE_UNIT_STATE_ONLY(recoil::dense::unitState.Mark(id);)
 
 	// release attached units
 	ReleaseTransportees(attacker, selfDestruct, reclaimed);

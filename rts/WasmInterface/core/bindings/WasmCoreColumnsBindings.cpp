@@ -486,6 +486,18 @@ wasm_trap_t* Column(void* environment, wasmtime_caller_t* caller, wasmtime_val_r
 	const Planes columns{planes.data(), count};
 	if (!set)
 		std::memset(planes.data(), 0, needed);
+	DENSE_UNIT_STATE_ONLY(
+	// a mirrored property is read from the dense records, as read-units does
+	if (const columns::Direct* direct = DirectNow(); !set && direct != nullptr &&
+		(columns::MIRRORED_FIELDS & (1u << static_cast<std::uint32_t>(property))) != 0) {
+		const auto column = static_cast<UnitColumn>(property);
+		const std::uint32_t first = 0;
+		const std::uint32_t mirrored = direct->readMirrored(ids.data(), count, &column, &first, 1, planes.data(),
+			flags.empty() ? nullptr : flags.data(), true);
+		Return(slots, mirrored, Status::Ok);
+		return nullptr;
+	}
+	)
 	std::uint32_t done = 0;
 	for (std::uint32_t i = 0; i < count; ++i) {
 		const bool ok = each(*state->native, static_cast<UnitColumn>(property), Load(ids, i),
@@ -583,6 +595,14 @@ wasm_trap_t* ReadUnits(void* environment, wasmtime_caller_t* caller,
 	std::memset(out.data(), 0, needed);
 	const NativeInterface& native = *state->native;
 	const columns::Direct* direct = DirectNow();
+	DENSE_UNIT_STATE_ONLY(
+	if (direct != nullptr && (fields & ~columns::MIRRORED_FIELDS) == 0) {
+		const std::uint32_t mirrored = direct->readMirrored(ids.data(), count, properties.data(), firstPlane.data(),
+			requested, out.data(), found.empty() ? nullptr : found.data(), false);
+		Return(slots, mirrored, Status::Ok);
+		return nullptr;
+	}
+	)
 	std::uint32_t any = 0;
 	for (std::uint32_t i = 0; i < count; ++i) {
 		const std::int32_t unitID = Load(ids, i);

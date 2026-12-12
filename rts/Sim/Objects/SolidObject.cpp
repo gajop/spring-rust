@@ -166,6 +166,7 @@ void CSolidObject::Move(const float3& v, bool relative)
 	quadField.TrackSolidMidPosOffset(midPos - pos);
 
 	CondUpdatePrevTransform();
+	DENSE_UNIT_STATE_ONLY(MarkDenseState();)
 }
 
 
@@ -462,6 +463,7 @@ void CSolidObject::UpdateDirVectors(const float3& uDir)
 	frontdir = quat * fDir;
 	rightdir = quat * rDir;
 	updir = uDir;
+	DENSE_UNIT_STATE_ONLY(MarkDenseState();)
 }
 
 void CSolidObject::CondUpdatePrevTransform()
@@ -558,4 +560,5 @@ void CSolidObject::SetMidPos(const float3& mp, bool relative)
 	}
 	// Rotation can move a vertical model offset into the XZ plane.
 	quadField.TrackSolidMidPosOffset(relMidPos);
+	DENSE_UNIT_STATE_ONLY(MarkDenseState();)
 }

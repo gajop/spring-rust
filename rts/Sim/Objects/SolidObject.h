@@ -9,6 +9,7 @@
 #include "Lua/LuaRulesParams.h"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Sim/Misc/CollisionVolume.h"
+#include "Sim/Units/DenseUnitState.h"
 #include "System/Matrix44f.h"
 #include "System/type2.h"
 #include "System/Ecs/EcsMain.h"
@@ -153,6 +154,7 @@ public:
 	void UpdateMidAndAimPos() {
 		midPos = GetMidPos();
 		aimPos = GetAimPos();
+		DENSE_UNIT_STATE_ONLY(MarkDenseState();)
 	}
 	void SetMidAndAimPos(const float3& mp, const float3& ap, bool relative) {
 		SetMidPos(mp, relative);
@@ -165,6 +167,7 @@ public:
 		rightdir.x = -matrix[0]; updir.x = matrix[4]; frontdir.x = matrix[ 8];
 		rightdir.y = -matrix[1]; updir.y = matrix[5]; frontdir.y = matrix[ 9];
 		rightdir.z = -matrix[2]; updir.z = matrix[6]; frontdir.z = matrix[10];
+		DENSE_UNIT_STATE_ONLY(MarkDenseState();)
 	}
 
 	void AddHeading(short deltaHeading, bool useGroundNormal, bool useObjectNormal, float dirSmoothing) { SetHeading(heading + deltaHeading, useGroundNormal, useObjectNormal, dirSmoothing); }
@@ -306,6 +309,9 @@ public:
 	void UpdateVoidState(bool set);
 
 	virtual void SetMass(float newMass);
+
+	// a unit's moving state changed outside its own update (DenseUnitState.h)
+	DENSE_UNIT_STATE_ONLY(void MarkDenseState() const;)
 
 private:
 	void SetMidPos(const float3& mp, bool relative);

@@ -108,6 +108,10 @@ public:
 	virtual void Deactivate();
 
 	void ForcedMove(const float3& newPos) override;
+	DENSE_UNIT_STATE_ONLY(
+		void SetPosition(const float3& p) override { CSolidObject::SetPosition(p); MarkDenseState(); }
+		void SetVelocity(const float3& v) override { CSolidObject::SetVelocity(v); MarkDenseState(); }
+	)
 
 	void DeleteScript();
 	void EnableScriptMoveType();
