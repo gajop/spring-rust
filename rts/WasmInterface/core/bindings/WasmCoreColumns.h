@@ -45,9 +45,15 @@ enum class UnitColumn : std::int32_t {
 	// f32 x16, arg: piece number from 1: the piece's model-space matrix, column-major
 	// (GetUnitPieceMatrix)
 	PieceMatrix = 26,
+	// f32, arg: weapon number from 1: get-unit-weapon-state's reloadFrame (the
+	// frame the weapon comes off reload); set: SetUnitWeaponState "reloadFrame"
+	WeaponReloadFrame = 27,
+	// f32 seconds, arg: weapon number from 1: get-unit-weapon-state's
+	// reloadTime; set: SetUnitWeaponState "reloadTime"
+	WeaponReloadTime = 28,
 };
 
-constexpr std::int32_t LAST_PROPERTY = 26;
+constexpr std::int32_t LAST_PROPERTY = 28;
 constexpr std::uint32_t QUEUE_ENTRY_VALUES = 10;
 constexpr std::uint32_t QUEUE_ENTRY_PARAMS = 6;
 constexpr std::int32_t MAX_QUEUE_ENTRIES = 8;
@@ -99,6 +105,9 @@ struct Direct {
 	// Reads `property` of `unit` (may be nullptr) into `out` at entry `i`:
 	// 1 read, 0 refused (as the per-unit import), -1 not read directly (run the native call).
 	int (*read)(const void* unit, UnitColumn property, std::int32_t arg, const Planes& out, std::uint32_t i);
+	// Writes `property` of `unit` (may be nullptr) from `in` at entry `i`, as set-units'
+	// per-unit setter: 1 written, 0 refused, -1 not written directly (run the native call).
+	int (*write)(void* unit, UnitColumn property, std::int32_t arg, const Planes& in, std::uint32_t i);
 	// The float rules parameter `key` of `unit`, or nullptr.
 	const float* (*rulesParamF32)(const void* unit, const std::string& key);
 	// fly-units for one entry: `heading` is front xyz, right xyz (or nullptr),
@@ -118,6 +127,7 @@ struct Direct {
 	int (*changed)(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
 };
+
 
 extern const Direct* direct;
 

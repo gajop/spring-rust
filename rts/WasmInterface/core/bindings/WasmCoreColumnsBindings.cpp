@@ -108,6 +108,8 @@ std::uint32_t Components(std::int32_t property, bool set)
 		case UnitColumn::Direction: return set ? 6 : 0;
 		case UnitColumn::WeaponAimReady: return set ? 1 : 0;
 		case UnitColumn::PieceMatrix: return set ? 0 : 16;
+		case UnitColumn::WeaponReloadFrame:
+		case UnitColumn::WeaponReloadTime: return 1;
 	}
 	return 0;
 }
@@ -268,6 +270,16 @@ bool ReadUnit(const NativeInterface& native, UnitColumn property, std::int32_t u
 				out.F32(c, i, result.matrix.m[c]);
 			return true;
 		}
+		case UnitColumn::WeaponReloadFrame:
+		case UnitColumn::WeaponReloadTime: {
+			const bool frame = property == UnitColumn::WeaponReloadFrame;
+			GetUnitWeaponStateQuery query{unit, arg, frame ? "reloadFrame" : "reloadTime"};
+			GetUnitWeaponStateResult result{};
+			native.unitsWeapons->GetUnitWeaponState(&query, &result);
+			if (Failed(result.error)) return false;
+			out.F32(0, i, frame ? result.state.reloadFrame : result.state.reloadTime);
+			return true;
+		}
 		case UnitColumn::WeaponTarget: {
 			GetUnitWeaponTargetQuery query{unit, arg};
 			GetUnitWeaponTargetResult result{};
@@ -373,6 +385,14 @@ bool WriteUnit(const NativeInterface& native, UnitColumn property, std::int32_t 
 	switch (property) {
 		case UnitColumn::WeaponAimReady: {
 			SetUnitWeaponStateQuery query{unit, arg, "aimReady", in.GetI32(0, i) != 0 ? 1.0f : 0.0f};
+			SetUnitWeaponStateResult result{};
+			native.syncedCtrl->unit->SetUnitWeaponState(&query, &result);
+			return !Failed(result.error) && result.success;
+		}
+		case UnitColumn::WeaponReloadFrame:
+		case UnitColumn::WeaponReloadTime: {
+			const bool frame = property == UnitColumn::WeaponReloadFrame;
+			SetUnitWeaponStateQuery query{unit, arg, frame ? "reloadFrame" : "reloadTime", in.GetF32(0, i)};
 			SetUnitWeaponStateResult result{};
 			native.syncedCtrl->unit->SetUnitWeaponState(&query, &result);
 			return !Failed(result.error) && result.success;
@@ -690,6 +710,79 @@ wasm_trap_t* FlyUnits(void* environment, wasmtime_caller_t* caller,
 	return nullptr;
 }
 
+// cus-operations(records, count, statuses) -> i64, synced only.
+//
+// `records`: `count` records of 10 words, each the arguments of one
+// spring:cus operation call in its order (unit, instance, operation, piece,
+// axis, target, value, then first, second, third as f32). Runs them in order,
+// each as that call runs it. `statuses` (or 0): an i32 per record, the status
+// that call returns (0 done). Returns how many completed.
+wasm_trap_t* CusOperations(void* environment, wasmtime_caller_t* caller,
+	wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+	auto* state = static_cast<HostState*>(environment);
+	if (state == nullptr || state->native == nullptr)
+		return Trap("Column host binding is unavailable");
+	if (slots == nullptr || slotCount != 3)
+		return Trap("Column core ABI signature mismatch");
+
+	ImportGuard guard(state, 1);
+	if (!guard.Ok())
+		return Trap(guard.Error());
+	std::string memoryError;
+	if (!generated::EnsureMemory(state, caller, memoryError))
+		return Trap(memoryError);
+
+	const auto recordsPointer = static_cast<std::uint32_t>(slots[0].i32);
+	const auto count = static_cast<std::uint32_t>(slots[1].i32);
+	const auto statusesPointer = static_cast<std::uint32_t>(slots[2].i32);
+	if (count > MAX_ENTRIES) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	constexpr std::size_t WORDS = 10;
+	std::span<const std::uint8_t> records;
+	std::span<std::uint8_t> statuses;
+	if (!state->memory.View(recordsPointer, std::size_t(count) * WORDS * 4, records) ||
+		(statusesPointer != 0 && !state->memory.MutableView(statusesPointer, std::size_t(count) * 4, statuses))) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	const CusApi* cus = state->native->cus;
+	if (cus == nullptr || cus->Operation == nullptr) {
+		Return(slots, 0, Status::NotAvailable);
+		return nullptr;
+	}
+	std::uint32_t completed = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		// the single call's budget, per operation
+		if (!guard.Charge(3))
+			return Trap(guard.Error());
+		std::uint32_t word[WORDS];
+		std::memcpy(word, records.data() + std::size_t(i) * WORDS * 4, sizeof(word));
+		CusOperationQuery query{};
+		query.unitID = static_cast<std::int32_t>(word[0]);
+		query.instanceID = word[1];
+		query.operation = word[2];
+		query.piece = static_cast<std::int32_t>(word[3]);
+		query.axis = static_cast<std::int32_t>(word[4]);
+		query.target = static_cast<std::int32_t>(word[5]);
+		query.value = static_cast<std::int32_t>(word[6]);
+		std::memcpy(&query.first, &word[7], 4);
+		std::memcpy(&query.second, &word[8], 4);
+		std::memcpy(&query.third, &word[9], 4);
+		CusOperationResult result{};
+		cus->Operation(&query, &result);
+		const std::int32_t status = result.error != nullptr ? result.error->code
+			: (result.completed != 0 ? 0 : static_cast<std::int32_t>(Status::OperationFailed));
+		if (!statuses.empty())
+			std::memcpy(statuses.data() + std::size_t(i) * 4, &status, 4);
+		completed += status == 0 ? 1 : 0;
+	}
+	Return(slots, completed, Status::Ok);
+	return nullptr;
+}
+
 // units-changed(cursor, kinds, units, unit-kinds, capacity) -> i64
 //
 // `cursor`: a u64 in guest memory, read and advanced; 0 before the first call.
@@ -770,9 +863,15 @@ wasm_trap_t* UnitsChanged(void* environment, wasmtime_caller_t* caller,
 wasm_trap_t* SetUnits(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	const columns::Direct* direct = DirectNow();
 	return Column(environment, caller, slots, slotCount, true,
-		[](const NativeInterface& native, UnitColumn property, std::int32_t unit, std::int32_t arg,
+		[direct](const NativeInterface& native, UnitColumn property, std::int32_t unit, std::int32_t arg,
 			const Planes& in, std::uint32_t i) {
+			if (direct != nullptr) {
+				const int written = direct->write(const_cast<void*>(direct->find(unit)), property, arg, in, i);
+				if (written >= 0)
+					return written == 1;
+			}
 			return WriteUnit(native, property, unit, arg, in, i);
 		});
 }
@@ -1039,7 +1138,8 @@ bool RegisterColumnsImports(wasmtime_linker_t* linker, HostState* state, std::st
 		Define(linker, "fly-units", 5, FlyUnits, state, error) &&
 		Define(linker, "nearest-enemies", 5, NearestEnemies, state, error) &&
 		Define(linker, "set-units-rules-param", 7, SetUnitsRulesParam, state, error) &&
-		Define(linker, "units-changed", 5, UnitsChanged, state, error);
+		Define(linker, "units-changed", 5, UnitsChanged, state, error) &&
+		Define(linker, "cus-operations", 3, CusOperations, state, error);
 }
 
 #endif

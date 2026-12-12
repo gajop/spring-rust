@@ -104,6 +104,7 @@ inline constexpr ImportDescriptor kImports[] = {
 	{ColumnsModule, "nearest-enemies", "i32,i32,i32,i32,i32->i64", SyncedEnvironmentMask},
 	{ColumnsModule, "set-units-rules-param", "i32,i32,i32,i32,i32,i32,i32->i64", SyncedEnvironmentMask},
 	{ColumnsModule, "units-changed", "i32,i32,i32,i32,i32->i64", AllEnvironmentMask},
+	{ColumnsModule, "cus-operations", "i32,i32,i32->i64", SyncedEnvironmentMask},
 	{UnitsInfoModule, "get-unit-def-id", "i32->i64", AllEnvironmentMask},
 	{UnitsInfoModule, "get-unit-team", "i32->i64", AllEnvironmentMask},
 	{UnitsInfoModule, "get-unit-is-dead", "i32->i64", AllEnvironmentMask},

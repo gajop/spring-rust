@@ -86,6 +86,8 @@ mod raw {
             unit_kinds: i32,
             capacity: i32,
         ) -> i64;
+        #[link_name = "cus-operations"]
+        pub safe fn cus_operations(records: i32, count: i32, statuses: i32) -> i64;
     }
 }
 
@@ -358,4 +360,21 @@ pub fn units_changed(
         return Err(ApiError::new(status));
     }
     Ok(Changed::Units(packed as u32 as usize))
+}
+
+/// One `spring:cus` `operation` call's arguments: unit, instance, operation, piece, axis,
+/// target, value, then the three floats as bits.
+pub type CusOperation = [u32; 10];
+
+/// Runs every record as `spring:cus` `operation` runs it, in order; synced modules only.
+/// `statuses` gets each call's status (0 done). Returns how many completed.
+pub fn cus_operations(records: &[CusOperation], statuses: Option<&mut [i32]>) -> Result<usize> {
+    let count = records.len();
+    let statuses = match statuses {
+        None => 0,
+        Some(out) if out.len() == count => wasm_mut_slice_parts(out)?.0,
+        Some(_) => return Err(ApiError::new(ErrorCode::InvalidArgument as i32)),
+    };
+    let (records, _) = wasm_slice_parts(records)?;
+    unpack(raw::cus_operations(records, count as i32, statuses))
 }

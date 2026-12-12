@@ -90,10 +90,17 @@ pub enum UnitColumn {
     /// f32 x16, the argument the piece number from 1: the piece's model-space matrix,
     /// column-major, as `get_unit_piece_matrix`.
     PieceMatrix = 26,
+    /// f32, the argument the weapon number from 1: `get_unit_weapon_state`'s `reload_frame`,
+    /// the frame the weapon comes off reload. Settable: `set_unit_weapon_state(..,
+    /// "reloadFrame", ..)` ([`Columns::set_units_f32_with`]).
+    WeaponReloadFrame = 27,
+    /// f32 seconds, the argument the weapon number from 1: `get_unit_weapon_state`'s
+    /// `reload_time`. Settable: `set_unit_weapon_state(.., "reloadTime", ..)`.
+    WeaponReloadTime = 28,
 }
 
 /// The highest property number.
-pub const LAST_PROPERTY: i32 = UnitColumn::PieceMatrix as i32;
+pub const LAST_PROPERTY: i32 = UnitColumn::WeaponReloadTime as i32;
 
 /// Queue entries a [`UnitColumn::CommandQueue`] read with `arg` returns at most.
 pub const fn queue_entries(arg: i32) -> usize {
@@ -219,6 +226,8 @@ impl UnitColumn {
             24 => Self::CommandQueue,
             25 => Self::WeaponAimReady,
             26 => Self::PieceMatrix,
+            27 => Self::WeaponReloadFrame,
+            28 => Self::WeaponReloadTime,
             _ => return None,
         })
     }
@@ -263,13 +272,19 @@ impl UnitColumn {
                 | Self::MoveCtrlVelocity
                 | Self::Direction
                 | Self::PieceMatrix
+                | Self::WeaponReloadFrame
+                | Self::WeaponReloadTime
         )
     }
 
     const fn settable(self) -> bool {
         matches!(
             self,
-            Self::MoveCtrlVelocity | Self::Direction | Self::WeaponAimReady
+            Self::MoveCtrlVelocity
+                | Self::Direction
+                | Self::WeaponAimReady
+                | Self::WeaponReloadFrame
+                | Self::WeaponReloadTime
         )
     }
 }
@@ -573,6 +588,16 @@ impl<E: Game> Columns<'_, '_, E> {
                 .units_pieces()
                 .get_unit_piece_matrix(unit, arg)
                 .map(|m| floats(&m.m))
+                .is_ok(),
+            UnitColumn::WeaponReloadFrame => spring
+                .units_weapons()
+                .get_unit_weapon_state(unit, arg, "reloadFrame")
+                .map(|w| floats(&[w.reload_frame]))
+                .is_ok(),
+            UnitColumn::WeaponReloadTime => spring
+                .units_weapons()
+                .get_unit_weapon_state(unit, arg, "reloadTime")
+                .map(|w| floats(&[w.reload_time]))
                 .is_ok(),
             UnitColumn::CurrentCommand => {
                 let max_commands = if arg > 0 { arg as u32 } else { 1 };
@@ -966,19 +991,27 @@ impl<E: Synced> Columns<'_, '_, E> {
         values: &[f32],
         done: Option<&mut [u8]>,
     ) -> Result<usize> {
+        self.set_units_f32_with(property, units, ColumnArg::None, values, done)
+    }
+
+    /// [`Self::set_units_f32`] with the property's argument (a weapon number) for every unit or
+    /// one per unit.
+    pub fn set_units_f32_with(
+        &self,
+        property: UnitColumn,
+        units: &[i32],
+        arg: ColumnArg<'_>,
+        values: &[f32],
+        done: Option<&mut [u8]>,
+    ) -> Result<usize> {
         if !property.settable() || !property.floats() {
             return invalid();
         }
-        check_shape(
-            property,
-            units.len(),
-            values.len(),
-            done.as_deref(),
-            ColumnArg::None,
-        )?;
+        check_shape(property, units.len(), values.len(), done.as_deref(), arg)?;
         self.0.engine.check()?;
         #[cfg(target_arch = "wasm32")]
         {
+            let (args, shared) = arg.parts();
             let planes =
                 unsafe { core::slice::from_raw_parts(values.as_ptr().cast::<u32>(), values.len()) };
             self.0
@@ -986,8 +1019,8 @@ impl<E: Synced> Columns<'_, '_, E> {
                 .finish(spring_sdk_internal::columns::set_units(
                     property as i32,
                     units,
-                    None,
-                    0,
+                    args,
+                    shared,
                     planes,
                     done,
                 ))
@@ -1014,6 +1047,20 @@ impl<E: Synced> Columns<'_, '_, E> {
                         .0
                         .unit_control()
                         .set_unit_direction(unit, vector(0), vector(3))
+                        .unwrap_or(false),
+                    UnitColumn::WeaponReloadFrame | UnitColumn::WeaponReloadTime => self
+                        .0
+                        .unit_control()
+                        .set_unit_weapon_state(
+                            unit,
+                            arg.of(i),
+                            if property == UnitColumn::WeaponReloadFrame {
+                                "reloadFrame"
+                            } else {
+                                "reloadTime"
+                            },
+                            at(0, i),
+                        )
                         .unwrap_or(false),
                     _ => false,
                 };

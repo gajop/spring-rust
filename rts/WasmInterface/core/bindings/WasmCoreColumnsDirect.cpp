@@ -8,12 +8,14 @@
 #include "WasmCoreColumns.h"
 
 #include <bit>
+#include <cstdlib>
 #include <utility>
 #include <vector>
 
 #include "Game/GameHelper.h"
 #include "NativeInterface/WasmUiVisibility.h"
 #include "NativeInterface/api/RulesParamsBulk.h"
+#include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
@@ -22,6 +24,7 @@
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/Weapon.h"
+#include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
 
 namespace recoil::wasm::core::columns {
@@ -84,6 +87,22 @@ int Read(const void* object, UnitColumn property, std::int32_t arg, const Planes
 			const CMatrix44f& matrix = model.GetPiece(arg - 1)->GetModelSpaceMatrix();
 			for (std::uint32_t c = 0; c < 16; ++c)
 				out.F32(c, i, matrix.m[c]);
+			return 1;
+		}
+		case UnitColumn::WeaponReloadFrame:
+		case UnitColumn::WeaponReloadTime: {
+			// as get-unit-weapon-state
+			if (arg < 1 || static_cast<std::size_t>(arg) > unit->weapons.size())
+				return 0;
+			const CWeapon* weapon = unit->weapons[arg - 1];
+			if (weapon == nullptr || weapon->weaponDef == nullptr)
+				return 0;
+			if (property == UnitColumn::WeaponReloadFrame) {
+				const float reloadFrame = weapon->reloadStatus;
+				out.F32(0, i, reloadFrame);
+			} else {
+				out.F32(0, i, weapon->reloadTime * INV_GAME_SPEED);
+			}
 			return 1;
 		}
 		case UnitColumn::WeaponTarget: {
@@ -162,6 +181,32 @@ int Read(const void* object, UnitColumn property, std::int32_t arg, const Planes
 	}
 }
 
+
+int Write(void* object, UnitColumn property, std::int32_t arg, const Planes& in, std::uint32_t i)
+{
+	auto* unit = static_cast<CUnit*>(object);
+	switch (property) {
+		// SetUnitWeaponState's checks and its "aimReady", "reloadFrame" and "reloadTime" keys
+		case UnitColumn::WeaponAimReady:
+		case UnitColumn::WeaponReloadFrame:
+		case UnitColumn::WeaponReloadTime: {
+			if (unit == nullptr || arg < 1 || static_cast<std::size_t>(arg) > unit->weapons.size())
+				return 0;
+			CWeapon* weapon = unit->weapons[arg - 1];
+			if (property == UnitColumn::WeaponAimReady) {
+				const float value = in.GetI32(0, i) != 0 ? 1.0f : 0.0f;
+				weapon->angleGood = (value != 0.0f);
+			} else if (property == UnitColumn::WeaponReloadFrame) {
+				weapon->reloadStatus = static_cast<int>(in.GetF32(0, i));
+			} else {
+				weapon->reloadTime = std::max(1, static_cast<int>(in.GetF32(0, i) * GAME_SPEED));
+			}
+			return 1;
+		}
+		default:
+			return -1;
+	}
+}
 
 const float* RulesParamF32(const void* object, const std::string& key)
 {
@@ -266,6 +311,26 @@ std::uint32_t NearestEnemies(const std::int32_t* ids, const float* ranges, std::
 	}
 	closest.resize(units.size());
 	CGameHelper::GetClosestEnemyUnits(units.data(), radii.data(), units.size(), closest.data());
+	// SPRING_NEAREST_CHECK=1: every answer against the single query's (which draws query
+	// generations, so this changes nothing the simulation sees)
+	if (static const bool check = std::getenv("SPRING_NEAREST_CHECK") != nullptr; check) {
+		static std::uint64_t asked = 0, differ = 0;
+		for (std::size_t k = 0; k < units.size(); ++k) {
+			const CUnit* single = CGameHelper::GetClosestEnemyUnit(units[k], units[k]->pos, radii[k], units[k]->allyteam);
+			++asked;
+			if (single != closest[k]) {
+				++differ;
+				LOG_L(L_WARNING, "[nearest-check] differ unit=%d range=%f bulk=%d single=%d", units[k]->id, radii[k],
+					closest[k] != nullptr ? closest[k]->id : -1, single != nullptr ? single->id : -1);
+			}
+		}
+		static int logged = -1;
+		if (gs->frameNum / 300 != logged) {
+			logged = gs->frameNum / 300;
+			LOG("[nearest-check] frame=%d asked=%llu differ=%llu", gs->frameNum,
+				static_cast<unsigned long long>(asked), static_cast<unsigned long long>(differ));
+		}
+	}
 	std::uint32_t found = 0;
 	for (std::size_t k = 0; k < closest.size(); ++k) {
 		if (closest[k] != nullptr) {
@@ -291,6 +356,7 @@ constexpr Direct kDirect{
 	.active = Active,
 	.find = Find,
 	.read = Read,
+	.write = Write,
 	.rulesParamF32 = RulesParamF32,
 	.fly = Fly,
 	.prefetch = Prefetch,

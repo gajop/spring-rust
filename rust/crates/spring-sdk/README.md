@@ -80,8 +80,12 @@ velocity or direction; `get_units_rules_param_f32` reads a float rules parameter
 already has kept; `units_changed(&mut cursor, change::ALL, ...)` lists the units whose team,
 states, command queue, rules parameters, weapon targets or life changed since the cursor
 (`Changed::Lost`: read everything). `nearest_enemies` (synced) answers many units'
-`get_unit_nearest_enemy` in one call, the same answers; `set_units_rules_param` (synced)
-writes one float rules parameter of many units. See [the property list and ABI](../../../rts/wasm/docs/columns_2026-10-31.md).
+`get_unit_nearest_enemy` in one call, the same answers, walked on the engine's worker
+threads; `set_units_rules_param` (synced) writes one float rules parameter of many units;
+`set_units_f32_with` writes a property with a per-entry arg, such as a weapon's reload
+(`UnitColumn::WeaponReloadFrame`). Unit-script animation operations (turn, move, spin,
+show, ...) are queued and sent in one `cus-operations` call before the next engine call or
+at the end of the callback, in order; a failed one panics there. See [the property list and ABI](../../../rts/wasm/docs/columns_2026-10-31.md).
 
 The SDK depends on private `spring-sdk-internal` transport code and native FFI
 bindings. It no longer depends on the legacy public `spring` or `spring-native`

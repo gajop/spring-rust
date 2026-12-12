@@ -5,6 +5,7 @@
 #include "NearestUnitQuery.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #include "Camera.h"
@@ -42,6 +43,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Weapons/WeaponDefHandler.h"
+#include "System/Threading/ThreadPool.h"
 #include "Sim/Weapons/Weapon.h"
 #include "System/EventHandler.h"
 #include "System/SimRenderBridge.h"
@@ -906,6 +908,7 @@ namespace {
 		std::vector<std::uint32_t> count; // per quad: its length
 		std::vector<std::uint32_t> stamp; // per quad: the batch that filed it
 		std::uint32_t batch = 0;
+		std::uint32_t call = 0; // the GetClosestEnemyUnits call that filed them
 		int allyTeam = -1;
 
 		void Reset(int team) {
@@ -950,8 +953,17 @@ namespace {
 void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* radii, size_t count, CUnit** closest)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	static VisibleEnemies enemies;
+	// One walk is read-only (quads, LOS states, unit positions), so the walks run
+	// on the worker threads, each thread with its own lazily filed quads. What a
+	// walk cannot answer (outside the map, an unsupported query, an exact tie)
+	// asks the single query afterwards on this thread, in the queries' order.
+	struct Walk { size_t query; QuadFieldUnitQueryRectangle area; };
+	enum Answer : std::uint8_t { Walked = 0, Single = 1 };
 	static std::vector<size_t> order;
+	static std::vector<Walk> walks;
+	static std::vector<std::uint8_t> answer;
+	static std::array<VisibleEnemies, ThreadPool::MAX_THREADS> enemies;
+	static std::uint32_t call = 0;
 
 	// by ally team, each team's queries in their order
 	order.resize(count);
@@ -959,8 +971,8 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 		order[i] = i;
 	std::stable_sort(order.begin(), order.end(), [&](size_t a, size_t b) { return units[a]->allyteam < units[b]->allyteam; });
 
-	int built = -1;
-	const float maxOffset = quadField.GetMaxSolidMidPosOffset();
+	walks.clear();
+	answer.assign(count, Walked);
 	for (const size_t i: order) {
 		const CUnit* unit = units[i];
 		const float3& pos = unit->pos;
@@ -970,7 +982,7 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 		// what QueryUnits<true, true> walks in rings; anything else asks it
 		if (!(pos.x >= 0 && pos.x <= float3::maxxpos && pos.z >= 0 && pos.z <= float3::maxzpos &&
 			SupportedEmptyUnitQuery(pos, radius) && QuadFieldGetUnitQueryRectangle(quadField, pos, radius, area))) {
-			closest[i] = GetClosestEnemyUnit(unit, pos, radius, unit->allyteam);
+			answer[i] = Single;
 			continue;
 		}
 		// QueryUnits<true>'s empty-area check: no eligible unit in the area, no walk
@@ -979,16 +991,28 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 			closest[i] = nullptr;
 			continue;
 		}
-		if (built != unit->allyteam) {
-			enemies.Reset(unit->allyteam);
-			built = unit->allyteam;
+		walks.push_back({i, area});
+	}
+
+	if (++call == 0)
+		call = 1;
+	const float maxOffset = quadField.GetMaxSolidMidPosOffset();
+	const auto walk = [&](const Walk& w) {
+		const size_t i = w.query;
+		const CUnit* unit = units[i];
+		const float3& pos = unit->pos;
+		const float radius = radii[i];
+		VisibleEnemies& filed = enemies[ThreadPool::GetThreadNum()];
+		if (filed.call != call || filed.allyTeam != unit->allyteam) {
+			filed.Reset(unit->allyteam);
+			filed.call = call;
 		}
 
 		// Query::ClosestUnit's test and NearestUnitResult::Consider; a unit filed
 		// under several quads is the same unit again, never a tie with itself
 		NearestUnitResult<CUnit> best(radius * radius);
-		VisitNearestUnitQuads(quadField, pos, radius, area, maxOffset, [&](int q) {
-			enemies.Quad(q, [&](const VisibleEnemies::Entry& e) {
+		VisitNearestUnitQuads(quadField, pos, radius, w.area, maxOffset, [&](int q) {
+			filed.Quad(q, [&](const VisibleEnemies::Entry& e) {
 				const float sqDist = (pos - e.midPos).SqLength2D();
 				if (sqDist > best.closeSqDist || e.unit == best.closeUnit)
 					return;
@@ -996,14 +1020,29 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 			});
 		}, [&] { return best.closeSqDist; });
 
-		if (best.tied) {
-			// equal distances take the legacy team / quad / insertion order
-			closest[i] = GetClosestEnemyUnit(unit, pos, radius, unit->allyteam);
-			continue;
-		}
-		// No unit is stamped, so no query generation is drawn: gs->tempNum's value is
-		// never compared across queries (unsynced code draws generations too).
+		// equal distances take the legacy team / quad / insertion order
 		closest[i] = best.closeUnit;
+		answer[i] = best.tied ? Single : Walked;
+	};
+	// Consecutive walks share a thread's filed quads: a few runs per thread.
+	const size_t runs = std::min(walks.size(), size_t(ThreadPool::GetNumThreads()) * 4);
+	// (a caller on a worker thread walks them itself)
+	if (runs <= 1 || ThreadPool::GetThreadNum() != 0) {
+		for (const Walk& w: walks)
+			walk(w);
+	} else {
+		for_mt(0, int(runs), [&](const int r) {
+			const size_t from = walks.size() * r / runs, to = walks.size() * (r + 1) / runs;
+			for (size_t k = from; k < to; ++k)
+				walk(walks[k]);
+		});
+	}
+
+	// No unit is stamped in a walk, so no query generation is drawn: gs->tempNum's
+	// value is never compared across queries (unsynced code draws generations too).
+	for (const size_t i: order) {
+		if (answer[i] == Single)
+			closest[i] = GetClosestEnemyUnit(units[i], units[i]->pos, radii[i], units[i]->allyteam);
 	}
 }
 

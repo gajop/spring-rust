@@ -34,6 +34,8 @@ constexpr std::int32_t COL_MASS = 22;
 constexpr std::int32_t COL_CURRENT_COMMAND = 23;
 constexpr std::int32_t COL_COMMAND_QUEUE = 24;
 constexpr std::int32_t COL_PIECE_MATRIX = 26;
+constexpr std::int32_t COL_WEAPON_RELOAD_FRAME = 27;
+constexpr std::int32_t COL_WEAPON_RELOAD_TIME = 28;
 constexpr std::uint8_t OPT_INTERNAL = 1u << 3;
 
 const Error INVALID_UNIT{10, "invalid unit"};
@@ -104,6 +106,41 @@ void MockGetUnitPieceMatrix(const GetUnitPieceMatrixQuery* query, GetUnitPieceMa
 		result->matrix.m[c] = float(query->unitID * 100 + query->pieceNum * 16 + c);
 }
 
+struct WeaponStateCall {
+	std::int32_t unit;
+	std::int32_t weapon;
+	std::string key;
+	float value;
+};
+std::vector<WeaponStateCall> gWeaponReads;
+std::vector<WeaponStateCall> gWeaponWrites;
+
+void MockGetUnitWeaponState(const GetUnitWeaponStateQuery* query, GetUnitWeaponStateResult* result)
+{
+	gWeaponReads.push_back({query->unitID, query->weaponNum, query->key, 0.0f});
+	result->error = query->unitID == 999 || query->weaponNum < 1 ? &INVALID_UNIT : nullptr;
+	result->state = {};
+	result->state.reloadFrame = float(query->unitID * 10 + query->weaponNum);
+	result->state.reloadTime = 0.5f * float(query->weaponNum);
+}
+
+void MockSetUnitWeaponState(const SetUnitWeaponStateQuery* query, SetUnitWeaponStateResult* result)
+{
+	gWeaponWrites.push_back({query->unitID, query->weaponNum, query->key, query->value});
+	result->error = query->unitID == 999 ? &INVALID_UNIT : nullptr;
+	result->success = query->unitID != 999;
+}
+
+std::vector<CusOperationQuery> gCusOperations;
+
+void MockCusOperation(const CusOperationQuery* query, CusOperationResult* result)
+{
+	gCusOperations.push_back(*query);
+	result->error = query->unitID == 999 ? &INVALID_UNIT : nullptr;
+	result->value = 0;
+	result->completed = query->unitID == 998 ? 0 : 1;
+}
+
 void MockGetUnitMass(const GetUnitMassQuery* query, GetUnitMassResult* result)
 {
 	result->error = nullptr;
@@ -162,6 +199,7 @@ struct Fixture {
 	SyncedCtrlApi syncedCtrl{};
 	RulesParamsApi rulesParams{};
 	UnitsPiecesApi unitsPieces{};
+	CusApi cus{};
 	NativeInterface native{};
 	HostState state{};
 
@@ -178,6 +216,8 @@ struct Fixture {
 	wasmtime_func_t callChanged{};
 	wasmtime_func_t callNearest{};
 	wasmtime_func_t callRules{};
+	wasmtime_func_t callSetUnits{};
+	wasmtime_func_t callCus{};
 
 	Fixture()
 	{
@@ -190,6 +230,10 @@ struct Fixture {
 		rulesParams.SetUnitRulesParam = MockSetUnitRulesParam;
 		unitsPieces.GetUnitPieceMatrix = MockGetUnitPieceMatrix;
 		native.unitsPieces = &unitsPieces;
+		unitsWeapons.GetUnitWeaponState = MockGetUnitWeaponState;
+		unitControl.SetUnitWeaponState = MockSetUnitWeaponState;
+		cus.Operation = MockCusOperation;
+		native.cus = &cus;
 
 		native.unitsInfo = &unitsInfo;
 		native.unitsQuery = &unitsQuery;
@@ -217,6 +261,17 @@ struct Fixture {
 					(func $nearest_enemies (param i32 i32 i32 i32 i32) (result i64)))
 				(import "spring:columns" "set-units-rules-param"
 					(func $set_units_rules_param (param i32 i32 i32 i32 i32 i32 i32) (result i64)))
+				(import "spring:columns" "set-units"
+					(func $set_units (param i32 i32 i32 i32 i32 i32 i32 i32) (result i64)))
+				(import "spring:columns" "cus-operations"
+					(func $cus_operations (param i32 i32 i32) (result i64)))
+				(func (export "set") (param i32 i32 i32 i32 i32 i32 i32 i32) (result i64)
+					local.get 0 local.get 1 local.get 2 local.get 3
+					local.get 4 local.get 5 local.get 6 local.get 7
+					call $set_units)
+				(func (export "cus") (param i32 i32 i32) (result i64)
+					local.get 0 local.get 1 local.get 2
+					call $cus_operations)
 				(func (export "nearest") (param i32 i32 i32 i32 i32) (result i64)
 					local.get 0 local.get 1 local.get 2 local.get 3 local.get 4
 					call $nearest_enemies)
@@ -284,6 +339,10 @@ struct Fixture {
 		callNearest = ext.of.func;
 		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "rules", 5, &ext));
 		callRules = ext.of.func;
+		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "set", 3, &ext));
+		callSetUnits = ext.of.func;
+		REQUIRE(wasmtime_instance_export_get(ctx, &instance, "cus", 3, &ext));
+		callCus = ext.of.func;
 	}
 
 	std::uint64_t Call(wasmtime_func_t& func, const std::vector<std::int32_t>& arguments)
@@ -630,4 +689,75 @@ TEST_CASE("Wasm columns read a piece matrix per entry", "[wasm][columns]")
 	// planar: component c of entry i at (c * count + i)
 	CHECK(fx.ReadF32(0x200 + (0 * 3 + 0) * 4) == 1032.0f);
 	CHECK(fx.ReadF32(0x200 + (15 * 3 + 2) * 4) == 1100.0f + 48.0f + 15.0f);
+}
+
+TEST_CASE("Wasm columns read and write weapon reloads through the per-unit weapon state calls", "[wasm][columns]")
+{
+	Fixture fx;
+	gWeaponReads.clear();
+	gWeaponWrites.clear();
+	fx.WriteI32s(0x100, {10, 999, 11});
+	fx.WriteI32s(0x140, {2, 1, 3});
+	std::uint64_t packed = fx.CallGetUnits(COL_WEAPON_RELOAD_FRAME, 0x100, 3, 0x140, 0, 0x200, 3 * 4, 0x400);
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 2);
+	CHECK(fx.ReadF32(0x200) == 102.0f);
+	CHECK(fx.Mem()[0x401] == 0);
+	CHECK(fx.ReadF32(0x208) == 113.0f);
+	REQUIRE(gWeaponReads.size() == 3);
+	CHECK(gWeaponReads[0].key == "reloadFrame");
+	CHECK(gWeaponReads[2].weapon == 3);
+
+	packed = fx.CallGetUnits(COL_WEAPON_RELOAD_TIME, 0x100, 3, 0, 2, 0x200, 3 * 4, 0x400);
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(fx.ReadF32(0x208) == 1.0f);
+	CHECK(gWeaponReads.back().key == "reloadTime");
+
+	// set-units: the setter with each entry's weapon and value, in order
+	fx.WriteF32s(0x200, {300.0f, 301.0f, 302.0f});
+	packed = fx.Call(fx.callSetUnits, {COL_WEAPON_RELOAD_FRAME, 0x100, 3, 0x140, 0, 0x200, 3 * 4, 0x400});
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 2);
+	REQUIRE(gWeaponWrites.size() == 3);
+	CHECK(gWeaponWrites[0].unit == 10);
+	CHECK(gWeaponWrites[0].weapon == 2);
+	CHECK(gWeaponWrites[0].key == "reloadFrame");
+	CHECK(gWeaponWrites[2].value == 302.0f);
+	packed = fx.Call(fx.callSetUnits, {COL_WEAPON_RELOAD_TIME, 0x100, 1, 0, 1, 0x200, 4, 0});
+	CHECK(UnpackI32Value(packed) == 1);
+	CHECK(gWeaponWrites.back().key == "reloadTime");
+}
+
+TEST_CASE("Wasm cus-operations runs each operation in order and reports each", "[wasm][columns]")
+{
+	Fixture fx;
+	gCusOperations.clear();
+	std::vector<std::int32_t> words;
+	for (const std::int32_t unit : {10, 999, 998, 11}) {
+		const float first = 1.5f, second = 2.5f, third = 3.5f;
+		std::int32_t f[3];
+		std::memcpy(&f[0], &first, 4);
+		std::memcpy(&f[1], &second, 4);
+		std::memcpy(&f[2], &third, 4);
+		for (const std::int32_t word : {unit, 7, 2, 4, 1, 0, 0, f[0], f[1], f[2]})
+			words.push_back(word);
+	}
+	fx.WriteI32s(0x100, words);
+	const std::uint64_t packed = fx.Call(fx.callCus, {0x100, 4, 0x400});
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 2);
+	REQUIRE(gCusOperations.size() == 4);
+	CHECK(gCusOperations[3].unitID == 11);
+	CHECK(gCusOperations[0].instanceID == 7u);
+	CHECK(gCusOperations[0].operation == 2u);
+	CHECK(gCusOperations[0].piece == 4);
+	CHECK(gCusOperations[0].first == 1.5f);
+	CHECK(gCusOperations[0].third == 3.5f);
+	CHECK(fx.ReadI32(0x400) == 0);
+	CHECK(fx.ReadI32(0x404) == 10);
+	CHECK(fx.ReadI32(0x408) != 0);
+	CHECK(fx.ReadI32(0x40c) == 0);
+
+	// without statuses
+	CHECK(UnpackI32Value(fx.Call(fx.callCus, {0x100, 1, 0})) == 1);
 }

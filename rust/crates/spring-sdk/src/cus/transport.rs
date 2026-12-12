@@ -210,6 +210,27 @@ impl<E: Synced> CusEngine<E> {
         second: f32,
         third: f32,
     ) {
+        // Animation operations return nothing and call nothing back at once (an animation
+        // they replace posts its AnimFinished), so they wait for the next engine call or
+        // the callin's end and go together (`Authority::queue_cus`).
+        #[cfg(target_arch = "wasm32")]
+        if operation <= OP_HIDE
+            && let Some(owner) = self.module.owner.upgrade()
+            && owner.queue_cus([
+                self.unit.0 as u32,
+                self.instance,
+                operation,
+                piece as u32,
+                axis as u32,
+                target as u32,
+                value as u32,
+                first.to_bits(),
+                second.to_bits(),
+                third.to_bits(),
+            ])
+        {
+            return;
+        }
         self.module
             .with_spring(|spring| {
                 spring.cus().operation(

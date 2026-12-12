@@ -201,6 +201,10 @@ impl<E: Environment> ModuleContext<E> {
                 alive: Cell::new(true),
                 error: Cell::new(None),
                 unsynced_rng: Cell::new(None),
+                #[cfg(target_arch = "wasm32")]
+                cus_queue: Default::default(),
+                #[cfg(target_arch = "wasm32")]
+                cus_queued: Cell::new(false),
             }),
             environment: PhantomData,
             affinity: PhantomData,
@@ -273,6 +277,49 @@ struct Authority {
     callback_failed: std::sync::atomic::AtomicBool,
     #[cfg(not(target_arch = "wasm32"))]
     jobs: std::cell::RefCell<jobs::native::State>,
+    /// CUS animation operations not yet sent (`cus::CusEngine`): sent in one
+    /// `cus-operations` call before the next engine call of any kind and before
+    /// the callin returns, so the engine sees them in the same order among its
+    /// calls as one call each.
+    #[cfg(target_arch = "wasm32")]
+    cus_queue: std::cell::RefCell<alloc::vec::Vec<spring_sdk_internal::columns::CusOperation>>,
+    #[cfg(target_arch = "wasm32")]
+    cus_queued: Cell<bool>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Authority {
+    /// Queue a CUS operation; false (nothing queued) where a call now would not reach the
+    /// engine: outside a callin, an unloaded module or a pending error.
+    pub(crate) fn queue_cus(&self, operation: spring_sdk_internal::columns::CusOperation) -> bool {
+        if self.scopes.get() == 0 || !self.alive.get() {
+            return false;
+        }
+        if self.error.get().is_some() {
+            return false;
+        }
+        self.cus_queue.borrow_mut().push(operation);
+        self.cus_queued.set(true);
+        true
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn flush_cus(&self) {
+        self.cus_queued.set(false);
+        // taken: an engine callback during the call may queue its own
+        let mut queued = core::mem::take(&mut *self.cus_queue.borrow_mut());
+        let sent = spring_sdk_internal::columns::cus_operations(&queued, None);
+        // as each queued call's own `expect` would
+        if sent != Ok(queued.len()) {
+            panic!("CUS engine operation failed");
+        }
+        queued.clear();
+        let mut queue = self.cus_queue.borrow_mut();
+        if queue.is_empty() {
+            *queue = queued;
+        }
+    }
 }
 
 // Native access to Cells is serialized by gate. Authority never escapes the
@@ -356,7 +403,13 @@ impl Drop for ActiveScope<'_> {
             }
         }
         #[cfg(target_arch = "wasm32")]
-        self.owner.scopes.set(self.owner.scopes.get() - 1);
+        {
+            // the outermost scope of a callin: nothing queued outlives it
+            if self.owner.scopes.get() == 1 && self.owner.cus_queued.get() {
+                self.owner.flush_cus();
+            }
+            self.owner.scopes.set(self.owner.scopes.get() - 1);
+        }
     }
 }
 
@@ -436,6 +489,11 @@ impl Backend<'_> {
 
     #[inline]
     fn check(&self) -> Result<()> {
+        // queued CUS operations go before this call
+        #[cfg(target_arch = "wasm32")]
+        if self.owner.cus_queued.get() {
+            self.owner.flush_cus();
+        }
         // Every Backend borrows a live entry guard, or is constructed inside
         // that guard by a retained callback/ModuleRef. It is !Send. The gate
         // cannot hand off to another thread while this token exists.
