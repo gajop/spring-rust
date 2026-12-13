@@ -12,7 +12,7 @@
 // - A slot is the unit's page in unitMemPool, known from the object's address
 //   when it is constructed (also on a savegame load) and fixed for its life.
 //   A reader finds it from the unit pointer without touching the unit.
-// - The planes are static (zero until a unit takes a slot), sized MAX_UNITS
+// - The records are static (zero until a unit takes a slot), sized MAX_UNITS
 //   and never reallocated; a slot's
 //   values are built by the unit's constructor before anything reads them, so
 //   a reused slot holds the new unit's values, never the last one's.

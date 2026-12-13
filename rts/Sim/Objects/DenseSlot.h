@@ -3,11 +3,11 @@
 #ifndef DENSE_SLOT_H
 #define DENSE_SLOT_H
 
-// Where a world object keeps the fields that live in dense planes when the
+// Where a world object keeps the fields that live in dense records when the
 // engine is built with RECOIL_DENSE_UNIT_STATE (Sim/Units/DenseUnitState.h).
 //
 // Each such field is a reference, bound when the object is constructed: a
-// unit's to its slot in the planes, any other object's (feature, projectile)
+// unit's to its slot's record, any other object's (feature, projectile)
 // to storage inside the object. Code that names the field is unchanged; the
 // value is built in place with the field's own initialiser, at the field's
 // place in the member order, so a synced field feeds CSyncChecker the same
@@ -27,12 +27,12 @@ namespace recoil::dense {
 
 enum class Field : int { Speed, Heading, Front, Right, Up, Mid, Aim, Count };
 
-// a unit's index in the planes (its unit memory page), or none
+// a unit's index in the records (its unit memory page), or none
 struct Slot {
 	int index = -1;
 };
 
-// the slot's storage of `field`; the planes are static and never move
+// the slot's storage of `field`; the records are static and never move
 void* FieldStorage(int slot, Field field);
 
 // storage for a field inside the object (unused by units): T is built in it

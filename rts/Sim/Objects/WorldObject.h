@@ -96,7 +96,7 @@ public:
 
 public:
 #ifdef RECOIL_DENSE_UNIT_STATE
-	// the dense planes' slot (a unit), or -1: the fields below live in the object
+	// the dense records' slot (a unit), or -1: the fields below live in the object
 	const int denseSlot = -1;
 	recoil::dense::Own<float4> ownSpeed;
 #endif
