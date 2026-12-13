@@ -724,8 +724,14 @@ static void NativeSetPlayerRulesParam(const SetPlayerRulesParamQuery* query, Set
 	result->success = true;
 }
 
+LuaRulesParams::Params::KeyHash NameHash(const std::string& name)
+{
+	return LuaRulesParams::Params::key_hash_of(name);
+}
+
 template<SimRenderBridge::RulesParamObject Kind, bool TrackChanges>
-void StoreObjectRulesParam(const auto* query, auto* result, int id, const auto& findObject, const auto& name)
+void StoreObjectRulesParam(const auto* query, auto* result, int id, const auto& findObject, const auto& name,
+	LuaRulesParams::Params::KeyHash nameHash)
 {
 	auto* object = findObject(id);
 	if (object == nullptr) {
@@ -751,7 +757,7 @@ void StoreObjectRulesParam(const auto* query, auto* result, int id, const auto& 
 	auto& params = object->modParams;
 	const auto size = params.size();
 	const auto first = params.empty() ? std::uintptr_t{0} : reinterpret_cast<std::uintptr_t>(&*params.begin());
-	auto& previous = params[name];
+	auto& previous = params.subscript_hashed(name, nameHash);
 	// operator[] can rehash before finding an existing key. Preserve the
 	// resulting iteration order even when the assigned value is identical.
 	bool changed = params.size() != size || first != reinterpret_cast<std::uintptr_t>(&*params.begin()) ||
@@ -794,9 +800,9 @@ void SetObjectRulesParam(const auto* query, auto* result, int id, const auto& fi
 			result->error = &NOT_READY_ERROR;
 			return;
 		}
-		StoreObjectRulesParam<Kind, true>(query, result, id, findObject, query->paramName);
+		StoreObjectRulesParam<Kind, true>(query, result, id, findObject, query->paramName, NameHash(query->paramName));
 	} else {
-		StoreObjectRulesParam<Kind, false>(query, result, id, findObject, query->paramName);
+		StoreObjectRulesParam<Kind, false>(query, result, id, findObject, query->paramName, NameHash(query->paramName));
 	}
 }
 
@@ -851,8 +857,22 @@ std::uint32_t SetUnitsRulesParamF32(const std::string& name, const std::int32_t*
 	if (running && SimRenderBridge::RenderSnapshotPtr() != nullptr)
 		return 0;
 	const auto find = [](int id) { return unitHandler.GetUnit(id); };
+	// the name hashed once; each entry's unit, its parameters and their bucket loaded a few
+	// entries ahead
+	const auto nameHash = NameHash(name);
+	constexpr std::uint32_t ahead[3] = {24, 16, 8};
 	std::uint32_t applied = 0;
 	for (std::uint32_t i = 0; i < count; ++i) {
+		if (i + ahead[0] < count)
+			unitHandler.PrefetchUnit(static_cast<unsigned int>(ids[i + ahead[0]]));
+		if (i + ahead[1] < count) {
+			if (const CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(ids[i + ahead[1]])))
+				__builtin_prefetch(&unit->modParams);
+		}
+		if (i + ahead[2] < count) {
+			if (const CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(ids[i + ahead[2]])))
+				unit->modParams.prefetch_hashed(nameHash);
+		}
 		SetUnitRulesParamQuery query{};
 		query.unitID = ids[i];
 		query.value.type = RULESPARAM_TYPE_FLOAT;
@@ -860,9 +880,9 @@ std::uint32_t SetUnitsRulesParamF32(const std::string& name, const std::int32_t*
 		query.los = los;
 		SetUnitRulesParamResult result{};
 		if (running)
-			StoreObjectRulesParam<Kind::Unit, true>(&query, &result, ids[i], find, name);
+			StoreObjectRulesParam<Kind::Unit, true>(&query, &result, ids[i], find, name, nameHash);
 		else
-			StoreObjectRulesParam<Kind::Unit, false>(&query, &result, ids[i], find, name);
+			StoreObjectRulesParam<Kind::Unit, false>(&query, &result, ids[i], find, name, nameHash);
 		if (result.success) {
 			++applied;
 			if (done != nullptr)

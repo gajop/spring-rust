@@ -4,6 +4,7 @@
 #define SCRIPT_MOVE_TYPE_H
 
 #include "MoveType.h"
+#include "Sim/Objects/DenseSlot.h"
 
 class CScriptMoveType : public AMoveType
 {
@@ -51,8 +52,17 @@ class CScriptMoveType : public AMoveType
 		void CheckNotify();
 
 	public:
+#ifdef RECOIL_DENSE_UNIT_STATE
+		// built inside its unit: its velocity is in the unit's slot (Sim/Units/DenseUnitState.h);
+		// the storage is for creg's own instances
+		const int denseSlot = recoil::dense::SlotContaining(this).index;
+		recoil::dense::Own<float3> ownVelVec;
+		float3& velVec = recoil::dense::Bind(denseSlot, recoil::dense::Field::ScriptVelocity, ownVelVec);
+		void SerializeDense(creg::ISerializer* s);
+#else
 		/// velocity vector
 		float3 velVec;
+#endif
 		/// relative velocity (to current direction)
 		float3 relVel;
 

@@ -118,6 +118,13 @@ struct Direct {
 	std::uint8_t (*fly)(std::int32_t unitID, const float* heading, const float* velocity, bool& all);
 	// Start loading what an entry for this unit will touch (`stage` 0 the unit, 1 what it points to).
 	void (*prefetch)(std::int32_t unitID, int stage);
+	// Start loading what a get-units or set-units entry of `property` will touch: `stage` 0 the
+	// unit's entry in the unit table, 1 the unit's lines the property reads or writes, 2 and 3
+	// what those point to (a weapon's entry in the unit's list, then the weapon; a model
+	// piece). The binding asks PREFETCH_STAGES entries ahead.
+	void (*prefetchEntry)(UnitColumn property, std::int32_t unitID, std::int32_t arg, int stage);
+	// The same for a cus-operations record: the unit's entry, its script pointer, the script.
+	void (*prefetchScript)(std::int32_t unitID, int stage);
 	// get-unit-nearest-enemy (LOS, cylinder) of every entry into `out` (-1 none);
 	// returns how many found one.
 	std::uint32_t (*nearestEnemies)(const std::int32_t* ids, const float* ranges, std::uint32_t count,
@@ -165,5 +172,8 @@ constexpr std::uint8_t FLY_VELOCITY_KEPT = 8;
 // How many entries ahead the bulk imports prefetch.
 constexpr std::uint32_t PREFETCH_UNIT = 8;
 constexpr std::uint32_t PREFETCH_POINTED = 4;
+// Direct::prefetchEntry's stages 0 to 3, this many entries ahead (an entry takes a few ns,
+// a load from memory near 100).
+constexpr std::uint32_t PREFETCH_STAGES[4] = {32, 24, 16, 8};
 
 } // namespace recoil::wasm::core::columns

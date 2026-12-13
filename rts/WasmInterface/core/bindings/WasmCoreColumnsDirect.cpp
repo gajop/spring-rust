@@ -7,6 +7,7 @@
 
 #include "WasmCoreColumns.h"
 
+#include <algorithm>
 #include <bit>
 #include <cstdlib>
 #include <utility>
@@ -19,6 +20,7 @@
 #include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
+#include "Sim/Units/Scripts/UnitScript.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitChangeLog.h"
 #include "Sim/Units/UnitDef.h"
@@ -29,6 +31,7 @@
 #ifdef RECOIL_DENSE_UNIT_STATE
 #include <algorithm>
 #include <array>
+#include <type_traits>
 #include <cstring>
 #include "Sim/Units/DenseUnitState.h"
 #include "System/SpringHash.h"
@@ -236,19 +239,14 @@ void Prefetch(std::int32_t unitID, int stage)
 	if (unit == nullptr)
 		return;
 	if (stage == 0) {
-		__builtin_prefetch(&unit->pos);
 #ifdef RECOIL_DENSE_UNIT_STATE
 		// the slot's record (two lines), from the unit's address: naming the fields would load
-		// their references
+		// their references (the mirrored readers read the records only)
 		const auto* record = reinterpret_cast<const char*>(&recoil::dense::unitRecords[recoil::dense::SlotOf(unit)]);
 		__builtin_prefetch(record);
 		__builtin_prefetch(record + sizeof(recoil::dense::UnitRecord) - 1);
-		// and the references, each declared right after the member named (speed's after pos)
-		const auto after = [](const auto& member) { return reinterpret_cast<const char*>(&member) + sizeof(member); };
-		__builtin_prefetch(after(unit->ownAimPos));      // heading
-		__builtin_prefetch(after(unit->hitModelPieces)); // frontdir, rightdir, updir
-		__builtin_prefetch(after(unit->relAimPos));      // midPos, aimPos
 #else
+		__builtin_prefetch(&unit->pos);
 		__builtin_prefetch(&unit->speed);
 		__builtin_prefetch(&unit->frontdir);
 		__builtin_prefetch(&unit->rightdir);
@@ -256,15 +254,101 @@ void Prefetch(std::int32_t unitID, int stage)
 		__builtin_prefetch(&unit->midPos);
 		__builtin_prefetch(&unit->aimPos);
 		__builtin_prefetch(&unit->heading);
+		__builtin_prefetch(&unit->isDead);
 #endif
 		__builtin_prefetch(&unit->moveType);
-		__builtin_prefetch(&unit->isDead);
 		__builtin_prefetch(&unit->allyteam);
 		__builtin_prefetch(&unit->fireState);
 		__builtin_prefetch(&unit->commandAI);
 	} else if (unit->moveType != nullptr) {
 		__builtin_prefetch(unit->moveType);
 		__builtin_prefetch(&static_cast<const CScriptMoveType*>(unit->moveType)->velVec);
+	}
+}
+
+void PrefetchEntry(UnitColumn property, std::int32_t unitID, std::int32_t arg, int stage)
+{
+	if (stage == 0) {
+		unitHandler.PrefetchUnit(static_cast<unsigned int>(unitID));
+		return;
+	}
+	const CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(unitID));
+	if (unit == nullptr)
+		return;
+	switch (property) {
+		case UnitColumn::WeaponAimReady:
+		case UnitColumn::WeaponReloadFrame:
+		case UnitColumn::WeaponReloadTime: {
+			if (stage == 1) {
+				__builtin_prefetch(&unit->weapons);
+			} else if (arg < 1 || static_cast<std::size_t>(arg) > unit->weapons.size()) {
+				return;
+			} else if (stage == 2) {
+				__builtin_prefetch(&unit->weapons[arg - 1]);
+			} else {
+				const CWeapon* weapon = unit->weapons[arg - 1];
+				__builtin_prefetch(&weapon->weaponDef);
+				__builtin_prefetch(property == UnitColumn::WeaponAimReady ? static_cast<const void*>(&weapon->angleGood)
+					: property == UnitColumn::WeaponReloadFrame ? static_cast<const void*>(&weapon->reloadStatus)
+					: static_cast<const void*>(&weapon->reloadTime));
+			}
+			return;
+		}
+		case UnitColumn::PieceMatrix: {
+			const LocalModel& model = unit->localModel;
+			if (stage == 1)
+				__builtin_prefetch(&model);
+			else if (stage == 2 && arg > 0 && model.HasPiece(static_cast<unsigned int>(arg - 1)))
+				model.GetPiece(static_cast<unsigned int>(arg - 1))->PrefetchModelSpaceMatrix();
+			return;
+		}
+		default:
+			break;
+	}
+	if (stage != 1)
+		return;
+	switch (property) {
+		case UnitColumn::Cloaked: __builtin_prefetch(&unit->isCloaked); return;
+		case UnitColumn::InLos:
+		case UnitColumn::InRadar:
+			__builtin_prefetch(&unit->losStatus[std::clamp(arg, 0, static_cast<std::int32_t>(unit->losStatus.size()) - 1)]);
+			return;
+		case UnitColumn::AllyTeam: __builtin_prefetch(&unit->allyteam); return;
+		case UnitColumn::Team: __builtin_prefetch(&unit->team); return;
+		case UnitColumn::DefId: __builtin_prefetch(&unit->unitDef); return;
+		case UnitColumn::Health: __builtin_prefetch(&unit->health); return;
+		case UnitColumn::Radius: __builtin_prefetch(&unit->radius); return;
+		case UnitColumn::FireState: __builtin_prefetch(&unit->fireState); return;
+		case UnitColumn::MoveState: __builtin_prefetch(&unit->moveState); return;
+		case UnitColumn::CurrentCommand:
+		case UnitColumn::CommandQueue: __builtin_prefetch(&unit->commandAI); return;
+		default:
+#ifdef RECOIL_DENSE_UNIT_STATE
+			// the record: a unit's position, axes and points (naming them would load the references)
+			__builtin_prefetch(&recoil::dense::unitRecords[recoil::dense::SlotOf(unit)]);
+			__builtin_prefetch(reinterpret_cast<const char*>(&recoil::dense::unitRecords[recoil::dense::SlotOf(unit)]) + 64);
+#else
+			__builtin_prefetch(&unit->pos);
+#endif
+			return;
+	}
+}
+
+void PrefetchScript(std::int32_t unitID, int stage)
+{
+	if (stage == 0) {
+		unitHandler.PrefetchUnit(static_cast<unsigned int>(unitID));
+		return;
+	}
+	const CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(unitID));
+	if (unit == nullptr)
+		return;
+	if (stage == 1) {
+		__builtin_prefetch(&unit->script);
+	} else if (const CUnitScript* script = unit->script; stage == 2 && script != nullptr) {
+		// its class (the virtual IsCusScript), instance and animations
+		__builtin_prefetch(script);
+		__builtin_prefetch(&script->GetLiveAnims());
 	}
 }
 
@@ -374,18 +458,17 @@ int Changed(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::
 }
 
 #ifdef RECOIL_DENSE_UNIT_STATE
-// A bulk call's units in slot order: each entry's slot marked in a bitmap with the entry and
-// its unit, then visited in ascending slot order, which walks the records and the units'
-// memory pages forwards whatever order the entries name them in.
+// A bulk call's units in slot order: each entry's slot marked in a bitmap with the entry,
+// then visited in ascending slot order, which walks the records forwards whatever order the
+// entries name them in (the walks read and write the records only, never the unit objects).
 struct SlotWalk {
 	std::uint64_t marked[(MAX_UNITS + 63) / 64] = {};
 	std::uint32_t entry[MAX_UNITS];
-	CUnit* unit[MAX_UNITS];
 	std::size_t lo = std::size(marked), hi = 0; // the words marked lie in [lo, hi)
 	std::vector<std::uint32_t> order;           // the slots marked, ascending (Take)
 
 	// false: the slot is marked already (the same unit twice)
-	bool Add(std::size_t slot, std::uint32_t i, CUnit* u)
+	bool Add(std::size_t slot, std::uint32_t i)
 	{
 		const std::size_t word = slot >> 6;
 		const std::uint64_t bit = std::uint64_t(1) << (slot & 63);
@@ -393,7 +476,6 @@ struct SlotWalk {
 			return false;
 		marked[word] |= bit;
 		entry[slot] = i;
-		unit[slot] = u;
 		lo = std::min(lo, word);
 		hi = std::max(hi, word + 1);
 		return true;
@@ -412,43 +494,40 @@ struct SlotWalk {
 };
 SlotWalk slotWalk;
 
-// What the slot walk will touch of a unit SLOT_AHEAD slots on: its slot's record, position,
-// relative points and move type pointer; SLOT_AHEAD / 2 on (its unit lines then near), what its
-// move type points to. (Measured: 8 and 4 left the move type pointer's load a miss, 0.04 ms a
-// frame for 2,000 units.)
-constexpr std::size_t SLOT_AHEAD = 16;
-void PrefetchSlot(const CUnit* unit, std::size_t slot, int stage)
+// The record the slot walk will touch SLOT_AHEAD slots on (its two cache lines)
+constexpr std::size_t SLOT_AHEAD = 8;
+// The unit table entry an entry's lookup reads, this many entries on
+constexpr std::uint32_t LOOKUP_AHEAD = 16;
+void PrefetchSlot(std::size_t slot)
 {
-	if (stage == 0) {
-		const auto* record = reinterpret_cast<const char*>(&recoil::dense::unitRecords[slot]);
-		__builtin_prefetch(record);
-		__builtin_prefetch(record + sizeof(recoil::dense::UnitRecord) - 1);
-		__builtin_prefetch(&unit->pos);
-		__builtin_prefetch(&unit->relMidPos);
-		__builtin_prefetch(&unit->relAimPos);
-		__builtin_prefetch(&unit->moveType);
-		__builtin_prefetch(&unit->prevMoveType);
-		__builtin_prefetch(&unit->isDead);
-	} else if (unit->moveType != nullptr) {
-		__builtin_prefetch(&static_cast<const CScriptMoveType*>(unit->moveType)->velVec);
-	}
+	static_assert(sizeof(recoil::dense::UnitRecord) == 128 && alignof(recoil::dense::UnitRecord) == 64);
+	const auto* record = reinterpret_cast<const char*>(&recoil::dense::unitRecords[slot]);
+	__builtin_prefetch(record);
+	__builtin_prefetch(record + 64);
 }
 
 constexpr std::uint8_t FLY_REFUSED = 0x80; // an entry's part given was refused
 
 #if !defined(SYNCDEBUG) && !defined(TRACE_SYNC)
-// fly-units' velocity for one entry: Fly's
-std::uint8_t FlyVelocity(CUnit* unit, std::size_t slot, const float3& v)
+// fly-units' velocity for one entry: Fly's, on the slot's record. The record says whether the
+// unit has a script move type and holds its velocity; CScriptMoveType::SetVelocity stores the
+// velocity, then the unit's SetVelocityAndSpeed (CWorldObject's: speed.xyz, then speed.w).
+static_assert(std::is_same_v<decltype(&CUnit::SetVelocityAndSpeed), void (CWorldObject::*)(const float3&)>,
+	"fly-units does CWorldObject::SetVelocityAndSpeed's stores: a unit class overriding it changes them");
+static_assert(std::is_same_v<decltype(&CUnit::SetVelocity), void (CWorldObject::*)(const float3&)>,
+	"fly-units does CWorldObject::SetVelocity's store: a unit class overriding it changes it");
+std::uint8_t FlyVelocity(std::size_t slot, const float3& v)
 {
-	auto* moveType = unit->UsingScriptMoveType()
-		? static_cast<CScriptMoveType*>(unit->moveType)
-		: dynamic_cast<CScriptMoveType*>(unit->moveType);
-	if (moveType == nullptr)
+	auto& record = recoil::dense::unitRecords[slot];
+	if (record.scriptMove == 0)
 		return FLY_REFUSED;
-	const float4& speed = recoil::dense::unitPlanes.speed[slot];
-	if (SameBits(moveType->velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) && SameBits(speed.w, v.Length()))
+	float3& velVec = record.scriptVelocity.value;
+	float4& speed = record.speed.value;
+	if (SameBits(velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) && SameBits(speed.w, v.Length()))
 		return FLY_VELOCITY_KEPT;
-	moveType->SetVelocity(v);
+	velVec = v;
+	speed = velVec;
+	speed.w = velVec.Length();
 	return FLY_VELOCITY;
 }
 
@@ -468,14 +547,11 @@ void FlySlots(const std::uint8_t* ids, const Planes& heading, bool headings, con
 		std::size_t used = 0;
 		for (std::size_t k = first; k < first + n; ++k) {
 			if (k + SLOT_AHEAD < order.size())
-				PrefetchSlot(slotWalk.unit[order[k + SLOT_AHEAD]], order[k + SLOT_AHEAD], 0);
-			if (k + SLOT_AHEAD / 2 < order.size())
-				PrefetchSlot(slotWalk.unit[order[k + SLOT_AHEAD / 2]], order[k + SLOT_AHEAD / 2], 1);
+				PrefetchSlot(order[k + SLOT_AHEAD]);
 			const std::uint32_t slot = order[k];
 			const std::uint32_t e = slotWalk.entry[slot];
-			CUnit* unit = slotWalk.unit[slot];
 			if (velocities)
-				status[e] |= FlyVelocity(unit, slot, float3(velocity.GetF32(0, e), velocity.GetF32(1, e), velocity.GetF32(2, e)));
+				status[e] |= FlyVelocity(slot, float3(velocity.GetF32(0, e), velocity.GetF32(1, e), velocity.GetF32(2, e)));
 			if (!headings)
 				continue;
 			const float3 front(heading.GetF32(0, e), heading.GetF32(1, e), heading.GetF32(2, e));
@@ -486,9 +562,10 @@ void FlySlots(const std::uint8_t* ids, const Planes& heading, bool headings, con
 				status[e] |= FLY_REFUSED;
 				continue;
 			}
-			const float3 pos = unit->pos;
-			const float3 relMid = unit->relMidPos;
-			const float3 relAim = unit->relAimPos;
+			const auto& record = recoil::dense::unitRecords[slot];
+			const float3 pos = record.pos.value;
+			const float3 relMid = record.relMid.value;
+			const float3 relAim = record.relAim.value;
 			for (int c = 0; c < 3; ++c) {
 				lanes.front[c][used] = front[c];
 				lanes.right[c][used] = right[c];
@@ -499,16 +576,18 @@ void FlySlots(const std::uint8_t* ids, const Planes& heading, bool headings, con
 			laneSlot[used++] = slot;
 		}
 		recoil::dense::Spin(lanes, used);
+		struct Values {
+			std::int32_t id;
+			float axes[9];
+			std::int32_t heading;
+			float points[6];
+		};
+		static Values written[SpinLanes::N];
 		for (std::size_t j = 0; j < used; ++j) {
 			const std::uint32_t slot = laneSlot[j];
 			const std::uint32_t e = slotWalk.entry[slot];
 			auto& record = recoil::dense::unitRecords[slot];
-			struct {
-				std::int32_t id;
-				float axes[9];
-				std::int32_t heading;
-				float points[6];
-			} values;
+			Values& values = written[j];
 			std::memcpy(&values.id, ids + std::size_t(e) * 4, sizeof(values.id));
 			for (int c = 0; c < 3; ++c) {
 				values.axes[0 + c] = lanes.front[c][j];
@@ -526,17 +605,19 @@ void FlySlots(const std::uint8_t* ids, const Planes& heading, bool headings, con
 			std::memcpy(static_cast<void*>(&record.heading.value), &h, sizeof(short));
 			std::memcpy(static_cast<void*>(&record.mid.value), values.points + 0, sizeof(float3));
 			std::memcpy(static_cast<void*>(&record.aim.value), values.points + 3, sizeof(float3));
-#ifdef SYNCCHECK
-			// one value per record, in slot order: the unit and the 16 values ForcedSpin syncs
-			static_assert(sizeof(values) == 68, "no padding in the hashed bytes");
-			// (the void* overload by name: LiteHash(&values, n) would hash the pointer, a
-			// `const T&` with T the pointer type)
-			CSyncChecker::Sync(spring::LiteHash(static_cast<const void*>(&values), sizeof(values)));
-#endif
 			if (recoil::dense::CheckEnabled())
 				recoil::dense::CheckSpin(lanes, j, values.id);
 			status[e] |= FLY_HEADING;
 		}
+#ifdef SYNCCHECK
+		// one value per lane pass, its records in slot order: each unit and the 16 values
+		// ForcedSpin syncs
+		static_assert(sizeof(Values) == 68, "no padding in the hashed bytes");
+		// (the void* overload by name: LiteHash(written, n) would hash the pointer, a
+		// `const T&` with T the pointer type)
+		if (used != 0)
+			CSyncChecker::Sync(spring::LiteHash(static_cast<const void*>(written), static_cast<std::uint32_t>(used * sizeof(Values))));
+#endif
 	}
 }
 
@@ -573,15 +654,17 @@ std::uint32_t FlyUnits(const std::uint8_t* ids, std::uint32_t count, const std::
 #else
 	const auto flush = [&] { FlySlots(ids, heading, directions != nullptr, velocity, velocities != nullptr, status.data()); };
 	for (std::uint32_t i = 0; i < count; ++i) {
+		if (i + LOOKUP_AHEAD < count)
+			unitHandler.PrefetchUnit(static_cast<unsigned int>(id(i + LOOKUP_AHEAD)));
 		CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(id(i)));
 		if (unit == nullptr) {
 			status[i] = FLY_REFUSED;
 			continue;
 		}
 		const std::size_t slot = recoil::dense::SlotOf(unit);
-		if (!slotWalk.Add(slot, i, unit)) {
+		if (!slotWalk.Add(slot, i)) {
 			flush();
-			slotWalk.Add(slot, i, unit);
+			slotWalk.Add(slot, i);
 		}
 	}
 	flush();
@@ -599,8 +682,7 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 	const std::uint32_t* firstPlane, std::uint32_t requested, std::uint8_t* out, std::uint8_t* found,
 	bool foundBytes)
 {
-	// velocity, middle and axes from the records, position and life from the unit; the units
-	// visited in slot order (SlotWalk), each entry written where it is
+	// from the records; the units visited in slot order (SlotWalk), each entry written where it is
 	const auto& planes = recoil::dense::unitPlanes;
 	const auto id = [&](std::uint32_t i) {
 		std::int32_t value;
@@ -608,7 +690,8 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 		return value;
 	};
 	std::uint32_t any = 0;
-	const auto read = [&](std::uint32_t i, const CUnit* unit, std::size_t slot) {
+	// (slot < 0: no such unit)
+	const auto read = [&](std::uint32_t i, std::ptrdiff_t slot) {
 		std::uint32_t bits = 0;
 		for (std::uint32_t k = 0; k < requested; ++k) {
 			const Planes at{out + std::size_t(firstPlane[k]) * count * 4, count};
@@ -619,11 +702,11 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 			};
 			const UnitColumn property = properties[k];
 			if (property == UnitColumn::Alive) {
-				at.I32(0, i, (unit != nullptr && !unit->isDead) ? 1 : 0);
-			} else if (unit == nullptr) {
+				at.I32(0, i, (slot >= 0 && !planes.dead[slot]) ? 1 : 0);
+			} else if (slot < 0) {
 				continue;
 			} else if (property == UnitColumn::Position) {
-				vector(0, unit->pos);
+				vector(0, planes.pos[slot]);
 			} else if (property == UnitColumn::MidPosition) {
 				vector(0, planes.mid[slot]);
 			} else if (property == UnitColumn::Velocity) {
@@ -646,20 +729,22 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 		const std::vector<std::uint32_t>& order = slotWalk.order;
 		for (std::size_t k = 0; k < order.size(); ++k) {
 			if (k + SLOT_AHEAD < order.size())
-				PrefetchSlot(slotWalk.unit[order[k + SLOT_AHEAD]], order[k + SLOT_AHEAD], 0);
-			read(slotWalk.entry[order[k]], slotWalk.unit[order[k]], order[k]);
+				PrefetchSlot(order[k + SLOT_AHEAD]);
+			read(slotWalk.entry[order[k]], order[k]);
 		}
 	};
 	for (std::uint32_t i = 0; i < count; ++i) {
+		if (i + LOOKUP_AHEAD < count)
+			unitHandler.PrefetchUnit(static_cast<unsigned int>(id(i + LOOKUP_AHEAD)));
 		CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(id(i)));
 		if (unit == nullptr) {
-			read(i, nullptr, 0);
+			read(i, -1);
 			continue;
 		}
 		const std::size_t slot = recoil::dense::SlotOf(unit);
-		if (!slotWalk.Add(slot, i, unit)) {
+		if (!slotWalk.Add(slot, i)) {
 			flush();
-			slotWalk.Add(slot, i, unit);
+			slotWalk.Add(slot, i);
 		}
 	}
 	flush();
@@ -677,6 +762,8 @@ constexpr Direct kDirect{
 	.rulesParamF32 = RulesParamF32,
 	.fly = Fly,
 	.prefetch = Prefetch,
+	.prefetchEntry = PrefetchEntry,
+	.prefetchScript = PrefetchScript,
 	.nearestEnemies = NearestEnemies,
 	.setRulesParamF32 = recoil::native::SetUnitsRulesParamF32,
 	.changed = Changed,

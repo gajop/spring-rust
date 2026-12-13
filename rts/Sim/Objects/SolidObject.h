@@ -366,7 +366,7 @@ public:
 #ifdef RECOIL_DENSE_UNIT_STATE
 	// the storage of the dense fields of an object that is not a unit (DenseSlot.h)
 	recoil::dense::Own<SyncedSshort> ownHeading;
-	recoil::dense::Own<SyncedFloat3> ownFrontdir, ownRightdir, ownUpdir, ownMidPos, ownAimPos;
+	recoil::dense::Own<SyncedFloat3> ownFrontdir, ownRightdir, ownUpdir, ownRelMidPos, ownRelAimPos, ownMidPos, ownAimPos;
 	void SerializeDense(creg::ISerializer* s);
 #endif
 
@@ -425,14 +425,16 @@ public:
 	SyncedFloat3    updir =   UpVector;
 #endif
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	SyncedFloat3& relMidPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::RelMid, ownRelMidPos);
+	SyncedFloat3& relAimPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::RelAim, ownRelAimPos);
+	SyncedFloat3& midPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::Mid, ownMidPos);
+	SyncedFloat3& aimPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::Aim, ownAimPos);
+#else
 	///< local-space vector from pos to midPos (read from model, used to initialize midPos)
 	SyncedFloat3 relMidPos;
 	///< local-space vector from pos to aimPos (read from model, used to initialize aimPos)
 	SyncedFloat3 relAimPos;
-#ifdef RECOIL_DENSE_UNIT_STATE
-	SyncedFloat3& midPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::Mid, ownMidPos);
-	SyncedFloat3& aimPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::Aim, ownAimPos);
-#else
 	///< mid-position of model in WS, used as center of mass (etc)
 	SyncedFloat3 midPos;
 	///< aim-position of model in WS, used by weapons

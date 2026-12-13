@@ -14,6 +14,9 @@
 #include "System/EventHandler.h"
 #include "System/Matrix44f.h"
 #include "System/SpringMath.h"
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "System/creg/ISerializer.h"
+#endif
 
 #include "System/Misc/TracyDefs.h"
 
@@ -21,7 +24,14 @@ using namespace MoveTypes;
 
 CR_BIND_DERIVED(CScriptMoveType, AMoveType, (nullptr))
 CR_REG_METADATA(CScriptMoveType, (
+#ifdef RECOIL_DENSE_UNIT_STATE
+	CR_IGNORED(denseSlot), // its address gives it again on load
+	CR_MEMBER_AS("velVec", ownVelVec.value),
+	CR_IGNORED_REFERENCES("velVec&", ownVelVec, 1),
+	CR_SERIALIZER(SerializeDense),
+#else
 	CR_MEMBER(velVec),
+#endif
 	CR_MEMBER(relVel),
 	CR_MEMBER(rot),
 	CR_MEMBER(rotVel),
@@ -59,6 +69,7 @@ CScriptMoveType::CScriptMoveType(CUnit* unit): AMoveType(unit)
 	RECOIL_DETAILED_TRACY_ZONE;
 	// use the transformation matrix instead of heading
 	UseHeading(false);
+	DENSE_UNIT_STATE_ONLY(recoil::dense::ScriptMoveType(denseSlot, true);)
 
 	// creg
 	if (unit == nullptr)
@@ -77,7 +88,17 @@ CScriptMoveType::~CScriptMoveType()
 	owner->UnBlock();
 
 	Sim::registry.remove<GeneralMoveType>(owner->entityReference);
+	DENSE_UNIT_STATE_ONLY(recoil::dense::ScriptMoveType(denseSlot, false);)
 }
+
+#ifdef RECOIL_DENSE_UNIT_STATE
+void CScriptMoveType::SerializeDense(creg::ISerializer* s)
+{
+	// in its unit's slot (the one it was built in again on load)
+	if (denseSlot >= 0)
+		s->Serialize(&velVec, sizeof(float3));
+}
+#endif
 
 
 void CScriptMoveType::CheckNotify()

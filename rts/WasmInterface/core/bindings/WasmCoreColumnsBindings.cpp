@@ -499,9 +499,17 @@ wasm_trap_t* Column(void* environment, wasmtime_caller_t* caller, wasmtime_val_r
 	}
 	)
 	std::uint32_t done = 0;
+	const columns::Direct* direct = DirectNow();
+	const auto argOf = [&](std::uint32_t i) { return args.empty() ? arg : Load(args, i); };
 	for (std::uint32_t i = 0; i < count; ++i) {
-		const bool ok = each(*state->native, static_cast<UnitColumn>(property), Load(ids, i),
-			args.empty() ? arg : Load(args, i), columns, i);
+		if (direct != nullptr) {
+			for (int stage = 0; stage < 4; ++stage) {
+				const std::uint32_t ahead = i + columns::PREFETCH_STAGES[stage];
+				if (ahead < count)
+					direct->prefetchEntry(static_cast<UnitColumn>(property), Load(ids, ahead), argOf(ahead), stage);
+			}
+		}
+		const bool ok = each(*state->native, static_cast<UnitColumn>(property), Load(ids, i), argOf(i), columns, i);
 		if (!flags.empty())
 			flags[i] = ok ? 1 : 0;
 		done += ok ? 1 : 0;
@@ -783,10 +791,19 @@ wasm_trap_t* CusOperations(void* environment, wasmtime_caller_t* caller,
 		return nullptr;
 	}
 	std::uint32_t completed = 0;
+	const columns::Direct* direct = DirectNow();
 	for (std::uint32_t i = 0; i < count; ++i) {
 		// the single call's budget, per operation
 		if (!guard.Charge(3))
 			return Trap(guard.Error());
+		for (int stage = 0; direct != nullptr && stage < 4; ++stage) {
+			const std::uint32_t ahead = i + columns::PREFETCH_STAGES[stage];
+			if (ahead < count) {
+				std::int32_t unit;
+				std::memcpy(&unit, records.data() + std::size_t(ahead) * WORDS * 4, 4);
+				direct->prefetchScript(unit, stage);
+			}
+		}
 		std::uint32_t word[WORDS];
 		std::memcpy(word, records.data() + std::size_t(i) * WORDS * 4, sizeof(word));
 		CusOperationQuery query{};

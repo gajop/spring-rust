@@ -12,6 +12,7 @@
 #include <cstring>
 
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitMemPool.h"
@@ -30,12 +31,17 @@ void* FieldStorage(int slot, Field field)
 	assert(slot >= 0 && slot < MAX_UNITS);
 	switch (field) {
 		case Field::Speed: return &unitPlanes.speed[slot];
-		case Field::Heading: return &unitPlanes.heading[slot];
+		case Field::Pos: return &unitPlanes.pos[slot];
+		case Field::ScriptVelocity: return &unitPlanes.scriptVelocity[slot];
 		case Field::Front: return &unitPlanes.front[slot];
 		case Field::Right: return &unitPlanes.right[slot];
 		case Field::Up: return &unitPlanes.up[slot];
+		case Field::RelMid: return &unitPlanes.relMid[slot];
+		case Field::RelAim: return &unitPlanes.relAim[slot];
 		case Field::Mid: return &unitPlanes.mid[slot];
 		case Field::Aim: return &unitPlanes.aim[slot];
+		case Field::Heading: return &unitPlanes.heading[slot];
+		case Field::Dead: return &unitPlanes.dead[slot];
 		case Field::Count: break;
 	}
 	assert(false);
@@ -50,7 +56,25 @@ Slot UnitSlot(const void* unit)
 	assert(offset % UnitMemPool::PAGE_SIZE() == 0 && page < UnitMemPool::NUM_PAGES());
 	if (offset % UnitMemPool::PAGE_SIZE() != 0 || page >= UnitMemPool::NUM_PAGES())
 		return {};
+	// a unit is built without a script move type (its own builds one later)
+	unitRecords[page].scriptMove = 0;
 	return {static_cast<int>(page)};
+}
+
+Slot SlotContaining(const void* object)
+{
+	// an object outside the pool (creg's own instances) lies past its end, or before its
+	// start: then the unsigned offset is past the end too
+	const std::size_t offset = unitMemPool.base_offset(object);
+	if (offset >= UnitMemPool::NUM_PAGES() * UnitMemPool::PAGE_SIZE())
+		return {};
+	return {static_cast<int>(offset / UnitMemPool::PAGE_SIZE())};
+}
+
+void ScriptMoveType(int slot, bool active)
+{
+	if (slot >= 0)
+		unitRecords[slot].scriptMove = active ? 1 : 0;
 }
 
 std::size_t SlotOf(const CUnit* unit)
@@ -214,8 +238,10 @@ void Released(std::size_t slot)
 		return;
 	freedFrame[slot] = gs->frameNum + 1; // 0: never freed
 	const auto& p = unitPlanes;
-	Poison(p.speed, slot); Poison(p.heading, slot); Poison(p.front, slot); Poison(p.right, slot);
-	Poison(p.up, slot); Poison(p.mid, slot); Poison(p.aim, slot);
+	Poison(p.speed, slot); Poison(p.pos, slot); Poison(p.heading, slot); Poison(p.front, slot);
+	Poison(p.right, slot); Poison(p.up, slot); Poison(p.relMid, slot); Poison(p.relAim, slot);
+	Poison(p.mid, slot); Poison(p.aim, slot); Poison(p.dead, slot);
+	// (the script move type's velocity is built by the next one, before anything reads it)
 }
 
 void Added(const CUnit* unit)
@@ -232,8 +258,9 @@ void Added(const CUnit* unit)
 			++reusedNextFrame;
 	}
 	const auto& p = unitPlanes;
-	if (Poisoned(p.speed, slot) || Poisoned(p.heading, slot) || Poisoned(p.front, slot) || Poisoned(p.right, slot) ||
-		Poisoned(p.up, slot) || Poisoned(p.mid, slot) || Poisoned(p.aim, slot)) {
+	if (Poisoned(p.speed, slot) || Poisoned(p.pos, slot) || Poisoned(p.heading, slot) || Poisoned(p.front, slot) ||
+		Poisoned(p.right, slot) || Poisoned(p.up, slot) || Poisoned(p.relMid, slot) || Poisoned(p.relAim, slot) ||
+		Poisoned(p.mid, slot) || Poisoned(p.aim, slot) || Poisoned(p.dead, slot)) {
 		++unbuilt;
 		LOG_L(L_WARNING, "[dense-check] frame=%d unit=%d slot=%u: a field still holds the deleted unit's poison",
 			gs->frameNum, unit->id, unsigned(slot));
@@ -259,8 +286,13 @@ void LogStateHash(const char* where)
 		mix(&u->frontdir, sizeof(float3));
 		mix(&u->rightdir, sizeof(float3));
 		mix(&u->updir, sizeof(float3));
+		mix(&u->relMidPos, sizeof(float3));
+		mix(&u->relAimPos, sizeof(float3));
 		mix(&u->midPos, sizeof(float3));
 		mix(&u->aimPos, sizeof(float3));
+		mix(&u->isDead, sizeof(bool));
+		if (const auto* mt = dynamic_cast<const CScriptMoveType*>(u->moveType))
+			mix(&mt->velVec, sizeof(float3));
 	}
 	LOG("[dense-check] %s frame=%d units=%u hash=%016llx", where, gs->frameNum, unsigned(units.size()),
 		static_cast<unsigned long long>(h));
@@ -274,11 +306,18 @@ std::size_t Check(const char* where)
 	for (const CUnit* unit: unitHandler.GetActiveUnits()) {
 		const std::size_t slot = SlotOf(unit);
 		++units;
+		const auto* scriptMoveType = dynamic_cast<const CScriptMoveType*>(unit->moveType);
 		const bool bound = slot < std::size_t(MAX_UNITS) &&
-			&unit->speed == &unitPlanes.speed[slot] && &unit->heading == &unitPlanes.heading[slot] &&
-			&unit->frontdir == &unitPlanes.front[slot] && &unit->rightdir == &unitPlanes.right[slot] &&
-			&unit->updir == &unitPlanes.up[slot] && &unit->midPos == &unitPlanes.mid[slot] &&
-			&unit->aimPos == &unitPlanes.aim[slot] && unitHandler.GetUnit(unit->id) == unit;
+			&unit->speed == &unitPlanes.speed[slot] && &unit->pos == &unitPlanes.pos[slot] &&
+			&unit->heading == &unitPlanes.heading[slot] && &unit->frontdir == &unitPlanes.front[slot] &&
+			&unit->rightdir == &unitPlanes.right[slot] && &unit->updir == &unitPlanes.up[slot] &&
+			&unit->relMidPos == &unitPlanes.relMid[slot] && &unit->relAimPos == &unitPlanes.relAim[slot] &&
+			&unit->midPos == &unitPlanes.mid[slot] && &unit->aimPos == &unitPlanes.aim[slot] &&
+			&unit->isDead == &unitPlanes.dead[slot] &&
+			// the script move type: there exactly when the record says so, its velocity the slot's
+			(unitRecords[slot].scriptMove != 0) == (scriptMoveType != nullptr) &&
+			(scriptMoveType == nullptr || &scriptMoveType->velVec == &unitPlanes.scriptVelocity[slot]) &&
+			unitHandler.GetUnit(unit->id) == unit;
 		if (bound)
 			continue;
 		++found;

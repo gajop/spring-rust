@@ -4,10 +4,13 @@
 #define DENSE_UNIT_STATE_H
 
 // Dense unit state: with the CMake option RECOIL_DENSE_UNIT_STATE (default
-// OFF) a unit keeps its velocity, heading, axes and middle and aim points in
-// its slot's record of a static array (UnitRecord; unitPlanes.<field>[slot]
-// names one field), instead of in the unit object. The records are the state: CWorldObject::speed and the CSolidObject fields are references
-// bound to the unit's slot when it is constructed (Sim/Objects/DenseSlot.h).
+// OFF) a unit keeps its position, velocity, heading, axes, relative and world
+// middle and aim points, dead flag and script move type velocity in its slot's
+// record of a static array (UnitRecord; unitPlanes.<field>[slot] names one
+// field), instead of in the unit object. The records are the state:
+// CWorldObject::pos and speed, the CSolidObject fields, CUnit::isDead and
+// CScriptMoveType::velVec are references bound to the unit's slot when it or
+// its script move type is constructed (Sim/Objects/DenseSlot.h).
 //
 // - A slot is the unit's page in unitMemPool, known from the object's address
 //   when it is constructed (also on a savegame load) and fixed for its life.
@@ -18,11 +21,12 @@
 //   a reused slot holds the new unit's values, never the last one's.
 // - A unit's own code (its move type's update on a worker thread included)
 //   writes only its own slot, as it wrote only its own members.
-// - fly-units syncs one hash per record it writes, in slot order, not each value in the
-//   game's order: the same state, another checksum (and its own sync version).
-// - Savegames: CWorldObject and CSolidObject save the values their references
-//   name (a creg serializer); features and projectiles keep theirs inside the
-//   object, under the members' names.
+// - fly-units syncs one hash per pass of up to 32 records it writes, in slot order, not
+//   each value in the game's order: the same state, another checksum (and its own sync
+//   version).
+// - Savegames: CWorldObject, CSolidObject, CUnit and CScriptMoveType save the
+//   values their references name (a creg serializer); features and projectiles
+//   keep theirs inside the object, under the members' names.
 //
 // Without the option this header defines DENSE_UNIT_STATE_ONLY(...) as nothing
 // and the engine is what it was.
@@ -50,20 +54,28 @@ template<typename T> union Cell {
 	~Cell() {}
 };
 
-// One slot's fields together, 80 bytes, at most two cache lines: fly-units and the readers
+// One slot's fields together, 128 bytes on two whole cache lines: fly-units and the readers
 // visit a unit's fields together (one array per field, visited in the game's order, cost a line
 // per field and unit: fly-units 0.43 -> 0.54 ms a frame for 2,000 ships); they now walk the
-// slots in order (WasmCoreColumnsDirect.cpp), the records forwards.
-struct UnitRecord {
+// slots in order (WasmCoreColumnsDirect.cpp), the records forwards, and touch nothing of the
+// unit object. `scriptVelocity` is the velocity of the unit's script move type (MoveCtrl) and
+// `scriptMove` whether it has one: both are kept by CScriptMoveType, built inside the unit.
+struct alignas(64) UnitRecord {
 	Cell<float4> speed;
+	Cell<float3> pos;
+	Cell<float3> scriptVelocity;
 	Cell<SyncedFloat3> front;
 	Cell<SyncedFloat3> right;
 	Cell<SyncedFloat3> up;
+	Cell<SyncedFloat3> relMid;
+	Cell<SyncedFloat3> relAim;
 	Cell<SyncedFloat3> mid;
 	Cell<SyncedFloat3> aim;
 	Cell<SyncedSshort> heading;
+	Cell<bool> dead;
+	std::uint8_t scriptMove;
 };
-static_assert(sizeof(UnitRecord) == 80);
+static_assert(sizeof(UnitRecord) == 128);
 
 extern UnitRecord unitRecords[MAX_UNITS];
 
@@ -74,12 +86,17 @@ template<typename T, Cell<T> UnitRecord::*Member> struct Plane {
 
 struct UnitPlanes {
 	Plane<float4, &UnitRecord::speed> speed;
+	Plane<float3, &UnitRecord::pos> pos;
+	Plane<float3, &UnitRecord::scriptVelocity> scriptVelocity;
 	Plane<SyncedSshort, &UnitRecord::heading> heading;
 	Plane<SyncedFloat3, &UnitRecord::front> front;
 	Plane<SyncedFloat3, &UnitRecord::right> right;
 	Plane<SyncedFloat3, &UnitRecord::up> up;
+	Plane<SyncedFloat3, &UnitRecord::relMid> relMid;
+	Plane<SyncedFloat3, &UnitRecord::relAim> relAim;
 	Plane<SyncedFloat3, &UnitRecord::mid> mid;
 	Plane<SyncedFloat3, &UnitRecord::aim> aim;
+	Plane<bool, &UnitRecord::dead> dead;
 };
 
 inline constexpr UnitPlanes unitPlanes{};

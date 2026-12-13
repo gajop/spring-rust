@@ -25,11 +25,13 @@ CR_REG_METADATA(CWorldObject, (
 	CR_MEMBER(preFrameTra),
 	// the projectile system needs to know that 'pos' and 'speed' are accessible by script
 	CR_MEMBER_BEGINFLAG(CM_Config),
-		CR_MEMBER(pos),
 #ifdef RECOIL_DENSE_UNIT_STATE
-		// a projectile's speed is its own storage: explosion generators set it by this name
+		// a projectile's position and speed are its own storage: explosion generators set
+		// them by these names
+		CR_MEMBER_AS("pos", ownPos.value),
 		CR_MEMBER_AS("speed", ownSpeed.value),
 #else
+		CR_MEMBER(pos),
 		CR_MEMBER(speed),
 #endif
 		CR_MEMBER(useAirLos),
@@ -37,7 +39,7 @@ CR_REG_METADATA(CWorldObject, (
 	CR_MEMBER_ENDFLAG(CM_Config),
 #ifdef RECOIL_DENSE_UNIT_STATE
 	CR_IGNORED(denseSlot), // the object's address gives it again on load
-	CR_IGNORED_REFERENCES("speed&", pos, 1),
+	CR_IGNORED_REFERENCES("pos&, speed&", preFrameTra, 2),
 	CR_SERIALIZER(SerializeDense),
 #endif
 	CR_IGNORED(model) //FIXME
@@ -46,9 +48,11 @@ CR_REG_METADATA(CWorldObject, (
 #ifdef RECOIL_DENSE_UNIT_STATE
 void CWorldObject::SerializeDense(creg::ISerializer* s)
 {
-	// a unit's speed is in its slot (the one it was built in again on load)
-	if (denseSlot >= 0)
-		s->Serialize(&speed, sizeof(float4));
+	// a unit's position and speed are in its slot (the one it was built in again on load)
+	if (denseSlot < 0)
+		return;
+	s->Serialize(&pos, sizeof(float3));
+	s->Serialize(&speed, sizeof(float4));
 }
 #endif
 

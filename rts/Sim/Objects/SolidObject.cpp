@@ -74,20 +74,18 @@ CR_REG_METADATA(CSolidObject,
 	CR_MEMBER_AS("frontdir", ownFrontdir.value),
 	CR_MEMBER_AS("rightdir", ownRightdir.value),
 	CR_MEMBER_AS("updir", ownUpdir.value),
-	CR_IGNORED_REFERENCES("frontdir&, rightdir&, updir&", hitModelPieces, 3),
+	CR_MEMBER_AS("relMidPos", ownRelMidPos.value),
+	CR_MEMBER_AS("relAimPos", ownRelAimPos.value),
+	CR_MEMBER_AS("midPos", ownMidPos.value),
+	CR_MEMBER_AS("aimPos", ownAimPos.value),
+	CR_IGNORED_REFERENCES("frontdir&, rightdir&, updir&, relMidPos&, relAimPos&, midPos&, aimPos&", hitModelPieces, 7),
 #else
 	CR_MEMBER(frontdir),
 	CR_MEMBER(rightdir),
 	CR_MEMBER(updir),
-#endif
 
 	CR_MEMBER(relMidPos),
  	CR_MEMBER(relAimPos),
-#ifdef RECOIL_DENSE_UNIT_STATE
-	CR_MEMBER_AS("midPos", ownMidPos.value),
-	CR_MEMBER_AS("aimPos", ownAimPos.value),
-	CR_IGNORED_REFERENCES("midPos&, aimPos&", relAimPos, 2),
-#else
 	CR_MEMBER(midPos),
 	CR_MEMBER(aimPos),
 #endif
@@ -131,6 +129,8 @@ void CSolidObject::SerializeDense(creg::ISerializer* s)
 	s->Serialize(&frontdir, sizeof(SyncedFloat3));
 	s->Serialize(&rightdir, sizeof(SyncedFloat3));
 	s->Serialize(&updir, sizeof(SyncedFloat3));
+	s->Serialize(&relMidPos, sizeof(SyncedFloat3));
+	s->Serialize(&relAimPos, sizeof(SyncedFloat3));
 	s->Serialize(&midPos, sizeof(SyncedFloat3));
 	s->Serialize(&aimPos, sizeof(SyncedFloat3));
 }

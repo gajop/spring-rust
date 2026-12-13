@@ -8,7 +8,8 @@
 //
 // Each such field is a reference, bound when the object is constructed: a
 // unit's to its slot's record, any other object's (feature, projectile)
-// to storage inside the object. Code that names the field is unchanged; the
+// to storage inside the object. A unit's script move type (MoveCtrl), built
+// inside the unit, binds its velocity to the same record. Code that names the field is unchanged; the
 // value is built in place with the field's own initialiser, at the field's
 // place in the member order, so a synced field feeds CSyncChecker the same
 // values in the same order as the plain member does.
@@ -25,7 +26,7 @@
 
 namespace recoil::dense {
 
-enum class Field : int { Speed, Heading, Front, Right, Up, Mid, Aim, Count };
+enum class Field : int { Speed, Pos, ScriptVelocity, Front, Right, Up, RelMid, RelAim, Mid, Aim, Heading, Dead, Count };
 
 // a unit's index in the records (its unit memory page), or none
 struct Slot {
@@ -34,6 +35,12 @@ struct Slot {
 
 // the slot's storage of `field`; the records are static and never move
 void* FieldStorage(int slot, Field field);
+
+// the slot of the unit whose memory page holds `object` (a unit's script move type, built
+// inside the unit, also on a savegame load), or none
+Slot SlotContaining(const void* object);
+// a unit's script move type is built in, or removed from, the unit in `slot`
+void ScriptMoveType(int slot, bool active);
 
 // storage for a field inside the object (unused by units): T is built in it
 // only when the object binds its field there; zeroed first, so a unit's unused

@@ -492,7 +492,14 @@ public:
 	// if the unit is in it's 'on'-state
 	bool activated = false;
 	// prevent damage from hitting an already dead unit (causing multi wreck etc)
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// in the unit's slot (Sim/Units/DenseUnitState.h); the storage is for creg's own instances
+	recoil::dense::Own<bool> ownIsDead;
+	bool& isDead = recoil::dense::Bind(denseSlot, recoil::dense::Field::Dead, ownIsDead, false);
+	void SerializeDense(creg::ISerializer* s);
+#else
 	bool isDead = false;
+#endif
 
 	bool armoredState = false;
 

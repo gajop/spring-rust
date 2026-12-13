@@ -76,6 +76,9 @@
 #include "System/SpringMath.h"
 #include "System/creg/DefTypes.h"
 #include "System/creg/STL_List.h"
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "System/creg/ISerializer.h"
+#endif
 #include "System/Sound/ISoundChannels.h"
 #include "System/Sync/SyncedPrimitive.h"
 
@@ -2999,7 +3002,12 @@ CR_REG_METADATA(CUnit, (
 
 	CR_MEMBER(activated),
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	CR_MEMBER_AS("isDead", ownIsDead.value),
+	CR_IGNORED_REFERENCES("isDead&", ownIsDead, 1),
+#else
 	CR_MEMBER(isDead),
+#endif
 	CR_MEMBER(fallSpeed),
 
 	CR_MEMBER(flankingBonusMode),
@@ -3055,8 +3063,20 @@ CR_REG_METADATA(CUnit, (
 
 //	CR_MEMBER(empDecline),
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	CR_SERIALIZER(SerializeDense),
+#endif
 	CR_POSTLOAD(PostLoad)
 ))
+
+#ifdef RECOIL_DENSE_UNIT_STATE
+void CUnit::SerializeDense(creg::ISerializer* s)
+{
+	// in its slot (the one it was built in again on load)
+	if (denseSlot >= 0)
+		s->Serialize(&isDead, sizeof(bool));
+}
+#endif
 
 CR_BIND(CUnit::TransportedUnit,)
 

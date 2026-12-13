@@ -145,11 +145,12 @@ bool CExpGenSpawnable::GetMemberInfo(SExpGenSpawnableMemberInfo& memberInfo)
 		spring::LiteHash("alwaysvisible",  sizeof("alwaysvisible") - 1, 0),
 	};
 
-	CHECK_MEMBER_INFO_FLOAT3_HASH(CExpGenSpawnable, pos          , memberHashes[0]);
 #ifdef RECOIL_DENSE_UNIT_STATE
-	// a projectile's speed is its own storage (WorldObject.h)
+	// a projectile's position and speed are its own storage (WorldObject.h)
+	CHECK_MEMBER_INFO_FLOAT3_HASH(CExpGenSpawnable, ownPos.value  , memberHashes[0]);
 	CHECK_MEMBER_INFO_FLOAT4_HASH(CExpGenSpawnable, ownSpeed.value, memberHashes[1]);
 #else
+	CHECK_MEMBER_INFO_FLOAT3_HASH(CExpGenSpawnable, pos          , memberHashes[0]);
 	CHECK_MEMBER_INFO_FLOAT4_HASH(CExpGenSpawnable, speed        , memberHashes[1]);
 #endif
 	CHECK_MEMBER_INFO_BOOL_HASH  (CExpGenSpawnable, useAirLos    , memberHashes[2]);
