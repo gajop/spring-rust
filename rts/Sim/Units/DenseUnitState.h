@@ -18,6 +18,8 @@
 //   a reused slot holds the new unit's values, never the last one's.
 // - A unit's own code (its move type's update on a worker thread included)
 //   writes only its own slot, as it wrote only its own members.
+// - fly-units syncs one hash per record it writes, in slot order, not each value in the
+//   game's order: the same state, another checksum (and its own sync version).
 // - Savegames: CWorldObject and CSolidObject save the values their references
 //   name (a creg serializer); features and projectiles keep theirs inside the
 //   object, under the members' names.
@@ -49,9 +51,9 @@ template<typename T> union Cell {
 };
 
 // One slot's fields together, 80 bytes, at most two cache lines: fly-units and the readers
-// visit a unit's fields together and the units in the game's order, which is not the slots'
-// (unit ids are shuffled), so one array per field cost a line per field and unit (measured:
-// fly-units 0.43 -> 0.54 ms a frame for 2,000 ships).
+// visit a unit's fields together (one array per field, visited in the game's order, cost a line
+// per field and unit: fly-units 0.43 -> 0.54 ms a frame for 2,000 ships); they now walk the
+// slots in order (WasmCoreColumnsDirect.cpp), the records forwards.
 struct UnitRecord {
 	Cell<float4> speed;
 	Cell<SyncedFloat3> front;
@@ -86,6 +88,22 @@ inline constexpr UnitPlanes unitPlanes{};
 Slot UnitSlot(const void* unit);
 // the slot of a live unit, from its pointer only
 std::size_t SlotOf(const CUnit* unit);
+
+// CSolidObject::ForcedSpin(front, right)'s values for up to N units at once, from the given
+// axes and each unit's position and relative middle and aim points: the up axis, heading and
+// middle and aim points. Each lane runs the scalar code's expressions in its order (no fused
+// or reordered arithmetic; the engine's FP flags), so every value is the scalar one bit for
+// bit; written lane-wise over plain arrays so the compiler vectorises it.
+struct SpinLanes {
+	static constexpr std::size_t N = 32;
+	float front[3][N], right[3][N], pos[3][N], relMid[3][N], relAim[3][N];
+	float up[3][N], mid[3][N], aim[3][N];
+	int heading[N];
+};
+void Spin(SpinLanes& lanes, std::size_t n);
+// SPRING_DENSE_UNIT_CHECK=1: lane `j`'s values against the scalar code's; logs and counts any
+// that differ, returns whether they all match
+bool CheckSpin(const SpinLanes& lanes, std::size_t j, int unitID);
 
 // SPRING_DENSE_UNIT_CHECK=1: every live unit's fields are its slot's; a deleted unit's slot
 // is filled with 0xff bytes, and a unit added in it must have built every field again

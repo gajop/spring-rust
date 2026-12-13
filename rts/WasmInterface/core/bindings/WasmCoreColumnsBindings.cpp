@@ -674,6 +674,15 @@ wasm_trap_t* FlyUnits(void* environment, wasmtime_caller_t* caller,
 	const Planes heading{const_cast<std::uint8_t*>(directions.data()), count};
 	const Planes velocity{const_cast<std::uint8_t*>(velocities.data()), count};
 	const columns::Direct* direct = DirectNow();
+	DENSE_UNIT_STATE_ONLY(
+	// the units in slot order, in one call
+	if (direct != nullptr) {
+		const std::uint32_t flown = direct->flyUnits(ids.data(), count, directions.empty() ? nullptr : directions.data(),
+			velocities.empty() ? nullptr : velocities.data(), done.empty() ? nullptr : done.data());
+		Return(slots, flown, Status::Ok);
+		return nullptr;
+	}
+	)
 	std::uint32_t applied = 0;
 	for (std::uint32_t i = 0; i < count; ++i) {
 		const std::int32_t unitID = Load(ids, i);

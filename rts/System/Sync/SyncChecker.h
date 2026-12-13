@@ -55,10 +55,6 @@ class CSyncChecker {
 		static void debugSyncCheckThreading();
 		static void Sync(uint32_t val);
 		static void Sync(const void* p, unsigned size);
-#ifdef RECOIL_DENSE_UNIT_STATE
-		// Sync(&p[i], sizeof(float)) for each of the n values, in order, in one call
-		static void SyncFloats(const float* p, unsigned n);
-#endif
 		/** Mixed into GetChecksum only: metadata about the simulation, not its state. */
 		static void SyncMeta(uint32_t val);
 		static void SyncMeta(const void* p, unsigned size);

@@ -14,6 +14,7 @@ on:
       - 'rts/Sim/Units/DenseUnitState.*'
       - 'rts/Sim/Objects/WorldObject.*'
       - 'rts/Sim/Objects/SolidObject.*'
+      - 'rts/WasmInterface/core/bindings/WasmCoreColumns*'
       - '.github/workflows/dense-unit-state.yml'
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - 'rts/Sim/Units/DenseUnitState.*'
       - 'rts/Sim/Objects/WorldObject.*'
       - 'rts/Sim/Objects/SolidObject.*'
+      - 'rts/WasmInterface/core/bindings/WasmCoreColumns*'
       - '.github/workflows/dense-unit-state.yml'
 jobs:
   build-and-test:

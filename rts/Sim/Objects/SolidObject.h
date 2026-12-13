@@ -143,9 +143,6 @@ public:
 	virtual void ForcedMove(const float3& newPos) = 0;
 	virtual void ForcedSpin(const float3& newDir);
 	virtual void ForcedSpin(const float3& newFrontDir, const float3& newRightDir);
-	// CSolidObject::ForcedSpin's arithmetic and stores, with the 16 values it syncs fed to
-	// CSyncChecker in their order in three calls (Sim/Units/DenseUnitState.h)
-	DENSE_UNIT_STATE_ONLY(void ForcedSpinDense(const float3& newFrontDir, const float3& newRightDir);)
 
 	virtual void UpdatePhysicalState(float eps);
 

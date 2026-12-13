@@ -138,6 +138,12 @@ struct Direct {
 	std::uint32_t (*readMirrored)(const std::uint8_t* ids, std::uint32_t count, const UnitColumn* properties,
 		const std::uint32_t* firstPlane, std::uint32_t requested, std::uint8_t* out, std::uint8_t* found,
 		bool foundBytes);
+	// fly-units of every entry (`directions`: 6 planes or nullptr, `velocities`: 3 planes or
+	// nullptr, `done`: a byte per entry or nullptr), the units in slot order: the same state as
+	// `fly` per entry, synced one value per unit in slot order. Returns how many entries took
+	// every part given.
+	std::uint32_t (*flyUnits)(const std::uint8_t* ids, std::uint32_t count, const std::uint8_t* directions,
+		const std::uint8_t* velocities, std::uint8_t* done);
 	)
 };
 

@@ -61,22 +61,6 @@ void CSyncChecker::Sync(const void* p, unsigned size)
 #endif // SYNC_HISTORY
 }
 
-#ifdef RECOIL_DENSE_UNIT_STATE
-void CSyncChecker::SyncFloats(const float* p, unsigned n)
-{
-	for (unsigned i = 0; i < n; ++i) {
-#ifdef DEBUG_SYNC_MT_CHECK
-		debugSyncCheckThreading();
-#endif
-		g_checksum = spring::LiteHash(p + i, sizeof(float), g_checksum);
-		g_engineChecksum = spring::LiteHash(p + i, sizeof(float), g_engineChecksum);
-#ifdef SYNC_HISTORY
-		LogHistory();
-#endif // SYNC_HISTORY
-	}
-}
-#endif
-
 void CSyncChecker::SyncMeta(uint32_t val)
 {
 	g_checksum = spring::hash_combine(val, g_checksum);

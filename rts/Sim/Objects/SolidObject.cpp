@@ -14,10 +14,6 @@
 #include "System/Quaternion.h"
 
 #include "System/Misc/TracyDefs.h"
-#ifdef RECOIL_DENSE_UNIT_STATE
-#include <cstring>
-#include "System/Sync/SyncChecker.h"
-#endif
 
 int CSolidObject::deletingRefID = -1;
 
@@ -568,50 +564,6 @@ void CSolidObject::ForcedSpin(const float3& newFrontDir, const float3& newRightD
 }
 
 
-#ifdef RECOIL_DENSE_UNIT_STATE
-void CSolidObject::ForcedSpinDense(const float3& newFrontDir, const float3& newRightDir)
-{
-#if defined(SYNCDEBUG) || defined(TRACE_SYNC)
-	// those trace every synced store; keep them on the stores themselves
-	ForcedSpin(newFrontDir, newRightDir);
-#else
-	assert(math::fabsf(newFrontDir.SqLength() - 1.0f) <= float3::cmp_eps());
-	assert(math::fabsf(newRightDir.SqLength() - 1.0f) <= float3::cmp_eps());
-
-	// the values ForcedSpin, SetHeadingFromDirection and UpdateMidAndAimPos compute, from the
-	// same expressions on the same values (the stored copies equal their sources)
-	const float3 up = (newRightDir.cross(newFrontDir)).Normalize();
-
-	CQuaternion quat(-up.z, 0.0f, up.x, 1.0f + up.y);
-	quat.ANormalize();
-	const float3 fDir = quat * newFrontDir;
-	assert(epscmp(fDir.y, 0.0f, float3::apx_eps()));
-	const short newHeading = GetHeadingFromVector(fDir.x, fDir.z);
-
-	const float3 relMid = relMidPos;
-	const float3 relAim = relAimPos;
-	const float3 mid = (pos + (newFrontDir * relMid.z) + (newRightDir * relMid.x) + (up * relMid.y));
-	const float3 aim = (pos + (newFrontDir * relAim.z) + (newRightDir * relAim.x) + (up * relAim.y));
-
-	static_assert(sizeof(SyncedFloat3) == sizeof(float3) && sizeof(SyncedSshort) == sizeof(short));
-	const float axes[9] = {newFrontDir.x, newFrontDir.y, newFrontDir.z, newRightDir.x, newRightDir.y, newRightDir.z, up.x, up.y, up.z};
-	const float points[6] = {mid.x, mid.y, mid.z, aim.x, aim.y, aim.z};
-	std::memcpy(static_cast<void*>(&frontdir), axes + 0, sizeof(float3));
-	std::memcpy(static_cast<void*>(&rightdir), axes + 3, sizeof(float3));
-	std::memcpy(static_cast<void*>(&updir), axes + 6, sizeof(float3));
-	std::memcpy(static_cast<void*>(&heading), &newHeading, sizeof(short));
-	std::memcpy(static_cast<void*>(&midPos), points + 0, sizeof(float3));
-	std::memcpy(static_cast<void*>(&aimPos), points + 3, sizeof(float3));
-#ifdef SYNCCHECK
-	// the order the stores synced in: frontdir, rightdir, updir (x, y, z each), heading,
-	// midPos, aimPos
-	CSyncChecker::SyncFloats(axes, 9);
-	CSyncChecker::Sync(&newHeading, sizeof(short));
-	CSyncChecker::SyncFloats(points, 6);
-#endif
-#endif
-}
-#endif
 
 void CSolidObject::Kill(CUnit* killer, const float3& impulse, bool crushed)
 {

@@ -26,6 +26,14 @@
 #include "Sim/Weapons/Weapon.h"
 #include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include "Sim/Units/DenseUnitState.h"
+#include "System/SpringHash.h"
+#include "System/Sync/SyncChecker.h"
+#endif
 
 namespace recoil::wasm::core::columns {
 namespace {
@@ -279,11 +287,7 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 			math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
 			all = false;
 		} else {
-#ifdef RECOIL_DENSE_UNIT_STATE
-			unit->ForcedSpinDense(front, right);
-#else
 			unit->ForcedSpin(front, right);
-#endif
 			flags |= FLY_HEADING;
 		}
 	}
@@ -370,12 +374,233 @@ int Changed(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::
 }
 
 #ifdef RECOIL_DENSE_UNIT_STATE
+// A bulk call's units in slot order: each entry's slot marked in a bitmap with the entry and
+// its unit, then visited in ascending slot order, which walks the records and the units'
+// memory pages forwards whatever order the entries name them in.
+struct SlotWalk {
+	std::uint64_t marked[(MAX_UNITS + 63) / 64] = {};
+	std::uint32_t entry[MAX_UNITS];
+	CUnit* unit[MAX_UNITS];
+	std::size_t lo = std::size(marked), hi = 0; // the words marked lie in [lo, hi)
+	std::vector<std::uint32_t> order;           // the slots marked, ascending (Take)
+
+	// false: the slot is marked already (the same unit twice)
+	bool Add(std::size_t slot, std::uint32_t i, CUnit* u)
+	{
+		const std::size_t word = slot >> 6;
+		const std::uint64_t bit = std::uint64_t(1) << (slot & 63);
+		if ((marked[word] & bit) != 0)
+			return false;
+		marked[word] |= bit;
+		entry[slot] = i;
+		unit[slot] = u;
+		lo = std::min(lo, word);
+		hi = std::max(hi, word + 1);
+		return true;
+	}
+	// the marked slots into `order`, ascending; clears the marks
+	void Take()
+	{
+		order.clear();
+		for (std::size_t word = lo; word < hi; ++word) {
+			for (std::uint64_t bits = std::exchange(marked[word], 0); bits != 0; bits &= bits - 1)
+				order.push_back(static_cast<std::uint32_t>(word * 64 + std::countr_zero(bits)));
+		}
+		lo = std::size(marked);
+		hi = 0;
+	}
+};
+SlotWalk slotWalk;
+
+// What the slot walk will touch of a unit SLOT_AHEAD slots on: its slot's record, position,
+// relative points and move type pointer; SLOT_AHEAD / 2 on (its unit lines then near), what its
+// move type points to. (Measured: 8 and 4 left the move type pointer's load a miss, 0.04 ms a
+// frame for 2,000 units.)
+constexpr std::size_t SLOT_AHEAD = 16;
+void PrefetchSlot(const CUnit* unit, std::size_t slot, int stage)
+{
+	if (stage == 0) {
+		const auto* record = reinterpret_cast<const char*>(&recoil::dense::unitRecords[slot]);
+		__builtin_prefetch(record);
+		__builtin_prefetch(record + sizeof(recoil::dense::UnitRecord) - 1);
+		__builtin_prefetch(&unit->pos);
+		__builtin_prefetch(&unit->relMidPos);
+		__builtin_prefetch(&unit->relAimPos);
+		__builtin_prefetch(&unit->moveType);
+		__builtin_prefetch(&unit->prevMoveType);
+		__builtin_prefetch(&unit->isDead);
+	} else if (unit->moveType != nullptr) {
+		__builtin_prefetch(&static_cast<const CScriptMoveType*>(unit->moveType)->velVec);
+	}
+}
+
+constexpr std::uint8_t FLY_REFUSED = 0x80; // an entry's part given was refused
+
+#if !defined(SYNCDEBUG) && !defined(TRACE_SYNC)
+// fly-units' velocity for one entry: Fly's
+std::uint8_t FlyVelocity(CUnit* unit, std::size_t slot, const float3& v)
+{
+	auto* moveType = unit->UsingScriptMoveType()
+		? static_cast<CScriptMoveType*>(unit->moveType)
+		: dynamic_cast<CScriptMoveType*>(unit->moveType);
+	if (moveType == nullptr)
+		return FLY_REFUSED;
+	const float4& speed = recoil::dense::unitPlanes.speed[slot];
+	if (SameBits(moveType->velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) && SameBits(speed.w, v.Length()))
+		return FLY_VELOCITY_KEPT;
+	moveType->SetVelocity(v);
+	return FLY_VELOCITY;
+}
+
+// The marked units of a fly-units call, in slot order: the velocities, then the headings in
+// lanes of SpinLanes::N (CSolidObject::ForcedSpin's values, recoil::dense::Spin), stored in
+// the records and synced one hash per record, in slot order.
+void FlySlots(const std::uint8_t* ids, const Planes& heading, bool headings, const Planes& velocity,
+	bool velocities, std::uint8_t* status)
+{
+	using recoil::dense::SpinLanes;
+	static SpinLanes lanes;
+	static std::uint32_t laneSlot[SpinLanes::N];
+	slotWalk.Take();
+	const std::vector<std::uint32_t>& order = slotWalk.order;
+	for (std::size_t first = 0; first < order.size(); first += SpinLanes::N) {
+		const std::size_t n = std::min(SpinLanes::N, order.size() - first);
+		std::size_t used = 0;
+		for (std::size_t k = first; k < first + n; ++k) {
+			if (k + SLOT_AHEAD < order.size())
+				PrefetchSlot(slotWalk.unit[order[k + SLOT_AHEAD]], order[k + SLOT_AHEAD], 0);
+			if (k + SLOT_AHEAD / 2 < order.size())
+				PrefetchSlot(slotWalk.unit[order[k + SLOT_AHEAD / 2]], order[k + SLOT_AHEAD / 2], 1);
+			const std::uint32_t slot = order[k];
+			const std::uint32_t e = slotWalk.entry[slot];
+			CUnit* unit = slotWalk.unit[slot];
+			if (velocities)
+				status[e] |= FlyVelocity(unit, slot, float3(velocity.GetF32(0, e), velocity.GetF32(1, e), velocity.GetF32(2, e)));
+			if (!headings)
+				continue;
+			const float3 front(heading.GetF32(0, e), heading.GetF32(1, e), heading.GetF32(2, e));
+			const float3 right(heading.GetF32(3, e), heading.GetF32(4, e), heading.GetF32(5, e));
+			// the caller normalised them (set-unit-direction normalises first, then refuses these)
+			if (math::fabsf(front.SqLength() - 1.0f) > float3::cmp_eps() ||
+				math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
+				status[e] |= FLY_REFUSED;
+				continue;
+			}
+			const float3 pos = unit->pos;
+			const float3 relMid = unit->relMidPos;
+			const float3 relAim = unit->relAimPos;
+			for (int c = 0; c < 3; ++c) {
+				lanes.front[c][used] = front[c];
+				lanes.right[c][used] = right[c];
+				lanes.pos[c][used] = pos[c];
+				lanes.relMid[c][used] = relMid[c];
+				lanes.relAim[c][used] = relAim[c];
+			}
+			laneSlot[used++] = slot;
+		}
+		recoil::dense::Spin(lanes, used);
+		for (std::size_t j = 0; j < used; ++j) {
+			const std::uint32_t slot = laneSlot[j];
+			const std::uint32_t e = slotWalk.entry[slot];
+			auto& record = recoil::dense::unitRecords[slot];
+			struct {
+				std::int32_t id;
+				float axes[9];
+				std::int32_t heading;
+				float points[6];
+			} values;
+			std::memcpy(&values.id, ids + std::size_t(e) * 4, sizeof(values.id));
+			for (int c = 0; c < 3; ++c) {
+				values.axes[0 + c] = lanes.front[c][j];
+				values.axes[3 + c] = lanes.right[c][j];
+				values.axes[6 + c] = lanes.up[c][j];
+				values.points[0 + c] = lanes.mid[c][j];
+				values.points[3 + c] = lanes.aim[c][j];
+			}
+			values.heading = lanes.heading[j];
+			const short h = static_cast<short>(lanes.heading[j]);
+			static_assert(sizeof(SyncedFloat3) == sizeof(float3) && sizeof(SyncedSshort) == sizeof(short));
+			std::memcpy(static_cast<void*>(&record.front.value), values.axes + 0, sizeof(float3));
+			std::memcpy(static_cast<void*>(&record.right.value), values.axes + 3, sizeof(float3));
+			std::memcpy(static_cast<void*>(&record.up.value), values.axes + 6, sizeof(float3));
+			std::memcpy(static_cast<void*>(&record.heading.value), &h, sizeof(short));
+			std::memcpy(static_cast<void*>(&record.mid.value), values.points + 0, sizeof(float3));
+			std::memcpy(static_cast<void*>(&record.aim.value), values.points + 3, sizeof(float3));
+#ifdef SYNCCHECK
+			// one value per record, in slot order: the unit and the 16 values ForcedSpin syncs
+			static_assert(sizeof(values) == 68, "no padding in the hashed bytes");
+			// (the void* overload by name: LiteHash(&values, n) would hash the pointer, a
+			// `const T&` with T the pointer type)
+			CSyncChecker::Sync(spring::LiteHash(static_cast<const void*>(&values), sizeof(values)));
+#endif
+			if (recoil::dense::CheckEnabled())
+				recoil::dense::CheckSpin(lanes, j, values.id);
+			status[e] |= FLY_HEADING;
+		}
+	}
+}
+
+#endif
+
+// fly-units, every entry: the units in slot order (FlySlots), an entry naming a unit again
+// after the ones before it. Returns how many entries took every part given.
+std::uint32_t FlyUnits(const std::uint8_t* ids, std::uint32_t count, const std::uint8_t* directions,
+	const std::uint8_t* velocities, std::uint8_t* done)
+{
+	static std::vector<std::uint8_t> status;
+	status.assign(count, 0);
+	const auto id = [&](std::uint32_t i) {
+		std::int32_t value;
+		std::memcpy(&value, ids + std::size_t(i) * 4, 4);
+		return value;
+	};
+	const Planes heading{const_cast<std::uint8_t*>(directions), count};
+	const Planes velocity{const_cast<std::uint8_t*>(velocities), count};
+#if defined(SYNCDEBUG) || defined(TRACE_SYNC)
+	// those trace every synced store: one unit at a time, in the entries' order
+	for (std::uint32_t i = 0; i < count; ++i) {
+		std::array<float, 6> frontRight{};
+		std::array<float, 3> speed{};
+		for (std::uint32_t c = 0; directions != nullptr && c < 6; ++c)
+			frontRight[c] = heading.GetF32(c, i);
+		for (std::uint32_t c = 0; velocities != nullptr && c < 3; ++c)
+			speed[c] = velocity.GetF32(c, i);
+		bool all = true;
+		status[i] = Fly(id(i), directions != nullptr ? frontRight.data() : nullptr,
+			velocities != nullptr ? speed.data() : nullptr, all);
+		status[i] |= all ? 0 : FLY_REFUSED;
+	}
+#else
+	const auto flush = [&] { FlySlots(ids, heading, directions != nullptr, velocity, velocities != nullptr, status.data()); };
+	for (std::uint32_t i = 0; i < count; ++i) {
+		CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(id(i)));
+		if (unit == nullptr) {
+			status[i] = FLY_REFUSED;
+			continue;
+		}
+		const std::size_t slot = recoil::dense::SlotOf(unit);
+		if (!slotWalk.Add(slot, i, unit)) {
+			flush();
+			slotWalk.Add(slot, i, unit);
+		}
+	}
+	flush();
+#endif
+	std::uint32_t applied = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		applied += (status[i] & FLY_REFUSED) == 0 ? 1 : 0;
+		if (done != nullptr)
+			done[i] = status[i] & ~FLY_REFUSED;
+	}
+	return applied;
+}
+
 std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const UnitColumn* properties,
 	const std::uint32_t* firstPlane, std::uint32_t requested, std::uint8_t* out, std::uint8_t* found,
 	bool foundBytes)
 {
-	// velocity, middle and axes from the planes (the unit's slot, from its pointer); position
-	// and life from the unit
+	// velocity, middle and axes from the records, position and life from the unit; the units
+	// visited in slot order (SlotWalk), each entry written where it is
 	const auto& planes = recoil::dense::unitPlanes;
 	const auto id = [&](std::uint32_t i) {
 		std::int32_t value;
@@ -383,11 +608,7 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 		return value;
 	};
 	std::uint32_t any = 0;
-	for (std::uint32_t i = 0; i < count; ++i) {
-		if (i + PREFETCH_UNIT < count)
-			Prefetch(id(i + PREFETCH_UNIT), 0);
-		const CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(id(i)));
-		const std::size_t slot = unit != nullptr ? recoil::dense::SlotOf(unit) : 0;
+	const auto read = [&](std::uint32_t i, const CUnit* unit, std::size_t slot) {
 		std::uint32_t bits = 0;
 		for (std::uint32_t k = 0; k < requested; ++k) {
 			const Planes at{out + std::size_t(firstPlane[k]) * count * 4, count};
@@ -419,7 +640,29 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 		else if (found != nullptr)
 			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
 		any += (bits != 0) ? 1 : 0;
+	};
+	const auto flush = [&] {
+		slotWalk.Take();
+		const std::vector<std::uint32_t>& order = slotWalk.order;
+		for (std::size_t k = 0; k < order.size(); ++k) {
+			if (k + SLOT_AHEAD < order.size())
+				PrefetchSlot(slotWalk.unit[order[k + SLOT_AHEAD]], order[k + SLOT_AHEAD], 0);
+			read(slotWalk.entry[order[k]], slotWalk.unit[order[k]], order[k]);
+		}
+	};
+	for (std::uint32_t i = 0; i < count; ++i) {
+		CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(id(i)));
+		if (unit == nullptr) {
+			read(i, nullptr, 0);
+			continue;
+		}
+		const std::size_t slot = recoil::dense::SlotOf(unit);
+		if (!slotWalk.Add(slot, i, unit)) {
+			flush();
+			slotWalk.Add(slot, i, unit);
+		}
 	}
+	flush();
 	if (recoil::dense::CheckEnabled())
 		recoil::dense::Check(foundBytes ? "get-units" : "read-units");
 	return any;
@@ -438,6 +681,7 @@ constexpr Direct kDirect{
 	.setRulesParamF32 = recoil::native::SetUnitsRulesParamF32,
 	.changed = Changed,
 	DENSE_UNIT_STATE_ONLY(.readMirrored = ReadMirrored,)
+	DENSE_UNIT_STATE_ONLY(.flyUnits = FlyUnits,)
 };
 
 // `direct` is constant-initialised to nullptr, so this runs after it.

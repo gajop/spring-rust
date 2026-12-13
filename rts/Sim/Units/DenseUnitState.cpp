@@ -4,7 +4,9 @@
 
 #ifdef RECOIL_DENSE_UNIT_STATE
 
+#include <bit>
 #include <cassert>
+#include <cmath>
 #include <cstdlib>
 #include <cstdint>
 #include <cstring>
@@ -14,6 +16,8 @@
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitMemPool.h"
 #include "System/Log/ILog.h"
+#include "System/Quaternion.h"
+#include "System/SpringMath.h"
 
 static_assert(UnitMemPool::NUM_PAGES() == MAX_UNITS, "one slot per unit memory page");
 
@@ -78,6 +82,131 @@ template<typename P> bool Poisoned(const P& plane, std::size_t slot)
 	return true;
 }
 } // namespace
+
+namespace {
+// math::isqrt (fastmath::isqrt2_nosse), its steps on one lane
+inline float ISqrt(float x)
+{
+	const float xh = 0.5f * x;
+	std::int32_t i = std::bit_cast<std::int32_t>(x);
+	i = 0x5f375a86 - (i >> 1);
+	x = std::bit_cast<float>(i);
+	x = x * (1.5f - xh * (x * x));
+	x = x * (1.5f - xh * (x * x));
+	return x;
+}
+
+// `c ? a : b` on the bits: both sides are used whatever `c` is, so the compiler keeps both
+// computed and selects lane by lane (a float operation under a condition would stay a branch:
+// it may trap, with the engine's FP flags)
+inline float Select(bool c, float a, float b)
+{
+	const std::uint32_t m = 0u - static_cast<std::uint32_t>(c);
+	return std::bit_cast<float>((std::bit_cast<std::uint32_t>(a) & m) | (std::bit_cast<std::uint32_t>(b) & ~m));
+}
+} // namespace
+
+void Spin(SpinLanes& lanes, std::size_t n)
+{
+	assert(n <= SpinLanes::N);
+	auto& L = lanes;
+	constexpr float headingScale = SPRING_MAX_HEADING * math::INVPI;
+	// a branch is a Select here: both sides computed (a discarded one may be inf or NaN)
+	for (std::size_t j = 0; j < n; ++j) {
+		const float fx = L.front[0][j], fy = L.front[1][j], fz = L.front[2][j];
+		const float rx = L.right[0][j], ry = L.right[1][j], rz = L.right[2][j];
+
+		// up = (right.cross(front)).Normalize(), SafeNormalize
+		float ux = (ry * fz) - (rz * fy);
+		float uy = (rz * fx) - (rx * fz);
+		float uz = (rx * fy) - (ry * fx);
+		const float sql = (ux * ux + uy * uy + uz * uz);
+		const float is = ISqrt(sql);
+		const bool scale = sql > float3::nrm_eps();
+		ux = Select(scale, ux * is, ux);
+		uy = Select(scale, uy * is, uy);
+		uz = Select(scale, uz * is, uz);
+
+		// SetHeadingFromDirection: quat(-up.z, 0, up.x, 1 + up.y).ANormalize(), fDir = quat * front
+		float qx = -uz, qy = 0.0f, qz = ux, qr = 1.0f + uy;
+		const float sqn = (qx * qx + qy * qy + qz * qz + qr * qr);
+		const float iq = ISqrt(sqn);
+		const bool keep = sqn < float3::nrm_eps();
+		qx = Select(keep, qx, qx * iq);
+		qy = Select(keep, qy, qy * iq);
+		qz = Select(keep, qz, qz * iq);
+		qr = Select(keep, qr, qr * iq);
+		// CQuaternion::Rotate: 2 u.v u + (r r - u.u) v + 2 r (u x v)
+		const float k = 2.0f * ((qx * fx) + (qy * fy) + (qz * fz));
+		const float c = qr * qr - ((qx * qx) + (qy * qy) + (qz * qz));
+		const float w = 2.0f * qr;
+		const float dx = ((qx * k) + (fx * c)) + (((qy * fz) - (qz * fy)) * w);
+		const float dz = ((qz * k) + (fz * c)) + (((qx * fy) - (qy * fx)) * w);
+
+		// GetHeadingFromVector(dx, dz)
+		const float safe_dz = dz + (std::copysign(SPRING_HEADING_EPSILON, dz));
+		const float d = dx / safe_dz;
+		const float dd = d * d;
+		const float hFar = std::copysign(1.0f, d) * math::HALFPI - d / (dd + 0.28f);
+		const float hNear = d / (1.0f + 0.28f * dd);
+		float h = Select(std::fabs(d) > 1.0f, hFar, hNear);
+		h += ((math::PI * ((dx > 0.0f) * 2.0f - 1.0f)) * (dz < 0.0f));
+		const float hAxis = math::HALFPI * ((dx > 0.0f) * 2.0f - 1.0f);
+		h = Select(std::fabs(dz) > SPRING_HEADING_EPSILON, h, hAxis);
+		int ih = (int) (h * headingScale);
+		ih += (ih == -SPRING_MAX_HEADING);
+		ih %= SPRING_MAX_HEADING;
+		L.heading[j] = ih;
+
+		// UpdateMidAndAimPos: pos + front * rel.z + right * rel.x + up * rel.y
+		const float px = L.pos[0][j], py = L.pos[1][j], pz = L.pos[2][j];
+		L.mid[0][j] = ((px + (fx * L.relMid[2][j])) + (rx * L.relMid[0][j])) + (ux * L.relMid[1][j]);
+		L.mid[1][j] = ((py + (fy * L.relMid[2][j])) + (ry * L.relMid[0][j])) + (uy * L.relMid[1][j]);
+		L.mid[2][j] = ((pz + (fz * L.relMid[2][j])) + (rz * L.relMid[0][j])) + (uz * L.relMid[1][j]);
+		L.aim[0][j] = ((px + (fx * L.relAim[2][j])) + (rx * L.relAim[0][j])) + (ux * L.relAim[1][j]);
+		L.aim[1][j] = ((py + (fy * L.relAim[2][j])) + (ry * L.relAim[0][j])) + (uy * L.relAim[1][j]);
+		L.aim[2][j] = ((pz + (fz * L.relAim[2][j])) + (rz * L.relAim[0][j])) + (uz * L.relAim[1][j]);
+		L.up[0][j] = ux;
+		L.up[1][j] = uy;
+		L.up[2][j] = uz;
+	}
+}
+
+bool CheckSpin(const SpinLanes& L, std::size_t j, int unitID)
+{
+	static std::uint64_t spins = 0, differ = 0;
+	// the scalar code's expressions (CSolidObject::ForcedSpin, SetHeadingFromDirection,
+	// UpdateMidAndAimPos), on float3 and CQuaternion
+	const float3 front(L.front[0][j], L.front[1][j], L.front[2][j]);
+	const float3 right(L.right[0][j], L.right[1][j], L.right[2][j]);
+	const float3 pos(L.pos[0][j], L.pos[1][j], L.pos[2][j]);
+	const float3 relMid(L.relMid[0][j], L.relMid[1][j], L.relMid[2][j]);
+	const float3 relAim(L.relAim[0][j], L.relAim[1][j], L.relAim[2][j]);
+	const float3 up = (right.cross(front)).Normalize();
+	CQuaternion quat(-up.z, 0.0f, up.x, 1.0f + up.y);
+	quat.ANormalize();
+	const float3 fDir = quat * front;
+	const short heading = GetHeadingFromVector(fDir.x, fDir.z);
+	const float3 mid = (pos + (front * relMid.z) + (right * relMid.x) + (up * relMid.y));
+	const float3 aim = (pos + (front * relAim.z) + (right * relAim.x) + (up * relAim.y));
+
+	const auto same = [&](const float3& v, const float (&lane)[3][SpinLanes::N]) {
+		return std::bit_cast<std::uint32_t>(v.x) == std::bit_cast<std::uint32_t>(lane[0][j]) &&
+			std::bit_cast<std::uint32_t>(v.y) == std::bit_cast<std::uint32_t>(lane[1][j]) &&
+			std::bit_cast<std::uint32_t>(v.z) == std::bit_cast<std::uint32_t>(lane[2][j]);
+	};
+	const bool match = same(up, L.up) && same(mid, L.mid) && same(aim, L.aim) && heading == static_cast<short>(L.heading[j]);
+	++spins;
+	if (!match && ++differ <= 20)
+		LOG_L(L_WARNING, "[dense-check] frame=%d unit=%d: a lane's spin differs from the scalar code's", gs->frameNum, unitID);
+	static int reported = -1;
+	if (gs->frameNum / 300 != reported) {
+		reported = gs->frameNum / 300;
+		LOG("[dense-check] frame=%d spins=%llu spin-differences=%llu", gs->frameNum,
+			static_cast<unsigned long long>(spins), static_cast<unsigned long long>(differ));
+	}
+	return match;
+}
 
 void Released(std::size_t slot)
 {
