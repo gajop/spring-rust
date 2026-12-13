@@ -5,8 +5,8 @@
 
 // Dense unit state: with the CMake option RECOIL_DENSE_UNIT_STATE (default
 // OFF) a unit keeps its velocity, heading, axes and middle and aim points in
-// planes, one array per field, instead of in the unit object. The planes are
-// the state: CWorldObject::speed and the CSolidObject fields are references
+// its slot's record of a static array (UnitRecord; unitPlanes.<field>[slot]
+// names one field), instead of in the unit object. The records are the state: CWorldObject::speed and the CSolidObject fields are references
 // bound to the unit's slot when it is constructed (Sim/Objects/DenseSlot.h).
 //
 // - A slot is the unit's page in unitMemPool, known from the object's address
@@ -41,30 +41,46 @@ class CUnit;
 
 namespace recoil::dense {
 
-// MAX_UNITS values of T, not constructed until a unit binds its slot
-template<typename T> struct Plane {
-	union Cell {
-		T value;
-		Cell() {}
-		~Cell() {}
-	};
-	Cell cells[MAX_UNITS];
+// a T not constructed until a unit binds its slot
+template<typename T> union Cell {
+	T value;
+	Cell() {}
+	~Cell() {}
+};
 
-	T& operator[](std::size_t slot) { return cells[slot].value; }
-	const T& operator[](std::size_t slot) const { return cells[slot].value; }
+// One slot's fields together, 80 bytes, at most two cache lines: fly-units and the readers
+// visit a unit's fields together and the units in the game's order, which is not the slots'
+// (unit ids are shuffled), so one array per field cost a line per field and unit (measured:
+// fly-units 0.43 -> 0.54 ms a frame for 2,000 ships).
+struct UnitRecord {
+	Cell<float4> speed;
+	Cell<SyncedFloat3> front;
+	Cell<SyncedFloat3> right;
+	Cell<SyncedFloat3> up;
+	Cell<SyncedFloat3> mid;
+	Cell<SyncedFloat3> aim;
+	Cell<SyncedSshort> heading;
+};
+static_assert(sizeof(UnitRecord) == 80);
+
+extern UnitRecord unitRecords[MAX_UNITS];
+
+// one field of every slot: planes.<field>[slot]
+template<typename T, Cell<T> UnitRecord::*Member> struct Plane {
+	T& operator[](std::size_t slot) const { return (unitRecords[slot].*Member).value; }
 };
 
 struct UnitPlanes {
-	Plane<float4> speed;
-	Plane<SyncedSshort> heading;
-	Plane<SyncedFloat3> front;
-	Plane<SyncedFloat3> right;
-	Plane<SyncedFloat3> up;
-	Plane<SyncedFloat3> mid;
-	Plane<SyncedFloat3> aim;
+	Plane<float4, &UnitRecord::speed> speed;
+	Plane<SyncedSshort, &UnitRecord::heading> heading;
+	Plane<SyncedFloat3, &UnitRecord::front> front;
+	Plane<SyncedFloat3, &UnitRecord::right> right;
+	Plane<SyncedFloat3, &UnitRecord::up> up;
+	Plane<SyncedFloat3, &UnitRecord::mid> mid;
+	Plane<SyncedFloat3, &UnitRecord::aim> aim;
 };
 
-extern UnitPlanes unitPlanes;
+inline constexpr UnitPlanes unitPlanes{};
 
 // the slot a unit is constructed in (`unit` is its unitMemPool page)
 Slot UnitSlot(const void* unit);

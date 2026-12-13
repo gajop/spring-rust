@@ -43,6 +43,7 @@
 #define CR_MEMBER(Member)
 #define CR_MEMBER_AS(Name, Member)
 #define CR_IGNORED(Member)
+#define CR_IGNORED_REFERENCES(Name, Previous, Count)
 #define CR_MEMBER_UN(Member)
 #define CR_SETFLAG(Flag)
 #define CR_MEMBER_SETFLAG(Member, Flag)

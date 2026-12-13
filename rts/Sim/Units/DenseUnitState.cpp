@@ -19,7 +19,7 @@ static_assert(UnitMemPool::NUM_PAGES() == MAX_UNITS, "one slot per unit memory p
 
 namespace recoil::dense {
 
-UnitPlanes unitPlanes;
+UnitRecord unitRecords[MAX_UNITS];
 
 void* FieldStorage(int slot, Field field)
 {
@@ -67,11 +67,11 @@ namespace {
 std::uint64_t added = 0, reused = 0, reusedNextFrame = 0, unbuilt = 0;
 int freedFrame[MAX_UNITS];
 
-template<typename T> void Poison(Plane<T>& plane, std::size_t slot) { std::memset(static_cast<void*>(&plane[slot]), 0xff, sizeof(T)); }
-template<typename T> bool Poisoned(const Plane<T>& plane, std::size_t slot)
+template<typename P> void Poison(const P& plane, std::size_t slot) { std::memset(static_cast<void*>(&plane[slot]), 0xff, sizeof(plane[slot])); }
+template<typename P> bool Poisoned(const P& plane, std::size_t slot)
 {
 	const auto* bytes = reinterpret_cast<const unsigned char*>(&plane[slot]);
-	for (std::size_t i = 0; i < sizeof(T); ++i) {
+	for (std::size_t i = 0; i < sizeof(plane[slot]); ++i) {
 		if (bytes[i] != 0xff)
 			return false;
 	}
@@ -84,7 +84,7 @@ void Released(std::size_t slot)
 	if (!CheckEnabled() || slot >= std::size_t(MAX_UNITS))
 		return;
 	freedFrame[slot] = gs->frameNum + 1; // 0: never freed
-	auto& p = unitPlanes;
+	const auto& p = unitPlanes;
 	Poison(p.speed, slot); Poison(p.heading, slot); Poison(p.front, slot); Poison(p.right, slot);
 	Poison(p.up, slot); Poison(p.mid, slot); Poison(p.aim, slot);
 }

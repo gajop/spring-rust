@@ -230,16 +230,11 @@ void Prefetch(std::int32_t unitID, int stage)
 	if (stage == 0) {
 		__builtin_prefetch(&unit->pos);
 #ifdef RECOIL_DENSE_UNIT_STATE
-		// the planes, from the unit's address: naming the fields would load their references
-		const std::size_t slot = recoil::dense::SlotOf(unit);
-		const auto& planes = recoil::dense::unitPlanes;
-		__builtin_prefetch(&planes.speed[slot]);
-		__builtin_prefetch(&planes.front[slot]);
-		__builtin_prefetch(&planes.right[slot]);
-		__builtin_prefetch(&planes.up[slot]);
-		__builtin_prefetch(&planes.mid[slot]);
-		__builtin_prefetch(&planes.aim[slot]);
-		__builtin_prefetch(&planes.heading[slot]);
+		// the slot's record (two lines), from the unit's address: naming the fields would load
+		// their references
+		const auto* record = reinterpret_cast<const char*>(&recoil::dense::unitRecords[recoil::dense::SlotOf(unit)]);
+		__builtin_prefetch(record);
+		__builtin_prefetch(record + sizeof(recoil::dense::UnitRecord) - 1);
 		__builtin_prefetch(&unit->denseSlot);
 #else
 		__builtin_prefetch(&unit->speed);

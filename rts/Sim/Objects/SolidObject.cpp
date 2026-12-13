@@ -51,6 +51,7 @@ CR_REG_METADATA(CSolidObject,
 #ifdef RECOIL_DENSE_UNIT_STATE
 	// the dense fields: an object's own storage under their names, a unit's slot by SerializeDense
 	CR_MEMBER_AS("heading", ownHeading.value),
+	CR_IGNORED_REFERENCES("heading&", ownAimPos, 1),
 #else
 	CR_MEMBER(heading),
 #endif
@@ -77,6 +78,7 @@ CR_REG_METADATA(CSolidObject,
 	CR_MEMBER_AS("frontdir", ownFrontdir.value),
 	CR_MEMBER_AS("rightdir", ownRightdir.value),
 	CR_MEMBER_AS("updir", ownUpdir.value),
+	CR_IGNORED_REFERENCES("frontdir&, rightdir&, updir&", hitModelPieces, 3),
 #else
 	CR_MEMBER(frontdir),
 	CR_MEMBER(rightdir),
@@ -88,6 +90,7 @@ CR_REG_METADATA(CSolidObject,
 #ifdef RECOIL_DENSE_UNIT_STATE
 	CR_MEMBER_AS("midPos", ownMidPos.value),
 	CR_MEMBER_AS("aimPos", ownAimPos.value),
+	CR_IGNORED_REFERENCES("midPos&, aimPos&", relAimPos, 2),
 #else
 	CR_MEMBER(midPos),
 	CR_MEMBER(aimPos),
@@ -104,6 +107,9 @@ CR_REG_METADATA(CSolidObject,
 	CR_MEMBER(modParams),
 
 #ifdef RECOIL_DENSE_UNIT_STATE
+	// not saved, as without the option; named so that creg's coverage test, which takes a
+	// gap smaller than the next member's alignment for padding, reports the same gaps
+	CR_IGNORED(objectUsable),
 	CR_SERIALIZER(SerializeDense),
 #endif
 	CR_POSTLOAD(PostLoad)

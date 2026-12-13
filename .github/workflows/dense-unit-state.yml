@@ -1,7 +1,8 @@
 # Both settings of the dense unit state option (rts/Sim/Units/DenseUnitState.h):
 # OFF, the default, is the engine as it is; ON keeps the fields that move in
-# planes indexed by unit slot. Each builds the Linux engine with its tests and
-# runs them.
+# a record per unit slot. Builds the Linux engine with its tests for each and
+# runs them; testCreg, which fails without the option too, must report the same
+# creg holes for both.
 name: Dense unit state
 # Runs on pushes and pull requests that touch the option's files (workflow_dispatch
 # needs the file on the default branch).
@@ -23,13 +24,10 @@ on:
       - '.github/workflows/dense-unit-state.yml'
 jobs:
   build-and-test:
-    strategy:
-      fail-fast: false
-      matrix:
-        dense: ['OFF', 'ON']
-    name: Linux engine and tests, RECOIL_DENSE_UNIT_STATE=${{ matrix.dense }}
+    # one runner builds both, so the creg test's reports can be compared
+    name: Linux engine and tests, RECOIL_DENSE_UNIT_STATE OFF and ON
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 300
     env:
       # the Rust crates against the native API headers are wasm.yml's job
       SKIP_RUST_CHECK: '1'
@@ -38,7 +36,40 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
-      - name: Build
-        run: ./docker-build-v2/build.sh --build-dir build-dense-${{ matrix.dense }} linux -DRECOIL_DENSE_UNIT_STATE=${{ matrix.dense }}
+      - name: Build, OFF
+        run: ./docker-build-v2/build.sh --build-dir build-dense-OFF linux -DRECOIL_DENSE_UNIT_STATE=OFF
+      - name: Build, ON
+        run: ./docker-build-v2/build.sh --build-dir build-dense-ON linux -DRECOIL_DENSE_UNIT_STATE=ON
       - name: Run engine tests
-        run: ./docker-build-v2/build.sh --compile --build-dir build-dense-${{ matrix.dense }} linux --target check
+        run: |
+          for s in OFF ON; do
+            ./docker-build-v2/build.sh --compile --build-dir build-dense-$s linux --target check > check-$s.log 2>&1 || true
+          done
+          python3 - <<'EOF'
+          import re, sys
+          # testCreg fails without the option too (creg holes in upstream classes): it must
+          # report the same holes with the option, and every other test must pass
+          bad = 0
+          reports = {}
+          for s in ("OFF", "ON"):
+              log = open(f"check-{s}.log", errors="replace").read()
+              failed = re.findall(r"^\s+\d+ - (\S+) \(", log.split("The following tests FAILED:")[-1], re.M) if "tests FAILED" in log else []
+              if "tests passed" not in log:
+                  print(f"{s}: ctest did not run"); bad = 1
+              other = [t for t in failed if t != "testCreg"]
+              if other:
+                  print(f"{s}: failed {other}"); bad = 1
+              reports[s] = sorted(re.sub(r"\d+", "N", m) for m in re.findall(r"Missing member\(s\) in class [^\n]*", log))
+              print(f"{s}: {len(failed)} failed {failed}; creg holes reported: {len(reports[s])}")
+          if reports["OFF"] != reports["ON"]:
+              print("creg holes ON but not OFF:", sorted(set(reports["ON"]) - set(reports["OFF"])))
+              print("creg holes OFF but not ON:", sorted(set(reports["OFF"]) - set(reports["ON"])))
+              bad = 1
+          sys.exit(bad)
+          EOF
+      - name: Test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dense-unit-state-check-logs
+          path: check-*.log

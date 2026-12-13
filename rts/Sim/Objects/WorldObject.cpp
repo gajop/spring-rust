@@ -36,6 +36,8 @@ CR_REG_METADATA(CWorldObject, (
 		CR_MEMBER(alwaysVisible),
 	CR_MEMBER_ENDFLAG(CM_Config),
 #ifdef RECOIL_DENSE_UNIT_STATE
+	CR_IGNORED(denseSlot), // the object's address gives it again on load
+	CR_IGNORED_REFERENCES("speed&", pos, 1),
 	CR_SERIALIZER(SerializeDense),
 #endif
 	CR_IGNORED(model) //FIXME
