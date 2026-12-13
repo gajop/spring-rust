@@ -8,7 +8,7 @@
 
 // Which units changed what since a reader last asked, so a reader that caches
 // rarely-changing unit state (team, states, command queue, rules parameters,
-// weapon targets and states, piece matrices, cloak) reads only what changed
+// weapon targets and states, cloak) reads only what changed
 // instead of every unit every frame.
 //
 // A reactive-storage / observer design (EnTT's `observer`, flecs' monitors)
@@ -24,10 +24,10 @@
 // entry however often it changes. Marks are conservative: a reader may be told
 // of a change that left the value as it was, never miss one.
 //
-// Kinds that change for many units every frame (weapon states, piece
-// transforms) have rings of their own, numbered from the same sequence: a
-// reader walks only the rings of the kinds it asks for, so they do not slow
-// the readers of the rare kinds.
+// Weapon states change for hundreds of units every frame in a fight; they have
+// a ring of their own, numbered from the same sequence: a reader walks only the
+// rings of the kinds it asks for, so they do not slow the readers of the rare
+// kinds.
 //
 // Sim thread only.
 class CUnitChangeLog {
@@ -50,18 +50,16 @@ public:
 		// the engine's aiming and firing, unit scripts and every API (CWeapon::SetAngleGood,
 		// CWeapon::SetReloadStatus)
 		WeaponStates = 1u << 6,
-		// a piece's transform, so its model-space matrix (LocalModelPiece::SetDirty)
-		Pieces = 1u << 7,
 		// isCloaked (CUnit::SlowUpdateCloak, CUnit::ScriptDecloak)
-		Cloak = 1u << 8,
-		All = (1u << 9) - 1,
+		Cloak = 1u << 7,
+		All = (1u << 8) - 1,
 	};
 
 	// entries a ring holds
 	static constexpr std::uint32_t CAPACITY = 1u << 17;
 	// the kinds of each ring
-	static constexpr int RINGS = 3;
-	static constexpr std::uint32_t RING_KINDS[RINGS] = {All & ~(WeaponStates | Pieces), WeaponStates, Pieces};
+	static constexpr int RINGS = 2;
+	static constexpr std::uint32_t RING_KINDS[RINGS] = {All & ~WeaponStates, WeaponStates};
 
 	void Init();
 	void Kill();
@@ -72,12 +70,6 @@ public:
 			return;
 		MarkSlow(unitID, kinds);
 	}
-
-	// While the unit scripts' animations tick on worker threads, a piece change is noted in its
-	// model (LocalModel::NotePiecesChanged) and marked after, on the sim thread
-	// (CUnitScriptEngine::Tick): the log itself is not thread-safe.
-	void DeferPieces(bool defer) { piecesDeferred = defer; }
-	bool PiecesDeferred() const { return piecesDeferred; }
 
 	// The sequence the next entry gets; a reader that has read everything up
 	// to now has this as its cursor. Always >= 1, so cursor 0 means "never read".
@@ -122,7 +114,6 @@ private:
 	// the highest cursor any reader has been given: entries below it have been
 	// read by someone, so a later change needs an entry of its own
 	std::uint64_t consumed = 0;
-	bool piecesDeferred = false;
 };
 
 extern CUnitChangeLog unitChangeLog;

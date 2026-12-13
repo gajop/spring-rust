@@ -5,7 +5,6 @@
 #include <vector>
 #include <array>
 #include <cstdint>
-#include <utility>
 
 #include "LocalModelPiece.hpp"
 #include "Sim/Misc/CollisionVolume.h"
@@ -87,16 +86,6 @@ struct LocalModel
 
 	void SetBoundariesNeedsRecalc()       { needsBoundariesRecalc = true; }
 	bool GetBoundariesNeedsRecalc() const { return needsBoundariesRecalc; }
-
-	// The unit whose model this is (CUnitHandler::AddUnit), -1 for other objects: a piece change marks
-	// its Pieces change (CUnitChangeLog).
-	void SetChangeLogUnit(int unitID) { changeLogUnit = unitID; }
-	// A piece changed (LocalModelPiece::SetDirty): marked now, or, while the unit scripts'
-	// animations tick on worker threads, noted for TakePiecesChanged.
-	void NotePiecesChanged();
-	// Whether a piece changed while marks were deferred, clearing it.
-	bool TakePiecesChanged() { return std::exchange(piecesChanged, false); }
-	int GetChangeLogUnit() const { return changeLogUnit; }
 private:
 	LocalModelPiece* CreateLocalModelPieces(const S3DModelPiece* mpParent);
 
@@ -114,8 +103,6 @@ private:
 	LuaObjectMaterialData luaMaterialData;
 
 	bool needsBoundariesRecalc = true;
-	bool piecesChanged = false;
-	int changeLogUnit = -1;
 	mutable bool prevModelSpaceNeedsUpdate = true;
 	// Conservative inclusive piece-index interval; oversized/unknown inputs use
 	// a full sweep. These fields fit existing x86-64 LocalModel tail padding.

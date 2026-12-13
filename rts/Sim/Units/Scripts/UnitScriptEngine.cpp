@@ -14,7 +14,6 @@
 #include "UnitScriptFactory.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
-#include "Sim/Units/UnitChangeLog.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/ContainerUtil.h"
@@ -222,17 +221,9 @@ void CUnitScriptEngine::Tick(int deltaTime)
 		spring::frame_stage::Measure measure(spring::frame_stage::Stage::ScriptAnimate);
 
 		// setting currentScript = animating[i]; is not required here, only in ST section below
-		// (piece changes are noted in each model, marked in the change log below)
-		unitChangeLog.DeferPieces(true);
 		for_mt(0, animating.size(), [&](const int i) {
 			animating[i]->TickAllAnims(deltaTime);
 		});
-		unitChangeLog.DeferPieces(false);
-		for (CUnitScript* script: animating) {
-			CUnit* owner = script->GetUnit();
-			if (owner->localModel.TakePiecesChanged())
-				unitChangeLog.Mark(owner->id, CUnitChangeLog::Pieces);
-		}
 	}
 	{
 		ZoneScopedN("CUnitScriptEngine::Tick(ST)");

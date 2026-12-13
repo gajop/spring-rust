@@ -78,7 +78,7 @@ velocity or direction; `get_units_rules_param_f32` reads a float rules parameter
 `read_units(UnitFields, ...)` reads several properties of every unit in one pass;
 `fly_units` (synced) writes heading and MoveCtrl velocity in one pass, a velocity the unit
 already has kept; `units_changed(&mut cursor, change::ALL, ...)` lists the units whose team,
-states, command queue, rules parameters, weapon targets, weapon states, piece transforms, cloak
+states, command queue, rules parameters, weapon targets, weapon states, cloak
 or life changed since the cursor
 (`Changed::Lost`: read everything). `nearest_enemies` (synced) answers many units'
 `get_unit_nearest_enemy` in one call, the same answers, walked on the engine's worker

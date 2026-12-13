@@ -108,34 +108,34 @@ TEST_CASE("UnitChangeLog reports overflow and lost history", "[unit-change-log]"
 	CHECK(Collect(log, ahead, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
 }
 
-TEST_CASE("UnitChangeLog keeps frequent kinds in rings of their own, on one sequence", "[unit-change-log]")
+TEST_CASE("UnitChangeLog keeps weapon states in a ring of its own, on one sequence", "[unit-change-log]")
 {
 	CUnitChangeLog log;
 	log.Init();
 	std::uint64_t rare = log.Head();
-	std::uint64_t pieces = log.Head();
+	std::uint64_t weapons = log.Head();
 	std::uint64_t both = log.Head();
 
-	log.Mark(1, CUnitChangeLog::Pieces);
-	log.Mark(2, CUnitChangeLog::Commands);
 	log.Mark(1, CUnitChangeLog::WeaponStates);
-	log.Mark(3, CUnitChangeLog::Lifecycle | CUnitChangeLog::Pieces);
+	log.Mark(2, CUnitChangeLog::Commands);
+	log.Mark(1, CUnitChangeLog::Cloak);
+	log.Mark(3, CUnitChangeLog::Lifecycle | CUnitChangeLog::WeaponStates);
 	CHECK(Collect(log, rare, CUnitChangeLog::Commands | CUnitChangeLog::Lifecycle).units == std::vector<std::int32_t>{2, 3});
-	CHECK(Collect(log, pieces, CUnitChangeLog::Pieces).units == std::vector<std::int32_t>{1, 3});
+	CHECK(Collect(log, weapons, CUnitChangeLog::WeaponStates).units == std::vector<std::int32_t>{1, 3});
 	const Read all = Collect(log, both, CUnitChangeLog::All);
-	REQUIRE(all.units == std::vector<std::int32_t>{2, 3, 1});
+	REQUIRE(all.units == std::vector<std::int32_t>{2, 1, 3});
 	CHECK(all.kinds[0] == CUnitChangeLog::Commands);
-	CHECK(all.kinds[1] == (CUnitChangeLog::Lifecycle | CUnitChangeLog::Pieces));
-	CHECK(all.kinds[2] == (CUnitChangeLog::WeaponStates | CUnitChangeLog::Pieces));
+	CHECK(all.kinds[1] == (CUnitChangeLog::Cloak | CUnitChangeLog::WeaponStates));
+	CHECK(all.kinds[2] == (CUnitChangeLog::Lifecycle | CUnitChangeLog::WeaponStates));
 
 	// a ring that overflows loses the history of its kinds only
 	std::uint64_t stale = log.Head();
 	std::uint64_t staleRare = log.Head();
 	log.Mark(4, CUnitChangeLog::Team);
 	for (std::uint32_t i = 0; i <= CUnitChangeLog::CAPACITY; ++i) {
-		log.Mark(static_cast<int>(i % 7), CUnitChangeLog::Pieces);
-		Collect(log, pieces, CUnitChangeLog::Pieces, 16);
+		log.Mark(static_cast<int>(i % 7), CUnitChangeLog::WeaponStates);
+		Collect(log, weapons, CUnitChangeLog::WeaponStates, 16);
 	}
-	CHECK(Collect(log, stale, CUnitChangeLog::Pieces).status == CUnitChangeLog::Read::Lost);
+	CHECK(Collect(log, stale, CUnitChangeLog::WeaponStates).status == CUnitChangeLog::Read::Lost);
 	CHECK(Collect(log, staleRare, CUnitChangeLog::Team).units == std::vector<std::int32_t>{4});
 }

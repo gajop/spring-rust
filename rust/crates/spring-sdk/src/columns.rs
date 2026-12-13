@@ -146,11 +146,9 @@ pub mod change {
     /// `UnitColumn::WeaponReloadFrame`), whoever changed it: the engine's aiming and firing,
     /// a unit script or any write, this module's own included.
     pub const WEAPON_STATES: u32 = 1 << 6;
-    /// A piece's transform, so its model-space matrix (`UnitColumn::PieceMatrix`).
-    pub const PIECES: u32 = 1 << 7;
     /// Whether the unit is cloaked (`UnitColumn::Cloaked`).
-    pub const CLOAK: u32 = 1 << 8;
-    pub const ALL: u32 = (1 << 9) - 1;
+    pub const CLOAK: u32 = 1 << 7;
+    pub const ALL: u32 = (1 << 8) - 1;
 }
 
 /// What [`Columns::units_changed`] found.
