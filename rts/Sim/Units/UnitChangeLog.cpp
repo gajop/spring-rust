@@ -78,9 +78,22 @@ CUnitChangeLog::Read CUnitChangeLog::Collect(std::uint64_t cursor, std::uint32_t
 		if ((mask & RING_KINDS[r]) == 0)
 			continue;
 		const Ring& ring = rings[r];
-		// the first held entry at or after the cursor: sequences rise with the position
-		std::uint64_t lo = ring.written > CAPACITY ? ring.written - CAPACITY : 0;
+		// the first held entry at or after the cursor: sequences rise with the position.
+		// Searched back from the newest entry in growing steps, then halving: a reader
+		// that reads often looks only at the few newest entries, which are in cache.
+		const std::uint64_t oldest = ring.written > CAPACITY ? ring.written - CAPACITY : 0;
+		std::uint64_t lo = ring.written;
 		std::uint64_t hi = ring.written;
+		for (std::uint64_t step = 1; lo > oldest; step *= 2) {
+			const std::uint64_t at = (lo - oldest > step) ? lo - step : oldest;
+			if (ring.entries[at & (CAPACITY - 1)].seq < cursor) {
+				hi = lo;
+				lo = at + 1;
+				break;
+			}
+			hi = at;
+			lo = at;
+		}
 		while (lo < hi) {
 			const std::uint64_t mid = lo + (hi - lo) / 2;
 			if (ring.entries[mid & (CAPACITY - 1)].seq < cursor)
