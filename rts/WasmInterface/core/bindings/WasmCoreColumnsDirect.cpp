@@ -235,7 +235,11 @@ void Prefetch(std::int32_t unitID, int stage)
 		const auto* record = reinterpret_cast<const char*>(&recoil::dense::unitRecords[recoil::dense::SlotOf(unit)]);
 		__builtin_prefetch(record);
 		__builtin_prefetch(record + sizeof(recoil::dense::UnitRecord) - 1);
-		__builtin_prefetch(&unit->denseSlot);
+		// and the references, each declared right after the member named (speed's after pos)
+		const auto after = [](const auto& member) { return reinterpret_cast<const char*>(&member) + sizeof(member); };
+		__builtin_prefetch(after(unit->ownAimPos));      // heading
+		__builtin_prefetch(after(unit->hitModelPieces)); // frontdir, rightdir, updir
+		__builtin_prefetch(after(unit->relAimPos));      // midPos, aimPos
 #else
 		__builtin_prefetch(&unit->speed);
 		__builtin_prefetch(&unit->frontdir);
