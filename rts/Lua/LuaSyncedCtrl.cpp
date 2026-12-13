@@ -2483,7 +2483,7 @@ static bool SetSingleUnitWeaponState(lua_State* L, CWeapon* weapon, int index)
 	switch (hashString(lua_tolstring(L, index, nullptr))) {
 		case hashString("reloadState"):
 		case hashString("reloadFrame"): {
-			weapon->reloadStatus = lua_toint(L, index + 1);
+			weapon->SetReloadStatus(lua_toint(L, index + 1));
 		} break;
 
 		case hashString("reloadTime"): {
@@ -2533,7 +2533,7 @@ static bool SetSingleUnitWeaponState(lua_State* L, CWeapon* weapon, int index)
 		} break;
 
 		case hashString("aimReady"): {
-			weapon->angleGood = (lua_tofloat(L, index + 1) != 0.0f);
+			weapon->SetAngleGood(lua_tofloat(L, index + 1) != 0.0f);
 		} break;
 
 		case hashString("forceAim"): {

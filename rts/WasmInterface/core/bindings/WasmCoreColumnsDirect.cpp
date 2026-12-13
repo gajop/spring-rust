@@ -206,9 +206,9 @@ int Write(void* object, UnitColumn property, std::int32_t arg, const Planes& in,
 			CWeapon* weapon = unit->weapons[arg - 1];
 			if (property == UnitColumn::WeaponAimReady) {
 				const float value = in.GetI32(0, i) != 0 ? 1.0f : 0.0f;
-				weapon->angleGood = (value != 0.0f);
+				weapon->SetAngleGood(value != 0.0f);
 			} else if (property == UnitColumn::WeaponReloadFrame) {
-				weapon->reloadStatus = static_cast<int>(in.GetF32(0, i));
+				weapon->SetReloadStatus(static_cast<int>(in.GetF32(0, i)));
 			} else {
 				weapon->reloadTime = std::max(1, static_cast<int>(in.GetF32(0, i) * GAME_SPEED));
 			}

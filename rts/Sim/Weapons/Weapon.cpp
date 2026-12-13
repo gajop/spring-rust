@@ -413,11 +413,13 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 	// aim the weapon and defers setting angleGood to it) then this can
 	// lead to irregular/stuttering firing behavior, even in scenarios
 	// when the weapon does not have to re-aim
-	if (!CanCallAimingScript(angleGood &= CheckAimingAngle()))
+	const bool angleOk = CheckAimingAngle();
+	SetAngleGood(angleGood && angleOk);
+	if (!CanCallAimingScript(angleGood))
 		return false;
 
 	// if false, block further firing until AimWeapon has finished
-	angleGood &= !waitForAim;
+	SetAngleGood(angleGood && !waitForAim);
 
 	lastRequestedDir = wantedDir;
 	lastAimedFrame = gs->frameNum;
@@ -516,7 +518,7 @@ void CWeapon::UpdateFire()
 		eventHandler.StockpileChanged(owner, this, oldCount);
 	}
 
-	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	SetReloadStatus(gs->frameNum + int(reloadTime / owner->reloadSpeed));
 
 	salvoLeft = salvoSize;
 	nextSalvo = gs->frameNum + salvoWindup;
@@ -700,6 +702,23 @@ void CWeapon::NoteTarget()
 	notedTargetID = id;
 	notedTargetPos = pos;
 	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponTargets);
+}
+
+
+void CWeapon::SetAngleGood(bool good)
+{
+	if (angleGood == good)
+		return;
+	angleGood = good;
+	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponStates);
+}
+
+void CWeapon::SetReloadStatus(int frame)
+{
+	if (reloadStatus == frame)
+		return;
+	reloadStatus = frame;
+	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponStates);
 }
 
 

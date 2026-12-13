@@ -6,7 +6,19 @@
 #include "3DModelMisc.hpp"
 #include "3DModelPiece.hpp"
 #include "3DModelDefs.hpp"
+#include "Sim/Units/UnitChangeLog.h"
 #include "System/Misc/TracyDefs.h"
+
+void LocalModel::NotePiecesChanged()
+{
+	if (changeLogUnit < 0)
+		return;
+	if (unitChangeLog.PiecesDeferred()) {
+		piecesChanged = true;
+		return;
+	}
+	unitChangeLog.Mark(changeLogUnit, CUnitChangeLog::Pieces);
+}
 
 CR_BIND(LocalModel, )
 CR_REG_METADATA(LocalModel, (
@@ -15,6 +27,8 @@ CR_REG_METADATA(LocalModel, (
 	CR_MEMBER(boundingVolume),
 	CR_IGNORED(luaMaterialData),
 	CR_MEMBER(needsBoundariesRecalc),
+	CR_IGNORED(piecesChanged), // only between an animation tick and its marks
+	CR_MEMBER(changeLogUnit),
 	CR_IGNORED(prevModelSpaceNeedsUpdate),
 	CR_IGNORED(prevModelSpaceBegin),
 	CR_IGNORED(prevModelSpaceEnd),

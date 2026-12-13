@@ -142,7 +142,15 @@ pub mod change {
     /// A weapon's target: its type, unit or projectile, and (not for a unit target, whose
     /// position follows the unit) its position.
     pub const WEAPON_TARGETS: u32 = 1 << 5;
-    pub const ALL: u32 = (1 << 6) - 1;
+    /// A weapon's aim-ready or reload frame (`UnitColumn::WeaponAimReady`,
+    /// `UnitColumn::WeaponReloadFrame`), whoever changed it: the engine's aiming and firing,
+    /// a unit script or any write, this module's own included.
+    pub const WEAPON_STATES: u32 = 1 << 6;
+    /// A piece's transform, so its model-space matrix (`UnitColumn::PieceMatrix`).
+    pub const PIECES: u32 = 1 << 7;
+    /// Whether the unit is cloaked (`UnitColumn::Cloaked`).
+    pub const CLOAK: u32 = 1 << 8;
+    pub const ALL: u32 = (1 << 9) - 1;
 }
 
 /// What [`Columns::units_changed`] found.

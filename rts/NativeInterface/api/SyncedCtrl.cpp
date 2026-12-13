@@ -2625,7 +2625,7 @@ static bool SetSingleWeaponState(CWeapon* weapon, const char* key, float value)
 	switch (hashString(key)) {
 		case hashString("reloadState"):
 		case hashString("reloadFrame"):
-			weapon->reloadStatus = static_cast<int>(value);
+			weapon->SetReloadStatus(static_cast<int>(value));
 			break;
 		case hashString("reloadTime"):
 			weapon->reloadTime = std::max(1, static_cast<int>(value * GAME_SPEED));
@@ -2667,7 +2667,7 @@ static bool SetSingleWeaponState(CWeapon* weapon, const char* key, float value)
 			weapon->nextSalvo = static_cast<int>(value);
 			break;
 		case hashString("aimReady"):
-			weapon->angleGood = (value != 0.0f);
+			weapon->SetAngleGood(value != 0.0f);
 			break;
 		case hashString("forceAim"):
 			weapon->lastAimedFrame -= static_cast<int>(value > 0.0f ? value : weapon->reaimTime);

@@ -86,6 +86,8 @@ LocalModelPiece::~LocalModelPiece()
 void LocalModelPiece::SetDirty() {
 	pieceSpaceDirty = true;
 	SetModelSpaceDirty();
+	if (localModel != nullptr)
+		localModel->NotePiecesChanged();
 }
 
 void LocalModelPiece::SetModelSpaceDirty() {

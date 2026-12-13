@@ -249,6 +249,8 @@ void CUnit::PreInit(const UnitLoadParams& params)
 
 
 	localModel.SetModel(model = unitDef->LoadModel());
+	// its piece changes mark this unit's Pieces change (CUnitChangeLog)
+	localModel.SetChangeLogUnit(id);
 
 	collisionVolume = unitDef->collisionVolume;
 	collisionVolume.SetMesh(unitDef->GetCollisionMesh());
@@ -2515,6 +2517,8 @@ void CUnit::SlowUpdateCloak(bool stunCheck)
 	}
 
 	isCloaked = newCloak;
+	if (oldCloak != newCloak)
+		unitChangeLog.Mark(id, CUnitChangeLog::Cloak);
 }
 
 
@@ -2551,6 +2555,7 @@ bool CUnit::ScriptDecloak(const CSolidObject* object, const CWeapon* weapon)
 
 	// wantCloak = false;
 	isCloaked = false;
+	unitChangeLog.Mark(id, CUnitChangeLog::Cloak);
 
 	eventHandler.UnitDecloaked(this);
 	return true;
