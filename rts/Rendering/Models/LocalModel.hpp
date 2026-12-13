@@ -88,7 +88,7 @@ struct LocalModel
 	void SetBoundariesNeedsRecalc()       { needsBoundariesRecalc = true; }
 	bool GetBoundariesNeedsRecalc() const { return needsBoundariesRecalc; }
 
-	// The unit whose model this is (CUnit::PreInit), -1 for other objects: a piece change marks
+	// The unit whose model this is (CUnitHandler::AddUnit), -1 for other objects: a piece change marks
 	// its Pieces change (CUnitChangeLog).
 	void SetChangeLogUnit(int unitID) { changeLogUnit = unitID; }
 	// A piece changed (LocalModelPiece::SetDirty): marked now, or, while the unit scripts'

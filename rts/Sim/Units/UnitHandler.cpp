@@ -230,6 +230,8 @@ bool CUnitHandler::AddUnit(CUnit* unit)
 	InsertActiveUnit(unit);
 	teamHandler.Team(unit->team)->AddUnit(unit, CTeam::AddBuilt);
 	unitChangeLog.Mark(unit->id, CUnitChangeLog::All);
+	// its piece changes mark its Pieces change from now on (the id is assigned just above)
+	unit->localModel.SetChangeLogUnit(unit->id);
 	DENSE_UNIT_STATE_ONLY(recoil::dense::Added(unit);)
 
 	// 0 is not a valid UnitDef id, so just use unitsByDefs[team][0]
