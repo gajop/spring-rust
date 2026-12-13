@@ -4,7 +4,7 @@
 #define DENSE_UNIT_STATE_H
 
 // Dense unit state: with the CMake option RECOIL_DENSE_UNIT_STATE (default
-// OFF) a unit keeps its position, velocity, heading, axes, relative and world
+// ON) a unit keeps its position, velocity, heading, axes, relative and world
 // middle and aim points, dead flag and script move type velocity in its slot's
 // record of a static array (UnitRecord; unitPlanes.<field>[slot] names one
 // field), instead of in the unit object. The records are the state:
