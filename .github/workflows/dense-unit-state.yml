@@ -3,8 +3,17 @@
 # planes indexed by unit slot. Each builds the Linux engine with its tests and
 # runs them.
 name: Dense unit state
+# Runs on pushes and pull requests that touch the option's files (workflow_dispatch
+# needs the file on the default branch).
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'rts/Sim/Objects/DenseSlot.h'
+      - 'rts/Sim/Units/DenseUnitState.*'
+      - 'rts/Sim/Objects/WorldObject.*'
+      - 'rts/Sim/Objects/SolidObject.*'
+      - '.github/workflows/dense-unit-state.yml'
   pull_request:
     paths:
       - 'rts/Sim/Objects/DenseSlot.h'
