@@ -30,6 +30,9 @@ jobs:
     name: Linux engine and tests, RECOIL_DENSE_UNIT_STATE=${{ matrix.dense }}
     runs-on: ubuntu-24.04
     timeout-minutes: 240
+    env:
+      # the Rust crates against the native API headers are wasm.yml's job
+      SKIP_RUST_CHECK: '1'
     steps:
       - uses: actions/checkout@v6
         with:
