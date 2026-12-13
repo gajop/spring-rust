@@ -3,96 +3,86 @@
 #ifndef DENSE_UNIT_STATE_H
 #define DENSE_UNIT_STATE_H
 
-// A copy of every unit's moving state (position, mid position, velocity, the
-// three axes) in one array indexed by unit id, so a reader of many units
-// copies compact records instead of visiting each unit object.
+// Dense unit state: with the CMake option RECOIL_DENSE_UNIT_STATE (default
+// OFF) a unit keeps its velocity, heading, axes and middle and aim points in
+// planes, one array per field, instead of in the unit object. The planes are
+// the state: CWorldObject::speed and the CSolidObject fields are references
+// bound to the unit's slot when it is constructed (Sim/Objects/DenseSlot.h).
 //
-// Compiled only with the CMake option RECOIL_DENSE_UNIT_STATE (default OFF);
-// without it this header defines DENSE_UNIT_STATE_ONLY(...) as nothing and the
-// engine is what it was.
+// - A slot is the unit's page in unitMemPool, known from the object's address
+//   when it is constructed (also on a savegame load) and fixed for its life.
+//   A reader finds it from the unit pointer without touching the unit.
+// - The planes are static (zero until a unit takes a slot), sized MAX_UNITS
+//   and never reallocated; a slot's
+//   values are built by the unit's constructor before anything reads them, so
+//   a reused slot holds the new unit's values, never the last one's.
+// - A unit's own code (its move type's update on a worker thread included)
+//   writes only its own slot, as it wrote only its own members.
+// - Savegames: CWorldObject and CSolidObject save the values their references
+//   name (a creg serializer); features and projectiles keep theirs inside the
+//   object, under the members' names.
 //
-// The members stay the state; this is a mirror of them:
-// - CUnitHandler::UpdateUnits stores each unit after its update, with the unit
-//   in cache, which covers the move types, collisions and slow updates;
-// - the central writers (CSolidObject::Move, the direction setters,
-//   UpdateMidAndAimPos, SetPosition / SetVelocity, a unit's death) mark the
-//   unit, and a reader flushes the marked units before it reads;
-// - SPRING_DENSE_UNIT_CHECK=1 compares every unit with its record at each
-//   read and logs any difference (a writer that bypasses the marks).
-//
-// Unit ids are shuffled over [0, MAX_UNITS), so a reader's ids are scattered:
-// one record per id (80 bytes, two cache lines) is fewer lines than one plane
-// per component.
+// Without the option this header defines DENSE_UNIT_STATE_ONLY(...) as nothing
+// and the engine is what it was.
+
+#include "Sim/Objects/DenseSlot.h"
 
 #ifdef RECOIL_DENSE_UNIT_STATE
 
-#include <array>
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
-#include <vector>
+
+#include "Sim/Misc/GlobalConstants.h"
+#include "System/float4.h"
+#include "System/Sync/SyncedFloat3.h"
+#include "System/Sync/SyncedPrimitive.h"
 
 class CUnit;
 
 namespace recoil::dense {
 
-struct UnitMotion {
-	float pos[3];
-	float midPos[3];
-	float speed[3];
-	float front[3];
-	float up[3];
-	float right[3];
-	// 0 no unit, 1 alive, 2 dead (isDead) and not yet deleted
-	std::int32_t state;
-	// always 0: an 80-byte record, every one 16-byte aligned
-	std::int32_t unused;
-};
-static_assert(sizeof(UnitMotion) == 80);
+// MAX_UNITS values of T, not constructed until a unit binds its slot
+template<typename T> struct Plane {
+	union Cell {
+		T value;
+		Cell() {}
+		~Cell() {}
+	};
+	Cell cells[MAX_UNITS];
 
-class UnitState {
-public:
-	static constexpr int MAX_LISTS = 32; // ThreadPool::MAX_THREADS
-
-	void Init(std::size_t maxUnits);
-	void Kill();
-
-	// copy the unit now (its writers have run) and clear its mark
-	void Store(const CUnit* unit);
-	// a writer changed the unit: copy it at the next flush. Any thread.
-	void Mark(int unitID);
-	// the id holds no unit any more
-	void Remove(int unitID);
-	// copy every marked unit
-	void Flush();
-	// copy the unit if a writer changed it since its last copy (a read asks for just its units)
-	void Refresh(std::size_t unitID);
-
-	const UnitMotion* Records() const { return records.get(); }
-	std::size_t Size() const { return size; }
-
-	// every unit not marked against its record (a marked one is copied when read); returns the
-	// differences (logs the first ones)
-	std::size_t Check(const char* where) const;
-	static bool CheckEnabled();
-
-private:
-	std::unique_ptr<UnitMotion[]> records;
-	std::unique_ptr<std::atomic<std::uint8_t>[]> marks;
-	std::array<std::vector<int>, MAX_LISTS> marked;
-	std::size_t size = 0;
+	T& operator[](std::size_t slot) { return cells[slot].value; }
+	const T& operator[](std::size_t slot) const { return cells[slot].value; }
 };
 
-extern UnitState unitState;
+struct UnitPlanes {
+	Plane<float4> speed;
+	Plane<SyncedSshort> heading;
+	Plane<SyncedFloat3> front;
+	Plane<SyncedFloat3> right;
+	Plane<SyncedFloat3> up;
+	Plane<SyncedFloat3> mid;
+	Plane<SyncedFloat3> aim;
+};
+
+extern UnitPlanes unitPlanes;
+
+// the slot a unit is constructed in (`unit` is its unitMemPool page)
+Slot UnitSlot(const void* unit);
+// the slot of a live unit, from its pointer only
+std::size_t SlotOf(const CUnit* unit);
+
+// SPRING_DENSE_UNIT_CHECK=1: every live unit's fields are its slot's; a deleted unit's slot
+// is filled with 0xff bytes, and a unit added in it must have built every field again
+bool CheckEnabled();
+void Released(std::size_t slot);
+// SPRING_DENSE_UNIT_CHECK=1: logs `[dense-check] <where> frame=.. units=.. hash=..` over every
+// active unit's id, pos and dense fields (savegame round trip: "save" and "load" must match)
+void LogStateHash(const char* where);
+void Added(const CUnit* unit);
+// logs any unit whose fields are not its slot's; returns how many
+std::size_t Check(const char* where);
 
 } // namespace recoil::dense
-
-#define DENSE_UNIT_STATE_ONLY(...) __VA_ARGS__
-
-#else
-
-#define DENSE_UNIT_STATE_ONLY(...)
 
 #endif // RECOIL_DENSE_UNIT_STATE
 

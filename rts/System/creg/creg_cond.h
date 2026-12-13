@@ -41,6 +41,7 @@
 #define CR_REG_METADATA_TEMPLATE_1TYPED(TCls, TArg, Members)
 #define CR_REG_METADATA_TEMPLATE_2TYPED(TCls, TArg1, TArg2, Members)
 #define CR_MEMBER(Member)
+#define CR_MEMBER_AS(Name, Member)
 #define CR_IGNORED(Member)
 #define CR_MEMBER_UN(Member)
 #define CR_SETFLAG(Flag)

@@ -5,6 +5,9 @@
 #include "System/Threading/ThreadPool.h"
 
 #include "System/Misc/TracyDefs.h"
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "System/creg/ISerializer.h"
+#endif
 
 
 CR_BIND_DERIVED(CWorldObject, CObject, )
@@ -23,12 +26,29 @@ CR_REG_METADATA(CWorldObject, (
 	// the projectile system needs to know that 'pos' and 'speed' are accessible by script
 	CR_MEMBER_BEGINFLAG(CM_Config),
 		CR_MEMBER(pos),
+#ifdef RECOIL_DENSE_UNIT_STATE
+		// a projectile's speed is its own storage: explosion generators set it by this name
+		CR_MEMBER_AS("speed", ownSpeed.value),
+#else
 		CR_MEMBER(speed),
+#endif
 		CR_MEMBER(useAirLos),
 		CR_MEMBER(alwaysVisible),
 	CR_MEMBER_ENDFLAG(CM_Config),
+#ifdef RECOIL_DENSE_UNIT_STATE
+	CR_SERIALIZER(SerializeDense),
+#endif
 	CR_IGNORED(model) //FIXME
 ))
+
+#ifdef RECOIL_DENSE_UNIT_STATE
+void CWorldObject::SerializeDense(creg::ISerializer* s)
+{
+	// a unit's speed is in its slot (the one it was built in again on load)
+	if (denseSlot >= 0)
+		s->Serialize(&speed, sizeof(float4));
+}
+#endif
 
 
 void CWorldObject::SetRadiusAndHeight(const S3DModel* mdl)

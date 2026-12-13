@@ -9,7 +9,6 @@
 #include "Lua/LuaRulesParams.h"
 #include "Rendering/Models/LocalModel.hpp"
 #include "Sim/Misc/CollisionVolume.h"
-#include "Sim/Units/DenseUnitState.h"
 #include "System/Matrix44f.h"
 #include "System/type2.h"
 #include "System/Ecs/EcsMain.h"
@@ -126,6 +125,7 @@ public:
 	};
 
 	CSolidObject();
+	DENSE_UNIT_STATE_ONLY(explicit CSolidObject(recoil::dense::Slot slot);)
 	virtual ~CSolidObject() {}
 
 	void PostLoad();
@@ -143,6 +143,9 @@ public:
 	virtual void ForcedMove(const float3& newPos) = 0;
 	virtual void ForcedSpin(const float3& newDir);
 	virtual void ForcedSpin(const float3& newFrontDir, const float3& newRightDir);
+	// CSolidObject::ForcedSpin's arithmetic and stores, with the 16 values it syncs fed to
+	// CSyncChecker in their order in three calls (Sim/Units/DenseUnitState.h)
+	DENSE_UNIT_STATE_ONLY(void ForcedSpinDense(const float3& newFrontDir, const float3& newRightDir);)
 
 	virtual void UpdatePhysicalState(float eps);
 
@@ -154,7 +157,6 @@ public:
 	void UpdateMidAndAimPos() {
 		midPos = GetMidPos();
 		aimPos = GetAimPos();
-		DENSE_UNIT_STATE_ONLY(MarkDenseState();)
 	}
 	void SetMidAndAimPos(const float3& mp, const float3& ap, bool relative) {
 		SetMidPos(mp, relative);
@@ -167,7 +169,6 @@ public:
 		rightdir.x = -matrix[0]; updir.x = matrix[4]; frontdir.x = matrix[ 8];
 		rightdir.y = -matrix[1]; updir.y = matrix[5]; frontdir.y = matrix[ 9];
 		rightdir.z = -matrix[2]; updir.z = matrix[6]; frontdir.z = matrix[10];
-		DENSE_UNIT_STATE_ONLY(MarkDenseState();)
 	}
 
 	void AddHeading(short deltaHeading, bool useGroundNormal, bool useObjectNormal, float dirSmoothing) { SetHeading(heading + deltaHeading, useGroundNormal, useObjectNormal, dirSmoothing); }
@@ -310,9 +311,6 @@ public:
 
 	virtual void SetMass(float newMass);
 
-	// a unit's moving state changed outside its own update (DenseUnitState.h)
-	DENSE_UNIT_STATE_ONLY(void MarkDenseState() const;)
-
 private:
 	void SetMidPos(const float3& mp, bool relative);
 	void SetAimPos(const float3& ap, bool relative) {
@@ -368,8 +366,19 @@ public:
 	///< unrotated x-/z-size of this object, according to its footprint
 	int2 footprint = {1, 1};
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// the storage of the dense fields of an object that is not a unit (DenseSlot.h)
+	recoil::dense::Own<SyncedSshort> ownHeading;
+	recoil::dense::Own<SyncedFloat3> ownFrontdir, ownRightdir, ownUpdir, ownMidPos, ownAimPos;
+	void SerializeDense(creg::ISerializer* s);
+#endif
+
 	///< contains the same information as frontdir, but in a short signed integer
+#ifdef RECOIL_DENSE_UNIT_STATE
+	SyncedSshort& heading = recoil::dense::Bind(denseSlot, recoil::dense::Field::Heading, ownHeading, 0);
+#else
 	SyncedSshort heading = 0;
+#endif
 	///< orientation of footprint, 4 different states
 	SyncedSshort buildFacing = 0;
 
@@ -409,18 +418,29 @@ public:
 	const LocalModelPiece* hitModelPieces[2];
 
 	///< object-local {z,x,y}-axes (in WS)
+#ifdef RECOIL_DENSE_UNIT_STATE
+	SyncedFloat3& frontdir = recoil::dense::Bind(denseSlot, recoil::dense::Field::Front, ownFrontdir, FwdVector);
+	SyncedFloat3& rightdir = recoil::dense::Bind(denseSlot, recoil::dense::Field::Right, ownRightdir, -RgtVector);
+	SyncedFloat3&    updir = recoil::dense::Bind(denseSlot, recoil::dense::Field::Up, ownUpdir, UpVector);
+#else
 	SyncedFloat3 frontdir =  FwdVector;
 	SyncedFloat3 rightdir = -RgtVector;
 	SyncedFloat3    updir =   UpVector;
+#endif
 
 	///< local-space vector from pos to midPos (read from model, used to initialize midPos)
 	SyncedFloat3 relMidPos;
 	///< local-space vector from pos to aimPos (read from model, used to initialize aimPos)
 	SyncedFloat3 relAimPos;
+#ifdef RECOIL_DENSE_UNIT_STATE
+	SyncedFloat3& midPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::Mid, ownMidPos);
+	SyncedFloat3& aimPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::Aim, ownAimPos);
+#else
 	///< mid-position of model in WS, used as center of mass (etc)
 	SyncedFloat3 midPos;
 	///< aim-position of model in WS, used by weapons
 	SyncedFloat3 aimPos;
+#endif
 
 	///< current position on GroundBlockingObjectMap
 	int2 mapPos;

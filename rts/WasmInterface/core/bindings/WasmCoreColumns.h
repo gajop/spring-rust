@@ -130,7 +130,7 @@ struct Direct {
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
 	DENSE_UNIT_STATE_ONLY(
 	// read-units of only the properties in MIRRORED_FIELDS, from the dense unit
-	// state (Sim/Units/DenseUnitState.h) instead of each unit: the same values
+	// planes (Sim/Units/DenseUnitState.h) where they hold them: the same values
 	// and found bits. `ids` is the guest's i32 column, `properties` and
 	// `firstPlane` the requested properties in order; returns how many entries
 	// found any. `foundBytes`: a found byte per entry, as get-units writes,

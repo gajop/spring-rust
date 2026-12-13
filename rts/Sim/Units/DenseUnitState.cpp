@@ -4,118 +4,57 @@
 
 #ifdef RECOIL_DENSE_UNIT_STATE
 
+#include <cassert>
 #include <cstdlib>
+#include <cstdint>
 #include <cstring>
 
 #include "Sim/Misc/GlobalSynced.h"
-#include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitMemPool.h"
 #include "System/Log/ILog.h"
-#include "System/Threading/ThreadPool.h"
 
-static_assert(recoil::dense::UnitState::MAX_LISTS >= ThreadPool::MAX_THREADS);
+static_assert(UnitMemPool::NUM_PAGES() == MAX_UNITS, "one slot per unit memory page");
 
 namespace recoil::dense {
 
-UnitState unitState;
+UnitPlanes unitPlanes;
 
-namespace {
-void Copy(float (&to)[3], const float3& v)
+void* FieldStorage(int slot, Field field)
 {
-	to[0] = v.x;
-	to[1] = v.y;
-	to[2] = v.z;
-}
-
-std::int32_t StateOf(const CUnit* unit) { return unit == nullptr ? 0 : (unit->isDead ? 2 : 1); }
-} // namespace
-
-void UnitState::Init(std::size_t maxUnits)
-{
-	size = maxUnits;
-	records = std::make_unique<UnitMotion[]>(size);
-	std::memset(records.get(), 0, sizeof(UnitMotion) * size);
-	marks = std::make_unique<std::atomic<std::uint8_t>[]>(size);
-	for (std::size_t i = 0; i < size; ++i)
-		marks[i].store(0, std::memory_order_relaxed);
-	for (auto& list: marked)
-		list.clear();
-}
-
-void UnitState::Kill()
-{
-	records.reset();
-	marks.reset();
-	size = 0;
-	for (auto& list: marked)
-		list = {};
-}
-
-void UnitState::Store(const CUnit* unit)
-{
-	const auto id = static_cast<std::size_t>(unit->id);
-	if (id >= size)
-		return;
-	UnitMotion& r = records[id];
-	Copy(r.pos, unit->pos);
-	Copy(r.midPos, unit->midPos);
-	Copy(r.speed, unit->speed);
-	Copy(r.front, unit->frontdir);
-	Copy(r.up, unit->updir);
-	Copy(r.right, unit->rightdir);
-	r.state = StateOf(unit);
-	marks[id].store(0, std::memory_order_relaxed);
-}
-
-void UnitState::Mark(int unitID)
-{
-	const auto id = static_cast<std::size_t>(unitID);
-	if (id >= size)
-		return;
-	// a unit is marked by each of its writers: the plain load keeps the later ones cheap
-	if (marks[id].load(std::memory_order_relaxed) == 0 && marks[id].exchange(1, std::memory_order_relaxed) == 0)
-		marked[ThreadPool::GetThreadNum()].push_back(unitID);
-}
-
-void UnitState::Remove(int unitID)
-{
-	const auto id = static_cast<std::size_t>(unitID);
-	if (id >= size)
-		return;
-	std::memset(&records[id], 0, sizeof(UnitMotion));
-	marks[id].store(0, std::memory_order_relaxed);
-}
-
-void UnitState::Flush()
-{
-	for (auto& list: marked) {
-		for (const int id: list) {
-			if (marks[id].load(std::memory_order_relaxed) == 0)
-				continue; // stored since
-			if (const CUnit* unit = unitHandler.GetUnit(id); unit != nullptr) {
-				Store(unit);
-			} else {
-				Remove(id);
-			}
-		}
-		list.clear();
+	assert(slot >= 0 && slot < MAX_UNITS);
+	switch (field) {
+		case Field::Speed: return &unitPlanes.speed[slot];
+		case Field::Heading: return &unitPlanes.heading[slot];
+		case Field::Front: return &unitPlanes.front[slot];
+		case Field::Right: return &unitPlanes.right[slot];
+		case Field::Up: return &unitPlanes.up[slot];
+		case Field::Mid: return &unitPlanes.mid[slot];
+		case Field::Aim: return &unitPlanes.aim[slot];
+		case Field::Count: break;
 	}
+	assert(false);
+	return nullptr;
 }
 
-void UnitState::Refresh(std::size_t unitID)
+Slot UnitSlot(const void* unit)
 {
-	// the id stays in its marked list; Flush skips it (mark cleared) or copies it again
-	if (unitID >= size || marks[unitID].load(std::memory_order_relaxed) == 0)
-		return;
-	if (const CUnit* unit = unitHandler.GetUnit(unitID); unit != nullptr) {
-		Store(unit);
-	} else {
-		Remove(unitID);
-	}
+	const std::size_t offset = unitMemPool.base_offset(unit);
+	const std::size_t page = offset / UnitMemPool::PAGE_SIZE();
+	// every unit is built in a page of unitMemPool (CR_BIND_DERIVED_POOL on load)
+	assert(offset % UnitMemPool::PAGE_SIZE() == 0 && page < UnitMemPool::NUM_PAGES());
+	if (offset % UnitMemPool::PAGE_SIZE() != 0 || page >= UnitMemPool::NUM_PAGES())
+		return {};
+	return {static_cast<int>(page)};
 }
 
-bool UnitState::CheckEnabled()
+std::size_t SlotOf(const CUnit* unit)
+{
+	return unitMemPool.base_offset(unit) / UnitMemPool::PAGE_SIZE();
+}
+
+bool CheckEnabled()
 {
 	static const bool enabled = [] {
 		const char* value = std::getenv("SPRING_DENSE_UNIT_CHECK");
@@ -124,37 +63,100 @@ bool UnitState::CheckEnabled()
 	return enabled;
 }
 
-std::size_t UnitState::Check(const char* where) const
+namespace {
+std::uint64_t added = 0, reused = 0, reusedNextFrame = 0, unbuilt = 0;
+int freedFrame[MAX_UNITS];
+
+template<typename T> void Poison(Plane<T>& plane, std::size_t slot) { std::memset(static_cast<void*>(&plane[slot]), 0xff, sizeof(T)); }
+template<typename T> bool Poisoned(const Plane<T>& plane, std::size_t slot)
+{
+	const auto* bytes = reinterpret_cast<const unsigned char*>(&plane[slot]);
+	for (std::size_t i = 0; i < sizeof(T); ++i) {
+		if (bytes[i] != 0xff)
+			return false;
+	}
+	return true;
+}
+} // namespace
+
+void Released(std::size_t slot)
+{
+	if (!CheckEnabled() || slot >= std::size_t(MAX_UNITS))
+		return;
+	freedFrame[slot] = gs->frameNum + 1; // 0: never freed
+	auto& p = unitPlanes;
+	Poison(p.speed, slot); Poison(p.heading, slot); Poison(p.front, slot); Poison(p.right, slot);
+	Poison(p.up, slot); Poison(p.mid, slot); Poison(p.aim, slot);
+}
+
+void Added(const CUnit* unit)
+{
+	if (!CheckEnabled())
+		return;
+	const std::size_t slot = SlotOf(unit);
+	++added;
+	if (freedFrame[slot] != 0) {
+		++reused;
+		// freed this frame or the last (deleted in one frame's unit update, taken by the next
+		// frame's rules or the same frame's later callins)
+		if (gs->frameNum + 1 - freedFrame[slot] <= 1)
+			++reusedNextFrame;
+	}
+	const auto& p = unitPlanes;
+	if (Poisoned(p.speed, slot) || Poisoned(p.heading, slot) || Poisoned(p.front, slot) || Poisoned(p.right, slot) ||
+		Poisoned(p.up, slot) || Poisoned(p.mid, slot) || Poisoned(p.aim, slot)) {
+		++unbuilt;
+		LOG_L(L_WARNING, "[dense-check] frame=%d unit=%d slot=%u: a field still holds the deleted unit's poison",
+			gs->frameNum, unit->id, unsigned(slot));
+	}
+}
+
+void LogStateHash(const char* where)
+{
+	if (!CheckEnabled())
+		return;
+	std::uint64_t h = 1469598103934665603ull;
+	const auto mix = [&h](const void* p, std::size_t n) {
+		const auto* b = static_cast<const unsigned char*>(p);
+		for (std::size_t i = 0; i < n; ++i)
+			h = (h ^ b[i]) * 1099511628211ull;
+	};
+	const auto& units = unitHandler.GetActiveUnits();
+	for (const CUnit* u: units) {
+		mix(&u->id, sizeof(u->id));
+		mix(&u->pos, sizeof(float3));
+		mix(&u->speed, sizeof(float4));
+		mix(&u->heading, sizeof(short));
+		mix(&u->frontdir, sizeof(float3));
+		mix(&u->rightdir, sizeof(float3));
+		mix(&u->updir, sizeof(float3));
+		mix(&u->midPos, sizeof(float3));
+		mix(&u->aimPos, sizeof(float3));
+	}
+	LOG("[dense-check] %s frame=%d units=%u hash=%016llx", where, gs->frameNum, unsigned(units.size()),
+		static_cast<unsigned long long>(h));
+}
+
+std::size_t Check(const char* where)
 {
 	static std::uint64_t checks = 0, units = 0, differences = 0;
 	static int logged = 0;
 	std::size_t found = 0;
-	for (std::size_t id = 0; id < size; ++id) {
-		if (marks[id].load(std::memory_order_relaxed) != 0)
-			continue;
-		const CUnit* unit = unitHandler.GetUnit(id);
-		const UnitMotion& r = records[id];
-		UnitMotion want;
-		std::memset(&want, 0, sizeof(want));
-		if (unit != nullptr) {
-			Copy(want.pos, unit->pos);
-			Copy(want.midPos, unit->midPos);
-			Copy(want.speed, unit->speed);
-			Copy(want.front, unit->frontdir);
-			Copy(want.up, unit->updir);
-			Copy(want.right, unit->rightdir);
-			++units;
-		}
-		want.state = StateOf(unit);
-		if (std::memcmp(&want, &r, sizeof(want)) == 0)
+	for (const CUnit* unit: unitHandler.GetActiveUnits()) {
+		const std::size_t slot = SlotOf(unit);
+		++units;
+		const bool bound = slot < std::size_t(MAX_UNITS) &&
+			&unit->speed == &unitPlanes.speed[slot] && &unit->heading == &unitPlanes.heading[slot] &&
+			&unit->frontdir == &unitPlanes.front[slot] && &unit->rightdir == &unitPlanes.right[slot] &&
+			&unit->updir == &unitPlanes.up[slot] && &unit->midPos == &unitPlanes.mid[slot] &&
+			&unit->aimPos == &unitPlanes.aim[slot] && unitHandler.GetUnit(unit->id) == unit;
+		if (bound)
 			continue;
 		++found;
 		if (logged < 20) {
 			++logged;
-			LOG_L(L_WARNING, "[dense-check] %s frame=%d unit=%d state=%d/%d pos=(%f,%f,%f)/(%f,%f,%f) speed=(%f,%f,%f)/(%f,%f,%f)",
-				where, gs->frameNum, int(id), want.state, r.state,
-				want.pos[0], want.pos[1], want.pos[2], r.pos[0], r.pos[1], r.pos[2],
-				want.speed[0], want.speed[1], want.speed[2], r.speed[0], r.speed[1], r.speed[2]);
+			LOG_L(L_WARNING, "[dense-check] %s frame=%d unit=%d slot=%u: its fields are not its slot's",
+				where, gs->frameNum, unit->id, unsigned(slot));
 		}
 	}
 	++checks;
@@ -162,19 +164,14 @@ std::size_t UnitState::Check(const char* where) const
 	static int reported = -1;
 	if (gs->frameNum / 300 != reported) {
 		reported = gs->frameNum / 300;
-		LOG("[dense-check] frame=%d checks=%llu units=%llu differences=%llu", gs->frameNum,
-			static_cast<unsigned long long>(checks), static_cast<unsigned long long>(units),
-			static_cast<unsigned long long>(differences));
+		LOG("[dense-check] frame=%d checks=%llu units=%llu differences=%llu added=%llu reused=%llu reused-within-a-frame=%llu unbuilt=%llu",
+			gs->frameNum, static_cast<unsigned long long>(checks), static_cast<unsigned long long>(units),
+			static_cast<unsigned long long>(differences), static_cast<unsigned long long>(added),
+			static_cast<unsigned long long>(reused), static_cast<unsigned long long>(reusedNextFrame), static_cast<unsigned long long>(unbuilt));
 	}
 	return found;
 }
 
 } // namespace recoil::dense
-
-void CSolidObject::MarkDenseState() const
-{
-	if (id >= 0 && unitHandler.GetUnit(id) == this)
-		recoil::dense::unitState.Mark(id);
-}
 
 #endif // RECOIL_DENSE_UNIT_STATE

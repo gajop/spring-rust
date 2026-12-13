@@ -229,6 +229,19 @@ void Prefetch(std::int32_t unitID, int stage)
 		return;
 	if (stage == 0) {
 		__builtin_prefetch(&unit->pos);
+#ifdef RECOIL_DENSE_UNIT_STATE
+		// the planes, from the unit's address: naming the fields would load their references
+		const std::size_t slot = recoil::dense::SlotOf(unit);
+		const auto& planes = recoil::dense::unitPlanes;
+		__builtin_prefetch(&planes.speed[slot]);
+		__builtin_prefetch(&planes.front[slot]);
+		__builtin_prefetch(&planes.right[slot]);
+		__builtin_prefetch(&planes.up[slot]);
+		__builtin_prefetch(&planes.mid[slot]);
+		__builtin_prefetch(&planes.aim[slot]);
+		__builtin_prefetch(&planes.heading[slot]);
+		__builtin_prefetch(&unit->denseSlot);
+#else
 		__builtin_prefetch(&unit->speed);
 		__builtin_prefetch(&unit->frontdir);
 		__builtin_prefetch(&unit->rightdir);
@@ -236,6 +249,7 @@ void Prefetch(std::int32_t unitID, int stage)
 		__builtin_prefetch(&unit->midPos);
 		__builtin_prefetch(&unit->aimPos);
 		__builtin_prefetch(&unit->heading);
+#endif
 		__builtin_prefetch(&unit->moveType);
 		__builtin_prefetch(&unit->isDead);
 		__builtin_prefetch(&unit->allyteam);
@@ -266,7 +280,11 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 			math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
 			all = false;
 		} else {
+#ifdef RECOIL_DENSE_UNIT_STATE
+			unit->ForcedSpinDense(front, right);
+#else
 			unit->ForcedSpin(front, right);
+#endif
 			flags |= FLY_HEADING;
 		}
 	}
@@ -357,52 +375,43 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 	const std::uint32_t* firstPlane, std::uint32_t requested, std::uint8_t* out, std::uint8_t* found,
 	bool foundBytes)
 {
-	// only the units read are brought up to date: a write to every unit (fly-units) then a
-	// read of a few copies those few
-	auto& dense = recoil::dense::unitState;
-	const recoil::dense::UnitMotion* records = dense.Records();
-	const std::size_t size = dense.Size();
+	// velocity, middle and axes from the planes (the unit's slot, from its pointer); position
+	// and life from the unit
+	const auto& planes = recoil::dense::unitPlanes;
 	const auto id = [&](std::uint32_t i) {
 		std::int32_t value;
 		std::memcpy(&value, ids + std::size_t(i) * 4, 4);
-		return static_cast<std::uint32_t>(value);
+		return value;
 	};
-	static constexpr recoil::dense::UnitMotion none{};
 	std::uint32_t any = 0;
 	for (std::uint32_t i = 0; i < count; ++i) {
-		if (i + PREFETCH_UNIT < count) {
-			if (const std::uint32_t ahead = id(i + PREFETCH_UNIT); ahead < size) {
-				__builtin_prefetch(&records[ahead]);
-				__builtin_prefetch(reinterpret_cast<const std::uint8_t*>(&records[ahead]) + 64);
-			}
-		}
-		const std::uint32_t unitID = id(i);
-		dense.Refresh(unitID);
-		const recoil::dense::UnitMotion& r = unitID < size ? records[unitID] : none;
-		const bool exists = r.state != 0;
+		if (i + PREFETCH_UNIT < count)
+			Prefetch(id(i + PREFETCH_UNIT), 0);
+		const CUnit* unit = unitHandler.GetUnit(static_cast<unsigned int>(id(i)));
+		const std::size_t slot = unit != nullptr ? recoil::dense::SlotOf(unit) : 0;
 		std::uint32_t bits = 0;
 		for (std::uint32_t k = 0; k < requested; ++k) {
 			const Planes at{out + std::size_t(firstPlane[k]) * count * 4, count};
-			const auto vector = [&](std::uint32_t first, const float (&v)[3]) {
-				at.F32(first + 0, i, v[0]);
-				at.F32(first + 1, i, v[1]);
-				at.F32(first + 2, i, v[2]);
+			const auto vector = [&](std::uint32_t first, const float3& v) {
+				at.F32(first + 0, i, v.x);
+				at.F32(first + 1, i, v.y);
+				at.F32(first + 2, i, v.z);
 			};
 			const UnitColumn property = properties[k];
 			if (property == UnitColumn::Alive) {
-				at.I32(0, i, r.state == 1 ? 1 : 0);
-			} else if (!exists) {
+				at.I32(0, i, (unit != nullptr && !unit->isDead) ? 1 : 0);
+			} else if (unit == nullptr) {
 				continue;
 			} else if (property == UnitColumn::Position) {
-				vector(0, r.pos);
+				vector(0, unit->pos);
 			} else if (property == UnitColumn::MidPosition) {
-				vector(0, r.midPos);
+				vector(0, planes.mid[slot]);
 			} else if (property == UnitColumn::Velocity) {
-				vector(0, r.speed);
+				vector(0, planes.speed[slot]);
 			} else { // Vectors
-				vector(0, r.front);
-				vector(3, r.up);
-				vector(6, r.right);
+				vector(0, planes.front[slot]);
+				vector(3, planes.up[slot]);
+				vector(6, planes.right[slot]);
 			}
 			bits |= 1u << static_cast<std::uint32_t>(property);
 		}
@@ -412,9 +421,8 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
 		any += (bits != 0) ? 1 : 0;
 	}
-	// every record read is unmarked now, so the check covers it
-	if (dense.CheckEnabled())
-		dense.Check(foundBytes ? "get-units" : "read-units");
+	if (recoil::dense::CheckEnabled())
+		recoil::dense::Check(foundBytes ? "get-units" : "read-units");
 	return any;
 }
 #endif

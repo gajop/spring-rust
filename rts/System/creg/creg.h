@@ -479,6 +479,13 @@ public: \
 #define CR_MEMBER(Member) \
 	class_->AddMember( #Member, creg::GetType(null->Member), offsetof_creg(Type, Member), alignof(decltype(Type::Member)), (creg::ClassMemberFlag) currentMemberFlags)
 
+/** @def CR_MEMBER_AS
+ * Registers a class/struct member variable, as CR_MEMBER does, under another
+ * name (a member that keeps the value of a field which is a reference)
+ */
+#define CR_MEMBER_AS(Name, Member) \
+	class_->AddMember( Name, creg::GetType(null->Member), offsetof_creg(Type, Member), alignof(decltype(Type::Member)), (creg::ClassMemberFlag) currentMemberFlags)
+
 /** @def CR_IGNORED
  * Registers a member variable that isn't saved/loaded
  */

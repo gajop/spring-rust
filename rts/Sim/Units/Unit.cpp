@@ -10,6 +10,9 @@
 #include "UnitDefHandler.h"
 #include "UnitLoader.h"
 #include "UnitMemPool.h"
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "DenseUnitState.h"
+#endif
 #include "UnitToolTipMap.hpp"
 #include "UnitTypes/Building.h"
 #include "UnitTypes/ExtractorBuilding.h"
@@ -87,7 +90,12 @@ GlobalUnitParams globalUnitParams;
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+// its dense fields in the slot of the unitMemPool page it is built in (DenseUnitState.h)
+CUnit::CUnit(): CSolidObject(recoil::dense::UnitSlot(this))
+#else
 CUnit::CUnit(): CSolidObject()
+#endif
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(unitMemPool.alloced(this));
@@ -496,7 +504,6 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 
 	isDead = true;
 	unitChangeLog.Mark(id, CUnitChangeLog::Lifecycle);
-	DENSE_UNIT_STATE_ONLY(recoil::dense::unitState.Mark(id);)
 
 	// release attached units
 	ReleaseTransportees(attacker, selfDestruct, reclaimed);

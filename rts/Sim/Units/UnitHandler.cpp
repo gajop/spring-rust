@@ -38,6 +38,9 @@
 #include "System/Config/ConfigHandler.h"
 CONFIG(bool, UpdateWeaponVectorsMT).deprecated(true);
 CONFIG(bool, UpdateBoundingVolumeMT).deprecated(true);
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "Sim/Units/DenseUnitState.h"
+#endif
 
 
 CR_BIND(CUnitHandler, )
@@ -101,7 +104,6 @@ void CUnitHandler::Init() {
 	GeneralMoveSystem::Init();
 	UnitTrapCheckSystem::Init();
 	unitChangeLog.Init();
-	DENSE_UNIT_STATE_ONLY(recoil::dense::unitState.Init(MAX_UNITS);)
 
 	{
 		// set the global (runtime-constant) unit-limit as the sum
@@ -170,7 +172,6 @@ void CUnitHandler::Kill()
 		maxUnitRadius = 0.0f;
 	}
 	unitChangeLog.Kill();
-	DENSE_UNIT_STATE_ONLY(recoil::dense::unitState.Kill();)
 }
 
 
@@ -229,7 +230,7 @@ bool CUnitHandler::AddUnit(CUnit* unit)
 	InsertActiveUnit(unit);
 	teamHandler.Team(unit->team)->AddUnit(unit, CTeam::AddBuilt);
 	unitChangeLog.Mark(unit->id, CUnitChangeLog::All);
-	DENSE_UNIT_STATE_ONLY(recoil::dense::unitState.Mark(unit->id);)
+	DENSE_UNIT_STATE_ONLY(recoil::dense::Added(unit);)
 
 	// 0 is not a valid UnitDef id, so just use unitsByDefs[team][0]
 	// as an unsorted bin to store all units belonging to unit->team
@@ -327,7 +328,6 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam, delUnitType), delUnit);
 
 	unitChangeLog.Mark(delUnit->id, CUnitChangeLog::All);
-	DENSE_UNIT_STATE_ONLY(recoil::dense::unitState.Remove(delUnit->id);)
 	idPool.FreeID(delUnit->id, true);
 
 	units[delUnit->id] = nullptr;
@@ -335,7 +335,9 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 	entt::entity delUnitEntity = delUnit->entityReference;
 
 	CSolidObject::SetDeletingRefID(delUnit->id);
+	DENSE_UNIT_STATE_ONLY(const std::size_t delSlot = recoil::dense::SlotOf(delUnit);)
 	unitMemPool.free(delUnit);
+	DENSE_UNIT_STATE_ONLY(recoil::dense::Released(delSlot);)
 	CSolidObject::SetDeletingRefID(-1);
 
 	assert( Sim::registry.valid(delUnitEntity) );
@@ -426,8 +428,6 @@ void CUnitHandler::UpdateUnits()
 		// rate checked here, most units are not due and their move type stays untouched
 		if (((gs->frameNum + unit->id) % modInfo.unitQuadPositionUpdateRate) == 0)
 			unit->moveType->UpdateCollisionMap();
-		// every writer of this frame's movement has run; the unit is in cache
-		DENSE_UNIT_STATE_ONLY(recoil::dense::unitState.Store(unit);)
 
 		// unsynced; done on-demand when drawing unit
 		// unit->UpdateLocalModel();
@@ -435,8 +435,6 @@ void CUnitHandler::UpdateUnits()
 
 		assert(activeUnits[i] == unit);
 	}
-	// units changed by a later unit's update
-	DENSE_UNIT_STATE_ONLY(recoil::dense::unitState.Flush();)
 
 	static std::array<unsigned int, MAX_UNITS> physicalStateChanges;
 

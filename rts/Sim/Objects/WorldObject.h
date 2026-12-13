@@ -8,6 +8,7 @@
 #include "System/Transform.hpp"
 #include "System/Threading/ThreadPool.h"
 #include "System/SpringMath.h"
+#include "Sim/Objects/DenseSlot.h"
 
 struct S3DModel;
 
@@ -33,6 +34,22 @@ public:
 		SetPosition(pos);
 		SetVelocity(spd);
 	}
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// a unit: its dense fields in `slot` (Sim/Units/DenseUnitState.h)
+	explicit CWorldObject(recoil::dense::Slot slot): denseSlot(slot.index) {}
+	// a copy (a projectile's draw snapshot) keeps its speed in itself, never in a slot;
+	// it copies every member, as the implicit copy did
+	CWorldObject(const CWorldObject& o)
+		: CObject(o), id(o.id), tempNum(o.tempNum), preFrameTra(o.preFrameTra), pos(o.pos)
+		, speed(recoil::dense::Bind(-1, recoil::dense::Field::Speed, ownSpeed, o.speed))
+		, buildeeRadius(o.buildeeRadius), radius(o.radius), height(o.height), sqRadius(o.sqRadius)
+		, useAirLos(o.useAirLos), alwaysVisible(o.alwaysVisible), drawFlag(o.drawFlag)
+		, previousDrawFlag(o.previousDrawFlag), model(o.model), drawRadius(o.drawRadius)
+		, mtTempNum(o.mtTempNum)
+	{}
+	CWorldObject& operator=(const CWorldObject&) = delete;
+	void SerializeDense(creg::ISerializer* s);
+#endif
 
 	virtual ~CWorldObject() {}
 
@@ -78,13 +95,22 @@ public:
 	inline void SetMtTempNum(int value) { mtTempNum[ThreadPool::GetThreadNum()] = value; }
 
 public:
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// the dense planes' slot (a unit), or -1: the fields below live in the object
+	const int denseSlot = -1;
+	recoil::dense::Own<float4> ownSpeed;
+#endif
 	int id = -1;
 	int tempNum = 0;            ///< used to check if object has already been processed (in QuadField queries, etc)
 
 	Transform preFrameTra;      ///< used for interpolation
 
 	float3 pos;                 ///< position of the very bottom of the object
+#ifdef RECOIL_DENSE_UNIT_STATE
+	float4& speed = recoil::dense::Bind(denseSlot, recoil::dense::Field::Speed, ownSpeed);
+#else
 	float4 speed;               ///< current velocity vector (elmos/frame), .w = |velocity|
+#endif
 
 	float buildeeRadius = 0.f;	///< used for build, repair, reclaim, capture, resurrect
 	float radius = 0.0f;        ///< used for collisions

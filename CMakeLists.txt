@@ -324,7 +324,7 @@ option(RECOIL_FRAME_STAGE_PROFILE "Compile the diagnostic frame stage clocks" OF
 if(RECOIL_FRAME_STAGE_PROFILE)
 	add_definitions(-DRECOIL_FRAME_STAGE_PROFILE)
 endif()
-option(RECOIL_DENSE_UNIT_STATE "Keep a dense copy of every unit's moving state for bulk readers (rts/Sim/Units/DenseUnitState.h)" OFF)
+option(RECOIL_DENSE_UNIT_STATE "Keep every unit's velocity, axes, heading and mid/aim points in planes indexed by unit slot (rts/Sim/Units/DenseUnitState.h)" OFF)
 if(RECOIL_DENSE_UNIT_STATE)
 	add_definitions(-DRECOIL_DENSE_UNIT_STATE)
 endif()
