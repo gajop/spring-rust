@@ -8,8 +8,12 @@ CUnitChangeLog unitChangeLog;
 
 void CUnitChangeLog::Init()
 {
-	ring.assign(CAPACITY, Entry{-1, 0});
-	lastEntry.clear();
+	for (Ring& ring: rings) {
+		ring.entries.assign(CAPACITY, Entry{-1, 0, 0});
+		ring.written = 0;
+		ring.dropped = 0;
+		ring.lastEntry.clear();
+	}
 	slot.clear();
 	slotted.clear();
 	head = 1;
@@ -23,21 +27,36 @@ void CUnitChangeLog::Kill()
 
 void CUnitChangeLog::MarkSlow(int unitID, std::uint32_t kinds)
 {
-	if (ring.empty())
-		ring.assign(CAPACITY, Entry{-1, 0});
+	for (int r = 0; r < RINGS; ++r) {
+		if ((kinds & RING_KINDS[r]) != 0)
+			MarkIn(r, unitID, kinds & RING_KINDS[r]);
+	}
+}
+
+void CUnitChangeLog::MarkIn(int r, int unitID, std::uint32_t kinds)
+{
+	Ring& ring = rings[r];
+	if (ring.entries.empty())
+		ring.entries.assign(CAPACITY, Entry{-1, 0, 0});
 	const auto index = static_cast<std::size_t>(unitID);
-	if (lastEntry.size() <= index)
-		lastEntry.resize(index + 1, 0);
+	if (ring.lastEntry.size() <= index)
+		ring.lastEntry.resize(index + 1, 0);
 
 	// widen the unit's last entry while no reader has read past it and the
 	// ring still holds it; otherwise the change needs an entry of its own
-	const std::uint64_t last = lastEntry[index];
-	if (last != 0 && last >= consumed && head - last <= CAPACITY) {
-		ring[last & (CAPACITY - 1)].kinds |= kinds;
-		return;
+	const std::uint64_t last = ring.lastEntry[index];
+	if (last != 0 && ring.written - (last - 1) <= CAPACITY) {
+		Entry& entry = ring.entries[(last - 1) & (CAPACITY - 1)];
+		if (entry.seq >= consumed) {
+			entry.kinds |= kinds;
+			return;
+		}
 	}
-	ring[head & (CAPACITY - 1)] = Entry{unitID, kinds};
-	lastEntry[index] = head;
+	Entry& slotEntry = ring.entries[ring.written & (CAPACITY - 1)];
+	if (ring.written >= CAPACITY)
+		ring.dropped = slotEntry.seq;
+	slotEntry = Entry{unitID, kinds, head};
+	ring.lastEntry[index] = ++ring.written;
 	++head;
 }
 
@@ -46,31 +65,49 @@ CUnitChangeLog::Read CUnitChangeLog::Collect(std::uint64_t cursor, std::uint32_t
 {
 	count = 0;
 	next = head;
-	if (cursor == 0 || cursor > head || head - cursor > CAPACITY) {
+	bool lost = (cursor == 0 || cursor > head);
+	for (int r = 0; r < RINGS && !lost; ++r)
+		lost = (mask & RING_KINDS[r]) != 0 && rings[r].dropped >= cursor;
+	if (lost) {
 		consumed = std::max(consumed, head);
 		return Read::Lost;
 	}
 
 	std::uint32_t distinct = 0;
-	for (std::uint64_t seq = cursor; seq < head; ++seq) {
-		const Entry& entry = ring[seq & (CAPACITY - 1)];
-		const std::uint32_t matched = entry.kinds & mask;
-		if (matched == 0 || entry.unit < 0)
+	for (int r = 0; r < RINGS; ++r) {
+		if ((mask & RING_KINDS[r]) == 0)
 			continue;
-		const auto index = static_cast<std::size_t>(entry.unit);
-		if (slot.size() <= index)
-			slot.resize(index + 1, 0);
-		if (slot[index] != 0) {
-			if (slot[index] <= capacity && kinds != nullptr)
-				kinds[slot[index] - 1] |= matched;
-			continue;
+		const Ring& ring = rings[r];
+		// the first held entry at or after the cursor: sequences rise with the position
+		std::uint64_t lo = ring.written > CAPACITY ? ring.written - CAPACITY : 0;
+		std::uint64_t hi = ring.written;
+		while (lo < hi) {
+			const std::uint64_t mid = lo + (hi - lo) / 2;
+			if (ring.entries[mid & (CAPACITY - 1)].seq < cursor)
+				lo = mid + 1;
+			else
+				hi = mid;
 		}
-		slot[index] = ++distinct;
-		slotted.push_back(entry.unit);
-		if (distinct <= capacity) {
-			units[distinct - 1] = entry.unit;
-			if (kinds != nullptr)
-				kinds[distinct - 1] = matched;
+		for (std::uint64_t pos = lo; pos < ring.written; ++pos) {
+			const Entry& entry = ring.entries[pos & (CAPACITY - 1)];
+			const std::uint32_t matched = entry.kinds & mask;
+			if (matched == 0 || entry.unit < 0)
+				continue;
+			const auto index = static_cast<std::size_t>(entry.unit);
+			if (slot.size() <= index)
+				slot.resize(index + 1, 0);
+			if (slot[index] != 0) {
+				if (slot[index] <= capacity && kinds != nullptr)
+					kinds[slot[index] - 1] |= matched;
+				continue;
+			}
+			slot[index] = ++distinct;
+			slotted.push_back(entry.unit);
+			if (distinct <= capacity) {
+				units[distinct - 1] = entry.unit;
+				if (kinds != nullptr)
+					kinds[distinct - 1] = matched;
+			}
 		}
 	}
 	for (const std::int32_t unit: slotted)

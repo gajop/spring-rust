@@ -24,6 +24,11 @@
 // entry however often it changes. Marks are conservative: a reader may be told
 // of a change that left the value as it was, never miss one.
 //
+// Kinds that change for many units every frame (weapon states, piece
+// transforms) have rings of their own, numbered from the same sequence: a
+// reader walks only the rings of the kinds it asks for, so they do not slow
+// the readers of the rare kinds.
+//
 // Sim thread only.
 class CUnitChangeLog {
 public:
@@ -52,7 +57,11 @@ public:
 		All = (1u << 9) - 1,
 	};
 
+	// entries a ring holds
 	static constexpr std::uint32_t CAPACITY = 1u << 17;
+	// the kinds of each ring
+	static constexpr int RINGS = 3;
+	static constexpr std::uint32_t RING_KINDS[RINGS] = {All & ~(WeaponStates | Pieces), WeaponStates, Pieces};
 
 	void Init();
 	void Kill();
@@ -86,18 +95,29 @@ public:
 
 private:
 	void MarkSlow(int unitID, std::uint32_t kinds);
+	void MarkIn(int ring, int unitID, std::uint32_t kinds);
 
 	struct Entry {
 		std::int32_t unit;
 		std::uint32_t kinds;
+		std::uint64_t seq;
 	};
 
-	std::vector<Entry> ring;
-	// per unit ID: the sequence of its latest entry, 0 for none
-	std::vector<std::uint64_t> lastEntry;
+	struct Ring {
+		std::vector<Entry> entries;
+		// entries ever written; the ring holds the last CAPACITY of them
+		std::uint64_t written = 0;
+		// the sequence of the latest entry the ring has overwritten, 0 for none
+		std::uint64_t dropped = 0;
+		// per unit ID: the position + 1 of its latest entry, 0 for none
+		std::vector<std::uint64_t> lastEntry;
+	};
+
+	Ring rings[RINGS];
 	// per unit ID, while collecting: the output slot + 1 in the current collection
 	std::vector<std::uint32_t> slot;
 	std::vector<std::int32_t> slotted;
+	// the sequence the next entry gets: >= 1, so cursor 0 means "never read"
 	std::uint64_t head = 1;
 	// the highest cursor any reader has been given: entries below it have been
 	// read by someone, so a later change needs an entry of its own
