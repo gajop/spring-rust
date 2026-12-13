@@ -41,7 +41,8 @@ CR_REG_METADATA(CExpGenSpawnable, (
 		CR_MEMBER(animParams2),
 		CR_MEMBER(animParams3),
 		CR_MEMBER(animParams4),
-	CR_MEMBER_ENDFLAG(CM_Config)
+	CR_MEMBER_ENDFLAG(CM_Config),
+	CR_IGNORED(drawCopy) // a draw snapshot's marker, never saved
 ))
 
 decltype(CExpGenSpawnable::spawnables) CExpGenSpawnable::spawnables = {};
