@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/Misc/CollisionMesh.h"
+#include "Sim/Misc/OpticalLayers.h"
+#include "Sim/Misc/OpticalSlices.h"
 #include "System/Misc/SpringTime.h"
 
 #include <vector>
@@ -10,9 +12,9 @@
 InitSpringTime ist;
 
 // a closed unit cube, 0..1 on each axis
-static CollisionMesh Cube()
+static CollisionMesh Cube(float size = 1.0f)
 {
-	const std::vector<float3> v = {
+	std::vector<float3> v = {
 		{0,0,0}, {1,0,0}, {1,1,0}, {0,1,0},
 		{0,0,1}, {1,0,1}, {1,1,1}, {0,1,1},
 	};
@@ -21,6 +23,8 @@ static CollisionMesh Cube()
 		0,4,5, 0,5,1,  3,2,6, 3,6,7,
 		0,3,7, 0,7,4,  1,5,6, 1,6,2,
 	};
+	for (auto& point: v)
+		point *= size;
 	return CollisionMesh::Build(v, i);
 }
 
@@ -64,4 +68,104 @@ TEST_CASE("CollisionMesh")
 		CHECK(planes.Intersect({0.0f, 0.0f, 500.0f}, {0.0f, 0.0f, 0.0f}, nullptr));
 		CHECK_FALSE(planes.Intersect({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 9.0f}, nullptr));
 	}
+}
+
+TEST_CASE("Optical layers preserve every eye and only skip fully shadowed boxes") {
+	OpticalLayers layers;
+	for (int y = -6; y <= 6; ++y) {
+		for (int x = -6; x <= 6; ++x)
+			layers.observers.push_back({int(layers.observers.size()), {x * 130.0f, y * 90.0f, 3000.0f}});
+	}
+	layers.Build();
+	REQUIRE(layers.groups.size() > 1);
+	REQUIRE(layers.groups.front().after == layers.groups.size());
+	std::vector<int> visited(layers.observers.size());
+	unsigned culled = 0;
+	for (unsigned i = 0; i < layers.groups.size(); ++i) {
+		const auto& group = layers.groups[i];
+		REQUIRE(group.after > i);
+		REQUIRE(group.after <= layers.groups.size());
+		if (group.after == i + 1) {
+			for (unsigned j = group.begin; j < group.end; ++j)
+				++visited.at(layers.observers[j].id);
+		}
+		for (int height = -10; height <= 10; ++height) {
+			const float3 target(120, height * 200.0f, -3000);
+			if (!group.InsideShadow(target, ZeroVector, 640.0f))
+				continue;
+			++culled;
+			for (unsigned j = group.begin; j < group.end; ++j) {
+				const float3 ray = layers.observers[j].eye - target;
+				const float t = std::clamp(-target.dot(ray) / ray.SqLength(), 0.0f, 1.0f);
+				REQUIRE((target + ray * t).SqLength() < 640.0f * 640.0f);
+			}
+		}
+	}
+	REQUIRE(culled > 0);
+	for (int count: visited)
+		REQUIRE(count == 1);
+	const auto& root = layers.groups.front();
+	REQUIRE_FALSE(root.InsideShadow({0, 0, -3000}, ZeroVector, 100.0f));
+	REQUIRE_FALSE(root.InsideShadow(root.center, ZeroVector, 640.0f));
+	layers.Reset();
+	layers.Build();
+	REQUIRE(layers.groups.empty());
+}
+
+TEST_CASE("Optical sections prove only complete shadows outside the inscribed sphere")
+{
+	const CollisionMesh cube = Cube(1000.0f);
+	const OpticalSlices slices(cube, {500, 500, 500}, 450);
+	const float3 half(40, 60, 100);
+	CHECK(slices.Blocks({100, 850, -1000}, {100, 850, 2000}, half));
+	CHECK_FALSE(slices.Blocks({100, 850, -1000}, {100, 850, -50}, half));
+	CHECK_FALSE(slices.Blocks({100, 850, -1000}, {100, 850, 2000}, {600, 600, 100}));
+	CHECK_FALSE(slices.Blocks({500, 500, 500}, {100, 850, 800}, half));
+	unsigned skipped = 0;
+	for (int axis = 0; axis < 3; ++axis) {
+		for (int i = -10; i <= 20; ++i) {
+			for (int j = -10; j <= 20; ++j) {
+				float3 target(500, 500, 500);
+				float3 center(500, 500, 500);
+				target[axis] = (i % 2 == 0) ? -1000 : 2000;
+				center[axis] = 1000 - target[axis];
+				target[(axis + 1) % 3] = i * 100;
+				center[(axis + 2) % 3] = j * 100;
+				if (!slices.Blocks(target, center, half))
+					continue;
+				++skipped;
+				for (int k = 0; k < 8; ++k) {
+					const float3 corner((k&1) ? 40 : -40, (k&2) ? 60 : -60, (k&4) ? 100 : -100);
+					REQUIRE(cube.Intersect(center + corner, target, nullptr));
+				}
+			}
+		}
+	}
+	REQUIRE(skipped > 1000);
+}
+
+TEST_CASE("A reentrant edge remains visible through an optical slice")
+{
+	// L-shaped extrusion, missing its upper-right quarter.
+	std::vector<float3> v;
+	for (float z: {0.0f, 1000.0f}) {
+		for (float3 p: {float3(0, 0, z), float3(1000, 0, z), float3(1000, 500, z),
+		                float3(500, 500, z), float3(500, 1000, z), float3(0, 1000, z)})
+			v.push_back(p);
+	}
+	std::vector<uint32_t> indices = {
+		0, 3, 1, 1, 3, 2, 0, 5, 3, 3, 5, 4,
+		6, 7, 9, 7, 8, 9, 6, 9, 11, 9, 10, 11,
+	};
+	for (unsigned i = 0; i < 6; ++i) {
+		const unsigned j = (i + 1) % 6;
+		indices.insert(indices.end(), {i, j, j + 6, i, j + 6, i + 6});
+	}
+	const auto shape = CollisionMesh::Build(v, indices);
+	const OpticalSlices slices(shape, {250, 250, 500}, 200);
+	const float3 half(60, 60, 60);
+	CHECK(slices.Blocks({250, 800, -1000}, {250, 800, 2000}, half));
+	CHECK(slices.Blocks({800, 250, -1000}, {800, 250, 2000}, half));
+	CHECK_FALSE(slices.Blocks({800, 800, -1000}, {800, 800, 2000}, half));
+	CHECK_FALSE(slices.Blocks({500, 800, -1000}, {500, 800, 2000}, half));
 }

@@ -21,6 +21,7 @@
  * float32[3 * vertexCount] positions in model space, uint32[3 * triangleCount] indices.
  */
 class CollisionMesh {
+	friend class OpticalSlices;
 public:
 	struct Hit {
 		float t = 0.0f;   ///< fraction along the segment, 0 at its start and 1 at its end

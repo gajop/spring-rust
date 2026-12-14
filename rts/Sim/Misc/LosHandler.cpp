@@ -3,7 +3,13 @@
 #include "System/SimRenderState.h"
 #include "LosHandler.h"
 
+#include <map>
+
+#include "Game/GameSetup.h"
 #include "Game/TraceRay.h"
+#include "Sim/Misc/OpticalSlices.h"
+#include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -25,6 +31,9 @@
 
 
 
+// Rebuilt from the feature definitions of the current match only.
+static std::map<int, OpticalSlices> opticalSlices;
+
 CR_BIND(CLosHandler, )
 
 // ILosTypes aren't creg'ed cause they repopulate themselves in case of loading a saved game
@@ -36,8 +45,9 @@ CR_REG_METADATA(CLosHandler,(
 	CR_IGNORED(synced_),
 
 	CR_MEMBER(globalLOS),
-	CR_IGNORED(opticalObservers),
-	CR_IGNORED(opticalReach),
+	CR_IGNORED(optical),
+	CR_IGNORED(opticalAudit),
+	CR_IGNORED(auditCover),
 	CR_IGNORED(los),
 	CR_IGNORED(airLos),
 	CR_IGNORED(radar),
@@ -739,9 +749,16 @@ void CLosHandler::Init()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	globalLOS.fill(false);
-	opticalReach.fill(0.0f);
-	for (auto& observers: opticalObservers)
-		observers.clear();
+	opticalSlices.clear();
+	opticalAudit = {};
+	auditCover = false;
+	if (gameSetup != nullptr) {
+		const auto& options = CGameSetup::GetModOptions();
+		const auto option = options.find("loscoveraudit");
+		auditCover = (option != options.end() && option->second == "1");
+	}
+	for (auto& layer: optical)
+		layer.Reset();
 
 	baseRadarErrorSize = defBaseRadarErrorSize;
 	baseRadarErrorMult = defBaseRadarErrorMult;
@@ -771,6 +788,9 @@ void CLosHandler::Init()
 void CLosHandler::Kill()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	for (auto& layer: optical)
+		layer = {};
+	opticalSlices.clear();
 	los.Kill();
 	airLos.Kill();
 	radar.Kill();
@@ -888,12 +908,29 @@ void CLosHandler::Update()
 		lt->Update();
 	});
 
+	if (auditCover && opticalAudit.queries != 0) {
+		size_t reserved = 0;
+		for (const auto& layer: optical)
+			reserved += layer.ReservedBytes();
+		size_t sliceBytes = 0;
+		for (const auto& entry: opticalSlices)
+			sliceBytes += entry.second.ReservedBytes();
+		LOG("[cover-audit] queries=%u groups=%u skipped=%u visits=%u reference=%u mismatches=%u reserved=%zu slices=%zu",
+			opticalAudit.queries, opticalAudit.groups, opticalAudit.skipped, opticalAudit.visited,
+			opticalAudit.reference, opticalAudit.mismatches, reserved, sliceBytes);
+		opticalAudit = {};
+	}
 	if (featureHandler.GetLosOccluders().empty())
 		return;
 
-	opticalReach.fill(0.0f);
-	for (auto& observers: opticalObservers)
-		observers.clear();
+	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
+		const FeatureDef& def = *feature->def;
+		const CollisionMesh* mesh = feature->collisionVolume.GetMesh();
+		if (def.opticalCoreRadius > 0.5f && mesh != nullptr)
+			opticalSlices.try_emplace(def.id, *mesh, def.opticalCoreCenter, def.opticalCoreRadius);
+	}
+	for (auto& layer: optical)
+		layer.Reset();
 
 	for (const CUnit* unit: activeUnits) {
 		if (unit->isDead || unit->beingBuilt)
@@ -904,14 +941,58 @@ void CLosHandler::Update()
 			continue;
 
 		const float3 eye = unit->midPos + UpVector * unit->unitDef->losHeight;
-		opticalObservers[unit->allyteam].push_back({unit->id, eye});
-		float& reach = opticalReach[unit->allyteam];
+		optical[unit->allyteam].observers.push_back({unit->id, eye});
+		float& reach = optical[unit->allyteam].reach;
 		// Account for both square edges and the rasterised circle's outer fringe.
 		if (ground != nullptr)
 			reach = std::max(reach, float((ground->radius + 3) * los.mipDiv));
 		if (air != nullptr)
 			reach = std::max(reach, float((air->radius + 3) * airLos.mipDiv));
 	}
+	for (auto& layer: optical)
+		layer.Build();
+}
+
+enum class GroupSight { Blocked, Clear, Uncertain };
+
+static GroupSight ClassifyGroup(const OpticalLayers::Group& group, const float3& target)
+{
+	bool clear = true;
+	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
+		const CollisionVolume& volume = feature->collisionVolume;
+		const FeatureDef& def = *feature->def;
+		const CollisionMesh* mesh = volume.GetMesh();
+		if (mesh == nullptr || volume.IgnoreHits() || volume.DefaultToPieceTree() || feature->IsInVoid()) {
+			clear = false;
+			continue;
+		}
+
+		const CMatrix44f& transform = feature->GetTransformMatrixRef(true);
+		if (def.opticalCoreRadius > 0.0f && group.InsideShadow(target, transform.Mul(def.opticalCoreCenter), def.opticalCoreRadius))
+			return GroupSight::Blocked;
+
+		const CMatrix44f inv = transform.InvertAffine();
+		const float3 half = float3::fabs(inv.GetX()) * group.halfSize.x
+		                  + float3::fabs(inv.GetY()) * group.halfSize.y
+		                  + float3::fabs(inv.GetZ()) * group.halfSize.z;
+		const float3 eye = inv.Mul(group.center);
+		const float3 end = inv.Mul(target);
+		// Above or beside the obstacle, descent cannot help. The regular
+		// search still verifies range and the first clear observer.
+		const float3 lo = float3::min(end, eye - half);
+		const float3 hi = float3::max(end, eye + half);
+		const float3 mins = mesh->GetMins();
+		const float3 maxs = mesh->GetMaxs();
+		if (lo.x > maxs.x || lo.y > maxs.y || lo.z > maxs.z ||
+		    hi.x < mins.x || hi.y < mins.y || hi.z < mins.z)
+			continue;
+
+		clear = false;
+		const auto it = opticalSlices.find(def.id);
+		if (it != opticalSlices.end() && it->second.source == mesh && it->second.Blocks(end, eye, half))
+			return GroupSight::Blocked;
+	}
+	return clear ? GroupSight::Clear : GroupSight::Uncertain;
 }
 
 bool CLosHandler::OpticalSight(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const
@@ -925,32 +1006,70 @@ bool CLosHandler::OpticalSight(const CUnit* unit, int allyTeam, const ILosType& 
 	if (!currentCovered && !nextCovered)
 		return false;
 
-	const auto& observers = opticalObservers[allyTeam];
+	const auto& layer = optical[allyTeam];
 	const float3 target = unit->midPos;
 	const float3 targetNext = target + unit->speed;
-	const float reach = opticalReach[allyTeam] + (target - unit->pos).Length2D();
+	const float reach = layer.reach + (target - unit->pos).Length2D();
 	// Common case: every sightline that could reach the target misses the cover.
 	if ((currentCovered && !TraceRay::MayHaveCover(target, reach)) ||
 	    (nextCovered && !TraceRay::MayHaveCover(targetNext, reach)))
 		return true;
 
-	for (const auto& [id, eye]: observers) {
-		const CUnit* observer = unitHandler.GetUnit(id);
-		if (observer == nullptr || observer->allyteam != allyTeam || observer->isDead || observer->beingBuilt)
-			continue;
-		const SLosInstance* instance = observer->los[sight.type];
-		if (instance == nullptr)
-			continue;
+	const auto visible = [&](unsigned begin, unsigned end, unsigned* visits) {
+		for (unsigned i = begin; i < end; ++i) {
+			if (visits != nullptr)
+				++*visits;
+			const auto& [id, eye] = layer.observers[i];
+			const CUnit* observer = unitHandler.GetUnit(id);
+			if (observer == nullptr || observer->allyteam != allyTeam || observer->isDead || observer->beingBuilt)
+				continue;
+			const SLosInstance* instance = observer->los[sight.type];
+			if (instance == nullptr)
+				continue;
 
-		if (currentCovered && sight.InstanceCovers(*instance, unit->pos) &&
-		    !TraceRay::BlockedByCover(eye, target))
-			return true;
-		if (nextCovered && sight.InstanceCovers(*instance, next) &&
-		    !TraceRay::BlockedByCover(eye, targetNext))
-			return true;
+			if (currentCovered && sight.InstanceCovers(*instance, unit->pos) && !TraceRay::BlockedByCover(eye, target))
+				return true;
+			if (nextCovered && sight.InstanceCovers(*instance, next) && !TraceRay::BlockedByCover(eye, targetNext))
+				return true;
+		}
+		return false;
+	};
+
+	const auto query = [&]() {
+		unsigned* visits = auditCover ? &opticalAudit.visited : nullptr;
+		if (layer.groups.empty())
+			return visible(0, layer.observers.size(), visits);
+
+		for (unsigned i = 0; i < layer.groups.size();) {
+			const auto& group = layer.groups[i];
+			if (auditCover)
+				++opticalAudit.groups;
+			const GroupSight now = currentCovered ? ClassifyGroup(group, target) : GroupSight::Blocked;
+			const GroupSight future = nextCovered ? ClassifyGroup(group, targetNext) : GroupSight::Blocked;
+			if (now == GroupSight::Blocked && future == GroupSight::Blocked) {
+				if (auditCover)
+					opticalAudit.skipped += group.end - group.begin;
+				i = group.after;
+				continue;
+			}
+			if (i + 1 < group.after && (now == GroupSight::Uncertain || future == GroupSight::Uncertain)) {
+				++i;
+				continue;
+			}
+			if (visible(group.begin, group.end, visits))
+				return true;
+			i = group.after;
+		}
+		return false;
+	};
+
+	const bool result = query();
+	if (auditCover) {
+		++opticalAudit.queries;
+		const bool reference = visible(0, layer.observers.size(), &opticalAudit.reference);
+		opticalAudit.mismatches += (reference != result);
 	}
-
-	return false;
+	return result;
 }
 
 void CLosHandler::UpdateHeightMapSynced(SRectangle rect)

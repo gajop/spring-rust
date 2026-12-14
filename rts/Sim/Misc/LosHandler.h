@@ -10,6 +10,7 @@
 
 #include "Map/Ground.h"
 #include "Sim/Misc/LosMap.h"
+#include "Sim/Misc/OpticalLayers.h"
 #include "Sim/Objects/WorldObject.h"
 #include "Sim/Units/Unit.h"
 #include "System/type2.h"
@@ -330,12 +331,13 @@ private:
 	std::array<bool, MAX_TEAMS> globalLOS;
 private:
 	bool OpticalSight(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const;
-	struct OpticalObserver {
-		int id;
-		float3 eye;
+	std::array<OpticalLayers, MAX_TEAMS> optical;
+	// Only enabled by the synced test option. Counts cannot affect visibility.
+	struct Audit {
+		unsigned queries = 0, groups = 0, skipped = 0, visited = 0, reference = 0, mismatches = 0;
 	};
-	std::array<std::vector<OpticalObserver>, MAX_TEAMS> opticalObservers;
-	std::array<float, MAX_TEAMS> opticalReach = {};
+	mutable Audit opticalAudit;
+	bool auditCover = false;
 
 	static constexpr float defBaseRadarErrorSize = 96.0f;
 	static constexpr float defBaseRadarErrorMult =  2.0f;
