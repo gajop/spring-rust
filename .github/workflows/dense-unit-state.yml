@@ -44,6 +44,13 @@ on:
       - 'test/engine/WasmInterface/TestWasmColumns.cpp'
       - 'test/engine/WasmInterface/TestWasmSyncedJobs.cpp'
       - 'CMakeLists.txt'
+      - 'rts/Game/WaitCommandsAI.*'
+      - 'rts/Rendering/CommandDrawer.*'
+      - 'rts/Sim/Misc/QuadField.*'
+      - 'rts/System/SimRenderBridge.h'
+      - 'rts/System/SimRenderCensus.h'
+      - 'test/engine/Sim/Misc/testQuadField.cpp'
+      - 'tools/ci/change_log_writes.py'
       - '.github/workflows/dense-unit-state.yml'
   pull_request:
     paths:
@@ -81,6 +88,13 @@ on:
       - 'test/engine/WasmInterface/TestWasmColumns.cpp'
       - 'test/engine/WasmInterface/TestWasmSyncedJobs.cpp'
       - 'CMakeLists.txt'
+      - 'rts/Game/WaitCommandsAI.*'
+      - 'rts/Rendering/CommandDrawer.*'
+      - 'rts/Sim/Misc/QuadField.*'
+      - 'rts/System/SimRenderBridge.h'
+      - 'rts/System/SimRenderCensus.h'
+      - 'test/engine/Sim/Misc/testQuadField.cpp'
+      - 'tools/ci/change_log_writes.py'
       - '.github/workflows/dense-unit-state.yml'
 jobs:
   build-and-test:
@@ -96,6 +110,8 @@ jobs:
         with:
           fetch-depth: 0
           submodules: recursive
+      - name: Writes the change log would miss
+        run: python3 tools/ci/change_log_writes.py
       - name: Build, OFF
         run: ./docker-build-v2/build.sh --build-dir build-dense-OFF linux -DRECOIL_DENSE_UNIT_STATE=OFF
       - name: Build, ON

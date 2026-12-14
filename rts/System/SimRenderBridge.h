@@ -516,7 +516,9 @@ struct PlayerSnap {
 };
 
 struct WaitCommandSnap {
+	// the key the queues' CMD_WAIT carries, and the unit of a unit's own timer (-1: shared)
 	int key = 0;
+	int unit = -1;
 	std::string stateText;
 	std::vector<int> targets;
 };

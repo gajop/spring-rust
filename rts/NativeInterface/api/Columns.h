@@ -22,7 +22,11 @@ extern "C" {
 // success, else InvalidArgument (a shape or argument the call refuses),
 // BufferOverflow (`count` is how many values, or for units-changed units, the
 // call needs) or InvalidState (units-changed: the history is gone; the cursor
-// moved on). NotAvailable: the engine is not running a game.
+// moved on). NotAvailable: the engine is not running a game. PermissionDenied:
+// a synced-only call (set-units, fly-units, set-units-rules-param,
+// nearest-enemies, cus-operations; the Wasm imports a synced module alone may
+// link) made outside a synced native module's callin, refused before it does
+// anything.
 // ============================================================================
 
 struct ColumnsResult {

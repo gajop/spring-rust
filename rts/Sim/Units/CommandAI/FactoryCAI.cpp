@@ -314,7 +314,8 @@ void CFactoryCAI::InsertBuildCommand(CCommandQueue::const_iterator& it,
 bool CFactoryCAI::RemoveBuildCommand(CCommandQueue::const_iterator& it)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	Command& cmd = commandQue.Mutable(it);
+	const auto edit = commandQue.Edit(it);
+	Command& cmd = *edit;
 	const auto boi = buildOptions.find(cmd.GetID());
 	if (boi != buildOptions.end()) {
 		boi->second--;
@@ -383,7 +384,8 @@ void CFactoryCAI::SlowUpdate()
 	CFactory* fac = static_cast<CFactory*>(owner);
 
 	while (!commandQue.empty()) {
-		Command& c = commandQue.MutableFront();
+		const auto edit = commandQue.EditFront();
+		Command& c = *edit;
 
 		const size_t oldQueueSize = commandQue.size();
 

@@ -2639,9 +2639,13 @@ static WeaponStateSet SetSingleWeaponState(CWeapon* weapon, const char* key, flo
 				return WeaponStateSet::InvalidValue;
 			weapon->reloadTime = frames;
 		} break;
-		case hashString("reaimTime"):
-			weapon->reaimTime = std::max(1, static_cast<int>(value));
-			break;
+		case hashString("reaimTime"): {
+			// frames, as an int (ReloadFrameFrom's range)
+			int frames;
+			if (!CWeapon::ReloadFrameFrom(value, frames))
+				return WeaponStateSet::InvalidValue;
+			weapon->reaimTime = std::max(1, frames);
+		} break;
 		case hashString("accuracy"):
 			weapon->accuracyError = value;
 			break;

@@ -193,7 +193,7 @@ void CBeamLaser::UpdateSweep()
 	// FIXME:
 	//   reloadStatus is normally only set in UpdateFire and only if CanFire
 	//   (which is not true during sweeping, the integration should be better)
-	SetReloadStatus(gs->frameNum + int(reloadTime / owner->reloadSpeed));
+	SetReloadStatus(ReloadDeadline());
 }
 
 void CBeamLaser::Update()

@@ -757,6 +757,10 @@ const Error BUFFER_OVERFLOW{native_error::BufferOverflow, "Columns buffer too sm
 const Error HISTORY_LOST{native_error::InvalidState, "Unit change history lost"};
 const Error NOT_AVAILABLE{native_error::NotAvailable, "Columns unavailable"};
 const Error OPERATION_FAILED{native_error::OperationFailed, "Columns call failed"};
+const Error SYNCED_ONLY{native_error::PermissionDenied, "Columns call needs a synced callin"};
+
+// Whether the native module whose callin runs on this thread is synced (NativeCallerScope).
+thread_local bool nativeSyncedCaller = false;
 
 void Answer(ColumnsResult* result, std::uint32_t count, const Error* error = nullptr)
 {
@@ -802,6 +806,8 @@ void NativeColumn(const ColumnsUnitsQuery* query, ColumnsResult* result, bool se
 	const NativeInterface* native = Host();
 	if (native == nullptr)
 		return Answer(result, 0, &NOT_AVAILABLE);
+	if (set && !nativeSyncedCaller)
+		return Answer(result, 0, &SYNCED_ONLY);
 	const std::uint32_t components = Components(query->property, set);
 	if (components == 0 || query->count > MAX_ENTRIES || (query->count != 0 && query->ids == nullptr))
 		return Answer(result, 0, &INVALID_ARGUMENT);
@@ -841,6 +847,8 @@ void NativeFlyUnits(const ColumnsFlyUnitsQuery* query, ColumnsResult* result)
 	const NativeInterface* native = Host();
 	if (native == nullptr)
 		return Answer(result, 0, &NOT_AVAILABLE);
+	if (!nativeSyncedCaller)
+		return Answer(result, 0, &SYNCED_ONLY);
 	if (query->count > MAX_ENTRIES || (query->directions == nullptr && query->velocities == nullptr) ||
 		(query->count != 0 && query->ids == nullptr))
 		return Answer(result, 0, &INVALID_ARGUMENT);
@@ -866,6 +874,8 @@ void NativeSetUnitsRulesParam(const ColumnsSetRulesParamQuery* query, ColumnsRes
 	const NativeInterface* native = Host();
 	if (native == nullptr)
 		return Answer(result, 0, &NOT_AVAILABLE);
+	if (!nativeSyncedCaller)
+		return Answer(result, 0, &SYNCED_ONLY);
 	const char* name = Name(query->name, query->nameBytes);
 	if (name == nullptr || query->count > MAX_ENTRIES ||
 		(query->count != 0 && (query->ids == nullptr || query->values == nullptr)))
@@ -879,14 +889,14 @@ void NativeNearestEnemies(const ColumnsNearestEnemiesQuery* query, ColumnsResult
 	const NativeInterface* native = Host();
 	if (native == nullptr)
 		return Answer(result, 0, &NOT_AVAILABLE);
+	if (!nativeSyncedCaller)
+		return Answer(result, 0, &SYNCED_ONLY);
 	if (query->count > MAX_ENTRIES || query->options > 7 ||
 		(query->count != 0 && (query->ids == nullptr || query->ranges == nullptr || query->out == nullptr)))
 		return Answer(result, 0, &INVALID_ARGUMENT);
 	Answer(result, NearestEnemies(*native, Bytes(query->ids), query->count, Bytes(query->ranges), query->options,
 		Bytes(query->out)));
 }
-
-thread_local bool nativeSyncedCaller = false;
 
 void NativeUnitsChanged(const ColumnsUnitsChangedQuery* query, ColumnsResult* result)
 {
@@ -903,6 +913,8 @@ void NativeCusOperations(const ColumnsCusOperationsQuery* query, ColumnsResult* 
 {
 	if (nativeHost == nullptr)
 		return Answer(result, 0, &NOT_AVAILABLE);
+	if (!nativeSyncedCaller)
+		return Answer(result, 0, &SYNCED_ONLY);
 	if (query->count > MAX_ENTRIES || (query->count != 0 && query->records == nullptr))
 		return Answer(result, 0, &INVALID_ARGUMENT);
 	Answer(result, CusOperations(*nativeHost, Bytes(query->records), query->count, Bytes(query->statuses)));

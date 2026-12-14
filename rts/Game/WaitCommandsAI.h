@@ -52,12 +52,16 @@ class CWaitCommandsAI {
 		void ClearUnitQueue(CUnit* unit, const CCommandQueue& queue);
 		void RemoveWaitCommand(CUnit* unit, const Command& cmd);
 
-		void AddIcon(const Command& cmd, const float3& pos) const;
+		/// the icon of `cmd`, a command of unit `unitID`'s queue
+		void AddIcon(const Command& cmd, const float3& pos, int unitID) const;
 
 	private:
 		class Wait;
 		bool InsertWaitObject(Wait* wait);
 		void RemoveWaitObject(Wait* wait);
+		/// the wait of a command with `key` in unit `unitID`'s queue: its own timer, else
+		/// the wait the key names (nullptr: none)
+		Wait* FindQueuedWait(int unitID, int key) const;
 
 	private:
 		typedef int KeyType;
@@ -82,6 +86,13 @@ class CWaitCommandsAI {
 				spring_time GetDeadTime() const { return deadTime; }
 				float GetCode() const { return code; }
 				KeyType GetKey() const { return key; }
+				/// The key the waited-on CMD_WAIT carries in the unit's queue: a unit's own timer
+				/// (AddLocalUnit) has a key of its own for this client's books and follows the
+				/// factory's order, whose key the queue keeps (it is synced state, the same on
+				/// every client).
+				KeyType GetQueueKey() const { return (localUnit >= 0) ? queueKey : key; }
+				/// the unit a unit's own timer is for, -1 for a shared wait
+				int GetLocalUnit() const { return localUnit; }
 			public:
 				static KeyType GetKeyFromFloat(float f);
 				static float GetFloatFromKey(KeyType k);
@@ -100,6 +111,8 @@ class CWaitCommandsAI {
 				KeyType key;
 				bool valid;
 				spring_time deadTime;
+				KeyType queueKey = 0;
+				int localUnit = -1;
 			protected:
 				static KeyType GetNewKey();
 			private:
@@ -113,7 +126,8 @@ class CWaitCommandsAI {
 			CR_DECLARE(TimeWait)
 			public:
 				static TimeWait* New(const Command& cmd, CUnit* unit);
-				static TimeWait* New(int duration, CUnit* unit);
+				/// a unit's own timer for the factory order with `queueKey` in its queue
+				static TimeWait* New(int duration, CUnit* unit, KeyType queueKey);
 				~TimeWait();
 				void DependentDied(CObject* o);
 				void AddUnit(CUnit* unit);
@@ -124,7 +138,7 @@ class CWaitCommandsAI {
 				int GetDuration() const { return duration; }
 			private:
 				TimeWait(const Command& cmd, CUnit* unit);
-				TimeWait(int duration, CUnit* unit);
+				TimeWait(int duration, CUnit* unit, KeyType queueKey);
 			private:
 				CUnit* unit;
 				bool enabled;

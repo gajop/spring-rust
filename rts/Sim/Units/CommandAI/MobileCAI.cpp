@@ -363,7 +363,8 @@ void CMobileCAI::SlowUpdate()
 void CMobileCAI::Execute()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	Command& c = commandQue.MutableFront();
+	const auto edit = commandQue.EditFront();
+	Command& c = *edit;
 
 	switch (c.GetID()) {
 		case CMD_MOVE:      { ExecuteMove(c);     return; }

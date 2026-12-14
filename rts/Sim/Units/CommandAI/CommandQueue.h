@@ -122,6 +122,26 @@ class CCommandQueue {
 		inline Command& MutableAt(size_type i) { Changed(); return queue.at(i); }
 		inline Command& Mutable(const_iterator pos) { Changed(); return queue[static_cast<size_type>(pos - queue.cbegin())]; }
 
+		// A command to change in place across code that can call back into readers (event
+		// handlers, unit scripts, synced modules), as a command's execution does: a change when
+		// taken and again when the edit ends. A reader that collects the change log in such a
+		// callback consumes the first mark; a write after the callback is still before the
+		// second, so the reader's next collection reports it. Mutable* alone serves a change
+		// made at once.
+		class CommandEdit {
+		public:
+			CommandEdit(CCommandQueue& q, Command& c): queue(q), command(c) {}
+			~CommandEdit() { queue.Changed(); }
+			CommandEdit(const CommandEdit&) = delete;
+			CommandEdit& operator=(const CommandEdit&) = delete;
+			Command& operator*() const { return command; }
+		private:
+			CCommandQueue& queue;
+			Command& command;
+		};
+		[[nodiscard]] inline CommandEdit EditFront() { return CommandEdit(*this, MutableFront()); }
+		[[nodiscard]] inline CommandEdit Edit(const_iterator pos) { return CommandEdit(*this, Mutable(pos)); }
+
 	private:
 		CCommandQueue() : queueType(CommandQueueType), tagCounter(0) {};
 		CCommandQueue(const CCommandQueue&);

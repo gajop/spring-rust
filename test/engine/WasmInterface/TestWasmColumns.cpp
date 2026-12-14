@@ -15,9 +15,11 @@
 
 #include "NativeInterface/NativeInterface.h"
 #include "NativeInterface/WasmUiVisibility.h"
+#include "System/SimRenderState.h"
 #include "WasmCoreAbi.h"
 #include "WasmCoreBindings.h"
 #include "WasmCoreColumns.h"
+#include "WasmResources.h"
 
 namespace WasmUiVisibility {
 bool Active() { return false; }
@@ -222,8 +224,10 @@ struct Fixture {
 	wasmtime_func_t callSetUnits{};
 	wasmtime_func_t callCus{};
 
-	Fixture()
+	// renderRestricted: the imports as SimRenderOverlap links them for a module that draws
+	explicit Fixture(bool renderRestricted = false)
 	{
+		state.restrictRenderAccess = renderRestricted;
 		unitsInfo.GetUnitMass = MockGetUnitMass;
 		unitsCommands.GetCommandQueue = MockGetCommandQueue;
 		unitControl.SetUnitDirection = MockSetUnitDirection;
@@ -845,6 +849,8 @@ TEST_CASE("Native columns answer as the Wasm imports do: get-units, read-units, 
 	std::memcpy(frameBits.data(), frames.data(), 12);
 	ColumnsUnitsQuery set{COL_WEAPON_RELOAD_FRAME, setIds.data(), 3, weapons.data(), 0, frameBits.data(), 3,
 		done.data()};
+	// a write: from a synced module's callin
+	recoil::wasm::core::columns::NativeCallerScope synced(true);
 	COLUMNS_API.SetUnits(&set, &result);
 	REQUIRE(result.error == nullptr);
 	CHECK(result.count == 2);
@@ -859,6 +865,8 @@ TEST_CASE("Native columns answer as the Wasm imports do: fly, rules params, near
 	Fixture fx;
 	NativeHost host(fx);
 	ColumnsResult result{};
+	// the synced-only calls: from a synced module's callin
+	recoil::wasm::core::columns::NativeCallerScope synced(true);
 
 	gDirections.clear();
 	gVelocities.clear();
@@ -943,30 +951,31 @@ TEST_CASE("Wasm and native fly-units refuse what the direct access refuses, with
 	const float nan = std::numeric_limits<float>::quiet_NaN();
 	const float inf = std::numeric_limits<float>::infinity();
 	// entries: a unit heading; front (0, 0, 2), off unit length (the setter would normalise it);
-	// a NaN in the front; a unit heading with a velocity holding a NaN, then an infinity
-	const std::vector<std::int32_t> ids{10, 11, 12, 13, 14};
+	// a NaN in the front; a unit heading with a velocity holding a NaN, then an infinity; a
+	// velocity (1e30, 0, 0), finite but its speed is not; a valid neighbour after it
+	const std::vector<std::int32_t> ids{10, 11, 12, 13, 14, 15, 16};
 	const std::vector<float> directions{
-		0.0f, 0.0f, nan, 0.0f, 0.0f, // front x
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // front y
-		1.0f, 2.0f, 1.0f, 1.0f, 1.0f, // front z
-		1.0f, 1.0f, 1.0f, 1.0f, 1.0f, // right x
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right y
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right z
+		0.0f, 0.0f, nan, 0.0f, 0.0f, 0.0f, 0.0f, // front x
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // front y
+		1.0f, 2.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, // front z
+		1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, // right x
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right y
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right z
 	};
 	const std::vector<float> velocities{
-		1.0f, 1.0f, 1.0f, nan, 1.0f,
-		0.0f, 0.0f, 0.0f, 0.0f, inf,
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+		1.0f, 1.0f, 1.0f, nan, 1.0f, 1e30f, 2.0f,
+		0.0f, 0.0f, 0.0f, 0.0f, inf, 0.0f, 0.0f,
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
 	};
 	const auto expect = [&](const std::vector<std::uint8_t>& done) {
-		CHECK(done == std::vector<std::uint8_t>{1 | 4, 4, 4, 1, 1});
+		CHECK(done == std::vector<std::uint8_t>{1 | 4, 4, 4, 1, 1, 1, 1 | 4});
 		std::vector<std::int32_t> headed, moved;
 		for (const FlyCall& call: gDirections)
 			headed.push_back(call.unit);
 		for (const FlyCall& call: gVelocities)
 			moved.push_back(call.unit);
-		CHECK(headed == std::vector<std::int32_t>{10, 13, 14});
-		CHECK(moved == std::vector<std::int32_t>{10, 11, 12});
+		CHECK(headed == std::vector<std::int32_t>{10, 13, 14, 15, 16});
+		CHECK(moved == std::vector<std::int32_t>{10, 11, 12, 16});
 	};
 
 	gDirections.clear();
@@ -974,19 +983,20 @@ TEST_CASE("Wasm and native fly-units refuse what the direct access refuses, with
 	fx.WriteI32s(0x100, ids);
 	fx.WriteF32s(0x200, directions);
 	fx.WriteF32s(0x400, velocities);
-	const std::uint64_t packed = fx.Call(fx.callFly, {0x100, 5, 0x200, 0x400, 0x600});
+	const std::uint64_t packed = fx.Call(fx.callFly, {0x100, 7, 0x200, 0x400, 0x600});
 	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
-	CHECK(UnpackI32Value(packed) == 1);
-	expect(std::vector<std::uint8_t>(fx.Mem() + 0x600, fx.Mem() + 0x605));
+	CHECK(UnpackI32Value(packed) == 2);
+	expect(std::vector<std::uint8_t>(fx.Mem() + 0x600, fx.Mem() + 0x607));
 
 	gDirections.clear();
 	gVelocities.clear();
-	std::vector<std::uint8_t> done(5, 0xff);
-	ColumnsFlyUnitsQuery fly{ids.data(), 5, directions.data(), velocities.data(), done.data()};
+	std::vector<std::uint8_t> done(7, 0xff);
+	ColumnsFlyUnitsQuery fly{ids.data(), 7, directions.data(), velocities.data(), done.data()};
 	ColumnsResult result{};
+	recoil::wasm::core::columns::NativeCallerScope synced(true);
 	COLUMNS_API.FlyUnits(&fly, &result);
 	REQUIRE(result.error == nullptr);
-	CHECK(result.count == 1);
+	CHECK(result.count == 2);
 	expect(done);
 }
 
@@ -994,6 +1004,7 @@ TEST_CASE("Wasm and native refuse a rules parameter name holding a NUL", "[wasm]
 {
 	Fixture fx;
 	NativeHost host(fx);
+	recoil::wasm::core::columns::NativeCallerScope synced(true);
 	gRules.clear();
 	const char name[] = "phase\0old";
 	const std::int32_t bytes = sizeof(name) - 1;
@@ -1033,6 +1044,32 @@ TEST_CASE("Wasm rules parameter names are bounds checked before they are copied"
 	// a count over the limit is refused before the name is read at all
 	CHECK(UnpackStatus(fx.Call(fx.callRules, {0x80, 0x7fffffff, 0x100, 0x7fffffff, 0x200, 4, 0})) ==
 		static_cast<std::int32_t>(Status::InvalidArgument));
+}
+
+TEST_CASE("Wasm rules parameter names are charged on their length before they are scanned", "[wasm][columns]")
+{
+	Fixture fx;
+	gRules.clear();
+	WasmExecutionBudget budget(0, 100000, 1 << 20);
+	fx.state.budget = &budget;
+	// an in-bounds name of 0xC000 bytes ending in a NUL, in calls of no entries: refused, and
+	// charged for its bytes (0xC000 / 64 units) on top of the import's base unit
+	constexpr std::int32_t length = 0xC000;
+	std::memset(fx.Mem() + 0x1000, 'a', length);
+	fx.Mem()[0x1000 + length - 1] = 0;
+	const std::uint64_t nameWork = length / 64;
+	std::uint64_t before = budget.HostWork();
+	CHECK(UnpackStatus(fx.Call(fx.callRules, {0x1000, length, 0x100, 0, 0x200, 4, 0})) ==
+		static_cast<std::int32_t>(Status::InvalidArgument));
+	CHECK(budget.HostWork() - before == 1 + nameWork);
+	// a valid name with an output span out of memory: refused before anything is copied or charged
+	fx.Mem()[0x1000 + length - 1] = 'a';
+	before = budget.HostWork();
+	CHECK(UnpackStatus(fx.Call(fx.callRules, {0x1000, length, 0x100, 1, 0x7fffff00, 4, 0})) ==
+		static_cast<std::int32_t>(Status::OutOfBounds));
+	CHECK(budget.HostWork() - before == 1);
+	CHECK(gRules.empty());
+	fx.state.budget = nullptr;
 }
 
 TEST_CASE("Wasm columns read no piece matrix from a host without the pieces table", "[wasm][columns]")
@@ -1126,4 +1163,90 @@ TEST_CASE("Only synced callers read the change log; others are told it is lost",
 		COLUMNS_API.UnitsChanged(&changes, &result);
 		CHECK(gChangedReads == 3);
 	}
+}
+
+TEST_CASE("Native synced-only columns calls refuse outside a synced callin", "[wasm][columns][native]")
+{
+	Fixture fx;
+	NativeHost host(fx);
+	const std::int32_t permissionDenied = native_error::PermissionDenied;
+	const std::vector<std::int32_t> ids{10};
+	const std::vector<std::int32_t> weapons{1};
+	const std::vector<float> one{1.0f};
+	std::vector<std::uint32_t> ready{1};
+	const std::vector<float> front{0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 0.0f};
+	std::vector<std::int32_t> out(1);
+	std::vector<std::uint32_t> record(10, 0);
+	record[0] = 10;
+	// every synced-only call; returns the codes and whether a setter or query ran
+	const auto calls = [&] {
+		gWeaponWrites.clear();
+		gDirections.clear();
+		gRules.clear();
+		gNearest.clear();
+		gCusOperations.clear();
+		std::vector<std::int32_t> codes;
+		ColumnsResult result{};
+		ColumnsUnitsQuery set{COL_WEAPON_RELOAD_FRAME, ids.data(), 1, weapons.data(), 0, ready.data(), 1, nullptr};
+		COLUMNS_API.SetUnits(&set, &result);
+		codes.push_back(Code(result));
+		ColumnsFlyUnitsQuery fly{ids.data(), 1, front.data(), nullptr, nullptr};
+		COLUMNS_API.FlyUnits(&fly, &result);
+		codes.push_back(Code(result));
+		ColumnsSetRulesParamQuery rules{"phase", 5, ids.data(), 1, one.data(), 0, nullptr};
+		COLUMNS_API.SetUnitsRulesParam(&rules, &result);
+		codes.push_back(Code(result));
+		ColumnsNearestEnemiesQuery nearest{ids.data(), 1, one.data(), 1, out.data()};
+		COLUMNS_API.NearestEnemies(&nearest, &result);
+		codes.push_back(Code(result));
+		ColumnsCusOperationsQuery cus{record.data(), 1, nullptr};
+		COLUMNS_API.CusOperations(&cus, &result);
+		codes.push_back(Code(result));
+		const bool ran = !gWeaponWrites.empty() || !gDirections.empty() || !gRules.empty() || !gNearest.empty() ||
+			!gCusOperations.empty();
+		return std::pair{codes, ran};
+	};
+	const std::vector<std::int32_t> refused(5, permissionDenied);
+	// outside any callin, and in an unsynced one: refused before anything runs
+	CHECK(calls() == std::pair{refused, false});
+	{
+		recoil::wasm::core::columns::NativeCallerScope unsynced(false);
+		CHECK(calls() == std::pair{refused, false});
+	}
+	{
+		recoil::wasm::core::columns::NativeCallerScope synced(true);
+		const auto [codes, ran] = calls();
+		CHECK(codes == std::vector<std::int32_t>(5, 0));
+		CHECK(ran);
+		{
+			// a nested unsynced callin is refused, and the synced caller is back after it
+			recoil::wasm::core::columns::NativeCallerScope nested(false);
+			CHECK(calls() == std::pair{refused, false});
+		}
+		CHECK(calls().first == std::vector<std::int32_t>(5, 0));
+	}
+}
+
+TEST_CASE("units-changed answers a drawing module on the render thread without the change log", "[wasm][columns]")
+{
+	Fixture fx(true);
+	FakeDirect log;
+	fx.state.environment = WasmEnvironment::UI;
+	// on the render thread: a render snapshot is installed while the simulation overlaps
+	static const int snapshotStandIn = 0;
+	SimRenderBridge::detail::running.store(true);
+	SimRenderBridge::detail::renderSnapshot = reinterpret_cast<const SimRenderBridge::RenderSnapshot*>(&snapshotStandIn);
+	REQUIRE(SimRenderBridge::IsRenderThread());
+	const std::uint64_t start = 7;
+	std::memcpy(fx.Mem() + 0x100, &start, 8);
+	// the import is linked for the render thread: no trap, the history reported lost
+	const std::uint64_t packed = fx.Call(fx.callChanged, {0x100, 31, 0x200, 0x300, 16});
+	SimRenderBridge::detail::renderSnapshot = nullptr;
+	SimRenderBridge::detail::running.store(false);
+	CHECK(UnpackStatus(packed) == static_cast<std::int32_t>(Status::InvalidState));
+	std::uint64_t cursor = 0;
+	std::memcpy(&cursor, fx.Mem() + 0x100, 8);
+	CHECK(cursor == start + 1);
+	// and the synced readers' log was never asked
+	CHECK(gChangedReads == 0);
 }

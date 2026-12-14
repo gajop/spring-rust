@@ -270,7 +270,9 @@ inline bool HeadingGiven(const float* frontRight)
 	return UnitLength(frontRight[0], frontRight[1], frontRight[2]) &&
 		UnitLength(frontRight[3], frontRight[4], frontRight[5]);
 }
-// fly-units' velocity: every component finite (a non-finite one is refused)
+// fly-units' velocity: every component finite, and so the speed the setter derives from them
+// (CWorldObject::SetVelocityAndSpeed: speed.w, float3::Length, the root of x*x + y*y + z*z,
+// which a finite (1e30, 0, 0) makes infinite); anything else is refused
 inline bool Finite(float value)
 {
 	std::uint32_t bits;
@@ -279,7 +281,8 @@ inline bool Finite(float value)
 }
 inline bool FiniteVelocity(const float* xyz)
 {
-	return Finite(xyz[0]) && Finite(xyz[1]) && Finite(xyz[2]);
+	return Finite(xyz[0]) && Finite(xyz[1]) && Finite(xyz[2]) &&
+		Finite(xyz[0] * xyz[0] + xyz[1] * xyz[1] + xyz[2] * xyz[2]);
 }
 
 } // namespace recoil::wasm::core::columns

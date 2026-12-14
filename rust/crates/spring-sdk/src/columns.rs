@@ -392,6 +392,16 @@ fn unit_length(v: crate::Float3) -> bool {
     (-1e-4..=1e-4).contains(&d)
 }
 
+/// fly-units' velocity test: every component finite, and the speed the engine derives from
+/// them (the root of `x*x + y*y + z*z`) too, as the engine tests it.
+#[cfg(not(target_arch = "wasm32"))]
+fn finite_velocity(v: crate::Float3) -> bool {
+    v.x.is_finite()
+        && v.y.is_finite()
+        && v.z.is_finite()
+        && (v.x * v.x + v.y * v.y + v.z * v.z).is_finite()
+}
+
 fn check_shape(
     property: UnitColumn,
     count: usize,
@@ -1082,9 +1092,7 @@ impl<E: Synced> Columns<'_, '_, E> {
                 }
                 if let Some(v) = velocities {
                     let speed = vector(v, 0);
-                    if speed.x.is_finite()
-                        && speed.y.is_finite()
-                        && speed.z.is_finite()
+                    if finite_velocity(speed)
                         && self
                             .0
                             .move_ctrl()

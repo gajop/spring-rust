@@ -49,7 +49,7 @@ private:
 	void DrawFactoryCAICommands(const CFactoryCAI*, int queueDrawDepth) const;
 	void DrawMobileCAICommands(const CMobileCAI*, int queueDrawDepth) const;
 
-	void DrawWaitIcon(const Command&) const;
+	void DrawWaitIcon(const Command&, int unitID) const;
 	void DrawDefaultCommand(const Command&, const CUnit*) const;
 
 private:

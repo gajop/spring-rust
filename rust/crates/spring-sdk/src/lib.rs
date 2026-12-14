@@ -315,6 +315,18 @@ impl Authority {
         true
     }
 
+    /// Send the queued operations of a callin unwinding from a panic, as unbatched calls
+    /// made before the panic would have reached the engine; a failure is not a second panic
+    /// (that would abort the process), the module boundary reports the first.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[cold]
+    #[inline(never)]
+    fn flush_cus_unwinding(&self) {
+        self.cus_flush.set(None);
+        let queued = core::mem::take(&mut *self.cus_queue.borrow_mut());
+        let _ = self.send_cus(&queued);
+    }
+
     #[cold]
     #[inline(never)]
     fn flush_cus(&self) {
@@ -429,16 +441,10 @@ impl<'a> ActiveScope<'a> {
             || OUTER_OWNERS.with(|owners| owners.borrow().contains(&owner))
     }
 }
-impl Drop for ActiveScope<'_> {
+impl ActiveScope<'_> {
+    /// Close the scope: its depth and, natively, the thread's active owner.
     #[inline]
-    fn drop(&mut self) {
-        // the outermost scope of a callin: nothing queued outlives it (sent while the
-        // scope is still open, as each queued call would have been)
-        if self.owner.scopes.get() == 1
-            && let Some(flush) = self.owner.cus_flush.get()
-        {
-            flush(self.owner);
-        }
+    fn leave(&self) {
         self.owner.scopes.set(self.owner.scopes.get() - 1);
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -448,6 +454,35 @@ impl Drop for ActiveScope<'_> {
             if !core::ptr::eq(self.previous, self.owner) {
                 ACTIVE_OWNER.with(|active| active.set(self.previous));
             }
+        }
+    }
+}
+impl Drop for ActiveScope<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        // closes the scope however what follows ends: a failed send below panics (as each
+        // queued call's own `expect` would), and the module boundary that catches it finds
+        // the depth and the thread's owner restored
+        struct Close<'s, 'a>(&'s ActiveScope<'a>);
+        impl Drop for Close<'_, '_> {
+            #[inline]
+            fn drop(&mut self) {
+                self.0.leave();
+            }
+        }
+        let _close = Close(self);
+        // the outermost scope of a callin: nothing queued outlives it (sent while the
+        // scope is still open, as each queued call would have been)
+        if self.owner.scopes.get() == 1
+            && let Some(flush) = self.owner.cus_flush.get()
+        {
+            // a callin unwinding from a panic: sent without a second panic
+            #[cfg(not(target_arch = "wasm32"))]
+            if std::thread::panicking() {
+                self.owner.flush_cus_unwinding();
+                return;
+            }
+            flush(self.owner);
         }
     }
 }

@@ -205,6 +205,9 @@ public:
 		ChangeCaptured
 	};
 	virtual bool ChangeTeam(int team, ChangeType type);
+	// fire and move state; a change marks the change log (CUnitChangeLog::States)
+	void SetFireState(int state);
+	void SetMoveState(int state);
 	virtual void StopAttackingAllyTeam(int ally);
 
 	//Transporter stuff
@@ -450,6 +453,7 @@ public:
 	// decaying value of how much damage the unit has taken recently (for severity of death)
 	float recentDamage = 0.0f;
 
+	// written only through SetFireState/SetMoveState, which mark a change (CUnitChangeLog::States)
 	int fireState = 0;
 	int moveState = 0;
 

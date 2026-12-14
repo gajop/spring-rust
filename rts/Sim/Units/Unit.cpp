@@ -7,6 +7,7 @@
 #include "Unit.h"
 #include "UnitHandler.h"
 #include "UnitChangeLog.h"
+#include <limits>
 #include "UnitDefHandler.h"
 #include "UnitLoader.h"
 #include "UnitMemPool.h"
@@ -346,6 +347,9 @@ void CUnit::PostInit(const CUnit* builder)
 	ZoneScoped;
 	CWeaponLoader::LoadWeapons(this);
 	CWeaponLoader::InitWeapons(this);
+	// made after the creation mark (UnitHandler::AddUnit) and after callbacks a reader may
+	// have collected in (the script's creation): what they hold is a change
+	unitChangeLog.Mark(id, CUnitChangeLog::WeaponStates | CUnitChangeLog::WeaponTargets);
 
 	// does nothing for LUS, calls Create+SetMaxReloadTime for COB
 	script->Create();
@@ -372,11 +376,11 @@ void CUnit::PostInit(const CUnit* builder)
 			// always inherit our builder's movestate
 			// if none, set CUnit's default (maneuver)
 			if (builder != nullptr)
-				moveState = builder->moveState;
+				SetMoveState(builder->moveState);
 
 		} else {
 			// use our predefined movestate
-			moveState = unitDef->moveState;
+			SetMoveState(unitDef->moveState);
 		}
 
 		commandAI->GiveCommand(Command(CMD_MOVE_STATE, 0, moveState));
@@ -387,16 +391,16 @@ void CUnit::PostInit(const CUnit* builder)
 			// inherit our builder's firestate (if it is a factory)
 			// if no builder, CUnit's default (fire-at-will) is set
 			if (builder != nullptr && dynamic_cast<CFactoryCAI*>(builder->commandAI) != nullptr)
-				fireState = builder->fireState;
+				SetFireState(builder->fireState);
 
 		} else {
 			// use our predefined firestate
-			fireState = unitDef->fireState;
+			SetFireState(unitDef->fireState);
 		}
 
 		commandAI->GiveCommand(Command(CMD_FIRE_STATE, 0, fireState));
 	} else if (unitDef->fireState > FIRESTATE_NONE) {
-		fireState = unitDef->fireState;
+		SetFireState(unitDef->fireState);
 
 		/* In theory giving the unit a command (like above) could be nice
 		 * for consistency, but that would introduce a special case since
@@ -722,7 +726,9 @@ unsigned int CUnit::UpdateState()
 	if (IsStunned()) {
 		// paralyzed weapons shouldn't reload
 		for (CWeapon* w: weapons) {
-			++(w->reloadStatus);
+			// a change of the reload frame, as any (CWeapon::SetReloadStatus); held at the last frame
+			if (w->reloadStatus != std::numeric_limits<int>::max())
+				w->SetReloadStatus(w->reloadStatus + 1);
 		}
 
 		return eventBits;
@@ -2497,6 +2503,23 @@ bool CUnit::GetNewCloakState(bool stunCheck) {
 		closestEnemy = CGameHelper::GetClosestEnemyUnitNoLosTest(this, midPos, decloakDistance, allyteam, unitDef->decloakSpherical, modInfo.decloakRequiresLineOfSight);
 
 	return (eventHandler.AllowUnitCloak(this, closestEnemy));
+}
+
+
+void CUnit::SetFireState(int state)
+{
+	if (fireState == state)
+		return;
+	fireState = state;
+	unitChangeLog.Mark(id, CUnitChangeLog::States);
+}
+
+void CUnit::SetMoveState(int state)
+{
+	if (moveState == state)
+		return;
+	moveState = state;
+	unitChangeLog.Mark(id, CUnitChangeLog::States);
 }
 
 

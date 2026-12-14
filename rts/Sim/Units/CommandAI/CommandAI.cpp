@@ -293,8 +293,7 @@ CCommandAI::CCommandAI(CUnit* owner):
 		c.queueing = false;
 		possibleCommands.push_back(commandDescriptionCache.GetPtr(std::move(c)));
 	} else {
-		owner->moveState = MOVESTATE_HOLDPOS;
-		unitChangeLog.Mark(owner->id, CUnitChangeLog::States);
+		owner->SetMoveState(MOVESTATE_HOLDPOS);
 	}
 
 	if (owner->unitDef->canRepeat) {
@@ -803,6 +802,10 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 		return false;
 	if (cmdID == CMD_MOVE_STATE && (npOrder || (!ud->canmove && !ud->builder)))
 		return false;
+	// a state is the parameter as an int (ExecuteStateCommand): one an int cannot hold is refused
+	if ((cmdID == CMD_FIRE_STATE || cmdID == CMD_MOVE_STATE) &&
+		!(c.GetParam(0) > -2147483904.0f && c.GetParam(0) < 2147483648.0f))
+		return false;
 
 	if (cmdID == CMD_REPEAT && (npOrder || !ud->canRepeat || ((int)c.GetParam(0) % 2) != (int)c.GetParam(0)/* only 0 or 1 allowed */))
 		return false;
@@ -868,8 +871,7 @@ bool CCommandAI::ExecuteStateCommand(const Command& c)
 	RECOIL_DETAILED_TRACY_ZONE;
 	switch (c.GetID()) {
 		case CMD_FIRE_STATE: {
-			owner->fireState = (int)c.GetParam(0);
-			unitChangeLog.Mark(owner->id, CUnitChangeLog::States);
+			owner->SetFireState((int)c.GetParam(0));
 
 			if (owner->fireState == FIRESTATE_HOLDFIRE)
 				StopSelfChosenAttacks();
@@ -879,8 +881,7 @@ bool CCommandAI::ExecuteStateCommand(const Command& c)
 			return true;
 		}
 		case CMD_MOVE_STATE: {
-			owner->moveState = (int)c.GetParam(0);
-			unitChangeLog.Mark(owner->id, CUnitChangeLog::States);
+			owner->SetMoveState((int)c.GetParam(0));
 
 			SetCommandDescParam0(c);
 			selectedUnitsHandler.PossibleCommandChange(owner);
@@ -1564,7 +1565,8 @@ void CCommandAI::SlowUpdate()
 		return;
 	}
 
-	Command& c = commandQue.MutableFront();
+	const auto edit = commandQue.EditFront();
+	Command& c = *edit;
 
 	switch (c.GetID()) {
 		case CMD_WAIT: {

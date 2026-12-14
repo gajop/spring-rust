@@ -377,7 +377,9 @@ inline void SnapshotCensus::Finish(const RenderSnapshot& snap, const CInMapDrawM
 		auto fingerprint = CensusRow(wait.stateText);
 		for (auto target : wait.targets)
 			fingerprint = CensusRow(fingerprint, target);
-		Row(WaitCommands, wait.key, fingerprint, sizeof(wait) + CensusStringBytes(wait.stateText) + CensusBytes(wait.targets));
+		// a key is shared by its wait and the units' own timers that follow it
+		const std::uint64_t row = (std::uint64_t(std::uint32_t(wait.unit)) << 32) | std::uint32_t(wait.key);
+		Row(WaitCommands, row, fingerprint, sizeof(wait) + CensusStringBytes(wait.stateText) + CensusBytes(wait.targets));
 	}
 
 	Map(Los, snap.losMap);

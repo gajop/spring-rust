@@ -47,6 +47,11 @@ public:
 	// change (CUnitChangeLog).
 	void SetAngleGood(bool good);
 	void SetReloadStatus(int frame);
+	// The reload after a shot in frames, reloadTime / the owner's reloadSpeed truncated (as an
+	// int: a delay an int cannot hold, or none, is INT_MAX), and the frame a shot fired now comes
+	// off reload, held to an int's range.
+	int ReloadDelay() const;
+	int ReloadDeadline() const;
 	// An API's reload frame, and reload time in seconds as frames (at least 1), as ints:
 	// false where the value is not finite or its int would be out of range.
 	static bool ReloadFrameFrom(float frame, int& out);

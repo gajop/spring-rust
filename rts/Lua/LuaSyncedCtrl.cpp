@@ -2487,7 +2487,10 @@ static bool SetSingleUnitWeaponState(lua_State* L, CWeapon* weapon, int index)
 		} break;
 
 		case hashString("reloadTime"): {
-			weapon->reloadTime = std::max(1, (int) (lua_tofloat(L, index + 1) * GAME_SPEED));
+			// seconds as frames; a time an int of frames cannot hold is ignored
+			int frames;
+			if (CWeapon::ReloadTimeFrom(lua_tofloat(L, index + 1), frames))
+				weapon->reloadTime = frames;
 		} break;
 		case hashString("reaimTime"): {
 			weapon->reaimTime = std::max(1, lua_toint(L, index + 1));

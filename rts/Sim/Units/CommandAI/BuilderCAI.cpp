@@ -541,7 +541,8 @@ void CBuilderCAI::SlowUpdate()
 	if (owner->beingBuilt || owner->IsStunned())
 		return;
 
-	Command& c = commandQue.MutableFront();
+	const auto edit = commandQue.EditFront();
+	Command& c = *edit;
 
 	if (OutOfImmobileRange(c)) {
 		FinishCommand();

@@ -49,7 +49,6 @@
 
 #include "WasmCoreColumns.h"
 #include "WasmCoreGeneratedSupport.h"
-#include "WasmCoreGuestInput.h"
 #include "NativeInterface/NativeInterface.h"
 
 namespace recoil::wasm::core {
@@ -75,8 +74,21 @@ void Return(wasmtime_val_raw_t* slots, columns::Outcome outcome)
 	slots[0].i64 = static_cast<std::int64_t>(PackU32(outcome.count, outcome.status));
 }
 
-// The budget work of copying a parameter name: one unit per 64 bytes.
+// The budget work of a parameter name, charged on its declared length before it is scanned
+// or copied: one unit per 64 bytes.
 std::uint64_t NameWork(std::size_t bytes) { return bytes / 64; }
+
+// A charged name's bytes as a NUL-terminated string (valid until the next call on this
+// thread), or nullptr where they hold a NUL: such a name names no parameter (as the native
+// ColumnsApi refuses it).
+const char* Name(std::span<const std::uint8_t> bytes)
+{
+	if (!bytes.empty() && std::memchr(bytes.data(), '\0', bytes.size()) != nullptr)
+		return nullptr;
+	thread_local std::string held;
+	held.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+	return held.c_str();
+}
 
 // The checks every columns import makes first; nullptr: the trap to return.
 struct Entry {
@@ -367,24 +379,24 @@ wasm_trap_t* GetUnitsRulesParam(void* environment, wasmtime_caller_t* caller,
 		Return(slots, 0, Status::InvalidArgument);
 		return nullptr;
 	}
-	GuestCString<> name;
-	std::span<const std::uint8_t> ids;
+	std::span<const std::uint8_t> nameBytes, ids;
 	std::span<std::uint8_t> out, found;
-	if (!name.Read(state->memory, static_cast<std::uint32_t>(slots[0].i32), static_cast<std::uint32_t>(slots[1].i32)) ||
+	if (!state->memory.View(static_cast<std::uint32_t>(slots[0].i32), static_cast<std::uint32_t>(slots[1].i32), nameBytes) ||
 		!state->memory.View(idsPointer, std::size_t(count) * 4, ids) ||
 		!state->memory.MutableView(outPointer, std::size_t(count) * 4, out) ||
 		(foundPointer != 0 && !state->memory.MutableView(foundPointer, count, found))) {
 		Return(slots, 0, Status::OutOfBounds);
 		return nullptr;
 	}
-	// a name with a NUL in it names no parameter (as the native ColumnsApi refuses it)
-	if (name.HasNul()) {
+	// the name's bytes are charged before anything copies or scans them
+	if (!entry.guard.Charge(std::uint64_t(count) * 4 + NameWork(nameBytes.size())))
+		return Trap(entry.guard.Error());
+	const char* name = Name(nameBytes);
+	if (name == nullptr) {
 		Return(slots, 0, Status::InvalidArgument);
 		return nullptr;
 	}
-	if (!entry.guard.Charge(std::uint64_t(count) * 4 + NameWork(name.size())))
-		return Trap(entry.guard.Error());
-	Return(slots, columns::GetUnitsRulesParam(*state->native, name.c_str(), Data(ids), count, Data(out),
+	Return(slots, columns::GetUnitsRulesParam(*state->native, name, Data(ids), count, Data(out),
 		foundPointer != 0 ? Data(found) : nullptr), Status::Ok);
 	return nullptr;
 }
@@ -454,25 +466,24 @@ wasm_trap_t* SetUnitsRulesParam(void* environment, wasmtime_caller_t* caller,
 		Return(slots, 0, Status::InvalidArgument);
 		return nullptr;
 	}
-	GuestCString<> name;
-	std::span<const std::uint8_t> ids, values;
+	std::span<const std::uint8_t> nameBytes, ids, values;
 	std::span<std::uint8_t> done;
-	if (!name.Read(state->memory, static_cast<std::uint32_t>(slots[0].i32),
-			static_cast<std::uint32_t>(slots[1].i32)) ||
+	if (!state->memory.View(static_cast<std::uint32_t>(slots[0].i32), static_cast<std::uint32_t>(slots[1].i32), nameBytes) ||
 		!state->memory.View(idsPointer, std::size_t(count) * 4, ids) ||
 		!state->memory.View(valuesPointer, std::size_t(count) * 4, values) ||
 		(donePointer != 0 && !state->memory.MutableView(donePointer, count, done))) {
 		Return(slots, 0, Status::OutOfBounds);
 		return nullptr;
 	}
-	// a name with a NUL in it names no parameter (as the native ColumnsApi refuses it)
-	if (name.HasNul()) {
+	// the name's bytes are charged before anything copies or scans them
+	if (!entry.guard.Charge(std::uint64_t(count) * 6 + NameWork(nameBytes.size())))
+		return Trap(entry.guard.Error());
+	const char* name = Name(nameBytes);
+	if (name == nullptr) {
 		Return(slots, 0, Status::InvalidArgument);
 		return nullptr;
 	}
-	if (!entry.guard.Charge(std::uint64_t(count) * 6 + NameWork(name.size())))
-		return Trap(entry.guard.Error());
-	Return(slots, columns::SetUnitsRulesParam(*state->native, name.c_str(), Data(ids), count, Data(values), los,
+	Return(slots, columns::SetUnitsRulesParam(*state->native, name, Data(ids), count, Data(values), los,
 		donePointer != 0 ? Data(done) : nullptr), Status::Ok);
 	return nullptr;
 }

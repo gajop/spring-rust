@@ -403,6 +403,90 @@ mod tests {
         assert_eq!(BATCHED.load(SeqCst), 1);
         assert_eq!(SINGLE.load(SeqCst), 0);
     }
+    static SHORT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    /// A CusOperations that applies none of what it is sent.
+    unsafe extern "C" fn short(
+        query: *const sys::ColumnsCusOperationsQuery,
+        result: *mut sys::ColumnsResult,
+    ) {
+        SHORT.fetch_add(
+            unsafe { (*query).count } as usize,
+            std::sync::atomic::Ordering::SeqCst,
+        );
+        unsafe { (*result).count = 0 };
+    }
+
+    /// A callin that queued CUS operations and then panicked, and one whose queued operations
+    /// fail at its end: neither aborts the process (a second panic while unwinding would), the
+    /// queued operations of the first are still sent, and both leave the scope closed for the
+    /// next callin. Run in a child process, where an abort is an exit status, not the harness.
+    #[test]
+    fn a_cus_flush_while_unwinding_does_not_abort() {
+        const CHILD: &str = "SPRING_SDK_CUS_UNWIND_CHILD";
+        if std::env::var_os(CHILD).is_none() {
+            let output = std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "cus::transport::tests::a_cus_flush_while_unwinding_does_not_abort",
+                    "--exact",
+                    "--nocapture",
+                    "--test-threads=1",
+                ])
+                .env(CHILD, "1")
+                .output()
+                .unwrap();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            assert!(
+                output.status.success() && stdout.contains("cus unwind child done"),
+                "child: {:?}\n{stdout}\n{}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr)
+            );
+            return;
+        }
+        use std::sync::atomic::Ordering::SeqCst;
+        let cus = sys::CusApi {
+            Operation: Some(single),
+            ..Default::default()
+        };
+        let columns = sys::ColumnsApi {
+            CusOperations: Some(short),
+            ..Default::default()
+        };
+        let interface = sys::NativeInterface {
+            cus: &cus,
+            columns: &columns,
+            ..Default::default()
+        };
+        let context = unsafe { ModuleContext::<All>::from_native(&interface) }.unwrap();
+        std::panic::set_hook(Box::new(|_| {}));
+        // queued, then the callin panics: sent while unwinding, its failure swallowed
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            context.with_spring(|spring| {
+                spring.cus().engine(UnitId(1), 1).show(UnitId(1), Piece(2));
+                panic!("callin failed");
+            })
+        }));
+        assert!(panicked.is_err());
+        assert_eq!(SHORT.load(SeqCst), 1);
+        // queued, the callin returns, the send fails: one panic, out of the callin
+        let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            context.with_spring(|spring| {
+                spring.cus().engine(UnitId(1), 1).show(UnitId(1), Piece(2));
+            })
+        }));
+        assert!(failed.is_err());
+        assert_eq!(SHORT.load(SeqCst), 2);
+        let _ = std::panic::take_hook();
+        // the scope closed both times: outside a callin nothing queues (the call goes to the
+        // engine at once), and the next callin runs and queues as the first did
+        assert!(!context.owner.queue_cus(crate::CusRecord::default()));
+        context
+            .with_spring(|spring| assert_eq!(spring.engine.owner.scopes.get(), 1))
+            .unwrap();
+        assert_eq!(SINGLE.load(SeqCst), 0);
+        println!("cus unwind child done");
+    }
+
     #[test]
     fn incomplete_engine_operation_is_an_error() {
         let api = sys::CusApi {

@@ -908,7 +908,9 @@ namespace {
 		std::vector<std::uint32_t> count; // per quad: its length
 		std::vector<std::uint32_t> stamp; // per quad: the batch that filed it
 		std::uint32_t batch = 0;
-		std::uint32_t call = 0; // the GetClosestEnemyUnits call that filed them
+		// the GetClosestEnemyUnits call that filed them: 64 bits, so it never comes round to a
+		// dormant thread's old value (on a wrap, every thread's is cleared all the same)
+		std::uint64_t call = 0;
 		int allyTeam = -1;
 
 		void Reset(int team) {
@@ -963,7 +965,7 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 	static std::vector<Walk> walks;
 	static std::vector<std::uint8_t> answer;
 	static std::array<VisibleEnemies, ThreadPool::MAX_THREADS> enemies;
-	static std::uint32_t call = 0;
+	static std::uint64_t call = 0;
 
 	// by ally team, each team's queries in their order
 	order.resize(count);
@@ -994,8 +996,11 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 		walks.push_back({i, area});
 	}
 
-	if (++call == 0)
+	if (++call == 0) {
+		for (VisibleEnemies& filed: enemies)
+			filed.call = 0;
 		call = 1;
+	}
 	const float maxOffset = quadField.GetMaxSolidMidPosOffset();
 	const auto walk = [&](const Walk& w) {
 		const size_t i = w.query;

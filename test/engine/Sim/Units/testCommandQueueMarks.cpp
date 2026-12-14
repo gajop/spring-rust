@@ -105,6 +105,36 @@ TEST_CASE("CommandQueue reads never mark, changes do", "[unit-change-log][comman
 	CHECK(Changed(cursor).empty());
 }
 
+TEST_CASE("CommandQueue edits mark when they end, after a callback that read the log", "[unit-change-log][command-queue]")
+{
+	unitChangeLog.Init();
+	CCommandAI owner(13);
+	CCommandQueue& queue = owner.commandQue;
+	std::uint64_t cursor = 0;
+	Changed(cursor);
+	queue.push_back(Command(1, 0, float3(1.0f, 2.0f, 3.0f)));
+	CHECK(Changed(cursor) == std::vector<std::int32_t>{13});
+
+	{
+		// MobileCAI's unload: the front taken for editing, a callback (a Lua or Wasm callin
+		// during the command's execution) reads the log, then the command is written
+		const auto edit = queue.EditFront();
+		CHECK(Changed(cursor) == std::vector<std::int32_t>{13}); // marked at the start
+		(*edit).SetPos(0, float3(4.0f, 5.0f, 6.0f));
+	}
+	// the write after the callback's read is reported: the edit marked again as it ended
+	CHECK(Changed(cursor) == std::vector<std::int32_t>{13});
+	CHECK(queue.front().GetPos(0) == float3(4.0f, 5.0f, 6.0f));
+
+	{
+		const auto edit = queue.Edit(queue.begin());
+		Changed(cursor);
+		(*edit).SetParam(1, 7.0f);
+	}
+	CHECK(Changed(cursor) == std::vector<std::int32_t>{13});
+	CHECK(Changed(cursor).empty());
+}
+
 TEST_CASE("CommandQueue reads on worker threads leave the log alone", "[unit-change-log][command-queue]")
 {
 	// as GroundMoveSystem's workers read their units' queues: concurrent readers of

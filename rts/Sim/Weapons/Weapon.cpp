@@ -3,6 +3,11 @@
 #include "System/FrameStageProfile.h"
 #include "System/GamePerformanceLog.h"
 #include "Weapon.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
@@ -505,7 +510,7 @@ void CWeapon::UpdateFire()
 		CTeam* ownerTeam = teamHandler.Team(owner->team);
 		if (!owner->UseResources(weaponDef->cost)) {
 			// not enough resource, update pull (needs factor cause called each ::Update() and not at reloadtime!)
-			const int minPeriod = std::max(1, int(reloadTime / owner->reloadSpeed));
+			const int minPeriod = std::max(1, ReloadDelay());
 			const float averageFactor = 1.0f / minPeriod;
 			ownerTeam->resPull += weaponDef->cost * averageFactor;
 			return;
@@ -518,7 +523,7 @@ void CWeapon::UpdateFire()
 		eventHandler.StockpileChanged(owner, this, oldCount);
 	}
 
-	SetReloadStatus(gs->frameNum + int(reloadTime / owner->reloadSpeed));
+	SetReloadStatus(ReloadDeadline());
 
 	salvoLeft = salvoSize;
 	nextSalvo = gs->frameNum + salvoWindup;
@@ -738,6 +743,22 @@ bool CWeapon::ReloadTimeFrom(float seconds, int& frames)
 		return false;
 	frames = std::max(1, static_cast<int>(scaled));
 	return true;
+}
+
+int CWeapon::ReloadDelay() const
+{
+	const float delay = reloadTime / owner->reloadSpeed;
+	if (!(delay < 2147483648.0f))
+		return std::numeric_limits<int>::max(); // too long, infinite or NaN (no reload speed)
+	if (!(delay > -2147483904.0f))
+		return std::numeric_limits<int>::min();
+	return static_cast<int>(delay);
+}
+
+int CWeapon::ReloadDeadline() const
+{
+	const std::int64_t frame = std::int64_t(gs->frameNum) + ReloadDelay();
+	return static_cast<int>(std::clamp<std::int64_t>(frame, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
 }
 
 void CWeapon::SetReloadStatus(int frame)
