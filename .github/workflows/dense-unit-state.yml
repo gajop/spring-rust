@@ -42,6 +42,7 @@ on:
       - 'test/engine/Sim/Units/testUnitChangeLog.cpp'
       - 'test/engine/Sim/Units/testCommandQueueMarks.cpp'
       - 'test/engine/WasmInterface/TestWasmColumns.cpp'
+      - 'test/engine/WasmInterface/TestWasmSyncedJobs.cpp'
       - 'CMakeLists.txt'
       - '.github/workflows/dense-unit-state.yml'
   pull_request:
@@ -78,6 +79,7 @@ on:
       - 'test/engine/Sim/Units/testUnitChangeLog.cpp'
       - 'test/engine/Sim/Units/testCommandQueueMarks.cpp'
       - 'test/engine/WasmInterface/TestWasmColumns.cpp'
+      - 'test/engine/WasmInterface/TestWasmSyncedJobs.cpp'
       - 'CMakeLists.txt'
       - '.github/workflows/dense-unit-state.yml'
 jobs:
