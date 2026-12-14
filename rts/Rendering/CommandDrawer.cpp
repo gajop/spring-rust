@@ -159,7 +159,7 @@ void CommandDrawer::Draw(const SimRenderBridge::RenderSnapshot& snapshot, const 
 			Command wait(id, command.options);
 			for (float param : params)
 				wait.PushParam(param);
-			DrawWaitIcon(wait);
+			DrawWaitIcon(wait, owner.id);
 			continue;
 		}
 		if (id == CMD_SELFD) {
@@ -292,7 +292,7 @@ void CommandDrawer::DrawCommands(const CCommandAI* cai, int queueDrawDepth) cons
 			} break;
 
 			case CMD_WAIT: {
-				DrawWaitIcon(*ci);
+				DrawWaitIcon(*ci, owner->id);
 			} break;
 			case CMD_SELFD: {
 				lineDrawer.DrawIconAtLastPos(cmdID);
@@ -377,7 +377,7 @@ void CommandDrawer::DrawAirCAICommands(const CAirCAI* cai, int queueDrawDepth) c
 			} break;
 
 			case CMD_WAIT: {
-				DrawWaitIcon(*ci);
+				DrawWaitIcon(*ci, owner->id);
 			} break;
 			case CMD_SELFD: {
 				lineDrawer.DrawIconAtLastPos(cmdID);
@@ -545,7 +545,7 @@ void CommandDrawer::DrawBuilderCAICommands(const CBuilderCAI* cai, int queueDraw
 				lineDrawer.DrawLineAndIcon(cmdID, unit->pos, cmdColors.load);
 			} break;
 			case CMD_WAIT: {
-				DrawWaitIcon(*ci);
+				DrawWaitIcon(*ci, owner->id);
 			} break;
 			case CMD_SELFD: {
 				lineDrawer.DrawIconAtLastPos(ci->GetID());
@@ -577,7 +577,7 @@ void CommandDrawer::DrawFactoryCAICommands(const CFactoryCAI* cai, int queueDraw
 		lineDrawer.DrawIconAtLastPos(CMD_SELFD);
 
 	if (!commandQue.empty() && (commandQue.front().GetID() == CMD_WAIT))
-		DrawWaitIcon(commandQue.front());
+		DrawWaitIcon(commandQue.front(), owner->id);
 
 	for (auto ci = newUnitCommands.begin(); ci != newUnitCommands.end(); ++ci) {
 		if (std::distance(newUnitCommands.begin(), ci) > queueDrawDepth)
@@ -623,7 +623,7 @@ void CommandDrawer::DrawFactoryCAICommands(const CFactoryCAI* cai, int queueDraw
 			} break;
 
 			case CMD_WAIT: {
-				DrawWaitIcon(*ci);
+				DrawWaitIcon(*ci, owner->id);
 			} break;
 			case CMD_SELFD: {
 				lineDrawer.DrawIconAtLastPos(cmdID);
@@ -754,7 +754,7 @@ void CommandDrawer::DrawMobileCAICommands(const CMobileCAI* cai, int queueDrawDe
 				lineDrawer.DrawLineAndIcon(cmdID, ci->GetPos(0), cmdColors.unload);
 			} break;
 			case CMD_WAIT: {
-				DrawWaitIcon(*ci);
+				DrawWaitIcon(*ci, owner->id);
 			} break;
 			case CMD_SELFD: {
 				lineDrawer.DrawIconAtLastPos(cmdID);
@@ -770,9 +770,9 @@ void CommandDrawer::DrawMobileCAICommands(const CMobileCAI* cai, int queueDrawDe
 }
 
 
-void CommandDrawer::DrawWaitIcon(const Command& cmd) const
+void CommandDrawer::DrawWaitIcon(const Command& cmd, int unitID) const
 {
-	waitCommandsAI.AddIcon(cmd, lineDrawer.GetLastPos());
+	waitCommandsAI.AddIcon(cmd, lineDrawer.GetLastPos(), unitID);
 }
 
 void CommandDrawer::DrawDefaultCommand(const Command& c, const CUnit* owner) const

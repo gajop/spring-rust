@@ -85,7 +85,8 @@ set(test_common_libraries
 if(NOT TARGET tests)
 	add_custom_target(tests)
 endif()
-add_custom_target(check ${CMAKE_CTEST_COMMAND} --output-on-failure -V
+# the JUnit report is each test's status (passed, failed, a crash, a timeout) for CI to judge
+add_custom_target(check ${CMAKE_CTEST_COMMAND} --output-on-failure -V --output-junit "${CMAKE_CURRENT_BINARY_DIR}/ctest-junit.xml"
 	DEPENDS engine-headless)
 add_custom_target(install-tests)
 
@@ -190,11 +191,26 @@ endmacro()
 		"-DNOT_USING_CREG -DNOT_USING_STREFLOP" Catch2Wasm)
 
 ################################################################################
+### Which units changed what since a reader last asked (CUnitChangeLog).
+	set(test_name UnitChangeLog)
+	set(test_src
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testUnitChangeLog.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testCommandQueueMarks.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testWeaponFrames.cpp"
+		"${ENGINE_SOURCE_DIR}/Sim/Units/UnitChangeLog.cpp"
+		"${ENGINE_SOURCE_DIR}/Sim/Units/CommandAI/Command.cpp"
+		"${ENGINE_SOURCE_DIR}/System/float3.cpp"
+		${test_Common_sources}
+	)
+	add_spring_test(${test_name} "${test_src}" "Threads::Threads" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+
+################################################################################
 ### Column bulk reads (mass and current command) through spring:columns.
 	set(test_name WasmColumns)
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/WasmInterface/TestWasmColumns.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreColumnsBindings.cpp"
+		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreColumnsCore.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreImport.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/host/WasmCoreAbi.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/host/WasmCoreState.cpp"
@@ -222,6 +238,7 @@ endmacro()
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/NativeInterface/TestNativeErrorsPlatformFirst.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/NativeInterface/TestNativeErrorsApiFirst.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/NativeInterface/TestNativeCallAuthority.cpp"
 		${test_Common_sources}
 	)
 	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")

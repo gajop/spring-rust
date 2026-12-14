@@ -98,7 +98,8 @@ bool CBombDropper::TestRange(const float3& tgtPos, const SWeaponTarget& trg) con
 		return false;
 
 	const float fallTime = GetPredictedImpactTime(tgtPos);
-	const float dropDist = std::max(1, salvoSize - 1) * salvoDelay * owner->speed.Length2D() * 0.5f;
+	// (in 64 bits: any int a burst may be set to)
+	const float dropDist = float(std::max<std::int64_t>(1, std::int64_t(salvoSize) - 1)) * salvoDelay * owner->speed.Length2D() * 0.5f;
 
 	// torpedoes especially should not be dropped if the
 	// target position is already behind owner's position

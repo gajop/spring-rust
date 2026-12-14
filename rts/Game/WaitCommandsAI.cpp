@@ -41,10 +41,20 @@ namespace {
 
 thread_local spring::unordered_map<int, std::vector<float3>> deathWaitDrawPositions;
 
-const SimRenderBridge::WaitCommandSnap* FindWait(const SimRenderBridge::RenderSnapshot& snapshot, int key)
+// the snapshot's wait for a command with `key` in unit `unitID`'s queue: the unit's own
+// timer, else the shared wait (sorted by key, then unit, -1 first)
+const SimRenderBridge::WaitCommandSnap* FindWait(const SimRenderBridge::RenderSnapshot& snapshot, int key, int unitID)
 {
-	const auto found = std::ranges::lower_bound(snapshot.waitCommands, key, {}, &SimRenderBridge::WaitCommandSnap::key);
-	return found != snapshot.waitCommands.end() && found->key == key ? &*found : nullptr;
+	const auto find = [&](int unit) -> const SimRenderBridge::WaitCommandSnap* {
+		const auto found = std::ranges::lower_bound(snapshot.waitCommands, std::pair{key, unit}, {},
+			[](const SimRenderBridge::WaitCommandSnap& wait) { return std::pair{wait.key, wait.unit}; });
+		return found != snapshot.waitCommands.end() && found->key == key && found->unit == unit ? &*found : nullptr;
+	};
+	if (unitID >= 0) {
+		if (const auto* own = find(unitID))
+			return own;
+	}
+	return find(-1);
 }
 
 float3 DrawDeathWaitPaths(std::span<const float3> positions)
@@ -85,6 +95,8 @@ CR_REG_METADATA_SUB(CWaitCommandsAI,Wait, (
 	CR_MEMBER(key),
 	CR_MEMBER(valid),
 	CR_MEMBER(deadTime),
+	CR_MEMBER(queueKey),
+	CR_MEMBER(localUnit),
 	CR_POSTLOAD(PostLoad)
 ))
 
@@ -178,7 +190,7 @@ void CWaitCommandsAI::DrawCommands() const
 {
 	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
 		for (const auto& [key, positions] : deathWaitDrawPositions) {
-			const auto* wait = FindWait(*snapshot, key);
+			const auto* wait = FindWait(*snapshot, key, -1);
 			if (wait == nullptr || positions.empty())
 				continue;
 			const auto midpoint = DrawDeathWaitPaths(positions);
@@ -203,7 +215,9 @@ void CWaitCommandsAI::CaptureDrawData(SimRenderBridge::RenderSnapshot& snapshot)
 	std::size_t index = 0;
 	for (const auto& [key, wait] : waitMap) {
 		auto& result = snapshot.waitCommands[index++];
-		result.key = key;
+		// as the queues have it: a unit's own timer under the factory order's key, for its unit
+		result.key = wait->GetQueueKey();
+		result.unit = wait->GetLocalUnit();
 		result.stateText = wait->GetStateText();
 		result.targets.clear();
 		if (wait->GetCode() == CMD_WAITCODE_DEATHWAIT) {
@@ -211,7 +225,8 @@ void CWaitCommandsAI::CaptureDrawData(SimRenderBridge::RenderSnapshot& snapshot)
 			result.targets.assign(targets.begin(), targets.end());
 		}
 	}
-	std::ranges::sort(snapshot.waitCommands, {}, &SimRenderBridge::WaitCommandSnap::key);
+	std::ranges::sort(snapshot.waitCommands, {},
+		[](const SimRenderBridge::WaitCommandSnap& wait) { return std::pair{wait.key, wait.unit}; });
 }
 
 
@@ -317,19 +332,18 @@ void CWaitCommandsAI::AddLocalUnit(CUnit* unit, const CUnit* builder)
 
 		if (code != CMD_WAITCODE_TIMEWAIT) {
 			wait->AddUnit(unit);
-		} else {
-			// add a unit-specific TimeWait
-			// (straight into the waitMap, no net ack required)
+		} else if (FindQueuedWait(unit->id, key) == wait) {
+			// add a unit-specific TimeWait (straight into the waitMap, no net ack required).
+			// The unit's command keeps the factory's key: the queue is synced state, which other
+			// clients (and synced readers) see with that key. The timer knows the key it follows.
 			const int duration = static_cast<TimeWait*>(wait)->GetDuration();
-			TimeWait* tw = TimeWait::New(duration, unit);
+			TimeWait* tw = TimeWait::New(duration, unit, key);
 
 			if (tw != nullptr) {
 				if (waitMap.find(tw->GetKey()) != waitMap.end()) {
 					delete tw;
 				} else {
 					waitMap[tw->GetKey()] = tw;
-					// should not affect the sync state
-					const_cast<Command&>(cmd).SetParam(1, Wait::GetFloatFromKey(tw->GetKey()));
 				}
 			}
 		}
@@ -344,12 +358,8 @@ void CWaitCommandsAI::RemoveWaitCommand(CUnit* unit, const Command& cmd)
 		return;
 	}
 
-	const KeyType key = Wait::GetKeyFromFloat(cmd.GetParam(1));
-	WaitMap::iterator it = waitMap.find(key);
-
-	if (it != waitMap.end()) {
-		it->second->RemoveUnit(unit);
-	}
+	if (Wait* wait = FindQueuedWait(unit->id, Wait::GetKeyFromFloat(cmd.GetParam(1))))
+		wait->RemoveUnit(unit);
 }
 
 
@@ -360,14 +370,22 @@ void CWaitCommandsAI::ClearUnitQueue(CUnit* unit, const CCommandQueue& queue)
 
 	for (const Command& cmd: queue) {
 		if ((cmd.GetID() == CMD_WAIT) && (cmd.GetNumParams() == 2)) {
-			const KeyType key = Wait::GetKeyFromFloat(cmd.GetParam(1));
-			WaitMap::iterator wit = waitMap.find(key);
-
-			if (wit != waitMap.end()) {
-				wit->second->RemoveUnit(unit);
-			}
+			if (Wait* wait = FindQueuedWait(unit->id, Wait::GetKeyFromFloat(cmd.GetParam(1))))
+				wait->RemoveUnit(unit);
 		}
 	}
+}
+
+
+CWaitCommandsAI::Wait* CWaitCommandsAI::FindQueuedWait(int unitID, int key) const
+{
+	// a unit's own timers are few (this player's factories' timed orders): looked for in turn
+	for (const auto& [ownKey, wait] : waitMap) {
+		if (wait->GetLocalUnit() == unitID && wait->GetQueueKey() == key)
+			return wait;
+	}
+	const auto it = waitMap.find(key);
+	return (it != waitMap.end()) ? it->second : nullptr;
 }
 
 
@@ -393,7 +411,7 @@ void CWaitCommandsAI::RemoveWaitObject(Wait* wait)
 }
 
 
-void CWaitCommandsAI::AddIcon(const Command& cmd, const float3& pos) const
+void CWaitCommandsAI::AddIcon(const Command& cmd, const float3& pos, int unitID) const
 {
 	if (cmd.GetNumParams() != 2) {
 		lineDrawer.DrawIconAtLastPos(CMD_WAIT);
@@ -403,7 +421,7 @@ void CWaitCommandsAI::AddIcon(const Command& cmd, const float3& pos) const
 	const float code = cmd.GetParam(0);
 	const KeyType key = Wait::GetKeyFromFloat(cmd.GetParam(1));
 	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
-		const auto* wait = FindWait(*snapshot, key);
+		const auto* wait = FindWait(*snapshot, key, unitID);
 		if (wait == nullptr) {
 			lineDrawer.DrawIconAtLastPos(CMD_WAIT);
 		} else if (code == CMD_WAITCODE_TIMEWAIT || code == CMD_WAITCODE_SQUADWAIT) {
@@ -417,22 +435,22 @@ void CWaitCommandsAI::AddIcon(const Command& cmd, const float3& pos) const
 		}
 		return;
 	}
-	WaitMap::const_iterator it = waitMap.find(key);
+	Wait* wait = FindQueuedWait(unitID, key);
 
-	if (it == waitMap.end()) {
+	if (wait == nullptr) {
 		lineDrawer.DrawIconAtLastPos(CMD_WAIT);
 	}
 	else if (code == CMD_WAITCODE_TIMEWAIT) {
 		lineDrawer.DrawIconAtLastPos(CMD_TIMEWAIT);
-		cursorIcons.AddIconText(it->second->GetStateText(), pos);
+		cursorIcons.AddIconText(wait->GetStateText(), pos);
 	}
 	else if (code == CMD_WAITCODE_SQUADWAIT) {
 		lineDrawer.DrawIconAtLastPos(CMD_SQUADWAIT);
-		cursorIcons.AddIconText(it->second->GetStateText(), pos);
+		cursorIcons.AddIconText(wait->GetStateText(), pos);
 	}
 	else if (code == CMD_WAITCODE_DEATHWAIT) {
 		lineDrawer.DrawIconAtLastPos(CMD_DEATHWAIT);
-		it->second->AddUnitPosition(pos);
+		wait->AddUnitPosition(pos);
 	}
 	else if (code == CMD_WAITCODE_GATHERWAIT) {
 		lineDrawer.DrawIconAtLastPos(CMD_GATHERWAIT);
@@ -508,7 +526,7 @@ CWaitCommandsAI::Wait::WaitState
 	const Command& cmd = dq.front();
 	if ((cmd.GetID() == CMD_WAIT) && (cmd.GetNumParams() == 2) &&
 			(cmd.GetParam(0) == code) &&
-			(GetKeyFromFloat(cmd.GetParam(1)) == key)) {
+			(GetKeyFromFloat(cmd.GetParam(1)) == GetQueueKey())) {
 		return Active;
 	}
 
@@ -518,7 +536,7 @@ CWaitCommandsAI::Wait::WaitState
 		const Command& qcmd = *it;
 		if ((qcmd.GetID() == CMD_WAIT) && (qcmd.GetNumParams() == 2) &&
 				(qcmd.GetParam(0) == code) &&
-				(GetKeyFromFloat(qcmd.GetParam(1)) == key)) {
+				(GetKeyFromFloat(qcmd.GetParam(1)) == GetQueueKey())) {
 			return Queued;
 		}
 	}
@@ -534,7 +552,7 @@ bool CWaitCommandsAI::Wait::IsWaitingOn(const CUnit* unit) const
 
 	const Command& cmd = dq.front();
 
-	return ((cmd.GetID() == CMD_WAIT) && (cmd.GetNumParams() == 2) && (cmd.GetParam(0) == code) && (GetKeyFromFloat(cmd.GetParam(1)) == key));
+	return ((cmd.GetID() == CMD_WAIT) && (cmd.GetNumParams() == 2) && (cmd.GetParam(0) == code) && (GetKeyFromFloat(cmd.GetParam(1)) == GetQueueKey()));
 }
 
 
@@ -601,9 +619,9 @@ CWaitCommandsAI::TimeWait*
 
 
 CWaitCommandsAI::TimeWait*
-	CWaitCommandsAI::TimeWait::New(int duration, CUnit* unit)
+	CWaitCommandsAI::TimeWait::New(int duration, CUnit* unit, KeyType queueKey)
 {
-	TimeWait* tw = new TimeWait(duration, unit);
+	TimeWait* tw = new TimeWait(duration, unit, queueKey);
 	if (!tw->valid) {
 		delete tw;
 		return nullptr;
@@ -642,11 +660,13 @@ CWaitCommandsAI::TimeWait::TimeWait(const Command& cmd, CUnit* _unit)
 }
 
 
-CWaitCommandsAI::TimeWait::TimeWait(int _duration, CUnit* _unit)
+CWaitCommandsAI::TimeWait::TimeWait(int _duration, CUnit* _unit, KeyType _queueKey)
 : Wait(CMD_WAITCODE_TIMEWAIT)
 {
 	valid = true;
 	key = GetNewKey();
+	queueKey = _queueKey;
+	localUnit = _unit->id;
 
 	unit = _unit;
 	enabled = false;
@@ -664,6 +684,8 @@ CWaitCommandsAI::TimeWait::~TimeWait() = default; // do nothing
 void CWaitCommandsAI::TimeWait::DependentDied(CObject* object)
 {
 	unit = nullptr;
+	// a unit's own timer follows no queue now (deleted at its next Update)
+	localUnit = -1;
 }
 
 

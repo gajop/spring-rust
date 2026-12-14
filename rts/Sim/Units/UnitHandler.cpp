@@ -5,6 +5,8 @@
 
 #include "UnitHandler.h"
 #include "Unit.h"
+#include "UnitChangeLog.h"
+#include "IndexFlags.h"
 #include "UnitDefHandler.h"
 #include "UnitMemPool.h"
 #include "UnitTypes/Builder.h"
@@ -37,6 +39,9 @@
 #include "System/Config/ConfigHandler.h"
 CONFIG(bool, UpdateWeaponVectorsMT).deprecated(true);
 CONFIG(bool, UpdateBoundingVolumeMT).deprecated(true);
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "Sim/Units/DenseUnitState.h"
+#endif
 
 
 CR_BIND(CUnitHandler, )
@@ -99,6 +104,7 @@ void CUnitHandler::Init() {
 	GroundMoveSystem::Init();
 	GeneralMoveSystem::Init();
 	UnitTrapCheckSystem::Init();
+	unitChangeLog.Init();
 
 	{
 		// set the global (runtime-constant) unit-limit as the sum
@@ -166,6 +172,7 @@ void CUnitHandler::Kill()
 		maxUnits = 0;
 		maxUnitRadius = 0.0f;
 	}
+	unitChangeLog.Kill();
 }
 
 
@@ -223,6 +230,8 @@ bool CUnitHandler::AddUnit(CUnit* unit)
 
 	InsertActiveUnit(unit);
 	teamHandler.Team(unit->team)->AddUnit(unit, CTeam::AddBuilt);
+	unitChangeLog.Mark(unit->id, CUnitChangeLog::All);
+	DENSE_UNIT_STATE_ONLY(recoil::dense::Added(unit);)
 
 	// 0 is not a valid UnitDef id, so just use unitsByDefs[team][0]
 	// as an unsorted bin to store all units belonging to unit->team
@@ -319,6 +328,7 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam,           0), delUnit);
 	spring::VectorErase(GetUnitsByTeamAndDef(delUnitTeam, delUnitType), delUnit);
 
+	unitChangeLog.Mark(delUnit->id, CUnitChangeLog::All);
 	idPool.FreeID(delUnit->id, true);
 
 	units[delUnit->id] = nullptr;
@@ -326,7 +336,9 @@ void CUnitHandler::DeleteUnit(CUnit* delUnit)
 	entt::entity delUnitEntity = delUnit->entityReference;
 
 	CSolidObject::SetDeletingRefID(delUnit->id);
+	DENSE_UNIT_STATE_ONLY(const std::size_t delSlot = recoil::dense::SlotOf(delUnit);)
 	unitMemPool.free(delUnit);
+	DENSE_UNIT_STATE_ONLY(recoil::dense::Released(delSlot);)
 	CSolidObject::SetDeletingRefID(-1);
 
 	assert( Sim::registry.valid(delUnitEntity) );
@@ -426,6 +438,8 @@ void CUnitHandler::UpdateUnits()
 	}
 
 	static std::array<unsigned int, MAX_UNITS> physicalStateChanges;
+	// the stunned units whose reloads this pass held
+	static CIndexFlags<MAX_UNITS> heldReloads;
 
 	{
 		SCOPED_TIMER("Sim::Unit::UpdateWeaponVectors");
@@ -438,19 +452,26 @@ void CUnitHandler::UpdateUnits()
 			CUnit* unit = activeUnits[idx];
 
 			if (static_cast<size_t>(idx) < activeUnitCount)
-				physicalStateChanges[idx] = unit->UpdateState();
+				physicalStateChanges[idx] = unit->UpdateState(heldReloads, idx);
 
 			unit->UpdateWeaponVectors();
 		}, 1, 64);
 	}
 
+	// the stunned units' reload marks, in unit order on this thread, all before the first
+	// event below: a callback reading the change log finds every reload this pass moved
+	heldReloads.Drain(activeUnitCount, [this](const size_t i) {
+		unitChangeLog.Mark(activeUnits[i]->id, CUnitChangeLog::WeaponStates);
+	});
+
 	// sent in unit order; flipping the changed bits back gives the previous state
 	for (size_t i = 0; i < activeUnitCount; ++i) {
-		if (physicalStateChanges[i] == 0)
+		const unsigned int changed = physicalStateChanges[i];
+		if (changed == 0)
 			continue;
 
 		CUnit* unit = activeUnits[i];
-		unit->SendPhysicalStateEvents(unit->physicalState ^ physicalStateChanges[i]);
+		unit->SendPhysicalStateEvents(unit->physicalState ^ changed);
 	}
 }
 

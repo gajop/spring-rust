@@ -76,6 +76,8 @@ struct LocalModelPiece
 	}
 	void SetDirty();
 	bool GetDirty() const { return dirty; }
+	// start loading what GetModelSpaceMatrix reads (bulk readers ask a few pieces ahead)
+	void PrefetchModelSpaceMatrix() const { __builtin_prefetch(&dirty); __builtin_prefetch(&modelSpaceMat); }
 	bool GetDirtySubtree() const { return dirtySubtree; }
 	void ResetDirtySubtree() { dirtySubtree = false; } // animation hierarchy traversal only
 	void SetFloat3(const float3& src, float3& dst); // anim-script only

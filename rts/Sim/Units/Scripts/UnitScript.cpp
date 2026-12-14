@@ -1438,7 +1438,7 @@ int CUnitScript::GetUnitVal(int val, int p1, int p2, int p3, int p4)
 		if (np1 > 0 && static_cast<size_t>(np1) <= unit->weapons.size()) {
 			CWeapon* w = unit->weapons[np1 - 1];
 			const int old = w->reloadStatus;
-			w->reloadStatus = p2;
+			w->SetReloadStatus(p2);
 			return old;
 		}
 

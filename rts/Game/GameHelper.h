@@ -139,6 +139,12 @@ public:
 
 	static CUnit* GetClosestUnit(const float3& pos, float searchRadius);
 	static CUnit* GetClosestEnemyUnit(const CUnit* excludeUnit, const float3& pos, float searchRadius, int searchAllyteam);
+	/**
+	 * GetClosestEnemyUnit(units[i], units[i]->pos, radii[i], units[i]->allyteam) for
+	 * every i, the same units in the same tie order, from one pass over each side's
+	 * visible enemies instead of one quad walk per query.
+	 */
+	static void GetClosestEnemyUnits(const CUnit* const* units, const float* radii, size_t count, CUnit** closest);
 	static CUnit* GetClosestValidTarget(const float3& pos, float radius, int searchAllyteam, const CMobileCAI* cai);
 	static CUnit* GetClosestEnemyUnitNoLosTest(
 		const CUnit* excludeUnit,

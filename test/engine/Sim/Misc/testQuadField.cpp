@@ -294,3 +294,31 @@ TEST_CASE("QuadField")
 	INFO("Too little quads returned!");
 	CHECK_FALSE(fail);
 }
+
+TEST_CASE("QuadField quads of a radius no int can hold are defined", "[quadfield]")
+{
+	// GetQuads converts the area's corners to quads: a radius of FLT_MAX or infinity reaches past
+	// every quad (all of them), NaN names quad 0 and is within no distance of it. Truncating
+	// first was undefined for these (on x86 the corner past the map was quad 0).
+	quadField.Init(int2(64, 64), 8 * SQUARE_SIZE);
+	const float maxx = float3::maxxpos, maxz = float3::maxzpos;
+	float3::maxxpos = 64 * SQUARE_SIZE - 1.0f;
+	float3::maxzpos = 64 * SQUARE_SIZE - 1.0f;
+	const int quads = quadField.GetNumQuadsX() * quadField.GetNumQuadsZ();
+	REQUIRE(quads > 1);
+	const float3 centre(float3::maxxpos * 0.5f, 0.0f, float3::maxzpos * 0.5f);
+	const auto count = [&](float radius) {
+		QuadFieldQuery query;
+		quadField.GetQuads(query, centre, radius);
+		return int(query.quads->size());
+	};
+	CHECK(count(std::numeric_limits<float>::max()) == quads);
+	CHECK(count(std::numeric_limits<float>::infinity()) == quads);
+	CHECK(count(std::numeric_limits<float>::quiet_NaN()) == 0);
+	// a negative radius past every quad: the corners cross, no quad
+	CHECK(count(-std::numeric_limits<float>::max()) == 0);
+	// in range, as before: a radius of a quad's size around the centre
+	CHECK(count(float(quadField.GetQuadSizeX())) >= 4);
+	float3::maxxpos = maxx;
+	float3::maxzpos = maxz;
+}

@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <vector>
 
@@ -32,23 +33,33 @@ public:
 				return false;
 			inlineBytes[length] = '\0';
 			value = inlineBytes.data();
+			bytes = length;
 			return true;
 		}
 
+		// the whole range lies in guest memory before anything is allocated for it
+		if (!memory.Contains(pointer, length))
+			return false;
 		heapBytes.resize(static_cast<std::size_t>(length) + 1);
-		if (length != 0 && !memory.Read(pointer, heapBytes.data(), length))
+		if (!memory.Read(pointer, heapBytes.data(), length))
 			return false;
 		heapBytes[length] = '\0';
 		value = heapBytes.data();
+		bytes = length;
 		return true;
 	}
 
 	const char* c_str() const { return value == nullptr ? "" : value; }
+	// the guest's bytes, as read
+	std::size_t size() const { return bytes; }
+	// whether the guest's bytes hold a NUL, which c_str() would end the string at
+	bool HasNul() const { return value != nullptr && std::memchr(value, '\0', bytes) != nullptr; }
 
 private:
 	std::array<char, InlineBytes> inlineBytes{};
 	std::vector<char> heapBytes;
 	const char* value = nullptr;
+	std::size_t bytes = 0;
 };
 
 } // namespace recoil::wasm::core

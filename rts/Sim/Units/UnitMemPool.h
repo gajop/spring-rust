@@ -20,7 +20,9 @@ union LargestDerivedFromCUnit {
 	CExtractorBuilding extractorBuilding;
 };
 
-#if (defined(__x86_64) || defined(__x86_64__) || defined(_M_X64))
+// The dense unit state (Sim/Units/DenseUnitState.h) numbers its records by the unit's page
+// in this pool: it needs the static pool, one page per unit slot, on every architecture.
+#if (defined(__x86_64) || defined(__x86_64__) || defined(_M_X64) || defined(RECOIL_DENSE_UNIT_STATE))
 typedef StaticMemPoolT<MAX_UNITS, LargestDerivedFromCUnit> UnitMemPool;
 #else
 typedef FixedDynMemPoolT<MAX_UNITS / 1000, MAX_UNITS / 32, LargestDerivedFromCUnit> UnitMemPool;

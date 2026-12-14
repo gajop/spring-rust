@@ -12,6 +12,15 @@
 #if defined(__SSE__) || defined(_M_X64)
 #include <xmmintrin.h>
 #endif
+
+namespace {
+// The C library's rounding modes, taken before the engine headers: on ARM64 streflop's
+// FPUSettings.h replaces the FE_ macros with names in its own namespace.
+constexpr int ROUND_NEAREST = FE_TONEAREST;
+constexpr int ROUND_UP = FE_UPWARD;
+constexpr int ROUND_DOWN = FE_DOWNWARD;
+constexpr int ROUND_ZERO = FE_TOWARDZERO;
+} // namespace
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -973,7 +982,7 @@ TEST_CASE("Wasm arithmetic cannot inherit caller rounding or denormal flushing",
 	WasmJobResult vectorBaseline;
 	{
 		RestoreFloatEnvironment restore;
-		REQUIRE(std::fesetround(FE_TONEAREST) == 0);
+		REQUIRE(std::fesetround(ROUND_NEAREST) == 0);
 #if defined(__SSE__) || defined(_M_X64)
 		_mm_setcsr(_mm_getcsr() & ~((1u << 15) | (1u << 6)));
 #endif
@@ -994,7 +1003,7 @@ TEST_CASE("Wasm arithmetic cannot inherit caller rounding or denormal flushing",
 	CHECK(Word(vectorBaseline.bytes, 12) == 0x3e800000u);
 	CHECK(Word(vectorBaseline.bytes, 16) == 0x3f800000u);
 	CHECK(Word(vectorBaseline.bytes, 20) == 0x4b800000u);
-	for (int rounding: {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO}) {
+	for (int rounding: {ROUND_NEAREST, ROUND_UP, ROUND_DOWN, ROUND_ZERO}) {
 		for (bool flush: {false, true}) {
 			INFO("rounding=" << rounding << " flush=" << flush);
 			WasmJobResult actual;
@@ -1063,7 +1072,7 @@ TEST_CASE("Unprotected Wasmtime calls expose the adversarial floating-point inpu
 	wasmtime_error_t* failure = nullptr;
 	{
 		RestoreFloatEnvironment restore;
-		REQUIRE(std::fesetround(FE_UPWARD) == 0);
+		REQUIRE(std::fesetround(ROUND_UP) == 0);
 #if defined(__SSE__) || defined(_M_X64)
 		_mm_setcsr(_mm_getcsr() | (1u << 15) | (1u << 6));
 #endif

@@ -3,6 +3,7 @@
 
 #include "System/GamePerformanceLog.h"
 #include "CommandAI.h"
+#include "Sim/Units/UnitChangeLog.h"
 
 #include "BuilderCAI.h"
 #include "FactoryCAI.h"
@@ -58,7 +59,8 @@ CR_BIND(CCommandQueue, )
 CR_REG_METADATA(CCommandQueue, (
 	CR_MEMBER(queue),
 	CR_MEMBER(queueType),
-	CR_MEMBER(tagCounter)
+	CR_MEMBER(tagCounter),
+	CR_MEMBER(ownerUnitID)
 ))
 
 CR_BIND_DERIVED(CCommandAI, CObject, )
@@ -115,6 +117,7 @@ CCommandAI::CCommandAI(CUnit* owner):
 	lastSelectedCommandPage(0),
 	targetLostTimer(TARGET_LOST_TIMER)
 {
+	commandQue.ownerUnitID = owner->id;
 	{
 		SCommandDescription c;
 
@@ -290,7 +293,7 @@ CCommandAI::CCommandAI(CUnit* owner):
 		c.queueing = false;
 		possibleCommands.push_back(commandDescriptionCache.GetPtr(std::move(c)));
 	} else {
-		owner->moveState = MOVESTATE_HOLDPOS;
+		owner->SetMoveState(MOVESTATE_HOLDPOS);
 	}
 
 	if (owner->unitDef->canRepeat) {
@@ -799,6 +802,10 @@ bool CCommandAI::AllowedCommand(const Command& c, bool fromSynced)
 		return false;
 	if (cmdID == CMD_MOVE_STATE && (npOrder || (!ud->canmove && !ud->builder)))
 		return false;
+	// a state is the parameter as an int (ExecuteStateCommand): one an int cannot hold is refused
+	if ((cmdID == CMD_FIRE_STATE || cmdID == CMD_MOVE_STATE) &&
+		!(c.GetParam(0) > -2147483904.0f && c.GetParam(0) < 2147483648.0f))
+		return false;
 
 	if (cmdID == CMD_REPEAT && (npOrder || !ud->canRepeat || ((int)c.GetParam(0) % 2) != (int)c.GetParam(0)/* only 0 or 1 allowed */))
 		return false;
@@ -864,7 +871,7 @@ bool CCommandAI::ExecuteStateCommand(const Command& c)
 	RECOIL_DETAILED_TRACY_ZONE;
 	switch (c.GetID()) {
 		case CMD_FIRE_STATE: {
-			owner->fireState = (int)c.GetParam(0);
+			owner->SetFireState((int)c.GetParam(0));
 
 			if (owner->fireState == FIRESTATE_HOLDFIRE)
 				StopSelfChosenAttacks();
@@ -874,7 +881,7 @@ bool CCommandAI::ExecuteStateCommand(const Command& c)
 			return true;
 		}
 		case CMD_MOVE_STATE: {
-			owner->moveState = (int)c.GetParam(0);
+			owner->SetMoveState((int)c.GetParam(0));
 
 			SetCommandDescParam0(c);
 			selectedUnitsHandler.PossibleCommandChange(owner);
@@ -1024,7 +1031,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	AddCommandDependency(c);
 
 	if (c.GetID() == CMD_PATROL) {
-		CCommandQueue::iterator ci = commandQue.begin();
+		CCommandQueue::const_iterator ci = commandQue.begin();
 		for (; ci != commandQue.end() && ci->GetID() != CMD_PATROL; ++ci) {
 			// just increment
 		}
@@ -1159,7 +1166,7 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 		}
 	}
 
-	CCommandQueue::iterator insertIt = queue->begin();
+	CCommandQueue::const_iterator insertIt = queue->begin();
 
 	if (c.GetOpts() & ALT_KEY) {
 		// treat param0 as a position
@@ -1265,7 +1272,7 @@ void CCommandAI::ExecuteRemove(const Command& c)
 			continue;
 		}
 
-		CCommandQueue::iterator ci;
+		CCommandQueue::const_iterator ci;
 
 		do {
 			for (ci = queue->begin(); ci != queue->end(); ++ci) {
@@ -1378,8 +1385,7 @@ int CCommandAI::CancelCommands(const Command& c, CCommandQueue& q, bool& first)
 	int cancelCount = 0;
 
 	while (true) {
-		CCommandQueue::const_iterator cci = GetCancelQueued(c, q);
-		CCommandQueue::iterator ci = q.begin() + (cci - q.begin());
+		CCommandQueue::const_iterator ci = GetCancelQueued(c, q);
 
 		if (ci == q.end())
 			return cancelCount;
@@ -1387,8 +1393,8 @@ int CCommandAI::CancelCommands(const Command& c, CCommandQueue& q, bool& first)
 		first = first || (ci == q.begin());
 		cancelCount++;
 
-		CCommandQueue::iterator firstErase = ci;
-		CCommandQueue::iterator lastErase = ci;
+		CCommandQueue::const_iterator firstErase = ci;
+		CCommandQueue::const_iterator lastErase = ci;
 
 		++ci;
 
@@ -1559,7 +1565,8 @@ void CCommandAI::SlowUpdate()
 		return;
 	}
 
-	Command& c = commandQue.front();
+	const auto edit = commandQue.EditFront();
+	Command& c = *edit;
 
 	switch (c.GetID()) {
 		case CMD_WAIT: {
@@ -1652,8 +1659,8 @@ void CCommandAI::DependentDied(CObject* o)
 		int curTag = -1;
 		do {
 			lastTag = curTag;
-			for (CCommandQueue::iterator qit = dq.begin(); qit != dq.end(); ++qit) {
-				Command &c = *qit;
+			for (CCommandQueue::const_iterator qit = dq.begin(); qit != dq.end(); ++qit) {
+				const Command& c = *qit;
 				int cpos;
 				if (c.IsObjectCommand(cpos) && (c.GetParam(cpos) == CSolidObject::GetDeletingRefID())) {
 					ExecuteRemove(Command(CMD_REMOVE, 0, curTag = c.GetTag()));
@@ -1811,7 +1818,7 @@ void CCommandAI::PushOrUpdateReturnFight(const float3& cmdPos1, const float3& cm
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!commandQue.empty());
-	Command& c = commandQue.front();
+	Command& c = commandQue.MutableFront();
 	assert(c.GetID() == CMD_FIGHT && c.GetNumParams() >= 3);
 
 	const float3 pos = ClosestPointOnLine(cmdPos1, cmdPos2, owner->pos);
@@ -1876,7 +1883,7 @@ void CCommandAI::StopAttackingTargetIf(const std::function<bool(const CUnit*)>& 
 
 	const bool frontRemoved = (!commandQue.empty() && removeCmd(commandQue.front()));
 
-	commandQue.erase(std::remove_if(commandQue.begin(), commandQue.end(), removeCmd), commandQue.end());
+	commandQue.erase_if(removeCmd);
 
 	// the order being executed was erased without FinishCommand; clear its
 	// execution state so the next queued order starts fresh instead of being
@@ -1899,7 +1906,7 @@ void CCommandAI::StopSelfChosenAttacks()
 	const auto selfChosen = [](const Command& c) { return (c.GetID() == CMD_ATTACK && c.IsInternalOrder()); };
 	const bool frontRemoved = (!commandQue.empty() && selfChosen(commandQue.front()));
 
-	commandQue.erase(std::remove_if(commandQue.begin(), commandQue.end(), selfChosen), commandQue.end());
+	commandQue.erase_if(selfChosen);
 
 	// as StopAttackingTargetIf: the order being executed went without FinishCommand
 	if (frontRemoved) {

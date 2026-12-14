@@ -363,7 +363,8 @@ void CMobileCAI::SlowUpdate()
 void CMobileCAI::Execute()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	Command& c = commandQue.front();
+	const auto edit = commandQue.EditFront();
+	Command& c = *edit;
 
 	switch (c.GetID()) {
 		case CMD_MOVE:      { ExecuteMove(c);     return; }
@@ -992,15 +993,15 @@ int CMobileCAI::GetDefaultCmd(const CUnit* pointed, const CFeature*)
 	if (!teamHandler.Ally(gu->myAllyTeam, pointed->allyteam)) {
 		if (owner->unitDef->canAttack)
 			return CMD_ATTACK;
-		if (owner->CanTransport(pointed))
+		if (owner->CouldTransport(pointed))
 			return CMD_LOAD_UNITS;
 
 		return CMD_MOVE;
 	}
 
-	if (owner->CanTransport(pointed))
+	if (owner->CouldTransport(pointed))
 		return CMD_LOAD_UNITS;
-	if (pointed->CanTransport(owner))
+	if (pointed->CouldTransport(owner))
 		return CMD_LOAD_ONTO;
 	if (owner->unitDef->canGuard)
 		return CMD_GUARD;
@@ -1038,7 +1039,7 @@ bool CMobileCAI::SetFrontMoveCommandPos(const float3& pos)
 	if ((commandQue.front()).GetID() != CMD_MOVE)
 		return false;
 
-	(commandQue.front()).SetPos(0, pos);
+	commandQue.MutableFront().SetPos(0, pos);
 	return true;
 }
 

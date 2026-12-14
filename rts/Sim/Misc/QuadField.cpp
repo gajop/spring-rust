@@ -261,19 +261,32 @@ void CQuadField::Kill()
 }
 
 
+namespace {
+// The quad of a world coordinate, clamped to [0, quads - 1]: as clamping the truncated quotient,
+// for every coordinate. The clamp is made on the quotient before it is truncated, so a
+// coordinate an int cannot hold (a huge or infinite radius around a position) is the last quad
+// rather than an undefined conversion; NaN is quad 0.
+int QuadCoord(float coord, float quadSize, int quads)
+{
+	const float q = coord / quadSize;
+	if (!(q >= 1.0f))
+		return 0; // below 1 (truncates to 0 or less), or NaN
+	if (q >= float(quads - 1))
+		return quads - 1;
+	return int(q);
+}
+}
+
 int2 CQuadField::WorldPosToQuadField(const float3 p) const
 {
-	return int2(
-		std::clamp(int(p.x / quadSizeX), 0, numQuadsX - 1),
-		std::clamp(int(p.z / quadSizeZ), 0, numQuadsZ - 1)
-	);
+	return int2(QuadCoord(p.x, quadSizeX, numQuadsX), QuadCoord(p.z, quadSizeZ, numQuadsZ));
 }
 
 
 int CQuadField::WorldPosToQuadFieldIdx(const float3 p) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	return std::clamp(int(p.z / quadSizeZ), 0, numQuadsZ - 1) * numQuadsX + std::clamp(int(p.x / quadSizeX), 0, numQuadsX - 1);
+	return QuadCoord(p.z, quadSizeZ, numQuadsZ) * numQuadsX + QuadCoord(p.x, quadSizeX, numQuadsX);
 }
 
 

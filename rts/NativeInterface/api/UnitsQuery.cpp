@@ -176,7 +176,12 @@ static void NativeGetAllUnits(const GetAllUnitsQuery* query, GetAllUnitsResult* 
 	if (result->error != nullptr)
 		return;
 	uint32_t count = 0;
-	for (const CUnit* unit : activeUnits) {
+	// each unit's id line loaded a few units ahead (the units lie a page apart)
+	constexpr std::size_t ahead = 8;
+	for (std::size_t i = 0; i < activeUnits.size(); ++i) {
+		if (i + ahead < activeUnits.size() && activeUnits[i + ahead] != nullptr)
+			__builtin_prefetch(&activeUnits[i + ahead]->id);
+		const CUnit* unit = activeUnits[i];
 		if (unit != nullptr && WasmUiVisibility::UnitPasses(unit,
 			WasmUiVisibility::UnitAccess::Visible))
 			units[count++] = unit->id;

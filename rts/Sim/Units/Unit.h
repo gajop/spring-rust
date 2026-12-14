@@ -10,6 +10,7 @@
 #include "Sim/Weapons/WeaponTarget.h"
 #include "System/Matrix44f.h"
 #include "System/type2.h"
+#include "Sim/Misc/GlobalConstants.h"
 
 // Added only to calculate the size of unit memory buffers.
 // change as appropriate if the largest type changes.
@@ -27,6 +28,7 @@
 #include "Sim/Units/Scripts/LuaUnitScript.h"
 
 
+template<std::size_t N> class CIndexFlags;
 class CPlayer;
 class CCommandAI;
 class CGroup;
@@ -78,9 +80,11 @@ public:
 
 	virtual void Update();
 	virtual void SlowUpdate();
-	// per-frame state that only depends on the unit itself, safe to run in parallel;
-	// returns the physical state bits whose events still have to be sent
-	unsigned int UpdateState();
+	// per-frame state that only depends on the unit itself, safe to run in parallel.
+	// The physical-state event bits that changed (sent by CUnitHandler::UpdateUnits in unit
+	// order). A stunned unit whose reloads moved on sets its active index in `heldReloads`
+	// (the change log is marked by UpdateUnits after the parallel pass).
+	unsigned int UpdateState(CIndexFlags<MAX_UNITS>& heldReloads, std::size_t activeIndex);
 
 	const SolidObjectDef* GetDef() const override { return ((const SolidObjectDef*) unitDef); }
 
@@ -205,6 +209,9 @@ public:
 		ChangeCaptured
 	};
 	virtual bool ChangeTeam(int team, ChangeType type);
+	// fire and move state; a change marks the change log (CUnitChangeLog::States)
+	void SetFireState(int state);
+	void SetMoveState(int state);
 	virtual void StopAttackingAllyTeam(int ally);
 
 	//Transporter stuff
@@ -223,7 +230,11 @@ public:
 	CUnit* GetTransporter() const { return transporter; }
 
 	bool AttachUnit(CUnit* unit, int piece, bool force = false);
-	bool CanTransport(const CUnit* unit) const;
+	// the simulation's decision: asks the synced AllowUnitTransport callin
+	bool CanTransport(const CUnit* unit) const { return TransportChecks(unit, true); }
+	// the same checks without the callin, for previews outside the simulation
+	// (default command, cursor): a synced callin there would run on one peer only
+	bool CouldTransport(const CUnit* unit) const { return TransportChecks(unit, false); }
 
 	bool DetachUnit(CUnit* unit);
 	bool DetachUnitCore(CUnit* unit);
@@ -250,6 +261,7 @@ protected:
 	void ChangeTeamReset();
 	void UpdateResources();
 	float GetFlankingDamageBonus(const float3& attackDir);
+	bool TransportChecks(const CUnit* unit, bool askScripts) const;
 
 public: // unsynced methods
 	bool SetGroup(CGroup* newGroup, bool autoSelect = true);
@@ -450,6 +462,7 @@ public:
 	// decaying value of how much damage the unit has taken recently (for severity of death)
 	float recentDamage = 0.0f;
 
+	// written only through SetFireState/SetMoveState, which mark a change (CUnitChangeLog::States)
 	int fireState = 0;
 	int moveState = 0;
 
@@ -492,7 +505,14 @@ public:
 	// if the unit is in it's 'on'-state
 	bool activated = false;
 	// prevent damage from hitting an already dead unit (causing multi wreck etc)
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// in the unit's slot (Sim/Units/DenseUnitState.h); the storage is for creg's own instances
+	recoil::dense::Own<bool> ownIsDead;
+	bool& isDead = recoil::dense::Bind(denseSlot, recoil::dense::Field::Dead, ownIsDead, false);
+	void SerializeDense(creg::ISerializer* s);
+#else
 	bool isDead = false;
+#endif
 
 	bool armoredState = false;
 

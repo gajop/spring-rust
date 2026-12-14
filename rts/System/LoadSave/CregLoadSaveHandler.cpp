@@ -49,6 +49,11 @@
 #include "System/creg/Serializer.h"
 #include "System/Exceptions.h"
 #include "System/Log/ILog.h"
+#include "Sim/Objects/DenseSlot.h"
+#include "Sim/Units/UnitChangeLog.h"
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "Sim/Units/DenseUnitState.h"
+#endif
 
 #define MAX_STRING_SIZE (1 << 19) // 512kB excluding null-term
 
@@ -281,6 +286,7 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 			PrintSize("Lua", ((int)oss.tellp()) - luaStart);
 
 			// save creg state
+			DENSE_UNIT_STATE_ONLY(recoil::dense::LogStateHash("save");)
 			const int gameStart = oss.tellp();
 			CGameStateCollector gsc;
 			os.SavePackage(&oss, &gsc, gsc.GetClass());
@@ -394,6 +400,9 @@ void CCregLoadSaveHandler::LoadGame()
 		// the only job of gsc is to collect gamestate data
 		CGameStateCollector* gsc = static_cast<CGameStateCollector*>(pGSC);
 		spring::SafeDelete(gsc);
+		// the units were restored without marks: every reader starts over
+		unitChangeLog.Restored();
+		DENSE_UNIT_STATE_ONLY(recoil::dense::LogStateHash("load");)
 	}
 
 	LEAVE_SYNCED_CODE();

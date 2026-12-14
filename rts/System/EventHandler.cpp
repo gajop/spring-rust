@@ -646,6 +646,12 @@ void CEventHandler::CollectGarbage(bool forced)
 	ITERATE_EVENTCLIENTLIST(CollectGarbage, forced);
 }
 
+void CEventHandler::CollectSimulationGarbage()
+{
+	ZoneScoped;
+	IterateEventClientList(listCollectGarbage, &CEventClient::CollectSimulationGarbage);
+}
+
 void CEventHandler::DbgTimingInfo(DbgTimingInfoType type, const spring_time start, const spring_time end)
 {
 	ITERATE_EVENTCLIENTLIST(DbgTimingInfo, type, start, end);

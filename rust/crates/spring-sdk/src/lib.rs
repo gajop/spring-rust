@@ -175,7 +175,6 @@ impl<E: Environment> ModuleContext<E> {
                 raw,
                 native_tables: unsafe { native::Tables::new(raw) },
                 gate: gate.unwrap_or_else(|| Shared::new(native_thread::Gate::new())),
-                #[cfg(target_arch = "wasm32")]
                 scopes: Cell::new(0),
                 alive: Cell::new(true),
                 error: Cell::new(None),
@@ -183,6 +182,9 @@ impl<E: Environment> ModuleContext<E> {
                 panic: Default::default(),
                 callback_failed: Default::default(),
                 jobs: Default::default(),
+                cus_queue: Default::default(),
+                cus_flush: Cell::new(None),
+                cus_batch: Cell::new(None),
             }),
             environment: PhantomData,
             affinity: PhantomData,
@@ -196,11 +198,12 @@ impl<E: Environment> ModuleContext<E> {
         Self {
             owner: Shared::new_cyclic(|identity| Authority {
                 identity: identity.clone(),
-                #[cfg(target_arch = "wasm32")]
                 scopes: Cell::new(0),
                 alive: Cell::new(true),
                 error: Cell::new(None),
                 unsynced_rng: Cell::new(None),
+                cus_queue: Default::default(),
+                cus_flush: Cell::new(None),
             }),
             environment: PhantomData,
             affinity: PhantomData,
@@ -232,7 +235,7 @@ impl<E: Environment> ModuleContext<E> {
             environment: PhantomData,
         };
         spring.engine.check()?;
-        let _scope = ActiveScope::enter(&self.owner);
+        let _scope = ActiveScope::enter_callin(&self.owner);
         let result = callin(&mut spring);
         spring.engine.check()?;
         Ok(result)
@@ -248,11 +251,28 @@ impl<E: Environment> Drop for ModuleContext<E> {
             .enter()
             .expect("module context dropped outside engine entry");
         self.owner.alive.set(false);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.owner.refuse_cus_batch();
         callbacks::clear_owner(&self.owner);
         #[cfg(not(target_arch = "wasm32"))]
         self.owner.jobs.borrow_mut().shutdown();
     }
 }
+
+/// One CUS operation's arguments: unit, instance, operation, piece, axis, target, value, then
+/// the three floats as bits (`spring:columns` `cus-operations`, `ColumnsApi::CusOperations`).
+pub(crate) type CusRecord = [u32; 10];
+
+/// Whether CUS animation operations are batched (`Authority::queue_cus`). A native host is
+/// asked at run time. A Wasm module batches only when built with `--cfg spring_cus_operations`:
+/// then it imports `spring:columns` `cus-operations`, which an engine without it refuses at
+/// link time; without the flag the import is never referenced and each operation is its own
+/// `spring:cus` call, so the module loads on older engines.
+const CUS_BATCHING: bool = !cfg!(target_arch = "wasm32") || cfg!(spring_cus_operations);
+
+/// The most operations one `cus-operations` call takes (the host's `MAX_ENTRIES`,
+/// `rts/WasmInterface/core/bindings/WasmCoreColumns.h`).
+pub(crate) const CUS_BATCH_MAX: usize = 1 << 20;
 
 struct Authority {
     identity: Weak<Authority>,
@@ -262,7 +282,7 @@ struct Authority {
     native_tables: native::Tables,
     #[cfg(not(target_arch = "wasm32"))]
     gate: Shared<native_thread::Gate>,
-    #[cfg(target_arch = "wasm32")]
+    /// Entry scopes open on this module (the outermost closes a callin).
     scopes: Cell<usize>,
     alive: Cell<bool>,
     error: Cell<Option<ApiError>>,
@@ -273,6 +293,138 @@ struct Authority {
     callback_failed: std::sync::atomic::AtomicBool,
     #[cfg(not(target_arch = "wasm32"))]
     jobs: std::cell::RefCell<jobs::native::State>,
+    /// CUS animation operations not yet sent (`cus::CusEngine`): sent in one
+    /// `cus-operations` call before the next engine call of any kind and before
+    /// the callin returns, so the engine sees them in the same order among its
+    /// calls as one call each.
+    cus_queue: std::cell::RefCell<alloc::vec::Vec<CusRecord>>,
+    /// The flush while operations are queued. A pointer set by `queue_cus`, so that a module
+    /// that never animates (a pure worker) does not import `cus-operations`.
+    cus_flush: Cell<Option<fn(&Authority)>>,
+    /// Whether this callin may send `CusOperations` (asked once per callin, with an empty
+    /// call: the engine grants it to synced invocations alone); where not, each operation is
+    /// its own `spring:cus` call, as with a host without the call.
+    #[cfg(not(target_arch = "wasm32"))]
+    cus_batch: Cell<Option<bool>>,
+}
+
+impl Authority {
+    /// Queue a CUS operation; false (nothing queued) where a call now would not reach the
+    /// engine: an unloaded module or a pending error. Called only through
+    /// [`ModuleRef::with_active_owner`], whose check is the one that this thread is inside one
+    /// of the module's callins (not repeated here).
+    pub(crate) fn queue_cus(&self, operation: CusRecord) -> bool {
+        debug_assert!(self.scopes.get() != 0, "queue_cus outside a callin");
+        if !CUS_BATCHING {
+            return false;
+        }
+        // natively one decision per callin, cached (`may_batch_cus`, which folds these in)
+        #[cfg(target_arch = "wasm32")]
+        if !self.alive.get() || self.error.get().is_some() {
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.may_batch_cus() {
+            return false;
+        }
+        self.cus_queue.borrow_mut().push(operation);
+        self.cus_flush.set(Some(Self::flush_cus));
+        true
+    }
+
+    /// Send the queued operations of a callin unwinding from a panic, as unbatched calls
+    /// made before the panic would have reached the engine; a failure is not a second panic
+    /// (that would abort the process), the module boundary reports the first.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[cold]
+    #[inline(never)]
+    fn flush_cus_unwinding(&self) {
+        self.cus_flush.set(None);
+        let queued = core::mem::take(&mut *self.cus_queue.borrow_mut());
+        let _ = self.send_cus_chunks(&queued);
+    }
+
+    /// `send_cus` of the operations in order, at most `CUS_BATCH_MAX` a call (the host
+    /// refuses a longer one whole); stops at the first chunk not sent whole. Sent without
+    /// statuses, so the host stops at the first failing operation, as the scalar calls'
+    /// `expect` would: nothing after a failure runs, in a chunk or after it.
+    fn send_cus_chunks(&self, queued: &[CusRecord]) -> Result<usize> {
+        let mut sent = 0;
+        for chunk in queued.chunks(CUS_BATCH_MAX) {
+            let done = self.send_cus(chunk)?;
+            sent += done;
+            if done != chunk.len() {
+                break;
+            }
+        }
+        Ok(sent)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn flush_cus(&self) {
+        self.cus_flush.set(None);
+        // taken: an engine callback during the call may queue its own
+        let mut queued = core::mem::take(&mut *self.cus_queue.borrow_mut());
+        let sent = self.send_cus_chunks(&queued);
+        // as each queued call's own `expect` would
+        if sent != Ok(queued.len()) {
+            panic!("CUS engine operation failed");
+        }
+        queued.clear();
+        let mut queue = self.cus_queue.borrow_mut();
+        if queue.is_empty() {
+            *queue = queued;
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn send_cus(&self, queued: &[CusRecord]) -> Result<usize> {
+        spring_sdk_internal::columns::cus_operations(queued, None)
+    }
+
+    /// The native interface's `ColumnsApi::CusOperations` (`queue_cus` queues only with it).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn send_cus(&self, queued: &[CusRecord]) -> Result<usize> {
+        let call = self
+            .cus_operations()
+            .ok_or_else(|| ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let query = __sys::ColumnsCusOperationsQuery {
+            records: queued.as_ptr().cast(),
+            count: columns::native::len(queued.len())?,
+            statuses: core::ptr::null_mut(),
+        };
+        columns::native::count(&columns::native::run(call, &query))
+    }
+
+    /// Whether the engine takes `CusOperations` in this callin: there, and granted (an empty
+    /// call, which does nothing, answers it), asked once per callin.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn may_batch_cus(&self) -> bool {
+        if let Some(may) = self.cus_batch.get() {
+            return may;
+        }
+        // a loaded module without a pending error, granted the call; what sets an error or
+        // unloads the module sets this to false (`refuse_cus_batch`) for the rest of the callin
+        let may = self.alive.get() && self.error.get().is_none() && self.send_cus(&[]) == Ok(0);
+        self.cus_batch.set(Some(may));
+        may
+    }
+
+    /// No more batching in this callin: an error is pending or the module is unloading.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn refuse_cus_batch(&self) {
+        self.cus_batch.set(Some(false));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn cus_operations(
+        &self,
+    ) -> Option<
+        unsafe extern "C" fn(*const __sys::ColumnsCusOperationsQuery, *mut __sys::ColumnsResult),
+    > {
+        unsafe { self.raw.as_ref()?.columns.as_ref()?.CusOperations }
+    }
 }
 
 // Native access to Cells is serialized by gate. Authority never escapes the
@@ -295,12 +447,45 @@ struct ActiveScope<'a> {
     owner: &'a Authority,
     #[cfg(not(target_arch = "wasm32"))]
     previous: *const Authority,
+    /// A host callin's own scope (`ModuleContext::with_spring`): the enclosing callin's CUS
+    /// batch decision, set aside for this one (which asks again) and restored at its end.
+    /// None for a scope inside the same callin (a retained reference), which keeps it.
+    #[cfg(not(target_arch = "wasm32"))]
+    callin_batch: Option<Option<bool>>,
     affinity: PhantomData<*mut ()>,
 }
 impl<'a> ActiveScope<'a> {
+    /// The scope of a host callin: it starts without the enclosing callin's CUS batch
+    /// decision (the engine's authority may differ in a nested callin) and sends its queued
+    /// operations before it ends.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[inline]
+    fn enter_callin(owner: &'a Authority) -> Self {
+        Self::open(owner, Some(owner.cus_batch.take()))
+    }
+    #[cfg(target_arch = "wasm32")]
+    #[inline]
+    fn enter_callin(owner: &'a Authority) -> Self {
+        Self::open(owner)
+    }
+
+    /// A scope inside the enclosing callin (a retained reference): its CUS batch decision kept.
+    #[cfg(not(target_arch = "wasm32"))]
     #[inline]
     fn enter(owner: &'a Authority) -> Self {
-        #[cfg(target_arch = "wasm32")]
+        Self::open(owner, None)
+    }
+    #[cfg(target_arch = "wasm32")]
+    #[inline]
+    fn enter(owner: &'a Authority) -> Self {
+        Self::open(owner)
+    }
+
+    #[inline]
+    fn open(
+        owner: &'a Authority,
+        #[cfg(not(target_arch = "wasm32"))] callin_batch: Option<Option<bool>>,
+    ) -> Self {
         owner.scopes.set(owner.scopes.get() + 1);
         #[cfg(not(target_arch = "wasm32"))]
         let previous = ACTIVE_OWNER.with(|active| {
@@ -318,6 +503,8 @@ impl<'a> ActiveScope<'a> {
             owner,
             #[cfg(not(target_arch = "wasm32"))]
             previous,
+            #[cfg(not(target_arch = "wasm32"))]
+            callin_batch,
             affinity: PhantomData,
         }
     }
@@ -343,9 +530,29 @@ impl<'a> ActiveScope<'a> {
             || OUTER_OWNERS.with(|owners| owners.borrow().contains(&owner))
     }
 }
-impl Drop for ActiveScope<'_> {
+impl ActiveScope<'_> {
+    /// A host callin's scope, or the outermost (on Wasm, a host callin never nests).
     #[inline]
-    fn drop(&mut self) {
+    fn is_callin(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.callin_batch.is_some() {
+            return true;
+        }
+        self.owner.scopes.get() == 1
+    }
+
+    /// Close the scope: its depth and, natively, the thread's active owner.
+    #[inline]
+    fn leave(&self) {
+        self.owner.scopes.set(self.owner.scopes.get() - 1);
+        // the enclosing callin's decision back (none at the outermost: the next asks again),
+        // withdrawn if an error or unload came since it decided
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(outer) = self.callin_batch {
+            let owner = self.owner;
+            let still = owner.alive.get() && owner.error.get().is_none();
+            owner.cus_batch.set(outer.map(|may| may && still));
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             if !self.previous.is_null() && !core::ptr::eq(self.previous, self.owner) {
@@ -355,8 +562,35 @@ impl Drop for ActiveScope<'_> {
                 ACTIVE_OWNER.with(|active| active.set(self.previous));
             }
         }
-        #[cfg(target_arch = "wasm32")]
-        self.owner.scopes.set(self.owner.scopes.get() - 1);
+    }
+}
+impl Drop for ActiveScope<'_> {
+    #[inline]
+    fn drop(&mut self) {
+        // closes the scope however what follows ends: a failed send below panics (as each
+        // queued call's own `expect` would), and the module boundary that catches it finds
+        // the depth and the thread's owner restored
+        struct Close<'s, 'a>(&'s ActiveScope<'a>);
+        impl Drop for Close<'_, '_> {
+            #[inline]
+            fn drop(&mut self) {
+                self.0.leave();
+            }
+        }
+        let _close = Close(self);
+        // a callin's scope: nothing it queued outlives it (sent while the scope is still
+        // open, under its own authority, as each queued call would have been)
+        if self.is_callin()
+            && let Some(flush) = self.owner.cus_flush.get()
+        {
+            // a callin unwinding from a panic: sent without a second panic
+            #[cfg(not(target_arch = "wasm32"))]
+            if std::thread::panicking() {
+                self.owner.flush_cus_unwinding();
+                return;
+            }
+            flush(self.owner);
+        }
     }
 }
 
@@ -380,6 +614,30 @@ impl<E: Environment> Clone for ModuleRef<E> {
     }
 }
 impl<E: Environment> ModuleRef<E> {
+    /// `call` with the module's authority, only where `with_spring` would reach it: on a
+    /// thread inside one of the module's callins (native: its entry scope is open on this
+    /// thread; Wasm: the module is in a callin). Otherwise `None`, the authority untouched.
+    pub(crate) fn with_active_owner<R>(&self, call: impl FnOnce(&Authority) -> R) -> Option<R> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let strong = self.owner.upgrade()?;
+            if strong.scopes.get() == 0 {
+                return None;
+            }
+            Some(call(&strong))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let pointer = self.owner.as_ptr();
+            if !ActiveScope::contains(pointer) {
+                return None;
+            }
+            // as `with_spring`: TLS membership proves a live enclosing scope on this
+            // thread holds the authority and its entry guard
+            Some(call(unsafe { &*pointer }))
+        }
+    }
+
     pub fn with_spring<R>(
         &self,
         call: impl for<'call> FnOnce(&mut Spring<'call, E>) -> Result<R>,
@@ -436,6 +694,10 @@ impl Backend<'_> {
 
     #[inline]
     fn check(&self) -> Result<()> {
+        // queued CUS operations go before this call
+        if let Some(flush) = self.owner.cus_flush.get() {
+            flush(self.owner);
+        }
         // Every Backend borrows a live entry guard, or is constructed inside
         // that guard by a retained callback/ModuleRef. It is !Send. The gate
         // cannot hand off to another thread while this token exists.
