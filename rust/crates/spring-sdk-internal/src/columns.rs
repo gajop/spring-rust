@@ -323,14 +323,14 @@ pub fn set_units_rules_param(
 pub enum Changed {
     /// This many units, in the first entries of the output.
     Units(usize),
-    /// The history is gone (the first call, a new game, too many changes): every unit may
-    /// have changed. The cursor is the log's head, or 0 where the log may not be read
-    /// (the next read starts afresh).
+    /// The history is lost: every unit may have changed. Where the log may be read (the first
+    /// call, too many changes, a savegame loaded in place) the cursor is the log's head: keep
+    /// it. Where it may not be read the cursor is 0 and the next read is `Lost` too.
     Lost,
 }
 
-/// The distinct units with a change of a `kinds` kind since `cursor` (0 before the first
-/// call), into `units` and `unit_kinds`; `cursor` moves on. More changed units than `units`
+/// The distinct units with a change of a `kinds` kind since `cursor` (0 at each match's
+/// start), into `units` and `unit_kinds`; `cursor` moves on. More changed units than `units`
 /// holds is `BufferOverflow` with the cursor left as it was.
 pub fn units_changed(
     cursor: &mut u64,

@@ -3,12 +3,15 @@
 
 #include "ScriptMoveType.h"
 
+#include <type_traits>
+
 #include "Components/MoveTypesComponents.h"
 #include "Map/Ground.h"
 #include "Map/MapInfo.h"
 #include "Sim/Ecs/Registry.h"
 #include "Sim/Misc/Wind.h"
 #include "Sim/MoveTypes/MoveDefHandler.h"
+#include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitTypes/Building.h"
 #include "System/EventHandler.h"
@@ -225,6 +228,16 @@ void CScriptMoveType::SetPhysics(const float3& _pos, const float3& _vel, const f
 
 void CScriptMoveType::SetPosition(const float3& _pos) { owner->Move(_pos, false); }
 void CScriptMoveType::SetVelocity(const float3& _vel) { owner->SetVelocityAndSpeed(velVec = _vel); }
+
+// SetVelocityAndSpeed's two stores (CWorldObject's, which CUnit does not override) with the
+// length given
+static_assert(std::is_same_v<decltype(&CUnit::SetVelocityAndSpeed), void (CWorldObject::*)(const float3&)>,
+	"SetVelocity(vel, length) does CWorldObject::SetVelocityAndSpeed's stores: an override changes them");
+void CScriptMoveType::SetVelocity(const float3& _vel, float length)
+{
+	owner->SetVelocity(velVec = _vel);
+	owner->SetSpeed(length);
+}
 
 
 void CScriptMoveType::SetRelativeVelocity(const float3& _relVel) { useRelVel = ((relVel = _relVel) != ZeroVector); }

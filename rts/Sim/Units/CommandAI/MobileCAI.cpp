@@ -993,15 +993,15 @@ int CMobileCAI::GetDefaultCmd(const CUnit* pointed, const CFeature*)
 	if (!teamHandler.Ally(gu->myAllyTeam, pointed->allyteam)) {
 		if (owner->unitDef->canAttack)
 			return CMD_ATTACK;
-		if (owner->CanTransport(pointed))
+		if (owner->CouldTransport(pointed))
 			return CMD_LOAD_UNITS;
 
 		return CMD_MOVE;
 	}
 
-	if (owner->CanTransport(pointed))
+	if (owner->CouldTransport(pointed))
 		return CMD_LOAD_UNITS;
-	if (pointed->CanTransport(owner))
+	if (pointed->CouldTransport(owner))
 		return CMD_LOAD_ONTO;
 	if (owner->unitDef->canGuard)
 		return CMD_GUARD;

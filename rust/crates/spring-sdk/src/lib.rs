@@ -251,6 +251,8 @@ impl<E: Environment> Drop for ModuleContext<E> {
             .enter()
             .expect("module context dropped outside engine entry");
         self.owner.alive.set(false);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.owner.refuse_cus_batch();
         callbacks::clear_owner(&self.owner);
         #[cfg(not(target_arch = "wasm32"))]
         self.owner.jobs.borrow_mut().shutdown();
@@ -313,10 +315,12 @@ impl Authority {
     /// of the module's callins (not repeated here).
     pub(crate) fn queue_cus(&self, operation: CusRecord) -> bool {
         debug_assert!(self.scopes.get() != 0, "queue_cus outside a callin");
-        if !CUS_BATCHING || !self.alive.get() {
+        if !CUS_BATCHING {
             return false;
         }
-        if self.error.get().is_some() {
+        // natively one decision per callin, cached (`may_batch_cus`, which folds these in)
+        #[cfg(target_arch = "wasm32")]
+        if !self.alive.get() || self.error.get().is_some() {
             return false;
         }
         #[cfg(not(target_arch = "wasm32"))]
@@ -341,7 +345,9 @@ impl Authority {
     }
 
     /// `send_cus` of the operations in order, at most `CUS_BATCH_MAX` a call (the host
-    /// refuses a longer one whole); stops at the first chunk not sent whole.
+    /// refuses a longer one whole); stops at the first chunk not sent whole. Sent without
+    /// statuses, so the host stops at the first failing operation, as the scalar calls'
+    /// `expect` would: nothing after a failure runs, in a chunk or after it.
     fn send_cus_chunks(&self, queued: &[CusRecord]) -> Result<usize> {
         let mut sent = 0;
         for chunk in queued.chunks(CUS_BATCH_MAX) {
@@ -398,9 +404,17 @@ impl Authority {
         if let Some(may) = self.cus_batch.get() {
             return may;
         }
-        let may = self.send_cus(&[]) == Ok(0);
+        // a loaded module without a pending error, granted the call; what sets an error or
+        // unloads the module sets this to false (`refuse_cus_batch`) for the rest of the callin
+        let may = self.alive.get() && self.error.get().is_none() && self.send_cus(&[]) == Ok(0);
         self.cus_batch.set(Some(may));
         may
+    }
+
+    /// No more batching in this callin: an error is pending or the module is unloading.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn refuse_cus_batch(&self) {
+        self.cus_batch.set(Some(false));
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -531,10 +545,13 @@ impl ActiveScope<'_> {
     #[inline]
     fn leave(&self) {
         self.owner.scopes.set(self.owner.scopes.get() - 1);
-        // the enclosing callin's decision back (none at the outermost: the next asks again)
+        // the enclosing callin's decision back (none at the outermost: the next asks again),
+        // withdrawn if an error or unload came since it decided
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(outer) = self.callin_batch {
-            self.owner.cus_batch.set(outer);
+            let owner = self.owner;
+            let still = owner.alive.get() && owner.error.get().is_none();
+            owner.cus_batch.set(outer.map(|may| may && still));
         }
         #[cfg(not(target_arch = "wasm32"))]
         {

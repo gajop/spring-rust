@@ -97,3 +97,42 @@ TEST_CASE("Salvo deadlines and counts stay in an int's range", "[weapon-frames]"
 	CHECK(SalvoLeftAfterShot(INT_MIN_) == INT_MIN_);
 	CHECK(SalvoLeftAfterShot(1) == 0);
 }
+
+TEST_CASE("The reload display stays in 0..100 for any frame and duration", "[weapon-frames]")
+{
+	using WeaponFrames::ReloadPercent;
+	CHECK(ReloadPercent(330, 300, 30.0f) == 0);
+	CHECK(ReloadPercent(315, 300, 30.0f) == 50);
+	CHECK(ReloadPercent(315, 300, 30.9f) == 50); // whole frames, as before
+	// a far-future frame an API set (7.16e9 percent before)
+	CHECK(ReloadPercent(2147483520, 300, 30.0f) == 0);
+	CHECK(ReloadPercent(INT_MAX_, INT_MIN_, 1.0f) == 0);
+	// below one frame, none, NaN: one frame
+	CHECK(ReloadPercent(301, 300, 0.25f) == 0);
+	CHECK(ReloadPercent(301, 300, -5.0f) == 0);
+	CHECK(ReloadPercent(301, 300, std::numeric_limits<float>::quiet_NaN()) == 0);
+	// a very slow reload speed: a huge or infinite duration
+	CHECK(ReloadPercent(301, 300, 1e30f) == 100);
+	CHECK(ReloadPercent(301, 300, std::numeric_limits<float>::infinity()) == 100);
+	CHECK(ReloadPercent(INT_MAX_, 0, 1e30f) == 100);
+}
+
+TEST_CASE("An API's float becomes an int only where it truncates to one", "[weapon-frames]")
+{
+	using WeaponFrames::TruncateToInt;
+	int out = 7;
+	CHECK(TruncateToInt(12.9f, out));
+	CHECK(out == 12);
+	CHECK(TruncateToInt(-12.9f, out));
+	CHECK(out == -12);
+	CHECK(TruncateToInt(2147483520.0f, out));
+	CHECK(out == 2147483520);
+	CHECK(TruncateToInt(-2147483648.0f, out));
+	CHECK(out == INT_MIN_);
+	// the first float past either end, infinities and NaN: refused (the int is still defined)
+	CHECK_FALSE(TruncateToInt(2147483648.0f, out));
+	CHECK_FALSE(TruncateToInt(-2147483904.0f, out));
+	CHECK_FALSE(TruncateToInt(std::numeric_limits<float>::infinity(), out));
+	CHECK_FALSE(TruncateToInt(-std::numeric_limits<float>::infinity(), out));
+	CHECK_FALSE(TruncateToInt(std::numeric_limits<float>::quiet_NaN(), out));
+}

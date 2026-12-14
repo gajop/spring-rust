@@ -209,15 +209,17 @@ int Write(void* object, UnitColumn property, std::int32_t arg, const Planes& in,
 				const float value = in.GetI32(0, i) != 0 ? 1.0f : 0.0f;
 				weapon->SetAngleGood(value != 0.0f);
 			} else if (property == UnitColumn::WeaponReloadFrame) {
-				int frame;
-				if (!CWeapon::ReloadFrameFrom(in.GetF32(0, i), frame))
-					return 0;
+				// a refused value leaves the frame as it was (the setter then neither stores
+				// nor marks): the range test is the conversion's clamp, no branch of its own
+				int frame = weapon->reloadStatus;
+				const bool ok = CWeapon::ReloadFrameFrom(in.GetF32(0, i), frame);
 				weapon->SetReloadStatus(frame);
+				return ok ? 1 : 0;
 			} else {
-				int frames;
-				if (!CWeapon::ReloadTimeFrom(in.GetF32(0, i), frames))
-					return 0;
+				int frames = weapon->reloadTime;
+				const bool ok = CWeapon::ReloadTimeFrom(in.GetF32(0, i), frames);
 				weapon->reloadTime = frames;
+				return ok ? 1 : 0;
 			}
 			return 1;
 		}
@@ -238,9 +240,11 @@ const float* RulesParamF32(const void* object, const std::string& key)
 bool SameBits(float a, float b) { return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b); }
 
 // fly-units' heading test: a unit-length axis as set-unit-direction tests it after normalising
-// (written so that NaN, which that test lets through, is refused)
-bool UnitAxis(const float3& axis) { return math::fabsf(axis.SqLength() - 1.0f) <= float3::cmp_eps(); }
-bool SameBits(const float3& a, const float3& b) { return SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z); }
+// (written so that NaN, which that test lets through, is refused). UnitLength's two compares:
+// math::fabsf is streflop's out-of-line __fabsf, a call per axis per entry.
+bool UnitAxis(const float3& axis) { return UnitLength(axis.x, axis.y, axis.z); }
+// (no short-circuit: three compares and ands, no branch per component)
+bool SameBits(const float3& a, const float3& b) { return SameBits(a.x, b.x) & SameBits(a.y, b.y) & SameBits(a.z, b.z); }
 
 // The cache lines a fly-units or read-units entry touches, `ahead` entries before it: the first
 // pass the unit, the second (its lines now near) its move type.
@@ -380,7 +384,7 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 		// the caller normalised them (set-unit-direction normalises first, then refuses these)
 		// (ForcedSpin's work is all needed even for the axes the unit has: the middle and
 		// aim points it re-derives drift from them as the unit moves)
-		if (!UnitAxis(front) || !UnitAxis(right)) {
+		if (!(UnitAxis(front) & UnitAxis(right))) {
 			all = false;
 		} else {
 			unit->ForcedSpin(front, right);
@@ -392,16 +396,18 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 			? static_cast<CScriptMoveType*>(unit->moveType)
 			: dynamic_cast<CScriptMoveType*>(unit->moveType);
 		const float3 v(velocity[0], velocity[1], velocity[2]);
-		// one squared length: the finiteness test (FiniteVelocity) and the speed compared
+		// one squared length: the finiteness test (FiniteVelocity), the speed compared and the
+		// speed stored (float3::Length is math::sqrt(SqLength()): the same bits)
 		const float sq = v.SqLength();
 		if (moveType != nullptr && Finite(sq)) {
 			const float4& speed = unit->speed;
-			if (SameBits(moveType->velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) &&
-				SameBits(speed.w, math::sqrt(sq))) {
+			const float length = math::sqrt(sq);
+			if (SameBits(moveType->velVec, v) & SameBits(float3(speed.x, speed.y, speed.z), v) &
+				SameBits(speed.w, length)) {
 				// SetVelocity would store these same values
 				flags |= FLY_VELOCITY_KEPT;
 			} else {
-				moveType->SetVelocity(v);
+				moveType->SetVelocity(v, length);
 				flags |= FLY_VELOCITY;
 			}
 		} else {
@@ -542,7 +548,7 @@ std::uint8_t FlyVelocity(std::size_t slot, const float3& v)
 	const float length = math::sqrt(sq);
 	float3& velVec = record.scriptVelocity.value;
 	float4& speed = record.speed.value;
-	if (SameBits(velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) && SameBits(speed.w, length))
+	if (SameBits(velVec, v) & SameBits(float3(speed.x, speed.y, speed.z), v) & SameBits(speed.w, length))
 		return FLY_VELOCITY_KEPT;
 	velVec = v;
 	speed = velVec;
@@ -588,11 +594,10 @@ void FlyPassRun(FlyPass& pass, const std::uint32_t* order, std::size_t first, st
 			continue;
 		const float3 front(heading.GetF32(0, e), heading.GetF32(1, e), heading.GetF32(2, e));
 		const float3 right(heading.GetF32(3, e), heading.GetF32(4, e), heading.GetF32(5, e));
-		// the caller normalised them (set-unit-direction normalises first, then refuses these)
-		if (!UnitAxis(front) || !UnitAxis(right)) {
-			status[e] |= FLY_REFUSED;
-			continue;
-		}
+		// the caller normalised them (set-unit-direction normalises first, then refuses these);
+		// a refused entry's lane is filled and not kept (`used` does not move): no branch
+		const bool axes = UnitAxis(front) & UnitAxis(right);
+		status[e] |= axes ? 0 : FLY_REFUSED;
 		const auto& record = recoil::dense::unitRecords[slot];
 		const float3 pos = record.pos.value;
 		const float3 relMid = record.relMid.value;
@@ -604,7 +609,8 @@ void FlyPassRun(FlyPass& pass, const std::uint32_t* order, std::size_t first, st
 			lanes.relMid[c][used] = relMid[c];
 			lanes.relAim[c][used] = relAim[c];
 		}
-		pass.slot[used++] = slot;
+		pass.slot[used] = slot;
+		used += axes ? 1 : 0;
 	}
 	recoil::dense::Spin(lanes, used);
 	for (std::size_t j = 0; j < used; ++j) {

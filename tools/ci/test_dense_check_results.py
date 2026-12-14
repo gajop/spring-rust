@@ -99,6 +99,14 @@ class Results(unittest.TestCase):
         more = dense.judge("ARM64", "8", report(passed("testA"), creg(extra)))
         self.assertEqual(dense.compare([more]), [])
         self.assertTrue(any("not in the baseline" in p for p in dense.against([more], base)))
+        # the same hole twice (the second with other sizes, which normalising drops):
+        # the same set, one more than the baseline
+        twice = HOLE + HOLE.replace("1704", "1712")
+        repeated = dense.judge("ARM64", "8", report(passed("testA"), creg(twice)))
+        self.assertEqual(sorted(set(repeated.holes)), base)
+        problems = dense.against([repeated], base)
+        self.assertTrue(any("not in the baseline" in p and "(x1)" in p for p in problems), problems)
+        self.assertTrue(dense.compare([alone, repeated]))
         # the checked-in baseline is this branch's real output's holes
         output = (HERE / "testdata" / "creg-runtime-output.txt").read_text()
         real = sorted(dense.normalise(h) for h in dense.HOLE.findall(output))

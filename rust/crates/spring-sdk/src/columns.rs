@@ -157,8 +157,10 @@ pub mod change {
 pub enum Changed {
     /// This many units, in the first entries of the output.
     Units(usize),
-    /// The history is gone (the first call, a new game, more changes than the engine keeps,
-    /// or a backend without the log): treat every unit as changed. The cursor moved on.
+    /// The history is lost: treat every unit as changed. Where the log may be read (the first
+    /// call, more changes than the engine keeps, a savegame loaded in place) the cursor is the
+    /// log's head: keep it. Where it may not be read, or without the log, the cursor is 0 and
+    /// the next read is `Lost` too.
     Lost,
 }
 
@@ -837,12 +839,11 @@ impl<E: Game> Columns<'_, '_, E> {
         }
     }
 
-    /// The distinct units with a change of a `kinds` kind ([`change`]) since `cursor` (0
-    /// before the first call; it moves on), into `units` and, if given, what changed into
-    /// `unit_kinds` (the same length). More changed units than `units` holds is an error with
-    /// the cursor left as it was. A backend without the engine's log, or a caller that may not
-    /// read it, answers [`Changed::Lost`] with the cursor 0: read everything again; the next
-    /// read that may read the log is Lost too, and starts the cursor afresh.
+    /// The distinct units with a change of a `kinds` kind ([`change`]) since `cursor`, into
+    /// `units` and, if given, what changed into `unit_kinds` (the same length); the cursor
+    /// moves on. Start each match at 0: a cursor kept from an earlier match is not detected.
+    /// [`Changed::Lost`] says which cursor comes back. More changed units than `units` holds
+    /// is an error with the cursor left as it was.
     pub fn units_changed(
         &self,
         cursor: &mut u64,

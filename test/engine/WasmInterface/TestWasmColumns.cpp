@@ -766,8 +766,11 @@ TEST_CASE("Wasm cus-operations runs each operation in order and reports each", "
 	CHECK(fx.ReadI32(0x408) != 0);
 	CHECK(fx.ReadI32(0x40c) == 0);
 
-	// without statuses
+	// without statuses: stops at the first failure (unit 999), nothing after it runs
 	CHECK(UnpackI32Value(fx.Call(fx.callCus, {0x100, 1, 0})) == 1);
+	gCusOperations.clear();
+	CHECK(UnpackI32Value(fx.Call(fx.callCus, {0x100, 4, 0})) == 1);
+	CHECK(gCusOperations.size() == 2);
 }
 
 
@@ -943,6 +946,20 @@ TEST_CASE("Native columns answer as the Wasm imports do: fly, rules params, near
 	CHECK(statuses[1] == 10);
 	CHECK(statuses[2] != 0);
 	CHECK(statuses[3] == 0);
+
+	// without statuses the batch stops at the first failure, as the scalar calls do
+	for (const std::uint32_t failing : {0u, 1u}) {
+		gCusOperations.clear();
+		std::vector<std::uint32_t> stopping(records);
+		stopping[0] = failing == 0 ? 999u : 10u;
+		stopping[10] = failing == 0 ? 10u : 998u;
+		stopping[20] = 11u;
+		ColumnsCusOperationsQuery unstated{stopping.data(), 4, nullptr};
+		COLUMNS_API.CusOperations(&unstated, &result);
+		REQUIRE(result.error == nullptr);
+		CHECK(result.count == failing);
+		CHECK(gCusOperations.size() == failing + 1);
+	}
 }
 
 TEST_CASE("Wasm and native fly-units refuse what the direct access refuses, without the setters", "[wasm][columns][native]")

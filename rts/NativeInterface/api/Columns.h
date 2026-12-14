@@ -21,8 +21,8 @@ extern "C" {
 // imports. Pointers are borrowed for the call. A result's `error` is null on
 // success, else InvalidArgument (a shape or argument the call refuses),
 // BufferOverflow (`count` is how many values, or for units-changed units, the
-// call needs) or InvalidState (units-changed: the history is gone or may not be
-// read here; the cursor is 0, which the log never issues). NotAvailable: the engine is not running a game. PermissionDenied:
+// call needs) or InvalidState (units-changed: the history is lost; the cursor is
+// as units-changed below says). NotAvailable: the engine is not running a game. PermissionDenied:
 // a synced-only call (set-units, fly-units, set-units-rules-param,
 // nearest-enemies, cus-operations; the Wasm imports a synced module alone may
 // link) made outside a synced invocation, refused before it does anything. A
@@ -115,11 +115,15 @@ struct ColumnsNearestEnemiesQuery {
 };
 
 // units-changed: the distinct units with a change of a `kinds` kind since
-// `*cursor` (0 before the first call; advanced) into `units` and, unless null,
-// what changed into `unitKinds`, at most `capacity`. Only in a synced invocation
-// (above); elsewhere InvalidState, the log untouched and the cursor 0: the next
-// read in a synced invocation is InvalidState too and starts afresh. After a
-// savegame loads, InvalidState with a fresh cursor from the log.
+// `*cursor` into `units` and, unless null, what changed into `unitKinds`, at
+// most `capacity`; the cursor moves to the log's head. Start each match at 0:
+// the log restarts each match, so a cursor kept from an earlier one is not
+// detected. InvalidState (treat every unit as changed) in a synced invocation:
+// the first call (cursor 0), more changes than the log keeps, or a savegame
+// loaded in place (the engine moves the log past every earlier cursor); the
+// cursor is set to the head, keep it. Outside a synced invocation (above):
+// InvalidState, the log untouched and the cursor 0, so the next read in a synced
+// invocation is InvalidState too. BufferOverflow: the cursor is kept.
 struct ColumnsUnitsChangedQuery {
 	uint64_t* cursor;
 	uint32_t kinds;
@@ -130,7 +134,9 @@ struct ColumnsUnitsChangedQuery {
 
 // cus-operations: `count` records of 10 words (unit, instance, operation,
 // piece, axis, target, value, then f32 first, second, third), each run as
-// CusApi::Operation, in order; `statuses` (or null) an i32 per record, 0 done.
+// CusApi::Operation, in order; `statuses` an i32 per record, 0 done, every
+// record run; null: stop at the first record that fails (none after it runs).
+// `count` in the result: how many completed.
 struct ColumnsCusOperationsQuery {
 	const uint32_t* records;
 	uint32_t count;

@@ -229,7 +229,11 @@ public:
 	CUnit* GetTransporter() const { return transporter; }
 
 	bool AttachUnit(CUnit* unit, int piece, bool force = false);
-	bool CanTransport(const CUnit* unit) const;
+	// the simulation's decision: asks the synced AllowUnitTransport callin
+	bool CanTransport(const CUnit* unit) const { return TransportChecks(unit, true); }
+	// the same checks without the callin, for previews outside the simulation
+	// (default command, cursor): a synced callin there would run on one peer only
+	bool CouldTransport(const CUnit* unit) const { return TransportChecks(unit, false); }
 
 	bool DetachUnit(CUnit* unit);
 	bool DetachUnitCore(CUnit* unit);
@@ -256,6 +260,7 @@ protected:
 	void ChangeTeamReset();
 	void UpdateResources();
 	float GetFlankingDamageBonus(const float3& attackDir);
+	bool TransportChecks(const CUnit* unit, bool askScripts) const;
 
 public: // unsynced methods
 	bool SetGroup(CGroup* newGroup, bool autoSelect = true);

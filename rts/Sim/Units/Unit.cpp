@@ -2585,7 +2585,7 @@ bool CUnit::ScriptDecloak(const CSolidObject* object, const CWeapon* weapon)
 /******************************************************************************/
 /******************************************************************************/
 
-bool CUnit::CanTransport(const CUnit* unit) const
+bool CUnit::TransportChecks(const CUnit* unit, bool askScripts) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!unitDef->IsTransportUnit())
@@ -2593,7 +2593,7 @@ bool CUnit::CanTransport(const CUnit* unit) const
 	if (unit->GetTransporter() != nullptr)
 		return false;
 
-	if (!eventHandler.AllowUnitTransport(this, unit))
+	if (askScripts && !eventHandler.AllowUnitTransport(this, unit))
 		return false;
 
 	if (!unit->unitDef->transportByEnemy && !teamHandler.AlliedTeams(unit->team, team))

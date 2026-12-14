@@ -3,8 +3,10 @@
 #include <catch_amalgamated.hpp>
 
 #include <cstdint>
+#include <thread>
 #include <vector>
 
+#include "Sim/Units/IndexFlags.h"
 #include "Sim/Units/UnitChangeLog.h"
 
 namespace {
@@ -220,4 +222,41 @@ TEST_CASE("UnitChangeLog: a denied read's cursor 0 never skips a later change", 
 	CHECK(Collect(log, cursor, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
 	log.Mark(6, CUnitChangeLog::States);
 	CHECK(Collect(log, cursor, CUnitChangeLog::All).units == std::vector<std::int32_t>{6});
+}
+
+TEST_CASE("IndexFlags: workers flag indices, the drain visits them once in index order", "[unit-change-log]")
+{
+	static CIndexFlags<300> flags;
+	std::vector<std::size_t> seen;
+	const auto drain = [&](std::size_t count) {
+		seen.clear();
+		flags.Drain(count, [&](std::size_t i) { seen.push_back(i); });
+	};
+
+	// an empty pass visits nothing
+	drain(300);
+	CHECK(seen.empty());
+
+	// several workers, each its own range across word boundaries, two sharing a word
+	const std::vector<std::vector<std::size_t>> chunks{{0, 63}, {64, 70, 127}, {128, 129}, {130, 299}};
+	std::vector<std::thread> workers;
+	for (const auto& chunk : chunks)
+		workers.emplace_back([&chunk] { for (const std::size_t i : chunk) flags.Set(i); });
+	for (std::thread& worker : workers)
+		worker.join();
+
+	drain(300);
+	CHECK(seen == std::vector<std::size_t>{0, 63, 64, 70, 127, 128, 129, 130, 299});
+	drain(300);
+	CHECK(seen.empty());
+
+	// a mark during the drain (a callback collecting at once) sees the earlier ones done
+	CUnitChangeLog log;
+	log.Init();
+	std::uint64_t cursor = log.Head();
+	flags.Set(5);
+	flags.Set(9);
+	flags.Drain(300, [&](std::size_t i) { log.Mark(static_cast<int>(i), CUnitChangeLog::WeaponStates); });
+	const Read read = Collect(log, cursor, CUnitChangeLog::WeaponStates);
+	CHECK(read.units == std::vector<std::int32_t>{5, 9});
 }

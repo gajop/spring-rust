@@ -714,31 +714,6 @@ void CWeapon::SetAngleGood(bool good)
 	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponStates);
 }
 
-namespace {
-// whether truncating `value` gives an int: (INT_MIN - 1, INT_MAX + 1), false for NaN
-bool TruncatesToInt(float value)
-{
-	return value > -2147483904.0f && value < 2147483648.0f;
-}
-}
-
-bool CWeapon::ReloadFrameFrom(float frame, int& out)
-{
-	if (!TruncatesToInt(frame))
-		return false;
-	out = static_cast<int>(frame);
-	return true;
-}
-
-bool CWeapon::ReloadTimeFrom(float seconds, int& frames)
-{
-	const float scaled = seconds * GAME_SPEED;
-	if (!TruncatesToInt(scaled))
-		return false;
-	frames = std::max(1, static_cast<int>(scaled));
-	return true;
-}
-
 int CWeapon::ReloadDelay() const
 {
 	const float delay = reloadTime / owner->reloadSpeed;

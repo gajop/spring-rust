@@ -614,6 +614,8 @@ Outcome CusOperations(const NativeInterface& native, const std::uint8_t* records
 			: (result.completed != 0 ? 0 : static_cast<std::int32_t>(Status::OperationFailed));
 		if (statuses != nullptr)
 			std::memcpy(statuses + std::size_t(i) * 4, &status, 4);
+		else if (status != 0)
+			break; // no statuses: stop at the first failure (the count says where)
 		completed += status == 0 ? 1 : 0;
 	}
 	return {completed, static_cast<std::int32_t>(Status::Ok)};

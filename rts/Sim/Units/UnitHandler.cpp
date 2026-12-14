@@ -6,6 +6,7 @@
 #include "UnitHandler.h"
 #include "Unit.h"
 #include "UnitChangeLog.h"
+#include "IndexFlags.h"
 #include "UnitDefHandler.h"
 #include "UnitMemPool.h"
 #include "UnitTypes/Builder.h"
@@ -437,6 +438,8 @@ void CUnitHandler::UpdateUnits()
 	}
 
 	static std::array<unsigned int, MAX_UNITS> physicalStateChanges;
+	// the stunned units whose reloads this pass held
+	static CIndexFlags<MAX_UNITS> heldReloads;
 
 	{
 		SCOPED_TIMER("Sim::Unit::UpdateWeaponVectors");
@@ -448,8 +451,12 @@ void CUnitHandler::UpdateUnits()
 		for_mt_chunk(0, activeUnits.size(), [this, activeUnitCount](const int idx) {
 			CUnit* unit = activeUnits[idx];
 
-			if (static_cast<size_t>(idx) < activeUnitCount)
-				physicalStateChanges[idx] = unit->UpdateState();
+			if (static_cast<size_t>(idx) < activeUnitCount) {
+				const unsigned int changed = unit->UpdateState();
+				if ((changed & CUnit::RELOADS_HELD) != 0) [[unlikely]]
+					heldReloads.Set(idx);
+				physicalStateChanges[idx] = changed & ~CUnit::RELOADS_HELD;
+			}
 
 			unit->UpdateWeaponVectors();
 		}, 1, 64);
@@ -457,14 +464,13 @@ void CUnitHandler::UpdateUnits()
 
 	// the stunned units' reload marks, in unit order on this thread, all before the first
 	// event below: a callback reading the change log finds every reload this pass moved
-	for (size_t i = 0; i < activeUnitCount; ++i) {
-		if ((physicalStateChanges[i] & CUnit::RELOADS_HELD) != 0)
-			unitChangeLog.Mark(activeUnits[i]->id, CUnitChangeLog::WeaponStates);
-	}
+	heldReloads.Drain(activeUnitCount, [this](const size_t i) {
+		unitChangeLog.Mark(activeUnits[i]->id, CUnitChangeLog::WeaponStates);
+	});
 
 	// sent in unit order; flipping the changed bits back gives the previous state
 	for (size_t i = 0; i < activeUnitCount; ++i) {
-		const unsigned int changed = physicalStateChanges[i] & ~CUnit::RELOADS_HELD;
+		const unsigned int changed = physicalStateChanges[i];
 		if (changed == 0)
 			continue;
 

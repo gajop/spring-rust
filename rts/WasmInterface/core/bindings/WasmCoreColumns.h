@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -284,9 +285,8 @@ inline bool HeadingGiven(const float* frontRight)
 // which a finite (1e30, 0, 0) makes infinite); anything else is refused
 inline bool Finite(float value)
 {
-	std::uint32_t bits;
-	std::memcpy(&bits, &value, 4);
-	return (bits & 0x7f800000u) != 0x7f800000u;
+	// (bit_cast: a register move; the memcpy went through the stack)
+	return (std::bit_cast<std::uint32_t>(value) & 0x7f800000u) != 0x7f800000u;
 }
 // One test per entry: the sum of squares is finite only where every component is (an infinite
 // one squares to +inf, a NaN stays NaN) and the speed is (the sum is what its root is taken of).

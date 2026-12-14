@@ -8,6 +8,7 @@
 
 #include "System/Object.h"
 #include "Sim/Misc/DamageArray.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Projectiles/ProjectileParams.h"
 #include "Sim/Weapons/WeaponFrames.h"
 #include "Sim/Weapons/WeaponTarget.h"
@@ -59,9 +60,23 @@ public:
 	// Move the last aim `frames` into the past (forceAim), held to an int's range.
 	void ForceAim(int frames) { lastAimedFrame = WeaponFrames::ForcedAimFrame(lastAimedFrame, frames); }
 	// An API's reload frame, and reload time in seconds as frames (at least 1), as ints:
-	// false where the value is not finite or its int would be out of range.
-	static bool ReloadFrameFrom(float frame, int& out);
-	static bool ReloadTimeFrom(float seconds, int& frames);
+	// false, `out` untouched, where the value is not finite or its int would be out of range.
+	// Inline: the range test is the conversion's clamp (WeaponFrames::TruncateToInt), and a
+	// caller holding the old value in `out` gets a select, no branch.
+	static bool ReloadFrameFrom(float frame, int& out) {
+		int value;
+		const bool ok = WeaponFrames::TruncateToInt(frame, value);
+		if (ok)
+			out = value;
+		return ok;
+	}
+	static bool ReloadTimeFrom(float seconds, int& frames) {
+		int value;
+		const bool ok = WeaponFrames::TruncateToInt(seconds * GAME_SPEED, value);
+		if (ok)
+			frames = std::max(1, value);
+		return ok;
+	}
 
 	bool HaveTarget() const { return (currentTarget.type != Target_None); }
 	bool HaveUnitTarget() const { return (currentTarget.type == Target_Unit); }

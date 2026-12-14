@@ -15,6 +15,7 @@ Exit 0 when every run passes; otherwise each reason is printed and the exit is 1
 
 from __future__ import annotations
 
+import collections
 import itertools
 import re
 import sys
@@ -147,9 +148,15 @@ def compare(runs: list[Run]) -> list[str]:
                 f"only {b.name} {sorted(b.tests - a.tests)}"
             )
         if a.holes != b.holes:
-            problems.append(f"creg holes only in {a.name}: {sorted(set(a.holes) - set(b.holes))}")
-            problems.append(f"creg holes only in {b.name}: {sorted(set(b.holes) - set(a.holes))}")
+            problems.append(f"creg holes more often in {a.name}: {surplus(a.holes, b.holes)}")
+            problems.append(f"creg holes more often in {b.name}: {surplus(b.holes, a.holes)}")
     return problems
+
+
+def surplus(holes: list[str], other: list[str]) -> list[str]:
+    """Each hole `holes` reports more often than `other`, with how many more (a repeat counts)."""
+    more = collections.Counter(holes) - collections.Counter(other)
+    return [f"{hole} (x{count})" for hole, count in sorted(more.items())]
 
 
 def read(path: str) -> str | None:
@@ -173,9 +180,9 @@ def against(runs: list[Run], holes: list[str]) -> list[str]:
     problems = []
     for run in runs:
         if run.holes != holes:
-            if extra := sorted(set(run.holes) - set(holes)):
+            if extra := surplus(run.holes, holes):
                 problems.append(f"{run.name}: creg holes not in the baseline: {extra}")
-            if gone := sorted(set(holes) - set(run.holes)):
+            if gone := surplus(holes, run.holes):
                 problems.append(f"{run.name}: baseline creg holes not reported: {gone}")
     return problems
 

@@ -23,6 +23,9 @@ class CScriptMoveType : public AMoveType
 		void SetPhysics(const float3& pos, const float3& vel, const float3& rot);
 		void SetPosition(const float3& pos);
 		void SetVelocity(const float3& vel);
+		// SetVelocity with the speed already known: `length` is math::sqrt(vel.SqLength()),
+		// float3::Length's bits (a caller that computed the squared length for its own test)
+		void SetVelocity(const float3& vel, float length);
 		void SetRelativeVelocity(const float3& rvel);
 		void SetRotation(const float3& rot);
 		void SetRotationVelocity(const float3& rvel);
