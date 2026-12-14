@@ -71,6 +71,14 @@ class Token:
     line: int
 
 
+def digit_separator(source: str, i: int) -> bool:
+    """Whether the apostrophe at `i` separates digits: inside a token that starts with a digit."""
+    j = i
+    while j > 0 and (source[j - 1].isalnum() or source[j - 1] in "_.'"):
+        j -= 1
+    return j < i and source[j].isdigit() and i + 1 < len(source) and source[i + 1].isalnum()
+
+
 def strip(source: str) -> tuple[str, list[tuple[int, str]]]:
     """Code without comments and literals (newlines kept), and the preprocessor lines apart."""
     out = []
@@ -95,6 +103,10 @@ def strip(source: str) -> tuple[str, list[tuple[int, str]]]:
             else:
                 out.append(c)
                 i += 1
+        elif c == "'" and digit_separator(source, i):
+            # 1'000, 0xFF'FF: part of the number (a character literal never follows a digit)
+            out.append(c)
+            i += 1
         elif c in "\"'":
             j = i + 1
             while j < n and source[j] != c and source[j] != "\n":

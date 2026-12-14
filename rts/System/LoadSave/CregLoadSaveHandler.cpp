@@ -312,21 +312,22 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 		{
 			// written beside the save as a partial file, renamed into place only once every
 			// gzip call succeeded (SaveFileWriter): the save path names a complete save or none
-			std::string finalPath = dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE);
-			void* file = SaveFileWriter::Open(finalPath);
+			// each job its own partial file; two saves to one name both write, and the first
+			// to finish is published, the other refused unless it may overwrite
+			SaveFileWriter::Job job = SaveFileWriter::Open(dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE), overwrite);
 
-			if (file == nullptr) {
+			if (job.file == nullptr) {
 				LOG_L(L_ERROR, "[LSH::%s] could not open save-file", __func__);
 				return;
 			}
 
 			std::string data = oss.str();
-			std::function<void(void*, std::string&&, std::string&&)> func = [](void* file, std::string&& data, std::string&& finalPath) {
-				SaveFileWriter::Finish(file, data, finalPath);
+			std::function<void(SaveFileWriter::Job&&, std::string&&)> func = [](SaveFileWriter::Job&& job, std::string&& data) {
+				SaveFileWriter::Finish(job, data);
 			};
 
 			// need to keep a reference to the future around or its destructor will block
-			ThreadPool::AddExtJob(std::move(std::async(std::launch::async, std::move(func), file, std::move(data), std::move(finalPath))));
+			ThreadPool::AddExtJob(std::move(std::async(std::launch::async, std::move(func), std::move(job), std::move(data))));
 		}
 
 		//FIXME add lua state

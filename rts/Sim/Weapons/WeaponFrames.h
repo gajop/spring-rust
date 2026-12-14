@@ -18,6 +18,26 @@ namespace WeaponFrames {
 		return std::int64_t(frameNum) >= std::int64_t(lastAimedFrame) + reaimTime;
 	}
 
+	// `delay` frames after `frame`, held to an int's range (a windup or burst delay any int
+	// may be: a deadline past the range is never reached, not wrapped into the past).
+	constexpr int FrameAfter(int frame, int delay)
+	{
+		const std::int64_t at = std::int64_t(frame) + delay;
+		return static_cast<int>(std::clamp<std::int64_t>(at, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
+	}
+
+	// Whether a salvo with `salvoLeft` shots left of `salvoSize` is at its first shot.
+	constexpr bool FirstOfSalvo(int salvoLeft, int salvoSize)
+	{
+		return std::int64_t(salvoLeft) == std::int64_t(salvoSize) - 1;
+	}
+
+	// Shots left after one more (a negative count, which never reaches 0, stops at INT_MIN).
+	constexpr int SalvoLeftAfterShot(int salvoLeft)
+	{
+		return (salvoLeft == std::numeric_limits<int>::min()) ? salvoLeft : salvoLeft - 1;
+	}
+
 	// The last aim moved `frames` into the past (forceAim), held to an int's range: forcing
 	// again keeps it forced, never wraps it into the future.
 	constexpr int ForcedAimFrame(int lastAimedFrame, int frames)

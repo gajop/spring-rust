@@ -56,3 +56,43 @@ TEST_CASE("Initialisation and shutdown reach every module", "[native-authority]"
 	CHECK_FALSE(ForLifecycle(ALL, {false, false, false}).syncedAuthority);
 	CHECK_FALSE(ForLifecycle(UNSYNCED, {false, true, true}).run);
 }
+
+namespace {
+	// One frame's garbage collections a native module gets, as the client sends them: the
+	// simulation's (CollectSimulationGarbage, on the simulation thread when overlapping), the
+	// local one when the GC setting or idle time asks for it (CollectGarbage: on the simulation
+	// thread when overlapping, CollectIdleGarbage), and, overlapping, the replay of the
+	// simulation's on the render thread for unsynced modules (ReplayDeferredCallin).
+	struct Delivered { int calls = 0; int withAuthority = 0; };
+	Delivered Frame(Module m, bool overlapping, bool localThisFrame)
+	{
+		Delivered d;
+		const auto take = [&](Answer a) { d.calls += a.run; d.withAuthority += a.run && a.syncedAuthority; };
+		take(ForSimulationGarbage(m, {true, overlapping, overlapping}));
+		if (localThisFrame)
+			take(For(m, {false, overlapping, overlapping}));
+		if (overlapping)
+			take(For(m, {false, overlapping, false}));
+		return d;
+	}
+}
+
+TEST_CASE("Each native module collects garbage once a frame, synced modules with authority", "[native-authority]")
+{
+	for (const bool overlapping: {false, true}) {
+		// a synced module: the simulation's collection only, whatever the local setting
+		for (const bool local: {false, true}) {
+			const Delivered synced = Frame(SYNCED, overlapping, local);
+			CHECK(synced.calls == 1);
+			CHECK(synced.withAuthority == 1);
+		}
+		// unsynced and All: the local collection (or, overlapping, the replay), never synced authority
+		for (const Module m: {UNSYNCED, ALL}) {
+			const Delivered local = Frame(m, overlapping, true);
+			CHECK(local.calls == 1);
+			CHECK(local.withAuthority == 0);
+			// idle collection not due this frame: none (overlapping: the replay)
+			CHECK(Frame(m, overlapping, false).calls == (overlapping ? 1 : 0));
+		}
+	}
+}

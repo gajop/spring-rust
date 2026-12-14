@@ -30,6 +30,40 @@ VOLATILE = (
 )
 
 
+# creg::RuntimeTest's four checks (rts/System/creg/creg_runtime_tests.cpp), each opened by
+# its header: the holes are allowed in Test2 (sizes) and Test3 (members) alone, as missing-member
+# lines; Test1 (duplicates) and Test4 (CR_DECLARE usage) must report everything fine, and any
+# other failure line in Test2/Test3 (a member past the class's end) fails the run
+CREG_SECTION = re.compile(r"CREG: (Test\d) \(")
+CREG_FAILURES = re.compile(
+    r"Duplicated member registration|Missing member\(s\) in class|has offset=|has a vTable|hasn't a vTable"
+)
+CREG_HOLE_TESTS = ("Test2", "Test3")
+CREG_TESTS = ("Test1", "Test2", "Test3", "Test4")
+
+
+def creg_problems(output: str) -> list[str]:
+    """What in the creg test's output is more than the accepted holes."""
+    sections: dict[str, list[str]] = {}
+    current = None
+    for line in output.splitlines():
+        header = CREG_SECTION.search(line)
+        if header:
+            current = header.group(1)
+            sections[current] = []
+        elif current is not None:
+            sections[current].append(line)
+    problems = [f"creg {test} did not run" for test in CREG_TESTS if test not in sections]
+    for test, lines in sections.items():
+        failures = [line.strip() for line in lines if CREG_FAILURES.search(line)]
+        if test in CREG_HOLE_TESTS:
+            failures = [line for line in failures if not HOLE.search(line)]
+        elif not any("CREG: Everything fine" in line for line in lines):
+            failures = failures or [f'no "Everything fine" in {test}']
+        problems.extend(f"creg {test}: {line}" for line in failures)
+    return problems
+
+
 @dataclass
 class Run:
     name: str
@@ -78,6 +112,7 @@ def judge(name: str, status: str | None, report: str | None) -> Run:
                 run.problems.append(f"{name}: {test} ended with {message!r}, not a plain failure")
             elif not run.holes:
                 run.problems.append(f"{name}: {test} failed without its missing-member diagnostic")
+            run.problems.extend(f"{name}: {problem}" for problem in creg_problems(output))
         else:
             message = (failure if failure is not None else error).get("message", "failed")
             run.problems.append(f"{name}: {test}: {message}")

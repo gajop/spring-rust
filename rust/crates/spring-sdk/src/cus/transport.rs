@@ -403,6 +403,143 @@ mod tests {
         assert_eq!(BATCHED.load(SeqCst), 1);
         assert_eq!(SINGLE.load(SeqCst), 0);
     }
+    /// A host whose `CusOperations` grant follows `SWITCH_GRANT` (an All module's synced
+    /// callin, then a nested local one): counts probes (count 0), batched and single operations.
+    static SWITCH_GRANT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+    static SWITCH_PROBES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static SWITCH_BATCHED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static SWITCH_SINGLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    unsafe extern "C" fn switched(
+        query: *const sys::ColumnsCusOperationsQuery,
+        result: *mut sys::ColumnsResult,
+    ) {
+        use std::sync::atomic::Ordering::SeqCst;
+        let count = unsafe { (*query).count };
+        if count == 0 {
+            SWITCH_PROBES.fetch_add(1, SeqCst);
+        }
+        if SWITCH_GRANT.load(SeqCst) {
+            SWITCH_BATCHED.fetch_add(count as usize, SeqCst);
+            unsafe { (*result).count = count };
+        } else {
+            unsafe { (*result).error = &DENIED.0 };
+        }
+    }
+    unsafe extern "C" fn switched_single(
+        _: *const sys::CusOperationQuery,
+        result: *mut sys::CusOperationResult,
+    ) {
+        SWITCH_SINGLE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        unsafe { (*result).completed = 1 };
+    }
+
+    /// A nested host callin starts without the enclosing one's batch decision and restores
+    /// it when it ends, also when it returns an error: granted, denied, granted again.
+    #[test]
+    fn a_nested_callin_asks_again_and_restores_the_outer_grant() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let cus = sys::CusApi {
+            Operation: Some(switched_single),
+            ..Default::default()
+        };
+        let columns = sys::ColumnsApi {
+            CusOperations: Some(switched),
+            ..Default::default()
+        };
+        let interface = sys::NativeInterface {
+            cus: &cus,
+            columns: &columns,
+            ..Default::default()
+        };
+        let context = unsafe { ModuleContext::<All>::from_native(&interface) }.unwrap();
+        let grant = |on: bool| SWITCH_GRANT.store(on, SeqCst);
+        context
+            .with_spring(|spring| {
+                let mut engine = spring.cus().engine(UnitId(1), 1);
+                grant(true);
+                engine.show(UnitId(1), Piece(2)); // probed, granted, queued
+                assert_eq!(SWITCH_PROBES.load(SeqCst), 1);
+                // a nested local callin (the host calls the module again; the outer operation
+                // went before that host call): denied there
+                let inner: Result<()> = context
+                    .with_spring(|spring| {
+                        grant(false);
+                        let mut engine = spring.cus().engine(UnitId(1), 1);
+                        engine.hide(UnitId(1), Piece(3)); // probed again, denied: one call
+                        Err(ApiError::new(ErrorCode::InvalidState as i32))
+                    })
+                    .unwrap();
+                assert!(inner.is_err());
+                assert_eq!(SWITCH_PROBES.load(SeqCst), 2);
+                assert_eq!(SWITCH_SINGLE.load(SeqCst), 1);
+                // the outer callin again: its grant back, no third probe
+                grant(true);
+                engine.hide(UnitId(1), Piece(2));
+                assert_eq!(SWITCH_PROBES.load(SeqCst), 2);
+                // and the reverse: a granted nested callin inside, sent before it ends
+                let _ = context.with_spring(|spring| {
+                    spring.cus().engine(UnitId(1), 1).show(UnitId(1), Piece(4));
+                });
+                assert_eq!(SWITCH_PROBES.load(SeqCst), 3);
+            })
+            .unwrap();
+        // outer: show, hide; nested granted: show; nested denied: one single call
+        assert_eq!(SWITCH_BATCHED.load(SeqCst), 3);
+        assert_eq!(SWITCH_SINGLE.load(SeqCst), 1);
+    }
+
+    static CHUNKS: std::sync::Mutex<Vec<u32>> = std::sync::Mutex::new(Vec::new());
+    unsafe extern "C" fn chunked(
+        query: *const sys::ColumnsCusOperationsQuery,
+        result: *mut sys::ColumnsResult,
+    ) {
+        let count = unsafe { (*query).count };
+        if count as usize > crate::CUS_BATCH_MAX {
+            unsafe { (*result).error = &DENIED.0 };
+            return;
+        }
+        if count != 0 {
+            CHUNKS.lock().unwrap().push(count);
+        }
+        unsafe { (*result).count = count };
+    }
+
+    /// One operation more than a call takes: two calls, in order, the first full.
+    #[test]
+    fn a_batch_past_the_host_limit_goes_in_chunks() {
+        let cus = sys::CusApi {
+            Operation: Some(single),
+            ..Default::default()
+        };
+        let columns = sys::ColumnsApi {
+            CusOperations: Some(chunked),
+            ..Default::default()
+        };
+        let interface = sys::NativeInterface {
+            cus: &cus,
+            columns: &columns,
+            ..Default::default()
+        };
+        let context = unsafe { ModuleContext::<All>::from_native(&interface) }.unwrap();
+        for extra in [0, 1] {
+            CHUNKS.lock().unwrap().clear();
+            context
+                .with_spring(|spring| {
+                    let mut engine = spring.cus().engine(UnitId(1), 1);
+                    for _ in 0..crate::CUS_BATCH_MAX + extra {
+                        engine.show(UnitId(1), Piece(2));
+                    }
+                })
+                .unwrap();
+            let expected: Vec<u32> = if extra == 0 {
+                vec![crate::CUS_BATCH_MAX as u32]
+            } else {
+                vec![crate::CUS_BATCH_MAX as u32, 1]
+            };
+            assert_eq!(*CHUNKS.lock().unwrap(), expected);
+        }
+    }
+
     #[repr(transparent)]
     struct SyncError(sys::Error);
     unsafe impl Sync for SyncError {}

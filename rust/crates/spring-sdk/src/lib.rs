@@ -235,7 +235,7 @@ impl<E: Environment> ModuleContext<E> {
             environment: PhantomData,
         };
         spring.engine.check()?;
-        let _scope = ActiveScope::enter(&self.owner);
+        let _scope = ActiveScope::enter_callin(&self.owner);
         let result = callin(&mut spring);
         spring.engine.check()?;
         Ok(result)
@@ -267,6 +267,10 @@ pub(crate) type CusRecord = [u32; 10];
 /// link time; without the flag the import is never referenced and each operation is its own
 /// `spring:cus` call, so the module loads on older engines.
 const CUS_BATCHING: bool = !cfg!(target_arch = "wasm32") || cfg!(spring_cus_operations);
+
+/// The most operations one `cus-operations` call takes (the host's `MAX_ENTRIES`,
+/// `rts/WasmInterface/core/bindings/WasmCoreColumns.h`).
+pub(crate) const CUS_BATCH_MAX: usize = 1 << 20;
 
 struct Authority {
     identity: Weak<Authority>,
@@ -330,7 +334,21 @@ impl Authority {
     fn flush_cus_unwinding(&self) {
         self.cus_flush.set(None);
         let queued = core::mem::take(&mut *self.cus_queue.borrow_mut());
-        let _ = self.send_cus(&queued);
+        let _ = self.send_cus_chunks(&queued);
+    }
+
+    /// `send_cus` of the operations in order, at most `CUS_BATCH_MAX` a call (the host
+    /// refuses a longer one whole); stops at the first chunk not sent whole.
+    fn send_cus_chunks(&self, queued: &[CusRecord]) -> Result<usize> {
+        let mut sent = 0;
+        for chunk in queued.chunks(CUS_BATCH_MAX) {
+            let done = self.send_cus(chunk)?;
+            sent += done;
+            if done != chunk.len() {
+                break;
+            }
+        }
+        Ok(sent)
     }
 
     #[cold]
@@ -339,7 +357,7 @@ impl Authority {
         self.cus_flush.set(None);
         // taken: an engine callback during the call may queue its own
         let mut queued = core::mem::take(&mut *self.cus_queue.borrow_mut());
-        let sent = self.send_cus(&queued);
+        let sent = self.send_cus_chunks(&queued);
         // as each queued call's own `expect` would
         if sent != Ok(queued.len()) {
             panic!("CUS engine operation failed");
@@ -412,11 +430,45 @@ struct ActiveScope<'a> {
     owner: &'a Authority,
     #[cfg(not(target_arch = "wasm32"))]
     previous: *const Authority,
+    /// A host callin's own scope (`ModuleContext::with_spring`): the enclosing callin's CUS
+    /// batch decision, set aside for this one (which asks again) and restored at its end.
+    /// None for a scope inside the same callin (a retained reference), which keeps it.
+    #[cfg(not(target_arch = "wasm32"))]
+    callin_batch: Option<Option<bool>>,
     affinity: PhantomData<*mut ()>,
 }
 impl<'a> ActiveScope<'a> {
+    /// The scope of a host callin: it starts without the enclosing callin's CUS batch
+    /// decision (the engine's authority may differ in a nested callin) and sends its queued
+    /// operations before it ends.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[inline]
+    fn enter_callin(owner: &'a Authority) -> Self {
+        Self::open(owner, Some(owner.cus_batch.take()))
+    }
+    #[cfg(target_arch = "wasm32")]
+    #[inline]
+    fn enter_callin(owner: &'a Authority) -> Self {
+        Self::open(owner)
+    }
+
+    /// A scope inside the enclosing callin (a retained reference): its CUS batch decision kept.
+    #[cfg(not(target_arch = "wasm32"))]
     #[inline]
     fn enter(owner: &'a Authority) -> Self {
+        Self::open(owner, None)
+    }
+    #[cfg(target_arch = "wasm32")]
+    #[inline]
+    fn enter(owner: &'a Authority) -> Self {
+        Self::open(owner)
+    }
+
+    #[inline]
+    fn open(
+        owner: &'a Authority,
+        #[cfg(not(target_arch = "wasm32"))] callin_batch: Option<Option<bool>>,
+    ) -> Self {
         owner.scopes.set(owner.scopes.get() + 1);
         #[cfg(not(target_arch = "wasm32"))]
         let previous = ACTIVE_OWNER.with(|active| {
@@ -434,6 +486,8 @@ impl<'a> ActiveScope<'a> {
             owner,
             #[cfg(not(target_arch = "wasm32"))]
             previous,
+            #[cfg(not(target_arch = "wasm32"))]
+            callin_batch,
             affinity: PhantomData,
         }
     }
@@ -460,14 +514,24 @@ impl<'a> ActiveScope<'a> {
     }
 }
 impl ActiveScope<'_> {
+    /// A host callin's scope, or the outermost (on Wasm, a host callin never nests).
+    #[inline]
+    fn is_callin(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.callin_batch.is_some() {
+            return true;
+        }
+        self.owner.scopes.get() == 1
+    }
+
     /// Close the scope: its depth and, natively, the thread's active owner.
     #[inline]
     fn leave(&self) {
         self.owner.scopes.set(self.owner.scopes.get() - 1);
-        // the next callin asks again whether it may batch
+        // the enclosing callin's decision back (none at the outermost: the next asks again)
         #[cfg(not(target_arch = "wasm32"))]
-        if self.owner.scopes.get() == 0 {
-            self.owner.cus_batch.set(None);
+        if let Some(outer) = self.callin_batch {
+            self.owner.cus_batch.set(outer);
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -494,9 +558,9 @@ impl Drop for ActiveScope<'_> {
             }
         }
         let _close = Close(self);
-        // the outermost scope of a callin: nothing queued outlives it (sent while the
-        // scope is still open, as each queued call would have been)
-        if self.owner.scopes.get() == 1
+        // a callin's scope: nothing it queued outlives it (sent while the scope is still
+        // open, under its own authority, as each queued call would have been)
+        if self.is_callin()
             && let Some(flush) = self.owner.cus_flush.get()
         {
             // a callin unwinding from a panic: sent without a second panic

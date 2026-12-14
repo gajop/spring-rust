@@ -78,3 +78,22 @@ TEST_CASE("A restored weapon's first target is a change, whatever it is", "[weap
 	CHECK(noted.Note(Target_Pos, -1, float3(-0.0f, 0.0f, 0.0f)));
 	CHECK(noted.Note(Target_Unit, 7, float3()));
 }
+
+TEST_CASE("Salvo deadlines and counts stay in an int's range", "[weapon-frames]")
+{
+	using WeaponFrames::FirstOfSalvo;
+	using WeaponFrames::FrameAfter;
+	using WeaponFrames::SalvoLeftAfterShot;
+	// a windup of 71,582,784 s is 2,147,483,520 frames in binary32: at frame 128 the deadline
+	// is the first past INT_MAX, held there (never reached, not wrapped into the past)
+	const int windup = static_cast<int>(71582784.0f * 30.0f);
+	CHECK(FrameAfter(127, windup) == INT_MAX_);
+	CHECK(FrameAfter(128, windup) == INT_MAX_);
+	CHECK(FrameAfter(100, -200) == -100);
+	CHECK(FrameAfter(INT_MIN_, -1) == INT_MIN_);
+	// a burst of INT_MIN: no overflow in the first-shot test, and no decrement past INT_MIN
+	CHECK_FALSE(FirstOfSalvo(INT_MAX_, INT_MIN_));
+	CHECK(FirstOfSalvo(4, 5));
+	CHECK(SalvoLeftAfterShot(INT_MIN_) == INT_MIN_);
+	CHECK(SalvoLeftAfterShot(1) == 0);
+}

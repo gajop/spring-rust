@@ -35,6 +35,14 @@ namespace NativeCallAuthority {
 		return {true, module.allEnvironments && call.syncedInvocation && !call.overlapping};
 	}
 
+	// The simulation's garbage collection (CollectSimulationGarbage, every frame): synced
+	// modules alone. Every other module, the All module included, collects on the local
+	// collection only (CollectGarbage, an unsynced invocation), so each module gets one stream.
+	constexpr Answer ForSimulationGarbage(Module module, Call call)
+	{
+		return module.synced ? For(module, call) : Answer{false, false};
+	}
+
 	// Initialisation and shutdown: every module, a synced one with its authority.
 	constexpr Answer ForLifecycle(Module module, Call call)
 	{

@@ -21,10 +21,24 @@ def passed(name: str) -> str:
     return f'<testcase name="{name}" status="run"><system-out>ok</system-out></testcase>'
 
 
-def creg(
-    holes: str = "  Missing member(s) in class CUnit, real size 1704, creg size 1696\n", message: str = "Failed"
-) -> str:
-    return f'<testcase name="testCreg" status="fail"><failure message="{message}"/><system-out>{holes}</system-out></testcase>'
+HOLE = "  Missing member(s) in class CUnit, real size 1704, creg size 1696\n"
+
+
+def creg(holes: str = HOLE, message: str = "Failed", duplicates: str = "") -> str:
+    """The creg test's output: its four checks, the holes in Test2."""
+    first = duplicates + "CREG Results: 1 of 9 classes are broken\n" if duplicates else "CREG: Everything fine\n"
+    output = (
+        "CREG: Test1 (Duplicated Members)\n"
+        + first
+        + "CREG: Test2 (Class' Sizes)\n"
+        + holes
+        + "CREG: Test3 (Missing Class Members)\nCREG: Everything fine\n"
+        + "CREG: Test4 (Incorrect Usage of CR_DECLARE vs. CR_DECLARE_STRUCT)\nCREG: Everything fine\n"
+    )
+    return (
+        f'<testcase name="testCreg" status="fail"><failure message="{message}"/>'
+        f"<system-out>{output}</system-out></testcase>"
+    )
 
 
 def judged(*runs):
@@ -50,6 +64,30 @@ class Results(unittest.TestCase):
         self.assertFalse(any("testCreg" in p for p in problems), problems)
         crashed = report(passed("testA"), creg(message="SEGFAULT"))
         self.assertTrue(any("not a plain failure" in p for p in judged(("ON", "8", crashed))))
+
+    def test_the_engines_creg_output_is_holes_alone(self):
+        # spring-headless --test-creg of this branch (ON), as ctest captures it
+        output = (HERE / "testdata" / "creg-runtime-output.txt").read_text()
+        self.assertEqual(dense.creg_problems(output), [])
+        self.assertEqual(len(dense.HOLE.findall(output)), 5)
+        with_duplicate = output.replace(
+            "CREG: Test1 (Duplicated Members)\n",
+            "CREG: Test1 (Duplicated Members)\n[t=0] Warning:   Duplicated member registration CUnit::x CSolidObject\n",
+        )
+        self.assertTrue(dense.creg_problems(with_duplicate))
+
+    def test_another_creg_failure_beside_the_holes_is_refused(self):
+        off = report(passed("testA"), creg())
+        on = report(passed("testA"), creg(duplicates="  Duplicated member registration CUnit::x CSolidObject\n"))
+        problems = judged(("OFF", "8", off), ("ON", "8", on))
+        self.assertTrue(any("Duplicated member registration" in p for p in problems), problems)
+        past_end = HOLE + "  Member x of class CUnit (typeSize=4) has offset=9 greater than classSize=8\n"
+        self.assertTrue(any("has offset=" in p for p in judged(("ON", "8", report(passed("testA"), creg(past_end))))))
+        truncated = (
+            '<testcase name="testCreg" status="fail"><failure message="Failed"/>'
+            f"<system-out>CREG: Test2 (Sizes)\n{HOLE}</system-out></testcase>"
+        )
+        self.assertTrue(any("did not run" in p for p in judged(("ON", "8", report(passed("testA"), truncated)))))
 
     def test_the_creg_failure_needs_its_diagnostic(self):
         quiet = report(passed("testA"), creg(holes="assertion failed\n"))

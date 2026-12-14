@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "NativeInterface/NativeInterface.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "WasmCoreAbi.h"
 
 namespace recoil::wasm::core::columns {
@@ -620,19 +621,25 @@ Outcome CusOperations(const NativeInterface& native, const std::uint8_t* records
 Outcome UnitsChanged(std::uint64_t& cursor, std::uint32_t kinds, std::uint8_t* units, std::uint8_t* unitKinds,
 	std::uint32_t capacity, bool synced)
 {
-	// the caller's arrays need not be aligned: collect here, then copy
+	// an unsynced caller leaves the log untouched: its reads would change how later marks
+	// merge, which synced readers see; told so before any work
+	const Direct* access = synced ? DirectNow() : nullptr;
+	if (access == nullptr) {
+		cursor = cursor + 1;
+		return {0, static_cast<std::int32_t>(Status::InvalidState)};
+	}
+	// the caller's arrays need not be aligned: collect here, then copy. No more distinct
+	// units than unit IDs: room for that many at most, grown once, never shrunk
+	const std::uint32_t room = std::min<std::uint32_t>(capacity, MAX_UNITS);
 	thread_local std::vector<std::int32_t> changedUnits;
 	thread_local std::vector<std::uint32_t> changedKinds;
-	changedUnits.resize(capacity);
-	changedKinds.resize(capacity);
+	if (changedUnits.size() < room) {
+		changedUnits.resize(room);
+		changedKinds.resize(room);
+	}
 	std::uint32_t count = 0;
 	std::uint64_t next = cursor + 1;
-	// an unsynced caller leaves the log untouched: its reads would change how later marks
-	// merge, which synced readers see
-	const Direct* access = synced ? DirectNow() : nullptr;
-	const int read = access != nullptr
-		? access->changed(cursor, kinds, changedUnits.data(), changedKinds.data(), capacity, count, next)
-		: 1;
+	const int read = access->changed(cursor, kinds, changedUnits.data(), changedKinds.data(), room, count, next);
 	cursor = next;
 	if (read == 1)
 		return {0, static_cast<std::int32_t>(Status::InvalidState)};
@@ -644,6 +651,12 @@ Outcome UnitsChanged(std::uint64_t& cursor, std::uint32_t kinds, std::uint8_t* u
 			std::memcpy(unitKinds, changedKinds.data(), std::size_t(count) * 4);
 	}
 	return {count, static_cast<std::int32_t>(Status::Ok)};
+}
+
+std::uint64_t UnitsChangedSpan(std::uint64_t cursor, std::uint32_t kinds, bool synced)
+{
+	const Direct* access = synced ? DirectNow() : nullptr;
+	return (access != nullptr && access->changedSpan != nullptr) ? access->changedSpan(cursor, kinds) : 0;
 }
 
 std::uint32_t GetUnitsRulesParam(const NativeInterface& native, const char* name, const std::uint8_t* ids,
@@ -758,9 +771,6 @@ const Error HISTORY_LOST{native_error::InvalidState, "Unit change history lost"}
 const Error NOT_AVAILABLE{native_error::NotAvailable, "Columns unavailable"};
 const Error OPERATION_FAILED{native_error::OperationFailed, "Columns call failed"};
 const Error SYNCED_ONLY{native_error::PermissionDenied, "Columns call needs a synced callin"};
-
-// Whether the native module whose callin runs on this thread is synced (NativeCallerScope).
-thread_local bool nativeSyncedCaller = false;
 
 void Answer(ColumnsResult* result, std::uint32_t count, const Error* error = nullptr)
 {
@@ -925,16 +935,6 @@ void NativeCusOperations(const ColumnsCusOperationsQuery* query, ColumnsResult* 
 void SetNativeHost(const NativeInterface* native)
 {
 	nativeHost = native;
-}
-
-NativeCallerScope::NativeCallerScope(bool synced): previous(nativeSyncedCaller)
-{
-	nativeSyncedCaller = synced;
-}
-
-NativeCallerScope::~NativeCallerScope()
-{
-	nativeSyncedCaller = previous;
 }
 
 } // namespace recoil::wasm::core::columns

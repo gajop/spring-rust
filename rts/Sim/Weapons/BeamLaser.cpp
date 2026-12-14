@@ -217,7 +217,7 @@ float3 CBeamLaser::GetFireDir(bool sweepFire, bool scriptCall)
 				// [?] StrafeAirMovetype cannot align itself properly, change back when that is fixed
 				dir = owner->frontdir;
 			} else {
-				if (salvoLeft == salvoSize - 1) {
+				if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize)) {
 					oldDir = (dir = dir.SafeNormalize());
 				} else if (weaponDef->beamburst) {
 					dir = dir.SafeNormalize();

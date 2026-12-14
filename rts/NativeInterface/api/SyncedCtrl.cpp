@@ -2664,7 +2664,8 @@ static WeaponStateSet SetSingleWeaponState(CWeapon* weapon, const char* key, flo
 			break;
 		case hashString("burst"): {
 			int number;
-			if (!CWeapon::ReloadFrameFrom(value, number))
+			// a count: a negative one is no count
+			if (!CWeapon::ReloadFrameFrom(value, number) || number < 0)
 				return WeaponStateSet::InvalidValue;
 			weapon->salvoSize = number;
 		} break;
@@ -2682,13 +2683,15 @@ static WeaponStateSet SetSingleWeaponState(CWeapon* weapon, const char* key, flo
 		} break;
 		case hashString("projectiles"): {
 			int number;
-			if (!CWeapon::ReloadFrameFrom(value, number))
+			// a count: a negative one is no count
+			if (!CWeapon::ReloadFrameFrom(value, number) || number < 0)
 				return WeaponStateSet::InvalidValue;
 			weapon->projectilesPerShot = number;
 		} break;
 		case hashString("salvoLeft"): {
 			int number;
-			if (!CWeapon::ReloadFrameFrom(value, number))
+			// a count: a negative one is no count
+			if (!CWeapon::ReloadFrameFrom(value, number) || number < 0)
 				return WeaponStateSet::InvalidValue;
 			weapon->salvoLeft = number;
 		} break;
@@ -2704,7 +2707,7 @@ static WeaponStateSet SetSingleWeaponState(CWeapon* weapon, const char* key, flo
 		case hashString("forceAim"): {
 			// frames into the past (a value of 0 or less: the reaim time)
 			int frames = weapon->reaimTime;
-			if (value > 0.0f && !CWeapon::ReloadFrameFrom(value, frames))
+			if (!std::isfinite(value) || (value > 0.0f && !CWeapon::ReloadFrameFrom(value, frames)))
 				return WeaponStateSet::InvalidValue;
 			weapon->ForceAim(frames);
 		} break;

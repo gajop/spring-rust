@@ -37,6 +37,7 @@ bool ILoadSaveHandler::CreateSave(
 	}
 
 	ILoadSaveHandler* ls = CreateHandler(saveFile);
+	ls->overwrite = (saveArgs == "-y");
 
 	ls->SaveInfo(gameSetup->mapName, gameSetup->mapName);
 	ls->SaveGame(saveFile);

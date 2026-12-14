@@ -71,6 +71,19 @@ void CUnitChangeLog::MarkIn(int r, int unitID, std::uint32_t kinds)
 	++head;
 }
 
+std::uint64_t CUnitChangeLog::Span(std::uint64_t cursor, std::uint32_t mask) const
+{
+	if (cursor == 0 || cursor > head)
+		return 0;
+	// each walked entry has a sequence in [cursor, head), and a ring holds at most CAPACITY
+	std::uint64_t held = 0;
+	for (int r = 0; r < RINGS; ++r) {
+		if ((mask & RING_KINDS[r]) != 0)
+			held += std::min<std::uint64_t>(rings[r].written, CAPACITY);
+	}
+	return std::min(held, head - cursor);
+}
+
 CUnitChangeLog::Read CUnitChangeLog::Collect(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units,
 	std::uint32_t* kinds, std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next)
 {

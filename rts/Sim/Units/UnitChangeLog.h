@@ -94,6 +94,10 @@ public:
 	Read Collect(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
 
+	// At least as many entries as Collect(cursor, mask) walks (O(rings)): what a caller with
+	// a budget charges before it reads. 0 where Collect answers Lost at once.
+	std::uint64_t Span(std::uint64_t cursor, std::uint32_t mask) const;
+
 private:
 	void MarkSlow(int unitID, std::uint32_t kinds);
 	void MarkIn(int ring, int unitID, std::uint32_t kinds);

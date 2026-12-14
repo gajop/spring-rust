@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <optional>
 #include <vector>
 #include <cctype>
 
@@ -1557,27 +1558,18 @@ void SetRulesParam(lua_State* L, const char* caller, int offset,
 	const int valIndex = offset + 2;
 	const int losIndex = offset + 3; // table
 
+	// every argument is read, and any Lua error raised, before `params` changes: a caller
+	// that marks the change after this returns (SetUnitRulesParam) has nothing to mark on an
+	// error, which skips it
 	const std::string& key = luaL_checkstring(L, index);
 
-	LuaRulesParams::Param& param = params[key];
-
-	// set the value of the parameter
-	if (lua_israwnumber(L, valIndex)) {
-		param.value.emplace <float> (lua_tofloat(L, valIndex));
-	} else if (lua_israwboolean(L, valIndex)) {
-		param.value.emplace <bool> (lua_toboolean(L, valIndex));
-	} else if (lua_isstring(L, valIndex)) {
-		param.value.emplace <std::string> (lua_tostring(L, valIndex));
-	} else if (lua_isnoneornil(L, valIndex)) {
-		params.erase(key);
-		return; //no need to set los if param was erased
-	} else {
-		params.erase(key);
+	const bool erase = lua_isnoneornil(L, valIndex);
+	if (!erase && !lua_israwnumber(L, valIndex) && !lua_israwboolean(L, valIndex) && !lua_isstring(L, valIndex))
 		luaL_error(L, "Incorrect arguments to %s()", caller);
-	}
 
-	// set the los checking of the parameter
-	if (lua_istable(L, losIndex)) {
+	// the los checking of the parameter: a mask from a table, a number, or (none) kept
+	std::optional<int> los;
+	if (!erase && lua_istable(L, losIndex)) {
 		int losMask = LuaRulesParams::RULESPARAMLOS_PRIVATE;
 
 		for (lua_pushnil(L); lua_next(L, losIndex) != 0; lua_pop(L, 1)) {
@@ -1600,10 +1592,29 @@ void SetRulesParam(lua_State* L, const char* caller, int offset,
 			}
 		}
 
-		param.los = losMask;
-	} else {
-		param.los = luaL_optint(L, losIndex, param.los);
+		los = losMask;
+	} else if (!erase && !lua_isnoneornil(L, losIndex)) {
+		los = luaL_checkint(L, losIndex);
 	}
+
+	if (erase) {
+		params.erase(key);
+		return; //no need to set los if param was erased
+	}
+
+	LuaRulesParams::Param& param = params[key];
+
+	// set the value of the parameter
+	if (lua_israwnumber(L, valIndex)) {
+		param.value.emplace <float> (lua_tofloat(L, valIndex));
+	} else if (lua_israwboolean(L, valIndex)) {
+		param.value.emplace <bool> (lua_toboolean(L, valIndex));
+	} else {
+		param.value.emplace <std::string> (lua_tostring(L, valIndex));
+	}
+
+	if (los.has_value())
+		param.los = *los;
 }
 
 

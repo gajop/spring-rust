@@ -57,6 +57,14 @@ class Refused(unittest.TestCase):
         self.assert_refused("void F(const Command& c) { Command& m = const_cast<Command&>(c); }")
         self.assert_refused("void F(const CCommandQueue* q) { auto* m = const_cast<CCommandQueue*>(q); }")
 
+    def test_digit_separators(self):
+        self.assert_refused("void F(CUnit* u, int n) { if (n > 1'000) u->fireState = 2; }")
+        bad = found("void F(CUnit* u, int n)\n{\n\tif (n > 0x7F'FF'FF)\n\t\tu->fireState = 2;\n}\n")
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn(":4:", bad[0])
+        # a character literal after a prefix is still one
+        self.assert_refused("void F(CUnit* u) { wchar_t c = L'='; u->moveState = 1; }")
+
     def test_macros(self):
         self.assert_refused("#define SET(u) \\\n\t(u)->fireState = 0\nvoid F() {}\n")
 

@@ -174,3 +174,23 @@ TEST_CASE("UnitChangeLog loses every earlier cursor when a savegame's world is r
 	CHECK(Collect(log, late, CUnitChangeLog::Commands).units == std::vector<std::int32_t>{7});
 	CHECK(Collect(log, weapons, CUnitChangeLog::WeaponStates).units == std::vector<std::int32_t>{8});
 }
+
+TEST_CASE("UnitChangeLog's span bounds a read before it walks", "[unit-change-log]")
+{
+	CUnitChangeLog log;
+	log.Init();
+	std::uint64_t cursor = log.Head();
+	// a lost history walks nothing
+	CHECK(log.Span(0, CUnitChangeLog::All) == 0);
+	CHECK(log.Span(log.Head() + 1, CUnitChangeLog::All) == 0);
+	// a history of other kinds only: a commands reader walks the entries of its ring, and pays
+	// for them, though none match
+	for (int unit = 0; unit < 50; ++unit)
+		log.Mark(unit, CUnitChangeLog::Commands);
+	CHECK(log.Span(cursor, CUnitChangeLog::Commands) >= 50);
+	const Read read = Collect(log, cursor, CUnitChangeLog::Team);
+	CHECK(read.status == CUnitChangeLog::Read::Ok);
+	CHECK(read.units.empty());
+	// nothing since: nothing to walk
+	CHECK(log.Span(log.Head(), CUnitChangeLog::All) == 0);
+}

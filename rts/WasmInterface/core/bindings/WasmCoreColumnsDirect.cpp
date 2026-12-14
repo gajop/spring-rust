@@ -821,6 +821,7 @@ constexpr Direct kDirect{
 	.nearestEnemies = NearestEnemies,
 	.setRulesParamF32 = recoil::native::SetUnitsRulesParamF32,
 	.changed = Changed,
+	.changedSpan = [](std::uint64_t cursor, std::uint32_t mask) { return unitChangeLog.Span(cursor, mask); },
 	DENSE_UNIT_STATE_ONLY(.readMirrored = ReadMirrored,)
 	DENSE_UNIT_STATE_ONLY(.flyUnits = FlyUnits,)
 };

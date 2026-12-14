@@ -525,7 +525,7 @@ void CWeapon::UpdateFire()
 	SetReloadStatus(ReloadDeadline());
 
 	salvoLeft = salvoSize;
-	nextSalvo = gs->frameNum + salvoWindup;
+	nextSalvo = WeaponFrames::FrameAfter(gs->frameNum, salvoWindup);
 	salvoError = gsRNG.NextVector() * (owner->IsMoving()? weaponDef->movingAccuracy: accuracyError);
 
 	owner->lastMuzzleFlameSize = muzzleFlareSize;
@@ -567,8 +567,8 @@ void CWeapon::UpdateSalvo()
 	if (!salvoLeft || nextSalvo > gs->frameNum)
 		return;
 
-	salvoLeft--;
-	nextSalvo = gs->frameNum + salvoDelay;
+	salvoLeft = WeaponFrames::SalvoLeftAfterShot(salvoLeft);
+	nextSalvo = WeaponFrames::FrameAfter(gs->frameNum, salvoDelay);
 
 	if (burstControlWhenOutOfArc) {
 		bool haveTarget = HaveTarget();
@@ -1386,7 +1386,7 @@ void CWeapon::Fire(bool scriptCall)
 	if (qfHasUnit)
 		quadField.RemoveUnitIf(currentTarget.unit, currentTargetPos);
 
-	if (salvoLeft == (salvoSize - 1) || !weaponDef->soundTrigger)
+	if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize) || !weaponDef->soundTrigger)
 		Channels::Battle->PlayRandomSample(weaponDef->fireSound, owner);
 }
 

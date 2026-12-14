@@ -3073,7 +3073,8 @@ void NativeInterfaceEventClient::CollectSimulationGarbage() {
 	DispatchWasmCallin(CoreCallinOf("CollectGarbage"), &query, true);
 	if (m_CollectGarbageFuncPtr) {
 		CollectGarbageResult result = {};
-		INVOKE_NATIVE_FOR(true, m_CollectGarbageFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_SCOPED(NativeCallAuthority::ForSimulationGarbage(AuthorityModule(), AuthorityCall(true)),
+			m_CollectGarbageFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 

@@ -39,10 +39,12 @@ mod native {
     };
     use std::thread::LocalKey;
 
+    /// The teardowns registered outside a module's own state, run at its end.
+    type CleanupStack = ManuallyDrop<RefCell<Vec<fn()>>>;
+
     std::thread_local! {
         static ACTIVE: Cell<bool> = const { Cell::new(false) };
-        static CLEANUP: ManuallyDrop<RefCell<Vec<fn()>>> =
-            const { ManuallyDrop::new(RefCell::new(Vec::new())) };
+        static CLEANUP: CleanupStack = const { ManuallyDrop::new(RefCell::new(Vec::new())) };
         static OWNER: Cell<Option<core::ptr::NonNull<State>>> = const { Cell::new(None) };
     }
 
@@ -52,6 +54,12 @@ mod native {
         active: Cell<bool>,
         values: RefCell<BTreeMap<usize, Rc<dyn Any>>>,
         cleanup: RefCell<Vec<fn()>>,
+    }
+
+    impl Default for State {
+        fn default() -> Self {
+            Self::new()
+        }
     }
 
     impl State {

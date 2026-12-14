@@ -140,6 +140,8 @@ struct Direct {
 	// CUnitChangeLog::Collect; returns 0 Ok, 1 Lost, 2 Overflow.
 	int (*changed)(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
+	// CUnitChangeLog::Span: the entries `changed` would walk, at most.
+	std::uint64_t (*changedSpan)(std::uint64_t cursor, std::uint32_t mask);
 	DENSE_UNIT_STATE_ONLY(
 	// read-units of only the properties in MIRRORED_FIELDS, from the dense unit
 	// planes (Sim/Units/DenseUnitState.h) where they hold them: the same values
@@ -232,6 +234,8 @@ Outcome CusOperations(const NativeInterface& native, const std::uint8_t* records
 // is part of what synced readers see, CUnitChangeLog); any other is told the history is gone.
 Outcome UnitsChanged(std::uint64_t& cursor, std::uint32_t kinds, std::uint8_t* units, std::uint8_t* unitKinds,
 	std::uint32_t capacity, bool synced);
+// The log entries UnitsChanged(cursor, kinds, synced) walks, at most: 0 where it reads none.
+std::uint64_t UnitsChangedSpan(std::uint64_t cursor, std::uint32_t kinds, bool synced);
 std::uint32_t GetUnitsRulesParam(const NativeInterface& native, const char* name, const std::uint8_t* ids,
 	std::uint32_t count, std::uint8_t* out, std::uint8_t* found);
 std::uint32_t NearestEnemies(const NativeInterface& native, const std::uint8_t* ids, std::uint32_t count,
@@ -246,10 +250,15 @@ void SetNativeHost(const NativeInterface* native);
 // Whether the native module whose callin runs on this thread is synced: its ColumnsApi
 // units-changed reads the change log only then. NativeInterfaceEventClient opens one around
 // each callin; outside any, a native caller is unsynced.
+// Whether the native module whose callin runs on this thread is synced (NativeCallerScope).
+// constinit: no initialisation wrapper, so the scope below is a load and two stores inline in
+// every native callin.
+inline constinit thread_local bool nativeSyncedCaller = false;
+
 class NativeCallerScope {
 public:
-	explicit NativeCallerScope(bool synced);
-	~NativeCallerScope();
+	explicit NativeCallerScope(bool synced): previous(nativeSyncedCaller) { nativeSyncedCaller = synced; }
+	~NativeCallerScope() { nativeSyncedCaller = previous; }
 	NativeCallerScope(const NativeCallerScope&) = delete;
 	NativeCallerScope& operator=(const NativeCallerScope&) = delete;
 private:
@@ -279,10 +288,11 @@ inline bool Finite(float value)
 	std::memcpy(&bits, &value, 4);
 	return (bits & 0x7f800000u) != 0x7f800000u;
 }
+// One test per entry: the sum of squares is finite only where every component is (an infinite
+// one squares to +inf, a NaN stays NaN) and the speed is (the sum is what its root is taken of).
 inline bool FiniteVelocity(const float* xyz)
 {
-	return Finite(xyz[0]) && Finite(xyz[1]) && Finite(xyz[2]) &&
-		Finite(xyz[0] * xyz[0] + xyz[1] * xyz[1] + xyz[2] * xyz[2]);
+	return Finite(xyz[0] * xyz[0] + xyz[1] * xyz[1] + xyz[2] * xyz[2]);
 }
 
 } // namespace recoil::wasm::core::columns

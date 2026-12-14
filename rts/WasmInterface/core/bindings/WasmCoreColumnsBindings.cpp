@@ -354,9 +354,14 @@ wasm_trap_t* UnitsChanged(void* environment, wasmtime_caller_t* caller,
 	}
 	std::uint64_t cursor;
 	std::memcpy(&cursor, cursorBytes.data(), 8);
+	const bool synced = WasmEnvironmentMatrix::Policy(state->environment).synced;
+	// charged for the log entries the read walks, before it walks them (a span of other
+	// kinds costs the same as one that matches), and then for the units it copies out
+	if (!entry.guard.Charge(columns::UnitsChangedSpan(cursor, kinds, synced) + 1))
+		return Trap(entry.guard.Error());
 	const columns::Outcome outcome = columns::UnitsChanged(cursor, kinds, Data(units), Data(unitKinds), capacity,
-		WasmEnvironmentMatrix::Policy(state->environment).synced);
-	if (!entry.guard.Charge(std::uint64_t(outcome.count) + 1))
+		synced);
+	if (!entry.guard.Charge(outcome.count))
 		return Trap(entry.guard.Error());
 	std::memcpy(cursorBytes.data(), &cursor, 8);
 	Return(slots, outcome);
