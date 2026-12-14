@@ -20178,6 +20178,37 @@ pub(crate) mod gfx {
         }
         Ok((result.value) as _)
     }
+    pub(crate) fn bind_depth_texture(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        name: &str,
+        tex_num: i32,
+        enable: bool,
+    ) -> Result<bool> {
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let native_tex_num = (tex_num) as _;
+        let native_enable = (enable) as _;
+        let query = sys::GfxTextureBindQuery {
+            name: native_name,
+            texNum: native_tex_num,
+            enable: native_enable,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .BindDepthTexture
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxBoolResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.value) as _)
+    }
     pub(crate) fn bind_image_texture(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::GfxApi>,

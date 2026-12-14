@@ -117,3 +117,10 @@ The above reference for unit textures can also be used for features (e.g trees).
 | $explosions            | Explosion effects texture atlas                                                                          |                                                                                      |
 | $groundfx              | Ground effects texture atlas containing items like ground flashes and seismic circles (game specific)    |                                                                                      |
 
+
+### Native and Wasm depth comparison
+
+`gfx.bind_depth_texture(name, unit, enable)` binds a 2D depth texture (`$shadow`, or a depth texture a game made) for a `sampler2DShadow`.
+The unit gets a sampler object with the texture's own wrap, filter and border as they are at the call and `LEQUAL` comparison; the texture's parameters are left alone.
+It needs sampler object support.
+Any later `bind_texture` of the unit, or the same call with `enable=false`, removes the sampler.

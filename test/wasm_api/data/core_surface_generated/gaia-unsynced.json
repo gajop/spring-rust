@@ -1,6 +1,6 @@
 {
   "alias_callin_count": 50,
-  "callin_count": 150,
+  "callin_count": 151,
   "callins": [
     {
       "alias": false,
@@ -701,6 +701,16 @@
       "params": [
         "i32",
         "i32",
+        "i32"
+      ],
+      "results": []
+    },
+    {
+      "alias": false,
+      "canonical": "ModuleFault",
+      "class": "generated-shared-scratch-ignored-result",
+      "name": "ModuleFault",
+      "params": [
         "i32"
       ],
       "results": []
@@ -1781,7 +1791,7 @@
       ]
     }
   ],
-  "callout_count": 1214,
+  "callout_count": 1217,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -5361,6 +5371,12 @@
     },
     {
       "class": "variable-input-borrowed",
+      "function": "BindDepthTexture",
+      "module": "gfx",
+      "signature": "i32,i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
       "function": "BindImageTexture",
       "module": "gfx",
       "signature": "i32,i32,i32,i32,i32,i32,i32->i32"
@@ -5682,6 +5698,12 @@
       "function": "DrawArraysVAO",
       "module": "gfx",
       "signature": "i32,i32,i32,i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "DrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -8877,6 +8899,12 @@
     },
     {
       "class": "fixed",
+      "function": "GetProjectileViewPosition",
+      "module": "unit_rendering",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "GetUnitAlwaysUpdateMatrix",
       "module": "unit_rendering",
       "signature": "i32->i64"
@@ -9068,7 +9096,7 @@
       "signature": "i32,i32,i32,i32,i32->i64"
     }
   ],
-  "canonical_callin_count": 100,
+  "canonical_callin_count": 101,
   "environment": "gaia-unsynced",
-  "surface_count": 1364
+  "surface_count": 1368
 }

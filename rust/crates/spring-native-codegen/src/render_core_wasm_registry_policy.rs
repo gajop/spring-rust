@@ -91,6 +91,7 @@ pub(crate) fn production_import_allowed(module: &str, function: &str) -> bool {
                 | "LoadFont"
                 | "AddFallbackFont"
                 | "BindTexture"
+                | "BindDepthTexture"
                 | "TextureInfo"
                 | "BindImageTexture"
                 | "SetFBOAttachment"
@@ -264,6 +265,7 @@ mod tests {
             "LoadFont",
             "AddFallbackFont",
             "BindTexture",
+            "BindDepthTexture",
             "TextureInfo",
             "BindImageTexture",
             "SetFBOAttachment",

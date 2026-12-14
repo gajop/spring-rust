@@ -200,6 +200,7 @@
   "gfx.BeginText": "generated",
   "gfx.Billboard": "generated",
   "gfx.BindBufferRangeVBO": "generated",
+  "gfx.BindDepthTexture": "generated",
   "gfx.BindImageTexture": "generated",
   "gfx.BindTexture": "generated",
   "gfx.BlendEquation": "generated",

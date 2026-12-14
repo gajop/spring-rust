@@ -760,6 +760,16 @@ struct GfxApi {
 	// instance count, first index, base vertex, and base instance, in that order.
 	// The caller can prepare them on the GPU, with GL_COMMAND_BARRIER_BIT before the draw.
 	void (*DrawElementsIndirectVAO)(const GfxVAODrawElementsIndirectQuery* query, GfxEmptyResult* result);
+
+	// NEW (no Lua equivalent): BindTexture for a depth texture read with hardware depth
+	// comparison, a sampler2DShadow (shadow maps, a game's own depth targets, as Direct3D's
+	// comparison samplers and Vulkan's compareEnable do). The unit gets a sampler object with
+	// the texture's own wrap, filter and border as they are at this call and LEQUAL
+	// comparison; the texture's parameters are not changed, and a filtering change by its owner
+	// (the shadow presets') applies at the next bind. Any later BindTexture of the unit, or this
+	// call with enable=false, removes the sampler. Fails with InvalidArgument for a texture
+	// that is not a 2D depth texture, NotReady without sampler objects.
+	void (*BindDepthTexture)(const GfxTextureBindQuery* query, GfxBoolResult* result);
 };
 
 extern const GfxApi GFX_API;
