@@ -21,7 +21,7 @@ private:
 
 private:
 	float tracking;
-	float uptime;
+	float2 boostSweep;
 };
 
 #endif /* STARBURSTLAUNCHER_H */

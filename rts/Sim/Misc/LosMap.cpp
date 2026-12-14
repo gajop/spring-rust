@@ -426,6 +426,27 @@ void CLosMap::AddCircle(SLosInstance* instance, int amount)
 	});
 }
 
+bool CLosMap::CircleContains(int radius, int2 offset)
+{
+	const int x = std::abs(offset.x);
+	const int y = std::abs(offset.y);
+	if (x > radius || y > radius)
+		return false;
+	if (x + y <= radius)
+		return true;
+
+	const int64_t distanceSquared = int64_t(x) * x + int64_t(y) * y;
+	if (distanceSquared < int64_t(radius - 1) * (radius - 1))
+		return true;
+	if (distanceSquared > int64_t(radius + 1) * (radius + 1))
+		return false;
+
+	bool inside = false;
+	MidpointCircleAlgoPerLine(radius, [&](int width, int row) {
+		inside |= (row == y && x <= width);
+	});
+	return inside;
+}
 
 void CLosMap::AddRaycast(SLosInstance* instance, int amount)
 {

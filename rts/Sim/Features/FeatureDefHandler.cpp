@@ -107,6 +107,9 @@ FeatureDef* CFeatureDefHandler::CreateFeatureDef(const LuaTable& fdTable, const 
 	fd.resurrectable =  fdTable.GetInt("resurrectable",    -1);
 	fd.geoThermal    =  fdTable.GetBool("geoThermal",      false);
 	fd.floating      =  fdTable.GetBool("floating",        false);
+	fd.occludesLos   =  fdTable.GetBool("occludesLos",     false);
+	fd.opticalCoreCenter = fdTable.GetFloat3("opticalCoreCenter", ZeroVector);
+	fd.opticalCoreRadius = fdTable.GetFloat("opticalCoreRadius", 0.0f);
 
 	fd.cost.metal    = fdTable.GetFloat("metal",  0.0f);
 	fd.cost.energy   = fdTable.GetFloat("energy", 0.0f);

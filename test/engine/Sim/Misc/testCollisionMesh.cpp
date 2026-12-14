@@ -61,5 +61,7 @@ TEST_CASE("CollisionMesh")
 		CHECK(hit.pos.z == Catch::Approx(209.0f).margin(1e-3f));
 		REQUIRE(planes.Intersect({0.2f, 0.3f, 0.0f}, {0.2f, 0.3f, 500.0f}, &hit));
 		CHECK(hit.pos.z == Catch::Approx(10.0f).margin(1e-3f));
+		CHECK(planes.Intersect({0.0f, 0.0f, 500.0f}, {0.0f, 0.0f, 0.0f}, nullptr));
+		CHECK_FALSE(planes.Intersect({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 9.0f}, nullptr));
 	}
 }

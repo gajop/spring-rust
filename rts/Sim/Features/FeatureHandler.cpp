@@ -26,6 +26,7 @@ CR_REG_METADATA(CFeatureHandler, (
 	CR_MEMBER(activeFeatureIDs),
 	CR_MEMBER(features),
 	CR_MEMBER(updateFeatures),
+	CR_MEMBER(losOccluders),
 	CR_IGNORED(restlessIDs)
 ))
 
@@ -60,6 +61,7 @@ void CFeatureHandler::Kill() {
 	deletedFeatureIDs.clear();
 	features.clear();
 	updateFeatures.clear();
+	losOccluders.clear();
 }
 
 
@@ -147,6 +149,8 @@ bool CFeatureHandler::AddFeature(CFeature* feature)
 	assert(CanAddFeature(feature->id));
 
 	InsertActiveFeature(feature);
+	if (feature->def->occludesLos)
+		losOccluders.push_back(feature);
 	SetFeatureUpdateable(feature);
 	return true;
 }
@@ -286,6 +290,8 @@ bool CFeatureHandler::UpdateFeature(CFeature* feature)
 		activeFeatureIDs.erase(feature->id);
 
 		features[feature->id] = nullptr;
+		if (feature->def->occludesLos)
+			std::erase(losOccluders, feature);
 
 		// ID must match parameter for object commands, just use this
 		CSolidObject::SetDeletingRefID(feature->GetBlockingMapID());

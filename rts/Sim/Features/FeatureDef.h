@@ -36,6 +36,11 @@ struct FeatureDef: public SolidObjectDef
 	bool burnable;
 	bool floating;
 	bool geoThermal;
+	/// Its collision shape blocks optical unit visibility and weapons opting into cover.
+	bool occludesLos = false;
+	/// Optional model-space sphere wholly inside the closed collision mesh.
+	float3 opticalCoreCenter;
+	float opticalCoreRadius = 0.0f;
 };
 
 #endif

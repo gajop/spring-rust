@@ -81,7 +81,7 @@ bool CMissileLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tg
 	const float xzTargetDist = targetVec.LengthNormalize();
 
 	if (xzTargetDist == 0.0f)
-		return true;
+		return !(ChecksCover() && TraceRay::BlockedByCover(srcPos, tgtPos, true));
 
 	// trajectoryHeight missiles follow a pursuit curve
 	// https://en.wikipedia.org/wiki/Pursuit_curve
@@ -195,6 +195,15 @@ bool CMissileLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tg
 			if (CGround::GetApproximateHeight(srcPos + targetVec*dd) > (srcPos.y + hitheight)) {
 				return false;
 			}
+		}
+	}
+
+	if (ChecksCover() && TraceRay::MayHaveCover(srcPos, xzTargetDist)) {
+		for (std::size_t i = 1; i < mdist.size(); ++i) {
+			const float3 from = srcPos + targetVec * mdist[i - 1] + UpVector * mheight[i - 1];
+			const float3 to = srcPos + targetVec * mdist[i] + UpVector * mheight[i];
+			if (TraceRay::BlockedByCover(from, to, true))
+				return false;
 		}
 	}
 

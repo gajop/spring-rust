@@ -98,6 +98,7 @@ public:
 	float ExperienceErrorScale() const;
 	float MoveErrorExperience() const;
 	float AccuracyExperience() const { return (accuracyError * ExperienceErrorScale()); }
+	bool ChecksCover() const;
 	float SprayAngleExperience() const { return (sprayAngle * ExperienceErrorScale()); }
 	float3 SalvoErrorExperience() const { return (salvoError * ExperienceErrorScale()); }
 

@@ -13,6 +13,7 @@
 #include "Rendering/GroundFlash.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -520,6 +521,34 @@ void CProjectileHandler::CheckFeatureCollisions(
 	}
 }
 
+// Limit the ordinary collision checks to the part of this step in front of the nearest cover.
+static CFeature* ClipProjectileAtCover(const CProjectile* p, const std::vector<CFeature*>& features, const float3& from, float3& to)
+{
+	if ((p->GetCollisionFlags() & Collision::NOFEATURES) != 0)
+		return nullptr;
+
+	CFeature* nearest = nullptr;
+	float nearestSquared = from.SqDistance(to);
+	CollisionQuery hit;
+	for (CFeature* feature: features) {
+		if (!feature->def->occludesLos || !feature->HasCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES))
+			continue;
+		if (!CCollisionHandler::DetectHit(feature, feature->GetTransformMatrix(true), from, to, &hit, true))
+			continue;
+		if (hit.InsideHit()) {
+			to = from;
+			return feature;
+		}
+		const float distanceSquared = from.SqDistance(hit.GetHitPos());
+		if (distanceSquared <= nearestSquared) {
+			nearestSquared = distanceSquared;
+			nearest = feature;
+			to = hit.GetHitPos();
+		}
+	}
+	return nearest;
+}
+
 
 void CProjectileHandler::CheckShieldCollisions(
 	CProjectile* p,
@@ -590,14 +619,36 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		if ( p->deleteMe) continue;
 
 		const float3 ppos0 = p->pos;
-		const float3 ppos1 = p->pos + p->speed;
+		const float3 speed = p->speed;
+		float3 ppos1 = ppos0 + speed;
 		// const float3 ppos1 = p->pos + p->dir * (p->speed.w + p->radius);
 
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileBroadPhase, true); quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures, &tempRepulsers); }
+		CFeature* cover = nullptr;
+		if (synced && !featureHandler.GetLosOccluders().empty()) {
+			spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileFeatureCollision, true);
+			cover = ClipProjectileAtCover(p, tempFeatures, ppos0, ppos1);
+		}
 
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileShieldCollision, true); CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1); } tempRepulsers.clear();
+		if (cover != nullptr && p->checkCol && p->speed.SqDistance(speed) != 0.0f) {
+			// A shield in front of the cover can turn the shot away before it reaches the surface.
+			tempUnits.clear();
+			tempFeatures.clear();
+			ppos1 = ppos0 + p->speed;
+			quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures);
+			cover = ClipProjectileAtCover(p, tempFeatures, ppos0, ppos1);
+		}
+		if (cover != nullptr)
+			std::erase(tempFeatures, cover);
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileUnitCollision, true); CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1); } tempUnits.clear();
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileFeatureCollision, true); CheckFeatureCollisions(p, tempFeatures , ppos0, ppos1); } tempFeatures.clear();
+
+		if (cover != nullptr && p->checkCol) {
+			p->SetPosition(ppos1);
+			p->Collision(cover);
+			p->SetPosition(ppos0);
+		}
 	}
 }
 
