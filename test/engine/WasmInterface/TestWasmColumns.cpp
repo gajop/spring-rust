@@ -970,30 +970,32 @@ TEST_CASE("Wasm and native fly-units refuse what the direct access refuses, with
 	const float inf = std::numeric_limits<float>::infinity();
 	// entries: a unit heading; front (0, 0, 2), off unit length (the setter would normalise it);
 	// a NaN in the front; a unit heading with a velocity holding a NaN, then an infinity; a
-	// velocity (1e30, 0, 0), finite but its speed is not; a valid neighbour after it
-	const std::vector<std::int32_t> ids{10, 11, 12, 13, 14, 15, 16};
+	// velocity (1e30, 0, 0), finite but its speed is not; a valid neighbour after it; then front
+	// and right both (0, 1, 0), and antiparallel, each of unit length (no up axis), their
+	// velocities still set
+	const std::vector<std::int32_t> ids{10, 11, 12, 13, 14, 15, 16, 17, 18};
 	const std::vector<float> directions{
-		0.0f, 0.0f, nan, 0.0f, 0.0f, 0.0f, 0.0f, // front x
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // front y
-		1.0f, 2.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, // front z
-		1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, // right x
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right y
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right z
+		0.0f, 0.0f, nan, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // front x
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, // front y
+		1.0f, 2.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, // front z
+		1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, // right x
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, -1.0f, // right y
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right z
 	};
 	const std::vector<float> velocities{
-		1.0f, 1.0f, 1.0f, nan, 1.0f, 1e30f, 2.0f,
-		0.0f, 0.0f, 0.0f, 0.0f, inf, 0.0f, 0.0f,
-		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+		1.0f, 1.0f, 1.0f, nan, 1.0f, 1e30f, 2.0f, 1.0f, 1.0f,
+		0.0f, 0.0f, 0.0f, 0.0f, inf, 0.0f, 0.0f, 0.0f, 0.0f,
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
 	};
 	const auto expect = [&](const std::vector<std::uint8_t>& done) {
-		CHECK(done == std::vector<std::uint8_t>{1 | 4, 4, 4, 1, 1, 1, 1 | 4});
+		CHECK(done == std::vector<std::uint8_t>{1 | 4, 4, 4, 1, 1, 1, 1 | 4, 4, 4});
 		std::vector<std::int32_t> headed, moved;
 		for (const FlyCall& call: gDirections)
 			headed.push_back(call.unit);
 		for (const FlyCall& call: gVelocities)
 			moved.push_back(call.unit);
 		CHECK(headed == std::vector<std::int32_t>{10, 13, 14, 15, 16});
-		CHECK(moved == std::vector<std::int32_t>{10, 11, 12, 16});
+		CHECK(moved == std::vector<std::int32_t>{10, 11, 12, 16, 17, 18});
 	};
 
 	gDirections.clear();
@@ -1001,15 +1003,15 @@ TEST_CASE("Wasm and native fly-units refuse what the direct access refuses, with
 	fx.WriteI32s(0x100, ids);
 	fx.WriteF32s(0x200, directions);
 	fx.WriteF32s(0x400, velocities);
-	const std::uint64_t packed = fx.Call(fx.callFly, {0x100, 7, 0x200, 0x400, 0x600});
+	const std::uint64_t packed = fx.Call(fx.callFly, {0x100, 9, 0x200, 0x400, 0x600});
 	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
 	CHECK(UnpackI32Value(packed) == 2);
-	expect(std::vector<std::uint8_t>(fx.Mem() + 0x600, fx.Mem() + 0x607));
+	expect(std::vector<std::uint8_t>(fx.Mem() + 0x600, fx.Mem() + 0x609));
 
 	gDirections.clear();
 	gVelocities.clear();
-	std::vector<std::uint8_t> done(7, 0xff);
-	ColumnsFlyUnitsQuery fly{ids.data(), 7, directions.data(), velocities.data(), done.data()};
+	std::vector<std::uint8_t> done(9, 0xff);
+	ColumnsFlyUnitsQuery fly{ids.data(), 9, directions.data(), velocities.data(), done.data()};
 	ColumnsResult result{};
 	recoil::wasm::core::columns::NativeCallerScope synced(true);
 	COLUMNS_API.FlyUnits(&fly, &result);

@@ -95,10 +95,15 @@ public:
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
 
 	// At least as many entries as Collect(cursor, mask) walks (O(rings)): what a caller with
-	// a budget charges before it reads. 0 where Collect answers Lost at once.
+	// a budget charges before it reads. 0 where Collect answers Lost at once (LostAt: cursor 0,
+	// ahead of the log, or older than a selected ring holds). A conservative bound for a live
+	// cursor: it counts every sequence since the cursor, those of unselected rings included.
 	std::uint64_t Span(std::uint64_t cursor, std::uint32_t mask) const;
 
 private:
+	// whether Collect(cursor, mask) answers Lost without walking (O(rings))
+	bool LostAt(std::uint64_t cursor, std::uint32_t mask) const;
+
 	void MarkSlow(int unitID, std::uint32_t kinds);
 	void MarkIn(int ring, int unitID, std::uint32_t kinds);
 

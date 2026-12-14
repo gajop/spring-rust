@@ -2444,8 +2444,11 @@ static void NativeSetUnitDirection(const SetUnitDirectionQuery* query, SetUnitDi
 		result->error = MakeError(native_error::InvalidArgument, "Invalid direction vector");
 		return;
 	}
-
-	unit->ForcedSpin(dir, rightDir);
+	// parallel axes: no up axis, a collapsed orientation (nothing written)
+	if (!unit->ForcedSpinIfUsable(dir, rightDir)) {
+		result->error = MakeError(native_error::InvalidArgument, "Parallel direction vectors");
+		return;
+	}
 	result->success = true;
 }
 

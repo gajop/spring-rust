@@ -581,41 +581,55 @@ std::uint32_t FlyUnits(const NativeInterface& native, const std::uint8_t* ids, s
 	return applied;
 }
 
+namespace {
+// one CUS record's status: 0, or the error code (OperationFailed where nothing completed)
+std::int32_t CusOperation(const CusApi& cus, const Direct* access, const std::uint8_t* records,
+	std::uint32_t count, std::uint32_t i)
+{
+	for (int stage = 0; access != nullptr && stage < 4; ++stage) {
+		const std::uint32_t ahead = i + PREFETCH_STAGES[stage];
+		if (ahead < count)
+			access->prefetchScript(Load(records + std::size_t(ahead) * CUS_RECORD_WORDS * 4, 0), stage);
+	}
+	std::uint32_t word[CUS_RECORD_WORDS];
+	std::memcpy(word, records + std::size_t(i) * CUS_RECORD_WORDS * 4, sizeof(word));
+	CusOperationQuery query{};
+	query.unitID = static_cast<std::int32_t>(word[0]);
+	query.instanceID = word[1];
+	query.operation = word[2];
+	query.piece = static_cast<std::int32_t>(word[3]);
+	query.axis = static_cast<std::int32_t>(word[4]);
+	query.target = static_cast<std::int32_t>(word[5]);
+	query.value = static_cast<std::int32_t>(word[6]);
+	std::memcpy(&query.first, &word[7], 4);
+	std::memcpy(&query.second, &word[8], 4);
+	std::memcpy(&query.third, &word[9], 4);
+	CusOperationResult result{};
+	cus.Operation(&query, &result);
+	return result.error != nullptr ? result.error->code
+		: (result.completed != 0 ? 0 : static_cast<std::int32_t>(Status::OperationFailed));
+}
+}
+
 Outcome CusOperations(const NativeInterface& native, const std::uint8_t* records, std::uint32_t count,
 	std::uint8_t* statuses)
 {
 	const CusApi* cus = native.cus;
 	if (cus == nullptr || cus->Operation == nullptr)
 		return {0, static_cast<std::int32_t>(Status::NotAvailable)};
-	std::uint32_t completed = 0;
 	const Direct* access = DirectNow();
+	// the loop is chosen once a batch. No statuses: stop at the first failure, whose index
+	// is the count of completed records (the flush's common case, nothing else kept)
+	if (statuses == nullptr) {
+		std::uint32_t i = 0;
+		while (i < count && CusOperation(*cus, access, records, count, i) == 0)
+			++i;
+		return {i, static_cast<std::int32_t>(Status::Ok)};
+	}
+	std::uint32_t completed = 0;
 	for (std::uint32_t i = 0; i < count; ++i) {
-		for (int stage = 0; access != nullptr && stage < 4; ++stage) {
-			const std::uint32_t ahead = i + PREFETCH_STAGES[stage];
-			if (ahead < count)
-				access->prefetchScript(Load(records + std::size_t(ahead) * CUS_RECORD_WORDS * 4, 0), stage);
-		}
-		std::uint32_t word[CUS_RECORD_WORDS];
-		std::memcpy(word, records + std::size_t(i) * CUS_RECORD_WORDS * 4, sizeof(word));
-		CusOperationQuery query{};
-		query.unitID = static_cast<std::int32_t>(word[0]);
-		query.instanceID = word[1];
-		query.operation = word[2];
-		query.piece = static_cast<std::int32_t>(word[3]);
-		query.axis = static_cast<std::int32_t>(word[4]);
-		query.target = static_cast<std::int32_t>(word[5]);
-		query.value = static_cast<std::int32_t>(word[6]);
-		std::memcpy(&query.first, &word[7], 4);
-		std::memcpy(&query.second, &word[8], 4);
-		std::memcpy(&query.third, &word[9], 4);
-		CusOperationResult result{};
-		cus->Operation(&query, &result);
-		const std::int32_t status = result.error != nullptr ? result.error->code
-			: (result.completed != 0 ? 0 : static_cast<std::int32_t>(Status::OperationFailed));
-		if (statuses != nullptr)
-			std::memcpy(statuses + std::size_t(i) * 4, &status, 4);
-		else if (status != 0)
-			break; // no statuses: stop at the first failure (the count says where)
+		const std::int32_t status = CusOperation(*cus, access, records, count, i);
+		std::memcpy(statuses + std::size_t(i) * 4, &status, 4);
 		completed += status == 0 ? 1 : 0;
 	}
 	return {completed, static_cast<std::int32_t>(Status::Ok)};

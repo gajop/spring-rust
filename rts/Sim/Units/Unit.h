@@ -10,6 +10,7 @@
 #include "Sim/Weapons/WeaponTarget.h"
 #include "System/Matrix44f.h"
 #include "System/type2.h"
+#include "Sim/Misc/GlobalConstants.h"
 
 // Added only to calculate the size of unit memory buffers.
 // change as appropriate if the largest type changes.
@@ -27,6 +28,7 @@
 #include "Sim/Units/Scripts/LuaUnitScript.h"
 
 
+template<std::size_t N> class CIndexFlags;
 class CPlayer;
 class CCommandAI;
 class CGroup;
@@ -78,12 +80,11 @@ public:
 
 	virtual void Update();
 	virtual void SlowUpdate();
-	// per-frame state that only depends on the unit itself, safe to run in parallel;
-	// returns the physical state bits whose events still have to be sent, and
-	// RELOADS_HELD where a stunned unit's reloads moved on (the change log is marked by the
-	// caller, on the simulation thread in unit order: workers never mark)
-	unsigned int UpdateState();
-	static constexpr unsigned int RELOADS_HELD = 1u << 31;
+	// per-frame state that only depends on the unit itself, safe to run in parallel.
+	// The physical-state event bits that changed (sent by CUnitHandler::UpdateUnits in unit
+	// order). A stunned unit whose reloads moved on sets its active index in `heldReloads`
+	// (the change log is marked by UpdateUnits after the parallel pass).
+	unsigned int UpdateState(CIndexFlags<MAX_UNITS>& heldReloads, std::size_t activeIndex);
 
 	const SolidObjectDef* GetDef() const override { return ((const SolidObjectDef*) unitDef); }
 

@@ -563,6 +563,23 @@ void CSolidObject::ForcedSpin(const float3& newFrontDir, const float3& newRightD
 	UpdateMidAndAimPos();
 }
 
+bool CSolidObject::ForcedSpinIfUsable(const float3& newFrontDir, const float3& newRightDir)
+{
+	// ForcedSpin's up axis, its length tested before anything is written (Normalize leaves
+	// a vector this short unscaled: a collapsed orientation)
+	float3 up = newRightDir.cross(newFrontDir);
+	if (!(up.SqLength() > float3::nrm_eps()))
+		return false;
+
+	frontdir = newFrontDir;
+	rightdir = newRightDir;
+	   updir = up.Normalize();
+
+	SetHeadingFromDirection();
+	UpdateMidAndAimPos();
+	return true;
+}
+
 
 
 void CSolidObject::Kill(CUnit* killer, const float3& impulse, bool crushed)

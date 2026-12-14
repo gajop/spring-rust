@@ -71,9 +71,17 @@ void CUnitChangeLog::MarkIn(int r, int unitID, std::uint32_t kinds)
 	++head;
 }
 
+bool CUnitChangeLog::LostAt(std::uint64_t cursor, std::uint32_t mask) const
+{
+	bool lost = (cursor == 0 || cursor > head);
+	for (int r = 0; r < RINGS && !lost; ++r)
+		lost = (mask & RING_KINDS[r]) != 0 && rings[r].dropped >= cursor;
+	return lost;
+}
+
 std::uint64_t CUnitChangeLog::Span(std::uint64_t cursor, std::uint32_t mask) const
 {
-	if (cursor == 0 || cursor > head)
+	if (LostAt(cursor, mask))
 		return 0;
 	// each walked entry has a sequence in [cursor, head), and a ring holds at most CAPACITY
 	std::uint64_t held = 0;
@@ -89,10 +97,7 @@ CUnitChangeLog::Read CUnitChangeLog::Collect(std::uint64_t cursor, std::uint32_t
 {
 	count = 0;
 	next = head;
-	bool lost = (cursor == 0 || cursor > head);
-	for (int r = 0; r < RINGS && !lost; ++r)
-		lost = (mask & RING_KINDS[r]) != 0 && rings[r].dropped >= cursor;
-	if (lost) {
+	if (LostAt(cursor, mask)) {
 		consumed = std::max(consumed, head);
 		return Read::Lost;
 	}

@@ -243,8 +243,10 @@ bool SameBits(float a, float b) { return std::bit_cast<std::uint32_t>(a) == std:
 // (written so that NaN, which that test lets through, is refused). UnitLength's two compares:
 // math::fabsf is streflop's out-of-line __fabsf, a call per axis per entry.
 bool UnitAxis(const float3& axis) { return UnitLength(axis.x, axis.y, axis.z); }
-// (no short-circuit: three compares and ands, no branch per component)
-bool SameBits(const float3& a, const float3& b) { return SameBits(a.x, b.x) & SameBits(a.y, b.y) & SameBits(a.z, b.z); }
+// (short-circuit: a changed velocity, the common case in flight, stops at its first differing
+// component. GCC, round 16: changed path 17 instructions to the bitwise form's 36 (dense, the
+// store included) and 2 to 20 (OFF); a kept velocity takes 6 more than bitwise, dense)
+bool SameBits(const float3& a, const float3& b) { return SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z); }
 
 // The cache lines a fly-units or read-units entry touches, `ahead` entries before it: the first
 // pass the unit, the second (its lines now near) its move type.
@@ -384,11 +386,11 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 		// the caller normalised them (set-unit-direction normalises first, then refuses these)
 		// (ForcedSpin's work is all needed even for the axes the unit has: the middle and
 		// aim points it re-derives drift from them as the unit moves)
-		if (!(UnitAxis(front) & UnitAxis(right))) {
-			all = false;
-		} else {
-			unit->ForcedSpin(front, right);
+		// (parallel axes: refused by the setter, nothing written)
+		if ((UnitAxis(front) & UnitAxis(right)) && unit->ForcedSpinIfUsable(front, right)) {
 			flags |= FLY_HEADING;
+		} else {
+			all = false;
 		}
 	}
 	if (velocity != nullptr) {
@@ -402,7 +404,7 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 		if (moveType != nullptr && Finite(sq)) {
 			const float4& speed = unit->speed;
 			const float length = math::sqrt(sq);
-			if (SameBits(moveType->velVec, v) & SameBits(float3(speed.x, speed.y, speed.z), v) &
+			if (SameBits(moveType->velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) &&
 				SameBits(speed.w, length)) {
 				// SetVelocity would store these same values
 				flags |= FLY_VELOCITY_KEPT;
@@ -548,7 +550,7 @@ std::uint8_t FlyVelocity(std::size_t slot, const float3& v)
 	const float length = math::sqrt(sq);
 	float3& velVec = record.scriptVelocity.value;
 	float4& speed = record.speed.value;
-	if (SameBits(velVec, v) & SameBits(float3(speed.x, speed.y, speed.z), v) & SameBits(speed.w, length))
+	if (SameBits(velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) && SameBits(speed.w, length))
 		return FLY_VELOCITY_KEPT;
 	velVec = v;
 	speed = velVec;
@@ -558,7 +560,7 @@ std::uint8_t FlyVelocity(std::size_t slot, const float3& v)
 
 // The marked units of a fly-units call, in slot order: the velocities, then the headings in
 // lanes of SpinLanes::N (CSolidObject::ForcedSpin's values, recoil::dense::Spin), stored in
-// the records and synced one hash per lane pass of records, in slot order. The passes touch
+// the records and synced one hash per nonempty lane pass of records, in slot order. The passes touch
 // disjoint records and entries, so they run on the worker threads; each keeps its own lanes
 // and hash, and the hashes go to the sync checker afterwards in pass order, the same values
 // in the same order whatever the threads did.
@@ -613,6 +615,30 @@ void FlyPassRun(FlyPass& pass, const std::uint32_t* order, std::size_t first, st
 		used += axes ? 1 : 0;
 	}
 	recoil::dense::Spin(lanes, used);
+	// parallel axes have no up axis (Spin's own up length, as CSolidObject::ForcedSpinIfUsable
+	// tests it): one test a pass; only where a lane had them, the pass again without those lanes
+	std::uint8_t usable = 1;
+	for (std::size_t j = 0; j < used; ++j)
+		usable &= lanes.usable[j];
+	if (usable == 0) [[unlikely]] {
+		std::size_t kept = 0;
+		for (std::size_t j = 0; j < used; ++j) {
+			if (lanes.usable[j] == 0) {
+				status[slotWalk.entry[pass.slot[j]]] |= FLY_REFUSED;
+				continue;
+			}
+			for (int c = 0; c < 3; ++c) {
+				lanes.front[c][kept] = lanes.front[c][j];
+				lanes.right[c][kept] = lanes.right[c][j];
+				lanes.pos[c][kept] = lanes.pos[c][j];
+				lanes.relMid[c][kept] = lanes.relMid[c][j];
+				lanes.relAim[c][kept] = lanes.relAim[c][j];
+			}
+			pass.slot[kept++] = pass.slot[j];
+		}
+		used = kept;
+		recoil::dense::Spin(lanes, used);
+	}
 	for (std::size_t j = 0; j < used; ++j) {
 		const std::uint32_t slot = pass.slot[j];
 		const std::uint32_t e = slotWalk.entry[slot];
@@ -638,8 +664,8 @@ void FlyPassRun(FlyPass& pass, const std::uint32_t* order, std::size_t first, st
 		status[e] |= FLY_HEADING;
 	}
 	pass.used = static_cast<std::uint32_t>(used);
-	// one value per lane pass, its records in slot order: each unit and the 16 values
-	// ForcedSpin syncs
+	// one value per nonempty lane pass (none for a pass that headed no unit), its records in
+	// slot order: each unit and the 16 values ForcedSpin syncs
 	static_assert(sizeof(FlyValues) == 68, "no padding in the hashed bytes");
 	// (the void* overload by name: LiteHash(written, n) would hash the pointer, a
 	// `const T&` with T the pointer type)

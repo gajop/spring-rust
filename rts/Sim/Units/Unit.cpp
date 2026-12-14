@@ -6,6 +6,7 @@
 #include "UnitDef.h"
 #include "Unit.h"
 #include "UnitHandler.h"
+#include "IndexFlags.h"
 #include "UnitChangeLog.h"
 #include <limits>
 #include "UnitDefHandler.h"
@@ -704,7 +705,7 @@ void CUnit::Update()
 	ASSERT_SYNCED(pos);
 }
 
-unsigned int CUnit::UpdateState()
+unsigned int CUnit::UpdateState(CIndexFlags<MAX_UNITS>& heldReloads, std::size_t activeIndex)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const unsigned int prevState = physicalState;
@@ -729,8 +730,10 @@ unsigned int CUnit::UpdateState()
 		bool held = false;
 		for (CWeapon* w: weapons)
 			held |= w->HoldReloadUnmarked();
+		if (held)
+			heldReloads.Set(activeIndex);
 
-		return eventBits | (held ? RELOADS_HELD : 0u);
+		return eventBits;
 	}
 
 	restTime += 1;

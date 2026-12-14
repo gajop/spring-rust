@@ -280,8 +280,10 @@ wasm_trap_t* FlyUnits(void* environment, wasmtime_caller_t* caller,
 // `records`: `count` records of 10 words, each the arguments of one
 // spring:cus operation call in its order (unit, instance, operation, piece,
 // axis, target, value, then first, second, third as f32). Runs them in order,
-// each as that call runs it. `statuses` (or 0): an i32 per record, the status
-// that call returns (0 done). Returns how many completed.
+// each as that call runs it. Two modes: `statuses` an i32 per record, the
+// status that call returns (0 done), every record run; or 0, stopping at the
+// first record that fails, none after it run. Returns how many completed (with
+// no statuses, the index of the failed record).
 wasm_trap_t* CusOperations(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -321,12 +323,15 @@ wasm_trap_t* CusOperations(void* environment, wasmtime_caller_t* caller,
 // `cursor`: a u64 in guest memory, read and advanced; 0 before the first call.
 // Writes the distinct units with a `kinds` change since (CUnitChangeLog kinds)
 // to `units` (i32) and, unless 0, what changed to `unit-kinds` (u32), at most
-// `capacity`. Status InvalidState: the history is gone (the first call, a new
-// game or a loaded savegame, more changes than the log holds, an unsynced
-// module, or a module that does not see the live simulation unfiltered): treat
-// every unit as changed; the cursor moved on. Only a synced module reads the
-// log, so local activity never changes what synced modules are told. BufferOverflow: more than `capacity` units, the count needed; the cursor
-// is left as it was.
+// `capacity`. Status InvalidState: the history is lost, treat every unit as
+// changed; the cursor is as the public Lost contract says (spring-sdk
+// `Changed::Lost`, rts/wasm/docs/columns_2026-10-31.md): the log's head where
+// the log may be read (the first call, a new game or a loaded savegame, more
+// changes than the log holds), 0 where it may not (an unsynced module, or one
+// that does not see the live simulation unfiltered), so the next read is Lost
+// too. Only a synced module reads the log, so local activity never changes what
+// synced modules are told. BufferOverflow: more than `capacity` units, the
+// count needed; the cursor is left as it was.
 wasm_trap_t* UnitsChanged(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {

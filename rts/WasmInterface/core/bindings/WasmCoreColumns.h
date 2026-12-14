@@ -155,8 +155,9 @@ struct Direct {
 		bool foundBytes);
 	// fly-units of every entry (`directions`: 6 planes or nullptr, `velocities`: 3 planes or
 	// nullptr, `done`: a byte per entry or nullptr), the units in slot order: the same state as
-	// `fly` per entry, synced one value per unit in slot order. Returns how many entries took
-	// every part given.
+	// `fly` per entry. Synced as one hash per nonempty lane pass of headings (its units' records
+	// in slot order); under SYNCDEBUG or TRACE_SYNC, per unit through `fly`. Returns how many
+	// entries took every part given.
 	std::uint32_t (*flyUnits)(const std::uint8_t* ids, std::uint32_t count, const std::uint8_t* directions,
 		const std::uint8_t* velocities, std::uint8_t* done);
 	)
@@ -275,10 +276,15 @@ inline bool UnitLength(float x, float y, float z)
 	// float3::cmp_eps(), and math::fabsf's comparison, written out for NaN to fail
 	return d <= 1e-04f && d >= -1e-04f;
 }
+// and not parallel: ForcedSpin's up axis (right x front) of a length Normalize scales
+// (float3::nrm_eps), CSolidObject::ForcedSpinIfUsable's test written out. The setter path
+// only (a host call an entry), so refused entries make no call
 inline bool HeadingGiven(const float* frontRight)
 {
-	return UnitLength(frontRight[0], frontRight[1], frontRight[2]) &&
-		UnitLength(frontRight[3], frontRight[4], frontRight[5]);
+	const float fx = frontRight[0], fy = frontRight[1], fz = frontRight[2];
+	const float rx = frontRight[3], ry = frontRight[4], rz = frontRight[5];
+	const float ux = (ry * fz) - (rz * fy), uy = (rz * fx) - (rx * fz), uz = (rx * fy) - (ry * fx);
+	return UnitLength(fx, fy, fz) && UnitLength(rx, ry, rz) && (ux * ux + uy * uy + uz * uz) > 1e-12f;
 }
 // fly-units' velocity: every component finite, and so the speed the setter derives from them
 // (CWorldObject::SetVelocityAndSpeed: speed.w, float3::Length, the root of x*x + y*y + z*z,

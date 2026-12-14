@@ -147,6 +147,7 @@ void Spin(SpinLanes& lanes, std::size_t n)
 		const float sql = (ux * ux + uy * uy + uz * uz);
 		const float is = ISqrt(sql);
 		const bool scale = sql > float3::nrm_eps();
+		L.usable[j] = scale;
 		ux = Select(scale, ux * is, ux);
 		uy = Select(scale, uy * is, uy);
 		uz = Select(scale, uz * is, uz);

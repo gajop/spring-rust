@@ -8,6 +8,9 @@ struct lua_State;
 class LuaDebugExtra {
 	public:
 		static bool PushEntries(lua_State* L);
+		// synced Lua only: the emulators of simulation events (a local caller would run
+		// synced subscribers on one peer)
+		static bool PushSyncedEntries(lua_State* L);
 
 		// drops all emulated key/button state; with fireReleases (default) it also
 		// dispatches balancing KeyReleased/MouseRelease. Shared by

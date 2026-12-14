@@ -197,6 +197,40 @@ TEST_CASE("UnitChangeLog's span bounds a read before it walks", "[unit-change-lo
 	CHECK(log.Span(log.Head(), CUnitChangeLog::All) == 0);
 }
 
+TEST_CASE("UnitChangeLog's span is 0 for a cursor a ring has dropped", "[unit-change-log]")
+{
+	for (const std::uint32_t overrun : {CUnitChangeLog::WeaponStates, CUnitChangeLog::Commands}) {
+		CUnitChangeLog log;
+		log.Init();
+		std::uint64_t old = 0;
+		Collect(log, old, CUnitChangeLog::All);
+		REQUIRE(old == log.Head());
+		const std::uint32_t other = overrun == CUnitChangeLog::Commands ? CUnitChangeLog::WeaponStates
+			: CUnitChangeLog::Commands;
+		// one ring takes a ring's worth and one more, each unit its own entry
+		for (int unit = 0; unit <= static_cast<int>(CUnitChangeLog::CAPACITY); ++unit)
+			log.Mark(unit, overrun);
+		// lost at once: nothing charged for the walk Collect will not do
+		CHECK(log.Span(old, overrun) == 0);
+		CHECK(log.Span(old, CUnitChangeLog::All) == 0);
+		// a mask without the overrun ring is still a live read of that ring
+		std::uint64_t cursor = old;
+		CHECK(Collect(log, cursor, other).status == CUnitChangeLog::Read::Ok);
+		cursor = old;
+		CHECK(Collect(log, cursor, overrun).status == CUnitChangeLog::Read::Lost);
+	}
+	// a cursor from before a restore in place
+	CUnitChangeLog log;
+	log.Init();
+	std::uint64_t old = 0;
+	Collect(log, old, CUnitChangeLog::All);
+	log.Mark(1, CUnitChangeLog::Commands);
+	log.Restored();
+	log.Mark(2, CUnitChangeLog::Commands);
+	CHECK(log.Span(old, CUnitChangeLog::All) == 0);
+	CHECK(Collect(log, old, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
+}
+
 TEST_CASE("UnitChangeLog: a denied read's cursor 0 never skips a later change", "[unit-change-log]")
 {
 	CUnitChangeLog log;

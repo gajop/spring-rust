@@ -116,6 +116,8 @@ struct SpinLanes {
 	float front[3][N], right[3][N], pos[3][N], relMid[3][N], relAim[3][N];
 	float up[3][N], mid[3][N], aim[3][N];
 	int heading[N];
+	// whether the lane's up axis had a length Normalize scales (CSolidObject::ForcedSpinIfUsable)
+	std::uint8_t usable[N];
 };
 void Spin(SpinLanes& lanes, std::size_t n);
 // SPRING_DENSE_UNIT_CHECK=1: lane `j`'s values against the scalar code's; logs and counts any

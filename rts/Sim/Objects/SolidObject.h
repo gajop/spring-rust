@@ -143,6 +143,10 @@ public:
 	virtual void ForcedMove(const float3& newPos) = 0;
 	virtual void ForcedSpin(const float3& newDir);
 	virtual void ForcedSpin(const float3& newFrontDir, const float3& newRightDir);
+	// CSolidObject::ForcedSpin(front, right) where right x front, the up axis, has a length
+	// Normalize scales; otherwise (parallel or antiparallel axes, NaN) nothing changes and it
+	// returns false. Not virtual: for objects without a ForcedSpin of their own (units).
+	bool ForcedSpinIfUsable(const float3& newFrontDir, const float3& newRightDir);
 
 	virtual void UpdatePhysicalState(float eps);
 

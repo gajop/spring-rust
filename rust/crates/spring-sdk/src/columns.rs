@@ -394,6 +394,18 @@ fn unit_length(v: crate::Float3) -> bool {
     (-1e-4..=1e-4).contains(&d)
 }
 
+/// fly-units' heading test for two unit axes: not parallel, their cross product (the up axis
+/// the engine derives) of a length it normalises (`float3::nrm_eps`); NaN fails.
+#[cfg(not(target_arch = "wasm32"))]
+fn usable_axes(front: crate::Float3, right: crate::Float3) -> bool {
+    let (x, y, z) = (
+        right.y * front.z - right.z * front.y,
+        right.z * front.x - right.x * front.z,
+        right.x * front.y - right.y * front.x,
+    );
+    x * x + y * y + z * z > 1e-12
+}
+
 /// fly-units' velocity test, the engine's (`FiniteVelocity`): the squared length is finite
 /// only where every component is (an infinity squares to one, a NaN stays NaN) and the speed
 /// the engine derives from it (its root) is.
@@ -1080,6 +1092,7 @@ impl<E: Synced> Columns<'_, '_, E> {
                 if let Some(d) = directions {
                     if unit_length(vector(d, 0))
                         && unit_length(vector(d, 3))
+                        && usable_axes(vector(d, 0), vector(d, 3))
                         && self
                             .0
                             .unit_control()
@@ -1318,5 +1331,16 @@ mod tests {
         ] {
             assert!(property.settable() && property.set_only());
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn parallel_axes_are_refused() {
+        let v = |x, y, z| crate::Float3 { x, y, z };
+        // a valid pair, then parallel, antiparallel and NaN
+        assert!(super::usable_axes(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)));
+        assert!(!super::usable_axes(v(0.0, 1.0, 0.0), v(0.0, 1.0, 0.0)));
+        assert!(!super::usable_axes(v(0.0, 1.0, 0.0), v(0.0, -1.0, 0.0)));
+        assert!(!super::usable_axes(v(f32::NAN, 0.0, 1.0), v(1.0, 0.0, 0.0)));
     }
 }

@@ -367,8 +367,10 @@ pub fn units_changed(
 /// target, value, then the three floats as bits.
 pub type CusOperation = [u32; 10];
 
-/// Runs every record as `spring:cus` `operation` runs it, in order; synced modules only.
-/// `statuses` gets each call's status (0 done). Returns how many completed.
+/// Runs the records as `spring:cus` `operation` runs them, in order; synced modules only.
+/// Two modes: with `statuses`, every record runs and each call's status (0 done) is written;
+/// without, the call stops at the first record that fails and runs none after it. Returns how
+/// many completed (without statuses, the failed record's index).
 pub fn cus_operations(records: &[CusOperation], statuses: Option<&mut [i32]>) -> Result<usize> {
     let count = records.len();
     let statuses = match statuses {

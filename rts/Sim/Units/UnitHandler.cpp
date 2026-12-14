@@ -451,12 +451,8 @@ void CUnitHandler::UpdateUnits()
 		for_mt_chunk(0, activeUnits.size(), [this, activeUnitCount](const int idx) {
 			CUnit* unit = activeUnits[idx];
 
-			if (static_cast<size_t>(idx) < activeUnitCount) {
-				const unsigned int changed = unit->UpdateState();
-				if ((changed & CUnit::RELOADS_HELD) != 0) [[unlikely]]
-					heldReloads.Set(idx);
-				physicalStateChanges[idx] = changed & ~CUnit::RELOADS_HELD;
-			}
+			if (static_cast<size_t>(idx) < activeUnitCount)
+				physicalStateChanges[idx] = unit->UpdateState(heldReloads, idx);
 
 			unit->UpdateWeaponVectors();
 		}, 1, 64);

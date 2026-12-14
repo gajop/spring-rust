@@ -795,15 +795,18 @@ void SetObjectRulesParam(const auto* query, auto* result, int id, const auto& fi
 
 	// Use the existing overlap check to select the write path. Legacy synced
 	// Lua and save loading run outside overlap and seed the first publications.
-	if (SimRenderBridge::IsRunning()) {
-		if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-			result->error = &NOT_READY_ERROR;
-			return;
-		}
-		StoreObjectRulesParam<Kind, true>(query, result, id, findObject, query->paramName, NameHash(query->paramName));
-	} else {
-		StoreObjectRulesParam<Kind, false>(query, result, id, findObject, query->paramName, NameHash(query->paramName));
+	const bool running = SimRenderBridge::IsRunning();
+	if (running && SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
 	}
+	// one string for the hash and the lookup
+	const std::string name(query->paramName);
+	const auto nameHash = NameHash(name);
+	if (running)
+		StoreObjectRulesParam<Kind, true>(query, result, id, findObject, name, nameHash);
+	else
+		StoreObjectRulesParam<Kind, false>(query, result, id, findObject, name, nameHash);
 }
 
 static void NativeSetUnitRulesParam(const SetUnitRulesParamQuery* query, SetUnitRulesParamResult* result)
