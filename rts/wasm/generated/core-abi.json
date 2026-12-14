@@ -4467,6 +4467,28 @@
     },
     {
       "module": "gfx",
+      "function": "BindDepthTexture",
+      "import_module": "spring:gfx",
+      "import_name": "bind-depth-texture",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "gfx",
       "function": "BindImageTexture",
       "import_module": "spring:gfx",
       "import_name": "bind-image-texture",
@@ -32375,7 +32397,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1228,
+  "automatic_count": 1229,
   "manual_count": 210,
   "unsupported_count": 17
 }

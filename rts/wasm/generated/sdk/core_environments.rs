@@ -1786,6 +1786,7 @@ pub mod rules_unsynced {
         pub use super::super::owned::gfx::begin_text;
         pub use super::super::owned::gfx::billboard;
         pub use super::super::owned::gfx::bind_buffer_range_vbo;
+        pub use super::super::owned::gfx::bind_depth_texture;
         pub use super::super::owned::gfx::bind_image_texture;
         pub use super::super::owned::gfx::bind_texture;
         pub use super::super::owned::gfx::blend_equation;
@@ -4284,6 +4285,7 @@ pub mod gaia_unsynced {
         pub use super::super::owned::gfx::begin_text;
         pub use super::super::owned::gfx::billboard;
         pub use super::super::owned::gfx::bind_buffer_range_vbo;
+        pub use super::super::owned::gfx::bind_depth_texture;
         pub use super::super::owned::gfx::bind_image_texture;
         pub use super::super::owned::gfx::bind_texture;
         pub use super::super::owned::gfx::blend_equation;
@@ -5744,6 +5746,7 @@ pub mod ui {
         pub use super::super::owned::gfx::begin_text;
         pub use super::super::owned::gfx::billboard;
         pub use super::super::owned::gfx::bind_buffer_range_vbo;
+        pub use super::super::owned::gfx::bind_depth_texture;
         pub use super::super::owned::gfx::bind_image_texture;
         pub use super::super::owned::gfx::bind_texture;
         pub use super::super::owned::gfx::blend_equation;
@@ -6717,6 +6720,7 @@ pub mod menu {
         pub use super::super::owned::gfx::begin_text;
         pub use super::super::owned::gfx::billboard;
         pub use super::super::owned::gfx::bind_buffer_range_vbo;
+        pub use super::super::owned::gfx::bind_depth_texture;
         pub use super::super::owned::gfx::bind_image_texture;
         pub use super::super::owned::gfx::bind_texture;
         pub use super::super::owned::gfx::blend_equation;
@@ -7574,6 +7578,7 @@ pub mod intro {
         pub use super::super::owned::gfx::begin_text;
         pub use super::super::owned::gfx::billboard;
         pub use super::super::owned::gfx::bind_buffer_range_vbo;
+        pub use super::super::owned::gfx::bind_depth_texture;
         pub use super::super::owned::gfx::bind_image_texture;
         pub use super::super::owned::gfx::bind_texture;
         pub use super::super::owned::gfx::blend_equation;

@@ -649,6 +649,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"gfx", "BeginText", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "Billboard", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "BindBufferRangeVBO", 122u, false, false, LoweringStatus::automatic},
+	{"gfx", "BindDepthTexture", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "BindImageTexture", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "BindTexture", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "BlendEquation", 122u, false, false, LoweringStatus::automatic},
