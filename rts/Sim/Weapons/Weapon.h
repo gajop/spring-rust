@@ -47,6 +47,10 @@ public:
 	// change (CUnitChangeLog).
 	void SetAngleGood(bool good);
 	void SetReloadStatus(int frame);
+	// An API's reload frame, and reload time in seconds as frames (at least 1), as ints:
+	// false where the value is not finite or its int would be out of range.
+	static bool ReloadFrameFrom(float frame, int& out);
+	static bool ReloadTimeFrom(float seconds, int& frames);
 
 	bool HaveTarget() const { return (currentTarget.type != Target_None); }
 	bool HaveUnitTarget() const { return (currentTarget.type == Target_Unit); }

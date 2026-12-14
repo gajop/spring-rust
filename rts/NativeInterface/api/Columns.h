@@ -62,6 +62,7 @@ struct ColumnsReadUnitsQuery {
 // fly-units: `directions` 6 planes (front xyz, right xyz) of unit vectors and/or
 // `velocities` 3 planes (MoveCtrl velocity), null for none; `done` (or null) a
 // byte per entry: 1 heading written, 4 velocity written, 8 velocity already that.
+// A heading off unit length or holding a NaN, and a non-finite velocity, are refused.
 struct ColumnsFlyUnitsQuery {
 	const int32_t* ids;
 	uint32_t count;
@@ -71,7 +72,8 @@ struct ColumnsFlyUnitsQuery {
 };
 
 // get-units-rules-param: the float unit rules parameter `name` of every unit
-// into `out` (0 where it has none), `found` (or null) a byte per entry.
+// into `out` (0 where it has none), `found` (or null) a byte per entry. A name
+// holding a NUL byte is InvalidArgument (here and in set-units-rules-param).
 struct ColumnsGetRulesParamQuery {
 	const char* name;
 	uint32_t nameBytes;
@@ -105,7 +107,9 @@ struct ColumnsNearestEnemiesQuery {
 
 // units-changed: the distinct units with a change of a `kinds` kind since
 // `*cursor` (0 before the first call; advanced) into `units` and, unless null,
-// what changed into `unitKinds`, at most `capacity`.
+// what changed into `unitKinds`, at most `capacity`. Only inside a synced native
+// module's callin; elsewhere (and after a savegame loads) InvalidState, the log
+// untouched and the cursor moved on.
 struct ColumnsUnitsChangedQuery {
 	uint64_t* cursor;
 	uint32_t kinds;

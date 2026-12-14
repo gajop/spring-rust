@@ -176,6 +176,9 @@ bool ReadUnit(const NativeInterface& native, UnitColumn property, std::int32_t u
 			return true;
 		}
 		case UnitColumn::PieceMatrix: {
+			// (a host without the pieces table reads none)
+			if (native.unitsPieces == nullptr || native.unitsPieces->GetUnitPieceMatrix == nullptr)
+				return false;
 			GetUnitPieceMatrixQuery query{unit, arg};
 			GetUnitPieceMatrixResult result{};
 			native.unitsPieces->GetUnitPieceMatrix(&query, &result);
@@ -540,7 +543,12 @@ std::uint32_t FlyUnits(const NativeInterface& native, const std::uint8_t* ids, s
 			flags = access->fly(unitID, directions == nullptr ? nullptr : frontRight.data(),
 				velocities == nullptr ? nullptr : speed.data(), all);
 		} else {
-			if (directions != nullptr) {
+			// the direct access's input tests: set-unit-direction would normalise the axes
+			// first, and the MoveCtrl setter takes any velocity. A kept velocity is not
+			// known here: every velocity the setter takes is written (4, never 8).
+			if (directions != nullptr && !HeadingGiven(frontRight.data())) {
+				all = false;
+			} else if (directions != nullptr) {
 				SetUnitDirectionQuery query{};
 				query.unitID = unitID;
 				query.frontDir = {frontRight[0], frontRight[1], frontRight[2]};
@@ -551,7 +559,9 @@ std::uint32_t FlyUnits(const NativeInterface& native, const std::uint8_t* ids, s
 				flags |= ok ? FLY_HEADING : 0;
 				all = all && ok;
 			}
-			if (velocities != nullptr) {
+			if (velocities != nullptr && !FiniteVelocity(speed.data())) {
+				all = false;
+			} else if (velocities != nullptr) {
 				MoveCtrlFloat3Query query{};
 				query.unitID = unitID;
 				query.value = {speed[0], speed[1], speed[2]};
@@ -608,7 +618,7 @@ Outcome CusOperations(const NativeInterface& native, const std::uint8_t* records
 }
 
 Outcome UnitsChanged(std::uint64_t& cursor, std::uint32_t kinds, std::uint8_t* units, std::uint8_t* unitKinds,
-	std::uint32_t capacity)
+	std::uint32_t capacity, bool synced)
 {
 	// the caller's arrays need not be aligned: collect here, then copy
 	thread_local std::vector<std::int32_t> changedUnits;
@@ -617,7 +627,9 @@ Outcome UnitsChanged(std::uint64_t& cursor, std::uint32_t kinds, std::uint8_t* u
 	changedKinds.resize(capacity);
 	std::uint32_t count = 0;
 	std::uint64_t next = cursor + 1;
-	const Direct* access = DirectNow();
+	// an unsynced caller leaves the log untouched: its reads would change how later marks
+	// merge, which synced readers see
+	const Direct* access = synced ? DirectNow() : nullptr;
 	const int read = access != nullptr
 		? access->changed(cursor, kinds, changedUnits.data(), changedKinds.data(), capacity, count, next)
 		: 1;
@@ -874,6 +886,8 @@ void NativeNearestEnemies(const ColumnsNearestEnemiesQuery* query, ColumnsResult
 		Bytes(query->out)));
 }
 
+thread_local bool nativeSyncedCaller = false;
+
 void NativeUnitsChanged(const ColumnsUnitsChangedQuery* query, ColumnsResult* result)
 {
 	if (Host() == nullptr)
@@ -882,7 +896,7 @@ void NativeUnitsChanged(const ColumnsUnitsChangedQuery* query, ColumnsResult* re
 		(query->capacity != 0 && query->units == nullptr))
 		return Answer(result, 0, &INVALID_ARGUMENT);
 	Answer(result, UnitsChanged(*query->cursor, query->kinds, Bytes(query->units), Bytes(query->unitKinds),
-		query->capacity));
+		query->capacity, nativeSyncedCaller));
 }
 
 void NativeCusOperations(const ColumnsCusOperationsQuery* query, ColumnsResult* result)
@@ -899,6 +913,16 @@ void NativeCusOperations(const ColumnsCusOperationsQuery* query, ColumnsResult* 
 void SetNativeHost(const NativeInterface* native)
 {
 	nativeHost = native;
+}
+
+NativeCallerScope::NativeCallerScope(bool synced): previous(nativeSyncedCaller)
+{
+	nativeSyncedCaller = synced;
+}
+
+NativeCallerScope::~NativeCallerScope()
+{
+	nativeSyncedCaller = previous;
 }
 
 } // namespace recoil::wasm::core::columns

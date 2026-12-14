@@ -384,6 +384,14 @@ pub(crate) mod native {
     }
 }
 
+/// fly-units' heading test: of unit length within the engine's comparison epsilon
+/// (`float3::cmp_eps`), as the engine computes it; NaN fails.
+#[cfg(not(target_arch = "wasm32"))]
+fn unit_length(v: crate::Float3) -> bool {
+    let d = (v.x * v.x + v.y * v.y + v.z * v.z) - 1.0;
+    (-1e-4..=1e-4).contains(&d)
+}
+
 fn check_shape(
     property: UnitColumn,
     count: usize,
@@ -451,7 +459,9 @@ impl<E: Game> Columns<'_, '_, E> {
     }
 
     /// Any readable property as raw 4-byte values (`f32::from_bits`, `as i32`), for mixed
-    /// properties such as [`UnitColumn::WeaponTarget`].
+    /// properties such as [`UnitColumn::WeaponTarget`]. A [`UnitColumn::CommandQueue`] is
+    /// read with [`Columns::read_units`] only (its width depends on the argument; the
+    /// engines' get-units refuses it): here it is an invalid argument on every host.
     pub fn get_units_raw(
         &self,
         property: UnitColumn,
@@ -460,7 +470,7 @@ impl<E: Game> Columns<'_, '_, E> {
         planes: &mut [u32],
         found: Option<&mut [u8]>,
     ) -> Result<usize> {
-        if property.set_only() {
+        if property.set_only() || property == UnitColumn::CommandQueue {
             return invalid();
         }
         check_shape(property, units.len(), planes.len(), found.as_deref(), arg)?;
@@ -998,10 +1008,12 @@ impl<E: Synced> Columns<'_, '_, E> {
     /// Set the heading and MoveCtrl velocity of every unit in `units` in one engine pass.
     /// `directions`: 6 planes (front xyz, right xyz) of unit-length vectors, as
     /// `set_unit_direction` stores them after normalising (the caller normalises; a vector
-    /// off unit length is refused). `velocities`: 3 planes, as `move_ctrl().set_velocity`
-    /// (a velocity the unit already has is not written again). `done` gets a byte per
-    /// entry: 1 heading written, 4 velocity written, 8 velocity already that. Returns how
-    /// many took every part given.
+    /// off unit length, or holding a NaN, is refused). `velocities`: 3 planes, as
+    /// `move_ctrl().set_velocity` (a velocity the unit already has is not written again; a
+    /// non-finite one is refused). `done` gets a byte per entry: 1 heading written, 4
+    /// velocity written, 8 velocity already that. Returns how many took every part given.
+    /// A host without the bulk call (a test double) runs the per-unit setters with the same
+    /// refusals and reports 4 for every velocity it writes, never 8.
     pub fn fly_units(
         &self,
         units: &[i32],
@@ -1049,14 +1061,19 @@ impl<E: Synced> Columns<'_, '_, E> {
                     y: values[(first + 1) * count + i],
                     z: values[(first + 2) * count + i],
                 };
+                // the engine's input tests (set_unit_direction would normalise the axes
+                // first, the MoveCtrl setter takes any velocity); a kept velocity is not
+                // known here: every velocity the setter takes is written (4, never 8)
                 let mut flags = 0u8;
                 let mut all = true;
                 if let Some(d) = directions {
-                    if self
-                        .0
-                        .unit_control()
-                        .set_unit_direction(unit, vector(d, 0), vector(d, 3))
-                        .unwrap_or(false)
+                    if unit_length(vector(d, 0))
+                        && unit_length(vector(d, 3))
+                        && self
+                            .0
+                            .unit_control()
+                            .set_unit_direction(unit, vector(d, 0), vector(d, 3))
+                            .unwrap_or(false)
                     {
                         flags |= 1;
                     } else {
@@ -1064,11 +1081,15 @@ impl<E: Synced> Columns<'_, '_, E> {
                     }
                 }
                 if let Some(v) = velocities {
-                    if self
-                        .0
-                        .move_ctrl()
-                        .set_velocity(unit, vector(v, 0))
-                        .unwrap_or(false)
+                    let speed = vector(v, 0);
+                    if speed.x.is_finite()
+                        && speed.y.is_finite()
+                        && speed.z.is_finite()
+                        && self
+                            .0
+                            .move_ctrl()
+                            .set_velocity(unit, speed)
+                            .unwrap_or(false)
                     {
                         flags |= 4;
                     } else {

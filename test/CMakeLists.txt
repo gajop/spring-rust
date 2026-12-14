@@ -187,10 +187,13 @@ endmacro()
 	set(test_name UnitChangeLog)
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testUnitChangeLog.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testCommandQueueMarks.cpp"
 		"${ENGINE_SOURCE_DIR}/Sim/Units/UnitChangeLog.cpp"
+		"${ENGINE_SOURCE_DIR}/Sim/Units/CommandAI/Command.cpp"
+		"${ENGINE_SOURCE_DIR}/System/float3.cpp"
 		${test_Common_sources}
 	)
-	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+	add_spring_test(${test_name} "${test_src}" "Threads::Threads" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
 
 ################################################################################
 ### Column bulk reads (mass and current command) through spring:columns.

@@ -1030,7 +1030,7 @@ void CCommandAI::GiveAllowedCommand(const Command& c, bool fromSynced)
 	AddCommandDependency(c);
 
 	if (c.GetID() == CMD_PATROL) {
-		CCommandQueue::iterator ci = commandQue.begin();
+		CCommandQueue::const_iterator ci = commandQue.begin();
 		for (; ci != commandQue.end() && ci->GetID() != CMD_PATROL; ++ci) {
 			// just increment
 		}
@@ -1165,7 +1165,7 @@ void CCommandAI::ExecuteInsert(const Command& c, bool fromSynced)
 		}
 	}
 
-	CCommandQueue::iterator insertIt = queue->begin();
+	CCommandQueue::const_iterator insertIt = queue->begin();
 
 	if (c.GetOpts() & ALT_KEY) {
 		// treat param0 as a position
@@ -1271,7 +1271,7 @@ void CCommandAI::ExecuteRemove(const Command& c)
 			continue;
 		}
 
-		CCommandQueue::iterator ci;
+		CCommandQueue::const_iterator ci;
 
 		do {
 			for (ci = queue->begin(); ci != queue->end(); ++ci) {
@@ -1384,8 +1384,7 @@ int CCommandAI::CancelCommands(const Command& c, CCommandQueue& q, bool& first)
 	int cancelCount = 0;
 
 	while (true) {
-		CCommandQueue::const_iterator cci = GetCancelQueued(c, q);
-		CCommandQueue::iterator ci = q.begin() + (cci - q.begin());
+		CCommandQueue::const_iterator ci = GetCancelQueued(c, q);
 
 		if (ci == q.end())
 			return cancelCount;
@@ -1393,8 +1392,8 @@ int CCommandAI::CancelCommands(const Command& c, CCommandQueue& q, bool& first)
 		first = first || (ci == q.begin());
 		cancelCount++;
 
-		CCommandQueue::iterator firstErase = ci;
-		CCommandQueue::iterator lastErase = ci;
+		CCommandQueue::const_iterator firstErase = ci;
+		CCommandQueue::const_iterator lastErase = ci;
 
 		++ci;
 
@@ -1565,7 +1564,7 @@ void CCommandAI::SlowUpdate()
 		return;
 	}
 
-	Command& c = commandQue.front();
+	Command& c = commandQue.MutableFront();
 
 	switch (c.GetID()) {
 		case CMD_WAIT: {
@@ -1658,8 +1657,8 @@ void CCommandAI::DependentDied(CObject* o)
 		int curTag = -1;
 		do {
 			lastTag = curTag;
-			for (CCommandQueue::iterator qit = dq.begin(); qit != dq.end(); ++qit) {
-				Command &c = *qit;
+			for (CCommandQueue::const_iterator qit = dq.begin(); qit != dq.end(); ++qit) {
+				const Command& c = *qit;
 				int cpos;
 				if (c.IsObjectCommand(cpos) && (c.GetParam(cpos) == CSolidObject::GetDeletingRefID())) {
 					ExecuteRemove(Command(CMD_REMOVE, 0, curTag = c.GetTag()));
@@ -1817,7 +1816,7 @@ void CCommandAI::PushOrUpdateReturnFight(const float3& cmdPos1, const float3& cm
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!commandQue.empty());
-	Command& c = commandQue.front();
+	Command& c = commandQue.MutableFront();
 	assert(c.GetID() == CMD_FIGHT && c.GetNumParams() >= 3);
 
 	const float3 pos = ClosestPointOnLine(cmdPos1, cmdPos2, owner->pos);
@@ -1882,7 +1881,7 @@ void CCommandAI::StopAttackingTargetIf(const std::function<bool(const CUnit*)>& 
 
 	const bool frontRemoved = (!commandQue.empty() && removeCmd(commandQue.front()));
 
-	commandQue.erase(std::remove_if(commandQue.begin(), commandQue.end(), removeCmd), commandQue.end());
+	commandQue.erase_if(removeCmd);
 
 	// the order being executed was erased without FinishCommand; clear its
 	// execution state so the next queued order starts fresh instead of being
@@ -1905,7 +1904,7 @@ void CCommandAI::StopSelfChosenAttacks()
 	const auto selfChosen = [](const Command& c) { return (c.GetID() == CMD_ATTACK && c.IsInternalOrder()); };
 	const bool frontRemoved = (!commandQue.empty() && selfChosen(commandQue.front()));
 
-	commandQue.erase(std::remove_if(commandQue.begin(), commandQue.end(), selfChosen), commandQue.end());
+	commandQue.erase_if(selfChosen);
 
 	// as StopAttackingTargetIf: the order being executed went without FinishCommand
 	if (frontRemoved) {

@@ -25,6 +25,17 @@ void CUnitChangeLog::Kill()
 	Init();
 }
 
+void CUnitChangeLog::Restored()
+{
+	// no reader holds a cursor past `head`
+	const std::uint64_t boundary = head + 1;
+	Init();
+	head = boundary;
+	consumed = boundary;
+	for (Ring& ring: rings)
+		ring.dropped = boundary - 1;
+}
+
 void CUnitChangeLog::MarkSlow(int unitID, std::uint32_t kinds)
 {
 	for (int r = 0; r < RINGS; ++r) {

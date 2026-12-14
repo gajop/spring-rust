@@ -209,9 +209,15 @@ int Write(void* object, UnitColumn property, std::int32_t arg, const Planes& in,
 				const float value = in.GetI32(0, i) != 0 ? 1.0f : 0.0f;
 				weapon->SetAngleGood(value != 0.0f);
 			} else if (property == UnitColumn::WeaponReloadFrame) {
-				weapon->SetReloadStatus(static_cast<int>(in.GetF32(0, i)));
+				int frame;
+				if (!CWeapon::ReloadFrameFrom(in.GetF32(0, i), frame))
+					return 0;
+				weapon->SetReloadStatus(frame);
 			} else {
-				weapon->reloadTime = std::max(1, static_cast<int>(in.GetF32(0, i) * GAME_SPEED));
+				int frames;
+				if (!CWeapon::ReloadTimeFrom(in.GetF32(0, i), frames))
+					return 0;
+				weapon->reloadTime = frames;
 			}
 			return 1;
 		}
@@ -230,6 +236,10 @@ const float* RulesParamF32(const void* object, const std::string& key)
 }
 
 bool SameBits(float a, float b) { return std::bit_cast<std::uint32_t>(a) == std::bit_cast<std::uint32_t>(b); }
+
+// fly-units' heading test: a unit-length axis as set-unit-direction tests it after normalising
+// (written so that NaN, which that test lets through, is refused)
+bool UnitAxis(const float3& axis) { return math::fabsf(axis.SqLength() - 1.0f) <= float3::cmp_eps(); }
 bool SameBits(const float3& a, const float3& b) { return SameBits(a.x, b.x) && SameBits(a.y, b.y) && SameBits(a.z, b.z); }
 
 // The cache lines a fly-units or read-units entry touches, `ahead` entries before it: the first
@@ -263,7 +273,9 @@ void Prefetch(std::int32_t unitID, int stage)
 		__builtin_prefetch(&unit->commandAI);
 	} else if (unit->moveType != nullptr) {
 		__builtin_prefetch(unit->moveType);
-		__builtin_prefetch(&static_cast<const CScriptMoveType*>(unit->moveType)->velVec);
+		// (only a script move type has the velocity: no address of it in another kind)
+		if (unit->UsingScriptMoveType())
+			__builtin_prefetch(&static_cast<const CScriptMoveType*>(unit->moveType)->velVec);
 	}
 }
 
@@ -368,8 +380,7 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 		// the caller normalised them (set-unit-direction normalises first, then refuses these)
 		// (ForcedSpin's work is all needed even for the axes the unit has: the middle and
 		// aim points it re-derives drift from them as the unit moves)
-		if (math::fabsf(front.SqLength() - 1.0f) > float3::cmp_eps() ||
-			math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
+		if (!UnitAxis(front) || !UnitAxis(right)) {
 			all = false;
 		} else {
 			unit->ForcedSpin(front, right);
@@ -380,7 +391,7 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 		auto* moveType = unit->UsingScriptMoveType()
 			? static_cast<CScriptMoveType*>(unit->moveType)
 			: dynamic_cast<CScriptMoveType*>(unit->moveType);
-		if (moveType != nullptr) {
+		if (moveType != nullptr && FiniteVelocity(velocity)) {
 			const float3 v(velocity[0], velocity[1], velocity[2]);
 			const float4& speed = unit->speed;
 			if (SameBits(moveType->velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) &&
@@ -447,6 +458,7 @@ std::uint32_t NearestEnemies(const std::int32_t* ids, const float* ranges, std::
 	return found;
 }
 
+// (WasmCoreColumnsCore.cpp's UnitsChanged calls it for synced callers only)
 int Changed(std::uint64_t cursor, std::uint32_t mask, std::int32_t* units, std::uint32_t* kinds,
 	std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next)
 {
@@ -520,7 +532,7 @@ static_assert(std::is_same_v<decltype(&CUnit::SetVelocity), void (CWorldObject::
 std::uint8_t FlyVelocity(std::size_t slot, const float3& v)
 {
 	auto& record = recoil::dense::unitRecords[slot];
-	if (record.scriptMove == 0)
+	if (record.scriptMove == 0 || !FiniteVelocity(&v.x))
 		return FLY_REFUSED;
 	float3& velVec = record.scriptVelocity.value;
 	float4& speed = record.speed.value;
@@ -571,8 +583,7 @@ void FlyPassRun(FlyPass& pass, const std::uint32_t* order, std::size_t first, st
 		const float3 front(heading.GetF32(0, e), heading.GetF32(1, e), heading.GetF32(2, e));
 		const float3 right(heading.GetF32(3, e), heading.GetF32(4, e), heading.GetF32(5, e));
 		// the caller normalised them (set-unit-direction normalises first, then refuses these)
-		if (math::fabsf(front.SqLength() - 1.0f) > float3::cmp_eps() ||
-			math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
+		if (!UnitAxis(front) || !UnitAxis(right)) {
 			status[e] |= FLY_REFUSED;
 			continue;
 		}

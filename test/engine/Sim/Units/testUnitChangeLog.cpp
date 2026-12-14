@@ -139,3 +139,38 @@ TEST_CASE("UnitChangeLog keeps weapon states in a ring of its own, on one sequen
 	CHECK(Collect(log, stale, CUnitChangeLog::WeaponStates).status == CUnitChangeLog::Read::Lost);
 	CHECK(Collect(log, staleRare, CUnitChangeLog::Team).units == std::vector<std::int32_t>{4});
 }
+
+TEST_CASE("UnitChangeLog loses every earlier cursor when a savegame's world is restored", "[unit-change-log]")
+{
+	CUnitChangeLog log;
+	log.Init();
+	// a module asks before the save loads: an empty world, cursor 1
+	std::uint64_t early = 0;
+	CHECK(Collect(log, early, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
+	REQUIRE(early == log.Head());
+	// another reader read past a few marks
+	log.Mark(3, CUnitChangeLog::Team);
+	std::uint64_t late = early;
+	CHECK(Collect(log, late, CUnitChangeLog::All).units == std::vector<std::int32_t>{3});
+	std::uint64_t weapons = late;
+
+	// the restored units come without marks; marks made while restoring are dropped too
+	log.Mark(4, CUnitChangeLog::All);
+	log.Restored();
+	CHECK(log.Head() > late);
+	for (std::uint64_t* cursor: {&early, &late}) {
+		const std::uint64_t before = *cursor;
+		CHECK(Collect(log, *cursor, CUnitChangeLog::Lifecycle).status == CUnitChangeLog::Read::Lost);
+		CHECK(*cursor == log.Head());
+		CHECK(*cursor != before);
+	}
+	CHECK(Collect(log, weapons, CUnitChangeLog::WeaponStates).status == CUnitChangeLog::Read::Lost);
+
+	// after their lost read, the readers follow the restored world's marks
+	CHECK(Collect(log, early, CUnitChangeLog::All).units.empty());
+	log.Mark(7, CUnitChangeLog::Commands);
+	log.Mark(8, CUnitChangeLog::WeaponStates);
+	CHECK(Collect(log, early, CUnitChangeLog::All).units == std::vector<std::int32_t>{7, 8});
+	CHECK(Collect(log, late, CUnitChangeLog::Commands).units == std::vector<std::int32_t>{7});
+	CHECK(Collect(log, weapons, CUnitChangeLog::WeaponStates).units == std::vector<std::int32_t>{8});
+}

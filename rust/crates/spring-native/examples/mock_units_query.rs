@@ -119,6 +119,7 @@ fn main() {
         objectRendering: empty_api!(sys::ObjectRenderingApi),
         debugInput: empty_api!(sys::DebugInputApi),
         cus: std::ptr::null(),
+        columns: std::ptr::null(),
     };
 
     let iface = unsafe { NativeInterfaceRef::from_ptr(&native_interface) }.expect("interface ptr");

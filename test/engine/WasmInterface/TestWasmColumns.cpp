@@ -6,7 +6,9 @@
 #include <bit>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <wasmtime.h>
@@ -932,4 +934,196 @@ TEST_CASE("Native columns answer as the Wasm imports do: fly, rules params, near
 	CHECK(statuses[1] == 10);
 	CHECK(statuses[2] != 0);
 	CHECK(statuses[3] == 0);
+}
+
+TEST_CASE("Wasm and native fly-units refuse what the direct access refuses, without the setters", "[wasm][columns][native]")
+{
+	Fixture fx;
+	NativeHost host(fx);
+	const float nan = std::numeric_limits<float>::quiet_NaN();
+	const float inf = std::numeric_limits<float>::infinity();
+	// entries: a unit heading; front (0, 0, 2), off unit length (the setter would normalise it);
+	// a NaN in the front; a unit heading with a velocity holding a NaN, then an infinity
+	const std::vector<std::int32_t> ids{10, 11, 12, 13, 14};
+	const std::vector<float> directions{
+		0.0f, 0.0f, nan, 0.0f, 0.0f, // front x
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // front y
+		1.0f, 2.0f, 1.0f, 1.0f, 1.0f, // front z
+		1.0f, 1.0f, 1.0f, 1.0f, 1.0f, // right x
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right y
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f, // right z
+	};
+	const std::vector<float> velocities{
+		1.0f, 1.0f, 1.0f, nan, 1.0f,
+		0.0f, 0.0f, 0.0f, 0.0f, inf,
+		0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+	};
+	const auto expect = [&](const std::vector<std::uint8_t>& done) {
+		CHECK(done == std::vector<std::uint8_t>{1 | 4, 4, 4, 1, 1});
+		std::vector<std::int32_t> headed, moved;
+		for (const FlyCall& call: gDirections)
+			headed.push_back(call.unit);
+		for (const FlyCall& call: gVelocities)
+			moved.push_back(call.unit);
+		CHECK(headed == std::vector<std::int32_t>{10, 13, 14});
+		CHECK(moved == std::vector<std::int32_t>{10, 11, 12});
+	};
+
+	gDirections.clear();
+	gVelocities.clear();
+	fx.WriteI32s(0x100, ids);
+	fx.WriteF32s(0x200, directions);
+	fx.WriteF32s(0x400, velocities);
+	const std::uint64_t packed = fx.Call(fx.callFly, {0x100, 5, 0x200, 0x400, 0x600});
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 1);
+	expect(std::vector<std::uint8_t>(fx.Mem() + 0x600, fx.Mem() + 0x605));
+
+	gDirections.clear();
+	gVelocities.clear();
+	std::vector<std::uint8_t> done(5, 0xff);
+	ColumnsFlyUnitsQuery fly{ids.data(), 5, directions.data(), velocities.data(), done.data()};
+	ColumnsResult result{};
+	COLUMNS_API.FlyUnits(&fly, &result);
+	REQUIRE(result.error == nullptr);
+	CHECK(result.count == 1);
+	expect(done);
+}
+
+TEST_CASE("Wasm and native refuse a rules parameter name holding a NUL", "[wasm][columns][native]")
+{
+	Fixture fx;
+	NativeHost host(fx);
+	gRules.clear();
+	const char name[] = "phase\0old";
+	const std::int32_t bytes = sizeof(name) - 1;
+	std::memcpy(fx.Mem() + 0x80, name, bytes);
+	fx.WriteI32s(0x100, {10});
+	fx.WriteF32s(0x200, {2.0f});
+	CHECK(UnpackStatus(fx.Call(fx.callRules, {0x80, bytes, 0x100, 1, 0x200, 4, 0x300})) ==
+		static_cast<std::int32_t>(Status::InvalidArgument));
+	CHECK(gRules.empty());
+
+	const std::int32_t id = 10;
+	const float value = 2.0f;
+	ColumnsSetRulesParamQuery rules{name, static_cast<std::uint32_t>(bytes), &id, 1, &value, 4, nullptr};
+	ColumnsResult result{};
+	COLUMNS_API.SetUnitsRulesParam(&rules, &result);
+	CHECK(Code(result) == static_cast<std::int32_t>(Status::InvalidArgument));
+	CHECK(gRules.empty());
+
+	// the prefix alone is a name
+	CHECK(UnpackStatus(fx.Call(fx.callRules, {0x80, 5, 0x100, 1, 0x200, 4, 0x300})) ==
+		static_cast<std::int32_t>(Status::Ok));
+	REQUIRE(gRules.size() == 1);
+	CHECK(gRules[0].name == "phase");
+}
+
+TEST_CASE("Wasm rules parameter names are bounds checked before they are copied", "[wasm][columns]")
+{
+	Fixture fx;
+	gRules.clear();
+	fx.WriteI32s(0x100, {10});
+	// a name far longer than the module's one page of memory, in a call of no entries
+	for (const std::int32_t length : {0x7fffffff, -1, 0x10000}) {
+		CHECK(UnpackStatus(fx.Call(fx.callRules, {0x80, length, 0x100, 0, 0x200, 4, 0})) ==
+			static_cast<std::int32_t>(Status::OutOfBounds));
+	}
+	CHECK(gRules.empty());
+	// a count over the limit is refused before the name is read at all
+	CHECK(UnpackStatus(fx.Call(fx.callRules, {0x80, 0x7fffffff, 0x100, 0x7fffffff, 0x200, 4, 0})) ==
+		static_cast<std::int32_t>(Status::InvalidArgument));
+}
+
+TEST_CASE("Wasm columns read no piece matrix from a host without the pieces table", "[wasm][columns]")
+{
+	Fixture fx;
+	fx.native.unitsPieces = nullptr;
+	fx.WriteI32s(0x100, {10, 11});
+	fx.WriteI32s(0x140, {2, 1});
+	const std::uint64_t packed = fx.CallGetUnits(COL_PIECE_MATRIX, 0x100, 2, 0x140, 0, 0x200, 2 * 16 * 4, 0x400);
+	REQUIRE(UnpackStatus(packed) == static_cast<std::int32_t>(Status::Ok));
+	CHECK(UnpackI32Value(packed) == 0);
+	CHECK(fx.Mem()[0x400] == 0);
+	CHECK(fx.Mem()[0x401] == 0);
+}
+
+namespace {
+
+// a change log stand-in: whether, and how often, a call reached the log
+int gChangedReads = 0;
+bool FakeActive() { return true; }
+int FakeChanged(std::uint64_t, std::uint32_t, std::int32_t*, std::uint32_t*, std::uint32_t, std::uint32_t& count,
+	std::uint64_t& next)
+{
+	++gChangedReads;
+	count = 0;
+	next = 42;
+	return 0;
+}
+
+struct FakeDirect {
+	recoil::wasm::core::columns::Direct access{};
+	FakeDirect()
+	{
+		access.active = FakeActive;
+		access.changed = FakeChanged;
+		recoil::wasm::core::columns::direct = &access;
+		gChangedReads = 0;
+	}
+	~FakeDirect() { recoil::wasm::core::columns::direct = nullptr; }
+};
+
+} // namespace
+
+TEST_CASE("Only synced callers read the change log; others are told it is lost", "[wasm][columns][native]")
+{
+	Fixture fx;
+	NativeHost host(fx);
+	FakeDirect log;
+	const auto wasmRead = [&](WasmEnvironment environment) {
+		fx.state.environment = environment;
+		const std::uint64_t start = 7;
+		std::memcpy(fx.Mem() + 0x100, &start, 8);
+		const std::uint64_t packed = fx.Call(fx.callChanged, {0x100, 31, 0x200, 0x300, 16});
+		std::uint64_t cursor = 0;
+		std::memcpy(&cursor, fx.Mem() + 0x100, 8);
+		return std::pair{UnpackStatus(packed), cursor};
+	};
+	CHECK(wasmRead(WasmEnvironment::RulesSynced) == std::pair{static_cast<std::int32_t>(Status::Ok), std::uint64_t(42)});
+	CHECK(gChangedReads == 1);
+	for (const WasmEnvironment unsynced : {WasmEnvironment::RulesUnsynced, WasmEnvironment::GaiaUnsynced}) {
+		CHECK(wasmRead(unsynced).first == static_cast<std::int32_t>(Status::InvalidState));
+		CHECK(gChangedReads == 1);
+	}
+
+	std::uint64_t cursor = 7;
+	std::vector<std::int32_t> changed(16);
+	ColumnsUnitsChangedQuery changes{&cursor, 31, changed.data(), nullptr, 16};
+	ColumnsResult result{};
+	// outside a synced native module's callin
+	COLUMNS_API.UnitsChanged(&changes, &result);
+	CHECK(Code(result) == static_cast<std::int32_t>(Status::InvalidState));
+	CHECK(gChangedReads == 1);
+	{
+		recoil::wasm::core::columns::NativeCallerScope unsynced(false);
+		COLUMNS_API.UnitsChanged(&changes, &result);
+		CHECK(Code(result) == static_cast<std::int32_t>(Status::InvalidState));
+		CHECK(gChangedReads == 1);
+	}
+	{
+		recoil::wasm::core::columns::NativeCallerScope synced(true);
+		COLUMNS_API.UnitsChanged(&changes, &result);
+		CHECK(result.error == nullptr);
+		CHECK(cursor == 42);
+		CHECK(gChangedReads == 2);
+		{
+			// a nested unsynced callin restores the synced caller after it
+			recoil::wasm::core::columns::NativeCallerScope nested(false);
+			COLUMNS_API.UnitsChanged(&changes, &result);
+			CHECK(gChangedReads == 2);
+		}
+		COLUMNS_API.UnitsChanged(&changes, &result);
+		CHECK(gChangedReads == 3);
+	}
 }

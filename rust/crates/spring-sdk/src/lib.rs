@@ -260,6 +260,13 @@ impl<E: Environment> Drop for ModuleContext<E> {
 /// the three floats as bits (`spring:columns` `cus-operations`, `ColumnsApi::CusOperations`).
 pub(crate) type CusRecord = [u32; 10];
 
+/// Whether CUS animation operations are batched (`Authority::queue_cus`). A native host is
+/// asked at run time. A Wasm module batches only when built with `--cfg spring_cus_operations`:
+/// then it imports `spring:columns` `cus-operations`, which an engine without it refuses at
+/// link time; without the flag the import is never referenced and each operation is its own
+/// `spring:cus` call, so the module loads on older engines.
+const CUS_BATCHING: bool = !cfg!(target_arch = "wasm32") || cfg!(spring_cus_operations);
+
 struct Authority {
     identity: Weak<Authority>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -293,7 +300,7 @@ impl Authority {
     /// Queue a CUS operation; false (nothing queued) where a call now would not reach the
     /// engine: outside a callin, an unloaded module or a pending error.
     pub(crate) fn queue_cus(&self, operation: CusRecord) -> bool {
-        if self.scopes.get() == 0 || !self.alive.get() {
+        if !CUS_BATCHING || self.scopes.get() == 0 || !self.alive.get() {
             return false;
         }
         if self.error.get().is_some() {
@@ -465,6 +472,30 @@ impl<E: Environment> Clone for ModuleRef<E> {
     }
 }
 impl<E: Environment> ModuleRef<E> {
+    /// `call` with the module's authority, only where `with_spring` would reach it: on a
+    /// thread inside one of the module's callins (native: its entry scope is open on this
+    /// thread; Wasm: the module is in a callin). Otherwise `None`, the authority untouched.
+    pub(crate) fn with_active_owner<R>(&self, call: impl FnOnce(&Authority) -> R) -> Option<R> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let strong = self.owner.upgrade()?;
+            if strong.scopes.get() == 0 {
+                return None;
+            }
+            Some(call(&strong))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let pointer = self.owner.as_ptr();
+            if !ActiveScope::contains(pointer) {
+                return None;
+            }
+            // as `with_spring`: TLS membership proves a live enclosing scope on this
+            // thread holds the authority and its entry guard
+            Some(call(unsafe { &*pointer }))
+        }
+    }
+
     pub fn with_spring<R>(
         &self,
         call: impl for<'call> FnOnce(&mut Spring<'call, E>) -> Result<R>,

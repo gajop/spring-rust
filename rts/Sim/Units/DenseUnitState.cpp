@@ -64,7 +64,7 @@ Slot UnitSlot(const void* unit)
 Slot SlotContaining(const void* object)
 {
 	// an object outside the pool (creg's own instances) lies past its end, or before its
-	// start: then the unsigned offset is past the end too
+	// start: then the unsigned offset (by address, base_offset) is past the end too
 	const std::size_t offset = unitMemPool.base_offset(object);
 	if (offset >= UnitMemPool::NUM_PAGES() * UnitMemPool::PAGE_SIZE())
 		return {};

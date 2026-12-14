@@ -3,6 +3,7 @@
 #include "System/FrameStageProfile.h"
 #include "NativeInterfaceEventClient.h"
 #include "NativeInterfaceSystem.h"
+#include "WasmInterface/core/bindings/WasmCoreColumns.h"
 
 #include <tuple>
 
@@ -226,6 +227,7 @@ namespace {
 		RECOIL_DETAILED_TRACY_ZONE; \
 		ScopedNativeContextOwner ownerScope(*this); \
 		WasmUiVisibility::ConditionalScopedContext uiScope(SimRenderBridge::IsRunning() && IsUiModule()); \
+		recoil::wasm::core::columns::NativeCallerScope columnsCaller(GetSynced()); \
 		++m_nativeCallDepth; \
 		if (const Error* error = InvokeNative(Function, Interface, __VA_ARGS__)) \
 			HandleNativeCallError(#Function, *error); \

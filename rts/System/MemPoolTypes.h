@@ -5,6 +5,7 @@
 
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <cstring> // memset
 #include <cmath>
 #include <algorithm>
@@ -348,7 +349,9 @@ public:
 	size_t alloc_size() const { return (used_page_count * PAGE_SIZE()); } // size of total number of pages added over the pool's lifetime
 	size_t freed_size() const { return (free_page_count * PAGE_SIZE()); } // size of number of pages that were freed and are awaiting reuse
 	size_t total_size() const { return (NUM_PAGES() * PAGE_SIZE()); }
-	size_t base_offset(const void* p) const { return (reinterpret_cast<const uint8_t*>(p) - reinterpret_cast<const uint8_t*>(pages[0].data())); }
+	// by address, so any pointer has one: one outside the pool (before it too, the unsigned
+	// difference wrapping) is at total_size() or past it
+	size_t base_offset(const void* p) const { return (reinterpret_cast<std::uintptr_t>(p) - reinterpret_cast<std::uintptr_t>(pages[0].data())); }
 
 	bool mapped(const void* p) const { return (((base_offset(p) / PAGE_SIZE()) < total_size()) && ((base_offset(p) % PAGE_SIZE()) == 0)); }
 	bool alloced(const void* p) const { return (pages[curr_page_index].data() == p); }

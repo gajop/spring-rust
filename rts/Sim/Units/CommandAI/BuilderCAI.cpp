@@ -541,7 +541,7 @@ void CBuilderCAI::SlowUpdate()
 	if (owner->beingBuilt || owner->IsStunned())
 		return;
 
-	Command& c = commandQue.front();
+	Command& c = commandQue.MutableFront();
 
 	if (OutOfImmobileRange(c)) {
 		FinishCommand();

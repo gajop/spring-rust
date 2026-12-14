@@ -1040,7 +1040,8 @@ void CGameHelper::GetClosestEnemyUnits(const CUnit* const* units, const float* r
 
 	// No unit is stamped in a walk, so no query generation is drawn: gs->tempNum's
 	// value is never compared across queries (unsynced code draws generations too).
-	for (const size_t i: order) {
+	// The single queries run in the queries' own order.
+	for (size_t i = 0; i < count; ++i) {
 		if (answer[i] == Single)
 			closest[i] = GetClosestEnemyUnit(units[i], units[i]->pos, radii[i], units[i]->allyteam);
 	}

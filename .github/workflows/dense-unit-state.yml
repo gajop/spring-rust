@@ -21,8 +21,10 @@ on:
       - 'rts/Sim/Units/UnitChangeLog.*'
       - 'rts/Sim/Units/UnitHandler.*'
       - 'rts/Sim/Units/Scripts/UnitScript.cpp'
-      - 'rts/Sim/Units/CommandAI/CommandAI.cpp'
-      - 'rts/Sim/Units/CommandAI/CommandQueue.h'
+      - 'rts/Sim/Units/CommandAI/**'
+      - 'rts/Sim/Units/UnitTypes/Builder.cpp'
+      - 'rts/Sim/Units/UnitMemPool.h'
+      - 'rts/System/MemPoolTypes.h'
       - 'rts/Sim/Weapons/BeamLaser.cpp'
       - 'rts/Sim/Weapons/Weapon.*'
       - 'rts/Sim/CMakeLists.txt'
@@ -30,8 +32,7 @@ on:
       - 'rts/Game/GameHelper.*'
       - 'rts/Game/GameVersion.cpp'
       - 'rts/Lua/LuaSyncedCtrl.cpp'
-      - 'rts/NativeInterface/api/**'
-      - 'rts/NativeInterface/NativeInterface*'
+      - 'rts/NativeInterface/**'
       - 'rts/System/SpringHashMap.hpp'
       - 'rts/System/creg/**'
       - 'rts/System/LoadSave/CregLoadSaveHandler.cpp'
@@ -39,6 +40,7 @@ on:
       - 'rts/WasmInterface/core/**'
       - 'test/CMakeLists.txt'
       - 'test/engine/Sim/Units/testUnitChangeLog.cpp'
+      - 'test/engine/Sim/Units/testCommandQueueMarks.cpp'
       - 'test/engine/WasmInterface/TestWasmColumns.cpp'
       - 'CMakeLists.txt'
       - '.github/workflows/dense-unit-state.yml'
@@ -55,8 +57,10 @@ on:
       - 'rts/Sim/Units/UnitChangeLog.*'
       - 'rts/Sim/Units/UnitHandler.*'
       - 'rts/Sim/Units/Scripts/UnitScript.cpp'
-      - 'rts/Sim/Units/CommandAI/CommandAI.cpp'
-      - 'rts/Sim/Units/CommandAI/CommandQueue.h'
+      - 'rts/Sim/Units/CommandAI/**'
+      - 'rts/Sim/Units/UnitTypes/Builder.cpp'
+      - 'rts/Sim/Units/UnitMemPool.h'
+      - 'rts/System/MemPoolTypes.h'
       - 'rts/Sim/Weapons/BeamLaser.cpp'
       - 'rts/Sim/Weapons/Weapon.*'
       - 'rts/Sim/CMakeLists.txt'
@@ -64,8 +68,7 @@ on:
       - 'rts/Game/GameHelper.*'
       - 'rts/Game/GameVersion.cpp'
       - 'rts/Lua/LuaSyncedCtrl.cpp'
-      - 'rts/NativeInterface/api/**'
-      - 'rts/NativeInterface/NativeInterface*'
+      - 'rts/NativeInterface/**'
       - 'rts/System/SpringHashMap.hpp'
       - 'rts/System/creg/**'
       - 'rts/System/LoadSave/CregLoadSaveHandler.cpp'
@@ -73,6 +76,7 @@ on:
       - 'rts/WasmInterface/core/**'
       - 'test/CMakeLists.txt'
       - 'test/engine/Sim/Units/testUnitChangeLog.cpp'
+      - 'test/engine/Sim/Units/testCommandQueueMarks.cpp'
       - 'test/engine/WasmInterface/TestWasmColumns.cpp'
       - 'CMakeLists.txt'
       - '.github/workflows/dense-unit-state.yml'
@@ -127,3 +131,41 @@ jobs:
         with:
           name: dense-unit-state-check-logs
           path: check-*.log
+
+  arm64:
+    # the option is on by default, so ARM64 builds take it too: build it there and run the
+    # engine tests (the dense records sit in the unit pool's static pages on every arch)
+    name: Linux ARM64 engine and tests, RECOIL_DENSE_UNIT_STATE ON
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 300
+    env:
+      SKIP_RUST_CHECK: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Build, ON
+        run: ./docker-build-v2/build.sh --arch arm64 --build-dir build-arm64-dense-ON linux -DRECOIL_DENSE_UNIT_STATE=ON
+      - name: Run engine tests
+        run: |
+          ./docker-build-v2/build.sh --arch arm64 --compile --build-dir build-arm64-dense-ON linux --target check > check-arm64.log 2>&1 || true
+          python3 - <<'EOF'
+          import re, sys
+          # as on x86: testCreg reports upstream creg holes; every other test must pass
+          log = open("check-arm64.log", errors="replace").read()
+          if "tests passed" not in log:
+              print("ctest did not run"); sys.exit(1)
+          failed = re.findall(r"^\s+\d+ - (\S+) \(", log.split("The following tests FAILED:")[-1], re.M) if "tests FAILED" in log else []
+          print(f"failed: {failed}")
+          for required in ("testUnitChangeLog", "testWasmColumns"):
+              if not re.search(rf"Test\s+#\d+: {required} \.+\s+Passed", log):
+                  print(f"{required} did not pass"); sys.exit(1)
+          sys.exit(1 if [t for t in failed if t != "testCreg"] else 0)
+          EOF
+      - name: Test logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dense-unit-state-arm64-check-logs
+          path: check-arm64.log

@@ -13,6 +13,8 @@ spring-native-sys = { path = "../spring-native-sys" }
 
 [lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+# `spring_cus_operations`: Wasm modules batch CUS animation operations (`cus-operations`).
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(spring_cus_operations)"] }
 
 [lints.clippy]
 too_many_arguments = "allow"

@@ -694,9 +694,11 @@ void CWeapon::NoteTarget()
 		id = currentTarget.unit->id;
 	if (type == Target_Intercept && currentTarget.intercept != nullptr)
 		id = currentTarget.intercept->id;
-	// a unit target's position follows the unit every frame: not part of the change
+	// a unit target's position follows the unit every frame: not part of the change;
+	// any other position is compared exactly, as a reader reads it (float3's == allows
+	// a relative tolerance)
 	const float3 pos = (type == Target_Unit) ? ZeroVector : currentTargetPos;
-	if (type == notedTargetType && id == notedTargetID && pos == notedTargetPos)
+	if (type == notedTargetType && id == notedTargetID && pos.binarySame(notedTargetPos))
 		return;
 	notedTargetType = type;
 	notedTargetID = id;
@@ -711,6 +713,31 @@ void CWeapon::SetAngleGood(bool good)
 		return;
 	angleGood = good;
 	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponStates);
+}
+
+namespace {
+// whether truncating `value` gives an int: (INT_MIN - 1, INT_MAX + 1), false for NaN
+bool TruncatesToInt(float value)
+{
+	return value > -2147483904.0f && value < 2147483648.0f;
+}
+}
+
+bool CWeapon::ReloadFrameFrom(float frame, int& out)
+{
+	if (!TruncatesToInt(frame))
+		return false;
+	out = static_cast<int>(frame);
+	return true;
+}
+
+bool CWeapon::ReloadTimeFrom(float seconds, int& frames)
+{
+	const float scaled = seconds * GAME_SPEED;
+	if (!TruncatesToInt(scaled))
+		return false;
+	frames = std::max(1, static_cast<int>(scaled));
+	return true;
 }
 
 void CWeapon::SetReloadStatus(int frame)

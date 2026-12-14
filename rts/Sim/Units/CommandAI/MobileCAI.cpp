@@ -363,7 +363,7 @@ void CMobileCAI::SlowUpdate()
 void CMobileCAI::Execute()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	Command& c = commandQue.front();
+	Command& c = commandQue.MutableFront();
 
 	switch (c.GetID()) {
 		case CMD_MOVE:      { ExecuteMove(c);     return; }
@@ -1038,7 +1038,7 @@ bool CMobileCAI::SetFrontMoveCommandPos(const float3& pos)
 	if ((commandQue.front()).GetID() != CMD_MOVE)
 		return false;
 
-	(commandQue.front()).SetPos(0, pos);
+	commandQue.MutableFront().SetPos(0, pos);
 	return true;
 }
 

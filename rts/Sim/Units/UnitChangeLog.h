@@ -29,7 +29,10 @@
 // rings of the kinds it asks for, so they do not slow the readers of the rare
 // kinds.
 //
-// Sim thread only.
+// Sim thread only, and only synced code marks and collects: a collection
+// decides whether a later mark widens an entry or appends one, so it is part of
+// what synced readers see. Unsynced readers are told the history is lost and
+// change nothing (WasmCoreColumnsDirect.cpp).
 class CUnitChangeLog {
 public:
 	enum Kind : std::uint32_t {
@@ -39,7 +42,8 @@ public:
 		Team = 1u << 1,
 		// fire state and move state
 		States = 1u << 2,
-		// the command queue: any change, and any non-const access to it
+		// the command queue: any change, including a command changed in place
+		// (CCommandQueue's changing members and Mutable* accessors)
 		Commands = 1u << 3,
 		// unit rules parameters
 		RulesParams = 1u << 4,
@@ -63,6 +67,11 @@ public:
 
 	void Init();
 	void Kill();
+	// After a savegame's world is restored, which builds its units without marks:
+	// every cursor given out before is lost, so each reader starts over with the
+	// world it now sees. The log empties and its sequence moves past every cursor
+	// given out (all came from this log since Init, the same on every peer).
+	void Restored();
 
 	void Mark(int unitID, std::uint32_t kinds)
 	{

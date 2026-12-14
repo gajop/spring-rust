@@ -212,21 +212,27 @@ impl<E: Synced> CusEngine<E> {
     ) {
         // Animation operations return nothing and call nothing back at once (an animation
         // they replace posts its AnimFinished), so they wait for the next engine call or
-        // the callin's end and go together (`Authority::queue_cus`).
+        // the callin's end and go together (`Authority::queue_cus`). Only on a thread inside
+        // one of the module's callins (`ModuleRef::with_active_owner`, the proof
+        // `with_spring` asks for): elsewhere the call goes on to `with_spring`, which refuses.
         if operation <= OP_HIDE
-            && let Some(owner) = self.module.owner.upgrade()
-            && owner.queue_cus([
-                self.unit.0 as u32,
-                self.instance,
-                operation,
-                piece as u32,
-                axis as u32,
-                target as u32,
-                value as u32,
-                first.to_bits(),
-                second.to_bits(),
-                third.to_bits(),
-            ])
+            && self
+                .module
+                .with_active_owner(|owner| {
+                    owner.queue_cus([
+                        self.unit.0 as u32,
+                        self.instance,
+                        operation,
+                        piece as u32,
+                        axis as u32,
+                        target as u32,
+                        value as u32,
+                        first.to_bits(),
+                        second.to_bits(),
+                        third.to_bits(),
+                    ])
+                })
+                .unwrap_or(false)
         {
             return;
         }
@@ -342,6 +348,60 @@ mod tests {
         _: *const sys::CusOperationQuery,
         _: *mut sys::CusOperationResult,
     ) {
+    }
+
+    static SINGLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static BATCHED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    unsafe extern "C" fn single(
+        _: *const sys::CusOperationQuery,
+        result: *mut sys::CusOperationResult,
+    ) {
+        SINGLE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        unsafe { (*result).completed = 1 };
+    }
+    unsafe extern "C" fn batched(
+        query: *const sys::ColumnsCusOperationsQuery,
+        result: *mut sys::ColumnsResult,
+    ) {
+        let count = unsafe { (*query).count };
+        BATCHED.fetch_add(count as usize, std::sync::atomic::Ordering::SeqCst);
+        unsafe { (*result).count = count };
+    }
+
+    #[test]
+    fn a_retained_engine_on_another_thread_never_reaches_the_authority() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let cus = sys::CusApi {
+            Operation: Some(single),
+            ..Default::default()
+        };
+        let columns = sys::ColumnsApi {
+            CusOperations: Some(batched),
+            ..Default::default()
+        };
+        let interface = sys::NativeInterface {
+            cus: &cus,
+            columns: &columns,
+            ..Default::default()
+        };
+        let context = unsafe { ModuleContext::<All>::from_native(&interface) }.unwrap();
+        context
+            .with_spring(|spring| {
+                let mut engine = spring.cus().engine(UnitId(1), 1);
+                // on the owning thread, inside the callin: queued, sent at its end
+                engine.show(UnitId(1), Piece(2));
+                // moved to a worker while this thread is still in the callin: the worker
+                // has no entry scope, so the operation neither queues nor reaches the engine
+                let worker = std::thread::spawn(move || {
+                    let mut engine = engine;
+                    engine.hide(UnitId(1), Piece(3));
+                });
+                assert!(worker.join().is_err(), "the worker's operation must fail");
+                assert_eq!(BATCHED.load(SeqCst), 0);
+            })
+            .unwrap();
+        assert_eq!(BATCHED.load(SeqCst), 1);
+        assert_eq!(SINGLE.load(SeqCst), 0);
     }
     #[test]
     fn incomplete_engine_operation_is_an_error() {

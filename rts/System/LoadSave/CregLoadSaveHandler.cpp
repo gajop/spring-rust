@@ -50,6 +50,7 @@
 #include "System/Exceptions.h"
 #include "System/Log/ILog.h"
 #include "Sim/Objects/DenseSlot.h"
+#include "Sim/Units/UnitChangeLog.h"
 #ifdef RECOIL_DENSE_UNIT_STATE
 #include "Sim/Units/DenseUnitState.h"
 #endif
@@ -399,6 +400,8 @@ void CCregLoadSaveHandler::LoadGame()
 		// the only job of gsc is to collect gamestate data
 		CGameStateCollector* gsc = static_cast<CGameStateCollector*>(pGSC);
 		spring::SafeDelete(gsc);
+		// the units were restored without marks: every reader starts over
+		unitChangeLog.Restored();
 		DENSE_UNIT_STATE_ONLY(recoil::dense::LogStateHash("load");)
 	}
 

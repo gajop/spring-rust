@@ -2439,7 +2439,8 @@ static void NativeSetUnitDirection(const SetUnitDirectionQuery* query, SetUnitDi
 	dir.SafeNormalize();
 	rightDir.SafeNormalize();
 
-	if (math::fabsf(dir.SqLength() - 1.0f) > float3::cmp_eps() || math::fabsf(rightDir.SqLength() - 1.0f) > float3::cmp_eps()) {
+	// (written so that a NaN, which normalising keeps, is refused too)
+	if (!(math::fabsf(dir.SqLength() - 1.0f) <= float3::cmp_eps()) || !(math::fabsf(rightDir.SqLength() - 1.0f) <= float3::cmp_eps())) {
 		result->error = MakeError(native_error::InvalidArgument, "Invalid direction vector");
 		return;
 	}
@@ -2619,17 +2620,25 @@ static void NativeSetUnitCrashing(const SetUnitCrashingQuery* query, SetUnitCras
 	result->stateChanged = (amt->aircraftState != aircraftState);
 }
 
+enum class WeaponStateSet { Set, UnknownKey, InvalidValue };
+
 // Helper function to set a single weapon state property
-static bool SetSingleWeaponState(CWeapon* weapon, const char* key, float value)
+static WeaponStateSet SetSingleWeaponState(CWeapon* weapon, const char* key, float value)
 {
 	switch (hashString(key)) {
 		case hashString("reloadState"):
-		case hashString("reloadFrame"):
-			weapon->SetReloadStatus(static_cast<int>(value));
-			break;
-		case hashString("reloadTime"):
-			weapon->reloadTime = std::max(1, static_cast<int>(value * GAME_SPEED));
-			break;
+		case hashString("reloadFrame"): {
+			int frame;
+			if (!CWeapon::ReloadFrameFrom(value, frame))
+				return WeaponStateSet::InvalidValue;
+			weapon->SetReloadStatus(frame);
+		} break;
+		case hashString("reloadTime"): {
+			int frames;
+			if (!CWeapon::ReloadTimeFrom(value, frames))
+				return WeaponStateSet::InvalidValue;
+			weapon->reloadTime = frames;
+		} break;
 		case hashString("reaimTime"):
 			weapon->reaimTime = std::max(1, static_cast<int>(value));
 			break;
@@ -2682,9 +2691,9 @@ static bool SetSingleWeaponState(CWeapon* weapon, const char* key, float value)
 			weapon->ttl = static_cast<int>(value * GAME_SPEED);
 			break;
 		default:
-			return false;
+			return WeaponStateSet::UnknownKey;
 	}
-	return true;
+	return WeaponStateSet::Set;
 }
 
 static void NativeSetUnitWeaponState(const SetUnitWeaponStateQuery* query, SetUnitWeaponStateResult* result)
@@ -2716,9 +2725,12 @@ static void NativeSetUnitWeaponState(const SetUnitWeaponStateQuery* query, SetUn
 		return;
 	}
 
-	result->success = SetSingleWeaponState(weapon, query->key, query->value);
-	if (!result->success) {
+	const WeaponStateSet set = SetSingleWeaponState(weapon, query->key, query->value);
+	result->success = set == WeaponStateSet::Set;
+	if (set == WeaponStateSet::UnknownKey) {
 		result->error = MakeError(native_error::InvalidArgument, "Unknown weapon state key");
+	} else if (set == WeaponStateSet::InvalidValue) {
+		result->error = MakeError(native_error::InvalidArgument, "Weapon state value out of range");
 	}
 }
 

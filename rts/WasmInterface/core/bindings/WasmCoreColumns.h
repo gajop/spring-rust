@@ -228,9 +228,10 @@ std::uint32_t FlyUnits(const NativeInterface& native, const std::uint8_t* ids, s
 Outcome CusOperations(const NativeInterface& native, const std::uint8_t* records, std::uint32_t count,
 	std::uint8_t* statuses);
 // Advances `cursor`; InvalidState: the history is gone; BufferOverflow: more than `capacity`
-// units (the count), the cursor as it was
+// units (the count), the cursor as it was. Only a `synced` caller reads the change log (a read
+// is part of what synced readers see, CUnitChangeLog); any other is told the history is gone.
 Outcome UnitsChanged(std::uint64_t& cursor, std::uint32_t kinds, std::uint8_t* units, std::uint8_t* unitKinds,
-	std::uint32_t capacity);
+	std::uint32_t capacity, bool synced);
 std::uint32_t GetUnitsRulesParam(const NativeInterface& native, const char* name, const std::uint8_t* ids,
 	std::uint32_t count, std::uint8_t* out, std::uint8_t* found);
 std::uint32_t NearestEnemies(const NativeInterface& native, const std::uint8_t* ids, std::uint32_t count,
@@ -241,5 +242,44 @@ std::uint32_t SetUnitsRulesParam(const NativeInterface& native, const char* name
 // The interface native modules' ColumnsApi (COLUMNS_API) runs its per-unit calls through;
 // nullptr (no game): every call answers NotAvailable.
 void SetNativeHost(const NativeInterface* native);
+
+// Whether the native module whose callin runs on this thread is synced: its ColumnsApi
+// units-changed reads the change log only then. NativeInterfaceEventClient opens one around
+// each callin; outside any, a native caller is unsynced.
+class NativeCallerScope {
+public:
+	explicit NativeCallerScope(bool synced);
+	~NativeCallerScope();
+	NativeCallerScope(const NativeCallerScope&) = delete;
+	NativeCallerScope& operator=(const NativeCallerScope&) = delete;
+private:
+	bool previous;
+};
+
+// fly-units' heading: front and right as given, each of unit length (within float3's
+// comparison epsilon) and finite, the per-unit setter's test without its normalisation;
+// NaN fails it.
+inline bool UnitLength(float x, float y, float z)
+{
+	const float d = (x * x + y * y + z * z) - 1.0f;
+	// float3::cmp_eps(), and math::fabsf's comparison, written out for NaN to fail
+	return d <= 1e-04f && d >= -1e-04f;
+}
+inline bool HeadingGiven(const float* frontRight)
+{
+	return UnitLength(frontRight[0], frontRight[1], frontRight[2]) &&
+		UnitLength(frontRight[3], frontRight[4], frontRight[5]);
+}
+// fly-units' velocity: every component finite (a non-finite one is refused)
+inline bool Finite(float value)
+{
+	std::uint32_t bits;
+	std::memcpy(&bits, &value, 4);
+	return (bits & 0x7f800000u) != 0x7f800000u;
+}
+inline bool FiniteVelocity(const float* xyz)
+{
+	return Finite(xyz[0]) && Finite(xyz[1]) && Finite(xyz[2]);
+}
 
 } // namespace recoil::wasm::core::columns

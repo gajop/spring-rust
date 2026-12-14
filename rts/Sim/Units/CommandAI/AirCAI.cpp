@@ -192,7 +192,7 @@ void CAirCAI::SlowUpdate()
 
 	// FIXME: check owner->UsingScriptMoveType() and skip rest if true?
 	AAirMoveType* myPlane = GetStrafeAirMoveType(owner);
-	Command& c = commandQue.front();
+	Command& c = commandQue.MutableFront();
 
 	switch (c.GetID()) {
 		case CMD_WAIT: {
