@@ -2,16 +2,21 @@
 
 #pragma once
 
-// Shared by the spring:columns bindings (WasmCoreColumnsBindings.cpp) and the
-// engine's direct unit access for them (WasmCoreColumnsDirect.cpp).
+// Shared by the columns calls (WasmCoreColumnsCore.cpp), which the Core Wasm
+// spring:columns bindings (WasmCoreColumnsBindings.cpp) and the native
+// interface's ColumnsApi both run, and the engine's direct unit access for them
+// (WasmCoreColumnsDirect.cpp).
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
 
 #include "Sim/Units/DenseUnitState.h"
+
+struct NativeInterface;
 
 namespace recoil::wasm::core::columns {
 
@@ -175,5 +180,66 @@ constexpr std::uint32_t PREFETCH_POINTED = 4;
 // Direct::prefetchEntry's stages 0 to 3, this many entries ahead (an entry takes a few ns,
 // a load from memory near 100).
 constexpr std::uint32_t PREFETCH_STAGES[4] = {32, 24, 16, 8};
+
+// The calls (WasmCoreColumnsCore.cpp). Arguments are checked by the caller (sizes,
+// MAX_ENTRIES); pointers are host memory of any alignment, nullptr for an optional
+// column not given. Per-unit calls go through `native` where the direct access is
+// not active.
+
+constexpr std::uint32_t MAX_ENTRIES = 1u << 20;
+// cus-operations' words per record
+constexpr std::size_t CUS_RECORD_WORDS = 10;
+
+// A count and a status (the native error codes, which Core Wasm's Status shares).
+struct Outcome {
+	std::uint32_t count;
+	std::int32_t status;
+};
+
+// The direct access for this call, or nullptr: per-unit native calls.
+const Direct* DirectNow();
+// Whether `native` has every table the per-unit calls use.
+bool Available(const NativeInterface* native);
+// Values per entry of `property` read (`set` false) or written; 0: refused.
+std::uint32_t Components(std::int32_t property, bool set);
+// The planes a read of `property` fills with the call's `arg`.
+std::uint32_t ReadComponents(std::int32_t property, std::int32_t arg);
+
+// read-units' properties in increasing order, the first plane of each and the planes in all.
+struct ReadPlan {
+	std::uint32_t fields = 0;
+	std::array<UnitColumn, LAST_PROPERTY> properties{};
+	std::array<std::uint32_t, LAST_PROPERTY> firstPlane{};
+	std::uint32_t requested = 0;
+	std::uint32_t planes = 0;
+};
+// false: a field the read refuses (unknown, set only, a command queue with per-entry args, none)
+bool PlanRead(std::uint32_t fields, bool perEntryArgs, std::int32_t arg, ReadPlan& plan);
+
+std::uint32_t GetUnits(const NativeInterface& native, UnitColumn property, const std::uint8_t* ids,
+	std::uint32_t count, const std::uint8_t* args, std::int32_t arg, std::uint8_t* planes, std::uint8_t* found);
+std::uint32_t SetUnits(const NativeInterface& native, UnitColumn property, const std::uint8_t* ids,
+	std::uint32_t count, const std::uint8_t* args, std::int32_t arg, const std::uint8_t* values, std::uint8_t* done);
+std::uint32_t ReadUnits(const NativeInterface& native, const ReadPlan& plan, const std::uint8_t* ids,
+	std::uint32_t count, const std::uint8_t* args, std::int32_t arg, std::uint8_t* out, std::uint8_t* found);
+std::uint32_t FlyUnits(const NativeInterface& native, const std::uint8_t* ids, std::uint32_t count,
+	const std::uint8_t* directions, const std::uint8_t* velocities, std::uint8_t* done);
+// NotAvailable without CusApi::Operation
+Outcome CusOperations(const NativeInterface& native, const std::uint8_t* records, std::uint32_t count,
+	std::uint8_t* statuses);
+// Advances `cursor`; InvalidState: the history is gone; BufferOverflow: more than `capacity`
+// units (the count), the cursor as it was
+Outcome UnitsChanged(std::uint64_t& cursor, std::uint32_t kinds, std::uint8_t* units, std::uint8_t* unitKinds,
+	std::uint32_t capacity);
+std::uint32_t GetUnitsRulesParam(const NativeInterface& native, const char* name, const std::uint8_t* ids,
+	std::uint32_t count, std::uint8_t* out, std::uint8_t* found);
+std::uint32_t NearestEnemies(const NativeInterface& native, const std::uint8_t* ids, std::uint32_t count,
+	const std::uint8_t* ranges, std::uint32_t options, std::uint8_t* out);
+std::uint32_t SetUnitsRulesParam(const NativeInterface& native, const char* name, const std::uint8_t* ids,
+	std::uint32_t count, const std::uint8_t* values, std::int32_t los, std::uint8_t* done);
+
+// The interface native modules' ColumnsApi (COLUMNS_API) runs its per-unit calls through;
+// nullptr (no game): every call answers NotAvailable.
+void SetNativeHost(const NativeInterface* native);
 
 } // namespace recoil::wasm::core::columns

@@ -8,8 +8,9 @@
 //! (or written) exactly as the per-unit call reads it, with that call's visibility; an entry
 //! the per-unit call would answer with an error is 0 in `out` and 0 in `found`.
 //!
-//! In Wasm the whole column is one engine call (`spring:columns`, engines after `2026.10.3101`);
-//! the native backend runs the per-unit calls.
+//! The whole column is one engine call: `spring:columns` in Wasm (engines after `2026.10.3101`),
+//! the native interface's `ColumnsApi` natively (Native API 1.28), both the same engine code.
+//! A native interface without that table (a test double) gets the per-unit calls.
 //!
 //! Bulk unit I/O for a frame's worth of units (engines after `2026.12.12`), as entity systems
 //! read and write components in bulk (structure-of-arrays snapshots) and track changes
@@ -321,7 +322,6 @@ impl<'a> ColumnArg<'a> {
             Self::Each(values) => values[i],
         }
     }
-    #[cfg(target_arch = "wasm32")]
     fn parts(self) -> (Option<&'a [i32]>, i32) {
         match self {
             Self::None => (None, 0),
@@ -341,6 +341,47 @@ impl<'call, E: Environment> Spring<'call, E> {
 
 fn invalid<T>() -> Result<T> {
     Err(ApiError::new(ErrorCode::InvalidArgument as i32))
+}
+
+/// The native interface's `ColumnsApi`: the queries and the result, as `spring:columns` answers.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) mod native {
+    use crate::{__sys as sys, ApiError, ErrorCode, Result};
+    use core::ptr::{null, null_mut};
+
+    /// The engine's table, or `None`: a native interface without it.
+    pub(crate) fn api(engine: &crate::Backend<'_>) -> Option<&'static sys::ColumnsApi> {
+        // the table is static in the engine (`COLUMNS_API`)
+        unsafe { engine.raw().as_ref()?.columns.as_ref() }
+    }
+
+    pub(crate) fn len(values: usize) -> Result<u32> {
+        u32::try_from(values).map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))
+    }
+
+    pub(crate) fn ptr<T>(values: Option<&[T]>) -> *const T {
+        values.map_or(null(), <[T]>::as_ptr)
+    }
+
+    pub(crate) fn ptr_mut<T>(values: Option<&mut [T]>) -> *mut T {
+        values.map_or(null_mut(), <[T]>::as_mut_ptr)
+    }
+
+    /// The call's count, or its error.
+    pub(crate) fn count(result: &sys::ColumnsResult) -> Result<usize> {
+        unsafe { crate::native::check_error(result.error)? };
+        Ok(result.count as usize)
+    }
+
+    /// Calls `call` with `query`; its count or error.
+    pub(crate) fn run<Q>(
+        call: unsafe extern "C" fn(*const Q, *mut sys::ColumnsResult),
+        query: &Q,
+    ) -> sys::ColumnsResult {
+        let mut result = sys::ColumnsResult::default();
+        unsafe { call(query, &mut result) };
+        result
+    }
 }
 
 fn check_shape(
@@ -440,6 +481,23 @@ impl<E: Game> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.GetUnits) {
+                let (args, arg) = arg.parts();
+                let query = crate::__sys::ColumnsUnitsQuery {
+                    property: property as i32,
+                    ids: units.as_ptr(),
+                    count: native::len(units.len())?,
+                    args: native::ptr(args),
+                    arg,
+                    values: planes.as_mut_ptr(),
+                    valueCount: native::len(planes.len())?,
+                    flags: native::ptr_mut(found),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
             let mut found = found;
             planes.fill(0);
             let mut count = 0;
@@ -477,6 +535,20 @@ impl<E: Game> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.GetUnitsRulesParam) {
+                let query = crate::__sys::ColumnsGetRulesParamQuery {
+                    name: name.as_ptr().cast(),
+                    nameBytes: native::len(name.len())?,
+                    ids: units.as_ptr(),
+                    count: native::len(units.len())?,
+                    out: out.as_mut_ptr(),
+                    found: native::ptr_mut(found),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
             let mut found = found;
             let mut count = 0;
             for (i, &unit) in units.iter().enumerate() {
@@ -711,6 +783,23 @@ impl<E: Game> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.ReadUnits) {
+                let (args, arg) = arg.parts();
+                let query = crate::__sys::ColumnsReadUnitsQuery {
+                    fields: fields.0,
+                    ids: units.as_ptr(),
+                    count: native::len(count)?,
+                    args: native::ptr(args),
+                    arg,
+                    out: out.as_mut_ptr(),
+                    outCount: native::len(out.len())?,
+                    found: native::ptr_mut(found),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
             let mut found = found;
             out.fill(0);
             let mut any = 0;
@@ -764,6 +853,23 @@ impl<E: Game> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.UnitsChanged) {
+                let query = crate::__sys::ColumnsUnitsChangedQuery {
+                    cursor,
+                    kinds,
+                    units: units.as_mut_ptr(),
+                    unitKinds: native::ptr_mut(unit_kinds),
+                    capacity: native::len(units.len())?,
+                };
+                let result = native::run(call, &query);
+                let changed = match unsafe { result.error.as_ref() } {
+                    Some(error) if error.code == ErrorCode::InvalidState as i32 => {
+                        Ok(Changed::Lost)
+                    }
+                    _ => native::count(&result).map(Changed::Units),
+                };
+                return self.0.engine.finish(changed);
+            }
             let _ = (kinds, units, unit_kinds);
             *cursor = cursor.wrapping_add(1).max(1);
             Ok(Changed::Lost)
@@ -798,6 +904,21 @@ impl<E: Synced> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.SetUnitsRulesParam) {
+                let query = crate::__sys::ColumnsSetRulesParamQuery {
+                    name: name.as_ptr().cast(),
+                    nameBytes: native::len(name.len())?,
+                    ids: units.as_ptr(),
+                    count: native::len(units.len())?,
+                    values: values.as_ptr(),
+                    los,
+                    done: native::ptr_mut(done),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
             let mut done = done;
             let mut applied = 0;
             for (i, &unit) in units.iter().enumerate() {
@@ -840,6 +961,19 @@ impl<E: Synced> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.NearestEnemies) {
+                let query = crate::__sys::ColumnsNearestEnemiesQuery {
+                    ids: units.as_ptr(),
+                    count: native::len(units.len())?,
+                    ranges: ranges.as_ptr(),
+                    options,
+                    out: out.as_mut_ptr(),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
             let mut found = 0;
             for (i, &unit) in units.iter().enumerate() {
                 out[i] = self
@@ -894,6 +1028,19 @@ impl<E: Synced> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.FlyUnits) {
+                let query = crate::__sys::ColumnsFlyUnitsQuery {
+                    ids: units.as_ptr(),
+                    count: native::len(count)?,
+                    directions: native::ptr(directions),
+                    velocities: native::ptr(velocities),
+                    done: native::ptr_mut(done),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
             let mut done = done;
             let mut applied = 0;
             for (i, &unit) in units.iter().enumerate() {
@@ -971,6 +1118,24 @@ impl<E: Synced> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.SetUnits) {
+                let (args, shared) = arg.parts();
+                let query = crate::__sys::ColumnsUnitsQuery {
+                    property: property as i32,
+                    ids: units.as_ptr(),
+                    count: native::len(units.len())?,
+                    args: native::ptr(args),
+                    arg: shared,
+                    // read only: the engine reads set-units' planes
+                    values: values.as_ptr().cast::<u32>().cast_mut(),
+                    valueCount: native::len(values.len())?,
+                    flags: native::ptr_mut(done),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
             let mut done = done;
             let mut applied = 0;
             for (i, &unit) in units.iter().enumerate() {
@@ -1041,6 +1206,24 @@ impl<E: Synced> Columns<'_, '_, E> {
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.SetUnits) {
+                let (args, shared) = arg.parts();
+                let query = crate::__sys::ColumnsUnitsQuery {
+                    property: property as i32,
+                    ids: units.as_ptr(),
+                    count: native::len(units.len())?,
+                    args: native::ptr(args),
+                    arg: shared,
+                    // read only: the engine reads set-units' planes
+                    values: values.as_ptr().cast::<u32>().cast_mut(),
+                    valueCount: native::len(values.len())?,
+                    flags: native::ptr_mut(done),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
             let mut done = done;
             let count = units.len();
             let at = |plane: usize, i: usize| values[plane * count + i];

@@ -32,6 +32,7 @@
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "WasmInterface/core/bindings/WasmCoreColumns.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
 
@@ -192,6 +193,7 @@ public:
 		nativeInterface.input = &INPUT_API;
 		nativeInterface.debugInput = &DEBUG_INPUT_API;
 		nativeInterface.cus = &CUS_API;
+		nativeInterface.columns = &COLUMNS_API;
 		nativeInterface.display = &DISPLAY_API;
 		nativeInterface.selection = &SELECTION_API;
 		nativeInterface.vfs = &VFS_API;
@@ -231,6 +233,8 @@ public:
 			LOG("[NativeApiMutant] %s", selection);
 		}
 #endif
+		// the per-unit calls of a native module's ColumnsApi
+		recoil::wasm::core::columns::SetNativeHost(&nativeInterface);
 		wasmSystem = std::make_unique<WasmInterfaceSystem>(&nativeInterface,
 			WasmRuntimeConfigForGame(), owner);
 	}
@@ -239,6 +243,7 @@ public:
 		// Stop callbacks, then let the module release resources while its shared
 		// object (and therefore its shutdown function) is still loaded.
 		UnloadEventClients();
+		recoil::wasm::core::columns::SetNativeHost(nullptr);
 	}
 
 	void UnloadEventClients() {

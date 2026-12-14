@@ -213,7 +213,6 @@ impl<E: Synced> CusEngine<E> {
         // Animation operations return nothing and call nothing back at once (an animation
         // they replace posts its AnimFinished), so they wait for the next engine call or
         // the callin's end and go together (`Authority::queue_cus`).
-        #[cfg(target_arch = "wasm32")]
         if operation <= OP_HIDE
             && let Some(owner) = self.module.owner.upgrade()
             && owner.queue_cus([

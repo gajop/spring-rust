@@ -31,6 +31,7 @@
 #include "NativeInterface/api/RulesParams.h"
 #include "NativeInterface/api/RmlUi.h"
 #include "NativeInterface/api/Cus.h"
+#include "NativeInterface/api/Columns.h"
 #include "NativeInterface/api/Selection.h"
 #include "NativeInterface/api/Sound.h"
 #include "NativeInterface/api/SyncedCtrl.h"
@@ -132,6 +133,8 @@ struct NativeInterface {
 	const ObjectRenderingApi* objectRendering;
 	const DebugInputApi* debugInput;
 	const CusApi* cus;
+	// 1.28: properties of many units a call (the Core Wasm `spring:columns` imports)
+	const ColumnsApi* columns;
 };
 
 #ifdef __cplusplus

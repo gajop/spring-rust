@@ -175,7 +175,6 @@ impl<E: Environment> ModuleContext<E> {
                 raw,
                 native_tables: unsafe { native::Tables::new(raw) },
                 gate: gate.unwrap_or_else(|| Shared::new(native_thread::Gate::new())),
-                #[cfg(target_arch = "wasm32")]
                 scopes: Cell::new(0),
                 alive: Cell::new(true),
                 error: Cell::new(None),
@@ -183,6 +182,8 @@ impl<E: Environment> ModuleContext<E> {
                 panic: Default::default(),
                 callback_failed: Default::default(),
                 jobs: Default::default(),
+                cus_queue: Default::default(),
+                cus_flush: Cell::new(None),
             }),
             environment: PhantomData,
             affinity: PhantomData,
@@ -196,14 +197,11 @@ impl<E: Environment> ModuleContext<E> {
         Self {
             owner: Shared::new_cyclic(|identity| Authority {
                 identity: identity.clone(),
-                #[cfg(target_arch = "wasm32")]
                 scopes: Cell::new(0),
                 alive: Cell::new(true),
                 error: Cell::new(None),
                 unsynced_rng: Cell::new(None),
-                #[cfg(target_arch = "wasm32")]
                 cus_queue: Default::default(),
-                #[cfg(target_arch = "wasm32")]
                 cus_flush: Cell::new(None),
             }),
             environment: PhantomData,
@@ -258,6 +256,10 @@ impl<E: Environment> Drop for ModuleContext<E> {
     }
 }
 
+/// One CUS operation's arguments: unit, instance, operation, piece, axis, target, value, then
+/// the three floats as bits (`spring:columns` `cus-operations`, `ColumnsApi::CusOperations`).
+pub(crate) type CusRecord = [u32; 10];
+
 struct Authority {
     identity: Weak<Authority>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -266,7 +268,7 @@ struct Authority {
     native_tables: native::Tables,
     #[cfg(not(target_arch = "wasm32"))]
     gate: Shared<native_thread::Gate>,
-    #[cfg(target_arch = "wasm32")]
+    /// Entry scopes open on this module (the outermost closes a callin).
     scopes: Cell<usize>,
     alive: Cell<bool>,
     error: Cell<Option<ApiError>>,
@@ -281,23 +283,24 @@ struct Authority {
     /// `cus-operations` call before the next engine call of any kind and before
     /// the callin returns, so the engine sees them in the same order among its
     /// calls as one call each.
-    #[cfg(target_arch = "wasm32")]
-    cus_queue: std::cell::RefCell<alloc::vec::Vec<spring_sdk_internal::columns::CusOperation>>,
+    cus_queue: std::cell::RefCell<alloc::vec::Vec<CusRecord>>,
     /// The flush while operations are queued. A pointer set by `queue_cus`, so that a module
     /// that never animates (a pure worker) does not import `cus-operations`.
-    #[cfg(target_arch = "wasm32")]
     cus_flush: Cell<Option<fn(&Authority)>>,
 }
 
-#[cfg(target_arch = "wasm32")]
 impl Authority {
     /// Queue a CUS operation; false (nothing queued) where a call now would not reach the
     /// engine: outside a callin, an unloaded module or a pending error.
-    pub(crate) fn queue_cus(&self, operation: spring_sdk_internal::columns::CusOperation) -> bool {
+    pub(crate) fn queue_cus(&self, operation: CusRecord) -> bool {
         if self.scopes.get() == 0 || !self.alive.get() {
             return false;
         }
         if self.error.get().is_some() {
+            return false;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.cus_operations().is_none() {
             return false;
         }
         self.cus_queue.borrow_mut().push(operation);
@@ -311,7 +314,7 @@ impl Authority {
         self.cus_flush.set(None);
         // taken: an engine callback during the call may queue its own
         let mut queued = core::mem::take(&mut *self.cus_queue.borrow_mut());
-        let sent = spring_sdk_internal::columns::cus_operations(&queued, None);
+        let sent = self.send_cus(&queued);
         // as each queued call's own `expect` would
         if sent != Ok(queued.len()) {
             panic!("CUS engine operation failed");
@@ -321,6 +324,34 @@ impl Authority {
         if queue.is_empty() {
             *queue = queued;
         }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn send_cus(&self, queued: &[CusRecord]) -> Result<usize> {
+        spring_sdk_internal::columns::cus_operations(queued, None)
+    }
+
+    /// The native interface's `ColumnsApi::CusOperations` (`queue_cus` queues only with it).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn send_cus(&self, queued: &[CusRecord]) -> Result<usize> {
+        let call = self
+            .cus_operations()
+            .ok_or_else(|| ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let query = __sys::ColumnsCusOperationsQuery {
+            records: queued.as_ptr().cast(),
+            count: columns::native::len(queued.len())?,
+            statuses: core::ptr::null_mut(),
+        };
+        columns::native::count(&columns::native::run(call, &query))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn cus_operations(
+        &self,
+    ) -> Option<
+        unsafe extern "C" fn(*const __sys::ColumnsCusOperationsQuery, *mut __sys::ColumnsResult),
+    > {
+        unsafe { self.raw.as_ref()?.columns.as_ref()?.CusOperations }
     }
 }
 
@@ -349,7 +380,6 @@ struct ActiveScope<'a> {
 impl<'a> ActiveScope<'a> {
     #[inline]
     fn enter(owner: &'a Authority) -> Self {
-        #[cfg(target_arch = "wasm32")]
         owner.scopes.set(owner.scopes.get() + 1);
         #[cfg(not(target_arch = "wasm32"))]
         let previous = ACTIVE_OWNER.with(|active| {
@@ -395,6 +425,14 @@ impl<'a> ActiveScope<'a> {
 impl Drop for ActiveScope<'_> {
     #[inline]
     fn drop(&mut self) {
+        // the outermost scope of a callin: nothing queued outlives it (sent while the
+        // scope is still open, as each queued call would have been)
+        if self.owner.scopes.get() == 1
+            && let Some(flush) = self.owner.cus_flush.get()
+        {
+            flush(self.owner);
+        }
+        self.owner.scopes.set(self.owner.scopes.get() - 1);
         #[cfg(not(target_arch = "wasm32"))]
         {
             if !self.previous.is_null() && !core::ptr::eq(self.previous, self.owner) {
@@ -403,16 +441,6 @@ impl Drop for ActiveScope<'_> {
             if !core::ptr::eq(self.previous, self.owner) {
                 ACTIVE_OWNER.with(|active| active.set(self.previous));
             }
-        }
-        #[cfg(target_arch = "wasm32")]
-        {
-            // the outermost scope of a callin: nothing queued outlives it
-            if self.owner.scopes.get() == 1
-                && let Some(flush) = self.owner.cus_flush.get()
-            {
-                flush(self.owner);
-            }
-            self.owner.scopes.set(self.owner.scopes.get() - 1);
         }
     }
 }
@@ -494,7 +522,6 @@ impl Backend<'_> {
     #[inline]
     fn check(&self) -> Result<()> {
         // queued CUS operations go before this call
-        #[cfg(target_arch = "wasm32")]
         if let Some(flush) = self.owner.cus_flush.get() {
             flush(self.owner);
         }

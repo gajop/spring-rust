@@ -15,6 +15,7 @@
 #include "NativeInterface/WasmUiVisibility.h"
 #include "WasmCoreAbi.h"
 #include "WasmCoreBindings.h"
+#include "WasmCoreColumns.h"
 
 namespace WasmUiVisibility {
 bool Active() { return false; }
@@ -760,4 +761,175 @@ TEST_CASE("Wasm cus-operations runs each operation in order and reports each", "
 
 	// without statuses
 	CHECK(UnpackI32Value(fx.Call(fx.callCus, {0x100, 1, 0})) == 1);
+}
+
+
+namespace {
+
+// The native interface's ColumnsApi through the fixture's per-unit tables, for the duration.
+struct NativeHost {
+	explicit NativeHost(Fixture& fx) { recoil::wasm::core::columns::SetNativeHost(&fx.native); }
+	~NativeHost() { recoil::wasm::core::columns::SetNativeHost(nullptr); }
+};
+
+std::int32_t Code(const ColumnsResult& result) { return result.error == nullptr ? 0 : result.error->code; }
+
+} // namespace
+
+TEST_CASE("Native columns answer as the Wasm imports do: get-units, read-units, set-units", "[wasm][columns][native]")
+{
+	Fixture fx;
+	{
+		// no game: every call refuses
+		ColumnsUnitsQuery query{};
+		ColumnsResult result{};
+		COLUMNS_API.GetUnits(&query, &result);
+		CHECK(Code(result) == static_cast<std::int32_t>(Status::NotAvailable));
+	}
+	NativeHost host(fx);
+
+	// mass, through the same per-unit call as the Wasm import, the same bytes out
+	const std::vector<std::int32_t> ids{10, 999, 11, 12};
+	fx.WriteI32s(0x100, ids);
+	const std::uint64_t packed = fx.CallGetUnits(COL_MASS, 0x100, 4, 0, 0, 0x200, 16, 0x300);
+	std::vector<std::uint32_t> values(4, 0xdeadbeef);
+	std::vector<std::uint8_t> found(4, 7);
+	ColumnsUnitsQuery get{COL_MASS, ids.data(), 4, nullptr, 0, values.data(), 4, found.data()};
+	ColumnsResult result{};
+	COLUMNS_API.GetUnits(&get, &result);
+	REQUIRE(result.error == nullptr);
+	CHECK(static_cast<std::int32_t>(result.count) == UnpackI32Value(packed));
+	CHECK(std::memcmp(values.data(), fx.Mem() + 0x200, 16) == 0);
+	CHECK(std::memcmp(found.data(), fx.Mem() + 0x300, 4) == 0);
+
+	// too small: the values it needs
+	get.valueCount = 3;
+	COLUMNS_API.GetUnits(&get, &result);
+	CHECK(Code(result) == static_cast<std::int32_t>(Status::BufferOverflow));
+	CHECK(result.count == 4);
+	get.property = 21; // set only
+	get.valueCount = 64;
+	COLUMNS_API.GetUnits(&get, &result);
+	CHECK(Code(result) == static_cast<std::int32_t>(Status::InvalidArgument));
+
+	// read-units: mass and two queue entries, the same planes and found bits
+	const std::vector<std::int32_t> readIds{10, 999, 12};
+	fx.WriteI32s(0x100, readIds);
+	const std::int32_t fields = (1 << COL_MASS) | (1 << COL_COMMAND_QUEUE);
+	const std::uint32_t planes = 1 + 21;
+	const std::uint64_t read = fx.Call(fx.callRead,
+		{fields, 0x100, 3, 0, 2, 0x400, static_cast<std::int32_t>(planes * 3 * 4), 0x2000});
+	std::vector<std::uint32_t> out(planes * 3, 0xdeadbeef);
+	std::vector<std::uint32_t> bits(3, 0xdeadbeef);
+	ColumnsReadUnitsQuery readQuery{static_cast<std::uint32_t>(fields), readIds.data(), 3, nullptr, 2, out.data(),
+		planes * 3, bits.data()};
+	COLUMNS_API.ReadUnits(&readQuery, &result);
+	REQUIRE(result.error == nullptr);
+	CHECK(static_cast<std::int32_t>(result.count) == UnpackI32Value(read));
+	CHECK(std::memcmp(out.data(), fx.Mem() + 0x400, planes * 3 * 4) == 0);
+	CHECK(std::memcmp(bits.data(), fx.Mem() + 0x2000, 12) == 0);
+	readQuery.outCount = 4;
+	COLUMNS_API.ReadUnits(&readQuery, &result);
+	CHECK(Code(result) == static_cast<std::int32_t>(Status::BufferOverflow));
+	CHECK(result.count == planes * 3);
+
+	// set-units: the setter with each entry's weapon and value, in order
+	gWeaponWrites.clear();
+	const std::vector<std::int32_t> weapons{2, 1, 3};
+	const std::vector<float> frames{300.0f, 301.0f, 302.0f};
+	std::vector<std::uint8_t> done(3, 7);
+	const std::vector<std::int32_t> setIds{10, 999, 11};
+	std::vector<std::uint32_t> frameBits(3);
+	std::memcpy(frameBits.data(), frames.data(), 12);
+	ColumnsUnitsQuery set{COL_WEAPON_RELOAD_FRAME, setIds.data(), 3, weapons.data(), 0, frameBits.data(), 3,
+		done.data()};
+	COLUMNS_API.SetUnits(&set, &result);
+	REQUIRE(result.error == nullptr);
+	CHECK(result.count == 2);
+	CHECK(done == std::vector<std::uint8_t>{1, 0, 1});
+	REQUIRE(gWeaponWrites.size() == 3);
+	CHECK(gWeaponWrites[0].weapon == 2);
+	CHECK(gWeaponWrites[2].value == 302.0f);
+}
+
+TEST_CASE("Native columns answer as the Wasm imports do: fly, rules params, nearest, changed, cus", "[wasm][columns][native]")
+{
+	Fixture fx;
+	NativeHost host(fx);
+	ColumnsResult result{};
+
+	gDirections.clear();
+	gVelocities.clear();
+	const std::vector<std::int32_t> ids{10, 999};
+	const std::vector<float> directions{0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+	const std::vector<float> velocities{3.0f, 4.0f, 0.5f, 0.5f, -1.0f, -1.0f};
+	std::vector<std::uint8_t> done(2, 7);
+	ColumnsFlyUnitsQuery fly{ids.data(), 2, directions.data(), velocities.data(), done.data()};
+	COLUMNS_API.FlyUnits(&fly, &result);
+	REQUIRE(result.error == nullptr);
+	CHECK(result.count == 1);
+	CHECK(done == std::vector<std::uint8_t>{1 | 4, 0});
+	REQUIRE(gDirections.size() == 2);
+	CHECK(gDirections[0].values[2] == 1.0f);
+	REQUIRE(gVelocities.size() == 2);
+	CHECK(gVelocities[0].values[1] == 0.5f);
+	fly.directions = nullptr;
+	fly.velocities = nullptr;
+	COLUMNS_API.FlyUnits(&fly, &result);
+	CHECK(Code(result) == static_cast<std::int32_t>(Status::InvalidArgument));
+
+	gRules.clear();
+	const std::string name = "fleet_group";
+	const std::vector<std::int32_t> ruleIds{10, 999, 11};
+	const std::vector<float> ruleValues{1.0f, 2.0f, 3.5f};
+	std::vector<std::uint8_t> ruleDone(3, 7);
+	ColumnsSetRulesParamQuery rules{name.data(), static_cast<std::uint32_t>(name.size()), ruleIds.data(), 3,
+		ruleValues.data(), 4, ruleDone.data()};
+	COLUMNS_API.SetUnitsRulesParam(&rules, &result);
+	REQUIRE(result.error == nullptr);
+	CHECK(result.count == 2);
+	CHECK(ruleDone == std::vector<std::uint8_t>{1, 0, 1});
+	REQUIRE(gRules.size() == 3);
+	CHECK(gRules[2].name == "fleet_group");
+	CHECK(gRules[2].los == 4);
+
+	gNearest.clear();
+	const std::vector<std::int32_t> nearIds{10, 999, 11};
+	const std::vector<float> ranges{500.0f, 600.0f, 700.0f};
+	std::vector<std::int32_t> enemies(3, 7);
+	ColumnsNearestEnemiesQuery nearest{nearIds.data(), 3, ranges.data(), 1, enemies.data()};
+	COLUMNS_API.NearestEnemies(&nearest, &result);
+	REQUIRE(result.error == nullptr);
+	CHECK(result.count == 1);
+	CHECK(enemies == std::vector<std::int32_t>{20, -1, -1});
+	CHECK(gNearest.size() == 3);
+
+	// without the engine's change log: the history is lost, the cursor moves on
+	std::uint64_t cursor = 0;
+	std::vector<std::int32_t> changed(16);
+	ColumnsUnitsChangedQuery changes{&cursor, 31, changed.data(), nullptr, 16};
+	COLUMNS_API.UnitsChanged(&changes, &result);
+	CHECK(Code(result) == static_cast<std::int32_t>(Status::InvalidState));
+	CHECK(cursor != 0);
+
+	gCusOperations.clear();
+	std::vector<std::uint32_t> records;
+	for (const std::int32_t unit : {10, 999, 998, 11}) {
+		const float values[3] = {1.5f, 2.5f, 3.5f};
+		std::uint32_t f[3];
+		std::memcpy(f, values, sizeof(f));
+		for (const std::uint32_t word : {std::uint32_t(unit), 7u, 2u, 4u, 1u, 0u, 0u, f[0], f[1], f[2]})
+			records.push_back(word);
+	}
+	std::vector<std::int32_t> statuses(4, 7);
+	ColumnsCusOperationsQuery cus{records.data(), 4, statuses.data()};
+	COLUMNS_API.CusOperations(&cus, &result);
+	REQUIRE(result.error == nullptr);
+	CHECK(result.count == 2);
+	REQUIRE(gCusOperations.size() == 4);
+	CHECK(gCusOperations[0].third == 3.5f);
+	CHECK(statuses[0] == 0);
+	CHECK(statuses[1] == 10);
+	CHECK(statuses[2] != 0);
+	CHECK(statuses[3] == 0);
 }
