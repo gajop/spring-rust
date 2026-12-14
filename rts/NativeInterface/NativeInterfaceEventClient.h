@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "NativeInterface.h"
+#include "NativeCallAuthority.h"
 #include "NativeInterface/api/Callins.h"
 #include "Sim/Units/Scripts/NativeUnitScript.h"
 #include "System/EventClient.h"
@@ -248,6 +249,9 @@ public:
 	bool IsInitialized() const { return m_initialized; }
 	bool IsMenuModule() const { return m_menuModule; }
 	bool IsUiModule() const;
+	// this module and a callin, as NativeCallAuthority judges them (INVOKE_NATIVE_FOR)
+	NativeCallAuthority::Module AuthorityModule() const;
+	static NativeCallAuthority::Call AuthorityCall(bool syncedInvocation);
 	void ActivateMenu(const std::string& message);
 	void ActivateGame();
 	void* ContextOwner() const { return const_cast<NativeInterfaceEventClient*>(this); }
@@ -444,6 +448,7 @@ public:
 	void GameProgress(int gameFrame) override;
 	void StockpileChanged(const CUnit* unit, const CWeapon* weapon, int oldCount) override;
 	void CollectGarbage(bool forced) override;
+	void CollectSimulationGarbage() override;
 	void Pong(uint8_t pingTag, const spring_time pktSendTime, const spring_time pktRecvTime) override;
 
 	// Special events (not part of CEventClient)
@@ -502,6 +507,7 @@ private:
 	bool m_loggedNativeError = false;
 	bool m_shuttingDown = false;
 	const char* m_nativeScope = nullptr;
+	bool m_allEnvironments = false;
 
 	void HandleNativeCallError(const char* callin, const Error& error);
 

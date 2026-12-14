@@ -396,7 +396,11 @@ class CEventClient
 		virtual void DrawLoadScreen();
 		virtual void LoadProgress(const std::string& msg, const bool replace_lastline);
 
+		// A local collection (the local cadence, idle time, a forced one): `forced` as asked.
 		virtual void CollectGarbage(bool forced) {}
+		// The simulation's collection, at the same point of every frame on every peer
+		// (CEventHandler::CollectSimulationGarbage): where synced modules collect, and only there.
+		virtual void CollectSimulationGarbage() {}
 		virtual void DbgTimingInfo(DbgTimingInfoType type, const spring_time start, const spring_time end) {}
 		virtual void Pong(uint8_t pingTag, const spring_time pktSendTime, const spring_time pktRecvTime) {}
 		virtual void MetalMapChanged(const int x, const int z) {}

@@ -9,6 +9,7 @@
 #include "System/Object.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Projectiles/ProjectileParams.h"
+#include "Sim/Weapons/WeaponFrames.h"
 #include "Sim/Weapons/WeaponTarget.h"
 #include "System/float3.h"
 
@@ -52,6 +53,8 @@ public:
 	// off reload, held to an int's range.
 	int ReloadDelay() const;
 	int ReloadDeadline() const;
+	// Move the last aim `frames` into the past (forceAim), held to an int's range.
+	void ForceAim(int frames) { lastAimedFrame = WeaponFrames::ForcedAimFrame(lastAimedFrame, frames); }
 	// An API's reload frame, and reload time in seconds as frames (at least 1), as ints:
 	// false where the value is not finite or its int would be out of range.
 	static bool ReloadFrameFrom(float frame, int& out);
@@ -248,10 +251,9 @@ protected:
 	SWeaponTarget currentTarget;
 	float3 currentTargetPos;
 
-	// the target as NoteTarget last saw it
-	int notedTargetType = Target_None;
-	int notedTargetID = -1;
-	float3 notedTargetPos;
+	// the target as NoteTarget last saw it; none on a new or restored weapon (not saved), so its
+	// first NoteTarget marks: a reader that read the restored target hears of its first change
+	WeaponFrames::NotedTarget notedTarget;
 
 	// projectiles that are on the way to our interception zone
 	// (eg. nuke toward a repulsor, or missile toward a shield)

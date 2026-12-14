@@ -403,6 +403,64 @@ mod tests {
         assert_eq!(BATCHED.load(SeqCst), 1);
         assert_eq!(SINGLE.load(SeqCst), 0);
     }
+    #[repr(transparent)]
+    struct SyncError(sys::Error);
+    unsafe impl Sync for SyncError {}
+    static DENIED: SyncError = SyncError(sys::Error {
+        code: ErrorCode::PermissionDenied as i32,
+        message: c"Columns call needs a synced callin".as_ptr(),
+    });
+    static REFUSED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    static REFUSED_SINGLE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    /// A CusOperations the engine refuses in this callin (an unsynced one of an All module).
+    unsafe extern "C" fn refused(
+        _: *const sys::ColumnsCusOperationsQuery,
+        result: *mut sys::ColumnsResult,
+    ) {
+        REFUSED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        unsafe { (*result).error = &DENIED.0 };
+    }
+    unsafe extern "C" fn refused_single(
+        _: *const sys::CusOperationQuery,
+        result: *mut sys::CusOperationResult,
+    ) {
+        REFUSED_SINGLE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        unsafe { (*result).completed = 1 };
+    }
+
+    /// Where the engine refuses the batch (the empty call it is asked once per callin), each
+    /// operation is its own call, as without the table: nothing queued, nothing fails.
+    #[test]
+    fn a_callin_the_engine_refuses_the_batch_sends_each_operation() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let cus = sys::CusApi {
+            Operation: Some(refused_single),
+            ..Default::default()
+        };
+        let columns = sys::ColumnsApi {
+            CusOperations: Some(refused),
+            ..Default::default()
+        };
+        let interface = sys::NativeInterface {
+            cus: &cus,
+            columns: &columns,
+            ..Default::default()
+        };
+        let context = unsafe { ModuleContext::<All>::from_native(&interface) }.unwrap();
+        for _ in 0..2 {
+            context
+                .with_spring(|spring| {
+                    let mut engine = spring.cus().engine(UnitId(1), 1);
+                    engine.show(UnitId(1), Piece(2));
+                    engine.hide(UnitId(1), Piece(3));
+                })
+                .unwrap();
+        }
+        // asked once per callin; every operation went on its own
+        assert_eq!(REFUSED.load(SeqCst), 2);
+        assert_eq!(REFUSED_SINGLE.load(SeqCst), 4);
+    }
+
     static SHORT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     /// A CusOperations that applies none of what it is sent.
     unsafe extern "C" fn short(

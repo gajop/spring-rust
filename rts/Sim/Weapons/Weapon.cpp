@@ -116,9 +116,7 @@ CR_REG_METADATA(CWeapon, (
 
 	CR_MEMBER(currentTarget),
 	CR_MEMBER(currentTargetPos),
-	CR_IGNORED(notedTargetType),
-	CR_IGNORED(notedTargetID),
-	CR_IGNORED(notedTargetPos),
+	CR_IGNORED(notedTarget),
 
 	CR_MEMBER(incomingProjectileIDs),
 
@@ -397,7 +395,8 @@ bool CWeapon::CanCallAimingScript(bool validAngle) const {
 	RECOIL_DETAILED_TRACY_ZONE;
 	constexpr float maxAimOffset = 0.93969262078590838405410927732473; // math::cos(20.0f * math::DEG_TO_RAD);
 
-	bool ret = (gs->frameNum >= (lastAimedFrame + reaimTime));
+	// (in 64 bits: a reaim time an int holds still overflows the sum)
+	bool ret = WeaponFrames::ReaimDue(gs->frameNum, lastAimedFrame, reaimTime);
 
 	ret |= (wantedDir.dot(lastRequestedDir) <= weaponDef->maxFireAngle);
 	ret |= (wantedDir.dot(lastRequestedDir) <= maxAimOffset);
@@ -700,15 +699,10 @@ void CWeapon::NoteTarget()
 	if (type == Target_Intercept && currentTarget.intercept != nullptr)
 		id = currentTarget.intercept->id;
 	// a unit target's position follows the unit every frame: not part of the change;
-	// any other position is compared exactly, as a reader reads it (float3's == allows
-	// a relative tolerance)
+	// any other position is compared exactly (NotedTarget::Note)
 	const float3 pos = (type == Target_Unit) ? ZeroVector : currentTargetPos;
-	if (type == notedTargetType && id == notedTargetID && pos.binarySame(notedTargetPos))
-		return;
-	notedTargetType = type;
-	notedTargetID = id;
-	notedTargetPos = pos;
-	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponTargets);
+	if (notedTarget.Note(type, id, pos))
+		unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponTargets);
 }
 
 

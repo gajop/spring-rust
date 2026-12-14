@@ -25,8 +25,13 @@ extern "C" {
 // moved on). NotAvailable: the engine is not running a game. PermissionDenied:
 // a synced-only call (set-units, fly-units, set-units-rules-param,
 // nearest-enemies, cus-operations; the Wasm imports a synced module alone may
-// link) made outside a synced native module's callin, refused before it does
-// anything.
+// link) made outside a synced invocation, refused before it does anything. A
+// synced invocation is a callin of a synced native module, or a synced callin
+// (one the engine also sends synced Wasm worlds, made in the simulation's
+// order) of a module loaded for every environment (All, a legacy DLL) while
+// the simulation does not overlap rendering; units-changed answers likewise.
+// An empty cus-operations call (count 0) does nothing and answers whether this
+// callin may send them: the SDK asks it once per callin before it batches.
 // ============================================================================
 
 struct ColumnsResult {

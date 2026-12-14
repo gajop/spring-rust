@@ -184,6 +184,7 @@ impl<E: Environment> ModuleContext<E> {
                 jobs: Default::default(),
                 cus_queue: Default::default(),
                 cus_flush: Cell::new(None),
+                cus_batch: Cell::new(None),
             }),
             environment: PhantomData,
             affinity: PhantomData,
@@ -294,6 +295,11 @@ struct Authority {
     /// The flush while operations are queued. A pointer set by `queue_cus`, so that a module
     /// that never animates (a pure worker) does not import `cus-operations`.
     cus_flush: Cell<Option<fn(&Authority)>>,
+    /// Whether this callin may send `CusOperations` (asked once per callin, with an empty
+    /// call: the engine grants it to synced invocations alone); where not, each operation is
+    /// its own `spring:cus` call, as with a host without the call.
+    #[cfg(not(target_arch = "wasm32"))]
+    cus_batch: Cell<Option<bool>>,
 }
 
 impl Authority {
@@ -307,7 +313,7 @@ impl Authority {
             return false;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if self.cus_operations().is_none() {
+        if !self.may_batch_cus() {
             return false;
         }
         self.cus_queue.borrow_mut().push(operation);
@@ -362,6 +368,18 @@ impl Authority {
             statuses: core::ptr::null_mut(),
         };
         columns::native::count(&columns::native::run(call, &query))
+    }
+
+    /// Whether the engine takes `CusOperations` in this callin: there, and granted (an empty
+    /// call, which does nothing, answers it), asked once per callin.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn may_batch_cus(&self) -> bool {
+        if let Some(may) = self.cus_batch.get() {
+            return may;
+        }
+        let may = self.send_cus(&[]) == Ok(0);
+        self.cus_batch.set(Some(may));
+        may
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -446,6 +464,11 @@ impl ActiveScope<'_> {
     #[inline]
     fn leave(&self) {
         self.owner.scopes.set(self.owner.scopes.get() - 1);
+        // the next callin asks again whether it may batch
+        #[cfg(not(target_arch = "wasm32"))]
+        if self.owner.scopes.get() == 0 {
+            self.owner.cus_batch.set(None);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             if !self.previous.is_null() && !core::ptr::eq(self.previous, self.owner) {

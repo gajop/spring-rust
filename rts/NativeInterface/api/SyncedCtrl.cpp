@@ -2622,7 +2622,8 @@ static void NativeSetUnitCrashing(const SetUnitCrashingQuery* query, SetUnitCras
 
 enum class WeaponStateSet { Set, UnknownKey, InvalidValue };
 
-// Helper function to set a single weapon state property
+// Helper function to set a single weapon state property. An integer the float cannot give
+// (NaN, infinite, beyond an int) is InvalidValue, nothing changed.
 static WeaponStateSet SetSingleWeaponState(CWeapon* weapon, const char* key, float value)
 {
 	switch (hashString(key)) {
@@ -2661,39 +2662,70 @@ static WeaponStateSet SetSingleWeaponState(CWeapon* weapon, const char* key, flo
 		case hashString("autoTargetRangeBoost"):
 			weapon->autoTargetRangeBoost = std::max(0.0f, value);
 			break;
-		case hashString("burst"):
-			weapon->salvoSize = static_cast<int>(value);
-			break;
-		case hashString("burstRate"):
-			weapon->salvoDelay = static_cast<int>(value * GAME_SPEED);
-			break;
-		case hashString("windup"):
-			weapon->salvoWindup = static_cast<int>(value * GAME_SPEED);
-			break;
-		case hashString("projectiles"):
-			weapon->projectilesPerShot = static_cast<int>(value);
-			break;
-		case hashString("salvoLeft"):
-			weapon->salvoLeft = static_cast<int>(value);
-			break;
-		case hashString("nextSalvo"):
-			weapon->nextSalvo = static_cast<int>(value);
-			break;
+		case hashString("burst"): {
+			int number;
+			if (!CWeapon::ReloadFrameFrom(value, number))
+				return WeaponStateSet::InvalidValue;
+			weapon->salvoSize = number;
+		} break;
+		case hashString("burstRate"): {
+			int frames;
+			if (!CWeapon::ReloadFrameFrom(value * GAME_SPEED, frames))
+				return WeaponStateSet::InvalidValue;
+			weapon->salvoDelay = frames;
+		} break;
+		case hashString("windup"): {
+			int frames;
+			if (!CWeapon::ReloadFrameFrom(value * GAME_SPEED, frames))
+				return WeaponStateSet::InvalidValue;
+			weapon->salvoWindup = frames;
+		} break;
+		case hashString("projectiles"): {
+			int number;
+			if (!CWeapon::ReloadFrameFrom(value, number))
+				return WeaponStateSet::InvalidValue;
+			weapon->projectilesPerShot = number;
+		} break;
+		case hashString("salvoLeft"): {
+			int number;
+			if (!CWeapon::ReloadFrameFrom(value, number))
+				return WeaponStateSet::InvalidValue;
+			weapon->salvoLeft = number;
+		} break;
+		case hashString("nextSalvo"): {
+			int number;
+			if (!CWeapon::ReloadFrameFrom(value, number))
+				return WeaponStateSet::InvalidValue;
+			weapon->nextSalvo = number;
+		} break;
 		case hashString("aimReady"):
 			weapon->SetAngleGood(value != 0.0f);
 			break;
-		case hashString("forceAim"):
-			weapon->lastAimedFrame -= static_cast<int>(value > 0.0f ? value : weapon->reaimTime);
-			break;
-		case hashString("avoidFlags"):
-			weapon->avoidFlags = static_cast<int>(value);
-			break;
-		case hashString("collisionFlags"):
-			weapon->collisionFlags = static_cast<int>(value);
-			break;
-		case hashString("ttl"):
-			weapon->ttl = static_cast<int>(value * GAME_SPEED);
-			break;
+		case hashString("forceAim"): {
+			// frames into the past (a value of 0 or less: the reaim time)
+			int frames = weapon->reaimTime;
+			if (value > 0.0f && !CWeapon::ReloadFrameFrom(value, frames))
+				return WeaponStateSet::InvalidValue;
+			weapon->ForceAim(frames);
+		} break;
+		case hashString("avoidFlags"): {
+			int number;
+			if (!CWeapon::ReloadFrameFrom(value, number))
+				return WeaponStateSet::InvalidValue;
+			weapon->avoidFlags = number;
+		} break;
+		case hashString("collisionFlags"): {
+			int number;
+			if (!CWeapon::ReloadFrameFrom(value, number))
+				return WeaponStateSet::InvalidValue;
+			weapon->collisionFlags = number;
+		} break;
+		case hashString("ttl"): {
+			int frames;
+			if (!CWeapon::ReloadFrameFrom(value * GAME_SPEED, frames))
+				return WeaponStateSet::InvalidValue;
+			weapon->ttl = frames;
+		} break;
 		default:
 			return WeaponStateSet::UnknownKey;
 	}

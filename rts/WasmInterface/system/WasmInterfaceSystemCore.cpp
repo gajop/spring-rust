@@ -271,9 +271,13 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	// Lua message bridges use the same boolean to select one side, so keep
 	// those targeted. The generated environment mask still decides whether a
 	// particular callin exists in either world.
+	// CollectGarbage is targeted too: `synced` is the simulation's collection, for the synced
+	// worlds alone; the local one (idle time, the GC setting) reaches the others.
+	const bool syncedGarbage = synced && callin == CoreCallinOf("CollectGarbage");
 	const bool broadcastSyncedEvent = synced &&
 		callin != CoreCallinOf("HandleLuaCall") &&
-		callin != CoreCallinOf("HandleLuaMsg");
+		callin != CoreCallinOf("HandleLuaMsg") &&
+		!syncedGarbage;
 
 	const auto hasRenderSubscriber = [this](WasmCoreCallin id) {
 		return renderSubscribers[static_cast<std::size_t>(id)].load(std::memory_order_relaxed) ||
@@ -304,7 +308,9 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	}
 
 	const auto deferBroadcast = [&] {
-		if (!onSimThread || !broadcastSyncedEvent)
+		// (the simulation's collection, on the simulation thread, is the overlapping render
+		// thread's collection too: replayed there for the other worlds, as before)
+		if (!onSimThread || !(broadcastSyncedEvent || syncedGarbage))
 			return;
 
 		if (hasRenderSubscriber(callin) ||
@@ -418,7 +424,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 
 	const CoreSubscriberIndex& subscribers = system->Subscribers();
 	const CoreSubscriberIndex::CallinRoute& route = subscribers.Route(callin);
-	const std::uint32_t allowedStandalone = onSimThread ? 0u : standaloneBits;
+	const std::uint32_t allowedStandalone = (onSimThread || syncedGarbage) ? 0u : standaloneBits;
 	const std::uint32_t reachable =
 		route.environmentMask & (eventBits | allowedStandalone);
 	if (reachable == 0) {

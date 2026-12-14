@@ -2493,7 +2493,10 @@ static bool SetSingleUnitWeaponState(lua_State* L, CWeapon* weapon, int index)
 				weapon->reloadTime = frames;
 		} break;
 		case hashString("reaimTime"): {
-			weapon->reaimTime = std::max(1, lua_toint(L, index + 1));
+			// frames; a number an int cannot hold is ignored (the native setter's helper)
+			int frames;
+			if (CWeapon::ReloadFrameFrom(lua_tofloat(L, index + 1), frames))
+				weapon->reaimTime = std::max(1, frames);
 		} break;
 
 		case hashString("accuracy"): {
@@ -2540,8 +2543,11 @@ static bool SetSingleUnitWeaponState(lua_State* L, CWeapon* weapon, int index)
 		} break;
 
 		case hashString("forceAim"): {
-			// move into the past by default s.t. Weapon::CallAimingScript runs the callin next Update
-			weapon->lastAimedFrame -= luaL_optint(L, index + 1, weapon->reaimTime);
+			// move into the past by default s.t. Weapon::CallAimingScript runs the callin next Update;
+			// a number an int cannot hold is ignored
+			int frames = weapon->reaimTime;
+			if (lua_isnoneornil(L, index + 1) || CWeapon::ReloadFrameFrom(lua_tofloat(L, index + 1), frames))
+				weapon->ForceAim(frames);
 		} break;
 
 		case hashString("avoidFlags"): {

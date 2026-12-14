@@ -40,7 +40,8 @@ bool ILoadSaveHandler::CreateSave(
 
 	ls->SaveInfo(gameSetup->mapName, gameSetup->mapName);
 	ls->SaveGame(saveFile);
-	LOG("[ILoadSaveHandler::%s] saved game to file \"%s\"", __func__, saveFile.c_str());
+	// (a creg save completes on a thread of its own: SaveFileWriter logs when it is in place)
+	LOG("[ILoadSaveHandler::%s] saving game to file \"%s\"", __func__, saveFile.c_str());
 	delete ls;
 	return true;
 }

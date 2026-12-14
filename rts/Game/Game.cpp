@@ -2279,6 +2279,8 @@ void CGame::SimFrame() {
 			SCOPED_TIMER("Sim::GameFrame");
 			spring::frame_stage::Measure measure(spring::frame_stage::Stage::GameFrame);
 
+			// synced modules collect here every frame, whatever the local GC setting
+			eventHandler.CollectSimulationGarbage();
 			// keep garbage-collection rate tied to sim-speed
 			// (fixed 30Hz gc is not enough while catching up)
 			if (luaGCControl == 0)
