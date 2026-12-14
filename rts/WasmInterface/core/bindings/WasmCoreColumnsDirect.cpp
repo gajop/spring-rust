@@ -36,6 +36,7 @@
 #include "Sim/Units/DenseUnitState.h"
 #include "System/SpringHash.h"
 #include "System/Sync/SyncChecker.h"
+#include "System/Threading/ThreadPool.h"
 #endif
 
 namespace recoil::wasm::core::columns {
@@ -533,90 +534,132 @@ std::uint8_t FlyVelocity(std::size_t slot, const float3& v)
 
 // The marked units of a fly-units call, in slot order: the velocities, then the headings in
 // lanes of SpinLanes::N (CSolidObject::ForcedSpin's values, recoil::dense::Spin), stored in
-// the records and synced one hash per record, in slot order.
+// the records and synced one hash per lane pass of records, in slot order. The passes touch
+// disjoint records and entries, so they run on the worker threads; each keeps its own lanes
+// and hash, and the hashes go to the sync checker afterwards in pass order, the same values
+// in the same order whatever the threads did.
+struct FlyValues {
+	std::int32_t id;
+	float axes[9];
+	std::int32_t heading;
+	float points[6];
+};
+struct FlyPass {
+	recoil::dense::SpinLanes lanes;
+	std::uint32_t slot[recoil::dense::SpinLanes::N];
+	FlyValues written[recoil::dense::SpinLanes::N];
+	std::uint32_t used;
+	std::uint32_t hash;
+};
+
+void FlyPassRun(FlyPass& pass, const std::uint32_t* order, std::size_t first, std::size_t n, std::size_t total,
+	const std::uint8_t* ids, const Planes& heading, bool headings, const Planes& velocity, bool velocities,
+	std::uint8_t* status)
+{
+	using recoil::dense::SpinLanes;
+	auto& lanes = pass.lanes;
+	std::size_t used = 0;
+	for (std::size_t k = first; k < first + n; ++k) {
+		if (k + SLOT_AHEAD < total)
+			PrefetchSlot(order[k + SLOT_AHEAD]);
+		const std::uint32_t slot = order[k];
+		const std::uint32_t e = slotWalk.entry[slot];
+		if (velocities)
+			status[e] |= FlyVelocity(slot, float3(velocity.GetF32(0, e), velocity.GetF32(1, e), velocity.GetF32(2, e)));
+		if (!headings)
+			continue;
+		const float3 front(heading.GetF32(0, e), heading.GetF32(1, e), heading.GetF32(2, e));
+		const float3 right(heading.GetF32(3, e), heading.GetF32(4, e), heading.GetF32(5, e));
+		// the caller normalised them (set-unit-direction normalises first, then refuses these)
+		if (math::fabsf(front.SqLength() - 1.0f) > float3::cmp_eps() ||
+			math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
+			status[e] |= FLY_REFUSED;
+			continue;
+		}
+		const auto& record = recoil::dense::unitRecords[slot];
+		const float3 pos = record.pos.value;
+		const float3 relMid = record.relMid.value;
+		const float3 relAim = record.relAim.value;
+		for (int c = 0; c < 3; ++c) {
+			lanes.front[c][used] = front[c];
+			lanes.right[c][used] = right[c];
+			lanes.pos[c][used] = pos[c];
+			lanes.relMid[c][used] = relMid[c];
+			lanes.relAim[c][used] = relAim[c];
+		}
+		pass.slot[used++] = slot;
+	}
+	recoil::dense::Spin(lanes, used);
+	for (std::size_t j = 0; j < used; ++j) {
+		const std::uint32_t slot = pass.slot[j];
+		const std::uint32_t e = slotWalk.entry[slot];
+		auto& record = recoil::dense::unitRecords[slot];
+		FlyValues& values = pass.written[j];
+		std::memcpy(&values.id, ids + std::size_t(e) * 4, sizeof(values.id));
+		for (int c = 0; c < 3; ++c) {
+			values.axes[0 + c] = lanes.front[c][j];
+			values.axes[3 + c] = lanes.right[c][j];
+			values.axes[6 + c] = lanes.up[c][j];
+			values.points[0 + c] = lanes.mid[c][j];
+			values.points[3 + c] = lanes.aim[c][j];
+		}
+		values.heading = lanes.heading[j];
+		const short h = static_cast<short>(lanes.heading[j]);
+		static_assert(sizeof(SyncedFloat3) == sizeof(float3) && sizeof(SyncedSshort) == sizeof(short));
+		std::memcpy(static_cast<void*>(&record.front.value), values.axes + 0, sizeof(float3));
+		std::memcpy(static_cast<void*>(&record.right.value), values.axes + 3, sizeof(float3));
+		std::memcpy(static_cast<void*>(&record.up.value), values.axes + 6, sizeof(float3));
+		std::memcpy(static_cast<void*>(&record.heading.value), &h, sizeof(short));
+		std::memcpy(static_cast<void*>(&record.mid.value), values.points + 0, sizeof(float3));
+		std::memcpy(static_cast<void*>(&record.aim.value), values.points + 3, sizeof(float3));
+		status[e] |= FLY_HEADING;
+	}
+	pass.used = static_cast<std::uint32_t>(used);
+	// one value per lane pass, its records in slot order: each unit and the 16 values
+	// ForcedSpin syncs
+	static_assert(sizeof(FlyValues) == 68, "no padding in the hashed bytes");
+	// (the void* overload by name: LiteHash(written, n) would hash the pointer, a
+	// `const T&` with T the pointer type)
+#ifdef SYNCCHECK
+	pass.hash = (used != 0) ? spring::LiteHash(static_cast<const void*>(pass.written),
+		static_cast<std::uint32_t>(used * sizeof(FlyValues))) : 0;
+#endif
+}
+
+// Lane passes of a fly-units call one worker takes at a time; fewer than two such chunks run
+// on the calling thread
+constexpr int FLY_PASSES_PER_TASK = 4;
+
 void FlySlots(const std::uint8_t* ids, const Planes& heading, bool headings, const Planes& velocity,
 	bool velocities, std::uint8_t* status)
 {
 	using recoil::dense::SpinLanes;
-	static SpinLanes lanes;
-	static std::uint32_t laneSlot[SpinLanes::N];
+	static std::vector<FlyPass> passes;
 	slotWalk.Take();
 	const std::vector<std::uint32_t>& order = slotWalk.order;
-	for (std::size_t first = 0; first < order.size(); first += SpinLanes::N) {
-		const std::size_t n = std::min(SpinLanes::N, order.size() - first);
-		std::size_t used = 0;
-		for (std::size_t k = first; k < first + n; ++k) {
-			if (k + SLOT_AHEAD < order.size())
-				PrefetchSlot(order[k + SLOT_AHEAD]);
-			const std::uint32_t slot = order[k];
-			const std::uint32_t e = slotWalk.entry[slot];
-			if (velocities)
-				status[e] |= FlyVelocity(slot, float3(velocity.GetF32(0, e), velocity.GetF32(1, e), velocity.GetF32(2, e)));
-			if (!headings)
-				continue;
-			const float3 front(heading.GetF32(0, e), heading.GetF32(1, e), heading.GetF32(2, e));
-			const float3 right(heading.GetF32(3, e), heading.GetF32(4, e), heading.GetF32(5, e));
-			// the caller normalised them (set-unit-direction normalises first, then refuses these)
-			if (math::fabsf(front.SqLength() - 1.0f) > float3::cmp_eps() ||
-				math::fabsf(right.SqLength() - 1.0f) > float3::cmp_eps()) {
-				status[e] |= FLY_REFUSED;
-				continue;
-			}
-			const auto& record = recoil::dense::unitRecords[slot];
-			const float3 pos = record.pos.value;
-			const float3 relMid = record.relMid.value;
-			const float3 relAim = record.relAim.value;
-			for (int c = 0; c < 3; ++c) {
-				lanes.front[c][used] = front[c];
-				lanes.right[c][used] = right[c];
-				lanes.pos[c][used] = pos[c];
-				lanes.relMid[c][used] = relMid[c];
-				lanes.relAim[c][used] = relAim[c];
-			}
-			laneSlot[used++] = slot;
-		}
-		recoil::dense::Spin(lanes, used);
-		struct Values {
-			std::int32_t id;
-			float axes[9];
-			std::int32_t heading;
-			float points[6];
-		};
-		static Values written[SpinLanes::N];
-		for (std::size_t j = 0; j < used; ++j) {
-			const std::uint32_t slot = laneSlot[j];
-			const std::uint32_t e = slotWalk.entry[slot];
-			auto& record = recoil::dense::unitRecords[slot];
-			Values& values = written[j];
-			std::memcpy(&values.id, ids + std::size_t(e) * 4, sizeof(values.id));
-			for (int c = 0; c < 3; ++c) {
-				values.axes[0 + c] = lanes.front[c][j];
-				values.axes[3 + c] = lanes.right[c][j];
-				values.axes[6 + c] = lanes.up[c][j];
-				values.points[0 + c] = lanes.mid[c][j];
-				values.points[3 + c] = lanes.aim[c][j];
-			}
-			values.heading = lanes.heading[j];
-			const short h = static_cast<short>(lanes.heading[j]);
-			static_assert(sizeof(SyncedFloat3) == sizeof(float3) && sizeof(SyncedSshort) == sizeof(short));
-			std::memcpy(static_cast<void*>(&record.front.value), values.axes + 0, sizeof(float3));
-			std::memcpy(static_cast<void*>(&record.right.value), values.axes + 3, sizeof(float3));
-			std::memcpy(static_cast<void*>(&record.up.value), values.axes + 6, sizeof(float3));
-			std::memcpy(static_cast<void*>(&record.heading.value), &h, sizeof(short));
-			std::memcpy(static_cast<void*>(&record.mid.value), values.points + 0, sizeof(float3));
-			std::memcpy(static_cast<void*>(&record.aim.value), values.points + 3, sizeof(float3));
-			if (recoil::dense::CheckEnabled())
-				recoil::dense::CheckSpin(lanes, j, values.id);
-			status[e] |= FLY_HEADING;
+	const std::size_t count = (order.size() + SpinLanes::N - 1) / SpinLanes::N;
+	if (passes.size() < count)
+		passes.resize(count);
+	const auto run = [&](int p) {
+		const std::size_t first = std::size_t(p) * SpinLanes::N;
+		FlyPassRun(passes[p], order.data(), first, std::min(SpinLanes::N, order.size() - first), order.size(), ids,
+			heading, headings, velocity, velocities, status);
+	};
+	if (count >= std::size_t(2 * FLY_PASSES_PER_TASK)) {
+		for_mt_chunk(0, static_cast<int>(count), run, FLY_PASSES_PER_TASK);
+	} else {
+		for (std::size_t p = 0; p < count; ++p)
+			run(static_cast<int>(p));
+	}
+	for (std::size_t p = 0; p < count; ++p) {
+		const FlyPass& pass = passes[p];
+		if (recoil::dense::CheckEnabled()) {
+			for (std::size_t j = 0; j < pass.used; ++j)
+				recoil::dense::CheckSpin(pass.lanes, j, pass.written[j].id);
 		}
 #ifdef SYNCCHECK
-		// one value per lane pass, its records in slot order: each unit and the 16 values
-		// ForcedSpin syncs
-		static_assert(sizeof(Values) == 68, "no padding in the hashed bytes");
-		// (the void* overload by name: LiteHash(written, n) would hash the pointer, a
-		// `const T&` with T the pointer type)
-		if (used != 0)
-			CSyncChecker::Sync(spring::LiteHash(static_cast<const void*>(written), static_cast<std::uint32_t>(used * sizeof(Values))));
+		if (pass.used != 0)
+			CSyncChecker::Sync(pass.hash);
 #endif
 	}
 }
