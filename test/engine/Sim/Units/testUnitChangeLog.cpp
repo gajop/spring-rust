@@ -194,3 +194,30 @@ TEST_CASE("UnitChangeLog's span bounds a read before it walks", "[unit-change-lo
 	// nothing since: nothing to walk
 	CHECK(log.Span(log.Head(), CUnitChangeLog::All) == 0);
 }
+
+TEST_CASE("UnitChangeLog: a denied read's cursor 0 never skips a later change", "[unit-change-log]")
+{
+	CUnitChangeLog log;
+	log.Init();
+	std::uint64_t synced = 0;
+	Collect(log, synced, CUnitChangeLog::All);
+	log.Mark(3, CUnitChangeLog::Commands);
+	REQUIRE(Collect(log, synced, CUnitChangeLog::All).units == std::vector<std::int32_t>{3});
+
+	// one reader, a synced read (consumed to the head), then a denied local one: the reserved
+	// 0 (UnitsChanged), then one change, then a synced read again
+	std::uint64_t cursor = synced;
+	cursor = 0;
+	log.Mark(4, CUnitChangeLog::States);
+	// lost (read everything, which includes unit 4), and a cursor from the log
+	CHECK(Collect(log, cursor, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
+	log.Mark(5, CUnitChangeLog::States);
+	CHECK(Collect(log, cursor, CUnitChangeLog::All).units == std::vector<std::int32_t>{5});
+
+	// a restore in place of the change: lost as well
+	cursor = 0;
+	log.Restored();
+	CHECK(Collect(log, cursor, CUnitChangeLog::All).status == CUnitChangeLog::Read::Lost);
+	log.Mark(6, CUnitChangeLog::States);
+	CHECK(Collect(log, cursor, CUnitChangeLog::All).units == std::vector<std::int32_t>{6});
+}

@@ -308,9 +308,12 @@ struct Authority {
 
 impl Authority {
     /// Queue a CUS operation; false (nothing queued) where a call now would not reach the
-    /// engine: outside a callin, an unloaded module or a pending error.
+    /// engine: an unloaded module or a pending error. Called only through
+    /// [`ModuleRef::with_active_owner`], whose check is the one that this thread is inside one
+    /// of the module's callins (not repeated here).
     pub(crate) fn queue_cus(&self, operation: CusRecord) -> bool {
-        if !CUS_BATCHING || self.scopes.get() == 0 || !self.alive.get() {
+        debug_assert!(self.scopes.get() != 0, "queue_cus outside a callin");
+        if !CUS_BATCHING || !self.alive.get() {
             return false;
         }
         if self.error.get().is_some() {

@@ -52,6 +52,8 @@ ALLOWED = frozenset(
         ("rts/Sim/Units/Unit.cpp", "CUnit::ScriptCloak", "isCloaked"),
         ("rts/Sim/Weapons/Weapon.cpp", "CWeapon::SetAngleGood", "angleGood"),
         ("rts/Sim/Weapons/Weapon.cpp", "CWeapon::SetReloadStatus", "reloadStatus"),
+        # a stunned frame in the parallel unit pass; CUnitHandler::UpdateUnits marks after it
+        ("rts/Sim/Weapons/Weapon.cpp", "CWeapon::HoldReloadUnmarked", "reloadStatus"),
         # UnitDef's own fields of the same names
         ("rts/Sim/Units/UnitDef.cpp", "UnitDef::UnitDef", "fireState"),
         ("rts/Sim/Units/UnitDef.cpp", "UnitDef::UnitDef", "moveState"),
@@ -72,11 +74,13 @@ class Token:
 
 
 def digit_separator(source: str, i: int) -> bool:
-    """Whether the apostrophe at `i` separates digits: inside a token that starts with a digit."""
+    """Whether the apostrophe at `i` separates digits: inside a preprocessing number, a token
+    that starts with a digit or with a dot and a digit (`1'000`, `.1'25f`)."""
     j = i
     while j > 0 and (source[j - 1].isalnum() or source[j - 1] in "_.'"):
         j -= 1
-    return j < i and source[j].isdigit() and i + 1 < len(source) and source[i + 1].isalnum()
+    number = source[j].isdigit() or (source[j] == "." and j + 1 < i and source[j + 1].isdigit())
+    return j < i and number and i + 1 < len(source) and source[i + 1].isalnum()
 
 
 def strip(source: str) -> tuple[str, list[tuple[int, str]]]:
@@ -112,7 +116,8 @@ def strip(source: str) -> tuple[str, list[tuple[int, str]]]:
             while j < n and source[j] != c and source[j] != "\n":
                 j += 2 if source[j] == "\\" else 1
             out.append(" 0 ")
-            i = j + 1
+            # an unterminated spelling ends at the line's end: the newline stays (line numbers)
+            i = j + 1 if j < n and source[j] == c else j
         else:
             out.append(c)
             i += 1

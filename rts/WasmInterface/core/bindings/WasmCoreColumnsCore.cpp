@@ -525,7 +525,8 @@ std::uint32_t FlyUnits(const NativeInterface& native, const std::uint8_t* ids, s
 			// the units lie apart in memory: start loading the ones a few entries on
 			if (i + PREFETCH_UNIT < count)
 				access->prefetch(Load(ids, i + PREFETCH_UNIT), 0);
-			if (i + PREFETCH_POINTED < count)
+			// (the move type's lines: only a velocity reads them)
+			if (velocities != nullptr && i + PREFETCH_POINTED < count)
 				access->prefetch(Load(ids, i + PREFETCH_POINTED), 1);
 		}
 		std::array<float, 6> frontRight{};
@@ -622,10 +623,12 @@ Outcome UnitsChanged(std::uint64_t& cursor, std::uint32_t kinds, std::uint8_t* u
 	std::uint32_t capacity, bool synced)
 {
 	// an unsynced caller leaves the log untouched: its reads would change how later marks
-	// merge, which synced readers see; told so before any work
+	// merge, which synced readers see; told so before any work. Its cursor is 0, which no
+	// log issues: the next read that may read the log starts afresh (Lost), and so sees
+	// every change after it (a made-up cursor could equal a later head and skip a change)
 	const Direct* access = synced ? DirectNow() : nullptr;
 	if (access == nullptr) {
-		cursor = cursor + 1;
+		cursor = 0;
 		return {0, static_cast<std::int32_t>(Status::InvalidState)};
 	}
 	// the caller's arrays need not be aligned: collect here, then copy. No more distinct

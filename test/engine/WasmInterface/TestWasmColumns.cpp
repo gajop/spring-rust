@@ -636,9 +636,10 @@ TEST_CASE("Wasm units-changed reports a lost history without the engine's change
 	std::memcpy(fx.Mem() + 0x100, &start, 8);
 	const std::uint64_t packed = fx.Call(fx.callChanged, {0x100, 31, 0x200, 0x300, 16});
 	CHECK(UnpackStatus(packed) == static_cast<std::int32_t>(Status::InvalidState));
-	std::uint64_t cursor = 0;
+	std::uint64_t cursor = 1;
 	std::memcpy(&cursor, fx.Mem() + 0x100, 8);
-	CHECK(cursor != 0);
+	// 0, which no log issues: the next read starts afresh
+	CHECK(cursor == 0);
 }
 
 TEST_CASE("Wasm nearest-enemies runs the per-unit query without the engine's direct access", "[wasm][columns]")
@@ -914,13 +915,13 @@ TEST_CASE("Native columns answer as the Wasm imports do: fly, rules params, near
 	CHECK(enemies == std::vector<std::int32_t>{20, -1, -1});
 	CHECK(gNearest.size() == 3);
 
-	// without the engine's change log: the history is lost, the cursor moves on
-	std::uint64_t cursor = 0;
+	// without the engine's change log: the history is lost, the cursor the reserved 0
+	std::uint64_t cursor = 9;
 	std::vector<std::int32_t> changed(16);
 	ColumnsUnitsChangedQuery changes{&cursor, 31, changed.data(), nullptr, 16};
 	COLUMNS_API.UnitsChanged(&changes, &result);
 	CHECK(Code(result) == static_cast<std::int32_t>(Status::InvalidState));
-	CHECK(cursor != 0);
+	CHECK(cursor == 0);
 
 	gCusOperations.clear();
 	std::vector<std::uint32_t> records;
@@ -1130,7 +1131,7 @@ TEST_CASE("Only synced callers read the change log; others are told it is lost",
 	CHECK(wasmRead(WasmEnvironment::RulesSynced) == std::pair{static_cast<std::int32_t>(Status::Ok), std::uint64_t(42)});
 	CHECK(gChangedReads == 1);
 	for (const WasmEnvironment unsynced : {WasmEnvironment::RulesUnsynced, WasmEnvironment::GaiaUnsynced}) {
-		CHECK(wasmRead(unsynced).first == static_cast<std::int32_t>(Status::InvalidState));
+		CHECK(wasmRead(unsynced) == std::pair{static_cast<std::int32_t>(Status::InvalidState), std::uint64_t(0)});
 		CHECK(gChangedReads == 1);
 	}
 
@@ -1141,7 +1142,9 @@ TEST_CASE("Only synced callers read the change log; others are told it is lost",
 	// outside a synced native module's callin
 	COLUMNS_API.UnitsChanged(&changes, &result);
 	CHECK(Code(result) == static_cast<std::int32_t>(Status::InvalidState));
+	CHECK(cursor == 0);
 	CHECK(gChangedReads == 1);
+	cursor = 7;
 	{
 		recoil::wasm::core::columns::NativeCallerScope unsynced(false);
 		COLUMNS_API.UnitsChanged(&changes, &result);
@@ -1244,9 +1247,9 @@ TEST_CASE("units-changed answers a drawing module on the render thread without t
 	SimRenderBridge::detail::renderSnapshot = nullptr;
 	SimRenderBridge::detail::running.store(false);
 	CHECK(UnpackStatus(packed) == static_cast<std::int32_t>(Status::InvalidState));
-	std::uint64_t cursor = 0;
+	std::uint64_t cursor = 1;
 	std::memcpy(&cursor, fx.Mem() + 0x100, 8);
-	CHECK(cursor == start + 1);
+	CHECK(cursor == 0);
 	// and the synced readers' log was never asked
 	CHECK(gChangedReads == 0);
 }

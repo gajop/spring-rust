@@ -64,6 +64,16 @@ class Refused(unittest.TestCase):
         self.assertIn(":4:", bad[0])
         # a character literal after a prefix is still one
         self.assert_refused("void F(CUnit* u) { wchar_t c = L'='; u->moveState = 1; }")
+        # a fraction with a leading dot: both writes, each on its own line
+        bad = found("void F(CUnit* u, float n)\n{\n\tif (n > .1'25f) u->fireState = 2;\n\tu->moveState = 1;\n}\n")
+        self.assertEqual(len(bad), 2, bad)
+        self.assertIn(":3:", bad[0])
+        self.assertIn(":4:", bad[1])
+
+    def test_an_unterminated_literal_keeps_line_numbers(self):
+        bad = found("void F(CUnit* u)\n{\n\tint c = 'x;\n\tu->moveState = 1;\n}\n")
+        self.assertEqual(len(bad), 1, bad)
+        self.assertIn(":4:", bad[0])
 
     def test_macros(self):
         self.assert_refused("#define SET(u) \\\n\t(u)->fireState = 0\nvoid F() {}\n")

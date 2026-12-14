@@ -3,7 +3,8 @@
 # unit slot; OFF is the engine without it. Builds the Linux engine with its tests
 # for each and runs them; tools/ci/dense_check_results.py judges the runs from
 # ctest's exit status and JUnit report: every test passes except testCreg, which
-# fails without the option too and must report the same creg holes for both.
+# fails without the option too and must report the same creg holes for both, exactly the
+# reviewed ones in tools/ci/creg-holes.txt (ARM64, a single run, is held to that file).
 name: Dense unit state
 # Runs on pushes and pull requests that touch the option's files (workflow_dispatch
 # needs the file on the default branch).
@@ -52,6 +53,7 @@ on:
       - 'rts/System/SimRenderCensus.h'
       - 'test/engine/Sim/Misc/testQuadField.cpp'
       - 'tools/ci/dense_check_results.py'
+      - 'tools/ci/creg-holes.txt'
       - '.github/workflows/dense-unit-state.yml'
   pull_request:
     paths:
@@ -96,6 +98,7 @@ on:
       - 'rts/System/SimRenderCensus.h'
       - 'test/engine/Sim/Misc/testQuadField.cpp'
       - 'tools/ci/dense_check_results.py'
+      - 'tools/ci/creg-holes.txt'
       - '.github/workflows/dense-unit-state.yml'
 jobs:
   build-and-test:
@@ -124,7 +127,7 @@ jobs:
             echo $? > check-$s.status
             set -e
           done
-          python3 tools/ci/dense_check_results.py \
+          python3 tools/ci/dense_check_results.py --holes tools/ci/creg-holes.txt \
             OFF=check-OFF.status:build-dense-OFF/test/ctest-junit.xml \
             ON=check-ON.status:build-dense-ON/test/ctest-junit.xml
       - name: Test logs
@@ -159,8 +162,10 @@ jobs:
           ./docker-build-v2/build.sh --arch arm64 --compile --build-dir build-arm64-dense-ON linux --target check > check-arm64.log 2>&1
           echo $? > check-arm64.status
           set -e
-          # as on x86: every test passes, testCreg reports upstream creg holes as a plain failure
-          python3 tools/ci/dense_check_results.py ARM64=check-arm64.status:build-arm64-dense-ON/test/ctest-junit.xml
+          # as on x86: every test passes, testCreg reports exactly the reviewed creg holes as
+          # a plain failure (one report has no OFF to compare with: the baseline file is the pair)
+          python3 tools/ci/dense_check_results.py --holes tools/ci/creg-holes.txt \
+            ARM64=check-arm64.status:build-arm64-dense-ON/test/ctest-junit.xml
       - name: Test logs
         if: always()
         uses: actions/upload-artifact@v4

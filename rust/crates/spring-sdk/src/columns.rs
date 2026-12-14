@@ -392,14 +392,12 @@ fn unit_length(v: crate::Float3) -> bool {
     (-1e-4..=1e-4).contains(&d)
 }
 
-/// fly-units' velocity test: every component finite, and the speed the engine derives from
-/// them (the root of `x*x + y*y + z*z`) too, as the engine tests it.
+/// fly-units' velocity test, the engine's (`FiniteVelocity`): the squared length is finite
+/// only where every component is (an infinity squares to one, a NaN stays NaN) and the speed
+/// the engine derives from it (its root) is.
 #[cfg(not(target_arch = "wasm32"))]
 fn finite_velocity(v: crate::Float3) -> bool {
-    v.x.is_finite()
-        && v.y.is_finite()
-        && v.z.is_finite()
-        && (v.x * v.x + v.y * v.y + v.z * v.z).is_finite()
+    (v.x * v.x + v.y * v.y + v.z * v.z).is_finite()
 }
 
 fn check_shape(
@@ -842,8 +840,9 @@ impl<E: Game> Columns<'_, '_, E> {
     /// The distinct units with a change of a `kinds` kind ([`change`]) since `cursor` (0
     /// before the first call; it moves on), into `units` and, if given, what changed into
     /// `unit_kinds` (the same length). More changed units than `units` holds is an error with
-    /// the cursor left as it was. A backend without the engine's log answers
-    /// [`Changed::Lost`]: read everything again.
+    /// the cursor left as it was. A backend without the engine's log, or a caller that may not
+    /// read it, answers [`Changed::Lost`] with the cursor 0: read everything again; the next
+    /// read that may read the log is Lost too, and starts the cursor afresh.
     pub fn units_changed(
         &self,
         cursor: &mut u64,
@@ -891,7 +890,8 @@ impl<E: Game> Columns<'_, '_, E> {
                 return self.0.engine.finish(changed);
             }
             let _ = (kinds, units, unit_kinds);
-            *cursor = cursor.wrapping_add(1).max(1);
+            // 0, which no log issues: a later read with the log starts afresh
+            *cursor = 0;
             Ok(Changed::Lost)
         }
     }

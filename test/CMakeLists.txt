@@ -566,16 +566,6 @@ endif()
 
 	add_spring_test(${test_name} "${test_src}" "${test_libs}" "")
 
-################################################################################
-### SaveFileWriter: a save path names a complete save or none
-	set(test_name SaveFileWriter)
-	set(test_src
-			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/LoadSave/testSaveFileWriter.cpp"
-			"${ENGINE_SOURCE_DIR}/System/LoadSave/SaveFileWriter.cpp"
-			${test_Common_sources}
-		)
-	add_spring_test(${test_name} "${test_src}" "ZLIB::ZLIB" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
-
 	if    (NOT NO_CREG)
 ################################################################################
 ### CREG

@@ -674,7 +674,12 @@ mod tests {
         let _ = std::panic::take_hook();
         // the scope closed both times: outside a callin nothing queues (the call goes to the
         // engine at once), and the next callin runs and queues as the first did
-        assert!(!context.owner.queue_cus(crate::CusRecord::default()));
+        let module = context.with_spring(|spring| spring.module_ref()).unwrap();
+        assert!(
+            module
+                .with_active_owner(|owner| owner.queue_cus(crate::CusRecord::default()))
+                .is_none()
+        );
         context
             .with_spring(|spring| assert_eq!(spring.engine.owner.scopes.get(), 1))
             .unwrap();

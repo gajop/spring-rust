@@ -455,13 +455,21 @@ void CUnitHandler::UpdateUnits()
 		}, 1, 64);
 	}
 
+	// the stunned units' reload marks, in unit order on this thread, all before the first
+	// event below: a callback reading the change log finds every reload this pass moved
+	for (size_t i = 0; i < activeUnitCount; ++i) {
+		if ((physicalStateChanges[i] & CUnit::RELOADS_HELD) != 0)
+			unitChangeLog.Mark(activeUnits[i]->id, CUnitChangeLog::WeaponStates);
+	}
+
 	// sent in unit order; flipping the changed bits back gives the previous state
 	for (size_t i = 0; i < activeUnitCount; ++i) {
-		if (physicalStateChanges[i] == 0)
+		const unsigned int changed = physicalStateChanges[i] & ~CUnit::RELOADS_HELD;
+		if (changed == 0)
 			continue;
 
 		CUnit* unit = activeUnits[i];
-		unit->SendPhysicalStateEvents(unit->physicalState ^ physicalStateChanges[i]);
+		unit->SendPhysicalStateEvents(unit->physicalState ^ changed);
 	}
 }
 

@@ -160,15 +160,45 @@ def read(path: str) -> str | None:
         return None
 
 
+def baseline(path: str) -> list[str] | None:
+    """The reviewed holes: one normalised line each, `#` comments and blank lines left out."""
+    text = read(path)
+    if text is None:
+        return None
+    return sorted(line for line in text.splitlines() if line.strip() and not line.startswith("#"))
+
+
+def against(runs: list[Run], holes: list[str]) -> list[str]:
+    """Each run's holes are exactly the reviewed ones: a single run has no pair to differ from."""
+    problems = []
+    for run in runs:
+        if run.holes != holes:
+            if extra := sorted(set(run.holes) - set(holes)):
+                problems.append(f"{run.name}: creg holes not in the baseline: {extra}")
+            if gone := sorted(set(holes) - set(run.holes)):
+                problems.append(f"{run.name}: baseline creg holes not reported: {gone}")
+    return problems
+
+
 def main(argv: list[str]) -> int:
     runs = []
-    for arg in argv[1:]:
+    args = argv[1:]
+    holes = None
+    if len(args) >= 2 and args[0] == "--holes":
+        holes = baseline(args[1])
+        if holes is None:
+            print(f"creg holes baseline {args[1]} unreadable")
+            return 1
+        args = args[2:]
+    for arg in args:
         name, _, paths = arg.partition("=")
         status_path, _, report_path = paths.partition(":")
         run = judge(name, read(status_path), read(report_path))
         print(f"{name}: {len(run.tests)} tests, creg holes {len(run.holes)}, problems {len(run.problems)}")
         runs.append(run)
     problems = compare(runs)
+    if holes is not None:
+        problems += against(runs, holes)
     for problem in problems:
         print(problem)
     return 1 if problems or not runs else 0

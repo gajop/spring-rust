@@ -324,7 +324,8 @@ pub enum Changed {
     /// This many units, in the first entries of the output.
     Units(usize),
     /// The history is gone (the first call, a new game, too many changes): every unit may
-    /// have changed. The cursor moved on.
+    /// have changed. The cursor is the log's head, or 0 where the log may not be read
+    /// (the next read starts afresh).
     Lost,
 }
 

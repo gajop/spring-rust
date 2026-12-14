@@ -89,6 +89,21 @@ class Results(unittest.TestCase):
         )
         self.assertTrue(any("did not run" in p for p in judged(("ON", "8", report(passed("testA"), truncated)))))
 
+    def test_a_single_run_is_held_to_the_baseline(self):
+        base = [dense.normalise(HOLE.strip())]
+        alone = dense.judge("ARM64", "8", report(passed("testA"), creg()))
+        self.assertEqual(dense.compare([alone]) + dense.against([alone], base), [])
+        # one more ordinary hole, the sections otherwise fine: no pair to differ from, the
+        # baseline catches it
+        extra = HOLE + "  Missing member(s) in class CArm, after x, ~4 byte(s)\n"
+        more = dense.judge("ARM64", "8", report(passed("testA"), creg(extra)))
+        self.assertEqual(dense.compare([more]), [])
+        self.assertTrue(any("not in the baseline" in p for p in dense.against([more], base)))
+        # the checked-in baseline is this branch's real output's holes
+        output = (HERE / "testdata" / "creg-runtime-output.txt").read_text()
+        real = sorted(dense.normalise(h) for h in dense.HOLE.findall(output))
+        self.assertEqual(dense.baseline(str(HERE / "creg-holes.txt")), real)
+
     def test_the_creg_failure_needs_its_diagnostic(self):
         quiet = report(passed("testA"), creg(holes="assertion failed\n"))
         self.assertTrue(any("without its missing-member" in p for p in judged(("ON", "8", quiet))))

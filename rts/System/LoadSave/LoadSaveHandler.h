@@ -47,9 +47,6 @@ protected:
 	std::string scriptText;
 	std::string mapName;
 	std::string modName;
-	// the request may replace an existing save (`-y`): kept through to where the save is
-	// published (a save that finishes later must not replace one that appeared meanwhile)
-	bool overwrite = false;
 };
 
 

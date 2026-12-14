@@ -724,14 +724,13 @@ unsigned int CUnit::UpdateState()
 	flankingBonusMobility += flankingBonusMobilityAdd;
 
 	if (IsStunned()) {
-		// paralyzed weapons shouldn't reload
-		for (CWeapon* w: weapons) {
-			// a change of the reload frame, as any (CWeapon::SetReloadStatus); held at the last frame
-			if (w->reloadStatus != std::numeric_limits<int>::max())
-				w->SetReloadStatus(w->reloadStatus + 1);
-		}
+		// paralyzed weapons shouldn't reload; held at the last frame. A change of the reload
+		// frame as any, but marked by CUnitHandler::UpdateUnits after the parallel pass
+		bool held = false;
+		for (CWeapon* w: weapons)
+			held |= w->HoldReloadUnmarked();
 
-		return eventBits;
+		return eventBits | (held ? RELOADS_HELD : 0u);
 	}
 
 	restTime += 1;

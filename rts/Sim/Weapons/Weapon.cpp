@@ -755,6 +755,14 @@ int CWeapon::ReloadDeadline() const
 	return static_cast<int>(std::clamp<std::int64_t>(frame, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
 }
 
+bool CWeapon::HoldReloadUnmarked()
+{
+	if (reloadStatus == std::numeric_limits<int>::max())
+		return false;
+	reloadStatus += 1;
+	return true;
+}
+
 void CWeapon::SetReloadStatus(int frame)
 {
 	if (reloadStatus == frame)

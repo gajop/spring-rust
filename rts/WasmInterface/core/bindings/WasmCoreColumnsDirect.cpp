@@ -391,11 +391,13 @@ std::uint8_t Fly(std::int32_t unitID, const float* heading, const float* velocit
 		auto* moveType = unit->UsingScriptMoveType()
 			? static_cast<CScriptMoveType*>(unit->moveType)
 			: dynamic_cast<CScriptMoveType*>(unit->moveType);
-		if (moveType != nullptr && FiniteVelocity(velocity)) {
-			const float3 v(velocity[0], velocity[1], velocity[2]);
+		const float3 v(velocity[0], velocity[1], velocity[2]);
+		// one squared length: the finiteness test (FiniteVelocity) and the speed compared
+		const float sq = v.SqLength();
+		if (moveType != nullptr && Finite(sq)) {
 			const float4& speed = unit->speed;
 			if (SameBits(moveType->velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) &&
-				SameBits(speed.w, v.Length())) {
+				SameBits(speed.w, math::sqrt(sq))) {
 				// SetVelocity would store these same values
 				flags |= FLY_VELOCITY_KEPT;
 			} else {
@@ -532,15 +534,19 @@ static_assert(std::is_same_v<decltype(&CUnit::SetVelocity), void (CWorldObject::
 std::uint8_t FlyVelocity(std::size_t slot, const float3& v)
 {
 	auto& record = recoil::dense::unitRecords[slot];
-	if (record.scriptMove == 0 || !FiniteVelocity(&v.x))
+	// one squared length for the finiteness test (FiniteVelocity's) and the speed
+	// (float3::Length is math::sqrt(SqLength()): the same bits)
+	const float sq = v.SqLength();
+	if (record.scriptMove == 0 || !Finite(sq))
 		return FLY_REFUSED;
+	const float length = math::sqrt(sq);
 	float3& velVec = record.scriptVelocity.value;
 	float4& speed = record.speed.value;
-	if (SameBits(velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) && SameBits(speed.w, v.Length()))
+	if (SameBits(velVec, v) && SameBits(float3(speed.x, speed.y, speed.z), v) && SameBits(speed.w, length))
 		return FLY_VELOCITY_KEPT;
 	velVec = v;
 	speed = velVec;
-	speed.w = velVec.Length();
+	speed.w = length;
 	return FLY_VELOCITY;
 }
 

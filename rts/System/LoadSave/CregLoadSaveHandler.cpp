@@ -6,7 +6,6 @@
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "ExternalAI/EngineOutHandler.h"
 #include "CregLoadSaveHandler.h"
-#include "SaveFileWriter.h"
 #include "Map/ReadMap.h"
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
@@ -310,24 +309,23 @@ void CCregLoadSaveHandler::SaveGame(const std::string& path)
 		}
 
 		{
-			// written beside the save as a partial file, renamed into place only once every
-			// gzip call succeeded (SaveFileWriter): the save path names a complete save or none
-			// each job its own partial file; two saves to one name both write, and the first
-			// to finish is published, the other refused unless it may overwrite
-			SaveFileWriter::Job job = SaveFileWriter::Open(dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE), overwrite);
+			gzFile file = gzopen(dataDirsAccess.LocateFile(path, FileQueryFlags::WRITE).c_str(), "wb5");
 
-			if (job.file == nullptr) {
+			if (file == nullptr) {
 				LOG_L(L_ERROR, "[LSH::%s] could not open save-file", __func__);
 				return;
 			}
 
 			std::string data = oss.str();
-			std::function<void(SaveFileWriter::Job&&, std::string&&)> func = [](SaveFileWriter::Job&& job, std::string&& data) {
-				SaveFileWriter::Finish(job, data);
+			std::function<void(gzFile, std::string&&)> func = [](gzFile file, std::string&& data) {
+				gzwrite(file, data.c_str(), data.size());
+				gzflush(file, Z_FINISH);
+				gzclose(file);
 			};
 
+			// gzFile is just a plain typedef (struct gzFile_s {}* gzFile), can be copied
 			// need to keep a reference to the future around or its destructor will block
-			ThreadPool::AddExtJob(std::move(std::async(std::launch::async, std::move(func), std::move(job), std::move(data))));
+			ThreadPool::AddExtJob(std::move(std::async(std::launch::async, std::move(func), file, std::move(data))));
 		}
 
 		//FIXME add lua state

@@ -79,8 +79,11 @@ public:
 	virtual void Update();
 	virtual void SlowUpdate();
 	// per-frame state that only depends on the unit itself, safe to run in parallel;
-	// returns the physical state bits whose events still have to be sent
+	// returns the physical state bits whose events still have to be sent, and
+	// RELOADS_HELD where a stunned unit's reloads moved on (the change log is marked by the
+	// caller, on the simulation thread in unit order: workers never mark)
 	unsigned int UpdateState();
+	static constexpr unsigned int RELOADS_HELD = 1u << 31;
 
 	const SolidObjectDef* GetDef() const override { return ((const SolidObjectDef*) unitDef); }
 

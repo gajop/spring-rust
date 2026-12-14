@@ -21,8 +21,8 @@ extern "C" {
 // imports. Pointers are borrowed for the call. A result's `error` is null on
 // success, else InvalidArgument (a shape or argument the call refuses),
 // BufferOverflow (`count` is how many values, or for units-changed units, the
-// call needs) or InvalidState (units-changed: the history is gone; the cursor
-// moved on). NotAvailable: the engine is not running a game. PermissionDenied:
+// call needs) or InvalidState (units-changed: the history is gone or may not be
+// read here; the cursor is 0, which the log never issues). NotAvailable: the engine is not running a game. PermissionDenied:
 // a synced-only call (set-units, fly-units, set-units-rules-param,
 // nearest-enemies, cus-operations; the Wasm imports a synced module alone may
 // link) made outside a synced invocation, refused before it does anything. A
@@ -116,9 +116,10 @@ struct ColumnsNearestEnemiesQuery {
 
 // units-changed: the distinct units with a change of a `kinds` kind since
 // `*cursor` (0 before the first call; advanced) into `units` and, unless null,
-// what changed into `unitKinds`, at most `capacity`. Only inside a synced native
-// module's callin; elsewhere (and after a savegame loads) InvalidState, the log
-// untouched and the cursor moved on.
+// what changed into `unitKinds`, at most `capacity`. Only in a synced invocation
+// (above); elsewhere InvalidState, the log untouched and the cursor 0: the next
+// read in a synced invocation is InvalidState too and starts afresh. After a
+// savegame loads, InvalidState with a fresh cursor from the log.
 struct ColumnsUnitsChangedQuery {
 	uint64_t* cursor;
 	uint32_t kinds;

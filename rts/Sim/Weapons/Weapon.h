@@ -48,6 +48,9 @@ public:
 	// change (CUnitChangeLog).
 	void SetAngleGood(bool good);
 	void SetReloadStatus(int frame);
+	// A stunned frame: the reload one frame later (held at the last frame), without the change
+	// log's mark, for a parallel pass whose caller marks; whether it changed.
+	bool HoldReloadUnmarked();
 	// The reload after a shot in frames, reloadTime / the owner's reloadSpeed truncated (as an
 	// int: a delay an int cannot hold, or none, is INT_MAX), and the frame a shot fired now comes
 	// off reload, held to an int's range.
