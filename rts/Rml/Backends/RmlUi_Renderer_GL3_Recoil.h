@@ -140,6 +140,8 @@ private:
 	std::unordered_map<std::string, Shader::IProgramObject*> game_programs;
 	int game_program_count = 0;
 	Rml::Vector2f pointer = {-1e6f, -1e6f};
+	// What the engine had bound to the second texture unit, from a frame's first game filter to its end.
+	int texture1_backup = -1;
 
 	void RenderBlur(float sigma, const Gfx::FramebufferData& source_destination, const Gfx::FramebufferData& temp, Rml::Rectanglei window_flipped);
 

@@ -847,11 +847,13 @@ Shader::IProgramObject* RenderInterface_GL3_Recoil::GameProgram(const Rml::Strin
 	if (const auto it = game_programs.find(key); it != game_programs.end())
 		return it->second;
 
+	// Linking leaves no program in use.
+	UseProgram(ProgramId::None);
 	const std::string name = path + "#" + std::to_string(++game_program_count);
 	const std::string frag = std::string(filter ? game_shader_header_filter : game_shader_header_decorator) + source;
 	auto program = shaderHandler->CreateProgramObject("[Rml GameShaders]", name);
 	program->AttachShaderObject(shaderHandler->CreateShaderObject(filter ? shader_vert_passthrough : shader_vert_main, "", GL_VERTEX_SHADER));
-	program->AttachShaderObject(shaderHandler->CreateShaderObject(frag, "", GL_FRAGMENT_SHADER));
+	program->AttachShaderObject(shaderHandler->CreateShaderObjectFromSource(frag, GL_FRAGMENT_SHADER));
 	program->BindAttribLocations<Gfx::VA_TYPE_RML_VERTEX>();
 	program->Link();
 	if (!program->IsValid()) {
@@ -1089,6 +1091,11 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	glScissor(glstate_backup.scissor[0], glstate_backup.scissor[1], glstate_backup.scissor[2],
 			  glstate_backup.scissor[3]);
 
+	if (texture1_backup >= 0) {
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, GLuint(texture1_backup));
+		texture1_backup = -1;
+	}
 	glActiveTexture(glstate_backup.active_texture);
 
 	glClearStencil(glstate_backup.stencil_clear_value);
@@ -1548,9 +1555,11 @@ Rml::TextureHandle RenderInterface_GL3_Recoil::GenerateDistanceFieldTexture(Rml:
 	}
 
 	glBindTexture(GL_TEXTURE_2D, texture_id);
+	GLint unpack_alignment = 4;
+	glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack_alignment);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, source_dimensions.x, source_dimensions.y, 0, GL_RED, GL_UNSIGNED_BYTE, source_data.data());
-	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, unpack_alignment);
 	glGenerateMipmap(GL_TEXTURE_2D);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -1682,9 +1691,9 @@ static void SetGameShaderUniforms(Shader::IProgramObject* program, const GameSha
 	program->SetUniform("u_size", size.x, size.y);
 	program->SetUniform("u_pointer", pointer.x, pointer.y);
 	program->SetUniform("u_dp", values.dp);
-	program->SetUniform4v("u_colors", RmlGui::GameShaderColors, &values.colors[0][0]);
+	program->UploadUniformArray4f("u_colors[0]", RmlGui::GameShaderColors, &values.colors[0][0]);
 	const float* params = (values.live && values.live->override_params) ? values.live->params.data() : values.params;
-	program->SetUniform1v("u_params", RmlGui::GameShaderParams, params);
+	program->UploadUniformArray1f("u_params[0]", RmlGui::GameShaderParams, params);
 }
 struct CompiledFilter
 {
@@ -2138,6 +2147,8 @@ void RenderInterface_GL3_Recoil::RenderFilters(Rml::Span<const Rml::CompiledFilt
 				SetGameShaderUniforms(program, filter.game, box_size, pointer - box_origin);
 
 				glActiveTexture(GL_TEXTURE1);
+				if (texture1_backup < 0)
+					glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture1_backup);
 				Gfx::BindTexture(filter.sigma >= 0.5f ? blurred : source);
 				glActiveTexture(GL_TEXTURE0);
 				Gfx::BindTexture(source);

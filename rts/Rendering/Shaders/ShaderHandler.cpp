@@ -146,3 +146,11 @@ Shader::IShaderObject* CShaderHandler::CreateShaderObject(const std::string& soN
 #endif
 	return so;
 }
+
+Shader::IShaderObject* CShaderHandler::CreateShaderObjectFromSource(const std::string& source, int soType) {
+	Shader::IShaderObject* so = CreateShaderObject(source, "", soType);
+#ifndef HEADLESS
+	so->SetInlineSource();
+#endif
+	return so;
+}
