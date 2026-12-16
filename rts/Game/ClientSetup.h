@@ -33,12 +33,18 @@ public:
 	//! in front, also while the game loads: its RmlUi contexts draw over the world and take all
 	//! input, the game's own contexts stay hidden and the camera is the game's to set. Reloading
 	//! into another script (a match) ends it as any reload does.
-	//! Read from this process's own start script alone; see HostsBehindMenu.
+	//! Read from this process's own start script alone; see HostsBehindMenu. The server it starts is
+	//! local only.
 	bool behindMenu = false;
 
-	//! The one condition under which behindMenu counts: this process hosts the game itself. A
-	//! client or a replay cannot be put behind the menu, and the server it starts is local only.
-	bool HostsBehindMenu() const { return behindMenu && isHost && demoFile.empty(); }
+	//! When behindMenu counts: this process hosts a new game itself, and the menu has a module to
+	//! show. A client, a replay or a saved game cannot be put behind the menu. Asked once, as the
+	//! set-up starts (CLuaMenuController::DecideGameBehindMenu); everything else reads that answer,
+	//! CLuaMenuController::GameBehindMenu.
+	bool HostsBehindMenu(bool menuHasModule) const
+	{
+		return behindMenu && menuHasModule && isHost && demoFile.empty() && saveFile.empty();
+	}
 
 	std::string showServerName;
 };

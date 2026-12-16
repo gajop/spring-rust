@@ -319,7 +319,7 @@ void CPreGame::StartServer(const std::string& setupscript)
 
 	startGameSetup->Init(setupscript);
 	// a game behind the menu is this process's own: no port is opened for it
-	startGameSetup->onlyLocal |= clientSetup->HostsBehindMenu();
+	startGameSetup->onlyLocal |= CLuaMenuController::GameBehindMenu();
 	if (startGameSetup->fixedRNGSeed == 0) {
 		startGameData->SetRandomSeed(static_cast<unsigned>(guRNG.NextInt()));
 	} else {
@@ -630,7 +630,7 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 	if (CGameSetup::LoadReceivedScript(gameData->GetSetupText(), clientSetup->isHost)) {
 		assert(gameSetup->ScriptLoaded());
 		// as in StartServer: the text received is the script's own
-		gameSetup->onlyLocal |= clientSetup->HostsBehindMenu();
+		gameSetup->onlyLocal |= CLuaMenuController::GameBehindMenu();
 		gameSetup->allowNativeOverride = clientSetup->isHost && gameSetup->onlyLocal &&
 			!gameSetup->hostDemo && gameServer != nullptr && !gameServer->GetDemoReader();
 		gu->LoadFromSetup(gameSetup);

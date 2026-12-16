@@ -224,11 +224,14 @@ int CLuaMenuController::TextEditing(const std::string& utf8Text, unsigned int st
 
 void CLuaMenuController::DecideGameBehindMenu(const ClientSetup& setup)
 {
-	gameBehindMenu = setup.HostsBehindMenu() &&
-		luaMenuController != nullptr && luaMenuController->Valid() && luaMenuController->HasWasmMenu();
+	gameBehindMenu = setup.HostsBehindMenu(
+		luaMenuController != nullptr && luaMenuController->Valid() && luaMenuController->HasWasmMenu());
 
-	if (setup.behindMenu && !gameBehindMenu)
-		LOG_L(L_WARNING, "[LuaMenuController::%s] BehindMenu ignored: it needs a game hosted here (no client, no replay) and a menu with a module", __func__);
+	// The menu is in front from here on, also after a match, which had hidden it.
+	if (gameBehindMenu)
+		RmlGui::SetMenuActive(true);
+	else if (setup.behindMenu)
+		LOG_L(L_WARNING, "[LuaMenuController::%s] BehindMenu ignored: it needs a new game hosted here (no client, replay or saved game) and a menu with a module", __func__);
 }
 
 void CLuaMenuController::UpdateInFrontOfGame()
