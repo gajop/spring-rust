@@ -331,6 +331,24 @@ TEST_CASE("A line with new glyphs keeps the lines before it drawn from the atlas
 	REQUIRE(meshes.size() == 1);
 	CHECK(meshes[0].mesh.vertices.size() == 4 * 4);
 	CHECK(meshes[0].texture.GetDimensions().x == 1024); // a texture that is still there
+
+	// The same rows of the atlas, also when a later line makes it taller.
+	const auto Rows = [&] {
+		std::vector<int> rows;
+		const int height = meshes[0].texture.GetDimensions().y;
+		for (size_t i = 0; i < 4 * 4; i++) {
+			const float v = meshes[0].mesh.vertices[i].tex_coord.y;
+			rows.push_back(int(std::lround((v - 2.0f * std::floor(v / 2.0f)) * float(height))));
+		}
+		return rows;
+	};
+	const int height = meshes[0].texture.GetDimensions().y;
+	const std::vector<int> rows = Rows();
+	f.fonts.GenerateString(context->GetRenderManager(), lato, 0, "efghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ", {0, 60}, {}, 1.0f,
+		shaping, meshes);
+	REQUIRE(meshes.size() == 1);
+	CHECK(meshes[0].texture.GetDimensions().y > height);
+	CHECK(Rows() == rows);
 }
 
 TEST_CASE("The face RmlUi would match draws the text, whichever engine it is in")
@@ -625,6 +643,25 @@ TEST_CASE("A variable font's bitmap weights are matched beside a distance-field 
 	REQUIRE(f.fonts.LoadFace(VARIABLE, 0, false, Rml::Style::FontWeight(700), true));
 	CHECK_FALSE(Fixture::DistanceField(f.Handle("variable", Style::Normal, 400)));
 	CHECK(Fixture::DistanceField(f.Handle("variable", Style::Normal, 700)));
+}
+
+TEST_CASE("Effects of the same numbers in other units are other effects")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	// How far right of the letter its shadow lies.
+	const auto Shift = [&](const char* effect) {
+		f.Show(std::string("font-effect: ") + effect + ";", "a");
+		float letter = 0.0f, shadow = 0.0f;
+		for (const auto& draw: f.render.draws) {
+			for (const Rml::Vertex& vertex: draw.vertices)
+				(vertex.colour.green == 0 ? shadow : letter) += vertex.position.x / 4.0f;
+		}
+		return shadow - letter;
+	};
+	CHECK(Shift("shadow(1px 1px #ff0000)") == Catch::Approx(1.0f));
+	CHECK(Shift("shadow(1em 1em #ff0000)") == Catch::Approx(20.0f));
+	CHECK(Shift("shadow(1px 1px #ff0000)") == Catch::Approx(1.0f));
 }
 
 TEST_CASE("Without a renderer for distance fields, bitmap text works and a distance-field face does not load")

@@ -57,6 +57,7 @@ public:
 		float value = 0.0f;
 		bool em = false;
 		float Px(float size) const { return em ? value * size : value; }
+		bool operator==(const Length&) const = default;
 	};
 
 	Kind kind = Kind::Outline;
@@ -66,6 +67,12 @@ public:
 	// it makes their effect glyph textures. None for bevel and engrave, which bitmap text does not draw.
 	Rml::SharedPtr<Rml::FontEffect> bitmap;
 
+	// Whether distance-field text looks the same with either.
+	bool SameLook(const DistanceFieldEffect& other) const
+	{
+		return kind == other.kind && width == other.width && blur == other.blur && offset_x == other.offset_x &&
+			offset_y == other.offset_y && shade == other.shade && GetColour() == other.GetColour() && GetLayer() == other.GetLayer();
+	}
 
 	bool HasUniqueTexture() const override { return bitmap && bitmap->HasUniqueTexture(); }
 	bool GetGlyphMetrics(Rml::Vector2i& origin, Rml::Vector2i& dimensions, const Rml::FontGlyph& glyph) const override
@@ -254,7 +261,7 @@ struct Page {
 	int height = 0;
 	int shelf_x = 0, shelf_y = 0, shelf_height = 0;
 	bool dirty = false; // glyphs were added since the texture was made
-	bool textured = false;
+	int textured_height = 0; // the texture's; 0 without one
 	Rml::CallbackTextureSource texture;
 
 	bool Place(int width, int box_height, int& x, int& y)
@@ -314,8 +321,17 @@ struct Handle {
 
 struct EffectConfiguration {
 	Rml::FontEffectList effects;
-	std::vector<size_t> fingerprints;
 };
+
+// Equality over what each effect draws. (RmlUi's fingerprints leave out a length's unit: 1px, 1em.)
+bool SameEffects(const Rml::FontEffectList& a, const Rml::FontEffectList& b)
+{
+	return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const auto& x, const auto& y) {
+		const auto* effect = dynamic_cast<const DistanceFieldEffect*>(x.get());
+		const auto* other = dynamic_cast<const DistanceFieldEffect*>(y.get());
+		return effect != nullptr && other != nullptr ? effect->SameLook(*other) : x == y;
+	});
+}
 
 struct FaceCloser {
 	void operator()(FT_Face face) const { FT_Done_Face(face); }
@@ -532,9 +548,8 @@ struct FontEngineDistanceField::Impl {
 	}
 
 	// The texture of an atlas page, made again after glyphs were added. Meshes of `mesh_list` drawn
-	// with the one it replaces (the earlier lines of an element) go over to it. Where the page also
-	// grew, their coordinates are for its old height until the new version has RmlUi generate them
-	// again, next frame; text measured before it is generated, as RmlUi's is, does not get here.
+	// with the one it replaces (the earlier lines of an element) go over to it, their coordinates
+	// rescaled where the page also grew. (The packed ones are 2n + a share of the height, 0 to 1.)
 	Rml::Texture PageTexture(Page& page, Rml::RenderManager& render_manager, Rml::TexturedMeshList& mesh_list)
 	{
 		if (!page.dirty)
@@ -553,15 +568,23 @@ struct FontEngineDistanceField::Impl {
 			return true;
 		});
 		const Rml::Texture made = texture.GetTexture(render_manager);
-		if (page.textured) {
+		if (page.textured_height > 0) {
 			const Rml::Texture replaced = page.texture.GetTexture(render_manager);
+			const float shrink = float(page.textured_height) / float(page.height);
 			for (Rml::TexturedMesh& mesh : mesh_list) {
-				if (mesh.texture == replaced)
-					mesh.texture = made;
+				if (!(mesh.texture == replaced))
+					continue;
+				mesh.texture = made;
+				if (page.textured_height == page.height)
+					continue;
+				for (Rml::Vertex& vertex : mesh.mesh.vertices) {
+					const float code = 2.0f * std::floor(vertex.tex_coord.y * 0.5f);
+					vertex.tex_coord.y = code + (vertex.tex_coord.y - code) * shrink;
+				}
 			}
 		}
 		page.texture = std::move(texture);
-		page.textured = true;
+		page.textured_height = page.height;
 		return made;
 	}
 
@@ -716,17 +739,13 @@ Rml::FontEffectsHandle FontEngineDistanceField::PrepareFontEffects(Rml::FontFace
 {
 	if (font_effects.empty())
 		return 0;
-	std::vector<size_t> fingerprints;
-	for (const auto& effect : font_effects)
-		fingerprints.push_back(effect->GetFingerprint());
 	auto& configurations = impl->effect_configurations;
 	for (size_t i = 0; i < configurations.size(); ++i) {
-		if (configurations[i]->fingerprints == fingerprints)
+		if (SameEffects(configurations[i]->effects, font_effects))
 			return Rml::FontEffectsHandle(i + 1);
 	}
 	auto configuration = std::make_unique<EffectConfiguration>();
 	configuration->effects = font_effects;
-	configuration->fingerprints = std::move(fingerprints);
 	configurations.push_back(std::move(configuration));
 	return Rml::FontEffectsHandle(configurations.size());
 }
@@ -876,7 +895,7 @@ void FontEngineDistanceField::ReleaseFontResources()
 	for (auto& face : impl->faces) {
 		for (auto& page : face->pages) {
 			page->texture = Rml::CallbackTextureSource();
-			page->textured = false;
+			page->textured_height = 0;
 			page->dirty = true;
 		}
 	}
