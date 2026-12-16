@@ -150,7 +150,7 @@ The player's `RmlDistanceFieldText` setting overrides the game: `0` (default) as
 A start script with `BehindMenu=1` starts a local game that the menu stays in front of: the
 menu's documents draw over it and take all input, and the game keeps its own camera. A menu uses
 it for an animated background (a skirmish between AIs, a scene). It counts only for a game this
-process hosts for itself, from its own start script: a client and a replay ignore it, a menu
+process hosts for itself, from its own start script: a client, a replay and a saved game ignore it, a menu
 without a module cannot use it, and the game's server never opens a port (as `OnlyLocal=1`).
 
 What RmlUi does not use of the keyboard and the pointer goes to the menu's module (`KeyPress`,
@@ -159,8 +159,14 @@ the menu keeps drawing and taking input instead of a loading screen: its module'
 its own clock), `DrawScreen` and `DrawScreenPost` and its documents run between loading steps,
 so its frame rate follows how often loading lets the screen draw. Starting or reloading another
 game, also in a new process, is refused until this one has loaded; retry it then. A module gets
-an error result; `Spring.Reload`, `Spring.Restart` and `Spring.Start` return `false` and the reason. With
-`LoadingMT=1` the game's own loading screen is shown instead.
+an error result; `Spring.Reload`, `Spring.Restart` and `Spring.Start` return `false` and the reason.
+(`Spring.Start` returns `false` in every case: only the reason tells a refusal.) With `LoadingMT=1`
+the game's own loading screen is shown instead, and the menu's documents and module get no input
+until it has loaded.
+
+While the game is being set up, before loading starts, calls about the replay, team colours, the
+team scope (`CallAsTeam`), mounted archives, the list of AIs and the window's geometry return a
+"not available" error, and settings written then take effect when the set-up is done.
 See [start script format]({{% ref "/articles/start-script-format" %}}).
 
 What the menu's module made with the graphics API (textures, shaders, buffers, fonts, ...) stays
