@@ -221,6 +221,10 @@ CR_REG_METADATA(CGlobalRendering, (
 	CR_IGNORED(underExternalDebug),
 	CR_IGNORED(forceDWMFlush),
 
+	CR_IGNORED(swapFences),
+	CR_IGNORED(swapFenceNext),
+	CR_IGNORED(offscreenSurface),
+
 	CR_IGNORED(sdlWindow),
 	CR_IGNORED(glContext),
 
