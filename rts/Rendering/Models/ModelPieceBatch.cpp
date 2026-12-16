@@ -154,6 +154,13 @@ bool ModelPieceBatch::Accepts(const Shader::IProgramObject* program)
 	return *program->acceptsPieceBatch;
 }
 
+bool ModelPieceBatch::IsCurrent(unsigned int program)
+{
+	GLint current = 0;
+	glGetIntegerv(GL_CURRENT_PROGRAM, &current);
+	return static_cast<unsigned int>(current) == program;
+}
+
 void ModelPieceBatch::ModelBuffersChanged()
 {
 	if (instance != nullptr)

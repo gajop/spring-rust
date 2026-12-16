@@ -56,6 +56,9 @@ public:
 	static bool KnownTo(const Shader::IProgramObject* program);
 	/// whether the linked program is written for batches and reads the attributes
 	static bool Accepts(const Shader::IProgramObject* program);
+	/// Whether GL draws with `program`. A batch stands in for the engine's program only: a script
+	/// may have left its own bound, which then applies to what is drawn after it.
+	static bool IsCurrent(unsigned int program);
 
 	/// the model buffers were replaced
 	static void ModelBuffersChanged();

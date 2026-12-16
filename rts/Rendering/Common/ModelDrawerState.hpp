@@ -186,6 +186,7 @@ private:
 		void Set(Shader::IProgramObject* shader) const;
 	};
 	mutable PassUniforms passUniforms = {};
+	mutable const Shader::IProgramObject* passBatchShader = nullptr; // has this pass's uniforms
 
 	Shader::IProgramObject* InstancedShader() const;
 

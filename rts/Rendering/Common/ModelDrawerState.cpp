@@ -3,6 +3,7 @@
 #include "ModelDrawerState.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "ModelDrawer.h"
 #include "Game/Camera.h"
@@ -122,13 +123,19 @@ CModelDrawerStateGLSL::CModelDrawerStateGLSL()
 		("#define MAX_DYNAMIC_MODEL_LIGHTS " + IntToString(lightHandler->GetMaxLights()) + "\n");
 
 	const auto create = [&](uint32_t n, bool instanced) -> Shader::IProgramObject* {
-		auto* shader = sh->CreateProgramObject(PO_CLASS, shaderNames[n] + (instanced ? "-Instanced" : ""));
+		const std::string name = shaderNames[n] + (instanced ? "-Instanced" : "");
+		auto* shader = sh->CreateProgramObject(PO_CLASS, name);
+		// goes without; released so that reloading all shaders does not try it again
+		const auto discard = [&]() -> Shader::IProgramObject* {
+			sh->ReleaseProgramObject(PO_CLASS, name);
+			return nullptr;
+		};
 		shader->AttachShaderObject(sh->CreateShaderObject("GLSL/ModelVertProg.glsl", extraDefs, GL_VERTEX_SHADER));
 		shader->AttachShaderObject(sh->CreateShaderObject("GLSL/ModelFragProg.glsl", extraDefs, GL_FRAGMENT_SHADER));
 
 		if (instanced) {
 			if (!ModelPieceBatch::KnownTo(shader))
-				return nullptr;
+				return discard();
 			shader->SetFlag("MODEL_PIECE_BATCH", 1);
 		}
 		shader->SetFlag("USE_SHADOWS", int((n & 1) == 1));
@@ -145,7 +152,7 @@ CModelDrawerStateGLSL::CModelDrawerStateGLSL()
 
 		shader->Link();
 		if (instanced && !shader->IsValid())
-			return nullptr; // goes without
+			return discard();
 
 		shader->Enable();
 
@@ -225,6 +232,7 @@ void CModelDrawerStateGLSL::Enable(bool deferredPass, bool alphaPass) const
 
 	passUniforms.Read();
 	passUniforms.Set(modelShader);
+	passBatchShader = nullptr;
 
 	CModelDrawerConcept::GetLightHandler()->Update(modelShader);
 }
@@ -257,7 +265,7 @@ Shader::IProgramObject* CModelDrawerStateGLSL::InstancedShader() const
 
 bool CModelDrawerStateGLSL::CanDrawPieceBatch() const
 {
-	return ModelPieceBatch::Accepts(InstancedShader());
+	return ModelPieceBatch::Accepts(InstancedShader()) && ModelPieceBatch::IsCurrent(modelShader->GetObjID());
 }
 
 void CModelDrawerStateGLSL::DrawPieceBatch(ModelPieceBatch& batch) const
@@ -266,7 +274,8 @@ void CModelDrawerStateGLSL::DrawPieceBatch(ModelPieceBatch& batch) const
 	auto* shader = InstancedShader();
 	modelShader->Disable();
 	shader->Enable();
-	passUniforms.Set(shader);
+	if (std::exchange(passBatchShader, shader) != shader)
+		passUniforms.Set(shader);
 	batch.Submit();
 	shader->Disable();
 	modelShader->Enable();

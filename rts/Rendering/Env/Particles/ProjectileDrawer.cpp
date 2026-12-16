@@ -1175,13 +1175,12 @@ public:
 	WeaponModelBatch()
 		: shadowPass(shadowHandler.InShadowPass())
 		, shadowProgram(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE_INSTANCED))
-	{
-		const auto* state = CUnitDrawer::GetModelDrawerState();
-		usable = shadowPass ? ModelPieceBatch::Accepts(shadowProgram) : (state != nullptr && state->CanDrawPieceBatch());
-	}
+	{}
 
 	void BeginTexture()
 	{
+		if (std::exchange(othersDrew, false))
+			usable = CanDraw();
 		open = usable;
 		team = -1; // a script may have changed its color
 	}
@@ -1195,6 +1194,7 @@ public:
 			open = false;
 			placed = false;
 		}
+		othersDrew |= !open;
 		return open;
 	}
 
@@ -1231,11 +1231,21 @@ public:
 	}
 
 private:
+	bool CanDraw() const
+	{
+		if (shadowPass)
+			return ModelPieceBatch::Accepts(shadowProgram) &&
+				ModelPieceBatch::IsCurrent(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE)->GetObjID());
+		const auto* state = CUnitDrawer::GetModelDrawerState();
+		return state != nullptr && state->CanDrawPieceBatch();
+	}
+
 	CMatrix44f base; // the top of the matrix stack
 	bool placed = false; // `base` is current: nothing else has drawn since
 	float4 color = {0.0f, 0.0f, 0.0f, 0.0f};
 	int team = -1;
 	bool shadowPass;
+	bool othersDrew = true; // since `usable` was found out: a script may have changed the program
 	bool usable = false;
 	bool open = false; // the texture's projectiles so far were all batched
 	Shader::IProgramObject* shadowProgram;

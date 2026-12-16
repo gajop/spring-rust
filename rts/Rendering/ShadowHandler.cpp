@@ -285,29 +285,34 @@ void CShadowHandler::LoadShadowGenShaders()
 
 		po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenVertProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_VERTEX_SHADER));
 		po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[1] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
+		// a batch program that does not work out is released, so that reloading all shaders does not
+		// try it again; its pass goes without
+		const auto discard = [&] { sh->ReleaseProgramObject("[ShadowHandler]", shadowGenProgHandles[i] + "GLSL"); };
 		if (instanced) {
-			if (!ModelPieceBatch::KnownTo(po))
+			if (!ModelPieceBatch::KnownTo(po)) {
+				discard();
 				continue;
+			}
 			ModelPieceBatch::BindAttribs(po);
 		}
 
-		const auto setup = [&] {
-			po->Link();
-			if (instanced && !po->IsValid())
-				return; // goes without
-			po->Enable();
-			po->SetUniform("alphaMaskTex", 0);
-			po->SetUniform("alphaParams", mapInfo->map.voidAlphaMin, 0.0f);
-			po->Disable();
-			po->Validate();
-		};
-		setup();
+		po->Link();
 
 		if (!po->IsValid()) {
 			po->RemoveShaderObject(GL_FRAGMENT_SHADER);
 			po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
-			setup();
+			po->Reload(true, false); // Link does nothing while the flags stay the same
+			if (instanced && !po->IsValid()) {
+				discard();
+				continue;
+			}
 		}
+
+		po->Enable();
+		po->SetUniform("alphaMaskTex", 0);
+		po->SetUniform("alphaParams", mapInfo->map.voidAlphaMin, 0.0f);
+		po->Disable();
+		po->Validate();
 
 		shadowGenProgs[i] = po;
 	}

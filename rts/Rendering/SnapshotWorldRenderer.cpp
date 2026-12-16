@@ -243,6 +243,15 @@ DrawTraits GetDrawTraits(const SimRenderBridge::RenderSnapshot& snap, const Snap
 	return {false, true, lists};
 }
 
+// of an object drawn without a PlainObjectScope: whether it is plain makes no difference
+template<typename Snapshot>
+DrawTraits GetUnscopedDrawTraits(const Snapshot& object)
+{
+	if (IsScriptDrawn(object))
+		return {true, false, nullptr};
+	return {false, false, GetPieceLists(object)};
+}
+
 // The pieces of a plain object with their matrices, `base` being the top of the matrix stack
 template<typename Snapshot, typename Draw>
 void ForPlainPieces(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& object, const DrawTraits& traits, const CMatrix44f& base, const Draw& draw)
@@ -527,7 +536,7 @@ template<typename Items>
 void DrawShadowItems(const SimRenderBridge::RenderSnapshot& snap, const Items& items, Shader::IProgramObject* program)
 {
 	auto* batchedProgram = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL_INSTANCED);
-	bool batching = ModelPieceBatch::Accepts(batchedProgram);
+	bool batching = ModelPieceBatch::Accepts(batchedProgram) && ModelPieceBatch::IsCurrent(program->GetObjID());
 	PlainObjectScope scope;
 
 	const auto submit = [&] {
@@ -614,7 +623,7 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 				PlainObjectScope scope;
 				std::optional<CMatrix44f> projection;
 				auto* batchedProgram = GetBatchedDepthProgram();
-				bool batching = ModelPieceBatch::Accepts(batchedProgram);
+				bool batching = ModelPieceBatch::Accepts(batchedProgram) && ModelPieceBatch::IsCurrent(zProg);
 				const auto submit = [&] {
 					auto& batch = ModelPieceBatch::GetInstance();
 					if (batch.Empty())
@@ -827,7 +836,7 @@ void DrawBinnedUnits(
 					CModelDrawerHelper::PushModelRenderState(u->model);
 					const float alpha = u->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
 					CUnitDrawer::SetTeamColor(u->team, alpha);
-					DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, GetDrawTraits(snap, *u, nullptr), nullptr, binTeam);
+					DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, GetUnscopedDrawTraits(*u), nullptr, binTeam);
 					CModelDrawerHelper::PopModelRenderState(u->model);
 					CModelDrawerHelper::PopModelRenderState(u->model->type);
 				}
@@ -971,7 +980,7 @@ void DrawBinnedFeatures(
 					CModelDrawerHelper::PushModelRenderState(f->model->type);
 					CModelDrawerHelper::PushModelRenderState(f->model);
 					CUnitDrawer::SetTeamColor(f->team, f->drawAlpha);
-					DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, GetDrawTraits(snap, *f, nullptr), nullptr, binTeam);
+					DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, GetUnscopedDrawTraits(*f), nullptr, binTeam);
 					CModelDrawerHelper::PopModelRenderState(f->model);
 					CModelDrawerHelper::PopModelRenderState(f->model->type);
 				}
