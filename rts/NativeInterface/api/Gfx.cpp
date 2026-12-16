@@ -14,6 +14,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <stdexcept>
@@ -223,6 +224,7 @@ static std::unordered_map<uint32_t, NativeDisplayList> nativeDisplayLists;
 struct NativeQuery {
 	GLuint id = 0;
 	GLenum target = GL_SAMPLES_PASSED;
+	bool running = false; // between the begin and end of RunQuery
 	bool menuOwned = CalledByMenuModule();
 };
 static std::unordered_map<uint32_t, NativeQuery> nativeQueries;
@@ -607,15 +609,59 @@ static bool ResolveTexture(const char* name, ResolvedTexture& resolved)
 	return true;
 }
 
-static GLenum GetFBOBindingEnum(GLenum target)
+static bool IsFramebufferTarget(GLenum target)
 {
-	switch (target) {
-		case GL_FRAMEBUFFER_EXT: return GL_FRAMEBUFFER_BINDING_EXT;
-		case GL_DRAW_FRAMEBUFFER_EXT: return GL_FRAMEBUFFER_BINDING_EXT;
-		case GL_READ_FRAMEBUFFER_EXT: return GL_FRAMEBUFFER_BINDING_EXT;
-		default: return 0;
-	}
+	return target == GL_FRAMEBUFFER || target == GL_DRAW_FRAMEBUFFER || target == GL_READ_FRAMEBUFFER;
 }
+
+// The framebuffers bound when this is made. Drawing and reading may use different ones, and
+// binding GL_FRAMEBUFFER replaces both, so a call that binds one puts both back.
+struct BoundFramebuffers {
+	BoundFramebuffers()
+	{
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw);
+		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read);
+	}
+
+	void Restore() const
+	{
+		if (draw == read) {
+			glBindFramebufferEXT(GL_FRAMEBUFFER, draw);
+			return;
+		}
+		glBindFramebufferEXT(GL_DRAW_FRAMEBUFFER, draw);
+		glBindFramebufferEXT(GL_READ_FRAMEBUFFER, read);
+	}
+
+	GLint draw = 0;
+	GLint read = 0;
+};
+
+static GLint BoundRenderbuffer()
+{
+	GLint id = 0;
+	glGetIntegerv(GL_RENDERBUFFER_BINDING, &id);
+	return id;
+}
+
+// Pushes identity projection and modelview matrices, and puts the matrices and the matrix mode back.
+struct IdentityMatrices {
+	IdentityMatrices()
+	{
+		glGetIntegerv(GL_MATRIX_MODE, &mode);
+		glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
+		glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
+	}
+
+	void Restore() const
+	{
+		glMatrixMode(GL_PROJECTION); glPopMatrix();
+		glMatrixMode(GL_MODELVIEW);  glPopMatrix();
+		glMatrixMode(mode);
+	}
+
+	GLint mode = GL_MODELVIEW;
+};
 
 static NativeFBO* GetNativeFBO(uint32_t fboID)
 {
@@ -1425,6 +1471,13 @@ static void ActiveShader(const GfxActiveShaderQuery* query, GfxEmptyResult* resu
 	glUseProgram(programID);
 	activeNativeShader = query->shaderID;
 	query->callback(query->userData);
+
+	// the callback may have deleted the program that was active before
+	if (previousNativeShader != 0 && !nativeShaders.contains(previousNativeShader)) {
+		activeNativeShader = 0;
+		glUseProgram(0);
+		return;
+	}
 	activeNativeShader = previousNativeShader;
 	glUseProgram(currentProgram);
 }
@@ -1813,27 +1866,28 @@ static void CreateTexture(const GfxCreateTextureQuery* query, GfxStringResult* r
 			return;
 		}
 
-		GLint currentFBO = 0;
-		glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT, &currentFBO);
+		const BoundFramebuffers previous;
 		glGenFramebuffersEXT(1, &tex.fbo);
 		glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, tex.fbo);
 
 		if (query->params.fboDepth) {
+			const GLint previousRenderbuffer = BoundRenderbuffer();
 			glGenRenderbuffersEXT(1, &tex.fboDepth);
 			glBindRenderbufferEXT(GL_RENDERBUFFER_EXT, tex.fboDepth);
 			const GLenum depthFormat = static_cast<GLenum>(CGlobalRendering::DepthBitsToFormat(globalRendering->supportDepthBufferBitDepth));
 			glRenderbufferStorageEXT(GL_RENDERBUFFER_EXT, depthFormat, tex.xsize, tex.ysize);
 			glFramebufferRenderbufferEXT(GL_FRAMEBUFFER_EXT, GL_DEPTH_ATTACHMENT_EXT, GL_RENDERBUFFER_EXT, tex.fboDepth);
+			glBindRenderbufferEXT(GL_RENDERBUFFER_EXT, previousRenderbuffer);
 		}
 
 		glFramebufferTexture2DEXT(GL_FRAMEBUFFER_EXT, GL_COLOR_ATTACHMENT0_EXT, tex.target, tex.id, 0);
 		if (glCheckFramebufferStatus(GL_FRAMEBUFFER_EXT) != GL_FRAMEBUFFER_COMPLETE_EXT) {
 			DeleteNativeTexture(tex);
-			glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, currentFBO);
+			previous.Restore();
 			result->error = &OPERATION_FAILED_ERROR;
 			return;
 		}
-		glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, currentFBO);
+		previous.Restore();
 	}
 
 	stringResult = "!native" + std::to_string(++nativeTextureCounter);
@@ -2432,13 +2486,14 @@ static void CreateRBO(const GfxRBOCreateQuery* query, GfxUIntResult* result)
 	rbo.ysize = query->ysize;
 	rbo.samples = std::max(query->samples, 0);
 
+	const GLint previousRenderbuffer = BoundRenderbuffer();
 	glGenRenderbuffersEXT(1, &rbo.id);
 	glBindRenderbufferEXT(rbo.target, rbo.id);
 	if (rbo.samples > 1)
 		glRenderbufferStorageMultisampleEXT(rbo.target, rbo.samples, rbo.format, rbo.xsize, rbo.ysize);
 	else
 		glRenderbufferStorageEXT(rbo.target, rbo.format, rbo.xsize, rbo.ysize);
-	glBindRenderbufferEXT(rbo.target, 0);
+	glBindRenderbufferEXT(rbo.target, previousRenderbuffer);
 
 	if (rbo.id == 0) {
 		result->error = &OPERATION_FAILED_ERROR;
@@ -2498,23 +2553,22 @@ static void CreateFBO(const GfxFBOCreateQuery* query, GfxFBOResult* result)
 	NativeFBO fbo;
 	fbo.target = query->target != 0 ? query->target : GL_FRAMEBUFFER_EXT;
 
-	const GLenum bindTarget = GetFBOBindingEnum(fbo.target);
-	if (bindTarget == 0) {
+	if (!IsFramebufferTarget(fbo.target)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
 
-	GLint currentFBO = 0;
-	glGetIntegerv(bindTarget, &currentFBO);
+	const BoundFramebuffers previous;
 	glGenFramebuffersEXT(1, &fbo.id);
-	glBindFramebufferEXT(fbo.target, fbo.id);
+	// for drawing and reading: the draw buffers belong to one binding, the read buffer to the other
+	glBindFramebufferEXT(GL_FRAMEBUFFER, fbo.id);
 
 	for (uint32_t i = 0; i < query->attachmentCount; ++i) {
 		const GfxFBOAttachment& attachment = query->attachments[i];
 		if (attachment.useRBO) {
 			NativeRBO* rbo = GetNativeRBO(attachment.rboID);
 			if (rbo == nullptr) {
-				glBindFramebufferEXT(fbo.target, currentFBO);
+				previous.Restore();
 				glDeleteFramebuffersEXT(1, &fbo.id);
 				result->error = &NOT_FOUND_ERROR;
 				return;
@@ -2528,7 +2582,7 @@ static void CreateFBO(const GfxFBOCreateQuery* query, GfxFBOResult* result)
 
 		NativeTexture* tex = GetNativeTexture(attachment.textureName);
 		if (tex == nullptr) {
-			glBindFramebufferEXT(fbo.target, currentFBO);
+			previous.Restore();
 			glDeleteFramebuffersEXT(1, &fbo.id);
 			result->error = &NOT_FOUND_ERROR;
 			return;
@@ -2545,7 +2599,7 @@ static void CreateFBO(const GfxFBOCreateQuery* query, GfxFBOResult* result)
 	if (query->readBuffer != 0)
 		glReadBuffer(query->readBuffer);
 
-	glBindFramebufferEXT(fbo.target, currentFBO);
+	previous.Restore();
 
 	if (fbo.id == 0) {
 		result->error = &OPERATION_FAILED_ERROR;
@@ -2621,12 +2675,10 @@ static void SetFBOAttachment(const GfxFBOAttachmentQuery* query, GfxEmptyResult*
 		return;
 	}
 
-	const GLenum bindTarget = GetFBOBindingEnum(fbo->target);
-	GLint currentFBO = 0;
-	glGetIntegerv(bindTarget, &currentFBO);
-	glBindFramebufferEXT(fbo->target, fbo->id);
+	const BoundFramebuffers previous;
+	glBindFramebufferEXT(GL_FRAMEBUFFER, fbo->id);
 	const bool success = AttachNativeFBOObject(*fbo, *query);
-	glBindFramebufferEXT(fbo->target, currentFBO);
+	previous.Restore();
 	if (!success)
 		result->error = &INVALID_ARGUMENT_ERROR;
 }
@@ -2644,12 +2696,10 @@ static void SetFBODrawBuffers(const GfxFBODrawBuffersQuery* query, GfxEmptyResul
 		return;
 	}
 
-	const GLenum bindTarget = GetFBOBindingEnum(fbo->target);
-	GLint currentFBO = 0;
-	glGetIntegerv(bindTarget, &currentFBO);
-	glBindFramebufferEXT(fbo->target, fbo->id);
+	const BoundFramebuffers previous;
+	glBindFramebufferEXT(GL_FRAMEBUFFER, fbo->id);
 	glDrawBuffers(query->bufferCount, query->buffers);
-	glBindFramebufferEXT(fbo->target, currentFBO);
+	previous.Restore();
 }
 
 static void SetFBOReadBuffer(const GfxFBOReadBufferQuery* query, GfxEmptyResult* result)
@@ -2661,12 +2711,10 @@ static void SetFBOReadBuffer(const GfxFBOReadBufferQuery* query, GfxEmptyResult*
 		return;
 	}
 
-	const GLenum bindTarget = GetFBOBindingEnum(fbo->target);
-	GLint currentFBO = 0;
-	glGetIntegerv(bindTarget, &currentFBO);
-	glBindFramebufferEXT(fbo->target, fbo->id);
+	const BoundFramebuffers previous;
+	glBindFramebufferEXT(GL_FRAMEBUFFER, fbo->id);
 	glReadBuffer(query->buffer);
-	glBindFramebufferEXT(fbo->target, currentFBO);
+	previous.Restore();
 }
 
 static void DeleteFBO(const GfxUIntQuery* query, GfxEmptyResult* result)
@@ -2691,18 +2739,16 @@ static void IsValidFBO(const GfxFBOQuery* query, GfxFBOStatusResult* result)
 		return;
 
 	const GLenum target = query->target != 0 ? query->target : fbo->target;
-	const GLenum bindTarget = GetFBOBindingEnum(target);
-	if (bindTarget == 0) {
+	if (!IsFramebufferTarget(target)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
 
-	GLint currentFBO = 0;
-	glGetIntegerv(bindTarget, &currentFBO);
+	const BoundFramebuffers previous;
 	glBindFramebufferEXT(target, fbo->id);
 	result->status = glCheckFramebufferStatus(target);
 	result->valid = (result->status == GL_FRAMEBUFFER_COMPLETE_EXT);
-	glBindFramebufferEXT(target, currentFBO);
+	previous.Restore();
 }
 
 static void ActiveFBO(const GfxActiveFBOQuery* query, GfxEmptyResult* result)
@@ -2720,30 +2766,26 @@ static void ActiveFBO(const GfxActiveFBOQuery* query, GfxEmptyResult* result)
 	}
 
 	const GLenum target = query->target != 0 ? query->target : fbo->target;
-	const GLenum bindTarget = GetFBOBindingEnum(target);
-	if (bindTarget == 0) {
+	if (!IsFramebufferTarget(target)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
 
-	GLint currentFBO = 0;
-	glGetIntegerv(bindTarget, &currentFBO);
+	const BoundFramebuffers previous;
 	glPushAttrib(GL_VIEWPORT_BIT);
 	if (fbo->xsize > 0 && fbo->ysize > 0)
 		glViewport(0, 0, fbo->xsize, fbo->ysize);
-	if (query->identities) {
-		glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
-		glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
-	}
+	std::optional<IdentityMatrices> matrices;
+	if (query->identities)
+		matrices.emplace();
 
+	// the callback may delete this framebuffer
 	glBindFramebufferEXT(target, fbo->id);
 	query->callback(query->userData);
-	glBindFramebufferEXT(target, currentFBO);
+	previous.Restore();
 
-	if (query->identities) {
-		glMatrixMode(GL_PROJECTION); glPopMatrix();
-		glMatrixMode(GL_MODELVIEW);  glPopMatrix();
-	}
+	if (matrices)
+		matrices->Restore();
 	glPopAttrib();
 }
 
@@ -2765,9 +2807,8 @@ static void RawBindFBO(const GfxRawBindFBOQuery* query, GfxRawBindFBOResult* res
 		return;
 	}
 
-	GLint currentFBO = 0;
-	glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT, &currentFBO);
-	result->previouslyBoundRawFboID = currentFBO;
+	const BoundFramebuffers previous;
+	result->previouslyBoundRawFboID = (target == GL_READ_FRAMEBUFFER) ? previous.read : previous.draw;
 	result->hasPrevious = true;
 	glBindFramebufferEXT(target, fbo->id);
 }
@@ -2782,12 +2823,11 @@ static void BlitFBO(const GfxBlitFBOQuery* query, GfxEmptyResult* result)
 		return;
 	}
 
-	GLint currentFBO = 0;
-	glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT, &currentFBO);
+	const BoundFramebuffers previous;
 	glBindFramebufferEXT(GL_READ_FRAMEBUFFER_EXT, src != nullptr ? src->id : 0);
 	glBindFramebufferEXT(GL_DRAW_FRAMEBUFFER_EXT, dst != nullptr ? dst->id : 0);
 	glBlitFramebufferEXT(query->x0Src, query->y0Src, query->x1Src, query->y1Src, query->x0Dst, query->y0Dst, query->x1Dst, query->y1Dst, query->mask != 0 ? query->mask : GL_COLOR_BUFFER_BIT, query->filter != 0 ? query->filter : GL_NEAREST);
-	glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, currentFBO);
+	previous.Restore();
 }
 
 static void ClearAttachmentFBO(const GfxClearAttachmentFBOQuery* query, GfxBoolResult* result)
@@ -4189,21 +4229,19 @@ static void RenderToTexture(const GfxRenderToTextureQuery* query, GfxEmptyResult
 		return;
 	}
 
-	GLint currentFBO = 0;
-	glGetIntegerv(GL_FRAMEBUFFER_BINDING_EXT, &currentFBO);
+	const BoundFramebuffers previous;
 	glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, tex->fbo);
 
 	glPushAttrib(GL_VIEWPORT_BIT);
 	glViewport(0, 0, tex->xsize, tex->ysize);
-	glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity();
-	glMatrixMode(GL_MODELVIEW);  glPushMatrix(); glLoadIdentity();
+	const IdentityMatrices matrices;
 
+	// the callback may delete this texture
 	query->callback(query->userData);
 
-	glMatrixMode(GL_PROJECTION); glPopMatrix();
-	glMatrixMode(GL_MODELVIEW);  glPopMatrix();
+	matrices.Restore();
 	glPopAttrib();
-	glBindFramebufferEXT(GL_FRAMEBUFFER_EXT, currentFBO);
+	previous.Restore();
 }
 
 static void CreateTextureAtlas(const GfxCreateTextureAtlasQuery* query, GfxStringResult* result)
@@ -4454,7 +4492,9 @@ static void DeleteQuery(const GfxUIntQuery* query, GfxEmptyResult* result)
 	if (it == nativeQueries.end())
 		return;
 
-	glDeleteQueries(1, &it->second.id);
+	// RunQuery ends a running query first and then deletes it
+	if (!it->second.running)
+		glDeleteQueries(1, &it->second.id);
 	nativeQueries.erase(it);
 }
 
@@ -4473,9 +4513,25 @@ static void RunQuery(const GfxRunQueryQuery* query, GfxEmptyResult* result)
 		return;
 	}
 
-	glBeginQuery(it->second.target, it->second.id);
+	if (it->second.running) {
+		result->error = &OPERATION_FAILED_ERROR;
+		return;
+	}
+
+	// the callback may create queries and delete any, this one included
+	const uint32_t queryID = it->first;
+	const GLuint glID = it->second.id;
+	const GLenum target = it->second.target;
+
+	it->second.running = true;
+	glBeginQuery(target, glID);
 	query->callback(query->userData);
-	glEndQuery(it->second.target);
+	glEndQuery(target);
+
+	if (const auto after = nativeQueries.find(queryID); after != nativeQueries.end())
+		after->second.running = false;
+	else
+		glDeleteQueries(1, &glID);
 }
 
 static void GetQuery(const GfxUIntQuery* query, GfxUInt64Result* result)
@@ -5180,6 +5236,12 @@ static void DrawGroundCircle(const GfxGroundCircleQuery* query, GfxEmptyResult* 
 {
 	result->error = nullptr;
 
+	// the circle follows the ground (and the map info exists before the map)
+	if (readMap == nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
 	float color[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
 	glGetFloatv(GL_CURRENT_COLOR, color);
 
@@ -5187,11 +5249,6 @@ static void DrawGroundCircle(const GfxGroundCircleQuery* query, GfxEmptyResult* 
 		const WeaponDef* wd = weaponDefHandler != nullptr ? weaponDefHandler->GetWeaponDefByID(query->weaponDefID) : nullptr;
 		if (wd == nullptr) {
 			result->error = &NOT_FOUND_ERROR;
-			return;
-		}
-
-		if (query->gravity == 0.0f && mapInfo == nullptr) {
-			result->error = &NOT_READY_ERROR;
 			return;
 		}
 
@@ -6045,8 +6102,27 @@ void CleanupNativeGfxResources(bool keepMenuResources)
 	// VAOs reference VBOs; neither may survive the context. Model VBO wrappers
 	// borrow their buffer and destroy only the buffers they actually own.
 	clean(nativeVAOs, destructor);
-	// ... and those model buffers go with the match, whoever wraps them
-	std::erase_if(nativeVBOs, [](const auto& entry) { return entry.second.vbo != entry.second.owned.get(); });
+	// ... and those model buffers go with the match, whoever wraps them. A menu VAO that drew from
+	// one forgets it: its slot is free again, and the GL object, which remembers the buffer, is made anew.
+	const auto borrowed = [](const NativeVBO& vbo) { return vbo.vbo != vbo.owned.get(); };
+	for (auto& [id, vao]: nativeVAOs) {
+		bool changed = false;
+		for (uint32_t NativeVAO::*slot: {&NativeVAO::vertexVBO, &NativeVAO::instanceVBO, &NativeVAO::indexVBO}) {
+			const NativeVBO* vbo = GetNativeVBO(vao.*slot);
+			if (vbo == nullptr || !borrowed(*vbo))
+				continue;
+			vao.*slot = 0;
+			changed = true;
+		}
+		if (!changed)
+			continue;
+		vao.vao->Delete();
+		vao.rawID = vao.vao->GetId();
+		// the queued draws are ranges of the freed model buffers
+		vao.submissions.clear();
+		vao.baseInstance = 0;
+	}
+	std::erase_if(nativeVBOs, [&](const auto& entry) { return borrowed(entry.second); });
 	clean(nativeVBOs, destructor);
 	clean(nativeFonts, destructor);
 
