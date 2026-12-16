@@ -69,6 +69,12 @@ A filter without `barrel` must not move its picture, or clicks miss what is seen
 inside the element is bent: a panel beside or over it is not. A filter that fails to compile bends
 nothing, and neither does a `barrel` on a `backdrop-filter`.
 
+An element with `pointer-events: none` and a `barrel` bends the pointer where its picture shows
+something that takes it and it is drawn over what is there: by `z-index`, then document order, as
+RmlUi draws. (One exception: a positioned part of a table counts as any positioned element.)
+With several `glsl` filters on one element the pointer goes through all their barrels, but
+`u_pointer` in an earlier filter is not bent by the barrel of a later one.
+
 A filter may read its own pixel and where its barrel points; one that reads further needs a blur
 length that covers the distance, or it finds what an earlier frame left there.
 
@@ -127,7 +133,14 @@ h2 { font-effect: engrave(0.06em #ffffff99 #00000099); }
 
 The arguments are width, light colour and shade colour (the values above are the defaults). On a
 bitmap face they are accepted and draw nothing; outline, glow, shadow and blur draw on both kinds.
-A fallback face fills in missing glyphs for both kinds of face.
+A fallback face fills in missing glyphs for both kinds of face, distance-field text only if it has
+outlines: a font of bitmaps alone serves bitmap faces.
+
+A weight given with a variable font loads that named weight, `Auto` each one it has. A face loaded
+again, as a game does for each match, is the one already there and takes no more memory. Loading a
+distance-field face fails (an error in the log and `false`, or an error result) for a font without
+outlines or without the weight, and where the driver does not compile the text shader; load it as
+a bitmap face then.
 
 The player's `RmlDistanceFieldText` setting overrides the game: `0` (default) as the game chose,
 `1` every face from distance fields, `2` every face a bitmap. It is read when RmlUi starts.
