@@ -127,14 +127,29 @@ void ModelPieceBatch::BindAttribs(Shader::IProgramObject* program)
 	program->BindAttribLocation("instanceColor", INSTANCE_COLOR);
 }
 
+static bool SourcesKnowBatches(const Shader::IProgramObject* program)
+{
+	const auto& sources = program->GetAttachedShaderObjs();
+	return std::all_of(sources.begin(), sources.end(), [](const Shader::IShaderObject* source) {
+		return source->GetText().find("MODEL_PIECE_BATCH") != std::string::npos;
+	});
+}
+
+bool ModelPieceBatch::KnownTo(const Shader::IProgramObject* program)
+{
+	for (Shader::IShaderObject* source : program->GetAttachedShaderObjs())
+		source->ReloadFromDisk();
+	return SourcesKnowBatches(program);
+}
+
 bool ModelPieceBatch::Accepts(const Shader::IProgramObject* program)
 {
 	if (program == nullptr || !program->IsValid())
 		return false;
 	if (!program->acceptsPieceBatch.has_value()) {
 		const GLuint id = program->GetObjID();
-		program->acceptsPieceBatch = glGetAttribLocation(id, "vertexPos") == VERTEX_POS &&
-			glGetAttribLocation(id, "instanceMatrix") == INSTANCE_MATRIX && glGetUniformLocation(id, "teamColor") == -1;
+		program->acceptsPieceBatch = SourcesKnowBatches(program) &&
+			glGetAttribLocation(id, "vertexPos") == VERTEX_POS && glGetAttribLocation(id, "instanceMatrix") == INSTANCE_MATRIX;
 	}
 	return *program->acceptsPieceBatch;
 }

@@ -256,8 +256,8 @@ void CShadowHandler::LoadShadowGenShaders()
 		"#define SHADOWGEN_PROGRAM_MODEL_GL4\n",
 		"#define SHADOWGEN_PROGRAM_MAP\n",
 		"#define SHADOWGEN_PROGRAM_PROJ_OPAQ\n",
-		"#define SHADOWGEN_PROGRAM_MODEL\n#define SHADOWGEN_PROGRAM_INSTANCED\n",
-		"#define SHADOWGEN_PROGRAM_PROJ_OPAQ\n#define SHADOWGEN_PROGRAM_INSTANCED\n",
+		"#define SHADOWGEN_PROGRAM_MODEL\n#define MODEL_PIECE_BATCH 1\n",
+		"#define SHADOWGEN_PROGRAM_PROJ_OPAQ\n#define MODEL_PIECE_BATCH 1\n",
 	};
 
 	// #version has to be added here because it is conditional
@@ -285,25 +285,28 @@ void CShadowHandler::LoadShadowGenShaders()
 
 		po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenVertProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_VERTEX_SHADER));
 		po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[1] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
-		if (instanced)
+		if (instanced) {
+			if (!ModelPieceBatch::KnownTo(po))
+				continue;
 			ModelPieceBatch::BindAttribs(po);
+		}
 
-		po->Link();
-		po->Enable();
-		po->SetUniform("alphaMaskTex", 0);
-		po->SetUniform("alphaParams", mapInfo->map.voidAlphaMin, 0.0f);
-		po->Disable();
-		po->Validate();
-
-		if (!po->IsValid()) {
-			po->RemoveShaderObject(GL_FRAGMENT_SHADER);
-			po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
+		const auto setup = [&] {
 			po->Link();
+			if (instanced && !po->IsValid())
+				return; // goes without
 			po->Enable();
 			po->SetUniform("alphaMaskTex", 0);
 			po->SetUniform("alphaParams", mapInfo->map.voidAlphaMin, 0.0f);
 			po->Disable();
 			po->Validate();
+		};
+		setup();
+
+		if (!po->IsValid()) {
+			po->RemoveShaderObject(GL_FRAGMENT_SHADER);
+			po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
+			setup();
 		}
 
 		shadowGenProgs[i] = po;

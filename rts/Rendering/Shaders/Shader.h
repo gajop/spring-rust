@@ -55,6 +55,8 @@ namespace Shader {
 		unsigned int GetHash() const;
 
 		const std::string& GetLog() const { return log; }
+		/// the source as last read, without definitions
+		const std::string& GetText() const { return srcText; }
 
 		void SetDefinitions(const std::string& defs) { modDefStrs = defs; }
 		std::string GetShaderSource(const std::string& fileName);

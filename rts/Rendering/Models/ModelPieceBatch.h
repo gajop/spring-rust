@@ -49,8 +49,12 @@ public:
 	/// names the attributes before a program is linked: vec3 vertexPos, vec3 vertexNormal,
 	/// vec4 vertexTexCoords, mat4 instanceMatrix, vec4 instanceColor
 	static void BindAttribs(Shader::IProgramObject* program);
-	/// whether the linked program takes its transform, and its team color if it has one, from those
-	/// attributes: a game's own version of an engine shader may not know them
+	/// Whether all sources attached to a program not linked yet name MODEL_PIECE_BATCH, which says
+	/// that they are written for batches: the fixed-function matrices hold no piece's transform and
+	/// the team color is no uniform. A game's own version of an engine shader may not be; it is then
+	/// used as before, piece by piece.
+	static bool KnownTo(const Shader::IProgramObject* program);
+	/// whether the linked program is written for batches and reads the attributes
 	static bool Accepts(const Shader::IProgramObject* program);
 
 	/// the model buffers were replaced

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "System/type2.h"
+#include "System/float3.h"
 #include "System/float4.h"
 #include "System/SafeUtil.h"
 
@@ -171,7 +172,21 @@ public:
 	bool CanDrawPieceBatch() const override;
 	void DrawPieceBatch(ModelPieceBatch& batch) const override;
 private:
-	void SetFrameUniforms(Shader::IProgramObject* shader) const;
+	// what Enable gives the active shader, for its instanced variant: the same for the whole pass,
+	// also when a script changes the lighting meanwhile
+	struct PassUniforms {
+		float3 sunDir;
+		float3 sunAmbient;
+		float3 sunDiffuse;
+		float3 sunSpecular;
+		float shadowDensity;
+		std::array<float, 16> shadowMatrix;
+
+		void Read();
+		void Set(Shader::IProgramObject* shader) const;
+	};
+	mutable PassUniforms passUniforms = {};
+
 	Shader::IProgramObject* InstancedShader() const;
 
 	void SetNanoColor(const float4& color) const override;

@@ -121,13 +121,16 @@ CModelDrawerStateGLSL::CModelDrawerStateGLSL()
 		("#define BASE_DYNAMIC_MODEL_LIGHT " + IntToString(lightHandler->GetBaseLight()) + "\n") +
 		("#define MAX_DYNAMIC_MODEL_LIGHTS " + IntToString(lightHandler->GetMaxLights()) + "\n");
 
-	const auto create = [&](uint32_t n, bool instanced) {
+	const auto create = [&](uint32_t n, bool instanced) -> Shader::IProgramObject* {
 		auto* shader = sh->CreateProgramObject(PO_CLASS, shaderNames[n] + (instanced ? "-Instanced" : ""));
 		shader->AttachShaderObject(sh->CreateShaderObject("GLSL/ModelVertProg.glsl", extraDefs, GL_VERTEX_SHADER));
 		shader->AttachShaderObject(sh->CreateShaderObject("GLSL/ModelFragProg.glsl", extraDefs, GL_FRAGMENT_SHADER));
 
-		if (instanced)
+		if (instanced) {
+			if (!ModelPieceBatch::KnownTo(shader))
+				return nullptr;
 			shader->SetFlag("MODEL_PIECE_BATCH", 1);
+		}
 		shader->SetFlag("USE_SHADOWS", int((n & 1) == 1));
 		shader->SetFlag("DEFERRED_MODE", int(n >= MODEL_SHADER_NOSHADOW_DEFERRED));
 		shader->SetFlag("GBUFFER_NORMTEX_IDX", GL::GeometryBuffer::ATTACHMENT_NORMTEX);
@@ -141,6 +144,8 @@ CModelDrawerStateGLSL::CModelDrawerStateGLSL()
 			ModelPieceBatch::BindAttribs(shader);
 
 		shader->Link();
+		if (instanced && !shader->IsValid())
+			return nullptr; // goes without
 
 		shader->Enable();
 
@@ -218,19 +223,30 @@ void CModelDrawerStateGLSL::Enable(bool deferredPass, bool alphaPass) const
 	modelShader->Enable();
 	// end of EnableCommon();
 
-	SetFrameUniforms(modelShader);
+	passUniforms.Read();
+	passUniforms.Set(modelShader);
 
 	CModelDrawerConcept::GetLightHandler()->Update(modelShader);
 }
 
-void CModelDrawerStateGLSL::SetFrameUniforms(Shader::IProgramObject* shader) const
+void CModelDrawerStateGLSL::PassUniforms::Read()
 {
-	shader->SetUniform3v("sunDir", &ISky::GetSky()->GetLight()->GetLightDir().x);
-	shader->SetUniform3v("sunAmbient", &sunLighting->modelAmbientColor[0]);
-	shader->SetUniform3v("sunDiffuse", &sunLighting->modelDiffuseColor[0]);
-	shader->SetUniform3v("sunSpecular", &sunLighting->modelSpecularColor[0]);
-	shader->SetUniform("shadowDensity", sunLighting->modelShadowDensity);
-	shader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
+	sunDir = ISky::GetSky()->GetLight()->GetLightDir();
+	sunAmbient = sunLighting->modelAmbientColor;
+	sunDiffuse = sunLighting->modelDiffuseColor;
+	sunSpecular = sunLighting->modelSpecularColor;
+	shadowDensity = sunLighting->modelShadowDensity;
+	std::copy_n(shadowHandler.GetShadowMatrixRaw(), shadowMatrix.size(), shadowMatrix.begin());
+}
+
+void CModelDrawerStateGLSL::PassUniforms::Set(Shader::IProgramObject* shader) const
+{
+	shader->SetUniform3v("sunDir", &sunDir.x);
+	shader->SetUniform3v("sunAmbient", &sunAmbient.x);
+	shader->SetUniform3v("sunDiffuse", &sunDiffuse.x);
+	shader->SetUniform3v("sunSpecular", &sunSpecular.x);
+	shader->SetUniform("shadowDensity", shadowDensity);
+	shader->SetUniformMatrix4x4("shadowMatrix", false, shadowMatrix.data());
 }
 
 Shader::IProgramObject* CModelDrawerStateGLSL::InstancedShader() const
@@ -250,7 +266,7 @@ void CModelDrawerStateGLSL::DrawPieceBatch(ModelPieceBatch& batch) const
 	auto* shader = InstancedShader();
 	modelShader->Disable();
 	shader->Enable();
-	SetFrameUniforms(shader);
+	passUniforms.Set(shader);
 	batch.Submit();
 	shader->Disable();
 	modelShader->Enable();

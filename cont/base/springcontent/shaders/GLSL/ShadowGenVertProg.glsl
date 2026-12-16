@@ -5,7 +5,7 @@ precision highp float;
 precision mediump float;
 #endif
 
-#ifdef SHADOWGEN_PROGRAM_INSTANCED
+#ifdef MODEL_PIECE_BATCH
 	// ModelPieceBatch: the matrix of each piece is an attribute
 	in vec3 vertexPos;
 	in vec3 vertexNormal;
