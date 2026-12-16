@@ -64,6 +64,9 @@ public:
 	// Returns true if the renderer was successfully constructed.
 	explicit operator bool() const;
 
+	// Whether distance-field text can be drawn; everything else works without its shader.
+	bool CanDrawDistanceFields() const;
+
 	// The viewport should be updated whenever the window size changes.
 	void SetViewport(int viewport_width, int viewport_height, int viewport_offset_x = 0, int viewport_offset_y = 0);
 

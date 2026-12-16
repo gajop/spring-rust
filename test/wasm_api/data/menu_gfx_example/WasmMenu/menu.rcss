@@ -35,7 +35,7 @@ body.live { background-color: transparent; }
 }
 /* The face is loaded for distance-field text (src/lib.rs): sharp at any size and scale. */
 #title {
-	position: absolute; left: 40%; top: 24px; width: 260px; font-size: 44px; line-height: 50px;
+	position: absolute; left: 40%; top: 24px; width: 50%; font-size: 44px; line-height: 50px;
 	font-effect: glow(3px #2a6f86), bevel(2px #ffffff #203040);
 }
 /* The module draws into a render target; <texture flip="y"> shows it. */

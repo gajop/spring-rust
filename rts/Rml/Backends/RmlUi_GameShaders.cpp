@@ -356,20 +356,59 @@ bool IsInside(const Rml::Element* element, const Rml::Element* ancestor)
 	return element != nullptr;
 }
 
-// Whether the document of `a` is drawn over that of `b`: by z-index, then the later in the context.
-bool DocumentAbove(const Rml::Element* a, const Rml::Element* b)
+// Where an element is drawn among the others under `ancestor`, which holds it: first by `layer`, then
+// by z-index, then in document order. RmlUi's own order (Element::AddToStackingContext) as far as
+// it matters here, where one of the two compared has a filter: what is neither positioned nor a
+// stacking context of its own lies under what is, so its order among its like is left out.
+struct DrawOrder {
+	int layer = 1; // 0 under the flow (z-index below 0), 1 the flow, 2 positioned, 3 z-index above 0
+	float z = 0.0f;
+	const Rml::Element* branch = nullptr; // the child of `ancestor` it is in
+};
+
+bool HasStackingContext(const Rml::Element* element)
 {
-	const Rml::Element* over = a->GetOwnerDocument();
-	const Rml::Element* under = b->GetOwnerDocument();
-	if (over == nullptr || under == nullptr || over == under)
+	const auto& style = element->GetComputedValues();
+	return style.z_index().type != Rml::Style::ZIndex::Auto || style.has_filter() || style.has_backdrop_filter() || style.has_mask_image() ||
+		element->GetOwnerDocument() == element;
+}
+
+DrawOrder DrawOrderUnder(const Rml::Element* element, const Rml::Element* ancestor)
+{
+	DrawOrder order;
+	// The outermost stacking context decides for all in it; without one, being in a positioned element.
+	for (; element != ancestor; element = element->GetParentNode()) {
+		order.branch = element;
+		if (HasStackingContext(element)) {
+			order.z = element->GetZIndex();
+			order.layer = order.z < 0.0f ? 0 : order.z > 0.0f ? 3 : 2;
+		} else if (element->GetComputedValues().position() != Rml::Style::Position::Static && order.layer == 1) {
+			order.layer = 2;
+		}
+	}
+	return order;
+}
+
+// Whether `a` is drawn over `b`, which is not inside it.
+bool DrawnOver(const Rml::Element* a, const Rml::Element* b)
+{
+	const Rml::Element* both = b;
+	while (both != nullptr && !IsInside(a, both))
+		both = both->GetParentNode();
+	if (both == nullptr)
 		return false;
-	if (over->GetZIndex() != under->GetZIndex())
-		return over->GetZIndex() > under->GetZIndex();
-	const Rml::Element* root = over->GetParentNode();
-	for (int i = 0; root != nullptr && i < root->GetNumChildren(); i++) {
-		const Rml::Element* document = root->GetChild(i);
-		if (document == over || document == under)
-			return document == under;
+	const DrawOrder over = DrawOrderUnder(a, both);
+	if (both == b) // inside it: over it, unless sent behind it
+		return over.layer > 0 || HasStackingContext(b);
+	const DrawOrder under = DrawOrderUnder(b, both);
+	if (over.layer != under.layer)
+		return over.layer > under.layer;
+	if (over.z != under.z)
+		return over.z > under.z;
+	for (int i = 0; i < both->GetNumChildren(); i++) {
+		const Rml::Element* child = both->GetChild(i);
+		if (child == over.branch || child == under.branch)
+			return child == under.branch;
 	}
 	return false;
 }
@@ -442,8 +481,9 @@ Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2
 	while (true) {
 		const Rml::Element* top = context->GetElementAtPoint(point);
 		Rml::Element* next = nullptr;
-		for (auto entry = barrels.rbegin(); entry != barrels.rend(); ++entry) {
-			Rml::Element* element = entry->element;
+		Rml::Element* through = nullptr;
+		for (const Barrel& entry: barrels) {
+			Rml::Element* element = entry.element;
 			if (element->GetContext() != context || BentAround(element, false) != around || !element->IsVisible(true) ||
 				!Covers(element, point))
 				continue;
@@ -453,14 +493,14 @@ Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2
 			}
 			// An element that lets the pointer through (`pointer-events: none`) and is drawn over
 			// `top` has the pointer only where its picture shows one that does not.
-			if (top == nullptr || IsInside(element, top) || DocumentAbove(element, top)) {
+			if ((top == nullptr || DrawnOver(element, top)) && (through == nullptr || DrawnOver(element, through))) {
 				const Rml::Element* shown = context->GetElementAtPoint(Bend(element, point));
-				if (shown != nullptr && IsInside(shown, element)) {
-					next = element;
-					break;
-				}
+				if (shown != nullptr && IsInside(shown, element))
+					through = element;
 			}
 		}
+		if (through != nullptr)
+			next = through;
 		if (next == nullptr)
 			return point;
 
@@ -468,7 +508,7 @@ Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2
 		// Something drawn over the picture where the bent point lies, beside the pointer: there is no
 		// point that reaches the picture's content, and the one under the pointer is nearest to it.
 		const Rml::Element* hit = context->GetElementAtPoint(bent);
-		if (hit != nullptr && !IsInside(hit, next) && !IsInside(next, hit) && !DocumentAbove(next, hit))
+		if (hit != nullptr && !IsInside(hit, next) && !IsInside(next, hit) && !DrawnOver(next, hit))
 			return point;
 		point = bent;
 		around = next;

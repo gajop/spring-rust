@@ -348,10 +348,15 @@ bool RmlGui::Initialize()
 #ifndef HEADLESS
 	{
 		const auto rendering = static_cast<RmlGui::FontRendering>(std::clamp(configHandler->GetInt("RmlDistanceFieldText"), 0, 2));
-		state->fonts = Rml::MakeUnique<RmlGui::FontEngineSelect>(rendering,
-			[](Rml::Span<const Rml::byte> data, Rml::Vector2i dimensions, float spread) {
+		RmlGui::DistanceFieldTextureMaker make_texture;
+		if (state->render_interface.CanDrawDistanceFields()) {
+			make_texture = [](Rml::Span<const Rml::byte> data, Rml::Vector2i dimensions, float spread) {
 				return state->render_interface.GenerateDistanceFieldTexture(data, dimensions, spread);
-			});
+			};
+		} else {
+			LOG_L(L_ERROR, "[RmlUi::%s] No distance-field text: its shader did not compile. Fonts load as bitmaps.", __func__);
+		}
+		state->fonts = Rml::MakeUnique<RmlGui::FontEngineSelect>(rendering, std::move(make_texture));
 		Rml::SetFontEngineInterface(state->fonts.get());
 		static constexpr const char* NAMES[] = {"as each face was loaded", "every face from distance fields", "every face a bitmap"};
 		LOG_L(L_INFO, "[RmlUi::%s] Text: %s (RmlDistanceFieldText=%d)", __func__, NAMES[int(rendering)], int(rendering));
