@@ -112,9 +112,11 @@ class LuaUtils {
 		// returns stack index of traceback function
 		static int PushDebugTraceback(lua_State* L);
 
-		// lower case all keys in the table, with recursion
+		// lower case all keys in the table, with recursion (a table that contains itself is fine);
+		// false if there is no table or it is nested too deep to walk
 		static bool LowerKeys(lua_State* L, int tableIndex);
 
+		// warn about each NaN or infinity in the table, with recursion as above; same result
 		static bool CheckTableForNaNs(lua_State* L, int table, const std::string& name);
 
 		static int PushModelHeight(lua_State* L, const SolidObjectDef* def, bool isUnitDef);

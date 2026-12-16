@@ -963,6 +963,21 @@ endif (PNG_FOUND AND ZLIB_FOUND)
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/lua/include)
 
 ################################################################################
+### DefinitionTables: with the engine's parsers as unitsync builds them
+	# for the static minizip, so after it; found later than tools/unitsync is configured
+	target_link_libraries(unitsyncEngine PUBLIC ${LZMA_LIBRARY})
+
+	set(test_name DefinitionTables)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Lua/testDefinitionTables.cpp"
+			"${ENGINE_SOURCE_DIR}/Lua/LuaTableJson.cpp"
+			"${ENGINE_SOURCE_DIR}/System/GlobalConfig.cpp"
+			${test_Catch_main}
+		)
+	set(test_flags "-DUNITSYNC -DNOT_USING_CREG -DHEADLESS -DNO_SOUND")
+	add_spring_test(${test_name} "${test_src}" "unitsyncEngine" "${test_flags}")
+
+################################################################################
 ### MemPoolTypes
 	set(test_name MemPoolTypes)
 	set(test_src

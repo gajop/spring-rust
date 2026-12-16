@@ -113,13 +113,22 @@ else (WIN32)
 	list(APPEND main_files "${ENGINE_SRC_ROOT}/System/Platform/Linux/ThreadSupport.cpp")
 endif (WIN32)
 
-set(unitsync_files
+set(unitsync_engine_files
 	${sources_engine_System_FileSystem}
 	${sources_engine_System_Threading}
 	${sources_engine_System_Log}
 	${sources_engine_System_Log_sinkFile}
 	${sources_engine_System_Log_sinkOutputDebugString}
 	${main_files}
+	)
+
+# The definition parser and what it stands on, for the engine tests: libunitsync hides these symbols.
+add_library(unitsyncEngine STATIC EXCLUDE_FROM_ALL ${unitsync_engine_files})
+add_dependencies(unitsyncEngine generateVersionFiles)
+target_link_libraries(unitsyncEngine PUBLIC ${unitsync_libs})
+
+set(unitsync_files
+	${unitsync_engine_files}
 	${CMAKE_CURRENT_SOURCE_DIR}/unitsync.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/LuaParserAPI.cpp
 	)

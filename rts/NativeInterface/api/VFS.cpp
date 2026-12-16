@@ -19,6 +19,7 @@
 #include "Rendering/Textures/NamedTextures.h"
 #include "Rendering/GL/myGL.h"
 #include "Lua/LuaParser.h"
+#include "Lua/LuaTableJson.h"
 #include "Lua/LuaZip.h"
 #include "Lua/LuaVFSDownload.h"
 #include "System/Log/ILog.h"
@@ -426,92 +427,6 @@ static void NativeReadFileAsString(const ReadFileAsStringQuery* query, ReadFileA
 	result->contentLength = static_cast<uint32_t>(content.size());
 }
 
-static void AppendJsonString(std::string& out, const std::string& text) {
-	out += '"';
-	for (const unsigned char c: text) {
-		switch (c) {
-			case '"': out += "\\\""; break;
-			case '\\': out += "\\\\"; break;
-			case '\n': out += "\\n"; break;
-			case '\r': out += "\\r"; break;
-			case '\t': out += "\\t"; break;
-			default:
-				if (c < 0x20) {
-					char escaped[8];
-					snprintf(escaped, sizeof(escaped), "\\u%04x", c);
-					out += escaped;
-				} else {
-					out += static_cast<char>(c);
-				}
-		}
-	}
-	out += '"';
-}
-
-// Lua's own text for a number (%.14g) is valid JSON, except for the non-finite ones.
-static void AppendJsonNumber(std::string& out, const std::string& text) {
-	const bool finite = !text.empty() && text.find_first_of("ni") == std::string::npos;
-	out += finite ? text : "null";
-}
-
-static bool AppendJsonTable(std::string& out, const LuaTable& table, int depth);
-
-template<typename Key>
-static void AppendJsonValue(std::string& out, const LuaTable& table, const Key& key, int depth) {
-	switch (table.GetType(key)) {
-		case LuaTable::NUMBER: AppendJsonNumber(out, table.Get(key, std::string())); break;
-		case LuaTable::STRING: AppendJsonString(out, table.Get(key, std::string())); break;
-		case LuaTable::BOOLEAN: out += table.Get(key, false) ? "true" : "false"; break;
-		case LuaTable::TABLE:
-			if (!AppendJsonTable(out, table.SubTable(key), depth + 1))
-				out += "null";
-			break;
-		default: out += "null"; break;
-	}
-}
-
-static bool AppendJsonTable(std::string& out, const LuaTable& table, int depth) {
-	// Definition tables are a few levels deep; a cycle or a hostile file stops here.
-	if (!table.IsValid() || depth > 32)
-		return false;
-	std::vector<int> numbers;
-	std::vector<std::string> names;
-	table.GetKeys(numbers);
-	table.GetKeys(names);
-	std::sort(numbers.begin(), numbers.end());
-	bool sequence = names.empty();
-	for (size_t i = 0; sequence && i < numbers.size(); ++i)
-		sequence = (numbers[i] == static_cast<int>(i) + 1);
-	if (sequence && !numbers.empty()) {
-		out += '[';
-		for (size_t i = 0; i < numbers.size(); ++i) {
-			if (i > 0)
-				out += ',';
-			AppendJsonValue(out, table, numbers[i], depth);
-		}
-		out += ']';
-		return true;
-	}
-	out += '{';
-	bool first = true;
-	for (const int key: numbers) {
-		out += first ? "" : ",";
-		first = false;
-		AppendJsonString(out, std::to_string(key));
-		out += ':';
-		AppendJsonValue(out, table, key, depth);
-	}
-	for (const std::string& key: names) {
-		out += first ? "" : ",";
-		first = false;
-		AppendJsonString(out, key);
-		out += ':';
-		AppendJsonValue(out, table, key, depth);
-	}
-	out += '}';
-	return true;
-}
-
 static void NativeReadLuaTable(const ReadLuaTableQuery* query, ReadLuaTableResult* result) {
 	bufferPos = 0;
 	result->json = nullptr;
@@ -532,8 +447,9 @@ static void NativeReadLuaTable(const ReadLuaTableQuery* query, ReadLuaTableResul
 	}
 
 	static thread_local std::string json;
-	json.clear();
-	if (!AppendJsonTable(json, parser.GetRoot(), 0)) {
+	if (!LuaTableToJson(parser.GetRoot(), json)) {
+		LOG_L(L_WARNING, "[NativeVFS::ReadLuaTable] %s: the table contains itself, or is nested too deep or too large for JSON", query->path);
+		json = {};
 		result->error = &READ_ERROR;
 		return;
 	}
