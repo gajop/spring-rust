@@ -22,6 +22,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/Log/ILog.h"
+#include "System/Log/LogUtil.h"
 #include "System/UnorderedMap.hpp"
 #include "System/UnorderedSet.hpp"
 #include "System/StringUtil.h"
@@ -451,7 +452,31 @@ bool LuaUtils::LowerKeys(lua_State* L, int table)
 }
 
 
-static bool CheckForNaNsReal(lua_State* L, const std::string& path, spring::unsynced_set<const void*>& checkedSet, int depth)
+// The text of the entry whose key is at `keyIdx`, for a warning. The keys on the way to it are on
+// the stack already, each below the table it leads to: first at `rootIdx + 1`, then every second
+// slot. Only as much as a log record holds is put together, so long keys cost nothing.
+static std::string EntryPath(lua_State* L, const std::string& name, int rootIdx, int keyIdx)
+{
+	constexpr size_t MAX_LENGTH = sizeof(log_record_t::msg);
+
+	std::string path = name.substr(0, MAX_LENGTH);
+	path += ": ";
+	for (int idx = rootIdx + 1; idx <= keyIdx && path.size() < MAX_LENGTH; idx += 2) {
+		// A copy of the key: lua_tostring converts in place, which would confuse lua_next, and
+		// gives null for keys that are neither a string nor a number.
+		lua_pushvalue(L, idx);
+		const char* key = lua_tostring(L, -1);
+		if (key == nullptr)
+			key = luaL_typename(L, -1);
+		path.append(key, strnlen(key, MAX_LENGTH));
+		if (idx != keyIdx)
+			path += '.';
+		lua_pop(L, 1);
+	}
+	return path;
+}
+
+static bool CheckForNaNsReal(lua_State* L, const std::string& name, int rootIdx, spring::unsynced_set<const void*>& checkedSet, int depth)
 {
 	if (depth > MAX_NESTED_TABLES)
 		return false;
@@ -463,19 +488,9 @@ static bool CheckForNaNsReal(lua_State* L, const std::string& path, spring::unsy
 	if (!checkedSet.insert(lua_topointer(L, table)).second)
 		return true;
 
-	// A copy of the key at -2 as text: lua_tostring converts in place, which would confuse
-	// lua_next, and gives null for keys that are neither a string nor a number.
-	const auto keyText = [L]() {
-		lua_pushvalue(L, -2);
-		const char* key = lua_tostring(L, -1);
-		std::string text = (key != nullptr) ? key : luaL_typename(L, -1);
-		lua_pop(L, 1);
-		return text;
-	};
-
 	for (lua_pushnil(L); lua_next(L, table) != 0; lua_pop(L, 1)) {
 		if (lua_istable(L, -1)) {
-			if (!CheckForNaNsReal(L, path + keyText() + ".", checkedSet, depth + 1))
+			if (!CheckForNaNsReal(L, name, rootIdx, checkedSet, depth + 1))
 				return false;
 			continue;
 		}
@@ -488,7 +503,7 @@ static bool CheckForNaNsReal(lua_State* L, const std::string& path, spring::unsy
 		if (!math::isinf(value) && !math::isnan(value))
 			continue;
 
-		LOG_L(L_WARNING, "%s%s: Got Invalid NaN/Inf!", path.c_str(), keyText().c_str());
+		LOG_L(L_WARNING, "%s: Got Invalid NaN/Inf!", EntryPath(L, name, rootIdx, table + 1).c_str());
 	}
 
 	return true;
@@ -505,7 +520,7 @@ bool LuaUtils::CheckTableForNaNs(lua_State* L, int table, const std::string& nam
 	spring::unsynced_set<const void*> checkedSet;
 	const int top = lua_gettop(L);
 	lua_pushvalue(L, table); // push the table onto the top of the stack
-	const bool walked = CheckForNaNsReal(L, name + ": ", checkedSet, 1);
+	const bool walked = CheckForNaNsReal(L, name, top + 1, checkedSet, 1);
 
 	lua_settop(L, top);
 	return walked;

@@ -100,6 +100,8 @@ public:
 	float4 GetFloat4(const std::string& key, const float4& def) const;
 
 private:
+	friend bool LuaTableToJson(const LuaTable& root, std::string& json, std::size_t maxBytes);
+
 	LuaTable(LuaParser* parser); // for LuaParser::GetRoot()
 
 	bool PushTable() const;

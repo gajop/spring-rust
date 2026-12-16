@@ -12,10 +12,12 @@ inline constexpr std::size_t MAX_LUA_TABLE_JSON_BYTES = 64u << 20;
 
 /**
  * A table as JSON: string keys an object, keys 1..n an array, other number keys as strings; a value
- * with no JSON form (a function, a number that is not finite) is null.
+ * with no JSON form (a function, a number that is not finite) is null. Reads what the table holds:
+ * a key may have any characters, and metatables are not asked.
  *
  * False, and nothing useful in `json`, when the table is not valid, is nested deeper than
  * definitions are (a table that contains itself is) or takes more than `maxBytes`: subtables
- * shared many times over are written out each time, so a small file can ask for a huge text.
+ * shared many times over are written out each time, so a small file can ask for a huge text. The
+ * memory this takes is in proportion to `maxBytes` too, also when the table is refused.
  */
 bool LuaTableToJson(const LuaTable& root, std::string& json, std::size_t maxBytes = MAX_LUA_TABLE_JSON_BYTES);
