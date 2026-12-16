@@ -6,8 +6,9 @@ A game's RmlUi documents (game interface or menu archive, Lua or Wasm) can draw 
 own GLSL, show a texture the game renders, use distance-field text and stay in front of a live
 game. All of it is engine API: a game needs its archive files, nothing from another game.
 
-A complete menu archive that uses each part is `test/wasm_api/data/menu_gfx_example` in the
-engine source (Rust module, RCSS, two shaders, a runner that checks it). Copy it to start.
+A complete menu archive with game shaders, a render target and a live game behind it is
+`test/wasm_api/data/menu_gfx_example` in the engine source (Rust module, RCSS, two shaders, a
+runner that checks it). Copy it to start; distance-field text is only described below.
 
 ![The example menu: a curved screen filter over the page, a shader-drawn panel and a render target](example.jpg)
 
@@ -16,7 +17,7 @@ engine source (Rust module, RCSS, two shaders, a runner that checks it). Copy it
 ```css
 #panel { decorator: glsl("ui/shaders/panel.glsl" #1e3a5c #7fd0ff 6 1.5); }
 body   { filter: glsl("ui/shaders/crt.glsl" #021a08 0.5 0.035 barrel 0.03 0.04 6dp); }
-#glass { backdrop-filter: glsl("ui/shaders/frost.glsl" 0.8 blur 12dp); }
+#glass { backdrop-filter: glsl("ui/shaders/frost.glsl" 0.8 12dp); }
 ```
 
 | Part | Meaning |
@@ -128,10 +129,21 @@ The player's `RmlDistanceFieldText` setting overrides the game: `0` (default) as
 
 A start script with `BehindMenu=1` starts a local game that the menu stays in front of: the
 menu's documents draw over it and take all input, and the game keeps its own camera. A menu uses
-it for an animated background (a skirmish replaying, a scene). While that game starts and loads,
+it for an animated background (a skirmish between AIs, a scene). It counts only for a game this
+process hosts for itself, from its own start script: a client and a replay ignore it, a menu
+without a module cannot use it, and the game's server never opens a port (as `OnlyLocal=1`).
+
+What RmlUi does not use of the keyboard and the pointer goes to the menu's module (`KeyPress`,
+`TextInput`, `MousePress`, ...), never to the game. While that game starts and loads,
 the menu keeps drawing and taking input instead of a loading screen: its module's `Update` (with
 its own clock), `DrawScreen` and `DrawScreenPost` and its documents run between loading steps,
 so its frame rate follows how often loading lets the screen draw. Starting or reloading another
-game (`Spring.Reload`, `reload`) is refused (an error result, logged) until this one has loaded; retry it. With
+game, also in a new process, is refused until this one has loaded; retry it then. A module gets
+an error result; `Spring.Reload`, `Spring.Restart` and `Spring.Start` return `false` and the reason. With
 `LoadingMT=1` the game's own loading screen is shown instead.
 See [start script format]({{% ref "/articles/start-script-format" %}}).
+
+What the menu's module made with the graphics API (textures, shaders, buffers, fonts, ...) stays
+its own when a game starts or ends: the names keep working, so it is made once and released by
+the module when it is done with it. The module also keeps its own game data directory
+(`gameDataId` of the menu archive) whatever game runs.

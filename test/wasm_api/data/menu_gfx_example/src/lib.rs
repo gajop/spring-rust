@@ -2,7 +2,8 @@
 
 //! The smallest menu that uses the engine's menu graphics: a shader-drawn panel and a curved
 //! screen (RCSS alone, `WasmMenu/menu.rcss`), and a render target the module draws each frame and
-//! an RmlUi `<texture flip="y">` shows. Copy it to start a game's menu. `run.py` checks it.
+//! an RmlUi `<texture flip="y">` shows, and a live game behind it (`BehindMenu=1`), if the archive
+//! has its start script. Copy it to start a game's menu. `run.py` checks it.
 
 use spring_sdk::{
     Menu, Result, Spring,
@@ -12,7 +13,7 @@ use spring_sdk::{
         rml_ui::RmlDocumentShowOptions,
     },
 };
-use std::cell::Cell;
+use std::{cell::Cell, rc::Rc};
 
 const TEXTURE_2D_RGBA8: u32 = 0x8058;
 const LINEAR: u32 = 0x2601;
@@ -20,6 +21,9 @@ const CLAMP_TO_EDGE: u32 = 0x812F;
 const COLOR_BUFFER_BIT: u32 = 0x4000;
 const TRIANGLES: u32 = 0x0004;
 const BACK: u32 = 0x0405;
+
+/// The start script of the game the "Live game" button starts behind the menu.
+const LIVE_SCRIPT: &str = "WasmMenu/live.txt";
 
 /// One triangle that covers the target; `uv` runs 0..1 from the bottom left.
 const VERTEX: &str = "#version 430 compatibility
@@ -56,6 +60,17 @@ struct Example {
     seconds: Cell<f32>,
     frames: Cell<u32>,
     saved: Cell<bool>,
+    live: Rc<Cell<Live>>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Live {
+    No,
+    Start,
+    /// Asked for; the menu goes on drawing while it loads.
+    Started,
+    /// A second start was refused, as one is until this game has loaded.
+    Refused,
 }
 
 fn log(spring: &mut Spring<'_, Menu>, text: &str) {
@@ -148,6 +163,22 @@ impl Module<Menu> for Example {
                 Ok(())
             },
         )?;
+        let live = Rc::new(Cell::new(Live::No));
+        let button = spring
+            .rml_ui()
+            .element_get_element_by_id(document, "live")?;
+        let pressed = live.clone();
+        spring.rml_ui().element_add_event_listener(
+            button.element_handle,
+            "click",
+            false,
+            move |_spring, _event| {
+                if pressed.get() == Live::No {
+                    pressed.set(Live::Start);
+                }
+                Ok(())
+            },
+        )?;
         log(spring, &format!("target {target} {}x{}", size.0, size.1));
         Ok(Self {
             context,
@@ -160,6 +191,7 @@ impl Module<Menu> for Example {
             seconds: Cell::new(0.0),
             frames: Cell::new(0),
             saved: Cell::new(false),
+            live,
         })
     }
 
@@ -174,11 +206,78 @@ impl Module<Menu> for Example {
 }
 
 /// Outside a match the menu's Update gets the seconds since the last one.
-fn update(module: &Example, _spring: &mut Spring<'_, Menu>, delta_seconds: f32) -> Result<()> {
+fn update(module: &Example, spring: &mut Spring<'_, Menu>, delta_seconds: f32) -> Result<()> {
     module
         .seconds
         .set(module.seconds.get() + delta_seconds.min(0.25));
+    if matches!(module.live.get(), Live::Start | Live::Started) {
+        start_live(module, spring)?;
+    }
     Ok(())
+}
+
+/// Start the live game. The menu, its module and all it made stay; the next updates come while
+/// the game loads, and the first asks again to show that one game at a time is the rule.
+fn start_live(module: &Example, spring: &mut Spring<'_, Menu>) -> Result<()> {
+    let script = match spring.vfs().read_file_as_string(LIVE_SCRIPT) {
+        Ok(script) => script,
+        Err(_) => {
+            module.live.set(Live::No);
+            log(spring, "no live game in this archive");
+            return Ok(());
+        }
+    };
+    match spring.system_control().reload(&script) {
+        Ok(_) => {
+            module.live.set(Live::Started);
+            let body = spring
+                .rml_ui()
+                .element_get_element_by_id(module.document, "page")?;
+            spring
+                .rml_ui()
+                .element_set_class(body.element_handle, "live", true)?;
+            log(spring, "live game starts");
+        }
+        Err(_) => {
+            module.live.set(Live::Refused);
+            log(spring, "second start refused");
+        }
+    }
+    Ok(())
+}
+
+/// The pointer where no element takes it, and the wheel and the keys: the same in the menu alone
+/// and in front of a live game, which gets none of them.
+fn mouse_press(
+    module: &Example,
+    spring: &mut Spring<'_, Menu>,
+    _x: i32,
+    _y: i32,
+    button: i32,
+) -> Result<bool> {
+    log(spring, &format!("pressed {button}"));
+    if module.live.get() == Live::Refused {
+        // another picture, with the live game in it
+        module.frames.set(0);
+        module.saved.set(false);
+    }
+    Ok(true)
+}
+
+fn mouse_release(
+    _: &Example,
+    spring: &mut Spring<'_, Menu>,
+    _x: i32,
+    _y: i32,
+    button: i32,
+) -> Result<()> {
+    log(spring, &format!("released {button}"));
+    Ok(())
+}
+
+fn mouse_wheel(_: &Example, spring: &mut Spring<'_, Menu>, up: bool, _value: f32) -> Result<bool> {
+    log(spring, if up { "wheel up" } else { "wheel down" });
+    Ok(true)
 }
 
 /// Draw into the target before RmlUi draws the document that shows it.
@@ -202,16 +301,20 @@ fn draw_screen_post(module: &Example, spring: &mut Spring<'_, Menu>, w: i32, h: 
     let frames = module.frames.get() + 1;
     module.frames.set(frames);
     if frames == 90 && !module.saved.replace(true) {
+        let (picture, word) = match module.live.get() {
+            Live::No => ("menu-gfx-example.png", "ready"),
+            _ => ("menu-gfx-example-live.png", "live picture"),
+        };
         let options = GfxSaveImageOptions {
             yflip: true,
             ..Default::default()
         };
         spring
             .gfx()
-            .save_image(0, 0, w, h, "menu-gfx-example.png", options, BACK)?;
+            .save_image(0, 0, w, h, picture, options, BACK)?;
         log(
             spring,
-            &format!("ready {w}x{h} target {}x{}", module.size.0, module.size.1),
+            &format!("{word} {w}x{h} target {}x{}", module.size.0, module.size.1),
         );
     }
     Ok(())
@@ -223,3 +326,6 @@ spring_sdk::export_callin_scratch!(65536);
 spring_sdk::export_update!(MODULE, update);
 spring_sdk::export_draw_screen!(MODULE, draw_screen);
 spring_sdk::export_draw_screen_post!(MODULE, draw_screen_post);
+spring_sdk::export_mouse_press!(MODULE, mouse_press);
+spring_sdk::export_mouse_release!(MODULE, mouse_release);
+spring_sdk::export_mouse_wheel!(MODULE, mouse_wheel);

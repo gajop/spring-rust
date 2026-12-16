@@ -2,7 +2,9 @@
 # This file is part of the Spring engine (GPL v2 or later), see LICENSE.html
 """Build the menu graphics example, run it in the engine on a private X display and check it:
 the shaders compiled, the render target is shown upright, and a click where the curved picture
-shows the corner button (but its flat layout does not reach) lands on it."""
+shows the corner button (but its flat layout does not reach) lands on it. Then it starts a live
+game behind the menu and checks that the menu keeps its render target and gets the pointer, that
+a second start is refused while the game loads, and that the game opens no port."""
 
 from __future__ import annotations
 
@@ -57,6 +59,24 @@ def bent_click() -> tuple[int, int]:
     return best[1], best[2]
 
 
+def stage_live_game(out: Path, archive: Path) -> None:
+    """The RmlUi transition fixture's small game, and its start script for the example. The script
+    asks for neither OnlyLocal nor a free port: a game behind the menu is local of itself."""
+    fixture = HERE.parent / "rml_menu_fixture/transition"
+    game = out / "games/live-game.sdd"
+    shutil.copytree(fixture / "game.sdd", game)
+    (game / "LuaUI/main.lua").write_text(
+        "local n = 0\n"
+        "function Update() n = n + 1; if n == 30 then Spring.Echo('[live-game] running') end end\n"
+        "function MousePress() Spring.Echo('[live-game] got the pointer') end\n"
+    )
+    script = (fixture / "startscript.txt").read_text()
+    script, replaced = re.subn(r"OnlyLocal=1;", "BehindMenu=1;", script)
+    if replaced != 1:
+        raise SystemExit("the fixture's start script has no OnlyLocal=1 to replace")
+    (archive / "WasmMenu/live.txt").write_text(script)
+
+
 def build() -> Path:
     subprocess.run(
         [
@@ -104,6 +124,7 @@ def main() -> int:
         source = HERE / name
         (shutil.copytree if source.is_dir() else shutil.copy)(source, archive / name)
     shutil.copy(wasm, archive / "WasmMenu/menu_gfx_example.wasm")
+    stage_live_game(out, archive)
     install = args.engine.resolve().parent
     for name in ("base", "fonts"):
         if (install / name).is_dir():
@@ -173,18 +194,91 @@ def main() -> int:
 
         from PIL import Image, ImageStat  # only to read the engine's picture
 
+        # The live game: its button is level with the middle of the curved picture, where the
+        # bend is small, and its free place is below the panel.
+        live = {}
+
+        def click(x: int, y: int, button: int = 1) -> None:
+            subprocess.run(
+                ["xdotool", "mousemove", str(x), str(y)], env=env, check=True
+            )
+            time.sleep(0.2)
+            subprocess.run(["xdotool", "click", str(button)], env=env, check=True)
+
+        def logged(pattern: str, seconds: float = 10) -> bool:
+            return wait_for(stdout, pattern, engine, seconds) is not None
+
+        click(int(WIDTH * 0.525), int(HEIGHT * 0.15) + 28)
+        live["started"] = logged(r"\[menu-gfx-example\] live game starts")
+        live["second_refused"] = logged(
+            r"\[menu-gfx-example\] second start refused", 60
+        )
+        live["running"] = logged(r"\[live-game\] running", 120)
+        live["menu_in_front"] = logged(r"draws in \d+ms \(the menu in front\)")
+        free = (int(WIDTH * 0.5), int(HEIGHT * 0.85))
+        click(*free)
+        live["press_and_release"] = logged(
+            r"\[menu-gfx-example\] pressed 1"
+        ) and logged(r"\[menu-gfx-example\] released 1")
+        click(*free, 4)
+        live["wheel"] = logged(r"\[menu-gfx-example\] wheel up")
+        live["picture"] = logged(r"\[menu-gfx-example\] live picture", 60)
+        text = stdout.read_text(errors="replace")
+        # The server's socket, opened unless the game is local (rts/System/Net/UDPListener.cpp).
+        live["opened_port"] = "[UDPListener" in text
+        live["game_got_pointer"] = "[live-game] got the pointer" in text
+        live["errors"] = [
+            line for line in text.splitlines() if re.search(r"Error|failed:", line)
+        ]
+
         picture = Image.open(write / "menu-gfx-example.png").convert("RGB")
         # The render target's element: right 6%, top 30%, 20% x 40%; its top half is the lighter.
         left, top = int(WIDTH * 0.74), int(HEIGHT * 0.30)
         w, h = int(WIDTH * 0.20), int(HEIGHT * 0.40)
 
-        def mean(box):
-            return sum(ImageStat.Stat(picture.crop(box)).mean) / 3
+        def halves(picture):
+            def mean(box):
+                return sum(ImageStat.Stat(picture.crop(box)).mean) / 3
 
-        upper = mean((left + w // 4, top + h // 8, left + 3 * w // 4, top + h // 2))
-        lower = mean((left + w // 4, top + h // 2, left + 3 * w // 4, top + 7 * h // 8))
+            return (
+                mean((left + w // 4, top + h // 8, left + 3 * w // 4, top + h // 2)),
+                mean(
+                    (left + w // 4, top + h // 2, left + 3 * w // 4, top + 7 * h // 8)
+                ),
+            )
+
+        upper, lower = halves(picture)
+        live_upper = live_lower = 0.0
+        if live["picture"]:
+            live_upper, live_lower = halves(
+                Image.open(write / "menu-gfx-example-live.png").convert("RGB")
+            )
+        live["target_upper_mean"] = round(live_upper, 1)
+        live["target_lower_mean"] = round(live_lower, 1)
+        live["ok"] = (
+            all(
+                live[name]
+                for name in (
+                    "started",
+                    "second_refused",
+                    "running",
+                    "menu_in_front",
+                    "press_and_release",
+                    "wheel",
+                    "picture",
+                )
+            )
+            and not live["opened_port"]
+            and not live["game_got_pointer"]
+            and not live["errors"]
+            and live_upper > live_lower + 5
+        )
         result = {
-            "ok": clicked and compiled >= 2 and not errors and upper > lower + 5,
+            "ok": clicked
+            and compiled >= 2
+            and not errors
+            and upper > lower + 5
+            and live["ok"],
             "click": [x, y],
             "click_shows": list(barrel_source(x + 0.5, y + 0.5)),
             "clicked": clicked,
@@ -192,6 +286,7 @@ def main() -> int:
             "errors": errors,
             "target_upper_mean": round(upper, 1),
             "target_lower_mean": round(lower, 1),
+            "live_game": live,
         }
     finally:
         if engine is not None and engine.poll() is None:

@@ -3,8 +3,9 @@
 	<title>Menu graphics example</title>
 	<link type="text/rcss" href="menu.rcss"/>
 </head>
-<body>
+<body id="page">
 	<button id="corner">Corner</button>
+	<button id="live">Live game</button>
 	<div id="panel"/>
 	<div id="view"><texture id="target" flip="y"/></div>
 	<p id="status">Ready</p>

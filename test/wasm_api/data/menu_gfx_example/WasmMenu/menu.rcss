@@ -6,13 +6,22 @@ body {
 	/* A curved screen over the whole menu: the picture bent by barrel 0.15 0.15, and clicks with it. */
 	filter: glsl("WasmMenu/shaders/screen.glsl" #ffd9a0 0.35 barrel 0.15 0.15);
 }
-button { display: block; cursor: pointer; }
+/* What no element takes goes to the module's own callins (MousePress, ...): the page takes nothing,
+   its buttons do. */
+body { pointer-events: none; }
+button { display: block; cursor: pointer; pointer-events: auto; }
 /* Near a corner, where the bend is largest. */
 #corner {
 	position: absolute; left: 40px; top: 40px; width: 160px; height: 56px;
 	line-height: 56px; text-align: center; background-color: #2a6f86;
 }
 #corner:hover { background-color: #56c6e8; }
+#live {
+	position: absolute; left: 40%; top: 15%; width: 25%; height: 56px;
+	line-height: 56px; text-align: center; background-color: #2a6f86;
+}
+/* Over a live game the page lets it show through. */
+body.live { background-color: transparent; }
 /* A panel drawn by a shader: two colours and two numbers in, time and pointer from the engine. */
 #panel {
 	position: absolute; left: 40%; top: 30%; width: 25%; height: 40%;
