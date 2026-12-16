@@ -39,8 +39,6 @@ namespace netcode {
 class CPreGame : public CGameController
 {
 public:
-	/// `GAME\BehindMenu=1`: the game being set up loads behind the menu.
-	bool BehindMenu() const;
 	CPreGame(std::shared_ptr<ClientSetup> setup);
 	virtual ~CPreGame();
 
@@ -52,6 +50,9 @@ public:
 	bool Update() override;
 
 	int KeyPressed(int keyCode, int scanCode, bool isRepeat) override;
+	int KeyReleased(int keyCode, int scanCode) override;
+	int TextInput(const std::string& utf8Text) override;
+	int TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length) override;
 
 	using AsyncExecFuncType = void (CPreGame::*)(const std::string&);
 	void AsyncExecute(AsyncExecFuncType execFunc, const std::string& argument);

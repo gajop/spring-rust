@@ -78,6 +78,7 @@ CPreGame::CPreGame(std::shared_ptr<ClientSetup> setup)
 
 	clientNet = new CNetProtocol();
 	activeController = this;
+	CLuaMenuController::DecideGameBehindMenu(*clientSetup);
 
 #ifdef SYNCDEBUG
 	CSyncDebugger::GetInstance()->Initialize(clientSetup->isHost, 64); //FIXME: add actual number of player
@@ -147,15 +148,10 @@ void CPreGame::LoadSaveFile(const std::string& save)
 	gu->globalQuit = true;
 }
 
-bool CPreGame::BehindMenu() const
-{
-	return clientSetup != nullptr && clientSetup->behindMenu;
-}
-
 int CPreGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (clientSetup->behindMenu && luaMenuController != nullptr && luaMenuController->CanStayInFrontOfLoadingGame()) {
+	if (CLuaMenuController::GameBehindMenu()) {
 		luaMenuController->KeyPressedInFrontOfGame(keyCode, scanCode, isRepeat);
 		return 0;
 	}
@@ -175,6 +171,27 @@ int CPreGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 
 	LOG("[PreGame::%s] user exited", __func__);
 	gu->globalQuit = true;
+	return 0;
+}
+
+int CPreGame::KeyReleased(int keyCode, int scanCode)
+{
+	if (CLuaMenuController::GameBehindMenu())
+		luaMenuController->KeyReleasedInFrontOfGame(keyCode, scanCode);
+	return 0;
+}
+
+int CPreGame::TextInput(const std::string& utf8Text)
+{
+	if (CLuaMenuController::GameBehindMenu())
+		luaMenuController->TextInputInFrontOfGame(utf8Text);
+	return 0;
+}
+
+int CPreGame::TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length)
+{
+	if (CLuaMenuController::GameBehindMenu())
+		luaMenuController->TextEditingInFrontOfGame(utf8Text, start, length);
 	return 0;
 }
 
@@ -199,11 +216,8 @@ bool CPreGame::Draw()
 
 	// A game started behind the menu: the menu keeps drawing (its input comes through the main
 	// loop, keys below) while the server starts and the game's data arrives.
-	if (clientSetup->behindMenu) {
-		if (luaMenuController != nullptr && luaMenuController->CanStayInFrontOfLoadingGame())
-			luaMenuController->FrameWhileGameLoads();
-		else
-			ClearScreen();
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->FrameWhileGameLoads();
 		return true;
 	}
 
@@ -302,6 +316,8 @@ void CPreGame::StartServer(const std::string& setupscript)
 	std::shared_ptr<CGameSetup> startGameSetup(new CGameSetup());
 
 	startGameSetup->Init(setupscript);
+	// a game behind the menu is this process's own: no port is opened for it
+	startGameSetup->onlyLocal |= clientSetup->HostsBehindMenu();
 	if (startGameSetup->fixedRNGSeed == 0) {
 		startGameData->SetRandomSeed(static_cast<unsigned>(guRNG.NextInt()));
 	} else {
@@ -610,6 +626,8 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 
 	if (CGameSetup::LoadReceivedScript(gameData->GetSetupText(), clientSetup->isHost)) {
 		assert(gameSetup->ScriptLoaded());
+		// as in StartServer: the text received is the script's own
+		gameSetup->onlyLocal |= clientSetup->HostsBehindMenu();
 		gameSetup->allowNativeOverride = clientSetup->isHost && gameSetup->onlyLocal &&
 			!gameSetup->hostDemo && gameServer != nullptr && !gameServer->GetDemoReader();
 		gu->LoadFromSetup(gameSetup);

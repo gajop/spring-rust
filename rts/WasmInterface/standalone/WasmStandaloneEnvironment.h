@@ -40,6 +40,11 @@ public:
 	bool KeyPress(int keyCode, int scanCode, bool isRepeat);
 	bool KeyRelease(int keyCode, int scanCode);
 	bool TextInput(const std::string& utf8Text);
+	bool TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length);
+	bool MousePress(int x, int y, int button);
+	void MouseRelease(int x, int y, int button);
+	bool MouseMove(int x, int y, int dx, int dy, int button);
+	bool MouseWheel(bool up, float value);
 	/// The menu module's DrawScreen alone, while a game's hidden interface skips the shared one.
 	void DrawScreen();
 	/// The menu module's Update and DrawScreenPost callins alone, while a game loads behind the menu.

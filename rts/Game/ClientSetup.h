@@ -29,9 +29,16 @@ public:
 
 	bool isHost;
 
-	//! `GAME\BehindMenu=1`: the game loads behind the menu (CGameSetup::behindMenu), so the
-	//! wait for the server draws nothing of its own
+	//! `GAME\BehindMenu=1`: a local game that runs behind the menu, as its backdrop. The menu stays
+	//! in front, also while the game loads: its RmlUi contexts draw over the world and take all
+	//! input, the game's own contexts stay hidden and the camera is the game's to set. Reloading
+	//! into another script (a match) ends it as any reload does.
+	//! Read from this process's own start script alone; see HostsBehindMenu.
 	bool behindMenu = false;
+
+	//! The one condition under which behindMenu counts: this process hosts the game itself. A
+	//! client or a replay cannot be put behind the menu, and the server it starts is local only.
+	bool HostsBehindMenu() const { return behindMenu && isHost && demoFile.empty(); }
 
 	std::string showServerName;
 };

@@ -333,6 +333,32 @@ bool WasmStandaloneEnvironment::TextInput(const std::string& utf8Text)
 	return m_eventClient && m_eventClient->TextInput(utf8Text);
 }
 
+bool WasmStandaloneEnvironment::TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length)
+{
+	return m_eventClient && m_eventClient->TextEditing(utf8Text, start, length);
+}
+
+bool WasmStandaloneEnvironment::MousePress(int x, int y, int button)
+{
+	return m_eventClient && m_eventClient->MousePress(x, y, button);
+}
+
+void WasmStandaloneEnvironment::MouseRelease(int x, int y, int button)
+{
+	if (m_eventClient)
+		m_eventClient->MouseRelease(x, y, button);
+}
+
+bool WasmStandaloneEnvironment::MouseMove(int x, int y, int dx, int dy, int button)
+{
+	return m_eventClient && m_eventClient->MouseMove(x, y, dx, dy, button);
+}
+
+bool WasmStandaloneEnvironment::MouseWheel(bool up, float value)
+{
+	return m_eventClient && m_eventClient->MouseWheel(up, value);
+}
+
 void WasmStandaloneEnvironment::DrawScreen()
 {
 	if (m_eventClient)

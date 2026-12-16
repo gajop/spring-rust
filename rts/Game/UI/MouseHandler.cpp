@@ -298,9 +298,12 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 	} else {
 		mouseOverUI = false;
 	}
-	// a game behind the menu takes no pointer input: the menu's documents had theirs
-	if (CLuaMenuController::GameBehindMenu())
+	// a game behind the menu takes no pointer input: what the menu's documents leave is its module's
+	if (CLuaMenuController::GameBehindMenu()) {
+		if (activeReceiver != nullptr)
+			luaMenuController->MouseMoveInFrontOfGame(x, lasty, dx, dy, activeButtonIdx);
 		return;
+	}
 
 	if (activeReceiver != nullptr)
 		activeReceiver->MouseMove(x, lasty, dx, dy, activeButtonIdx);
@@ -362,8 +365,16 @@ void CMouseHandler::MousePress(int x, int y, int button)
 		return;
 	}
 	mouseOverUI = false;
-	if (CLuaMenuController::GameBehindMenu())
+	if (CLuaMenuController::GameBehindMenu()) {
+		if (!luaMenuController->MousePressInFrontOfGame(x, y, button))
+			return;
+		// the module's until the last button is up: no selection box, and RmlUi leaves the drag alone
+		activeButtonIdx = button;
+		buttons[button].pressed = true;
+		pressedBitMask |= 1 << button;
+		activeReceiver = luaInputReceiver;
 		return;
+	}
 
 	activeButtonIdx = button;
 	ButtonPressEvt& bp = buttons[activeButtonIdx];
@@ -578,8 +589,13 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 	if (!button_was_pressed && RmlGui::ProcessMouseRelease(x, y, button)) {
 		return;
 	}
-	if (CLuaMenuController::GameBehindMenu())
+	if (CLuaMenuController::GameBehindMenu()) {
+		if (button_was_pressed)
+			luaMenuController->MouseReleaseInFrontOfGame(x, y, button);
+		if (!ButtonPressed())
+			activeReceiver = nullptr;
 		return;
+	}
 
 	const bool isXButton = (button == SDL_BUTTON_X1 || button == SDL_BUTTON_X2);
 	if (isXButton) {
@@ -695,8 +711,10 @@ void CMouseHandler::MouseWheel(float delta)
 	if (RmlGui::ProcessMouseWheel(delta)) {
 		return;
 	}
-	if (CLuaMenuController::GameBehindMenu())
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->MouseWheelInFrontOfGame(delta);
 		return;
+	}
 
 	if (eventHandler.MouseWheel(delta > 0.0f, delta))
 		return;
@@ -1116,7 +1134,8 @@ void CMouseHandler::DrawCursor()
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(activeCursorIdx != -1);
 
-	if (guihandler != nullptr)
+	// not for a game behind the menu: it takes no commands, and may be half loaded
+	if (guihandler != nullptr && !CLuaMenuController::GameBehindMenu())
 		guihandler->DrawCentroidCursor();
 
 	if (locked) {

@@ -7,8 +7,10 @@
 #include "Game/UI/MouseHandler.h"
 #include "Lua/LuaInputReceiver.h"
 #include "Game/Game.h"
-#include "Game/GameSetup.h"
+#include "Game/ClientSetup.h"
+#include "Game/LoadScreen.h"
 #include "Lua/LuaMenu.h"
+#include "Lua/LuaOpenGL.h"
 #include "NativeInterface/api/Callins.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include "System/Config/ConfigHandler.h"
@@ -59,6 +61,9 @@ CLuaMenuController::~CLuaMenuController()
 
 bool CLuaMenuController::Reset()
 {
+	// the game that ran is gone (SpringApp::Reload); the next one decides for itself
+	gameBehindMenu = false;
+
 	if (!Valid()) {
 		// if no LuaMenu, cursor will not be updated (again) until game exists so force a reset
 		// calling ReloadCursors here is not possible since no archives are loaded at this point
@@ -97,6 +102,7 @@ bool CLuaMenuController::Activate(const std::string& msg)
 
 	assert(Valid());
 	activeController = luaMenuController;
+	gameBehindMenu = false;
 	RmlGui::SetMenuActive(true);
 
 	mouse->ShowMouse();
@@ -212,10 +218,13 @@ int CLuaMenuController::TextEditing(const std::string& utf8Text, unsigned int st
 
 // --- A game behind the menu ---
 
-bool CLuaMenuController::GameBehindMenu()
+void CLuaMenuController::DecideGameBehindMenu(const ClientSetup& setup)
 {
-	return game != nullptr && gameSetup != nullptr && gameSetup->behindMenu &&
+	gameBehindMenu = setup.HostsBehindMenu() &&
 		luaMenuController != nullptr && luaMenuController->Valid() && luaMenuController->HasWasmMenu();
+
+	if (setup.behindMenu && !gameBehindMenu)
+		LOG_L(L_WARNING, "[LuaMenuController::%s] BehindMenu ignored: it needs a game hosted here (no client, no replay) and a menu with a module", __func__);
 }
 
 void CLuaMenuController::UpdateInFrontOfGame()
@@ -244,8 +253,13 @@ void CLuaMenuController::KeyReleasedInFrontOfGame(int keyCode, int scanCode)
 
 void CLuaMenuController::DrawScreenInFrontOfGame()
 {
-	if (m_wasmEnv)
-		m_wasmEnv->DrawScreen();
+	if (m_wasmEnv == nullptr)
+		return;
+
+	// the state eventHandler.DrawScreen gives its clients
+	LuaOpenGL::EnableDrawScreen();
+	m_wasmEnv->DrawScreen();
+	LuaOpenGL::DisableDrawScreen();
 }
 
 void CLuaMenuController::FrameWhileGameLoads()
@@ -259,14 +273,19 @@ void CLuaMenuController::FrameWhileGameLoads()
 	const bool over = RmlGui::IsMenuOverLoadingGame();
 	RmlGui::SetMenuOverLoadingGame(true);
 
+	mouse->Update();
+	mouse->UpdateCursors();
 	m_wasmEnv->Update();
 	m_wasmEnv->UpdateCallin();
 	RmlGui::Update();
 
 	ClearScreen();
-	m_wasmEnv->DrawScreen();
+	DrawScreenInFrontOfGame();
 	RmlGui::RenderFrame();
+	mouse->DrawCursor();
+	LuaOpenGL::EnableDrawScreenPost();
 	m_wasmEnv->DrawScreenPost();
+	LuaOpenGL::DisableDrawScreenPost();
 
 	RmlGui::SetMenuOverLoadingGame(over);
 }
@@ -277,6 +296,42 @@ void CLuaMenuController::TextInputInFrontOfGame(const std::string& utf8Text)
 		return;
 	if (m_wasmEnv)
 		m_wasmEnv->TextInput(utf8Text);
+}
+
+void CLuaMenuController::TextEditingInFrontOfGame(const std::string& utf8Text, unsigned int start, unsigned int length)
+{
+	if (m_wasmEnv)
+		m_wasmEnv->TextEditing(utf8Text, start, length);
+}
+
+WasmStandaloneEnvironment* CLuaMenuController::PointerEnvironment() const
+{
+	const CLoadScreen* loading = CLoadScreen::GetInstance();
+	return (loading == nullptr || loading->MenuInFront()) ? m_wasmEnv.get() : nullptr;
+}
+
+bool CLuaMenuController::MousePressInFrontOfGame(int x, int y, int button)
+{
+	WasmStandaloneEnvironment* env = PointerEnvironment();
+	return env != nullptr && env->MousePress(x, y, button);
+}
+
+void CLuaMenuController::MouseReleaseInFrontOfGame(int x, int y, int button)
+{
+	if (WasmStandaloneEnvironment* env = PointerEnvironment(); env != nullptr)
+		env->MouseRelease(x, y, button);
+}
+
+void CLuaMenuController::MouseMoveInFrontOfGame(int x, int y, int dx, int dy, int button)
+{
+	if (WasmStandaloneEnvironment* env = PointerEnvironment(); env != nullptr)
+		env->MouseMove(x, y, dx, dy, button);
+}
+
+bool CLuaMenuController::MouseWheelInFrontOfGame(float delta)
+{
+	WasmStandaloneEnvironment* env = PointerEnvironment();
+	return env != nullptr && env->MouseWheel(delta > 0.0f, delta);
 }
 
 

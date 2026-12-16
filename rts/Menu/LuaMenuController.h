@@ -7,6 +7,7 @@
 #include "Game/GameController.h"
 #include "System/Misc/SpringTime.h"
 
+class ClientSetup;
 class WasmStandaloneEnvironment;
 
 class CLuaMenuController : public CGameController
@@ -40,32 +41,46 @@ public:
 	bool HasWasmMenu() const;
 	void DispatchWasmActivateGame();
 
-	/// A game started with `GAME\BehindMenu=1` is running: the menu stays in front of it
-	/// (see CGameSetup::behindMenu) and takes the window's input.
-	static bool GameBehindMenu();
+	/// The menu stays in front of the game being set up, loaded or run and takes the window's
+	/// input: the one answer for every phase. True only for a game this process hosts for
+	/// itself (ClientSetup::HostsBehindMenu) while the menu has a module to show; false again
+	/// when that game ends.
+	static bool GameBehindMenu() { return gameBehindMenu; }
+	/// Called as a game's set-up starts, from this process's own start script.
+	static void DecideGameBehindMenu(const ClientSetup& setup);
 	/// The menu's per-frame work while a game runs behind it (the game controller is active).
 	void UpdateInFrontOfGame();
 	/// Input while a game runs behind the menu: RmlUi first, then the menu's module only.
 	void KeyPressedInFrontOfGame(int keyCode, int scanCode, bool isRepeat);
 	void KeyReleasedInFrontOfGame(int keyCode, int scanCode);
 	void TextInputInFrontOfGame(const std::string& utf8Text);
+	void TextEditingInFrontOfGame(const std::string& utf8Text, unsigned int start, unsigned int length);
+	/// The pointer events RmlUi left, for the menu's module only. True: the module took it (and
+	/// after a press gets the moves and the release).
+	bool MousePressInFrontOfGame(int x, int y, int button);
+	void MouseReleaseInFrontOfGame(int x, int y, int button);
+	void MouseMoveInFrontOfGame(int x, int y, int dx, int dy, int button);
+	bool MouseWheelInFrontOfGame(float delta);
 	/// The menu module's DrawScreen while the game's interface is hidden (the game's own
 	/// DrawScreen, which delivers it otherwise, is skipped then).
 	void DrawScreenInFrontOfGame();
 
-	/// The menu has a module to stay in front of a game that `GAME\BehindMenu=1` is loading.
-	bool CanStayInFrontOfLoadingGame() const { return Valid() && HasWasmMenu(); }
 	/// One menu frame while a game started behind the menu loads (the pregame and the loading
-	/// screen call it instead of drawing their own screens): its module's Update and DrawScreen
-	/// and its RmlUi documents. Their input comes through the usual handlers (the pregame's main
+	/// screen call it instead of drawing their own screens): its module's Update and DrawScreen,
+	/// its RmlUi documents and the cursor. Their input comes through the usual handlers (the pregame's main
 	/// loop, the loading screen's event pumps). Starting another game is refused until this one
 	/// has loaded (CLoadScreen::GameLoadingBehindMenu).
 	void FrameWhileGameLoads();
 
 private:
+	/// The menu's environment for pointer input, none while a loading thread runs: the menu's
+	/// module is not safe beside one, and the loading screen draws then (CLoadScreen::Init).
+	WasmStandaloneEnvironment* PointerEnvironment() const;
 	void InitWasmMenu();
 	void DispatchWasmActivateMenu(const std::string& msg);
 	bool WasmAllowDraw();
+
+	static inline bool gameBehindMenu = false;
 
 	std::string menuArchive;
 	spring_time lastDrawFrameTime;

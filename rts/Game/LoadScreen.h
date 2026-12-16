@@ -38,8 +38,8 @@ public:
 	// singleton can potentially be null, but only when
 	// accessed from Game::KillLua where we do not care
 	static CLoadScreen* GetInstance() { return singleton; }
-	/// A game started behind the menu (`GAME\BehindMenu=1`) is being set up or loaded, while
-	/// the menu stays live: another start or reload is refused until it has loaded.
+	/// The game behind the menu (CLuaMenuController::GameBehindMenu) is being set up or loaded,
+	/// while the menu stays live: another start or reload is refused until it has loaded.
 	static bool GameLoadingBehindMenu();
 
 	static void CreateDeleteInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
@@ -54,7 +54,11 @@ public:
 	int KeyReleased(int keyCode, int scanCode) override;
 	int KeyPressed(int keyCode, int scanCode, bool isRepeat) override;
 	int TextInput(const std::string& utf8Text) override;
+	int TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length) override;
 
+	/// The menu draws and takes the input instead of this screen: single-threaded loading of a
+	/// game started behind it.
+	bool MenuInFront() const { return menuInFront; }
 
 private:
 	static CLoadScreen* singleton;
@@ -81,10 +85,8 @@ private:
 	std::string longestGapMessage;
 	spring_time pumpTime;
 	int pumpDraws = 0;
-	// every draw and the first one's time, for the load's draw rate (logged by Kill)
-	/// Single-threaded loading of a game started behind the menu: the menu draws and takes the
-	/// input instead of this screen.
 	bool menuInFront = false;
+	// every draw and the first one's time, for the load's draw rate (logged by Kill)
 	int draws = 0;
 	spring_time firstDrawTime;
 	spring_time slowestPump;

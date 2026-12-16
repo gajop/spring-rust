@@ -1326,8 +1326,10 @@ int CGame::TextInput(const std::string& utf8Text)
 int CGame::TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (CLuaMenuController::GameBehindMenu())
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->TextEditingInFrontOfGame(utf8Text, start, length);
 		return 0;
+	}
 	if (eventHandler.TextEditing(utf8Text, start, length))
 		return 0;
 

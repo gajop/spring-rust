@@ -3392,16 +3392,22 @@ int LuaUnsyncedCtrl::SetConfigString(lua_State* L)
 
 /******************************************************************************/
 
+// One game at a time: no start, restart or reload while one still loads behind the menu
+// (CLoadScreen::GameLoadingBehindMenu); pushes false and the reason.
+static bool RefusedWhileGameLoads(lua_State* L) {
+	if (!CLoadScreen::GameLoadingBehindMenu())
+		return false;
+	LOG("[LuaUnsyncedCtrl] start, restart or reload refused: a game is still loading; the caller can try again once it has");
+	lua_pushboolean(L, false);
+	lua_pushliteral(L, "a game is still loading behind the menu");
+	return true;
+}
+
 static int ReloadOrRestart(const std::string& springArgs, const std::string& scriptText, bool newProcess) {
 	const std::string springFullName = Platform::GetProcessExecutableFile();
 	const std::string scriptFullName = dataDirLocater.GetWriteDirPath() + "script.txt";
 
 	if (!newProcess) {
-		// One game at a time: not while one is still loading (CLoadScreen::GameLoadingBehindMenu).
-		if (CLoadScreen::GameLoadingBehindMenu()) {
-			LOG("[%s] refused: a game is still loading; the caller can try again once it has", __func__);
-			return 0;
-		}
 		// signal SpringApp
 		gameSetup->reloadScript = scriptText;
 		gu->globalReload = true;
@@ -5475,11 +5481,15 @@ int LuaUnsyncedCtrl::SetWindowMaximized(lua_State* L)
 
 /*** @function Spring.Reload
  * @param startScript string the CONTENT of the script.txt spring should use to start.
- * @return nil
+ * @return boolean? refused `false` when a game is still loading behind the menu (`BehindMenu=1`); try again once it has loaded. Otherwise nothing.
+ * @return string? reason
  */
 int LuaUnsyncedCtrl::Reload(lua_State* L)
 {
-	return (ReloadOrRestart("", luaL_checkstring(L, 1), false));
+	const char* script = luaL_checkstring(L, 1);
+	if (RefusedWhileGameLoads(L))
+		return 2;
+	return (ReloadOrRestart("", script, false));
 }
 
 
@@ -5489,12 +5499,17 @@ int LuaUnsyncedCtrl::Reload(lua_State* L)
  *
  * @param commandline_args string commandline arguments passed to spring executable.
  * @param startScript string
- * @return nil
+ * @return boolean? refused `false` when a game is still loading behind the menu (`BehindMenu=1`); try again once it has loaded. Otherwise nothing.
+ * @return string? reason
  */
 int LuaUnsyncedCtrl::Restart(lua_State* L)
 {
 	// same as Reload now, cl-args are always ignored
-	return (ReloadOrRestart(luaL_checkstring(L, 1), luaL_checkstring(L, 2), false));
+	const char* args = luaL_checkstring(L, 1);
+	const char* script = luaL_checkstring(L, 2);
+	if (RefusedWhileGameLoads(L))
+		return 2;
+	return (ReloadOrRestart(args, script, false));
 }
 
 
@@ -5506,11 +5521,16 @@ int LuaUnsyncedCtrl::Restart(lua_State* L)
  *
  * @param commandline_args string commandline arguments passed to spring executable.
  * @param startScript string the CONTENT of the script.txt spring should use to start (if empty, no start-script is added, you can still point spring to your custom script.txt when you add the file-path to commandline_args.
- * @return nil
+ * @return boolean? failed `false` when the process could not be started, or when a game is still loading behind the menu (`BehindMenu=1`)
+ * @return string? reason given in the second case
  */
 int LuaUnsyncedCtrl::Start(lua_State* L)
 {
-	if (ReloadOrRestart(luaL_checkstring(L, 1), luaL_checkstring(L, 2), true) != 0) {
+	const char* args = luaL_checkstring(L, 1);
+	const char* script = luaL_checkstring(L, 2);
+	if (RefusedWhileGameLoads(L))
+		return 2;
+	if (ReloadOrRestart(args, script, true) != 0) {
 		lua_pushboolean(L, false);
 		return 1;
 	}

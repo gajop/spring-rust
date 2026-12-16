@@ -58,6 +58,10 @@ static const Error NOT_AVAILABLE_ERROR = {
 	.message = "Function not available"
 };
 
+static const Error GAME_LOADING_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "A game is still loading behind the menu",
+};
 static const Error INVALID_ARGUMENT_ERROR = {
 	.code = native_error::InvalidArgument,
 	.message = "Invalid argument"
@@ -126,18 +130,23 @@ static void NativeQuit(const QuitQuery*, QuitResult* result)
 	result->success = true;
 }
 
+// One game at a time: a menu that stays live while a game loads behind it must not start another
+// before that one has loaded, nor a process of its own, which takes the loading game's server down.
+static bool RefusedWhileGameLoads(const Error*& error)
+{
+	if (!CLoadScreen::GameLoadingBehindMenu())
+		return false;
+	LOG("[SystemControl] start, restart or reload refused: a game is still loading; the caller can try again once it has");
+	error = &GAME_LOADING_ERROR;
+	return true;
+}
+
 static int ReloadOrRestart(const std::string& springArgs, const std::string& scriptText, bool newProcess)
 {
 	const std::string springFullName = Platform::GetProcessExecutableFile();
 	const std::string scriptFullName = dataDirLocater.GetWriteDirPath() + "script.txt";
 
 	if (!newProcess) {
-		// One game at a time: a menu that stays live while a game loads behind it must not
-		// start another before that one has loaded.
-		if (CLoadScreen::GameLoadingBehindMenu()) {
-			LOG("[%s] refused: a game is still loading; the caller can try again once it has", __func__);
-			return -1;
-		}
 		if (gameSetup != nullptr) {
 			gameSetup->reloadScript = scriptText;
 		}
@@ -180,6 +189,9 @@ static void NativeReload(const ReloadQuery* query, ReloadResult* result)
 	result->error = nullptr;
 	result->success = false;
 
+	if (RefusedWhileGameLoads(result->error))
+		return;
+
 	const char* script = (query != nullptr && query->startScript != nullptr) ? query->startScript : "";
 	if (ReloadOrRestart("", script, false) == 0) {
 		result->success = true;
@@ -193,6 +205,8 @@ static void NativeRestart(const RestartQuery* query, RestartResult* result)
 {
 	result->error = nullptr;
 	result->success = false;
+	if (RefusedWhileGameLoads(result->error))
+		return;
 
 	const char* args = (query != nullptr && query->cmdArgs != nullptr) ? query->cmdArgs : "";
 	const char* script = (query != nullptr && query->startScript != nullptr) ? query->startScript : "";
@@ -209,6 +223,8 @@ static void NativeStart(const StartQuery* query, StartResult* result)
 {
 	result->error = nullptr;
 	result->success = false;
+	if (RefusedWhileGameLoads(result->error))
+		return;
 
 	const char* args = (query != nullptr && query->cmdArgs != nullptr) ? query->cmdArgs : "";
 	const char* script = (query != nullptr && query->startScript != nullptr) ? query->startScript : "";

@@ -15,7 +15,6 @@
 #include "Lua/LuaMenu.h"
 #include "Lua/LuaOpenGL.h"
 #include "Menu/LuaMenuController.h"
-#include "Game/GameSetup.h"
 #include "Game/PreGame.h"
 #include "NativeInterface/api/Callins.h"
 #include "NativeInterface/NativeModulePath.h"
@@ -66,15 +65,6 @@ CLoadScreen* CLoadScreen::singleton = nullptr;
 
 // A long step redraws at the multi-threaded loader's 50 Hz, which loading screens animate by.
 static constexpr unsigned PUMP_INTERVAL_MS = 20;
-
-/// A game started with `GAME\BehindMenu=1` loads behind the menu, which keeps drawing and
-/// taking input instead of the game's loading screen.
-static bool MenuInFrontOfLoadingGame()
-{
-	return gameSetup != nullptr && gameSetup->behindMenu && luaMenuController != nullptr &&
-		luaMenuController->CanStayInFrontOfLoadingGame();
-}
-
 
 static bool PumpLoadScreen(bool draw)
 {
@@ -221,7 +211,7 @@ bool CLoadScreen::Init()
 		return true;
 
 	// The menu's module and RmlUi are not safe beside a loading thread, so only here.
-	menuInFront = MenuInFrontOfLoadingGame();
+	menuInFront = CLuaMenuController::GameBehindMenu();
 	if (menuInFront)
 		RmlGui::SetMenuOverLoadingGame(true);
 
@@ -380,6 +370,13 @@ int CLoadScreen::TextInput(const std::string& utf8Text)
 	return 0;
 }
 
+int CLoadScreen::TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length)
+{
+	if (menuInFront)
+		luaMenuController->TextEditingInFrontOfGame(utf8Text, start, length);
+	return 0;
+}
+
 
 void CLoadScreen::DeliverMessages()
 {
@@ -443,8 +440,7 @@ bool CLoadScreen::Update()
 
 bool CLoadScreen::GameLoadingBehindMenu()
 {
-	return (singleton != nullptr && gameSetup != nullptr && gameSetup->behindMenu) ||
-		(pregame != nullptr && pregame->BehindMenu());
+	return CLuaMenuController::GameBehindMenu() && (singleton != nullptr || pregame != nullptr);
 }
 
 bool CLoadScreen::Draw()
