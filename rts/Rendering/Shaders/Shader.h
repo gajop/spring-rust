@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "ShaderStates.h"
@@ -54,6 +55,8 @@ namespace Shader {
 		unsigned int GetHash() const;
 
 		const std::string& GetLog() const { return log; }
+		/// the source as last read, without definitions
+		const std::string& GetText() const { return srcText; }
 
 		void SetDefinitions(const std::string& defs) { modDefStrs = defs; }
 		std::string GetShaderSource(const std::string& fileName);
@@ -135,6 +138,7 @@ namespace Shader {
 			// uniforms set by name (e.g. texSquare) target stale locations after a
 			// Spring.SetMapShader program swap
 			uniformStates.clear();
+			acceptsPieceBatch.reset();
 		}
 
 		/// create the whole shader from a lua file
@@ -327,6 +331,8 @@ namespace Shader {
 		spring::unsynced_map<int, LuaMatTexture> luaTextures;
 		spring::unsynced_map<std::string, int> attribLocations;
 		spring::unsynced_map<std::string, int> outputLocations;
+		/// ModelPieceBatch::Accepts for the current link, once asked
+		mutable std::optional<bool> acceptsPieceBatch;
 	};
 
 

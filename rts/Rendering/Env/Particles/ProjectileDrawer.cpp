@@ -27,6 +27,7 @@
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/ModelPieceBatch.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/ColorMap.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -1158,43 +1159,162 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 	FlyingPiece::EndDraw();
 }
 
+static bool IsScriptDrawn(const ProjectileDrawRecord& record)
+{
+	using Flag = ProjectileDrawRecord::Flag;
+	return record.Has(Flag::Synced)
+		? SimRenderBridge::GetRenderProjectileLuaDraw(record.id, record.Has(Flag::LuaDraw))
+		: record.Has(Flag::LuaDraw);
+}
+
+// Weapon projectiles collected while their texture stays bound: they differ only in matrix and team
+// color, so they go out in one draw per texture. From the first projectile of a texture that needs
+// more (a script, a piece, the color left by the one before it) on, the rest are drawn one by one.
+class WeaponModelBatch {
+public:
+	WeaponModelBatch()
+		: shadowPass(shadowHandler.InShadowPass())
+		, shadowProgram(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE_INSTANCED))
+	{}
+
+	void BeginTexture()
+	{
+		if (std::exchange(othersDrew, false))
+			usable = CanDraw();
+		open = usable;
+		team = -1; // a script may have changed its color
+	}
+
+	// `plain`: a weapon projectile no script draws
+	bool Takes(bool plain, int projectileTeam)
+	{
+		// without a team SetTeamColor keeps the previous color
+		if (open && !(plain && (shadowPass || teamHandler.IsValidTeam(projectileTeam)))) {
+			Submit();
+			open = false;
+			placed = false;
+		}
+		othersDrew |= !open;
+		return open;
+	}
+
+	void Add(const S3DModel& model, const CMatrix44f& transform, int projectileTeam)
+	{
+		if (!std::exchange(placed, true))
+			glGetFloatv(GL_MODELVIEW_MATRIX, base);
+		if (!shadowPass && projectileTeam != team) {
+			team = projectileTeam;
+			color = CModelDrawerHelper::GetTeamColor(team, 1.0f);
+		}
+		ModelPieceBatch::GetInstance().AddStatic(model, ModelPieceBatch::Place(base, transform), color);
+	}
+
+	void Submit() const
+	{
+		auto& batch = ModelPieceBatch::GetInstance();
+		if (!shadowPass) {
+			if (!batch.Empty())
+				CUnitDrawer::GetModelDrawerState()->DrawPieceBatch(batch);
+			// what drawing them one by one leaves behind, also when none had geometry
+			if (open)
+				CUnitDrawer::SetTeamColor(team);
+			return;
+		}
+		if (batch.Empty())
+			return;
+		auto* program = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE);
+		program->Disable();
+		shadowProgram->Enable();
+		batch.Submit();
+		shadowProgram->Disable();
+		program->Enable();
+	}
+
+private:
+	bool CanDraw() const
+	{
+		if (shadowPass)
+			return ModelPieceBatch::Accepts(shadowProgram) &&
+				ModelPieceBatch::IsCurrent(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE)->GetObjID());
+		const auto* state = CUnitDrawer::GetModelDrawerState();
+		return state != nullptr && state->CanDrawPieceBatch();
+	}
+
+	CMatrix44f base; // the top of the matrix stack
+	bool placed = false; // `base` is current: nothing else has drawn since
+	float4 color = {0.0f, 0.0f, 0.0f, 0.0f};
+	int team = -1;
+	bool shadowPass;
+	bool othersDrew = true; // since `usable` was found out: a script may have changed the program
+	bool usable = false;
+	bool open = false; // the texture's projectiles so far were all batched
+	Shader::IProgramObject* shadowProgram;
+};
+
 void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 {
 	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto& draw = *snapshot->projectileDraw;
+		if (draw.modelBins[modelType].empty())
+			return;
+		using Flag = ProjectileDrawRecord::Flag;
+		WeaponModelBatch batch;
 		int boundTexture = -1;
+		const auto finishTexture = [&] {
+			if (boundTexture == -1)
+				return;
+			batch.Submit();
+			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+		};
 		for (const uint32_t index : draw.modelBins[modelType]) {
 			if (!ShouldDrawRecord(index, passMask))
 				continue;
-			const int texture = draw.records[index].model->textureType;
+			const auto& record = draw.records[index];
+			const int texture = record.model->textureType;
 			if (texture != boundTexture) {
-				if (boundTexture != -1)
-					CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+				finishTexture();
 				CModelDrawerHelper::BindModelTypeTexture(modelType, texture);
 				boundTexture = texture;
+				batch.BeginTexture();
 			}
-			DrawRecordModel(draw, index);
+			// piece projectiles look for their script themselves
+			const bool scripted = record.ops != nullptr && IsScriptDrawn(record);
+			if (batch.Takes(record.ops != nullptr && !scripted, record.team)) {
+				batch.Add(*record.model, CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius,
+					record.Has(Flag::OffsetModel)), record.team);
+			} else {
+				DrawRecordModel(draw, index, scripted);
+			}
 		}
-		if (boundTexture != -1)
-			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+		finishTexture();
 		return;
 	}
 
 	const auto& mdlRenderer = modelRenderers[modelType];
+	if (mdlRenderer.GetNumObjectBins() == 0)
+		return;
+	WeaponModelBatch batch;
 
 	for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
 		if (mdlRenderer.GetObjectBin(i).empty())
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+		batch.BeginTexture();
 
 		for (CProjectile* p : mdlRenderer.GetObjectBin(i)) {
 			if (!ShouldDrawProjectile(p, passMask))
 				continue;
 
-			DrawProjectileModel(p);
+			if (batch.Takes(p->weapon && !p->piece && !p->luaDraw, p->GetTeamID())) {
+				const auto* wp = static_cast<const CWeaponProjectile*>(p);
+				batch.Add(*wp->model, wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE), wp->GetTeamID());
+			} else {
+				DrawProjectileModel(p);
+			}
 		}
 
+		batch.Submit();
 		CModelDrawerHelper::UnbindModelTypeTexture(modelType);
 	}
 }
@@ -1640,7 +1760,7 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 	}
 }
 
-void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index) const
+void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index, bool scripted) const
 {
 	using Flag = ProjectileDrawRecord::Flag;
 	const ProjectileDrawRecord& record = draw.records[index];
@@ -1651,16 +1771,12 @@ void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint
 
 	// Projectile classes with a payload are weapon projectiles; pieces draw from their copy.
 	assert(record.model != nullptr && record.Has(Flag::Weapon) && !record.Has(Flag::Piece));
-	const bool scriptedDraw = record.Has(Flag::Synced)
-		? SimRenderBridge::GetRenderProjectileLuaDraw(record.id, record.Has(Flag::LuaDraw))
-		: record.Has(Flag::LuaDraw);
-
 	CUnitDrawer::SetTeamColor(record.team);
 
 	glPushMatrix();
 		glMultMatrixf(CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius, record.Has(Flag::OffsetModel)));
 
-		if (!(scriptedDraw && eventHandler.DrawProjectileByID(record.id)))
+		if (!(scripted && eventHandler.DrawProjectileByID(record.id)))
 			record.model->DrawStatic();
 
 	glPopMatrix();

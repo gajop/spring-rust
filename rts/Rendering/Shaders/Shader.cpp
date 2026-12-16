@@ -600,6 +600,7 @@ namespace Shader {
 
 		const bool oldValid = IsValid();
 		valid = false;
+		acceptsPieceBatch.reset();
 
 		{
 			// NOTE: this does not preserve the #version pragma
@@ -661,8 +662,11 @@ namespace Shader {
 				}
 			}
 
-			if (!shadersValid)
+			if (!shadersValid) {
+				if (deleteOldShader)
+					glDeleteProgram(oldProgID);
 				return;
+			}
 
 			for (const auto& [name, index] : attribLocations) {
 				glBindAttribLocation(objID, index, name.c_str());

@@ -153,7 +153,7 @@ private:
 	// from the records and these renderer-owned per-record results.
 	void UpdateRecordDrawFlags(const SimRenderBridge::RenderSnapshot& snapshot);
 	bool ShouldDrawRecord(uint32_t index, uint8_t thisPassMask) const;
-	void DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index) const;
+	void DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index, bool scripted) const;
 	size_t FillRecordAlphaGeometry(const SimRenderBridge::RenderSnapshot& snapshot, uint8_t passMask, bool shadow,
 		TypedRenderBuffer<VA_TYPE_PROJ>& target, std::vector<std::array<VA_TYPE_TC, 2>>* tracers);
 
