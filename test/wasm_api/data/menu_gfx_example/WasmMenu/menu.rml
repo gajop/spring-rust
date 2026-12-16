@@ -5,6 +5,8 @@
 </head>
 <body>
 	<button id="corner">Corner</button>
+	<p id="title">Distance field</p>
+	<div id="light"/>
 	<div id="panel"/>
 	<div id="view"><texture id="target" flip="y"/></div>
 	<p id="status">Ready</p>

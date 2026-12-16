@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # This file is part of the Spring engine (GPL v2 or later), see LICENSE.html
 """Build the menu graphics example, run it in the engine on a private X display and check it:
-the shaders compiled, the render target is shown upright, and a click where the curved picture
+the shaders compiled, the render target is shown upright, two panels of one shader keep their
+own colours, and a click where the curved picture
 shows the corner button (but its flat layout does not reach) lands on it."""
 
 from __future__ import annotations
@@ -183,8 +184,21 @@ def main() -> int:
 
         upper = mean((left + w // 4, top + h // 8, left + 3 * w // 4, top + h // 2))
         lower = mean((left + w // 4, top + h // 2, left + 3 * w // 4, top + 7 * h // 8))
+        # The two panels (top 30%, 25% x 40%; left 8% and 40%): the same shader and first colour,
+        # the one's lines orange and the other's blue.
+        def red_over_blue(left_share):
+            x0, y0 = WIDTH * left_share, HEIGHT * 0.30
+            box = (x0 + WIDTH * 0.05, y0 + h // 4, x0 + WIDTH * 0.20, y0 + 3 * h // 4)
+            red, _, blue = ImageStat.Stat(picture.crop(tuple(map(int, box)))).mean
+            return red - blue
+
+        orange, blue = red_over_blue(0.08), red_over_blue(0.40)
         result = {
-            "ok": clicked and compiled >= 2 and not errors and upper > lower + 5,
+            "ok": clicked
+            and compiled >= 2
+            and not errors
+            and upper > lower + 5
+            and orange > blue + 40,
             "click": [x, y],
             "click_shows": list(barrel_source(x + 0.5, y + 0.5)),
             "clicked": clicked,
@@ -192,6 +206,8 @@ def main() -> int:
             "errors": errors,
             "target_upper_mean": round(upper, 1),
             "target_lower_mean": round(lower, 1),
+            "orange_panel_red_over_blue": round(orange, 1),
+            "blue_panel_red_over_blue": round(blue, 1),
         }
     finally:
         if engine is not None and engine.poll() is None:
