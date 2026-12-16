@@ -781,7 +781,8 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 		#if !defined(HEADLESS)
 		if (offscreenSurface < 0) {
 			const char* driver = SDL_GetCurrentVideoDriver();
-			offscreenSurface = (driver != nullptr && SDL_strcmp(driver, "offscreen") == 0) ? 1 : 0;
+			const bool fences = GLAD_GL_ARB_sync || GLAD_GL_VERSION_3_2;
+			offscreenSurface = (fences && driver != nullptr && SDL_strcmp(driver, "offscreen") == 0) ? 1 : 0;
 		}
 		if (offscreenSurface == 1) {
 			// Nothing is presented, so the swap does not wait for the GPU: wait here for the frame
