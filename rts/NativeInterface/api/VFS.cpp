@@ -11,6 +11,7 @@
 #include "System/FileSystem/FileSystem.h"
 #include "System/Info.h"
 #include "Game/GameSetup.h"
+#include "Game/LoadScreen.h"
 #include "NativeInterface/ModuleCaller.h"
 #include "Menu/LuaMenuController.h"
 #include "Map/ReadMap.h"
@@ -52,6 +53,7 @@ static thread_local std::string dynamicErrorMessage;
 
 // Static errors
 static const Error NOT_READY_ERROR = { .code = native_error::NotAvailable, .message = "VFS system not ready" };
+static const Error SETTING_UP_ERROR = { .code = native_error::NotAvailable, .message = "Not available while a thread sets up the game" };
 static const Error FILE_NOT_FOUND_ERROR = { .code = native_error::InvalidArgument, .message = "File not found" };
 static const Error READ_ERROR = { .code = native_error::Internal, .message = "Failed to read file" };
 static const Error INVALID_ARGUMENT_ERROR = { .code = native_error::InvalidArgument, .message = "Invalid argument" };
@@ -756,6 +758,8 @@ static void NativeGetNameFromRapidTag(const GetNameFromRapidTagQuery* query, Get
 static void NativeGetAvailableAIs(const GetAvailableAIsQuery* query, GetAvailableAIsResult* result) {
 	bufferPos = 0;
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	// the archives mapped are the thread's to choose
+	if (CLoadScreen::GameSetupThreadRunning()) { result->error = &SETTING_UP_ERROR; return; }
 
 	static thread_local std::vector<AIInfoEntry> ais;
 	static thread_local std::vector<std::string> shortNames;
@@ -833,6 +837,12 @@ static void NativeUseArchive(const UseArchiveQuery* query, UseArchiveResult* res
 
 	if (query->archiveName == nullptr || query->callback == nullptr) {
 		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	// the archives mapped are the thread's to choose
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
 		return;
 	}
 

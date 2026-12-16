@@ -104,6 +104,7 @@ CPreGame::~CPreGame()
 	#endif
 
 	pregame = nullptr;
+	workerRunning = false;
 }
 
 void CPreGame::LoadSetupScript(const std::string& script)
@@ -197,6 +198,7 @@ int CPreGame::TextEditing(const std::string& utf8Text, unsigned int start, unsig
 
 void CPreGame::AsyncExecute(CPreGame::AsyncExecFuncType execFunc, const std::string& argument)
 {
+	workerRunning = true;
 	pendingTask = std::async(std::launch::async,
 		[execFunc, argument/*copy the argument explicitly*/, this]() {
 			const auto InitStuffAndExecute = [execFunc, argument/*copy the argument explicitly*/, this]() {
@@ -476,6 +478,7 @@ void CPreGame::UpdateClientNet()
 				// server first sends this to let us know about teams, allyteams
 				// etc. (not if we are joining mid-game as an extra player), see
 				// NETMSG_SETPLAYERNUM
+				workerRunning = true;
 				pendingTask = std::async(std::launch::async,
 					&CPreGame::GameDataReceived, this,
 					packet
@@ -741,6 +744,10 @@ bool CPreGame::HasPendingAsyncTask()
 	using namespace std::chrono_literals;
 	if (pendingTask.wait_for(0ms) != std::future_status::ready)
 		return true;
+
+	// the thread is done, also when it ended with an exception, which get() throws here
+	workerRunning = false;
+	ApplyDeferredConfigWrites();
 
 	pendingTask.get();
 	pendingTask = {};

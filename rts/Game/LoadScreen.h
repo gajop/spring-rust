@@ -42,6 +42,13 @@ public:
 	/// while the menu stays live: another start or reload is refused until it has loaded.
 	static bool GameLoadingBehindMenu();
 
+	/// Whether a thread sets up a game right now (CPreGame): it writes gameServer, gameSetup,
+	/// clientNet's demo recorder, the player and team handlers, gs, the random generators and the
+	/// VFS's archives, and reads the settings. A menu in front of the game runs meanwhile; an API it
+	/// may call that touches any of these asks this first and is not available until the thread is
+	/// done. Never true once the game loads.
+	static bool GameSetupThreadRunning();
+
 	static void CreateDeleteInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
 	static bool CreateInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
 	static void DeleteInstance();

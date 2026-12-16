@@ -72,6 +72,11 @@ static const Error OPERATION_FAILED_ERROR = {
 	.message = "Operation failed"
 };
 
+static const Error SETTING_UP_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "Not available while a thread sets up the game"
+};
+
 static const Error NOT_READY_ERROR = {
 	.code = native_error::NotAvailable,
 	.message = "System not ready"
@@ -93,6 +98,11 @@ static void NativeCallAsTeam(const CallAsTeamQuery* query, CallAsTeamResult* res
 
 	if (query->callback == nullptr) {
 		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
 		return;
 	}
 
@@ -326,6 +336,11 @@ static void NativeGetReplayLength(const GetReplayLengthQuery*, GetReplayLengthRe
 	result->success = false;
 	result->seconds = 0.0f;
 
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
+
 	if (gameServer != nullptr && gameServer->GetDemoReader()) {
 		result->seconds = gameServer->GetDemoReader()->GetFileHeader().gameTime;
 		result->success = true;
@@ -338,6 +353,11 @@ static void NativeGetReplayFilePath(const GetReplayFilePathQuery*, GetReplayFile
 	result->error = nullptr;
 	result->path = nullptr;
 	result->success = false;
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
 
 	if (gameServer != nullptr && gameServer->GetDemoReader()) {
 		if (CopyString(gameServer->GetDemoReader()->GetName(), &result->path))
@@ -354,6 +374,11 @@ static void NativeGetReplayRecordingFilePath(const GetReplayRecordingFilePathQue
 	result->error = nullptr;
 	result->path = nullptr;
 	result->success = false;
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
 
 	CDemoRecorder* demoRecorder = (clientNet != nullptr) ? clientNet->GetDemoRecorder() : nullptr;
 	if (demoRecorder == nullptr && gameServer != nullptr && gameServer->GetDemoRecorder() != nullptr)
@@ -372,6 +397,13 @@ static void NativeGetReplayRecordingFilePath(const GetReplayRecordingFilePathQue
 static void NativeIsReplay(const IsReplayQuery*, IsReplayResult* result)
 {
 	result->error = nullptr;
+	result->isReplay = false;
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
+
 	result->isReplay = gameSetup != nullptr && gameSetup->hostDemo;
 }
 

@@ -184,7 +184,8 @@ private:
 
 extern ConfigHandler* configHandler;
 
-// Apply config API writes queued by a Wasm world draw callback.
-void ApplyWorldDrawConfigWrites();
+// Applies the config API's writes that had to wait: a Wasm world draw callback's, and a menu's
+// while a thread set up the game behind it.
+void ApplyDeferredConfigWrites();
 
 #endif /* CONFIGHANDLER_H */

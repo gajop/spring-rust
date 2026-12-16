@@ -4,6 +4,7 @@
 
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/LoadScreen.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/UI/MiniMap.h"
 #include "Game/Camera.h"
@@ -30,6 +31,11 @@ static thread_local size_t bufferPos = 0;
 static thread_local Error dynamicError;
 
 // Static errors
+static const Error SETTING_UP_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "Not available while a thread sets up the game"
+};
+
 static const Error NOT_READY_ERROR = {
 	.code = native_error::NotAvailable,
 	.message = "Display system not ready"
@@ -360,6 +366,11 @@ static void NativeGetTeamColor(const GetTeamColorQuery* query, GetTeamColorResul
 		return;
 	}
 
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
+
 	if (!teamHandler.IsValidTeam(query->teamID)) {
 		result->error = nullptr;
 		result->color.r = 1.0f;
@@ -388,6 +399,11 @@ static void NativeGetTeamOrigColor(const GetTeamOrigColorQuery* query, GetTeamOr
 		const auto color = team != nullptr ? team->origColor : std::array<std::uint8_t, 4>{255, 255, 255, 255};
 		result->error = nullptr;
 		result->color = {color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, color[3] / 255.0f};
+		return;
+	}
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
 		return;
 	}
 
@@ -499,6 +515,11 @@ static void NativeHaveAdvShadingFull(const HaveAdvShadingQuery*, HaveAdvShadingF
 static void NativeSetTeamColor(const SetTeamColorQuery* query, SetTeamColorResult* result)
 {
 	bufferPos = 0;
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
 
 	if (!teamHandler.IsValidTeam(query->teamID)) {
 		result->error = nullptr;

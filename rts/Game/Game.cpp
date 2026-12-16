@@ -1414,7 +1414,7 @@ bool CGame::Update()
 			ActionPressed(Action("pause 0"), false);
 			perfUnpauseRequested = true;
 		}
-		ApplyWorldDrawConfigWrites();
+		ApplyDeferredConfigWrites();
 	} else {
 		clientNet->Update();
 

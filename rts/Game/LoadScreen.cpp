@@ -443,6 +443,11 @@ bool CLoadScreen::GameLoadingBehindMenu()
 	return CLuaMenuController::GameBehindMenu() && (singleton != nullptr || pregame != nullptr);
 }
 
+bool CLoadScreen::GameSetupThreadRunning()
+{
+	return CPreGame::WorkerRunning();
+}
+
 bool CLoadScreen::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;

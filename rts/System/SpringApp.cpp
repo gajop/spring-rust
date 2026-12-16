@@ -831,6 +831,7 @@ void SpringApp::Reload(const std::string script)
 	// PreGame allocates clientNet, so we need to delete our old connection
 	spring::SafeDelete(game);
 	spring::SafeDelete(pregame);
+	ApplyDeferredConfigWrites();
 
 	spring::SafeDelete(clientNet);
 	// no-op if we are not the server
@@ -1100,6 +1101,7 @@ void SpringApp::Kill(bool fromRun)
 
 	spring::SafeDelete(game);
 	spring::SafeDelete(pregame);
+	ApplyDeferredConfigWrites();
 
 	LOG("[SpringApp::%s][3]", __func__);
 	spring::SafeDelete(clientNet);

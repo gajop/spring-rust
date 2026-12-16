@@ -15,6 +15,7 @@
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/Game.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/LoadScreen.h"
 #include "Game/CameraHandler.h"
 #include "Game/Camera.h"
 #include "Game/Camera/DollyController.h"
@@ -92,6 +93,11 @@ static const Error INVALID_ARGUMENT_ERROR = {
 static const Error GUI_UNAVAILABLE_ERROR = {
 	.code = native_error::NotAvailable,
 	.message = "GUI handler not available"
+};
+
+static const Error SETTING_UP_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "Not available while a thread sets up the game"
 };
 
 static const Error RENDERING_UNAVAILABLE_ERROR = {
@@ -688,6 +694,12 @@ static void NativeSetWindowGeometry(const SetWindowGeometryQuery* query, SetWind
 
 	if (globalRendering == nullptr) {
 		result->error = &RENDERING_UNAVAILABLE_ERROR;
+		return;
+	}
+
+	// it writes the window's settings, and the thread reads settings
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
 		return;
 	}
 

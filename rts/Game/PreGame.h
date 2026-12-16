@@ -3,6 +3,7 @@
 #ifndef PREGAME_H
 #define PREGAME_H
 
+#include <atomic>
 #include <string>
 #include <memory>
 #include <future>
@@ -56,6 +57,10 @@ public:
 
 	using AsyncExecFuncType = void (CPreGame::*)(const std::string&);
 	void AsyncExecute(AsyncExecFuncType execFunc, const std::string& argument);
+
+	/// Whether a thread works on the set-up; see CLoadScreen::GameSetupThreadRunning. A flag of its
+	/// own: the game's loading thread and the simulation ask too, while `pregame` is being deleted.
+	static bool WorkerRunning() { return workerRunning.load(std::memory_order_relaxed); }
 private:
 	void AddMapArchivesToVFS(const CGameSetup* setup);
 	void AddModArchivesToVFS(const CGameSetup* setup);
@@ -82,6 +87,7 @@ private:
 	std::shared_ptr<ClientSetup> clientSetup;
 
 	std::future<void> pendingTask;
+	inline static std::atomic<bool> workerRunning = false;
 
 	std::string modFileName;
 	ILoadSaveHandler* saveFileHandler;
