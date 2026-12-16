@@ -37,7 +37,6 @@
 #include <cmath>
 #include <cstdlib>
 #include <functional>
-#include <ranges>
 #include <tracy/Tracy.hpp>
 #include <unordered_map>
 #include <unordered_set>
@@ -154,6 +153,8 @@ public:
 	bool initialized = false;
 	// SetMenuOverLoadingGame
 	bool menu_over_loading_game = false;
+	// SetInputSuspended
+	bool input_suspended = false;
 	int winX = 0;
 	int winY = 0;
 
@@ -184,14 +185,17 @@ static void SetAssetVfsModes(bool menuPhase)
 		? SPRING_VFS_RAW SPRING_VFS_MENU_BASE : SPRING_VFS_RAW_FIRST);
 }
 
-static bool CurrentAssetMenuPhase()
+/// Whether what is made or loaded now (a context, an asset) is the menu's: who makes it decides,
+/// not what is on screen, for a game may run behind the menu.
+static bool CurrentMenuPhase()
 {
-	// An explicit owner scope takes precedence over the active engine phase.
-	// With no owner, legacy Lua contexts follow the active phase; a null owner
-	// with menuPhase=true is the explicit scope used while updating a menu UI.
-	return state->current_context_owner != nullptr
-		? state->current_context_menu_phase
-		: (state->current_context_menu_phase || state->menu_active);
+	// A module in its own scope is known. Outside one it is Lua, and RmlUi's Lua is the game's
+	// LuaUI alone (InitializeLua), whatever is in front. With neither, the engine's own use
+	// follows the active phase; a null owner with menuPhase=true is the explicit scope used
+	// while updating a menu UI.
+	if (state->current_context_owner != nullptr || state->ls != nullptr)
+		return state->current_context_menu_phase;
+	return state->current_context_menu_phase || state->menu_active;
 }
 
 bool RmlInitialized()
@@ -250,10 +254,11 @@ private:
 };
 
 static void CancelPointerCapture();
+static void SetWindowSize(int x, int y);
 
 static bool CanProcessInput()
 {
-	if (!RmlInitialized()) {
+	if (!RmlInitialized() || state->input_suspended) {
 		return false;
 	}
 	if (!IsInterfaceHidden()) {
@@ -266,6 +271,33 @@ static bool CanProcessInput()
 	// retain one across /hideinterface and later redirect an unrelated move.
 	CancelPointerCapture();
 	return false;
+}
+
+static void SetWindowSize(int x, int y)
+{
+	if (state->winX == x && state->winY == y)
+		return;
+
+	state->render_interface.SetViewport(x, y);
+	state->winX = x;
+	state->winY = y;
+	for (size_t i = 0; i < state->contexts.size(); ++i)
+		state->contexts[i]->SetDimensions({x, y});
+}
+
+// Calls `serve` for every active context in its owner's scope, front to back, until it returns
+// true. By index: what is served runs module code, which may create contexts or change their order.
+template<typename Serve>
+static void ForActiveContexts(Serve&& serve)
+{
+	for (size_t i = 0; i < state->contexts.size(); ++i) {
+		Rml::Context* context = state->contexts[i];
+		if (!IsContextActive(context))
+			continue;
+		ScopedContextOwner ownerScope(context);
+		if (serve(context))
+			return;
+	}
 }
 
 static void CancelPointerCapture()
@@ -370,6 +402,7 @@ bool RmlGui::InitializeLua(lua_State* lua_state)
 	state->lua_event_listener_instancer = Rml::Factory::GetEventListenerInstancer();
 	state->luaPlugin->systemInterface = &state->system_interface;
 	state->system_interface.SetTranslationTable(&state->luaPlugin->translationTable);
+	SetAssetVfsModes(CurrentMenuPhase());
 	return true;
 }
 
@@ -413,6 +446,7 @@ bool RmlGui::RemoveLua()
 	state->lua_document_element_instancer = nullptr;
 	state->lua_event_listener_instancer = nullptr;
 	state->ls = nullptr;
+	SetAssetVfsModes(CurrentMenuPhase());
 
 	return true;
 }
@@ -489,7 +523,7 @@ void RmlGui::SetMenuActive(bool active)
 	// GPU handle after the VFS precedence changes.
 	Rml::ReleaseTextures(&state->render_interface);
 	state->menu_active = active;
-	SetAssetVfsModes(active);
+	SetAssetVfsModes(CurrentMenuPhase());
 	state->inputReceiver.setActive(false);
 	if (state->pointer_capture_context != nullptr &&
 		!IsContextActive(state->pointer_capture_context)) {
@@ -502,6 +536,23 @@ void RmlGui::SetMenuOverLoadingGame(bool over)
 	if (!RmlInitialized())
 		return;
 	state->menu_over_loading_game = over;
+}
+
+void RmlGui::SetInputSuspended(bool suspended)
+{
+	if (!RmlInitialized() || state->input_suspended == suspended)
+		return;
+
+	if (suspended) {
+		CancelPointerCapture();
+		state->inputReceiver.setActive(false);
+		state->input_suspended = true;
+		return;
+	}
+
+	state->input_suspended = false;
+	// the window may have changed meanwhile
+	SetWindowSize(globalRendering->winSizeX, globalRendering->winSizeY);
 }
 
 bool RmlGui::IsMenuOverLoadingGame()
@@ -523,7 +574,7 @@ void RmlGui::SetCurrentContextOwner(void* owner, bool menuPhase)
 			? state->lua_event_listener_instancer
 			: state->default_event_listener_instancer);
 	}
-	SetAssetVfsModes(CurrentAssetMenuPhase());
+	SetAssetVfsModes(CurrentMenuPhase());
 }
 
 void* RmlGui::GetCurrentContextOwner()
@@ -548,7 +599,7 @@ const char* RmlGui::GetAssetVfsModes()
 {
 	if (!RmlInitialized())
 		return SPRING_VFS_RAW_FIRST;
-	return CurrentAssetMenuPhase()
+	return CurrentMenuPhase()
 		? SPRING_VFS_RAW SPRING_VFS_MENU_BASE : SPRING_VFS_RAW_FIRST;
 }
 
@@ -568,6 +619,10 @@ void RmlGui::SetDebugContext(Rml::Context* context)
 		// TODO?: Make own Debugger UI that better suits our needs
 		Rml::Debugger::Initialise(state->debug_host_context);
 	}
+
+	// the debugger shows with what it looks at
+	if (context != nullptr)
+		state->context_owners[state->debug_host_context].menuPhase = IsMenuContext(context);
 
 	Rml::Debugger::SetContext(context);
 	Rml::Debugger::SetVisible(context != nullptr);
@@ -636,7 +691,7 @@ Rml::RenderInterface* RmlGui::GetRenderInterface()
 
 bool RmlGui::IsMouseInteractingWith()
 {
-	if (!RmlInitialized() || IsInterfaceHidden()) {
+	if (!RmlInitialized() || state->input_suspended || IsInterfaceHidden()) {
 		return false;
 	}
 	return state->inputReceiver.IsAbove();
@@ -660,7 +715,7 @@ void RmlGui::SetMouseCursorAlias(std::string from, std::string to) {
 
 CInputReceiver* RmlGui::GetInputReceiver()
 {
-	if (!RmlInitialized() || IsInterfaceHidden()) {
+	if (!RmlInitialized() || state->input_suspended || IsInterfaceHidden()) {
 		return nullptr;
 	}
 	return &state->inputReceiver;
@@ -672,9 +727,9 @@ void RmlGui::OnContextCreate(Rml::Context* context)
 	// Lua-created contexts do not pass through RegisterNativeContext(), but
 	// they still need the same stable phase classification as native/Core
 	// contexts. Only the explicit native/Core registration may attach a module
-	// owner; otherwise the current backend phase identifies legacy Lua UI.
+	// owner.
 	state->context_owners.emplace(context, BackendState::ContextOwner{
-		nullptr, state->menu_active});
+		nullptr, CurrentMenuPhase()});
 	if likely(state->debug_host_context || context->GetName() != RML_DEBUG_HOST_CONTEXT_NAME) {
 		state->contexts.push_back(context);
 	} else {
@@ -876,12 +931,10 @@ void RmlGui::Update()
 	if (IsInterfaceHidden())
 		state->inputReceiver.setActive(false);
 
-	for (const auto& context : state->contexts) {
-		if (IsContextActive(context)) {
-			ScopedContextOwner ownerScope(context);
-			context->Update();
-		}
-	}
+	ForActiveContexts([](Rml::Context* context) {
+		context->Update();
+		return false;
+	});
 
 	// move clicked context to top
 	if (state->clicked_context) {
@@ -937,10 +990,10 @@ void RmlGui::RenderFrame()
 	state->render_interface.SetPointer(pointer_x, pointer_y);
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
-	for (auto& context: std::ranges::reverse_view(state->contexts)) {
-		if (IsContextActive(context)) {
-			ScopedContextOwner ownerScope(context);
-			context->Render();
+	for (size_t i = state->contexts.size(); i-- > 0; ) {
+		if (i < state->contexts.size() && IsContextActive(state->contexts[i])) {
+			ScopedContextOwner ownerScope(state->contexts[i]);
+			state->contexts[i]->Render();
 		}
 	}
 	RmlGui::PresentFrame();
@@ -1000,14 +1053,11 @@ bool RmlGui::ProcessMouseMove(int x, int y, int dx, int dy, int button)
 		return true;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		const Rml::Vector2i point = PointerIn(context, x, y);
 		result |= !RmlSDLRecoil::EventMouseMove(context, point.x, point.y);
-		if (result) break;
-	}
+		return result;
+	});
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1026,10 +1076,7 @@ bool RmlGui::ProcessMousePress(int x, int y, int button)
 	CancelPointerCapture();
 
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		bool handled = false;
 
 		if (!result) {
@@ -1046,8 +1093,8 @@ bool RmlGui::ProcessMousePress(int x, int y, int button)
 		} else if (state->debug_host_context && state->debug_host_context != context) {
 			state->clicked_context = context;
 		}
-	}
-
+		return false;
+	});
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1086,14 +1133,11 @@ bool RmlGui::ProcessMouseRelease(int x, int y, int button)
 		return true;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		const Rml::Vector2i point = PointerIn(context, x, y);
 		result |= !RmlSDLRecoil::EventMouseRelease(context, point.x, point.y, button);
-		if (result) break;
-	}
+		return result;
+	});
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1107,13 +1151,10 @@ bool RmlGui::ProcessMouseWheel(float delta)
 		return false;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		result |= !RmlSDLRecoil::EventMouseWheel(context, delta);
-		if (result) break;
-	}
+		return result;
+	});
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1127,14 +1168,11 @@ bool RmlGui::ProcessKeyPressed(int keyCode, int scanCode, bool isRepeat)
 		return false;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		auto kc = RmlSDLRecoil::ConvertKey(keyCode);
 		result |= !RmlSDLRecoil::EventKeyDown(context, kc);
-		if (result) break;
-	}
+		return result;
+	});
 	return result;
 }
 
@@ -1144,13 +1182,10 @@ bool RmlGui::ProcessKeyReleased(int keyCode, int scanCode)
 		return false;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		result |= !RmlSDLRecoil::EventKeyUp(context, RmlSDLRecoil::ConvertKey(keyCode));
-		if (result) break;
-	}
+		return result;
+	});
 	return result;
 }
 
@@ -1160,13 +1195,10 @@ bool RmlGui::ProcessTextInput(const std::string& text)
 		return false;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		result |= !RmlSDLRecoil::EventTextInput(context, text);
-		if (result) break;
-	}
+		return result;
+	});
 	return result;
 }
 
@@ -1196,33 +1228,21 @@ bool processContextEvent(Rml::Context* context, const SDL_Event& event)
 
 bool RmlGui::ProcessEvent(const SDL_Event& event)
 {
-	if (!RmlInitialized()) {
+	if (!RmlInitialized() || state->input_suspended) {
 		return false;
 	}
 	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
 		CancelPointerCapture();
 	}
 	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-		const int x = event.window.data1;
-		const int y = event.window.data2;
-		if (state->winX != x || state->winY != y) {
-			state->render_interface.SetViewport(x, y);
-			state->winX = x;
-			state->winY = y;
-			for (Rml::Context* context : state->contexts)
-				context->SetDimensions({x, y});
-		}
+		SetWindowSize(event.window.data1, event.window.data2);
 	}
 
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		result |= !processContextEvent(context, event);
-		if (result) break;
-	}
-
+		return result;
+	});
 	return result;
 }
 

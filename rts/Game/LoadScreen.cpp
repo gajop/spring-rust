@@ -108,6 +108,9 @@ CLoadScreen::~CLoadScreen()
 	if (netHeartbeatThread.joinable())
 		netHeartbeatThread.join();
 
+	// the loading thread is gone (Kill)
+	RmlGui::SetInputSuspended(false);
+
 	if (!gu->globalQuit) {
 		activeController = game;
 		if (CLuaMenuController::GameBehindMenu()) {
@@ -164,6 +167,7 @@ bool CLoadScreen::Init()
 	CglFont::sync.SetThreadSafety(mtLoading);
 	CLoadLock::SetThreadSafety(mtLoading);
 	if (mtLoading) {
+		RmlGui::SetInputSuspended(true);
 		try {
 			// create the game-loading thread; rebinds primary context to hidden window
 			gameLoadThread = CGameLoadThread(std::bind(&CGame::Load, game, mapFileName));
@@ -173,6 +177,7 @@ bool CLoadScreen::Init()
 			LOG_L(L_WARNING, "[LoadScreen::%s] offscreen GL context creation failed (error: \"%s\")", __func__, gle.what());
 
 			mtLoading = false;
+			RmlGui::SetInputSuspended(false);
 			CglFont::sync.SetThreadSafety(false);
 			CLoadLock::SetThreadSafety(false);
 		}

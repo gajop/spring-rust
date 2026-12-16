@@ -77,7 +77,8 @@ public:
 
 private:
 	/// The menu's environment for pointer input, none while a loading thread runs: the menu's
-	/// module is not safe beside one, and the loading screen draws then (CLoadScreen::Init).
+	/// module is not safe beside one, and the loading screen draws then (CLoadScreen::Init). Its
+	/// documents get none either (RmlGui::SetInputSuspended).
 	WasmStandaloneEnvironment* PointerEnvironment() const;
 	void InitWasmMenu();
 	void DispatchWasmActivateMenu(const std::string& msg);
