@@ -1167,8 +1167,9 @@ static bool IsScriptDrawn(const ProjectileDrawRecord& record)
 		: record.Has(Flag::LuaDraw);
 }
 
-// Weapon projectiles that no script draws, collected while their texture stays bound. They
-// differ only in matrix and team color, so they go out in one draw per texture.
+// Weapon projectiles collected while their texture stays bound: they differ only in matrix and team
+// color, so they go out in one draw per texture. From the first projectile of a texture that needs
+// more (a script, a piece, the color left by the one before it) on, the rest are drawn one by one.
 class WeaponModelBatch {
 public:
 	WeaponModelBatch()
@@ -1176,19 +1177,27 @@ public:
 		, shadowProgram(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_INSTANCED))
 	{
 		const auto* state = CUnitDrawer::GetModelDrawerState();
-		usable = ModelPieceBatch::Supported() && (shadowPass
-			? (shadowProgram != nullptr && shadowProgram->IsValid())
-			: (state != nullptr && state->CanDrawPieceBatch()));
+		usable = shadowPass ? ModelPieceBatch::Accepts(shadowProgram) : (state != nullptr && state->CanDrawPieceBatch());
 		if (usable)
 			glGetFloatv(GL_MODELVIEW_MATRIX, base);
 	}
 
-	bool Usable() const { return usable; }
+	void BeginTexture() { open = usable; }
+
+	// `plain`: a weapon projectile no script draws
+	bool Takes(bool plain, int projectileTeam)
+	{
+		// without a team SetTeamColor keeps the previous color
+		if (open && !(plain && (shadowPass || teamHandler.IsValidTeam(projectileTeam)))) {
+			Submit();
+			open = false;
+		}
+		return open;
+	}
 
 	void Add(const S3DModel& model, const CMatrix44f& transform, int projectileTeam)
 	{
-		// a projectile without a team keeps the previous color, as SetTeamColor does
-		if (!shadowPass && projectileTeam != team && teamHandler.IsValidTeam(projectileTeam)) {
+		if (!shadowPass && projectileTeam != team) {
 			team = projectileTeam;
 			color = CModelDrawerHelper::GetTeamColor(team, 1.0f);
 		}
@@ -1202,6 +1211,7 @@ public:
 			return;
 		if (!shadowPass) {
 			CUnitDrawer::GetModelDrawerState()->DrawPieceBatch(batch);
+			CUnitDrawer::SetTeamColor(team); // what drawing them one by one leaves behind
 			return;
 		}
 		auto* program = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE);
@@ -1218,6 +1228,7 @@ private:
 	int team = -1;
 	bool shadowPass;
 	bool usable = false;
+	bool open = false; // the texture's projectiles so far were all batched
 	Shader::IProgramObject* shadowProgram;
 };
 
@@ -1245,8 +1256,9 @@ void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 				finishTexture();
 				CModelDrawerHelper::BindModelTypeTexture(modelType, texture);
 				boundTexture = texture;
+				batch.BeginTexture();
 			}
-			if (batch.Usable() && record.ops != nullptr && !IsScriptDrawn(record)) {
+			if (batch.Takes(record.ops != nullptr && !IsScriptDrawn(record), record.team)) {
 				batch.Add(*record.model, CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius,
 					record.Has(Flag::OffsetModel)), record.team);
 			} else {
@@ -1267,12 +1279,13 @@ void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+		batch.BeginTexture();
 
 		for (CProjectile* p : mdlRenderer.GetObjectBin(i)) {
 			if (!ShouldDrawProjectile(p, passMask))
 				continue;
 
-			if (batch.Usable() && p->weapon && !p->piece && !p->luaDraw) {
+			if (batch.Takes(p->weapon && !p->piece && !p->luaDraw, p->GetTeamID())) {
 				const auto* wp = static_cast<const CWeaponProjectile*>(p);
 				batch.Add(*wp->model, wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE), wp->GetTeamID());
 			} else {

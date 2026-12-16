@@ -18,11 +18,20 @@ varying vec3 normalv;
 	varying vec4 teamColor;
 
 	#define MODEL_MATRIX  instanceMatrix
-	// rotation and uniform scale only; the fragment shader normalizes
-	#define NORMAL_MATRIX mat3(instanceMatrix[0].xyz, instanceMatrix[1].xyz, instanceMatrix[2].xyz)
+	#define NORMAL_MATRIX GetNormalMatrix()
 	#define VERTEX_POS    vec4(vertexPos, 1.0)
 	#define VERTEX_NORMAL vertexNormal
 	#define VERTEX_UV     vertexTexCoords.st
+
+	// the inverse transpose, as gl_NormalMatrix: a projectile's axes need not be orthogonal
+	mat3 GetNormalMatrix()
+	{
+		vec3 x = instanceMatrix[0].xyz;
+		vec3 y = instanceMatrix[1].xyz;
+		vec3 z = instanceMatrix[2].xyz;
+		vec3 yz = cross(y, z);
+		return mat3(yz, cross(z, x), cross(x, y)) / dot(x, yz);
+	}
 #else
 	#define MODEL_MATRIX  gl_ModelViewMatrix
 	#define NORMAL_MATRIX gl_NormalMatrix

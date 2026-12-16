@@ -4,11 +4,11 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <unordered_map>
 #include <vector>
 
 #include "Rendering/GL/VAO.h"
 #include "Rendering/GL/VBO.h"
+#include "Rendering/GL/myGL.h"
 #include "System/Matrix44f.h"
 #include "System/float4.h"
 
@@ -25,12 +25,11 @@ namespace Shader {
  *
  * Callers add a piece with its full matrix (what the fixed-function matrix stack would have held)
  * and an optional color, enable a program that reads both as per-instance attributes (see
- * BindAttribs) and submit. Pieces sharing geometry become instances of one command; commands keep
- * the order their geometry was first added in.
+ * BindAttribs) and submit. Pieces are drawn in the order they were added; a row of the same piece
+ * becomes one instanced command.
  *
- * Only state that is the same for everything in a batch may differ from batch to batch: textures,
- * uniforms, culling. Anything else (display lists, script-drawn objects) has to be drawn piece by
- * piece as before.
+ * Textures, uniforms and culling are the same for everything in a batch. Objects that need more
+ * (display lists, scripts) are drawn one by one, after submitting what was added before them.
  */
 class ModelPieceBatch {
 public:
@@ -48,9 +47,16 @@ public:
 	/// names the attributes before a program is linked: vec3 vertexPos, vec3 vertexNormal,
 	/// vec4 vertexTexCoords, mat4 instanceMatrix, vec4 instanceColor
 	static void BindAttribs(Shader::IProgramObject* program);
+	/// whether the linked program takes its transform, and its team color if `color`, from those
+	/// attributes: a game's own version of an engine shader may not know them
+	static bool Accepts(const Shader::IProgramObject* program, bool color = false);
 
-	/// the same geometry S3DModelPiece::DrawElements draws, honouring ScopedDepthIndices
-	void Add(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color = {1.0f, 1.0f, 1.0f, 1.0f});
+	/// the model buffers were replaced
+	static void ModelBuffersChanged();
+
+	/// the same geometry S3DModelPiece::DrawElements draws, honouring ScopedDepthIndices; false
+	/// when the piece has none on the GPU
+	bool Add(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color = {1.0f, 1.0f, 1.0f, 1.0f});
 	/// the model in its bind pose, as S3DModel::DrawStatic draws it
 	void AddStatic(const S3DModel& model, const CMatrix44f& matrix, const float4& color = {1.0f, 1.0f, 1.0f, 1.0f});
 
@@ -65,25 +71,14 @@ private:
 		std::array<float, 16> matrix;
 		std::array<float, 4> color;
 	};
-	struct Group {
-		uint32_t indexStart;
-		uint32_t indexCount;
-		uint32_t instances;
-		uint32_t next; // where its next instance goes, while submitting
-	};
 
 	void CreateVAO();
 
 	std::vector<Instance> instances;
-	std::vector<uint32_t> instanceGroups; // the group of each instance
-	std::vector<Group> groups;
-	std::unordered_map<uint64_t, uint32_t> groupOf; // index range -> group
-	std::vector<Instance> sorted;
+	std::vector<SDrawElementsIndirectCommand> commands; // their instances count from 0 until submitted
 
 	VAO vao;
 	VBO instanceVBO{GL_ARRAY_BUFFER, false};
 	size_t capacity = 0; // of instanceVBO, in instances
 	size_t used = 0;     // instances written since its storage was last renewed
-	uint32_t vertexBuffer = 0; // the model buffers the VAO was made with
-	uint32_t indexBuffer = 0;
 };

@@ -240,8 +240,7 @@ Shader::IProgramObject* CModelDrawerStateGLSL::InstancedShader() const
 
 bool CModelDrawerStateGLSL::CanDrawPieceBatch() const
 {
-	const auto* shader = InstancedShader();
-	return shader != nullptr && shader->IsValid();
+	return ModelPieceBatch::Accepts(InstancedShader(), true);
 }
 
 void CModelDrawerStateGLSL::DrawPieceBatch(ModelPieceBatch& batch) const

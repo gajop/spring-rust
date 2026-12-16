@@ -276,6 +276,7 @@ void S3DModelVAO::CreateVAO()
 
 	indxVBO.Unbind();
 	instVBO.Unbind();
+	ModelPieceBatch::ModelBuffersChanged();
 }
 
 // Model buffers are sparse where the driver can (GL_ARB_sparse_buffer): the address space for every model

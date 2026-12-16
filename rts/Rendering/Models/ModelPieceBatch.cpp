@@ -71,23 +71,38 @@ void ModelPieceBatch::BindAttribs(Shader::IProgramObject* program)
 	program->BindAttribLocation("instanceColor", INSTANCE_COLOR);
 }
 
-void ModelPieceBatch::Add(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color)
+bool ModelPieceBatch::Accepts(const Shader::IProgramObject* program, bool color)
+{
+	if (program == nullptr || !program->IsValid())
+		return false;
+	const GLuint id = program->GetObjID();
+	return glGetAttribLocation(id, "vertexPos") == VERTEX_POS && glGetAttribLocation(id, "instanceMatrix") == INSTANCE_MATRIX &&
+		(!color || (glGetAttribLocation(id, "instanceColor") == INSTANCE_COLOR && glGetUniformLocation(id, "teamColor") == -1));
+}
+
+void ModelPieceBatch::ModelBuffersChanged()
+{
+	if (instance != nullptr)
+		instance->vao = VAO{};
+}
+
+bool ModelPieceBatch::Add(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color)
 {
 	const uint32_t count = piece.indxCount;
 	if (count == 0 || count == ~0u)
-		return;
+		return false;
 	const uint32_t start = (piece.depthIndexStart != ~0u && ScopedDepthIndices::Active())
 		? piece.depthIndexStart : piece.indxStart;
 
-	// index ranges do not overlap partially: a range is known by its start
-	const auto [it, newGroup] = groupOf.try_emplace((uint64_t(start) << 32) | count, static_cast<uint32_t>(groups.size()));
-	if (newGroup)
-		groups.push_back({start, count, 0, 0});
-	++groups[it->second].instances;
-	instanceGroups.push_back(it->second);
+	if (!commands.empty() && commands.back().firstIndex == start && commands.back().indexCount == count) {
+		++commands.back().instanceCount;
+	} else {
+		commands.emplace_back(count, 1u, start, 0u, static_cast<uint32_t>(instances.size()));
+	}
 	Instance& added = instances.emplace_back();
 	std::copy_n(&matrix.m[0], added.matrix.size(), added.matrix.begin());
 	added.color = {color.x, color.y, color.z, color.w};
+	return true;
 }
 
 void ModelPieceBatch::AddStatic(const S3DModel& model, const CMatrix44f& matrix, const float4& color)
@@ -101,9 +116,6 @@ void ModelPieceBatch::AddStatic(const S3DModel& model, const CMatrix44f& matrix,
 void ModelPieceBatch::CreateVAO()
 {
 	const auto& models = S3DModelVAO::GetInstance();
-	vertexBuffer = models.GetVertVBO()->GetId();
-	indexBuffer = models.GetIndxVBO()->GetId();
-
 	vao = VAO{};
 	vao.Bind();
 	models.GetVertVBO()->Bind();
@@ -139,53 +151,37 @@ void ModelPieceBatch::Submit()
 	if (instances.empty())
 		return;
 
-	// instances of one piece next to each other
-	uint32_t first = 0;
-	for (Group& group : groups) {
-		group.next = first;
-		first += group.instances;
-	}
-	sorted.resize(instances.size());
-	for (size_t i = 0; i < instances.size(); ++i)
-		sorted[groups[instanceGroups[i]].next++] = instances[i];
-
 	instanceVBO.Bind();
-	if (sorted.size() > capacity) {
-		capacity = std::max(MIN_CAPACITY, sorted.size() * 2);
+	if (instances.size() > capacity) {
+		capacity = std::max(MIN_CAPACITY, instances.size() * 2);
 		instanceVBO.New(capacity * sizeof(Instance), GL_STREAM_DRAW);
+		vao = VAO{};
 		used = 0;
-	} else if (used + sorted.size() > capacity) {
+	} else if (used + instances.size() > capacity) {
 		glBufferData(GL_ARRAY_BUFFER, instanceVBO.GetSize(), nullptr, GL_STREAM_DRAW);
 		used = 0;
 	}
-	instanceVBO.SetBufferSubData(sorted, used);
+	instanceVBO.SetBufferSubData(instances, used);
 	instanceVBO.Unbind();
 
-	const auto& models = S3DModelVAO::GetInstance();
-	if (vao.GetIdRaw() == 0 || vertexBuffer != models.GetVertVBO()->GetId() || indexBuffer != models.GetIndxVBO()->GetId())
+	if (vao.GetIdRaw() == 0)
 		CreateVAO();
 
-	static std::vector<SDrawElementsIndirectCommand> commands;
-	commands.clear();
-	for (const Group& group : groups) {
-		commands.emplace_back(group.indexCount, group.instances, group.indexStart, 0u,
-			static_cast<uint32_t>(used + group.next - group.instances));
-	}
-	used += sorted.size();
+	for (auto& command : commands)
+		command.baseInstance += static_cast<uint32_t>(used);
+	used += instances.size();
 
 	if (auto* work = RenderProfile::currentWork) {
 		++work->drawCalls;
 		work->drawCommands += commands.size();
-		for (const Group& group : groups)
-			work->triangles += RenderProfile::Triangles(GL_TRIANGLES, group.indexCount) * group.instances;
+		for (const auto& command : commands)
+			work->triangles += RenderProfile::Triangles(GL_TRIANGLES, command.indexCount) * command.instanceCount;
 	}
 
 	vao.Bind();
-	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, commands.data(), commands.size(), sizeof(SDrawElementsIndirectCommand));
+	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, commands.data(), static_cast<GLsizei>(commands.size()), sizeof(SDrawElementsIndirectCommand));
 	vao.Unbind();
 
 	instances.clear();
-	instanceGroups.clear();
-	groups.clear();
-	groupOf.clear();
+	commands.clear();
 }
