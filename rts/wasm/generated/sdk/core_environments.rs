@@ -763,7 +763,6 @@ pub mod rules_synced {
         pub use super::super::owned::vfs::pack_u8;
         pub use super::super::owned::vfs::read_file;
         pub use super::super::owned::vfs::read_file_as_string;
-        pub use super::super::owned::vfs::read_lua_table;
         pub use super::super::owned::vfs::set_map_square_texture;
         pub use super::super::owned::vfs::sub_dirs;
         pub use super::super::owned::vfs::unpack_f32;
@@ -3265,7 +3264,6 @@ pub mod gaia_synced {
         pub use super::super::owned::vfs::pack_u8;
         pub use super::super::owned::vfs::read_file;
         pub use super::super::owned::vfs::read_file_as_string;
-        pub use super::super::owned::vfs::read_lua_table;
         pub use super::super::owned::vfs::set_map_square_texture;
         pub use super::super::owned::vfs::sub_dirs;
         pub use super::super::owned::vfs::unpack_f32;
@@ -6785,7 +6783,6 @@ pub mod menu {
         pub use super::super::owned::gfx::draw_arrays_vao;
         pub use super::super::owned::gfx::draw_elements_indirect_vao;
         pub use super::super::owned::gfx::draw_elements_vao;
-        pub use super::super::owned::gfx::draw_func_at_unit;
         pub use super::super::owned::gfx::draw_ground_circle;
         pub use super::super::owned::gfx::draw_ground_quad;
         pub use super::super::owned::gfx::draw_list_at_unit;
@@ -7645,7 +7642,6 @@ pub mod intro {
         pub use super::super::owned::gfx::draw_arrays_vao;
         pub use super::super::owned::gfx::draw_elements_indirect_vao;
         pub use super::super::owned::gfx::draw_elements_vao;
-        pub use super::super::owned::gfx::draw_func_at_unit;
         pub use super::super::owned::gfx::draw_ground_circle;
         pub use super::super::owned::gfx::draw_ground_quad;
         pub use super::super::owned::gfx::draw_list_at_unit;

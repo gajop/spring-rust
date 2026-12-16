@@ -1459,7 +1459,7 @@
 | `PackU8` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
 | `ReadFile` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
 | `ReadFileAsString` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
-| `ReadLuaTable` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
+| `ReadLuaTable` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
 | `ScanAllDirs` | i32->i32 |  |  |  |  | x | unsynced-only | fixed |
 | `SetMapSquareTexture` | i32,i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `SubDirs` | i32,i32,i32->i32 | x | x | x | x | x | synced-visible | dynamic-output-caller-owned |

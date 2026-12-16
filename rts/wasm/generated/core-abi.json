@@ -5724,7 +5724,7 @@
       "function": "DrawFuncAtUnit",
       "import_module": "spring:gfx",
       "import_name": "draw-func-at-unit",
-      "environment_mask": 122,
+      "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "manual",
@@ -5742,6 +5742,7 @@
       "notes": [
         "one or more fields require a manual lowering",
         "renderer callback requires a reviewed adapter",
+        "draws at a unit: the menu and the intro have none",
         "unsupported Core input field userData"
       ]
     },
@@ -31894,7 +31895,7 @@
       "function": "ReadLuaTable",
       "import_module": "spring:vfs",
       "import_name": "read-lua-table",
-      "environment_mask": 127,
+      "environment_mask": 122,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -31908,7 +31909,9 @@
         "i32"
       ],
       "signature": "i32,i32->i32",
-      "notes": []
+      "notes": [
+        "reads a player's local files and the menu's archive: simulation code must not depend on what differs between machines"
+      ]
     },
     {
       "module": "vfs",

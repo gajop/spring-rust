@@ -18213,7 +18213,7 @@ pub mod gfx {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Render> Gfx<'_, E> {
+    impl<E: crate::capabilities::Local> Gfx<'_, E> {
         pub fn draw_func_at_unit<F: for<'call> FnMut(&mut crate::Spring<'call, E>)>(
             &self,
             unit_id: i32,
@@ -31990,7 +31990,7 @@ pub mod vfs {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Common> Vfs<'_, E> {
+    impl<E: crate::capabilities::Render> Vfs<'_, E> {
         pub fn read_lua_table(
             &self,
             path: &str,

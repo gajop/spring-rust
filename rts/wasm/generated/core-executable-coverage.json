@@ -11116,7 +11116,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 122,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -18987,9 +18987,9 @@
       "grandfathered": false,
       "production_import_allowed": false,
       "production_process_safe": true,
-      "production_sync_environment_mask": 127,
-      "production_visibility_environment_mask": 127,
-      "production_environment_mask": 127,
+      "production_sync_environment_mask": 122,
+      "production_visibility_environment_mask": 122,
+      "production_environment_mask": 122,
       "reason": "withheld from production Core import registry by capability policy"
     },
     {

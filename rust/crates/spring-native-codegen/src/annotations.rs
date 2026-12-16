@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, anyhow};
 use std::{collections::BTreeSet, path::Path};
 
-use crate::model::{ApiModel, LoweringStatus};
+use crate::model::{ApiModel, Environment, LoweringStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -11,8 +11,21 @@ pub enum Kind {
     Exclude,
     SyncedOnly,
     UnsyncedOnly,
+    /// Not in the menu or the intro, which run without a world.
+    InGameOnly,
     /// Import the function under another Wasm name, given in place of the reason.
     ImportName,
+}
+
+impl Kind {
+    /// Where a function is offered, as opposed to how it is lowered or named. A function may have
+    /// one annotation of each sort.
+    const fn limits_environments(self) -> bool {
+        matches!(
+            self,
+            Self::SyncedOnly | Self::UnsyncedOnly | Self::InGameOnly
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,7 +51,7 @@ pub fn parse(path: &Path) -> Result<Vec<Annotation>> {
         }
         let (kind, body) = line.split_once('(').ok_or_else(|| {
             anyhow!(
-                "{}:{}: expected MANUAL(...), EXCLUDE(...), SYNCED_ONLY(...), UNSYNCED_ONLY(...) or IMPORT_NAME(...)",
+                "{}:{}: expected MANUAL(...), EXCLUDE(...), SYNCED_ONLY(...), UNSYNCED_ONLY(...), IN_GAME_ONLY(...) or IMPORT_NAME(...)",
                 path.display(),
                 line_number + 1
             )
@@ -61,6 +74,7 @@ pub fn parse(path: &Path) -> Result<Vec<Annotation>> {
             "EXCLUDE" => Kind::Exclude,
             "SYNCED_ONLY" => Kind::SyncedOnly,
             "UNSYNCED_ONLY" => Kind::UnsyncedOnly,
+            "IN_GAME_ONLY" => Kind::InGameOnly,
             "IMPORT_NAME" => Kind::ImportName,
             _ => {
                 return Err(anyhow!(
@@ -89,7 +103,11 @@ pub fn apply(model: &mut ApiModel, annotations: &[Annotation]) -> Result<Vec<(St
     let mut excluded = Vec::new();
     let mut seen = BTreeSet::new();
     for annotation in annotations {
-        let identity = (annotation.module.as_str(), annotation.function.as_str());
+        let identity = (
+            annotation.kind.limits_environments(),
+            annotation.module.as_str(),
+            annotation.function.as_str(),
+        );
         if !seen.insert(identity) {
             return Err(anyhow!(
                 "duplicate Wasm annotation for {}::{}",
@@ -136,6 +154,12 @@ pub fn apply(model: &mut ApiModel, annotations: &[Annotation]) -> Result<Vec<(St
                 function
                     .environments
                     .retain(|environment| !environment.is_synced());
+                function.notes.push(annotation.reason.clone());
+            }
+            Kind::InGameOnly => {
+                function.environments.retain(|environment| {
+                    !matches!(environment, Environment::Menu | Environment::Intro)
+                });
                 function.notes.push(annotation.reason.clone());
             }
             Kind::ImportName => {
@@ -265,6 +289,32 @@ mod tests {
         }];
         let error = apply(&mut model, &annotations).unwrap_err();
         assert!(error.to_string().contains("unknown function"));
+    }
+
+    #[test]
+    fn in_game_only_joins_manual_and_drops_the_menu_and_intro() {
+        let mut model = model_with_function();
+        model.modules[0].functions[0].environments = Environment::ALL.into_iter().collect();
+        let annotation = |kind| Annotation {
+            kind,
+            module: "synthetic".to_string(),
+            function: "Call".to_string(),
+            reason: "test".to_string(),
+        };
+        apply(
+            &mut model,
+            &[annotation(Kind::Manual), annotation(Kind::InGameOnly)],
+        )
+        .unwrap();
+        let function = &model.modules[0].functions[0];
+        assert_eq!(function.status, LoweringStatus::Manual);
+        assert!(!function.environments.contains(&Environment::Menu));
+        assert!(!function.environments.contains(&Environment::Intro));
+        assert_eq!(function.environments.len(), Environment::ALL.len() - 2);
+
+        // two limits on one function would hide each other
+        let limits = [annotation(Kind::UnsyncedOnly), annotation(Kind::InGameOnly)];
+        assert!(apply(&mut model_with_function(), &limits).is_err());
     }
 
     #[test]

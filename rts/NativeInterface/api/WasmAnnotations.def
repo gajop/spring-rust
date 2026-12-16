@@ -10,6 +10,7 @@
 # EXCLUDE(module, function, reason)
 # SYNCED_ONLY(module, function, reason)
 # UNSYNCED_ONLY(module, function, reason)
+# IN_GAME_ONLY(module, function, reason): not in the menu or the intro
 # IMPORT_NAME(module, function, kebab-case-wasm-import-name)
 
 MANUAL(rml_ui, DataModelBindEvent, synchronous guest callback and host resource)
@@ -55,6 +56,8 @@ UNSYNCED_ONLY(vfs, GameDataList, a player's local files: simulation code must no
 UNSYNCED_ONLY(vfs, GameOutputOpen, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, GameOutputWrite, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, GameOutputClose, a player's local files: simulation code must not depend on what differs between machines)
+UNSYNCED_ONLY(vfs, ReadLuaTable, reads a player's local files and the menu's archive: simulation code must not depend on what differs between machines)
+IN_GAME_ONLY(gfx, DrawFuncAtUnit, draws at a unit: the menu and the intro have none)
 UNSYNCED_ONLY(profiling, SetRenderProfileEnabled, render-thread capture is local to this client)
 UNSYNCED_ONLY(profiling, GetRenderProfileFrame, render-thread timings and submissions are local to this client)
 UNSYNCED_ONLY(platform, GetLocalTime, the local clock differs between machines: simulation code must not depend on it)

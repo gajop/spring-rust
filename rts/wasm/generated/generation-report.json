@@ -13,11 +13,11 @@
     "verified": 0
   },
   "per_environment": {
-    "gaia-synced": 795,
+    "gaia-synced": 794,
     "gaia-unsynced": 1219,
-    "intro": 421,
-    "menu": 597,
-    "rules-synced": 795,
+    "intro": 420,
+    "menu": 596,
+    "rules-synced": 794,
     "rules-unsynced": 1219,
     "ui": 1222
   },

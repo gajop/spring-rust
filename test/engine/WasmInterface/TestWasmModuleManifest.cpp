@@ -356,6 +356,27 @@ TEST_CASE("Render-target and shader imports validate in the menu and intro, unit
 		RECOIL_WASM_INTERFACE_VERSION_NUMBER, config).valid);
 }
 
+TEST_CASE("Local files are not for synced modules")
+{
+	WasmRuntimeConfig config;
+	auto module = CoreHeader();
+	AddCoreFunctionType(module, {0x7f, 0x7f}, {0x7f});
+	AddCoreFunctionImport(module, "spring:vfs", "read-lua-table");
+	AddCoreMemory(module, true);
+	AddCoreMemoryExport(module);
+	const auto valid = [&](WasmEnvironment environment) {
+		return recoil::wasm::core::ValidateModule(module, environment,
+			RECOIL_WASM_INTERFACE_VERSION_NUMBER, config).valid;
+	};
+	for (const auto environment: {WasmEnvironment::RulesUnsynced, WasmEnvironment::GaiaUnsynced,
+		WasmEnvironment::UI, WasmEnvironment::Menu, WasmEnvironment::Intro}) {
+		INFO(WasmEnvironmentMatrix::Name(environment));
+		CHECK(valid(environment));
+	}
+	CHECK_FALSE(valid(WasmEnvironment::RulesSynced));
+	CHECK_FALSE(valid(WasmEnvironment::GaiaSynced));
+}
+
 TEST_CASE("Checked desync timers validate full-width output-pointer signatures")
 {
 	WasmRuntimeConfig config;
