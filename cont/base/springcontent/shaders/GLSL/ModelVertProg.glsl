@@ -8,7 +8,7 @@ varying vec3 cameraDir;
 varying float fogFactor;
 varying vec3 normalv;
 
-#if (INSTANCED == 1)
+#ifdef MODEL_PIECE_BATCH
 	// ModelPieceBatch: the matrix and team color of each piece are attributes
 	attribute vec3 vertexPos;
 	attribute vec3 vertexNormal;
@@ -64,7 +64,7 @@ void main(void)
 #endif
 
 	gl_TexCoord[0].st = VERTEX_UV;
-#if (INSTANCED == 1)
+#ifdef MODEL_PIECE_BATCH
 	teamColor = instanceColor;
 #endif
 

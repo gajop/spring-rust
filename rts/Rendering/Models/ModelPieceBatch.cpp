@@ -3,6 +3,7 @@
 #include "ModelPieceBatch.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 
 #include "3DModel.hpp"
@@ -10,6 +11,7 @@
 #include "3DModelVAO.hpp"
 #include "Rendering/RenderProfile.h"
 #include "Rendering/Shaders/Shader.h"
+#include "System/Log/ILog.h"
 #include "System/Misc/TracyDefs.h"
 #include "System/simd_compat.h"
 
@@ -27,6 +29,28 @@ namespace {
 	constexpr size_t MIN_CAPACITY = 1 << 15;
 
 	std::unique_ptr<ModelPieceBatch> instance;
+
+	// the order the driver adds up in: (x + y) + (z + w), else ((x + y) + z) + w
+	bool addInPairs = true;
+
+	template<bool PAIRS>
+	CMatrix44f Multiply(const CMatrix44f& parent, const CMatrix44f& child)
+	{
+		const __m128 p0 = _mm_loadu_ps(&parent.m[0]);
+		const __m128 p1 = _mm_loadu_ps(&parent.m[4]);
+		const __m128 p2 = _mm_loadu_ps(&parent.m[8]);
+		const __m128 p3 = _mm_loadu_ps(&parent.m[12]);
+
+		CMatrix44f result;
+		for (int column = 0; column < 16; column += 4) {
+			const float* c = &child.m[column];
+			const __m128 xy = _mm_add_ps(_mm_mul_ps(p0, _mm_set1_ps(c[0])), _mm_mul_ps(p1, _mm_set1_ps(c[1])));
+			const __m128 z = _mm_mul_ps(p2, _mm_set1_ps(c[2]));
+			const __m128 w = _mm_mul_ps(p3, _mm_set1_ps(c[3]));
+			_mm_storeu_ps(&result.m[column], PAIRS ? _mm_add_ps(xy, _mm_add_ps(z, w)) : _mm_add_ps(_mm_add_ps(xy, z), w));
+		}
+		return result;
+	}
 }
 
 ModelPieceBatch& ModelPieceBatch::GetInstance()
@@ -40,26 +64,58 @@ void ModelPieceBatch::Kill() { instance = nullptr; }
 
 bool ModelPieceBatch::Supported()
 {
-	static const bool supported = GLAD_GL_ARB_multi_draw_indirect && GLAD_GL_ARB_base_instance &&
-		GLAD_GL_ARB_instanced_arrays && GLAD_GL_ARB_vertex_array_object;
+	static const bool supported = [] {
+		if (!GLAD_GL_ARB_multi_draw_indirect || !GLAD_GL_ARB_base_instance || !GLAD_GL_ARB_instanced_arrays || !GLAD_GL_ARB_vertex_array_object)
+			return false;
+		if (!PlacesAsDriver())
+			LOG("[ModelPieceBatch] the driver multiplies matrices in an unknown order: model pieces are drawn one by one");
+		return PlacesAsDriver();
+	}();
 	return supported;
+}
+
+bool ModelPieceBatch::PlacesAsDriver()
+{
+	static const bool matches = [] {
+		bool pairsMatch = true;
+		bool rowMatches = true;
+
+		glPushAttrib(GL_TRANSFORM_BIT);
+		glMatrixMode(GL_MODELVIEW);
+		glPushMatrix();
+		// affine matrices with the magnitudes of a map's coordinates
+		float seed = 0.0f;
+		const auto next = [&seed] {
+			CMatrix44f m;
+			for (int i = 0; i < 12; ++i)
+				m.m[i] = (i % 4 == 3) ? 0.0f : std::sin(seed += 1.7f);
+			for (int i = 12; i < 15; ++i)
+				m.m[i] = std::sin(seed += 1.7f) * 8000.0f;
+			return m;
+		};
+		for (int n = 0; n < 64; ++n) {
+			const CMatrix44f parent = next();
+			const CMatrix44f child = next();
+			CMatrix44f driver;
+			glLoadMatrixf(parent);
+			glMultMatrixf(child);
+			glGetFloatv(GL_MODELVIEW_MATRIX, driver);
+			const auto equals = [&driver](const CMatrix44f& m) { return std::equal(&m.m[0], &m.m[0] + 16, &driver.m[0]); };
+			pairsMatch = pairsMatch && equals(Multiply<true>(parent, child));
+			rowMatches = rowMatches && equals(Multiply<false>(parent, child));
+		}
+		glPopMatrix();
+		glPopAttrib();
+
+		addInPairs = pairsMatch;
+		return pairsMatch || rowMatches;
+	}();
+	return matches;
 }
 
 CMatrix44f ModelPieceBatch::Place(const CMatrix44f& parent, const CMatrix44f& child)
 {
-	const __m128 p0 = _mm_loadu_ps(&parent.m[0]);
-	const __m128 p1 = _mm_loadu_ps(&parent.m[4]);
-	const __m128 p2 = _mm_loadu_ps(&parent.m[8]);
-	const __m128 p3 = _mm_loadu_ps(&parent.m[12]);
-
-	CMatrix44f result;
-	for (int column = 0; column < 16; column += 4) {
-		const float* c = &child.m[column];
-		const __m128 xy = _mm_add_ps(_mm_mul_ps(p0, _mm_set1_ps(c[0])), _mm_mul_ps(p1, _mm_set1_ps(c[1])));
-		const __m128 zw = _mm_add_ps(_mm_mul_ps(p2, _mm_set1_ps(c[2])), _mm_mul_ps(p3, _mm_set1_ps(c[3])));
-		_mm_storeu_ps(&result.m[column], _mm_add_ps(xy, zw));
-	}
-	return result;
+	return addInPairs ? Multiply<true>(parent, child) : Multiply<false>(parent, child);
 }
 
 void ModelPieceBatch::BindAttribs(Shader::IProgramObject* program)
@@ -71,13 +127,16 @@ void ModelPieceBatch::BindAttribs(Shader::IProgramObject* program)
 	program->BindAttribLocation("instanceColor", INSTANCE_COLOR);
 }
 
-bool ModelPieceBatch::Accepts(const Shader::IProgramObject* program, bool color)
+bool ModelPieceBatch::Accepts(const Shader::IProgramObject* program)
 {
 	if (program == nullptr || !program->IsValid())
 		return false;
-	const GLuint id = program->GetObjID();
-	return glGetAttribLocation(id, "vertexPos") == VERTEX_POS && glGetAttribLocation(id, "instanceMatrix") == INSTANCE_MATRIX &&
-		(!color || (glGetAttribLocation(id, "instanceColor") == INSTANCE_COLOR && glGetUniformLocation(id, "teamColor") == -1));
+	if (!program->acceptsPieceBatch.has_value()) {
+		const GLuint id = program->GetObjID();
+		program->acceptsPieceBatch = glGetAttribLocation(id, "vertexPos") == VERTEX_POS &&
+			glGetAttribLocation(id, "instanceMatrix") == INSTANCE_MATRIX && glGetUniformLocation(id, "teamColor") == -1;
+	}
+	return *program->acceptsPieceBatch;
 }
 
 void ModelPieceBatch::ModelBuffersChanged()

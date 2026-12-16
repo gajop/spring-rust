@@ -20,7 +20,7 @@
 // in alpha passes tc.a is either one of alphaValues.xyzw [for units] *or*
 // contains a distance fading factor [for features], and alphaPass is 1.0
 // texture alpha-masking is done in both passes
-#if (INSTANCED == 1)
+#ifdef MODEL_PIECE_BATCH
 varying vec4 teamColor;
 #else
 uniform vec4 teamColor;

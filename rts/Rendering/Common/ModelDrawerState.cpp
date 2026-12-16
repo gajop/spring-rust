@@ -126,7 +126,8 @@ CModelDrawerStateGLSL::CModelDrawerStateGLSL()
 		shader->AttachShaderObject(sh->CreateShaderObject("GLSL/ModelVertProg.glsl", extraDefs, GL_VERTEX_SHADER));
 		shader->AttachShaderObject(sh->CreateShaderObject("GLSL/ModelFragProg.glsl", extraDefs, GL_FRAGMENT_SHADER));
 
-		shader->SetFlag("INSTANCED", int(instanced));
+		if (instanced)
+			shader->SetFlag("MODEL_PIECE_BATCH", 1);
 		shader->SetFlag("USE_SHADOWS", int((n & 1) == 1));
 		shader->SetFlag("DEFERRED_MODE", int(n >= MODEL_SHADER_NOSHADOW_DEFERRED));
 		shader->SetFlag("GBUFFER_NORMTEX_IDX", GL::GeometryBuffer::ATTACHMENT_NORMTEX);
@@ -240,7 +241,7 @@ Shader::IProgramObject* CModelDrawerStateGLSL::InstancedShader() const
 
 bool CModelDrawerStateGLSL::CanDrawPieceBatch() const
 {
-	return ModelPieceBatch::Accepts(InstancedShader(), true);
+	return ModelPieceBatch::Accepts(InstancedShader());
 }
 
 void CModelDrawerStateGLSL::DrawPieceBatch(ModelPieceBatch& batch) const

@@ -36,20 +36,22 @@ public:
 	/// the render thread's batch; empty between passes
 	static ModelPieceBatch& GetInstance();
 	static void Kill();
-	/// indirect draws with a base instance and per-instance attributes
+	/// indirect draws with a base instance and per-instance attributes, and PlacesAsDriver
 	static bool Supported();
 
-	/// parent * child, for an affine child, added up in the order glMultMatrixf does on the drivers
-	/// checked (NVIDIA). CMatrix44f's operator rounds differently in the last bit, enough to move
-	/// pixels at edges between what is drawn this way and what still goes through the matrix stack.
+	/// Whether Place gives exactly what glMultMatrixf does, checked once. The last bit is enough to
+	/// move pixels at edges between what is placed here and what goes through the matrix stack; with
+	/// a driver that adds up in an order Place does not know, everything goes through the stack.
+	static bool PlacesAsDriver();
+	/// parent * child, for an affine child
 	static CMatrix44f Place(const CMatrix44f& parent, const CMatrix44f& child);
 
 	/// names the attributes before a program is linked: vec3 vertexPos, vec3 vertexNormal,
 	/// vec4 vertexTexCoords, mat4 instanceMatrix, vec4 instanceColor
 	static void BindAttribs(Shader::IProgramObject* program);
-	/// whether the linked program takes its transform, and its team color if `color`, from those
+	/// whether the linked program takes its transform, and its team color if it has one, from those
 	/// attributes: a game's own version of an engine shader may not know them
-	static bool Accepts(const Shader::IProgramObject* program, bool color = false);
+	static bool Accepts(const Shader::IProgramObject* program);
 
 	/// the model buffers were replaced
 	static void ModelBuffersChanged();

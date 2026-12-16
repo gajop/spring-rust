@@ -1174,15 +1174,17 @@ class WeaponModelBatch {
 public:
 	WeaponModelBatch()
 		: shadowPass(shadowHandler.InShadowPass())
-		, shadowProgram(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_INSTANCED))
+		, shadowProgram(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE_INSTANCED))
 	{
 		const auto* state = CUnitDrawer::GetModelDrawerState();
 		usable = shadowPass ? ModelPieceBatch::Accepts(shadowProgram) : (state != nullptr && state->CanDrawPieceBatch());
-		if (usable)
-			glGetFloatv(GL_MODELVIEW_MATRIX, base);
 	}
 
-	void BeginTexture() { open = usable; }
+	void BeginTexture()
+	{
+		open = usable;
+		team = -1; // a script may have changed its color
+	}
 
 	// `plain`: a weapon projectile no script draws
 	bool Takes(bool plain, int projectileTeam)
@@ -1191,12 +1193,15 @@ public:
 		if (open && !(plain && (shadowPass || teamHandler.IsValidTeam(projectileTeam)))) {
 			Submit();
 			open = false;
+			placed = false;
 		}
 		return open;
 	}
 
 	void Add(const S3DModel& model, const CMatrix44f& transform, int projectileTeam)
 	{
+		if (!std::exchange(placed, true))
+			glGetFloatv(GL_MODELVIEW_MATRIX, base);
 		if (!shadowPass && projectileTeam != team) {
 			team = projectileTeam;
 			color = CModelDrawerHelper::GetTeamColor(team, 1.0f);
@@ -1207,13 +1212,16 @@ public:
 	void Submit() const
 	{
 		auto& batch = ModelPieceBatch::GetInstance();
-		if (batch.Empty())
-			return;
 		if (!shadowPass) {
-			CUnitDrawer::GetModelDrawerState()->DrawPieceBatch(batch);
-			CUnitDrawer::SetTeamColor(team); // what drawing them one by one leaves behind
+			if (!batch.Empty())
+				CUnitDrawer::GetModelDrawerState()->DrawPieceBatch(batch);
+			// what drawing them one by one leaves behind, also when none had geometry
+			if (open)
+				CUnitDrawer::SetTeamColor(team);
 			return;
 		}
+		if (batch.Empty())
+			return;
 		auto* program = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE);
 		program->Disable();
 		shadowProgram->Enable();
@@ -1223,7 +1231,8 @@ public:
 	}
 
 private:
-	CMatrix44f base;
+	CMatrix44f base; // the top of the matrix stack
+	bool placed = false; // `base` is current: nothing else has drawn since
 	float4 color = {0.0f, 0.0f, 0.0f, 0.0f};
 	int team = -1;
 	bool shadowPass;
@@ -1258,11 +1267,13 @@ void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 				boundTexture = texture;
 				batch.BeginTexture();
 			}
-			if (batch.Takes(record.ops != nullptr && !IsScriptDrawn(record), record.team)) {
+			// piece projectiles look for their script themselves
+			const bool scripted = record.ops != nullptr && IsScriptDrawn(record);
+			if (batch.Takes(record.ops != nullptr && !scripted, record.team)) {
 				batch.Add(*record.model, CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius,
 					record.Has(Flag::OffsetModel)), record.team);
 			} else {
-				DrawRecordModel(draw, index);
+				DrawRecordModel(draw, index, scripted);
 			}
 		}
 		finishTexture();
@@ -1739,7 +1750,7 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 	}
 }
 
-void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index) const
+void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index, bool scripted) const
 {
 	using Flag = ProjectileDrawRecord::Flag;
 	const ProjectileDrawRecord& record = draw.records[index];
@@ -1755,7 +1766,7 @@ void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint
 	glPushMatrix();
 		glMultMatrixf(CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius, record.Has(Flag::OffsetModel)));
 
-		if (!(IsScriptDrawn(record) && eventHandler.DrawProjectileByID(record.id)))
+		if (!(scripted && eventHandler.DrawProjectileByID(record.id)))
 			record.model->DrawStatic();
 
 	glPopMatrix();

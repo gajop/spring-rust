@@ -600,6 +600,7 @@ namespace Shader {
 
 		const bool oldValid = IsValid();
 		valid = false;
+		acceptsPieceBatch.reset();
 
 		{
 			// NOTE: this does not preserve the #version pragma
