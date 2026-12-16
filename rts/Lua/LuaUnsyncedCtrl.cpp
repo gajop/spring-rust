@@ -3447,7 +3447,7 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 	LOG("[%s] Spring \"%s\" should be restarting", __func__, springFullName.c_str());
 	Platform::ExecuteProcess(processArgs, newProcess);
 
-	// only reached on execvp failure
+	// with `newProcess` the parent comes here whether or not the launch worked
 	return 1;
 }
 
@@ -5517,12 +5517,13 @@ int LuaUnsyncedCtrl::Restart(lua_State* L)
  *
  * @function Spring.Start
  *
- * If this call returns, something went wrong
+ * Returns `false` in every case, also after the new process was launched: a failed launch is only
+ * in the log. The second value tells a refusal, where nothing was tried.
  *
  * @param commandline_args string commandline arguments passed to spring executable.
  * @param startScript string the CONTENT of the script.txt spring should use to start (if empty, no start-script is added, you can still point spring to your custom script.txt when you add the file-path to commandline_args.
- * @return boolean? failed `false` when the process could not be started, or when a game is still loading behind the menu (`BehindMenu=1`)
- * @return string? reason given in the second case
+ * @return boolean started always `false`
+ * @return string? reason only when the call was refused because a game is still loading behind the menu (`BehindMenu=1`); try again once it has loaded
  */
 int LuaUnsyncedCtrl::Start(lua_State* L)
 {
