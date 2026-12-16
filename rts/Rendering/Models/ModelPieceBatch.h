@@ -36,7 +36,8 @@ public:
 	/// the render thread's batch; empty between passes
 	static ModelPieceBatch& GetInstance();
 	static void Kill();
-	/// indirect draws with a base instance and per-instance attributes, and PlacesAsDriver
+	/// indirect draws with a base instance and per-instance attributes, not turned off by
+	/// ForceDisableGL4, and PlacesAsDriver
 	static bool Supported();
 
 	/// Whether Place gives exactly what glMultMatrixf does, checked once. The last bit is enough to

@@ -270,6 +270,11 @@ void CShadowHandler::LoadShadowGenShaders()
 		("#define SUPPORT_CLIP_CONTROL " + IntToString(globalRendering->supportClipSpaceControl) + "\n") +
 		("#define SUPPORT_DEPTH_LAYOUT " + IntToString(globalRendering->supportFragDepthLayout) + "\n");
 
+	// GLSL 1.30 has no depth layout
+	static const std::string retryDefs =
+		("#define SUPPORT_CLIP_CONTROL " + IntToString(globalRendering->supportClipSpaceControl) + "\n") +
+		"#define SUPPORT_DEPTH_LAYOUT 0\n";
+
 	for (int i = 0; i < SHADOWGEN_PROGRAM_COUNT; i++) {
 		if (i == SHADOWGEN_PROGRAM_MODEL_GL4)
 			continue; //special path
@@ -300,7 +305,7 @@ void CShadowHandler::LoadShadowGenShaders()
 
 		if (!po->IsValid()) {
 			po->RemoveShaderObject(GL_FRAGMENT_SHADER);
-			po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
+			po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + retryDefs, GL_FRAGMENT_SHADER));
 			po->Reload(true, false); // Link does nothing while the flags stay the same
 			if (instanced && !po->IsValid()) {
 				discard();

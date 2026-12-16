@@ -9,6 +9,7 @@
 #include "3DModel.hpp"
 #include "3DModelPiece.hpp"
 #include "3DModelVAO.hpp"
+#include "Rendering/GlobalRendering.h"
 #include "Rendering/RenderProfile.h"
 #include "Rendering/Shaders/Shader.h"
 #include "System/Log/ILog.h"
@@ -65,6 +66,8 @@ void ModelPieceBatch::Kill() { instance = nullptr; }
 bool ModelPieceBatch::Supported()
 {
 	static const bool supported = [] {
+		if (globalRendering->forceDisableGL4)
+			return false;
 		if (!GLAD_GL_ARB_multi_draw_indirect || !GLAD_GL_ARB_base_instance || !GLAD_GL_ARB_instanced_arrays || !GLAD_GL_ARB_vertex_array_object)
 			return false;
 		if (!PlacesAsDriver())

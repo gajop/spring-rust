@@ -181,7 +181,8 @@ CModelDrawerStateGLSL::CModelDrawerStateGLSL()
 
 	for (uint32_t n = MODEL_SHADER_NOSHADOW_STANDARD; n <= MODEL_SHADER_SHADOWED_DEFERRED; n++) {
 		modelShaders[n] = create(n, false);
-		if (ModelPieceBatch::Supported())
+		// batches are drawn in forward passes only
+		if (n < MODEL_SHADER_NOSHADOW_DEFERRED && ModelPieceBatch::Supported())
 			instancedShaders[n] = create(n, true);
 	}
 

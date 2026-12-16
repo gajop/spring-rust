@@ -662,8 +662,11 @@ namespace Shader {
 				}
 			}
 
-			if (!shadersValid)
+			if (!shadersValid) {
+				if (deleteOldShader)
+					glDeleteProgram(oldProgID);
 				return;
+			}
 
 			for (const auto& [name, index] : attribLocations) {
 				glBindAttribLocation(objID, index, name.c_str());
