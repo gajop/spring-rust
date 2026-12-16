@@ -329,6 +329,42 @@ TEST_CASE("A barrel bends clicks on its own picture only")
 		// Beside it the page below has the pointer, and that one is not bent.
 		CHECK(fixture.Straight({700.0f, 400.0f}));
 	}
+	SECTION("a panel that lets clicks through, over or under its siblings")
+	{
+		// A button whose place in the picture is clear of its box, and something to hit below it.
+		const std::string style = "#glass { pointer-events: none; left: 0px; top: 0px; width: 1000px; height: 500px; " + barrel +
+			" } #button { pointer-events: auto; left: 10px; top: 25px; width: 30px; height: 30px; } "
+			"#other { left: 0px; top: 0px; width: 1000px; height: 500px; } ";
+		const std::string glass = R"(<div id="glass"><div id="button"/></div>)", other = R"(<div id="other"/>)";
+		const Rml::Vector2f shown = {50.0f, 50.0f}; // its content is from (24, 38)
+
+		const auto Check = [&](const std::string& more, const std::string& body, const char* expected) {
+			Rml::ElementDocument* page = fixture.Page(style + more, body);
+			fixture.Frame();
+			CAPTURE(more, body);
+			CHECK(fixture.Hit(shown) == expected);
+			CHECK(fixture.Straight({700.0f, 400.0f}));
+			fixture.context->UnloadDocument(page);
+			fixture.Frame();
+		};
+		Check("", other + glass, "button");
+		Check("", glass + other, "other");
+		Check("#glass { z-index: 1; }", glass + other, "button");
+		Check("#other { z-index: 1; }", other + glass, "other");
+		Check("#glass { z-index: -1; }", other + glass, "other");
+		// Under what is not positioned a filter's element never lies.
+		Check("#other { position: static; }", glass + other, "button");
+		// Within a holder that is no stacking context of its own, and within one that is.
+		Check("#holder { position: static; } #glass { z-index: 2; } #other { z-index: 1; }", R"(<div id="holder">)" + glass + "</div>" + other,
+			"button");
+		Check("#holder { z-index: 0; } #glass { z-index: 2; } #other { z-index: 1; }", R"(<div id="holder">)" + glass + "</div>" + other,
+			"other");
+		// Two of them: the upper one's button.
+		Check("#other { pointer-events: none; " + barrel + " } #second { left: 10px; top: 25px; width: 30px; height: 30px; pointer-events: auto; }",
+			glass + R"(<div id="other"><div id="second"/></div>)", "second");
+		Check("#other { pointer-events: none; " + barrel + " } #second { left: 10px; top: 25px; width: 30px; height: 30px; pointer-events: auto; }",
+			R"(<div id="other"><div id="second"/></div>)" + glass, "button");
+	}
 	SECTION("a barrel on a backdrop-filter bends what is behind, not the element")
 	{
 		fixture.Page(R"(#glass { left: 100px; top: 50px; width: 400px; height: 200px; backdrop-filter: glsl("shaders/crt.glsl" barrel 0.15 0.15); })",
