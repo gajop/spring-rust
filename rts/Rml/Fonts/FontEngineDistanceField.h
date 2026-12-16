@@ -6,6 +6,7 @@
 
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace RmlGui {
 
@@ -27,40 +28,56 @@ struct FaceStyle {
 // first. INT_MAX: no match.
 int FaceDistance(const FaceStyle& face, const Rml::String& family, Rml::Style::FontStyle style, Rml::Style::FontWeight weight);
 
-// An RmlUi font engine that keeps one distance-field atlas per font face, at one size (in pages,
-// when the characters used do not fit one texture), and draws every size from it: text stays sharp when it is large, scaled or transformed, and an outline,
-// glow, shadow or bevel is a second pass over the same atlas instead of a texture per effect and
-// size. FontEngineSelect hands it the faces a game loads as distance-field faces.
-class FontEngineDistanceField final : public Rml::FontEngineInterface {
+// A font file's bytes: read from the game's archives, or given by a caller that keeps them until
+// RmlUi shuts down (as RmlUi's own engine asks). Both engines draw from the one copy.
+struct FontFile {
+	std::vector<Rml::byte> own;
+	Rml::Span<const Rml::byte> bytes;
+};
+
+// A face found in a font file, and the weight of a variable font it is (its named instance; 0: the
+// file is not variable).
+struct FoundFace {
+	FaceStyle match;
+	int instance = 0;
+};
+
+// Draws text from one distance-field atlas per font face, at one size (in pages, when the
+// characters used do not fit one texture). Every size comes from it: text stays sharp when it is
+// large, scaled or transformed, and an outline, glow, shadow or bevel is a second pass over the
+// same atlas instead of a texture per effect and size. FontEngineSelect hands it the faces a game
+// loads as distance-field faces and chooses among them; the rest is as Rml::FontEngineInterface.
+class FontEngineDistanceField final {
 public:
 	explicit FontEngineDistanceField(DistanceFieldTextureMaker make_texture);
-	~FontEngineDistanceField() override;
+	~FontEngineDistanceField();
 
-	void Initialize() override;
-	void Shutdown() override;
+	void Initialize();
+	void Shutdown();
 
-	bool LoadFontFace(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight) override;
-	bool LoadFontFace(Rml::Span<const Rml::byte> data, int face_index, const Rml::String& family, Rml::Style::FontStyle style,
-		Rml::Style::FontWeight weight, bool fallback_face) override;
+	// The faces RmlUi's own engine registers for a load with these arguments (FontProvider::LoadFontFace):
+	// of a variable font each weight, or the one asked for; of any other the one face, under the weight
+	// asked for or its own. `family` is empty for the font's own family and style. Reads the file's
+	// header only. None when the file is no font or lacks the weight.
+	std::vector<FoundFace> FindFaces(Rml::Span<const Rml::byte> data, int face_index, const Rml::String& family, Rml::Style::FontStyle style,
+		Rml::Style::FontWeight weight) const;
 
-	Rml::FontFaceHandle GetFontFaceHandle(const Rml::String& family, Rml::Style::FontStyle style, Rml::Style::FontWeight weight,
-		int size) override;
-	Rml::FontEffectsHandle PrepareFontEffects(Rml::FontFaceHandle handle, const Rml::FontEffectList& font_effects) override;
-	const Rml::FontMetrics& GetFontMetrics(Rml::FontFaceHandle handle) override;
+	// The face to draw with, by its number; the same one when it was added before. -1 when it cannot
+	// be drawn from distance fields (it has no outlines). `name` is for the log.
+	int AddFace(std::shared_ptr<const FontFile> file, int face_index, int instance, const Rml::String& name);
+	// Has the face fill in characters that others lack, after the fallback faces before it.
+	void AddFallback(int face);
+
+	Rml::FontFaceHandle GetFaceHandle(int face, int size);
+	Rml::FontEffectsHandle PrepareFontEffects(Rml::FontFaceHandle handle, const Rml::FontEffectList& font_effects);
+	const Rml::FontMetrics& GetFontMetrics(Rml::FontFaceHandle handle);
 	int GetStringWidth(Rml::FontFaceHandle handle, Rml::StringView string, const Rml::TextShapingContext& text_shaping_context,
-		Rml::Character prior_character = Rml::Character::Null) override;
+		Rml::Character prior_character);
 	int GenerateString(Rml::RenderManager& render_manager, Rml::FontFaceHandle face_handle, Rml::FontEffectsHandle font_effects_handle,
 		Rml::StringView string, Rml::Vector2f position, Rml::ColourbPremultiplied colour, float opacity,
-		const Rml::TextShapingContext& text_shaping_context, Rml::TexturedMeshList& mesh_list) override;
-	int GetVersion(Rml::FontFaceHandle handle) override;
-	void ReleaseFontResources() override;
-
-	// The face loaded last.
-	const FaceStyle& LastFace() const;
-
-	// A fallback face of the bitmap engine's, only for the glyphs other faces lack: its family is not
-	// drawn from distance fields. A face without outlines has none to give and is left out.
-	void LoadFallbackGlyphs(Rml::Span<const Rml::byte> data, int face_index);
+		const Rml::TextShapingContext& text_shaping_context, Rml::TexturedMeshList& mesh_list);
+	int GetVersion(Rml::FontFaceHandle handle);
+	void ReleaseFontResources();
 
 	// Outline, glow, shadow and blur as distance-field passes, under their usual RCSS names, and
 	// `bevel` / `engrave` (raised or cut letters lit from the top left). Call after Rml::Initialise.

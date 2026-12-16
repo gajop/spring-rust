@@ -15,6 +15,7 @@
 #include <RmlUi/Core/FontEffect.h>
 #include <RmlUi/Core/FontEffectInstancer.h>
 #include <RmlUi/Core/FontGlyph.h>
+#include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/FontMetrics.h>
 #include <RmlUi/Core/Mesh.h>
 #include <RmlUi/Core/PropertyDictionary.h>
@@ -25,11 +26,17 @@
 #include <RmlUi/Core/TextShapingContext.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <map>
 #include <set>
 #include <string>
 #include <vector>
+
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 namespace
 {
@@ -83,6 +90,24 @@ public:
 	std::vector<Rml::String> problems;
 };
 
+// Files on disk, some under other paths, as one path names different files in the menu's archive and
+// a game's.
+class PathFiles : public Rml::FileInterface
+{
+public:
+	std::map<Rml::String, Rml::String> at;
+
+	Rml::FileHandle Open(const Rml::String& path) override
+	{
+		const auto moved = at.find(path);
+		return Rml::FileHandle(std::fopen((moved != at.end() ? moved->second : path).c_str(), "rb"));
+	}
+	void Close(Rml::FileHandle file) override { std::fclose(reinterpret_cast<FILE*>(file)); }
+	size_t Read(void* buffer, size_t size, Rml::FileHandle file) override { return std::fread(buffer, 1, size, reinterpret_cast<FILE*>(file)); }
+	bool Seek(Rml::FileHandle file, long offset, int origin) override { return std::fseek(reinterpret_cast<FILE*>(file), offset, origin) == 0; }
+	size_t Tell(Rml::FileHandle file) override { return size_t(std::ftell(reinterpret_cast<FILE*>(file))); }
+};
+
 // Fonts in the engine's source tree: FreeSans (the engine's fallback) and RmlUi's Lato sample.
 // RECOIL_SOURCE_DIR names the tree when the test runs outside the one it was built in (a
 // container build).
@@ -96,18 +121,26 @@ std::string SourceFile(const char* relative)
 const std::string FREE_SANS = SourceFile("cont/fonts/FreeSansBold.otf");
 const std::string LATO = SourceFile("rts/lib/RmlUi/Samples/assets/LatoLatin-Regular.ttf");
 const std::string LATO_ITALIC = SourceFile("rts/lib/RmlUi/Samples/assets/LatoLatin-Italic.ttf");
+// One letter, A: 0.5em wide in weight 400 and 1em in 700 (make_variable_font.py).
+const std::string VARIABLE = SourceFile("test/engine/Rml/variable.ttf");
 
 struct Fixture
 {
 	RecordingRenderInterface render;
 	RecordingSystemInterface system;
+	PathFiles files;
 	Rml::TextureHandle last_atlas = 100; // each distance-field texture made gets the next handle
 	RmlGui::FontEngineSelect fonts;
 
 	explicit Fixture(RmlGui::FontRendering rendering)
-		: fonts(rendering, [this](Rml::Span<const Rml::byte>, Rml::Vector2i, float) { return ++last_atlas; })
+		: Fixture(rendering, [this](Rml::Span<const Rml::byte>, Rml::Vector2i, float) { return ++last_atlas; })
+	{
+	}
+	Fixture(RmlGui::FontRendering rendering, RmlGui::DistanceFieldTextureMaker make_texture)
+		: fonts(rendering, std::move(make_texture))
 	{
 		Rml::SetSystemInterface(&system);
+		Rml::SetFileInterface(&files);
 		Rml::SetRenderInterface(&render);
 		Rml::SetFontEngineInterface(&fonts);
 		REQUIRE(Rml::Initialise());
@@ -467,4 +500,140 @@ TEST_CASE("A character set larger than one atlas is drawn whole")
 	f.fonts.ReleaseFontResources();
 	CHECK(Draw() == letters);
 	CHECK(f.system.problems.empty());
+}
+
+TEST_CASE("A face is matched by the font it was loaded from, not by what is at its path later")
+{
+	using Style = Rml::Style::FontStyle;
+	Fixture f(RmlGui::FontRendering::PerFace);
+	const char* path = "ui/fonts/text.ttf";
+
+	SECTION("its family and weight")
+	{
+		f.files.at[path] = LATO; // the menu's
+		REQUIRE(f.fonts.LoadFontFace(path, 0, false, Rml::Style::FontWeight(400)));
+		f.files.at[path] = FREE_SANS; // a game's
+		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight(700), true));
+		CHECK_FALSE(Fixture::DistanceField(f.Handle("latolatin", Style::Normal, 400)));
+		CHECK(f.Handle("latolatin", Style::Normal, 400) != 0);
+		CHECK(f.Handle("freesans", Style::Normal, 400) == 0);
+	}
+	SECTION("the characters it fills in")
+	{
+		f.files.at[path] = FREE_SANS;
+		REQUIRE(f.fonts.LoadFontFace(path, 0, true, Rml::Style::FontWeight::Auto));
+		f.files.at[path] = LATO;
+		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+		const Rml::FontFaceHandle lato = f.Handle("latolatin");
+		REQUIRE(Fixture::DistanceField(lato));
+		CHECK(f.fonts.GetStringWidth(lato, "\xD0\x96", Rml::TextShapingContext{f.language}) > 0);
+	}
+	SECTION("the same path again is another font")
+	{
+		f.files.at[path] = LATO;
+		REQUIRE(f.fonts.LoadFace(path, 0, false, Rml::Style::FontWeight::Auto, true));
+		f.files.at[path] = FREE_SANS;
+		REQUIRE(f.fonts.LoadFace(path, 0, false, Rml::Style::FontWeight::Auto, true));
+		CHECK(f.Handle("latolatin", Style::Normal, 400) != 0);
+		CHECK(f.Handle("freesans", Style::Normal, 700) != 0);
+	}
+}
+
+#ifdef __GLIBC__
+TEST_CASE("Loading the same fonts for each match takes no more memory")
+{
+	const auto rendering = GENERATE(RmlGui::FontRendering::PerFace, RmlGui::FontRendering::DistanceField);
+	Fixture f(rendering);
+	const auto Match = [&] {
+		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+		REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto, true));
+		REQUIRE(f.fonts.LoadFontFace(LATO_ITALIC, 0, false, Rml::Style::FontWeight::Auto));
+		REQUIRE(f.fonts.LoadFontFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto));
+		f.Show("font-family: FreeSans;", "match");
+		f.fonts.ReleaseFontResources();
+	};
+	const auto Used = [] {
+#if __GLIBC_PREREQ(2, 33)
+		const auto info = mallinfo2();
+#else
+		const auto info = mallinfo();
+#endif
+		return (size_t(info.uordblks) + size_t(info.hblkhd)) / 1024;
+	};
+	Match();
+	Match();
+	const size_t before = Used();
+	for (int i = 0; i < 20; i++)
+		Match();
+	// The fonts are over 500 KiB together.
+	CHECK(Used() < before + 200);
+}
+#endif
+
+TEST_CASE("A face loaded again as a fallback face becomes one")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	REQUIRE(f.fonts.LoadFontFace(LATO_ITALIC, 0, false, Rml::Style::FontWeight::Auto));
+	const bool distance_field = GENERATE(true, false);
+	REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, false, Rml::Style::FontWeight::Auto, distance_field));
+	const Rml::TextShapingContext shaping{f.language};
+	const Rml::FontFaceHandle field = f.Handle("latolatin");
+	CHECK(f.fonts.GetStringWidth(field, "\xD0\x96", shaping) == 0);
+	REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto, distance_field));
+	CHECK(f.fonts.GetStringWidth(field, "\xD0\x96", shaping) > 0);
+	const Rml::FontFaceHandle bitmap = f.Handle("latolatin", Rml::Style::FontStyle::Italic, 400);
+	CHECK_FALSE(Fixture::DistanceField(bitmap));
+	CHECK(f.fonts.GetStringWidth(bitmap, "\xD0\x96", shaping) > 10);
+}
+
+TEST_CASE("A variable font is drawn in the weight asked for")
+{
+	using Style = Rml::Style::FontStyle;
+	const auto rendering = GENERATE(RmlGui::FontRendering::PerFace, RmlGui::FontRendering::DistanceField, RmlGui::FontRendering::Bitmap);
+	Fixture f(rendering);
+	const bool distance_field = rendering != RmlGui::FontRendering::Bitmap;
+	const auto Width = [&](int weight) {
+		const Rml::FontFaceHandle handle = f.Handle("variable", Style::Normal, weight);
+		CHECK(Fixture::DistanceField(handle) == distance_field);
+		return f.fonts.GetStringWidth(handle, "AAAA", Rml::TextShapingContext{f.language});
+	};
+	SECTION("one weight")
+	{
+		REQUIRE(f.fonts.LoadFace(VARIABLE, 0, false, Rml::Style::FontWeight(700), true));
+		CHECK(Width(700) == 80);
+		CHECK(Width(400) == 80); // the only one loaded
+	}
+	SECTION("each of its weights")
+	{
+		REQUIRE(f.fonts.LoadFace(VARIABLE, 0, false, Rml::Style::FontWeight::Auto, true));
+		CHECK(Width(400) == 40);
+		CHECK(Width(700) == 80);
+	}
+	SECTION("a weight it does not have")
+	{
+		CHECK_FALSE(f.fonts.LoadFace(VARIABLE, 0, false, Rml::Style::FontWeight(500), true));
+		CHECK(f.Handle("variable", Style::Normal, 500) == 0);
+	}
+}
+
+TEST_CASE("A variable font's bitmap weights are matched beside a distance-field face")
+{
+	using Style = Rml::Style::FontStyle;
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFontFace(VARIABLE, 0, false, Rml::Style::FontWeight(400)));
+	REQUIRE(f.fonts.LoadFace(VARIABLE, 0, false, Rml::Style::FontWeight(700), true));
+	CHECK_FALSE(Fixture::DistanceField(f.Handle("variable", Style::Normal, 400)));
+	CHECK(Fixture::DistanceField(f.Handle("variable", Style::Normal, 700)));
+}
+
+TEST_CASE("Without a renderer for distance fields, bitmap text works and a distance-field face does not load")
+{
+	const auto rendering = GENERATE(RmlGui::FontRendering::PerFace, RmlGui::FontRendering::DistanceField);
+	Fixture f(rendering, {});
+	CHECK_FALSE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
+	CHECK_FALSE(Fixture::DistanceField(f.Handle("latolatin")));
+	f.Show("font-effect: outline(2px #00ff00);", "abc");
+	CHECK(f.Quads() == 6);
 }

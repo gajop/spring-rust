@@ -23,13 +23,17 @@ enum class FontRendering {
 // The RmlUi font engine: hands each face to RmlUi's own bitmap engine or to the distance-field
 // engine and routes every call for a face to the engine that holds it. An element's text is drawn
 // with the face RmlUi would match to it among all of them, so one family may have faces of both
-// kinds; loading a bitmap face's file again as a distance-field face changes how that face is drawn
-// (the engine loads its own font, fonts/FreeSansBold.otf, as a bitmap). Fallback faces go to both, so either kind of face finds missing glyphs.
+// kinds. Loading a bitmap face's file again as a distance-field face changes how that face is drawn
+// (the engine loads its own font, fonts/FreeSansBold.otf, as a bitmap). Fallback faces go to both,
+// so either kind of face finds missing glyphs.
 //
-// Until a game loads a distance-field face, RmlUi's own engine does everything, and the bitmap
-// faces are only noted.
+// A font file is kept once, and a face loaded again (as a game does for each match) is the one
+// already there. Until a game loads a distance-field face, RmlUi's own engine draws everything and
+// chooses its faces itself.
 class FontEngineSelect final : public Rml::FontEngineInterface {
 public:
+	// Without `make_texture` (the renderer cannot draw distance-field text) every face is a bitmap,
+	// and loading one as a distance-field face fails.
 	FontEngineSelect(FontRendering rendering, DistanceFieldTextureMaker make_texture);
 	~FontEngineSelect() override;
 
@@ -63,29 +67,27 @@ public:
 	void RegisterEffects() const;
 
 private:
-	// A face the bitmap engine loaded, by its file or, without one, its data (which RmlUi has the
-	// caller keep until it shuts down).
-	struct BitmapFace {
-		Rml::String file_name;
-		Rml::Span<const Rml::byte> data;
+	// A face text can be matched to, in the order they were loaded.
+	struct LoadedFace {
+		std::shared_ptr<const FontFile> file;
 		int face_index;
-		FaceStyle match; // its family empty for a file, whose family and style are the font's
-		bool fallback;
+		FoundFace found;
+		int distance_field; // its number in that engine; -1: a bitmap
 	};
-	struct MatchedFace {
-		FaceStyle match;
-		bool distance_field;
-		Rml::String file_name; // empty for a face loaded from data
+	struct FallbackFace {
+		std::shared_ptr<const FontFile> file;
 		int face_index;
+		FoundFace found;
+		bool bitmap = false, distance_field = false; // handed to that engine
 	};
-	void AddBitmapFace(BitmapFace face);
-	// Reads what RmlUi's engine matches the face by, and hands its glyphs on if it is a fallback.
-	void ReadBitmapFace(const BitmapFace& face);
+	bool Load(std::shared_ptr<const FontFile> file, const Rml::String& source, int face_index, const Rml::String& family,
+		Rml::Style::FontStyle style, Rml::Style::FontWeight weight, bool fallback_face, bool distance_field_face);
+	// Hands a fallback face's glyphs to the engines that lack them, as far as they can use them.
+	void Share(FallbackFace& fallback);
 
-	// Every face in the order they were loaded, once one is a distance-field face; until then the
-	// bitmap faces wait in `unread`.
-	std::vector<MatchedFace> faces;
-	std::vector<BitmapFace> unread;
+	std::vector<std::shared_ptr<const FontFile>> files;
+	std::vector<LoadedFace> faces;
+	std::vector<FallbackFace> fallbacks;
 	bool has_distance_field = false;
 
 	FontRendering rendering;
