@@ -25,6 +25,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <unordered_map>
@@ -174,18 +175,18 @@ private:
 	Rml::PropertyId id_shade = Rml::PropertyId::Invalid;
 };
 
-// Made once RmlUi's property parsers exist; the Factory keeps raw pointers to them until it shuts
-// down, after the font engine.
+// Made at each start of RmlUi, whose property parsers they hold pointers to; its Factory keeps raw
+// pointers to them until it shuts down, after the font engine.
 std::unique_ptr<DistanceFieldEffectInstancer> instancers[6];
 
 void RegisterInstancer(const char* name, DistanceFieldEffect::Kind kind)
 {
 	auto& instancer = instancers[size_t(kind)];
-	if (!instancer)
-		instancer = std::make_unique<DistanceFieldEffectInstancer>(kind);
-	// RmlUi registers its own instancers anew at each Rml::Initialise; keep the current one.
-	if (Rml::FontEffectInstancer* previous = Rml::Factory::GetFontEffectInstancer(name); previous != instancer.get())
-		instancer->bitmap_instancer = previous;
+	Rml::FontEffectInstancer* previous = Rml::Factory::GetFontEffectInstancer(name);
+	if (instancer && previous == instancer.get())
+		return; // since this start already
+	instancer = std::make_unique<DistanceFieldEffectInstancer>(kind);
+	instancer->bitmap_instancer = previous;
 	Rml::Factory::RegisterFontEffectInstancer(name, instancer.get());
 }
 
@@ -245,32 +246,58 @@ int CeilDiv(int a, int b) { return -FloorDiv(-a, b); }
 // ---------------------------------------------------------------------------------------------
 // Faces, glyphs and atlases
 
+// One texture of a face's atlas.
+struct Page {
+	std::vector<Rml::byte> texels;
+	int height = 0;
+	int shelf_x = 0, shelf_y = 0, shelf_height = 0;
+	bool dirty = false; // glyphs were added since the texture was made
+	bool textured = false;
+	Rml::CallbackTextureSource texture;
+
+	bool Place(int width, int box_height, int& x, int& y)
+	{
+		if (shelf_x + width > ATLAS_WIDTH) {
+			shelf_y += shelf_height + 1;
+			shelf_x = 0;
+			shelf_height = 0;
+		}
+		if (shelf_y + box_height > ATLAS_MAX_HEIGHT)
+			return false;
+		if (shelf_y + box_height > height) {
+			height = std::max(256, height);
+			while (shelf_y + box_height > height)
+				height *= 2;
+			texels.resize(size_t(ATLAS_WIDTH) * size_t(height), 0);
+		}
+		x = shelf_x;
+		y = shelf_y;
+		shelf_x += width + 1;
+		shelf_height = std::max(shelf_height, box_height);
+		return true;
+	}
+};
+
 struct Glyph {
+	bool missing = false; // the face cannot draw this character: another face may
 	float advance = 0.0f; // font units
 	// The stored box in atlas texels at EM_TEXELS, from the pen position (x right, y up).
 	int left = 0, top = 0, width = 0, height = 0;
-	int atlas_x = 0, atlas_y = 0;
-	bool drawn = false;
+	Page* page = nullptr; // none for a glyph without ink (a space)
+	int page_x = 0, page_y = 0;
 };
 
 struct Face {
 	FT_Face ft = nullptr;
 	std::vector<Rml::byte> data;
-	Rml::String family; // lower case
-	Rml::Style::FontStyle style = Rml::Style::FontStyle::Normal;
-	Rml::Style::FontWeight weight = Rml::Style::FontWeight::Normal;
+	FaceStyle match;
 	bool fallback = false;
 	// Only a source of glyphs other faces lack: its family is the bitmap engine's (FontEngineSelect).
 	bool glyphs_only = false;
 	float units_per_em = 1000.0f;
 
 	std::unordered_map<Rml::Character, Glyph> glyphs;
-	std::vector<Rml::byte> atlas;
-	int atlas_height = 0;
-	int shelf_x = 0, shelf_y = 0, shelf_height = 0;
-	bool atlas_full = false;
-	bool dirty = false;
-	Rml::CallbackTextureSource texture;
+	std::vector<std::unique_ptr<Page>> pages;
 
 	~Face()
 	{
@@ -300,6 +327,13 @@ Rml::Style::FontWeight FaceWeight(FT_Face face)
 
 } // namespace
 
+int FaceDistance(const FaceStyle& face, const Rml::String& family, Rml::Style::FontStyle style, Rml::Style::FontWeight weight)
+{
+	if (face.style != style || face.family != family)
+		return std::numeric_limits<int>::max();
+	return std::abs(int(face.weight) - int(weight));
+}
+
 struct FontEngineDistanceField::Impl {
 	DistanceFieldTextureMaker make_texture;
 	FT_Library library = nullptr;
@@ -307,7 +341,6 @@ struct FontEngineDistanceField::Impl {
 	std::map<std::pair<Face*, int>, std::unique_ptr<Handle>> handles;
 	std::vector<std::unique_ptr<EffectConfiguration>> effect_configurations;
 	int version = 1;
-	bool warned_full = false;
 
 	~Impl() { Clear(); }
 
@@ -337,80 +370,81 @@ struct FontEngineDistanceField::Impl {
 			return false;
 		}
 		if (!FT_IS_SCALABLE(face->ft)) {
-			Rml::Log::Message(Rml::Log::LT_ERROR, "Distance-field fonts: '%s' has no outlines.", source.c_str());
+			if (!glyphs_only)
+				Rml::Log::Message(Rml::Log::LT_ERROR, "Distance-field fonts: '%s' has no outlines.", source.c_str());
 			return false;
 		}
 		FT_Select_Charmap(face->ft, FT_ENCODING_UNICODE);
-		face->family = Rml::StringUtilities::ToLower(family.empty() ? Rml::String(face->ft->family_name ? face->ft->family_name : "") : family);
+		face->match.family = Rml::StringUtilities::ToLower(family.empty() ? Rml::String(face->ft->family_name ? face->ft->family_name : "") : family);
 		const bool italic = (face->ft->style_flags & FT_STYLE_FLAG_ITALIC) != 0;
-		face->style = family.empty() ? (italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal) : style;
-		face->weight = (weight == Rml::Style::FontWeight::Auto) ? FaceWeight(face->ft) : weight;
+		face->match.style = family.empty() ? (italic ? Rml::Style::FontStyle::Italic : Rml::Style::FontStyle::Normal) : style;
+		face->match.weight = (weight == Rml::Style::FontWeight::Auto) ? FaceWeight(face->ft) : weight;
 		face->fallback = fallback;
 		face->glyphs_only = glyphs_only;
 		face->units_per_em = float(std::max<int>(face->ft->units_per_EM, 1));
-		Rml::Log::Message(Rml::Log::LT_INFO, "Distance-field font face '%s' (%s, weight %d)%s.", face->family.c_str(), source.c_str(),
-			int(face->weight), glyphs_only ? ", fallback glyphs only" : (fallback ? ", fallback" : ""));
+		Rml::Log::Message(Rml::Log::LT_INFO, "Distance-field font face '%s' (%s, weight %d)%s.", face->match.family.c_str(), source.c_str(),
+			int(face->match.weight), glyphs_only ? ", fallback glyphs only" : (fallback ? ", fallback" : ""));
 		faces.push_back(std::move(face));
 		return true;
 	}
 
-	bool Place(Face& face, int width, int height, int& x, int& y)
+	// Room for a glyph's box on the face's last page, else on a new one; null when no page could hold it.
+	Page* Place(Face& face, int width, int height, int& x, int& y)
 	{
-		if (face.atlas_full || width > ATLAS_WIDTH)
-			return false;
-		if (face.shelf_x + width > ATLAS_WIDTH) {
-			face.shelf_y += face.shelf_height + 1;
-			face.shelf_x = 0;
-			face.shelf_height = 0;
+		if (width > ATLAS_WIDTH || height > ATLAS_MAX_HEIGHT)
+			return nullptr;
+		const int last_height = face.pages.empty() ? 0 : face.pages.back()->height;
+		if (face.pages.empty() || !face.pages.back()->Place(width, height, x, y)) {
+			face.pages.push_back(std::make_unique<Page>());
+			face.pages.back()->Place(width, height, x, y);
 		}
-		if (face.shelf_y + height > face.atlas_height) {
-			int grown = std::max(256, face.atlas_height);
-			while (face.shelf_y + height > grown)
-				grown *= 2;
-			if (grown > ATLAS_MAX_HEIGHT) {
-				face.atlas_full = true;
-				return false;
-			}
-			face.atlas.resize(size_t(ATLAS_WIDTH) * size_t(grown), 0);
-			face.atlas_height = grown;
+		Page& page = *face.pages.back();
+		if (page.height != last_height)
 			// With a full mip chain, a third more again on the GPU.
-			Rml::Log::Message(Rml::Log::LT_INFO, "Distance-field atlas of '%s': %dx%d, %d KiB with mipmaps.", face.family.c_str(),
-				ATLAS_WIDTH, grown, int(size_t(ATLAS_WIDTH) * size_t(grown) * 4 / 3 / 1024));
-		}
-		x = face.shelf_x;
-		y = face.shelf_y;
-		face.shelf_x += width + 1;
-		face.shelf_height = std::max(face.shelf_height, height);
-		return true;
+			Rml::Log::Message(Rml::Log::LT_INFO, "Distance-field atlas of '%s', page %d: %dx%d, %d KiB with mipmaps.", face.match.family.c_str(),
+				int(face.pages.size()), ATLAS_WIDTH, page.height, int(page.texels.size() * 4 / 3 / 1024));
+		return &page;
 	}
 
 	// The glyph for a character, its distance field drawn into the face's atlas on first use;
-	// null if the face has no such character.
+	// null if the face cannot draw the character.
 	const Glyph* FindGlyph(Face& face, Rml::Character character)
 	{
-		if (auto it = face.glyphs.find(character); it != face.glyphs.end())
-			return &it->second;
-
-		FT_Face ft = face.ft;
-		const FT_UInt index = FT_Get_Char_Index(ft, FT_ULong(character));
-		if (index == 0)
-			return nullptr;
-
-		Glyph glyph;
-		if (FT_Load_Glyph(ft, index, FT_LOAD_NO_SCALE) == 0)
-			glyph.advance = float(ft->glyph->metrics.horiAdvance);
-
-		if (FT_Set_Pixel_Sizes(ft, 0, EM_TEXELS * SUPERSAMPLE) == 0 &&
-			FT_Load_Glyph(ft, index, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) == 0 &&
-			FT_Render_Glyph(ft->glyph, FT_RENDER_MODE_NORMAL) == 0) {
-			const FT_Bitmap& bitmap = ft->glyph->bitmap;
-			if (bitmap.width > 0 && bitmap.rows > 0 && bitmap.pixel_mode == FT_PIXEL_MODE_GRAY)
-				DrawGlyph(face, glyph, bitmap, ft->glyph->bitmap_left, ft->glyph->bitmap_top);
+		auto it = face.glyphs.find(character);
+		if (it == face.glyphs.end()) {
+			Glyph glyph;
+			glyph.missing = !MakeGlyph(face, character, glyph);
+			it = face.glyphs.emplace(character, glyph).first;
 		}
-		return &face.glyphs.emplace(character, glyph).first->second;
+		return it->second.missing ? nullptr : &it->second;
 	}
 
-	void DrawGlyph(Face& face, Glyph& glyph, const FT_Bitmap& bitmap, int bitmap_left, int bitmap_top)
+	bool MakeGlyph(Face& face, Rml::Character character, Glyph& glyph)
+	{
+		FT_Face ft = face.ft;
+		const FT_UInt index = FT_Get_Char_Index(ft, FT_ULong(character));
+		if (index == 0 || FT_Load_Glyph(ft, index, FT_LOAD_NO_SCALE) != 0)
+			return false;
+		glyph.advance = float(ft->glyph->metrics.horiAdvance);
+
+		if (FT_Set_Pixel_Sizes(ft, 0, EM_TEXELS * SUPERSAMPLE) != 0 ||
+			FT_Load_Glyph(ft, index, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0 ||
+			FT_Render_Glyph(ft->glyph, FT_RENDER_MODE_NORMAL) != 0)
+			return false;
+		const FT_Bitmap& bitmap = ft->glyph->bitmap;
+		if (bitmap.width == 0 || bitmap.rows == 0)
+			return true;
+		if (bitmap.pixel_mode != FT_PIXEL_MODE_GRAY)
+			return false;
+		if (!DrawGlyph(face, glyph, bitmap, ft->glyph->bitmap_left, ft->glyph->bitmap_top)) {
+			Rml::Log::Message(Rml::Log::LT_WARNING, "Distance-field font '%s': character U+%04X is too large for an atlas.",
+				face.match.family.c_str(), unsigned(character));
+			return false;
+		}
+		return true;
+	}
+
+	bool DrawGlyph(Face& face, Glyph& glyph, const FT_Bitmap& bitmap, int bitmap_left, int bitmap_top)
 	{
 		const int bw = int(bitmap.width), bh = int(bitmap.rows);
 		const int left = FloorDiv(bitmap_left, SUPERSAMPLE) - SPREAD;
@@ -419,14 +453,10 @@ struct FontEngineDistanceField::Impl {
 		const int bottom = FloorDiv(bitmap_top - bh, SUPERSAMPLE) - SPREAD;
 		const int width = right - left, height = top - bottom;
 
-		int atlas_x = 0, atlas_y = 0;
-		if (!Place(face, width, height, atlas_x, atlas_y)) {
-			if (!warned_full) {
-				Rml::Log::Message(Rml::Log::LT_WARNING, "Distance-field font atlas of '%s' is full.", face.family.c_str());
-				warned_full = true;
-			}
-			return;
-		}
+		int page_x = 0, page_y = 0;
+		Page* page = Place(face, width, height, page_x, page_y);
+		if (page == nullptr)
+			return false;
 
 		// The fine grid covers the stored box; the bitmap sits in it at its own offset.
 		const int fw = width * SUPERSAMPLE, fh = height * SUPERSAMPLE;
@@ -457,7 +487,7 @@ struct FontEngineDistanceField::Impl {
 				const float mean = 0.25f * (signed_distance(fx, fy) + signed_distance(fx + 1, fy) + signed_distance(fx, fy + 1) +
 					signed_distance(fx + 1, fy + 1));
 				const float value = 128.0f + (mean / SUPERSAMPLE) * (127.0f / SPREAD);
-				face.atlas[size_t(atlas_y + ty) * ATLAS_WIDTH + (atlas_x + tx)] = Rml::byte(std::clamp(std::lround(value), 0L, 255L));
+				page->texels[size_t(page_y + ty) * ATLAS_WIDTH + (page_x + tx)] = Rml::byte(std::clamp(std::lround(value), 0L, 255L));
 			}
 		}
 
@@ -465,10 +495,11 @@ struct FontEngineDistanceField::Impl {
 		glyph.top = top;
 		glyph.width = width;
 		glyph.height = height;
-		glyph.atlas_x = atlas_x;
-		glyph.atlas_y = atlas_y;
-		glyph.drawn = true;
-		face.dirty = true;
+		glyph.page = page;
+		glyph.page_x = page_x;
+		glyph.page_y = page_y;
+		page->dirty = true;
+		return true;
 	}
 
 	// A character's glyph in the face, else in a fallback face.
@@ -496,26 +527,38 @@ struct FontEngineDistanceField::Impl {
 		return float(kerning.x);
 	}
 
-	// The texture of a face's atlas, made again after glyphs were added.
-	Rml::Texture AtlasTexture(Face& face, Rml::RenderManager& render_manager)
+	// The texture of an atlas page, made again after glyphs were added. Meshes of `mesh_list` drawn
+	// with the one it replaces (the earlier lines of an element) go over to it. Where the page also
+	// grew, their coordinates are for its old height until the new version has RmlUi generate them
+	// again, next frame; text measured before it is generated, as RmlUi's is, does not get here.
+	Rml::Texture PageTexture(Page& page, Rml::RenderManager& render_manager, Rml::TexturedMeshList& mesh_list)
 	{
-		if (face.dirty) {
-			face.dirty = false;
-			++version;
-			Face* source = &face;
-			auto make = make_texture;
-			face.texture = Rml::CallbackTextureSource([source, make](const Rml::CallbackTextureInterface& texture_interface) -> bool {
-				if (source->atlas_height == 0)
-					return false;
-				const Rml::Vector2i dimensions(ATLAS_WIDTH, source->atlas_height);
-				const Rml::TextureHandle handle = make(source->atlas, dimensions, float(SPREAD));
-				if (!handle)
-					return false;
-				texture_interface.SetTextureHandle(handle, dimensions);
-				return true;
-			});
+		if (!page.dirty)
+			return page.texture.GetTexture(render_manager);
+
+		page.dirty = false;
+		++version;
+		Page* source = &page;
+		auto make = make_texture;
+		Rml::CallbackTextureSource texture([source, make](const Rml::CallbackTextureInterface& texture_interface) -> bool {
+			const Rml::Vector2i dimensions(ATLAS_WIDTH, source->height);
+			const Rml::TextureHandle handle = make(source->texels, dimensions, float(SPREAD));
+			if (!handle)
+				return false;
+			texture_interface.SetTextureHandle(handle, dimensions);
+			return true;
+		});
+		const Rml::Texture made = texture.GetTexture(render_manager);
+		if (page.textured) {
+			const Rml::Texture replaced = page.texture.GetTexture(render_manager);
+			for (Rml::TexturedMesh& mesh : mesh_list) {
+				if (mesh.texture == replaced)
+					mesh.texture = made;
+			}
 		}
-		return face.texture.GetTexture(render_manager);
+		page.texture = std::move(texture);
+		page.textured = true;
+		return made;
 	}
 
 	// Walks the string as the layout does: kerning, advances and letter spacing; calls `visit` with
@@ -561,24 +604,18 @@ void FontEngineDistanceField::Shutdown()
 	impl->Clear();
 }
 
+const FaceStyle& FontEngineDistanceField::LastFace() const
+{
+	return impl->faces.back()->match;
+}
+
+void FontEngineDistanceField::LoadFallbackGlyphs(Rml::Span<const Rml::byte> data, int face_index)
+{
+	impl->AddFace(std::vector<Rml::byte>(data.begin(), data.end()), face_index, "", Rml::Style::FontStyle::Normal,
+		Rml::Style::FontWeight::Auto, true, "fallback", true);
+}
+
 bool FontEngineDistanceField::LoadFontFace(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight)
-{
-	return LoadFile(file_name, face_index, fallback_face, weight, false);
-}
-
-bool FontEngineDistanceField::LoadFallbackGlyphs(const Rml::String& file_name, int face_index)
-{
-	return LoadFile(file_name, face_index, true, Rml::Style::FontWeight::Auto, true);
-}
-
-bool FontEngineDistanceField::LoadFallbackGlyphs(Rml::Span<const Rml::byte> data, int face_index, const Rml::String& family,
-	Rml::Style::FontStyle style, Rml::Style::FontWeight weight)
-{
-	return impl->AddFace(std::vector<Rml::byte>(data.begin(), data.end()), face_index, family, style, weight, true, family, true);
-}
-
-bool FontEngineDistanceField::LoadFile(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight,
-	bool glyphs_only)
 {
 	Rml::FileInterface* files = Rml::GetFileInterface();
 	Rml::FileHandle file = files->Open(file_name);
@@ -591,7 +628,7 @@ bool FontEngineDistanceField::LoadFile(const Rml::String& file_name, int face_in
 	files->Close(file);
 	if (read != bytes.size())
 		return false;
-	return impl->AddFace(std::move(bytes), face_index, "", Rml::Style::FontStyle::Normal, weight, fallback_face, file_name, glyphs_only);
+	return impl->AddFace(std::move(bytes), face_index, "", Rml::Style::FontStyle::Normal, weight, fallback_face, file_name);
 }
 
 bool FontEngineDistanceField::LoadFontFace(Rml::Span<const Rml::byte> data, int face_index, const Rml::String& family,
@@ -603,17 +640,15 @@ bool FontEngineDistanceField::LoadFontFace(Rml::Span<const Rml::byte> data, int 
 Rml::FontFaceHandle FontEngineDistanceField::GetFontFaceHandle(const Rml::String& family, Rml::Style::FontStyle style,
 	Rml::Style::FontWeight weight, int size)
 {
-	const Rml::String wanted = Rml::StringUtilities::ToLower(family);
-	const int wanted_weight = (weight == Rml::Style::FontWeight::Auto) ? 400 : int(weight);
 	Face* best = nullptr;
-	int best_score = std::numeric_limits<int>::max();
+	int best_distance = std::numeric_limits<int>::max();
 	for (auto& face : impl->faces) {
-		if (face->glyphs_only || face->family != wanted)
+		if (face->glyphs_only)
 			continue;
-		const int score = (face->style == style ? 0 : 10000) + std::abs(int(face->weight) - wanted_weight);
-		if (score < best_score) {
+		const int distance = FaceDistance(face->match, family, style, weight);
+		if (distance < best_distance) {
 			best = face.get();
-			best_score = score;
+			best_distance = distance;
 		}
 	}
 	if (best == nullptr || size <= 0)
@@ -682,47 +717,41 @@ int FontEngineDistanceField::GenerateString(Rml::RenderManager& render_manager, 
 {
 	auto& handle = *reinterpret_cast<Handle*>(face_handle);
 
-	// Draw any new glyphs first, so every atlas is complete before its texture is taken.
-	const float width = impl->Walk(handle, string, text_shaping_context, Rml::Character::Null, [](Face&, const Glyph&, float) {});
-
-	// One mesh per atlas the string uses, in the order they appear.
-	std::vector<Face*> mesh_faces;
-	auto mesh_for = [&](Face& face) -> Rml::Mesh& {
-		auto it = std::find(mesh_faces.begin(), mesh_faces.end(), &face);
-		if (it == mesh_faces.end()) {
-			mesh_faces.push_back(&face);
-			mesh_list.push_back({});
-			mesh_list.back().texture = impl->AtlasTexture(face, render_manager);
-			return mesh_list.back().mesh;
-		}
-		return mesh_list[size_t(it - mesh_faces.begin())].mesh;
+	struct Drawn {
+		const Glyph* glyph;
+		float pen;
+		size_t atlas; // into `atlases`
 	};
-	mesh_list.clear();
+	struct Atlas {
+		Page* page;
+		size_t mesh; // in each pass's run of meshes
+	};
+	std::vector<Drawn> drawn;
+	std::vector<Atlas> atlases;
+	// Draws any new glyphs first, so every page is complete before its texture is taken.
+	const float width = impl->Walk(handle, string, text_shaping_context, Rml::Character::Null, [&](Face&, const Glyph& glyph, float pen) {
+		if (glyph.page == nullptr)
+			return;
+		size_t atlas = 0;
+		while (atlas < atlases.size() && atlases[atlas].page != glyph.page)
+			++atlas;
+		if (atlas == atlases.size())
+			atlases.push_back({glyph.page, 0});
+		drawn.push_back({&glyph, pen, atlas});
+	});
+
+	// The passes over the string, back to front: kind and widths are packed into the texture
+	// coordinates as the renderer's distance-field program reads them (RmlUi_Renderer_GL3_Recoil.cpp).
+	struct Pass {
+		int kind, a, b;
+		Rml::Vector2f offset;
+		Rml::ColourbPremultiplied colour;
+	};
+	std::vector<Pass> passes;
 
 	const float size = float(handle.size);
 	const float texels_per_px = float(EM_TEXELS) / size;
 	auto texels = [&](float px, float limit) { return std::clamp(px * texels_per_px, 0.0f, limit); };
-	const Rml::Vector2f origin = position.Round();
-
-	// One pass over the string: kind and widths are packed into the texture coordinates as the
-	// renderer's distance-field program reads them (RmlUi_Renderer_GL3_Recoil.cpp).
-	auto pass = [&](int kind, int a, int b, Rml::Vector2f offset, Rml::ColourbPremultiplied pass_colour) {
-		const float scale = size / float(EM_TEXELS);
-		const int code_u = kind + 8 * std::clamp(a, 0, 7);
-		const int code_v = std::clamp(b, 0, 63);
-		impl->Walk(handle, string, text_shaping_context, Rml::Character::Null, [&](Face& face, const Glyph& glyph, float pen) {
-			if (!glyph.drawn)
-				return;
-			Rml::Mesh& mesh = mesh_for(face);
-			const Rml::Vector2f top_left(origin.x + offset.x + pen + float(glyph.left) * scale, origin.y + offset.y - float(glyph.top) * scale);
-			const Rml::Vector2f dimensions(float(glyph.width) * scale, float(glyph.height) * scale);
-			const float atlas_height = float(face.atlas_height);
-			const Rml::Vector2f uv0(float(glyph.atlas_x) / ATLAS_WIDTH + 2.0f * code_u, float(glyph.atlas_y) / atlas_height + 2.0f * code_v);
-			const Rml::Vector2f uv1(float(glyph.atlas_x + glyph.width) / ATLAS_WIDTH + 2.0f * code_u,
-				float(glyph.atlas_y + glyph.height) / atlas_height + 2.0f * code_v);
-			Rml::MeshUtilities::GenerateQuad(mesh, top_left, dimensions, pass_colour, uv0, uv1);
-		});
-	};
 
 	using Kind = DistanceFieldEffect::Kind;
 	auto effect_passes = [&](Rml::FontEffect::Layer layer) {
@@ -739,35 +768,69 @@ int FontEngineDistanceField::GenerateString(Rml::RenderManager& render_manager, 
 			const float reach = 63.0f / 4.0f;
 			switch (effect->kind) {
 				case Kind::Outline:
-					pass(1, 0, int(std::lround(4.0f * texels(effect->width.Px(size), reach))), {}, effect_colour);
+					passes.push_back({1, 0, int(std::lround(4.0f * texels(effect->width.Px(size), reach))), {}, effect_colour});
 					break;
 				case Kind::Glow: {
 					const float grow = texels(effect->width.Px(size), 7.0f);
 					const float blur_px = effect->blur.value < 0.0f ? effect->width.Px(size) : effect->blur.Px(size);
-					pass(2, int(std::lround(grow)), int(std::lround(4.0f * texels(blur_px, reach - grow))), offset, effect_colour);
+					passes.push_back({2, int(std::lround(grow)), int(std::lround(4.0f * texels(blur_px, reach - grow))), offset, effect_colour});
 					break;
 				}
 				case Kind::Shadow:
-					pass(0, 0, 0, offset, effect_colour);
+					passes.push_back({0, 0, 0, offset, effect_colour});
 					break;
 				case Kind::Blur:
-					pass(2, 0, int(std::lround(4.0f * texels(effect->width.Px(size), reach))), {}, effect_colour);
+					passes.push_back({2, 0, int(std::lround(4.0f * texels(effect->width.Px(size), reach))), {}, effect_colour});
 					break;
 				case Kind::Bevel:
 				case Kind::Engrave: {
 					const int cut = effect->kind == Kind::Engrave ? 1 : 0;
 					const int band = int(std::lround(4.0f * texels(effect->width.Px(size), reach)));
-					pass(3, cut, band, {}, effect_colour);
-					pass(4, cut, band, {}, effect->shade.ToPremultiplied(opacity));
+					passes.push_back({3, cut, band, {}, effect_colour});
+					passes.push_back({4, cut, band, {}, effect->shade.ToPremultiplied(opacity)});
 					break;
 				}
 			}
 		}
 	};
-
 	effect_passes(Rml::FontEffect::Layer::Back);
-	pass(0, 0, 0, {}, colour);
+	passes.push_back({0, 0, 0, {}, colour});
 	effect_passes(Rml::FontEffect::Layer::Front);
+
+	// RmlUi hands one list to every line of an element. As in its own engine the list holds a mesh per
+	// pass and texture, a pass after the other, so one line's outline never covers another line's
+	// letters. A page that first appears in a later line gets its mesh in every pass.
+	for (Atlas& atlas : atlases) {
+		const Rml::Texture texture = impl->PageTexture(*atlas.page, render_manager, mesh_list);
+		const size_t run = mesh_list.size() / passes.size();
+		while (atlas.mesh < run && !(mesh_list[atlas.mesh].texture == texture))
+			++atlas.mesh;
+		if (atlas.mesh == run) {
+			for (size_t p = passes.size(); p > 0; --p) {
+				const auto added = mesh_list.emplace(mesh_list.begin() + std::ptrdiff_t(p * run));
+				added->texture = texture;
+			}
+		}
+	}
+
+	const size_t run = mesh_list.size() / passes.size();
+	const float scale = size / float(EM_TEXELS);
+	const Rml::Vector2f origin = position.Round();
+	for (size_t p = 0; p < passes.size(); ++p) {
+		const Pass& pass = passes[p];
+		const float code_u = 2.0f * float(pass.kind + 8 * std::clamp(pass.a, 0, 7));
+		const float code_v = 2.0f * float(std::clamp(pass.b, 0, 63));
+		for (const auto& [glyph, pen, atlas] : drawn) {
+			const Rml::Vector2f top_left(origin.x + pass.offset.x + pen + float(glyph->left) * scale,
+				origin.y + pass.offset.y - float(glyph->top) * scale);
+			const Rml::Vector2f dimensions(float(glyph->width) * scale, float(glyph->height) * scale);
+			const float page_height = float(glyph->page->height);
+			const Rml::Vector2f uv0(float(glyph->page_x) / ATLAS_WIDTH + code_u, float(glyph->page_y) / page_height + code_v);
+			const Rml::Vector2f uv1(float(glyph->page_x + glyph->width) / ATLAS_WIDTH + code_u,
+				float(glyph->page_y + glyph->height) / page_height + code_v);
+			Rml::MeshUtilities::GenerateQuad(mesh_list[p * run + atlases[atlas].mesh].mesh, top_left, dimensions, pass.colour, uv0, uv1);
+		}
+	}
 	return int(std::lround(width));
 }
 
@@ -779,8 +842,11 @@ int FontEngineDistanceField::GetVersion(Rml::FontFaceHandle)
 void FontEngineDistanceField::ReleaseFontResources()
 {
 	for (auto& face : impl->faces) {
-		face->texture = Rml::CallbackTextureSource();
-		face->dirty = !face->glyphs.empty();
+		for (auto& page : face->pages) {
+			page->texture = Rml::CallbackTextureSource();
+			page->textured = false;
+			page->dirty = true;
+		}
 	}
 	++impl->version;
 }

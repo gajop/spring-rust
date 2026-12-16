@@ -8,7 +8,7 @@ game. All of it is engine API: a game needs its archive files, nothing from anot
 
 A complete menu archive with game shaders, a render target and a live game behind it is
 `test/wasm_api/data/menu_gfx_example` in the engine source (Rust module, RCSS, two shaders, a
-runner that checks it). Copy it to start; distance-field text is only described below.
+runner that checks it). Copy it to start.
 
 ![The example menu: a curved screen filter over the page, a shader-drawn panel and a render target](example.jpg)
 
@@ -44,7 +44,7 @@ is an RmlUi warning naming the path; the element then draws without the decorato
 | `RML_DECORATOR` / `RML_FILTER` | defined | defined | for one file used both ways |
 | `u_time` | yes | yes | seconds since the interface started |
 | `u_size` | yes | yes | the element's size, pixels |
-| `u_pointer` | yes | yes | the pointer, pixels from the element's top-left (bent by enclosing barrel filters) |
+| `u_pointer` | yes | yes | the pointer, pixels from the element's top-left (bent by the barrels of the elements around it; a decorator's also by its own element's) |
 | `u_dp` | yes | yes | pixels per dp |
 | `u_colors[4]`, `u_params[8]` | yes | yes | from the declaration |
 | `fragColor` | yes | | `.a` is the element's opacity |
@@ -65,7 +65,12 @@ and the engine hit-tests clicks and hover at the same bent point and gives shade
 element that pointer. With `c` the point in -1..1 across the border box, the content shown at `c`
 comes from `c (1 + k|c|²) / (1 + k)` per axis: edge middles stay put; with `k > 0` the
 corners come from outside the box (a bulging screen). Nested barrel filters apply outermost first.
-A filter without `barrel` must not move its picture, or clicks miss what is seen.
+A filter without `barrel` must not move its picture, or clicks miss what is seen. Only what is
+inside the element is bent: a panel beside or over it is not. A filter that fails to compile bends
+nothing, and neither does a `barrel` on a `backdrop-filter`.
+
+A filter may read its own pixel and where its barrel points; one that reads further needs a blur
+length that covers the distance, or it finds what an earlier frame left there.
 
 ```glsl
 void main() {
@@ -99,8 +104,10 @@ A game chooses, per font face as it loads it, whether its text is drawn from sig
 fields: sharp at any size, scale or transform, with `font-effect` outline, glow, shadow and blur
 as passes over the same glyphs. Faces it does not mark stay bitmaps (RmlUi's own engine). This is
 how Unity's TextMesh Pro and Godot pick it too: the font asset carries its render mode, not the
-element. RmlUi resolves an element's font by family, style and weight, so a family is drawn by the
-engine its faces were loaded into.
+element. RmlUi matches an element's font by family, style (italic needs an italic face) and the
+nearest weight, the first loaded on a tie; the face it finds is drawn the way it was loaded. Loading
+a bitmap face's file again for distance fields changes how that face is drawn (the engine loads its
+own `fonts/FreeSansBold.otf` as a bitmap).
 
 ```lua
 RmlUi.LoadFontFace("ui/fonts/Cinzel-Bold.ttf", false, RmlUi.font_weight.Auto, 0, true) -- the last: distance field

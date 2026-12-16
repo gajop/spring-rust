@@ -27,6 +27,17 @@ body.live { background-color: transparent; }
 	position: absolute; left: 40%; top: 30%; width: 25%; height: 40%;
 	decorator: glsl("WasmMenu/shaders/panel.glsl" #1e3a5c #7fd0ff 6 1.5);
 }
+/* The same shader in other colours, its picture bent by a filter of its own inside the body's. */
+#light {
+	position: absolute; left: 8%; top: 30%; width: 25%; height: 40%;
+	decorator: glsl("WasmMenu/shaders/panel.glsl" #1e3a5c #ffb060 6 1.5);
+	filter: glsl("WasmMenu/shaders/screen.glsl" #ffffff 0 barrel 0.3 0.3);
+}
+/* The face is loaded for distance-field text (src/lib.rs): sharp at any size and scale. */
+#title {
+	position: absolute; left: 40%; top: 24px; width: 260px; font-size: 44px; line-height: 50px;
+	font-effect: glow(3px #2a6f86), bevel(2px #ffffff #203040);
+}
 /* The module draws into a render target; <texture flip="y"> shows it. */
 #view { position: absolute; right: 6%; top: 30%; width: 20%; height: 40%; }
 #view texture { display: block; width: 100%; height: 100%; }

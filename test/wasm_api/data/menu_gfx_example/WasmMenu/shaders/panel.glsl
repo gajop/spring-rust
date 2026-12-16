@@ -1,6 +1,6 @@
 // A decorator: fills the element's box. Colours: base, lines. Numbers: rings, speed.
 // rml_local() is this pixel from the box's top-left; u_size the box; u_pointer the pointer there.
-void main() {
+void main(void) {
 	vec2 p = rml_local() / u_size - 0.5;
 	float rings = u_params[0];
 	float speed = u_params[1];

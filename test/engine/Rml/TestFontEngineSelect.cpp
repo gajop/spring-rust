@@ -1,36 +1,60 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 // Which font engine draws a face (rts/Rml/Fonts/FontEngineSelect.h): the game's choice per face,
-// the player's RmlDistanceFieldText over it, and font effects for both kinds of face. No GL:
-// textures are handles from a stub.
+// the player's RmlDistanceFieldText over it, font effects for both kinds of face, and the geometry
+// distance-field text hands RmlUi. No GL: the renderer stub keeps the vertices it is given.
 
 #include <catch_amalgamated.hpp>
 
 #include "Rml/Fonts/FontEngineSelect.h"
 
 #include <RmlUi/Core.h>
+#include <RmlUi/Core/Context.h>
+#include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/FontEffect.h>
 #include <RmlUi/Core/FontEffectInstancer.h>
 #include <RmlUi/Core/FontGlyph.h>
 #include <RmlUi/Core/FontMetrics.h>
+#include <RmlUi/Core/Mesh.h>
 #include <RmlUi/Core/PropertyDictionary.h>
 #include <RmlUi/Core/PropertySpecification.h>
 #include <RmlUi/Core/RenderInterface.h>
+#include <RmlUi/Core/SystemInterface.h>
 #include <RmlUi/Core/StringUtilities.h>
 #include <RmlUi/Core/TextShapingContext.h>
 
+#include <algorithm>
 #include <cstdlib>
+#include <map>
+#include <set>
 #include <string>
+#include <vector>
 
 namespace
 {
-class NullRenderInterface : public Rml::RenderInterface
+// Keeps each textured draw's vertices, in draw order.
+class RecordingRenderInterface : public Rml::RenderInterface
 {
 public:
-	Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override { return 1; }
-	void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override {}
-	void ReleaseGeometry(Rml::CompiledGeometryHandle) override {}
+	struct Draw
+	{
+		std::vector<Rml::Vertex> vertices;
+		Rml::TextureHandle texture;
+	};
+	std::vector<Draw> draws;
+
+	Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex> vertices, Rml::Span<const int>) override
+	{
+		geometry[++last] = std::vector<Rml::Vertex>(vertices.begin(), vertices.end());
+		return last;
+	}
+	void RenderGeometry(Rml::CompiledGeometryHandle handle, Rml::Vector2f, Rml::TextureHandle texture) override
+	{
+		if (texture != 0)
+			draws.push_back({geometry.at(handle), texture});
+	}
+	void ReleaseGeometry(Rml::CompiledGeometryHandle handle) override { geometry.erase(handle); }
 	Rml::TextureHandle LoadTexture(Rml::Vector2i& dimensions, const Rml::String&) override
 	{
 		dimensions = {};
@@ -40,6 +64,23 @@ public:
 	void ReleaseTexture(Rml::TextureHandle) override {}
 	void EnableScissorRegion(bool) override {}
 	void SetScissorRegion(Rml::Rectanglei) override {}
+
+private:
+	std::map<Rml::CompiledGeometryHandle, std::vector<Rml::Vertex>> geometry;
+	Rml::CompiledGeometryHandle last = 0;
+};
+
+// Keeps what RmlUi logs as a warning or an error.
+class RecordingSystemInterface : public Rml::SystemInterface
+{
+public:
+	bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
+	{
+		if (type == Rml::Log::LT_ERROR || type == Rml::Log::LT_WARNING || type == Rml::Log::LT_ASSERT)
+			problems.push_back(message);
+		return true;
+	}
+	std::vector<Rml::String> problems;
 };
 
 // Fonts in the engine's source tree: FreeSans (the engine's fallback) and RmlUi's Lato sample.
@@ -54,15 +95,19 @@ std::string SourceFile(const char* relative)
 }
 const std::string FREE_SANS = SourceFile("cont/fonts/FreeSansBold.otf");
 const std::string LATO = SourceFile("rts/lib/RmlUi/Samples/assets/LatoLatin-Regular.ttf");
+const std::string LATO_ITALIC = SourceFile("rts/lib/RmlUi/Samples/assets/LatoLatin-Italic.ttf");
 
 struct Fixture
 {
-	NullRenderInterface render;
+	RecordingRenderInterface render;
+	RecordingSystemInterface system;
+	Rml::TextureHandle last_atlas = 100; // each distance-field texture made gets the next handle
 	RmlGui::FontEngineSelect fonts;
 
 	explicit Fixture(RmlGui::FontRendering rendering)
-		: fonts(rendering, [](Rml::Span<const Rml::byte>, Rml::Vector2i, float) { return Rml::TextureHandle(1); })
+		: fonts(rendering, [this](Rml::Span<const Rml::byte>, Rml::Vector2i, float) { return ++last_atlas; })
 	{
+		Rml::SetSystemInterface(&system);
 		Rml::SetRenderInterface(&render);
 		Rml::SetFontEngineInterface(&fonts);
 		REQUIRE(Rml::Initialise());
@@ -79,6 +124,35 @@ struct Fixture
 	// The text-shaping context holds a reference to its language.
 	const Rml::String language;
 	static bool DistanceField(Rml::FontFaceHandle handle) { return (handle & 1) != 0; }
+
+	Rml::FontFaceHandle Handle(const char* family, Rml::Style::FontStyle style, int weight)
+	{
+		return fonts.GetFontFaceHandle(family, style, Rml::Style::FontWeight(weight), 20);
+	}
+
+	// A document of one paragraph, drawn once; the draws and their textures are in `render`.
+	void Show(const std::string& style, const std::string& text)
+	{
+		if (Rml::GetContext("text") == nullptr)
+			REQUIRE(Rml::CreateContext("text", {800, 600}) != nullptr);
+		Rml::Context* context = Rml::GetContext("text");
+		context->UnloadAllDocuments();
+		Rml::ElementDocument* document = context->LoadDocumentFromMemory("<rml><head><style>body { width: 800px; height: 600px; } "
+			"p { display: block; color: #ffffff; font-family: LatoLatin; font-size: 20px; " + style +
+			" }</style></head><body><p>" + text + "</p></body></rml>");
+		REQUIRE(document != nullptr);
+		document->Show();
+		context->Update();
+		render.draws.clear();
+		context->Render();
+	}
+	int Quads() const
+	{
+		size_t vertices = 0;
+		for (const auto& draw: render.draws)
+			vertices += draw.vertices.size();
+		return int(vertices / 4);
+	}
 
 	int Width(Rml::FontFaceHandle handle) { return fonts.GetStringWidth(handle, "Ship Game", Rml::TextShapingContext{language}); }
 };
@@ -156,4 +230,241 @@ TEST_CASE("Font effects draw on both kinds of face")
 		CHECK(Effect("outline")->GetGlyphMetrics(origin, dimensions, glyph));
 		CHECK_FALSE(Effect("bevel")->GetGlyphMetrics(origin, dimensions, glyph));
 	}
+}
+
+TEST_CASE("Distance-field text draws every line of an element")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+
+	SECTION("wrapped")
+	{
+		f.Show("width: 60px;", "abcdef ghijkl mnopqr");
+		CHECK(f.Quads() == 18);
+		CHECK(f.render.draws.size() == 1); // one atlas, one draw
+		std::set<int> rows;
+		for (const Rml::Vertex& vertex: f.render.draws.at(0).vertices)
+			rows.insert(int(vertex.position.y) / 24);
+		CHECK(rows.size() >= 3);
+	}
+	SECTION("cut short with an ellipsis")
+	{
+		f.Show("width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: pre;", "abcdefghijklmnopqrstuvwx\nabc");
+		// "abc", and what fits of the first line with the one glyph of the ellipsis.
+		CHECK(f.Quads() > 3 + 5);
+		CHECK(f.Quads() < 3 + 24);
+	}
+	SECTION("each line's effects lie under every line's letters, as RmlUi's own engine draws them")
+	{
+		f.Show("width: 60px; font-effect: shadow(2px 2px #ff0000), outline(2px #00ff00);", "abcdef ghijkl");
+		CHECK(f.Quads() == 3 * 12);
+		std::vector<int> passes;
+		for (const auto& draw: f.render.draws) {
+			for (const Rml::Vertex& vertex: draw.vertices)
+				passes.push_back(vertex.colour.green == 0 ? 0 : vertex.colour.red == 0 ? 1 : 2);
+		}
+		CHECK(std::is_sorted(passes.begin(), passes.end()));
+	}
+	SECTION("with a fallback face's glyphs, in their own atlas")
+	{
+		REQUIRE(f.fonts.LoadFontFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto));
+		// Only FreeSans has the Cyrillic letters; the first line has none.
+		f.Show("width: 60px; font-effect: outline(2px #00ff00);", "abcdef ab\xD0\x96\xD0\x94");
+		CHECK(f.Quads() == 2 * 10);
+		std::set<Rml::TextureHandle> atlases;
+		std::vector<int> passes;
+		for (const auto& draw: f.render.draws) {
+			atlases.insert(draw.texture);
+			for (const Rml::Vertex& vertex: draw.vertices)
+				passes.push_back(vertex.colour.red == 0 ? 0 : 1);
+		}
+		CHECK(atlases.size() == 2);
+		CHECK(std::is_sorted(passes.begin(), passes.end()));
+	}
+}
+
+TEST_CASE("A line with new glyphs keeps the lines before it drawn from the atlas it remakes")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	Rml::Context* context = Rml::CreateContext("glyphs", {800, 600});
+	REQUIRE(context != nullptr);
+	const Rml::FontFaceHandle lato = f.Handle("LatoLatin");
+	const Rml::TextShapingContext shaping{f.language};
+	Rml::TexturedMeshList meshes;
+	// Straight to the engine, without the measuring that draws an element's glyphs beforehand.
+	f.fonts.GenerateString(context->GetRenderManager(), lato, 0, "ab", {0, 20}, {}, 1.0f, shaping, meshes);
+	f.fonts.GenerateString(context->GetRenderManager(), lato, 0, "cd", {0, 40}, {}, 1.0f, shaping, meshes);
+	REQUIRE(meshes.size() == 1);
+	CHECK(meshes[0].mesh.vertices.size() == 4 * 4);
+	CHECK(meshes[0].texture.GetDimensions().x == 1024); // a texture that is still there
+}
+
+TEST_CASE("The face RmlUi would match draws the text, whichever engine it is in")
+{
+	using Style = Rml::Style::FontStyle;
+	Fixture f(RmlGui::FontRendering::PerFace);
+	const auto Regular = [&] { REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight(400))); };
+	const auto BoldField = [&] { REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight(700), true)); };
+	bool field_first = false;
+	SECTION("the bitmap face loaded first")
+	{
+		Regular();
+		BoldField();
+	}
+	SECTION("the distance-field face loaded first")
+	{
+		BoldField();
+		Regular();
+		field_first = true;
+	}
+
+	CHECK_FALSE(Fixture::DistanceField(f.Handle("latolatin", Style::Normal, 400)));
+	CHECK_FALSE(Fixture::DistanceField(f.Handle("latolatin", Style::Normal, 100)));
+	CHECK(Fixture::DistanceField(f.Handle("latolatin", Style::Normal, 700)));
+	CHECK(Fixture::DistanceField(f.Handle("latolatin", Style::Normal, 900)));
+	// As near to one as to the other: the first loaded.
+	CHECK(Fixture::DistanceField(f.Handle("latolatin", Style::Normal, 550)) == field_first);
+
+	// RmlUi never draws one style with a face of the other.
+	CHECK(f.Handle("latolatin", Style::Italic, 700) == 0);
+	REQUIRE(f.fonts.LoadFontFace(LATO_ITALIC, 0, false, Rml::Style::FontWeight::Auto));
+	const Rml::FontFaceHandle italic = f.Handle("latolatin", Style::Italic, 700);
+	CHECK(italic != 0);
+	CHECK_FALSE(Fixture::DistanceField(italic));
+	CHECK(Fixture::DistanceField(f.Handle("latolatin", Style::Normal, 700)));
+}
+
+TEST_CASE("A face loaded again as a distance-field face is drawn as one")
+{
+	// As the engine's own font, which it loads before any game does.
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFontFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto));
+	CHECK_FALSE(Fixture::DistanceField(f.Handle("freesans", Rml::Style::FontStyle::Normal, 700)));
+	REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, false, Rml::Style::FontWeight::Auto, true));
+	CHECK(Fixture::DistanceField(f.Handle("freesans", Rml::Style::FontStyle::Normal, 700)));
+}
+
+TEST_CASE("With no distance-field face loaded, text is RmlUi's own")
+{
+	using Style = Rml::Style::FontStyle;
+	const auto Matches = [](RmlGui::FontRendering rendering) {
+		Fixture f(rendering);
+		REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
+		REQUIRE(f.fonts.LoadFontFace(LATO_ITALIC, 0, false, Rml::Style::FontWeight(600)));
+		REQUIRE(f.fonts.LoadFontFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto));
+		std::vector<int> widths;
+		for (const char* family: {"latolatin", "freesans", "none"}) {
+			for (const Style style: {Style::Normal, Style::Italic}) {
+				for (const int weight: {0, 100, 400, 500, 700}) {
+					const Rml::FontFaceHandle handle = f.Handle(family, style, weight);
+					CHECK_FALSE(Fixture::DistanceField(handle));
+					widths.push_back(handle != 0 ? f.Width(handle) : -1);
+				}
+			}
+		}
+		return widths;
+	};
+	CHECK(Matches(RmlGui::FontRendering::PerFace) == Matches(RmlGui::FontRendering::Bitmap));
+}
+
+namespace
+{
+// A bitmap-only face: one strike with the letter A.
+const std::string STRIKE_FONT = R"(STARTFONT 2.1
+FONT -test-Strike-Medium-R-Normal--16-160-75-75-C-80-ISO10646-1
+SIZE 16 75 75
+FONTBOUNDINGBOX 8 8 0 0
+STARTPROPERTIES 7
+FONT_ASCENT 12
+FONT_DESCENT 4
+FAMILY_NAME "Strike"
+PIXEL_SIZE 16
+CHARSET_REGISTRY "ISO10646"
+CHARSET_ENCODING "1"
+DEFAULT_CHAR 65
+ENDPROPERTIES
+CHARS 1
+STARTCHAR A
+ENCODING 65
+SWIDTH 500 0
+DWIDTH 8 0
+BBX 8 8 0 0
+BITMAP
+18
+24
+42
+42
+7E
+42
+42
+42
+ENDCHAR
+ENDFONT
+)";
+} // namespace
+
+TEST_CASE("A bitmap-only fallback face loads as it does in RmlUi's own engine")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	const Rml::Span<const Rml::byte> data(reinterpret_cast<const Rml::byte*>(STRIKE_FONT.data()), STRIKE_FONT.size());
+	const auto Load = [&] {
+		return f.fonts.LoadFontFace(data, 0, "Strike", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Normal, true);
+	};
+	SECTION("in a game with bitmap faces only") { CHECK(Load()); }
+	SECTION("beside a distance-field face, loaded before it")
+	{
+		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+		CHECK(Load());
+	}
+	SECTION("beside a distance-field face, loaded after it")
+	{
+		CHECK(Load());
+		CHECK(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	}
+	const Rml::FontFaceHandle strike = f.Handle("Strike");
+	REQUIRE(strike != 0);
+	CHECK_FALSE(Fixture::DistanceField(strike));
+	CHECK(f.fonts.GetStringWidth(strike, "A", Rml::TextShapingContext{f.language}) > 0);
+	CHECK(f.system.problems.empty());
+}
+
+TEST_CASE("A character set larger than one atlas is drawn whole")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, false, Rml::Style::FontWeight::Auto, true));
+	Rml::Context* context = Rml::CreateContext("glyphs", {800, 600});
+	REQUIRE(context != nullptr);
+	const Rml::FontFaceHandle sans = f.Handle("FreeSans");
+	const Rml::TextShapingContext shaping{f.language};
+
+	// Letters of Latin, Greek and Cyrillic; every one the font has is an inked glyph.
+	std::string text;
+	int letters = 0;
+	for (const auto& [from, to]: {std::pair<int, int>{0xC0, 0x24F}, {0x391, 0x3A1}, {0x3A3, 0x3CE}, {0x400, 0x45F}}) {
+		for (int c = from; c <= to; c++) {
+			const Rml::String letter = Rml::StringUtilities::ToUTF8(Rml::Character(c));
+			if (f.fonts.GetStringWidth(sans, letter, shaping) == 0)
+				continue; // not in the font
+			text += letter;
+			letters++;
+		}
+	}
+	REQUIRE(letters > 450);
+
+	const auto Draw = [&] {
+		Rml::TexturedMeshList meshes;
+		f.fonts.GenerateString(context->GetRenderManager(), sans, 0, text, {0, 20}, {}, 1.0f, shaping, meshes);
+		size_t vertices = 0;
+		for (const Rml::TexturedMesh& mesh: meshes) {
+			vertices += mesh.mesh.vertices.size();
+			CHECK(mesh.texture.GetDimensions().y <= 4096);
+		}
+		CHECK(meshes.size() > 1);
+		return int(vertices / 4);
+	};
+	CHECK(Draw() == letters);
+	f.fonts.ReleaseFontResources();
+	CHECK(Draw() == letters);
+	CHECK(f.system.problems.empty());
 }

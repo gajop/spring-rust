@@ -128,6 +128,7 @@ private:
 	void SubmitTransformUniform(Rml::Vector2f translation);
 
 	void BlitLayerToPostprocessPrimary(Rml::LayerHandle layer_handle);
+	void BlitLayerToPostprocessPrimary(Rml::LayerHandle layer_handle, Rml::Rectanglei region);
 	void RenderFilters(Rml::Span<const Rml::CompiledFilterHandle> filter_handles);
 
 	void SetScissor(Rml::Rectanglei region, bool vertically_flip = false);
@@ -140,6 +141,10 @@ private:
 	std::unordered_map<std::string, Shader::IProgramObject*> game_programs;
 	int game_program_count = 0;
 	Rml::Vector2f pointer = {-1e6f, -1e6f};
+	// What the engine had bound to the second texture unit, from a frame's first game filter to its end.
+	int texture1_backup = -1;
+	// The scissor each pushed layer was cleared under: outside it the layer holds an older picture.
+	std::vector<Rml::Rectanglei> layer_cleared;
 
 	void RenderBlur(float sigma, const Gfx::FramebufferData& source_destination, const Gfx::FramebufferData& temp, Rml::Rectanglei window_flipped);
 

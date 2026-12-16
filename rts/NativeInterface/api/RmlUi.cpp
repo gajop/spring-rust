@@ -844,6 +844,10 @@ static void NativeLoadFontFace(const RmlLoadFontFaceQuery* query, RmlLoadFontFac
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
+	if (!IsReady()) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 
 	if (query->hasWeight) {
 		result->success = Rml::LoadFontFace(query->filePath, query->fallback, static_cast<Rml::Style::FontWeight>(query->weight));
@@ -859,6 +863,10 @@ static void NativeLoadFontFaceWithOptions(const RmlLoadFontFaceWithOptionsQuery*
 
 	if (query->filePath == nullptr || query->options.faceIndex < 0) {
 		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	if (!IsReady()) {
+		result->error = &NOT_READY_ERROR;
 		return;
 	}
 

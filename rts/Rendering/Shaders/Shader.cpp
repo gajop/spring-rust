@@ -121,7 +121,7 @@ namespace Shader {
 
 	std::string IShaderObject::GetShaderSource(const std::string& fileName)
 	{
-		if (fileName.find("void main()") != std::string::npos)
+		if (inlineSource || fileName.find("void main()") != std::string::npos)
 			return fileName;
 
 		std::string soPath = "shaders/" + fileName;
@@ -206,7 +206,7 @@ namespace Shader {
 		res->log   = glslGetLog(res->id);
 
 		if (!res->valid && logReporting) {
-			const std::string& name = srcFile.find("void main()") != std::string::npos ? "unknown" : srcFile;
+			const std::string& name = (inlineSource || srcFile.find("void main()") != std::string::npos) ? "unknown" : srcFile;
 			LOG_L(L_WARNING, "[GLSL-SO::%s] shader-object name: %s, compile-log:\n%s\n", __FUNCTION__, name.c_str(), res->log.c_str());
 			LOG_L(L_WARNING, "\n%s%s%s%s%s%s%s", sources[0], sources[1], sources[2], sources[3], sources[4], sources[5], sources[6]);
 		}
@@ -778,6 +778,9 @@ namespace Shader {
 	void GLSLProgramObject::SetUniform3v(UniformState* uState, GLsizei count, const float* v) { assert(IsBound()); if (uState->Set3v(v)) glUniform3fv(uState->GetLocation(), count, v); }
 	void GLSLProgramObject::SetUniform4v(UniformState* uState, GLsizei count, const int*   v) { assert(IsBound()); if (uState->Set4v(v)) glUniform4iv(uState->GetLocation(), count, v); }
 	void GLSLProgramObject::SetUniform4v(UniformState* uState, GLsizei count, const float* v) { assert(IsBound()); if (uState->Set4v(v)) glUniform4fv(uState->GetLocation(), count, v); }
+
+	void GLSLProgramObject::UploadUniformArray1f(const char* name, GLsizei count, const float* v) { assert(IsBound()); glUniform1fv(GetUniformState(name)->GetLocation(), count, v); }
+	void GLSLProgramObject::UploadUniformArray4f(const char* name, GLsizei count, const float* v) { assert(IsBound()); glUniform4fv(GetUniformState(name)->GetLocation(), count, v); }
 
 	void GLSLProgramObject::SetUniformMatrix2x2(UniformState* uState, bool transp, const float* v) { assert(IsBound()); if (uState->Set2x2(v, transp)) glUniformMatrix2fv(uState->GetLocation(), 1, transp, v); }
 	void GLSLProgramObject::SetUniformMatrix3x3(UniformState* uState, bool transp, const float* v) { assert(IsBound()); if (uState->Set3x3(v, transp)) glUniformMatrix3fv(uState->GetLocation(), 1, transp, v); }

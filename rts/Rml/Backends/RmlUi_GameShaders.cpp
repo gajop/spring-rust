@@ -19,13 +19,14 @@
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/StringUtilities.h>
 
-#include <RmlUi/Core/ObserverPtr.h>
+#include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/StyleSheetTypes.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
-#include <string>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace RmlGui {
@@ -112,6 +113,7 @@ public:
 		dict.emplace("dimensions", Rml::Variant(dimensions));
 		dict.emplace("dp", Rml::Variant(DensityRatio(element)));
 		dict.emplace("live", Rml::Variant(static_cast<void*>(&data->live)));
+		dict.emplace("element", Rml::Variant(static_cast<void*>(element)));
 		data->shader = render_manager->CompileShader("glsl", dict);
 		if (!data->shader)
 			return INVALID_DECORATORDATAHANDLE;
@@ -169,36 +171,42 @@ private:
 	ShaderValues values;
 };
 
-// Elements whose `filter` has a glsl declaration with a barrel: the pointer is bent through them
-// (MapPointerThroughFilters). Entries whose element is gone or no longer has one are dropped there.
-std::vector<Rml::ObserverPtr<Rml::Element>> barrel_elements;
-
-void RememberBarrelElement(Rml::Element* element)
-{
-	for (const auto& known: barrel_elements) {
-		if (known.get() == element)
-			return;
-	}
-	barrel_elements.push_back(element->GetObserverPtr());
-}
+// The compiled filters that bend their element's picture. RmlUi makes a filter for each element and
+// destroys it with the element or when its style changes, so an entry lives as long as its filter.
+// An element's entries are in the order its filters are applied.
+struct Barrel {
+	const Rml::Filter* filter;
+	Rml::Element* element;
+	Rml::Vector2f k;
+};
+std::vector<Barrel> barrels;
 
 class GameShaderFilter : public Rml::Filter {
 public:
-	GameShaderFilter(ShaderValues&& values, Rml::NumericValue blur, bool has_barrel, Rml::Vector2f barrel)
-		: values(std::move(values)), blur(blur), has_barrel(has_barrel), barrel(barrel) {}
+	GameShaderFilter(ShaderValues&& values, Rml::NumericValue blur, bool has_barrel, Rml::Vector2f barrel,
+		const Rml::PropertyDictionary* declaration)
+		: values(std::move(values)), blur(blur), has_barrel(has_barrel), barrel(barrel), declaration(declaration) {}
+	~GameShaderFilter() override { ForgetBarrel(); }
 
 	Rml::CompiledFilter CompileFilter(Rml::Element* element) const override
 	{
+		if (declaration != nullptr) {
+			backdrop = !InFilterProperty(element);
+			declaration = nullptr;
+		}
 		Rml::Dictionary dict = ShaderDictionary(values);
 		dict.emplace("blur", Rml::Variant(Blur(element)));
 		dict.emplace("dp", Rml::Variant(DensityRatio(element)));
 		dict.emplace("barrel", Rml::Variant(has_barrel ? barrel : Rml::Vector2f(0.0f)));
+		dict.emplace("backdrop", Rml::Variant(backdrop));
 		// The shader's u_rect is the element's border box (not the region the filter draws, which
 		// a blur or the screen's edge changes), so its picture and the bent pointer agree.
 		dict.emplace("element", Rml::Variant(static_cast<void*>(element)));
-		if (has_barrel)
-			RememberBarrelElement(element);
-		return element->GetRenderManager()->CompileFilter("glsl", dict);
+		Rml::CompiledFilter compiled = element->GetRenderManager()->CompileFilter("glsl", dict);
+		ForgetBarrel();
+		if (compiled && has_barrel && !backdrop)
+			barrels.push_back({this, element, barrel});
+		return compiled;
 	}
 
 	void ExtendInkOverflow(Rml::Element* element, Rml::Rectanglef& scissor_region) const override
@@ -214,10 +222,29 @@ private:
 		return Rml::Any(blur.unit & Rml::Unit::LENGTH) ? element->ResolveLength(blur) : 0.0f;
 	}
 
+	// RmlUi does not say which property a filter is made for; its declaration is in one of them.
+	bool InFilterProperty(Rml::Element* element) const
+	{
+		const Rml::Property* property = element->GetLocalProperty(Rml::PropertyId::Filter);
+		if (property == nullptr || property->unit != Rml::Unit::FILTER)
+			return false;
+		const Rml::FiltersPtr& filters = property->value.GetReference<Rml::FiltersPtr>();
+		return filters && std::any_of(filters->list.begin(), filters->list.end(),
+			[this](const Rml::FilterDeclaration& other) { return &other.properties == declaration; });
+	}
+
+	void ForgetBarrel() const
+	{
+		std::erase_if(barrels, [this](const Barrel& entry) { return entry.filter == this; });
+	}
+
 	ShaderValues values;
 	Rml::NumericValue blur;
 	bool has_barrel;
 	Rml::Vector2f barrel;
+	// Where it was declared, until it is first compiled (right after it is made): `backdrop` from then on.
+	mutable const Rml::PropertyDictionary* declaration;
+	mutable bool backdrop = false;
 };
 
 std::unique_ptr<GameShaderDecoratorInstancer> decorator_instancer;
@@ -302,59 +329,150 @@ Rml::SharedPtr<Rml::Filter> GameShaderFilterInstancer::InstanceFilter(const Rml:
 	Rml::Vector2f barrel;
 	const bool has_barrel = Barrel(properties, barrel);
 	return Rml::MakeShared<GameShaderFilter>(std::move(values), blur ? blur->GetNumericValue() : Rml::NumericValue(),
-		has_barrel, barrel);
+		has_barrel, barrel, &properties);
+}
+
+namespace {
+
+bool HasBarrel(const Rml::Element* element)
+{
+	return std::any_of(barrels.begin(), barrels.end(), [element](const Barrel& entry) { return entry.element == element; });
+}
+
+// The element around this one, or with `self` this one, whose picture is bent; null if none is.
+const Rml::Element* BentAround(const Rml::Element* element, bool self)
+{
+	if (!self)
+		element = element->GetParentNode();
+	while (element != nullptr && !HasBarrel(element))
+		element = element->GetParentNode();
+	return element;
+}
+
+bool IsInside(const Rml::Element* element, const Rml::Element* ancestor)
+{
+	while (element != nullptr && element != ancestor)
+		element = element->GetParentNode();
+	return element != nullptr;
+}
+
+// Whether the document of `a` is drawn over that of `b`: by z-index, then the later in the context.
+bool DocumentAbove(const Rml::Element* a, const Rml::Element* b)
+{
+	const Rml::Element* over = a->GetOwnerDocument();
+	const Rml::Element* under = b->GetOwnerDocument();
+	if (over == nullptr || under == nullptr || over == under)
+		return false;
+	if (over->GetZIndex() != under->GetZIndex())
+		return over->GetZIndex() > under->GetZIndex();
+	const Rml::Element* root = over->GetParentNode();
+	for (int i = 0; root != nullptr && i < root->GetNumChildren(); i++) {
+		const Rml::Element* document = root->GetChild(i);
+		if (document == over || document == under)
+			return document == under;
+	}
+	return false;
+}
+
+bool Covers(Rml::Element* element, Rml::Vector2f point)
+{
+	const Rml::Vector2f local = point - element->GetAbsoluteOffset(Rml::BoxArea::Border);
+	const Rml::Vector2f size = element->GetBox().GetSize(Rml::BoxArea::Border);
+	return local.x >= 0.0f && local.y >= 0.0f && local.x <= size.x && local.y <= size.y;
+}
+
+// The point of the element's content that shows at `point` of its picture, through all its barrels:
+// the last filter drew the picture, from what the one before it drew.
+Rml::Vector2f Bend(Rml::Element* element, Rml::Vector2f point)
+{
+	const Rml::Vector2f origin = element->GetAbsoluteOffset(Rml::BoxArea::Border);
+	const Rml::Vector2f size = element->GetBox().GetSize(Rml::BoxArea::Border);
+	for (auto entry = barrels.rbegin(); entry != barrels.rend(); ++entry) {
+		if (entry->element == element)
+			point = origin + BarrelSource(point - origin, size, entry->k);
+	}
+	return point;
+}
+
+} // namespace
+
+Rml::Rectanglei BarrelReads(Rml::Rectanglei region, Rml::Vector2f origin, Rml::Vector2f size, Rml::Vector2f k)
+{
+	if (size.x <= 0.0f || size.y <= 0.0f)
+		return region;
+	// In -1..1 across the box, as BarrelSource: each axis is scaled by a factor between those of the
+	// box's middle and of the region's furthest point from it.
+	const Rml::Vector2f low = (Rml::Vector2f(region.p0) - origin) / size * 2.0f - Rml::Vector2f(1.0f);
+	const Rml::Vector2f high = (Rml::Vector2f(region.p1) - origin) / size * 2.0f - Rml::Vector2f(1.0f);
+	const float far_x = std::max(std::abs(low.x), std::abs(high.x));
+	const float far_y = std::max(std::abs(low.y), std::abs(high.y));
+	const float r2 = far_x * far_x + far_y * far_y;
+	const auto axis = [r2](float lo, float hi, float k, float origin, float size, int& out_lo, int& out_hi) {
+		const float middle = 1.0f / (1.0f + k);
+		const float edge = (1.0f + k * r2) / (1.0f + k);
+		const auto [least, most] = std::minmax({lo * middle, lo * edge, hi * middle, hi * edge});
+		// One more pixel for the shader's own filtering between pixels.
+		out_lo = std::min(out_lo, int(std::floor(origin + (least * 0.5f + 0.5f) * size)) - 1);
+		out_hi = std::max(out_hi, int(std::ceil(origin + (most * 0.5f + 0.5f) * size)) + 1);
+	};
+	axis(low.x, high.x, k.x, origin.x, size.x, region.p0.x, region.p1.x);
+	axis(low.y, high.y, k.y, origin.y, size.y, region.p0.y, region.p1.y);
+	return region;
+}
+
+Rml::Vector2f PointerInside(const Rml::Element* element, bool in_own_picture, Rml::Vector2f point)
+{
+	if (barrels.empty())
+		return point;
+	const Rml::Element* bent = BentAround(element, in_own_picture);
+	if (bent == nullptr)
+		return point;
+	point = PointerInside(bent, false, point);
+	const auto entry = std::find_if(barrels.begin(), barrels.end(), [bent](const Barrel& entry) { return entry.element == bent; });
+	return Covers(entry->element, point) ? Bend(entry->element, point) : point;
 }
 
 Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2f point)
 {
-	if (barrel_elements.empty() || !filter_instancer)
+	if (barrels.empty())
 		return point;
 
-	struct Bend {
-		Rml::Element* element;
-		int depth;
-		Rml::Vector2f k;
-	};
-	std::vector<Bend> bends;
-	auto barrel_of = [](Rml::Element* element, Rml::Vector2f& k) {
-		// The element's `filter` now, not when it was compiled: a class change may have taken it off.
-		const Rml::Property* property = element->GetProperty(Rml::PropertyId::Filter);
-		if (property == nullptr || property->unit != Rml::Unit::FILTER)
-			return false;
-		const Rml::FiltersPtr& filters = property->value.GetReference<Rml::FiltersPtr>();
-		if (!filters)
-			return false;
-		for (const Rml::FilterDeclaration& declaration: filters->list) {
-			if (declaration.instancer == filter_instancer.get() && filter_instancer->Barrel(declaration.properties, k))
-				return true;
+	// Inward, one bent picture at a time: `around` is the one the point is in so far.
+	const Rml::Element* around = nullptr;
+	while (true) {
+		const Rml::Element* top = context->GetElementAtPoint(point);
+		Rml::Element* next = nullptr;
+		for (auto entry = barrels.rbegin(); entry != barrels.rend(); ++entry) {
+			Rml::Element* element = entry->element;
+			if (element->GetContext() != context || BentAround(element, false) != around || !element->IsVisible(true) ||
+				!Covers(element, point))
+				continue;
+			if (top != nullptr && IsInside(top, element)) {
+				next = element;
+				continue;
+			}
+			// An element that lets the pointer through (`pointer-events: none`) and is drawn over
+			// `top` has the pointer only where its picture shows one that does not.
+			if (top == nullptr || IsInside(element, top) || DocumentAbove(element, top)) {
+				const Rml::Element* shown = context->GetElementAtPoint(Bend(element, point));
+				if (shown != nullptr && IsInside(shown, element)) {
+					next = element;
+					break;
+				}
+			}
 		}
-		return false;
-	};
-	barrel_elements.erase(std::remove_if(barrel_elements.begin(), barrel_elements.end(), [&](const auto& observed) {
-		Rml::Element* element = observed.get();
-		Rml::Vector2f k;
-		if (element == nullptr || !barrel_of(element, k))
-			return true;
-		if (element->GetContext() == context && element->IsVisible(true)) {
-			int depth = 0;
-			for (const Rml::Element* parent = element->GetParentNode(); parent != nullptr; parent = parent->GetParentNode())
-				depth++;
-			bends.push_back({element, depth, k});
-		}
-		return false;
-	}), barrel_elements.end());
+		if (next == nullptr)
+			return point;
 
-	// An outer element's picture holds the inner one's: bend through the outer first.
-	std::stable_sort(bends.begin(), bends.end(), [](const Bend& a, const Bend& b) { return a.depth < b.depth; });
-	for (const Bend& bend: bends) {
-		const Rml::Vector2f origin = bend.element->GetAbsoluteOffset(Rml::BoxArea::Border);
-		const Rml::Vector2f size = bend.element->GetBox().GetSize(Rml::BoxArea::Border);
-		const Rml::Vector2f local = point - origin;
-		if (local.x < 0.0f || local.y < 0.0f || local.x > size.x || local.y > size.y)
-			continue;
-		point = origin + BarrelSource(local, size, bend.k);
+		const Rml::Vector2f bent = Bend(next, point);
+		// Something drawn over the picture where the bent point lies, beside the pointer: there is no
+		// point that reaches the picture's content, and the one under the pointer is nearest to it.
+		const Rml::Element* hit = context->GetElementAtPoint(bent);
+		if (hit != nullptr && !IsInside(hit, next) && !IsInside(next, hit) && !DocumentAbove(next, hit))
+			return point;
+		point = bent;
+		around = next;
 	}
-	return point;
 }
 
 void RegisterGameShaders()
@@ -369,7 +487,7 @@ void RegisterGameShaders()
 
 void ReleaseGameShaders()
 {
-	barrel_elements.clear();
+	barrels.clear();
 	decorator_instancer.reset();
 	filter_instancer.reset();
 }

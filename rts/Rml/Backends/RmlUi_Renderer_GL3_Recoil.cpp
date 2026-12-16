@@ -847,11 +847,13 @@ Shader::IProgramObject* RenderInterface_GL3_Recoil::GameProgram(const Rml::Strin
 	if (const auto it = game_programs.find(key); it != game_programs.end())
 		return it->second;
 
+	// Linking leaves no program in use.
+	UseProgram(ProgramId::None);
 	const std::string name = path + "#" + std::to_string(++game_program_count);
 	const std::string frag = std::string(filter ? game_shader_header_filter : game_shader_header_decorator) + source;
 	auto program = shaderHandler->CreateProgramObject("[Rml GameShaders]", name);
 	program->AttachShaderObject(shaderHandler->CreateShaderObject(filter ? shader_vert_passthrough : shader_vert_main, "", GL_VERTEX_SHADER));
-	program->AttachShaderObject(shaderHandler->CreateShaderObject(frag, "", GL_FRAGMENT_SHADER));
+	program->AttachShaderObject(shaderHandler->CreateShaderObjectFromSource(frag, GL_FRAGMENT_SHADER));
 	program->BindAttribLocations<Gfx::VA_TYPE_RML_VERTEX>();
 	program->Link();
 	if (!program->IsValid()) {
@@ -1089,6 +1091,11 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	glScissor(glstate_backup.scissor[0], glstate_backup.scissor[1], glstate_backup.scissor[2],
 			  glstate_backup.scissor[3]);
 
+	if (texture1_backup >= 0) {
+		glActiveTexture(GL_TEXTURE1);
+		glBindTexture(GL_TEXTURE_2D, GLuint(texture1_backup));
+		texture1_backup = -1;
+	}
 	glActiveTexture(glstate_backup.active_texture);
 
 	glClearStencil(glstate_backup.stencil_clear_value);
@@ -1548,9 +1555,11 @@ Rml::TextureHandle RenderInterface_GL3_Recoil::GenerateDistanceFieldTexture(Rml:
 	}
 
 	glBindTexture(GL_TEXTURE_2D, texture_id);
+	GLint unpack_alignment = 4;
+	glGetIntegerv(GL_UNPACK_ALIGNMENT, &unpack_alignment);
 	glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
 	glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, source_dimensions.x, source_dimensions.y, 0, GL_RED, GL_UNSIGNED_BYTE, source_data.data());
-	glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+	glPixelStorei(GL_UNPACK_ALIGNMENT, unpack_alignment);
 	glGenerateMipmap(GL_TEXTURE_2D);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -1654,9 +1663,11 @@ struct GameShaderValues
 	float dp = 1.0f;
 	Rml::Vector2f dimensions;
 	const RmlGui::GameShaderLive* live = nullptr;
-	// A filter's: its barrel, and its element (whose border box is u_rect while it lives).
-	Rml::Vector2f barrel;
+	// The element it draws in: where the pointer is bent, and a filter's u_rect (its border box).
 	Rml::ObserverPtr<Rml::Element> element;
+	// A filter's.
+	Rml::Vector2f barrel;
+	bool backdrop = false;
 };
 
 static void ReadGameShaderValues(GameShaderValues& out, const Rml::Dictionary& parameters)
@@ -1671,6 +1682,7 @@ static void ReadGameShaderValues(GameShaderValues& out, const Rml::Dictionary& p
 	out.dimensions = Rml::Get(parameters, "dimensions", Rml::Vector2f(0.f));
 	out.live = static_cast<const RmlGui::GameShaderLive*>(Rml::Get(parameters, "live", static_cast<void*>(nullptr)));
 	out.barrel = Rml::Get(parameters, "barrel", Rml::Vector2f(0.f));
+	out.backdrop = Rml::Get(parameters, "backdrop", false);
 	if (auto* element = static_cast<Rml::Element*>(Rml::Get(parameters, "element", static_cast<void*>(nullptr))))
 		out.element = element->GetObserverPtr();
 }
@@ -1682,9 +1694,9 @@ static void SetGameShaderUniforms(Shader::IProgramObject* program, const GameSha
 	program->SetUniform("u_size", size.x, size.y);
 	program->SetUniform("u_pointer", pointer.x, pointer.y);
 	program->SetUniform("u_dp", values.dp);
-	program->SetUniform4v("u_colors", RmlGui::GameShaderColors, &values.colors[0][0]);
+	program->UploadUniformArray4f("u_colors[0]", RmlGui::GameShaderColors, &values.colors[0][0]);
 	const float* params = (values.live && values.live->override_params) ? values.live->params.data() : values.params;
-	program->SetUniform1v("u_params", RmlGui::GameShaderParams, params);
+	program->UploadUniformArray1f("u_params[0]", RmlGui::GameShaderParams, params);
 }
 struct CompiledFilter
 {
@@ -1961,7 +1973,9 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 			program->SetUniformMatrix4x4(Uniform::Transform, false, transform.data());
 			program->SetUniform(Uniform::Translate, translation.x, translation.y);
 			const Rml::Vector2f origin = translation + geometry->lo;
-			SetGameShaderUniforms(program, shader.game, shader.game.dimensions, pointer - origin);
+			const Rml::Element* element = shader.game.element.get();
+			SetGameShaderUniforms(program, shader.game, shader.game.dimensions,
+				(element ? RmlGui::PointerInside(element, true, pointer) : pointer) - origin);
 
 			geometry->vao->Bind();
 			RenderProfile::AddDraw(GL_TRIANGLES, geometry->num_indices);
@@ -1992,6 +2006,40 @@ void RenderInterface_GL3_Recoil::BlitLayerToPostprocessPrimary(Rml::LayerHandle 
 	// Blit and resolve MSAA. Any active scissor state will restrict the size of the blit region.
 	glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, destination.width, destination.height,
 					  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+}
+
+// The same for a region wider than was drawn in: transparent where the layer holds nothing of this frame.
+void RenderInterface_GL3_Recoil::BlitLayerToPostprocessPrimary(Rml::LayerHandle layer_handle, Rml::Rectanglei region)
+{
+	SetScissor(region);
+	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetPostprocessPrimary().framebuffer);
+	glClear(GL_COLOR_BUFFER_BIT);
+
+	// The first layer is cleared whole.
+	const Rml::Rectanglei cleared =
+		(layer_handle > 0 && layer_handle < layer_cleared.size()) ? layer_cleared[layer_handle] : Rml::Rectanglei::MakeInvalid();
+	if (cleared.Valid()) {
+		const Rml::Rectanglei drawn = region.Intersect(cleared);
+		if (!drawn.Valid() || drawn.Width() <= 0 || drawn.Height() <= 0)
+			return;
+		SetScissor(drawn);
+	}
+	BlitLayerToPostprocessPrimary(layer_handle);
+	SetScissor(region);
+}
+
+// What the filters read of their input to draw `region`: more than that for one with a barrel.
+static Rml::Rectanglei FilterReads(Rml::Span<const Rml::CompiledFilterHandle> filter_handles, Rml::Rectanglei region, Rml::Vector2i viewport)
+{
+	const Rml::Rectanglei drawn = region;
+	for (size_t i = filter_handles.size(); i > 0; --i) {
+		const GameShaderValues& game = reinterpret_cast<const CompiledFilter*>(filter_handles[i - 1])->game;
+		Rml::Element* element = game.element.get();
+		if (element != nullptr && game.barrel != Rml::Vector2f(0.f))
+			region = RmlGui::BarrelReads(region, element->GetAbsoluteOffset(Rml::BoxArea::Border),
+				element->GetBox().GetSize(Rml::BoxArea::Border), game.barrel);
+	}
+	return region == drawn ? drawn : region.Intersect(Rml::Rectanglei::FromSize(viewport)).Join(drawn);
 }
 
 void RenderInterface_GL3_Recoil::RenderFilters(Rml::Span<const Rml::CompiledFilterHandle> filter_handles)
@@ -2129,15 +2177,20 @@ void RenderInterface_GL3_Recoil::RenderFilters(Rml::Span<const Rml::CompiledFilt
 				// The element's border box when it is known, else the region drawn.
 				Rml::Vector2f box_origin = Rml::Vector2f(rect.Position());
 				Rml::Vector2f box_size = Rml::Vector2f(rect.Size());
+				Rml::Vector2f inside = pointer;
 				if (Rml::Element* element = filter.game.element.get()) {
+					// A backdrop is drawn into the element's own picture, a filter draws that picture.
+					inside = RmlGui::PointerInside(element, filter.game.backdrop, pointer);
 					box_origin = element->GetAbsoluteOffset(Rml::BoxArea::Border);
 					box_size = element->GetBox().GetSize(Rml::BoxArea::Border);
 				}
 				program->SetUniform("u_rect", box_origin.x, box_origin.y, box_size.x, box_size.y);
 				program->SetUniform("u_barrel", filter.game.barrel.x, filter.game.barrel.y);
-				SetGameShaderUniforms(program, filter.game, box_size, pointer - box_origin);
+				SetGameShaderUniforms(program, filter.game, box_size, inside - box_origin);
 
 				glActiveTexture(GL_TEXTURE1);
+				if (texture1_backup < 0)
+					glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture1_backup);
 				Gfx::BindTexture(filter.sigma >= 0.5f ? blurred : source);
 				glActiveTexture(GL_TEXTURE0);
 				Gfx::BindTexture(source);
@@ -2167,6 +2220,8 @@ Rml::LayerHandle RenderInterface_GL3_Recoil::PushLayer()
 
 	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetLayer(layer_handle).framebuffer);
 	glClear(GL_COLOR_BUFFER_BIT);
+	layer_cleared.resize(std::max(layer_cleared.size(), size_t(layer_handle) + 1), Rml::Rectanglei::MakeInvalid());
+	layer_cleared[layer_handle] = scissor_state;
 
 	return layer_handle;
 }
@@ -2182,10 +2237,17 @@ void RenderInterface_GL3_Recoil::CompositeLayers(Rml::LayerHandle source_handle,
 	// Blit source layer to postprocessing buffer. Do this regardless of whether we actually have any filters to be
 	// applied, because we need to resolve the multi-sampled framebuffer in any case.
 	// @performance If we have BlendMode::Replace and no filters or mask then we can just blit directly to the destination.
-	BlitLayerToPostprocessPrimary(source_handle);
+	const Rml::Rectanglei drawn = scissor_state;
+	const Rml::Rectanglei read = drawn.Valid() ? FilterReads(filters, drawn, {viewport_width, viewport_height}) : drawn;
+	if (read == drawn)
+		BlitLayerToPostprocessPrimary(source_handle);
+	else
+		BlitLayerToPostprocessPrimary(source_handle, read);
 
 	// Render the filters, the PostprocessPrimary framebuffer is used for both input and output.
 	RenderFilters(filters);
+	if (read != drawn)
+		SetScissor(drawn);
 
 	// Render to the destination layer.
 	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetLayer(destination_handle).framebuffer);

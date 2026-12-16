@@ -1,16 +1,16 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
-//! The smallest menu that uses the engine's menu graphics: a shader-drawn panel and a curved
-//! screen (RCSS alone, `WasmMenu/menu.rcss`), and a render target the module draws each frame and
-//! an RmlUi `<texture flip="y">` shows, and a live game behind it (`BehindMenu=1`), if the archive
-//! has its start script. Copy it to start a game's menu. `run.py` checks it.
+//! The smallest menu that uses the engine's menu graphics: shader-drawn panels and a curved screen
+//! (RCSS alone, `WasmMenu/menu.rcss`), distance-field text, a render target the module draws each
+//! frame and an RmlUi `<texture flip="y">` shows, and a live game behind it (`BehindMenu=1`), if
+//! the archive has its start script. Copy it to start a game's menu. `run.py` checks it.
 
 use spring_sdk::{
     Menu, Result, Spring,
     module::Module,
     types::{
         gfx::{GfxSaveImageOptions, GfxTextureParams},
-        rml_ui::RmlDocumentShowOptions,
+        rml_ui::{RmlDocumentShowOptions, RmlFontFaceOptions},
     },
 };
 use std::{cell::Cell, rc::Rc};
@@ -79,9 +79,15 @@ fn log(spring: &mut Spring<'_, Menu>, text: &str) {
 
 impl Module<Menu> for Example {
     fn initialize(spring: &mut Spring<'_, Menu>) -> Result<Self> {
-        spring
-            .rml_ui()
-            .load_font_face("fonts/FreeSansBold.otf", true, None)?;
+        spring.rml_ui().load_font_face_with_options(
+            "fonts/FreeSansBold.otf",
+            RmlFontFaceOptions {
+                fallback: true,
+                weight: None,
+                face_index: 0,
+                distance_field: true,
+            },
+        )?;
         let context = spring
             .rml_ui()
             .create_context("menu-gfx-example")?

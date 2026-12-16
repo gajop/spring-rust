@@ -443,11 +443,13 @@ void RmlGui::Shutdown()
 
 bool RmlGui::LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field)
 {
+	if (!RmlInitialized())
+		return false;
 #ifndef HEADLESS
-	if (RmlInitialized() && state->fonts)
-		return state->fonts->LoadFace(file_path, face_index, fallback, weight, distance_field);
-#endif
+	return state->fonts->LoadFace(file_path, face_index, fallback, weight, distance_field);
+#else
 	return Rml::LoadFontFace(file_path, fallback, weight, face_index);
+#endif
 }
 
 void RmlGui::Reload()
@@ -929,17 +931,15 @@ void RmlGui::RenderFrame()
 			glGenQueries(3, queries);
 		glBeginQuery(GL_TIME_ELAPSED, queries[frame % 3]);
 	}
-	// For game shaders that follow the pointer, wherever its events went; bent, in each context,
-	// as its events are (PointerIn).
+	// For game shaders that follow the pointer, wherever its events went.
 	int pointer_x = 0, pointer_y = 0;
 	SDL_GetMouseState(&pointer_x, &pointer_y);
+	state->render_interface.SetPointer(pointer_x, pointer_y);
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
 	for (auto& context: std::ranges::reverse_view(state->contexts)) {
 		if (IsContextActive(context)) {
 			ScopedContextOwner ownerScope(context);
-			const Rml::Vector2f pointer = RmlGui::MapPointerThroughFilters(context, Rml::Vector2f(float(pointer_x), float(pointer_y)));
-			state->render_interface.SetPointer(pointer.x, pointer.y);
 			context->Render();
 		}
 	}

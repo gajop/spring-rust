@@ -7,6 +7,7 @@
 #include <RmlUi/Core/FontEngineInterface.h>
 
 #include <memory>
+#include <vector>
 
 namespace RmlGui {
 
@@ -20,8 +21,13 @@ enum class FontRendering {
 };
 
 // The RmlUi font engine: hands each face to RmlUi's own bitmap engine or to the distance-field
-// engine and routes every call for a face to the engine that holds it. A family is drawn by the
-// engine it was loaded into. Fallback faces go to both, so either kind of face finds missing glyphs.
+// engine and routes every call for a face to the engine that holds it. An element's text is drawn
+// with the face RmlUi would match to it among all of them, so one family may have faces of both
+// kinds; loading a bitmap face's file again as a distance-field face changes how that face is drawn
+// (the engine loads its own font, fonts/FreeSansBold.otf, as a bitmap). Fallback faces go to both, so either kind of face finds missing glyphs.
+//
+// Until a game loads a distance-field face, RmlUi's own engine does everything, and the bitmap
+// faces are only noted.
 class FontEngineSelect final : public Rml::FontEngineInterface {
 public:
 	FontEngineSelect(FontRendering rendering, DistanceFieldTextureMaker make_texture);
@@ -57,6 +63,31 @@ public:
 	void RegisterEffects() const;
 
 private:
+	// A face the bitmap engine loaded, by its file or, without one, its data (which RmlUi has the
+	// caller keep until it shuts down).
+	struct BitmapFace {
+		Rml::String file_name;
+		Rml::Span<const Rml::byte> data;
+		int face_index;
+		FaceStyle match; // its family empty for a file, whose family and style are the font's
+		bool fallback;
+	};
+	struct MatchedFace {
+		FaceStyle match;
+		bool distance_field;
+		Rml::String file_name; // empty for a face loaded from data
+		int face_index;
+	};
+	void AddBitmapFace(BitmapFace face);
+	// Reads what RmlUi's engine matches the face by, and hands its glyphs on if it is a fallback.
+	void ReadBitmapFace(const BitmapFace& face);
+
+	// Every face in the order they were loaded, once one is a distance-field face; until then the
+	// bitmap faces wait in `unread`.
+	std::vector<MatchedFace> faces;
+	std::vector<BitmapFace> unread;
+	bool has_distance_field = false;
+
 	FontRendering rendering;
 	std::unique_ptr<Rml::FontEngineInterface> bitmap;
 	std::unique_ptr<FontEngineDistanceField> distance_field;
