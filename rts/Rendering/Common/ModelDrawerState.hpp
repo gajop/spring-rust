@@ -12,6 +12,7 @@
 class CCamera;
 struct ISkyLight;
 class CMatrix44f;
+class ModelPieceBatch;
 
 namespace Shader {
 	struct IProgramObject;
@@ -115,6 +116,11 @@ public:
 		modelShader = modelShaders[shadowed + deferred * 2];
 	}
 	Shader::IProgramObject* ActiveShader() { return modelShader; }
+
+	/// Submits `batch` between Enable and Disable, with a variant of the active shader that
+	/// takes matrix and team color per instance; needs CanDrawPieceBatch
+	virtual bool CanDrawPieceBatch() const { return false; }
+	virtual void DrawPieceBatch(ModelPieceBatch& batch) const { assert(false); }
 public:
 	void SetupOpaqueDrawing(bool deferredPass) const;
 	void ResetOpaqueDrawing(bool deferredPass) const;
@@ -161,11 +167,20 @@ public:
 
 	void Enable(bool deferredPass, bool alphaPass) const override;
 	void Disable(bool deferredPass) const override;
+
+	bool CanDrawPieceBatch() const override;
+	void DrawPieceBatch(ModelPieceBatch& batch) const override;
 private:
+	void SetFrameUniforms(Shader::IProgramObject* shader) const;
+	Shader::IProgramObject* InstancedShader() const;
+
 	void SetNanoColor(const float4& color) const override;
 
 	void EnableTextures() const override;
 	void DisableTextures() const override;
+private:
+	// the same programs for a ModelPieceBatch; null where unsupported
+	std::array<Shader::IProgramObject*, MODEL_SHADER_COUNT> instancedShaders = {};
 };
 
 class CModelDrawerStateGL4 final : public IModelDrawerState {

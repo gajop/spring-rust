@@ -5,15 +5,33 @@ precision highp float;
 precision mediump float;
 #endif
 
+#ifdef SHADOWGEN_PROGRAM_INSTANCED
+	// ModelPieceBatch: the matrix of each piece is an attribute
+	in vec3 vertexPos;
+	in vec3 vertexNormal;
+	in vec4 vertexTexCoords;
+	in mat4 instanceMatrix;
+
+	#define MODEL_VIEW_MATRIX instanceMatrix
+	#define VERTEX_POS        vec4(vertexPos, 1.0)
+	#define VERTEX_NORMAL     vertexNormal
+	#define VERTEX_TEXCOORD   vec4(vertexTexCoords.st, 0.0, 1.0)
+#else
+	#define MODEL_VIEW_MATRIX gl_ModelViewMatrix
+	#define VERTEX_POS        gl_Vertex
+	#define VERTEX_NORMAL     gl_Normal
+	#define VERTEX_TEXCOORD   gl_MultiTexCoord0
+#endif
+
 void main() {
 	#if 0
-		mat3 normalMatrix = mat3(transpose(inverse(gl_ModelViewMatrix)));
+		mat3 normalMatrix = mat3(transpose(inverse(MODEL_VIEW_MATRIX)));
 	#else
-		mat3 normalMatrix = mat3(gl_ModelViewMatrix);
+		mat3 normalMatrix = mat3(MODEL_VIEW_MATRIX);
 	#endif
 
-	vec4 lightVertexPos = gl_ModelViewMatrix * gl_Vertex;
-	vec3 lightVertexNormal = normalize(normalMatrix * gl_Normal);
+	vec4 lightVertexPos = MODEL_VIEW_MATRIX * VERTEX_POS;
+	vec3 lightVertexNormal = normalize(normalMatrix * VERTEX_NORMAL);
 
 	float NdotL = clamp(dot(lightVertexNormal, vec3(0.0, 0.0, 1.0)), 0.0, 1.0);
 
@@ -27,6 +45,6 @@ void main() {
 
 	gl_Position = gl_ProjectionMatrix * lightVertexPos;
 
-	gl_ClipVertex  = gl_Vertex;
-	gl_TexCoord[0] = gl_MultiTexCoord0;
+	gl_ClipVertex  = VERTEX_POS;
+	gl_TexCoord[0] = VERTEX_TEXCOORD;
 }

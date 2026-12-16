@@ -8,6 +8,29 @@ varying vec3 cameraDir;
 varying float fogFactor;
 varying vec3 normalv;
 
+#if (INSTANCED == 1)
+	// ModelPieceBatch: the matrix and team color of each piece are attributes
+	attribute vec3 vertexPos;
+	attribute vec3 vertexNormal;
+	attribute vec4 vertexTexCoords;
+	attribute mat4 instanceMatrix;
+	attribute vec4 instanceColor;
+	varying vec4 teamColor;
+
+	#define MODEL_MATRIX  instanceMatrix
+	// rotation and uniform scale only; the fragment shader normalizes
+	#define NORMAL_MATRIX mat3(instanceMatrix[0].xyz, instanceMatrix[1].xyz, instanceMatrix[2].xyz)
+	#define VERTEX_POS    vec4(vertexPos, 1.0)
+	#define VERTEX_NORMAL vertexNormal
+	#define VERTEX_UV     vertexTexCoords.st
+#else
+	#define MODEL_MATRIX  gl_ModelViewMatrix
+	#define NORMAL_MATRIX gl_NormalMatrix
+	#define VERTEX_POS    gl_Vertex
+	#define VERTEX_NORMAL gl_Normal
+	#define VERTEX_UV     gl_MultiTexCoord0.st
+#endif
+
 #if (USE_SHADOWS == 1)
 	uniform mat4 shadowMatrix;
 	varying vec4 shadowVertexPos;
@@ -15,9 +38,9 @@ varying vec3 normalv;
 
 void main(void)
 {
-	normalv = gl_NormalMatrix * gl_Normal;
+	normalv = NORMAL_MATRIX * VERTEX_NORMAL;
 
-	gl_ClipVertex  = gl_ModelViewMatrix * gl_Vertex; // M (!)
+	gl_ClipVertex  = MODEL_MATRIX * VERTEX_POS; // M (!)
 	gl_Position    = gl_ProjectionMatrix * gl_ClipVertex;
 
 	vertexWorldPos = gl_ClipVertex;
@@ -31,7 +54,10 @@ void main(void)
 	shadowVertexPos.xy += vec2(0.5);
 #endif
 
-	gl_TexCoord[0].st = gl_MultiTexCoord0.st;
+	gl_TexCoord[0].st = VERTEX_UV;
+#if (INSTANCED == 1)
+	teamColor = instanceColor;
+#endif
 
 #if (DEFERRED_MODE == 0)
 	float fogCoord = length(cameraDir.xyz);

@@ -63,7 +63,8 @@ public:
 		SHADOWGEN_PROGRAM_MODEL_GL4  = 1,
 		SHADOWGEN_PROGRAM_MAP        = 2,
 		SHADOWGEN_PROGRAM_PROJECTILE = 3,
-		SHADOWGEN_PROGRAM_COUNT      = 4,
+		SHADOWGEN_PROGRAM_INSTANCED  = 4, ///< MODEL and PROJECTILE for a ModelPieceBatch; null where unsupported
+		SHADOWGEN_PROGRAM_COUNT      = 5,
 	};
 
 	enum ShadowMatrixType {

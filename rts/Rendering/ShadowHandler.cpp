@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "ShadowHandler.h"
+#include "Rendering/Models/ModelPieceBatch.h"
 #include "Rendering/SnapshotWorldRenderer.h"
 #include "System/SimRenderBridge.h"
 
@@ -247,12 +248,14 @@ void CShadowHandler::LoadShadowGenShaders()
 		"ShadowGenShaderProgModelGL4",
 		"ShadowGenshaderProgMap",
 		"ShadowGenshaderProgProjectileOpaque",
+		"ShadowGenShaderProgInstanced",
 	};
 	static const std::string shadowGenProgDefines[SHADOWGEN_PROGRAM_COUNT] = {
 		"#define SHADOWGEN_PROGRAM_MODEL\n",
 		"#define SHADOWGEN_PROGRAM_MODEL_GL4\n",
 		"#define SHADOWGEN_PROGRAM_MAP\n",
 		"#define SHADOWGEN_PROGRAM_PROJ_OPAQ\n",
+		"#define SHADOWGEN_PROGRAM_INSTANCED\n",
 	};
 
 	// #version has to be added here because it is conditional
@@ -272,10 +275,15 @@ void CShadowHandler::LoadShadowGenShaders()
 		if (i == SHADOWGEN_PROGRAM_MAP)
 			continue; //special path
 
+		if (i == SHADOWGEN_PROGRAM_INSTANCED && !ModelPieceBatch::Supported())
+			continue;
+
 		Shader::IProgramObject* po = sh->CreateProgramObject("[ShadowHandler]", shadowGenProgHandles[i] + "GLSL");
 
 		po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenVertProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_VERTEX_SHADER));
 		po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[1] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
+		if (i == SHADOWGEN_PROGRAM_INSTANCED)
+			ModelPieceBatch::BindAttribs(po);
 
 		po->Link();
 		po->Enable();
