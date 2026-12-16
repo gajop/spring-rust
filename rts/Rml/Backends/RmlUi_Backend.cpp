@@ -443,11 +443,13 @@ void RmlGui::Shutdown()
 
 bool RmlGui::LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field)
 {
+	if (!RmlInitialized())
+		return false;
 #ifndef HEADLESS
-	if (RmlInitialized() && state->fonts)
-		return state->fonts->LoadFace(file_path, face_index, fallback, weight, distance_field);
-#endif
+	return state->fonts->LoadFace(file_path, face_index, fallback, weight, distance_field);
+#else
 	return Rml::LoadFontFace(file_path, fallback, weight, face_index);
+#endif
 }
 
 void RmlGui::Reload()
