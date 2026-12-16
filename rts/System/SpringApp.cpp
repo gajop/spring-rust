@@ -866,9 +866,10 @@ void SpringApp::Reload(const std::string script)
 	LuaOpenGL::Init();
 	// parsed engine texture names and the GL objects native and Wasm modules made
 	// belong to the match that just ended; its modules are unloaded by now, and the
-	// next match must neither resolve a name to them nor keep their video memory
+	// next match must neither resolve a name to them nor keep their video memory.
+	// The menu's module lives on, and so does what it made.
 	LuaOpenGLUtils::ResetState();
-	CleanupNativeGfxResources();
+	CleanupNativeGfxResources(true);
 	shaderHandler->GetShaderCache().Release();
 	CFontTexture::ClearTransientCaches();
 

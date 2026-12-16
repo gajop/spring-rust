@@ -6,6 +6,7 @@
 
 #include "Rendering/RenderProfile.h"
 #include "NativeInterface/GfxLifecycle.h"
+#include "NativeInterface/ModuleCaller.h"
 
 #include <algorithm>
 #include <bitset>
@@ -117,6 +118,8 @@ static const Error OPERATION_FAILED_ERROR = {
 	.message = "Graphics operation failed",
 };
 
+// Each object below remembers as it is made whether the menu's module made it (menuOwned): those
+// outlast the match that SpringApp::Reload ends, as the menu's module does.
 struct NativeTexture {
 	GLuint id = 0;
 	GLuint fbo = 0;
@@ -136,6 +139,7 @@ struct NativeTexture {
 	GLenum compareFunc = GL_NONE;
 	GLfloat lodBias = 0.0f;
 	GLfloat aniso = 0.0f;
+	bool menuOwned = CalledByMenuModule();
 };
 
 struct NativeShaderObject {
@@ -146,6 +150,7 @@ struct NativeShaderObject {
 struct NativeShaderProgram {
 	GLuint id = 0;
 	std::vector<NativeShaderObject> objects;
+	bool menuOwned = CalledByMenuModule();
 };
 
 struct NativeRBO {
@@ -155,6 +160,7 @@ struct NativeRBO {
 	GLsizei xsize = 0;
 	GLsizei ysize = 0;
 	GLsizei samples = 0;
+	bool menuOwned = CalledByMenuModule();
 };
 
 struct NativeFBO {
@@ -162,6 +168,7 @@ struct NativeFBO {
 	GLenum target = GL_FRAMEBUFFER_EXT;
 	GLsizei xsize = 0;
 	GLsizei ysize = 0;
+	bool menuOwned = CalledByMenuModule();
 };
 
 struct NativeVBOAttribute {
@@ -187,6 +194,7 @@ struct NativeVBO {
 	uint32_t primitiveRestartIndex = ~0u;
 	std::vector<NativeVBOAttribute> attributes;
 	std::vector<uint8_t> shadow;
+	bool menuOwned = CalledByMenuModule();
 };
 
 struct NativeVAO {
@@ -197,15 +205,25 @@ struct NativeVAO {
 	uint32_t indexVBO = 0;
 	uint32_t baseInstance = 0;
 	std::vector<SDrawElementsIndirectCommand> submissions;
+	bool menuOwned = CalledByMenuModule();
 };
 
 static std::unordered_map<std::string, NativeTexture> nativeTextures;
 static std::unordered_map<std::string, size_t> nativeAtlasMap;
-static std::vector<CTextureAtlas> nativeAtlases;
-static std::unordered_map<uint32_t, GLuint> nativeDisplayLists;
+struct NativeAtlas {
+	CTextureAtlas atlas;
+	bool menuOwned = CalledByMenuModule();
+};
+static std::vector<NativeAtlas> nativeAtlases;
+struct NativeDisplayList {
+	GLuint id = 0;
+	bool menuOwned = CalledByMenuModule();
+};
+static std::unordered_map<uint32_t, NativeDisplayList> nativeDisplayLists;
 struct NativeQuery {
 	GLuint id = 0;
 	GLenum target = GL_SAMPLES_PASSED;
+	bool menuOwned = CalledByMenuModule();
 };
 static std::unordered_map<uint32_t, NativeQuery> nativeQueries;
 static std::unordered_map<uint32_t, NativeShaderProgram> nativeShaders;
@@ -213,7 +231,11 @@ static std::unordered_map<uint32_t, NativeRBO> nativeRBOs;
 static std::unordered_map<uint32_t, NativeFBO> nativeFBOs;
 static std::unordered_map<uint32_t, NativeVAO> nativeVAOs;
 static std::unordered_map<uint32_t, NativeVBO> nativeVBOs;
-static std::unordered_map<uint32_t, std::shared_ptr<CglFont>> nativeFonts;
+struct NativeFont {
+	std::shared_ptr<CglFont> font;
+	bool menuOwned = CalledByMenuModule();
+};
+static std::unordered_map<uint32_t, NativeFont> nativeFonts;
 static uint32_t nativeTextureCounter = 0;
 static std::bitset<CGlobalRendering::MAX_TEXTURE_UNITS> depthCompareUnits;
 static uint32_t nativeAtlasCounter = 0;
@@ -223,6 +245,7 @@ struct NativeFence {
 	GLsync sync = nullptr;
 	bool flushed = false;
 	bool signaled = false;
+	bool menuOwned = CalledByMenuModule();
 };
 static std::unordered_map<uint32_t, NativeFence> nativeFences;
 static uint32_t nativeFenceCounter = 0;
@@ -230,6 +253,7 @@ struct NativeReadback {
 	GLuint id = 0;
 	uint32_t bytes = 0;
 	const uint8_t* mapped = nullptr;
+	bool menuOwned = CalledByMenuModule();
 };
 static std::unordered_map<uint32_t, NativeReadback> nativeReadbacks;
 static uint32_t nativeReadbackCounter = 0;
@@ -254,7 +278,7 @@ extern "C" bool GetNativeGfxDisplayList(uint32_t id, uint32_t* glID)
 		return false;
 
 	if (glID != nullptr)
-		*glID = it->second;
+		*glID = it->second.id;
 	return true;
 }
 
@@ -527,7 +551,7 @@ static CTextureAtlas* GetNativeAtlas(const char* name)
 		return nullptr;
 
 	const auto it = nativeAtlasMap.find(name);
-	return (it != nativeAtlasMap.end()) ? &nativeAtlases[it->second] : nullptr;
+	return (it != nativeAtlasMap.end()) ? &nativeAtlases[it->second].atlas : nullptr;
 }
 
 struct ResolvedTexture {
@@ -628,7 +652,7 @@ static bool DeleteNativeAtlas(const char* name)
 
 	const size_t index = it->second;
 	if (index != nativeAtlases.size() - 1) {
-		nativeAtlasMap[nativeAtlases.back().GetName()] = index;
+		nativeAtlasMap[nativeAtlases.back().atlas.GetName()] = index;
 		std::swap(nativeAtlases[index], nativeAtlases.back());
 	}
 
@@ -4198,7 +4222,7 @@ static void CreateTextureAtlas(const GfxCreateTextureAtlasQuery* query, GfxStrin
 
 	const int allocType = std::clamp(query->allocType, static_cast<int>(CTextureAtlas::ATLAS_ALLOC_LEGACY), static_cast<int>(CTextureAtlas::ATLAS_ALLOC_ROW));
 	stringResult = "*native" + std::to_string(++nativeAtlasCounter);
-	nativeAtlases.emplace_back(CTextureAtlas(allocType, query->xsize, query->ysize, stringResult));
+	nativeAtlases.push_back({.atlas = CTextureAtlas(allocType, query->xsize, query->ysize, stringResult)});
 	nativeAtlasMap[stringResult] = nativeAtlases.size() - 1;
 	result->value = stringResult.c_str();
 }
@@ -4371,7 +4395,7 @@ static void CreateList(const GfxCallbackQuery* query, GfxUIntResult* result)
 	glEndList();
 
 	result->value = ++nativeDisplayListCounter;
-	nativeDisplayLists[result->value] = list;
+	nativeDisplayLists[result->value] = {.id = list};
 }
 
 static void CallList(const GfxUIntQuery* query, GfxEmptyResult* result)
@@ -4384,8 +4408,8 @@ static void CallList(const GfxUIntQuery* query, GfxEmptyResult* result)
 		return;
 	}
 
-	RenderProfile::AddDisplayList(it->second);
-	glCallList(it->second);
+	RenderProfile::AddDisplayList(it->second.id);
+	glCallList(it->second.id);
 }
 
 static void DeleteList(const GfxUIntQuery* query, GfxEmptyResult* result)
@@ -4396,8 +4420,8 @@ static void DeleteList(const GfxUIntQuery* query, GfxEmptyResult* result)
 	if (it == nativeDisplayLists.end())
 		return;
 
-	RenderProfile::DeleteDisplayList(it->second);
-	glDeleteLists(it->second, 1);
+	RenderProfile::DeleteDisplayList(it->second.id);
+	glDeleteLists(it->second.id, 1);
 	nativeDisplayLists.erase(it);
 }
 
@@ -4754,7 +4778,7 @@ static bool FontReady(GfxEmptyResult* result)
 static CglFont* GetNativeFont(uint32_t fontID)
 {
 	const auto it = nativeFonts.find(fontID);
-	return (it != nativeFonts.end()) ? it->second.get() : nullptr;
+	return (it != nativeFonts.end()) ? it->second.font.get() : nullptr;
 }
 
 static void BeginText(const GfxBoolQuery* query, GfxEmptyResult* result)
@@ -4878,7 +4902,7 @@ static void LoadFont(const GfxLoadFontQuery* query, GfxFontResult* result)
 	}
 
 	const uint32_t fontID = ++nativeFontCounter;
-	nativeFonts[fontID] = std::move(loadedFont);
+	nativeFonts[fontID] = {.font = std::move(loadedFont)};
 	result->fontID = fontID;
 }
 
@@ -5787,8 +5811,8 @@ static void DrawListAtUnit(const GfxDrawListAtUnitQuery* query, GfxEmptyResult* 
 		glTranslatef(drawPos.x, drawPos.y, drawPos.z);
 		glRotatef(query->degrees, query->rot.x, query->rot.y, query->rot.z);
 		glScalef(query->scale.x, query->scale.y, query->scale.z);
-		RenderProfile::AddDisplayList(listIt->second);
-		glCallList(listIt->second);
+		RenderProfile::AddDisplayList(listIt->second.id);
+		glCallList(listIt->second.id);
 		glPopMatrix();
 		return;
 	}
@@ -5803,8 +5827,8 @@ static void DrawListAtUnit(const GfxDrawListAtUnitQuery* query, GfxEmptyResult* 
 	glTranslatef(drawPos.x, drawPos.y, drawPos.z);
 	glRotatef(query->degrees, query->rot.x, query->rot.y, query->rot.z);
 	glScalef(query->scale.x, query->scale.y, query->scale.z);
-	RenderProfile::AddDisplayList(listIt->second);
-	glCallList(listIt->second);
+	RenderProfile::AddDisplayList(listIt->second.id);
+	glCallList(listIt->second.id);
 	glPopMatrix();
 }
 
@@ -5997,7 +6021,7 @@ static void Billboard(const GfxEmptyQuery*, GfxEmptyResult* result)
 
 } // namespace
 
-void CleanupNativeGfxResources()
+void CleanupNativeGfxResources(bool keepMenuResources)
 {
 	for (size_t unit = 0; unit < depthCompareUnits.size(); ++unit) {
 		if (depthCompareUnits.test(unit))
@@ -6008,44 +6032,46 @@ void CleanupNativeGfxResources()
 	}
 	depthCompareUnits.reset();
 
+	const auto clean = [keepMenuResources](auto& objects, auto&& destroy) {
+		std::erase_if(objects, [&](auto& entry) {
+			if (keepMenuResources && entry.second.menuOwned)
+				return false;
+			destroy(entry.second);
+			return true;
+		});
+	};
+	const auto destructor = [](auto&) {};
+
 	// VAOs reference VBOs; neither may survive the context. Model VBO wrappers
 	// borrow their buffer and destroy only the buffers they actually own.
-	nativeVAOs.clear();
-	nativeVBOs.clear();
-	nativeFonts.clear();
-	nativeAtlases.clear();
+	clean(nativeVAOs, destructor);
+	// ... and those model buffers go with the match, whoever wraps them
+	std::erase_if(nativeVBOs, [](const auto& entry) { return entry.second.vbo != entry.second.owned.get(); });
+	clean(nativeVBOs, destructor);
+	clean(nativeFonts, destructor);
+
+	std::erase_if(nativeAtlases, [&](const NativeAtlas& entry) { return !keepMenuResources || !entry.menuOwned; });
 	nativeAtlasMap.clear();
-	for (auto& [name, texture]: nativeTextures)
-		DeleteNativeTexture(texture);
-	nativeTextures.clear();
-	for (auto& [id, program]: nativeShaders)
-		DeleteShaderProgram(program);
-	nativeShaders.clear();
+	for (size_t i = 0; i < nativeAtlases.size(); ++i)
+		nativeAtlasMap[nativeAtlases[i].atlas.GetName()] = i;
+
+	clean(nativeTextures, [](NativeTexture& texture) { DeleteNativeTexture(texture); });
+	clean(nativeShaders, [](NativeShaderProgram& program) { DeleteShaderProgram(program); });
 	activeNativeShader = 0;
-	for (auto& [id, object]: nativeRBOs)
-		glDeleteRenderbuffersEXT(1, &object.id);
-	nativeRBOs.clear();
-	for (auto& [id, object]: nativeFBOs)
-		glDeleteFramebuffersEXT(1, &object.id);
-	nativeFBOs.clear();
-	for (auto& [id, list]: nativeDisplayLists) {
-		RenderProfile::DeleteDisplayList(list);
-		glDeleteLists(list, 1);
-	}
-	nativeDisplayLists.clear();
-	for (auto& [id, query]: nativeQueries)
-		glDeleteQueries(1, &query.id);
-	nativeQueries.clear();
-	for (auto& [id, fence]: nativeFences)
-		glDeleteSync(fence.sync);
-	nativeFences.clear();
-	for (auto& [id, readback]: nativeReadbacks) {
+	clean(nativeRBOs, [](NativeRBO& object) { glDeleteRenderbuffersEXT(1, &object.id); });
+	clean(nativeFBOs, [](NativeFBO& object) { glDeleteFramebuffersEXT(1, &object.id); });
+	clean(nativeDisplayLists, [](NativeDisplayList& list) {
+		RenderProfile::DeleteDisplayList(list.id);
+		glDeleteLists(list.id, 1);
+	});
+	clean(nativeQueries, [](NativeQuery& query) { glDeleteQueries(1, &query.id); });
+	clean(nativeFences, [](NativeFence& fence) { glDeleteSync(fence.sync); });
+	clean(nativeReadbacks, [](NativeReadback& readback) {
 		glBindBuffer(GL_COPY_WRITE_BUFFER, readback.id);
 		glUnmapBuffer(GL_COPY_WRITE_BUFFER);
 		glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
 		glDeleteBuffers(1, &readback.id);
-	}
-	nativeReadbacks.clear();
+	});
 }
 
 using spring::frame_stage::ProfiledHostCall;

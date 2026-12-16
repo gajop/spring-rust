@@ -37,6 +37,9 @@ public:
 	const std::string& GetMenuName() const { return menuArchive; }
 	/// The menu archive, also while the controller constructs and its module first loads.
 	static const std::string& ActiveArchive();
+	/// The menu archive's `gameDataId`, read once: the menu's module keeps its own data directory
+	/// whatever game is being set up, loaded or run, without touching that game's set-up.
+	static const std::string& ActiveGameDataId();
 
 	bool HasWasmMenu() const;
 	void DispatchWasmActivateGame();

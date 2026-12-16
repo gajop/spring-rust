@@ -15,6 +15,7 @@
 #include "Rml/Backends/RmlUi_Backend.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
+#include "System/FileSystem/ArchiveScanner.h"
 #include "System/FileSystem/VFSHandler.h"
 #include "System/SafeUtil.h"
 #include "System/Log/ILog.h"
@@ -32,8 +33,10 @@ CONFIG(bool, RequireLuaMenu).defaultValue(false).description("When a menu archiv
 
 CLuaMenuController* luaMenuController = nullptr;
 static std::string activeMenuArchive;
+static std::string activeMenuGameDataId;
 
 const std::string& CLuaMenuController::ActiveArchive() { return activeMenuArchive; }
+const std::string& CLuaMenuController::ActiveGameDataId() { return activeMenuGameDataId; }
 
 
 CLuaMenuController::CLuaMenuController(const std::string& menuName)
@@ -48,6 +51,7 @@ CLuaMenuController::CLuaMenuController(const std::string& menuName)
 		return;
 
 	activeMenuArchive = menuArchive;
+	activeMenuGameDataId = archiveScanner->GetArchiveData(menuArchive).GetGameDataId();
 	Reset();
 	CLuaMenu::LoadFreeHandler();
 }

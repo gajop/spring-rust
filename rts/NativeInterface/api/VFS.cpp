@@ -11,6 +11,7 @@
 #include "System/FileSystem/FileSystem.h"
 #include "System/Info.h"
 #include "Game/GameSetup.h"
+#include "NativeInterface/ModuleCaller.h"
 #include "Menu/LuaMenuController.h"
 #include "Map/ReadMap.h"
 #include "Map/BaseGroundDrawer.h"
@@ -881,9 +882,12 @@ static void NativeCreateDir(const CreateDirQuery* query, CreateDirResult* result
 	result->error = nullptr;
 }
 
-/// The running game's id, from its archive: the game's in a match, the menu's in the menu. Nothing a
-/// module passes has a part in it.
+/// The caller's id, from its archive: the menu's for the menu's module, the running game's for any
+/// other. Nothing a module passes has a part in it. The menu may call while a thread sets up the
+/// game behind it, so its answer must not read `gameSetup`.
 static std::string GameDataId() {
+	if (CalledByMenuModule())
+		return CLuaMenuController::ActiveGameDataId();
 	if (archiveScanner == nullptr)
 		return "";
 	const std::string archive = (gameSetup != nullptr && !gameSetup->modName.empty()) ? gameSetup->modName : CLuaMenuController::ActiveArchive();
@@ -892,12 +896,18 @@ static std::string GameDataId() {
 	return archiveScanner->GetArchiveData(archive).GetGameDataId();
 }
 
+/// A replay changes nothing a game keeps. A game behind the menu is never one, and its set-up may be
+/// in another thread's hands (see GameDataId).
+static bool GameDataReadOnly() {
+	return !CLuaMenuController::GameBehindMenu() && gameSetup != nullptr && gameSetup->hostDemo;
+}
+
 static GameData::Sandbox GameDataSandbox() {
 	// A launcher may keep game data where an update does not replace it. The environment is the
 	// launcher's: no module can set it.
 	const char* base = std::getenv("SPRING_GAME_DATA_BASE");
 	return GameData::Sandbox((base != nullptr && base[0] != '\0') ? std::string(base) : dataDirLocater.GetWriteDirPath(),
-		GameDataId(), gameSetup != nullptr && gameSetup->hostDemo);
+		GameDataId(), GameDataReadOnly());
 }
 
 /// The refusal for the caller: a code and words with no paths. The log's line has neither the
