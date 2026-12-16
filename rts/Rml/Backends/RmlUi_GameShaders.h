@@ -28,7 +28,9 @@
 // `barrel kx ky` on a `filter` declares that the shader bends the element's picture: the content
 // shown at a point comes from `BarrelSource` of that point (the shader calls `rml_barrel`, the
 // same formula). The pointer the element's content is hit-tested with, and the `u_pointer` of
-// shaders inside it, are bent the same way, so clicks land on what is seen.
+// shaders inside it, are bent the same way, so clicks land on what is seen. Only what is inside the
+// element is in that picture: elements beside it or over it are not bent, and neither is anything
+// by a shader that did not compile. (A `backdrop-filter` bends only the view behind the element.)
 namespace RmlGui {
 
 static constexpr int GameShaderColors = 4;
@@ -83,9 +85,16 @@ inline Rml::Vector2f BarrelSource(Rml::Vector2f local, Rml::Vector2f size, Rml::
 	return {(bent.x * 0.5f + 0.5f) * size.x, (bent.y * 0.5f + 0.5f) * size.y};
 }
 
-// The point in `context` (window pixels) whose content shows at `window_point`, through every
-// `glsl` filter with a barrel in it (outermost first). The point itself when there is none.
+// The window pixels a shader with barrel `k` on the box at `origin` reads to draw `region`.
+Rml::Rectanglei BarrelReads(Rml::Rectanglei region, Rml::Vector2f origin, Rml::Vector2f size, Rml::Vector2f k);
+
+// The point to hit-test `context` at for a pointer at `window_point`: bent through the barrels of
+// the picture that shows there, the outermost first. The point itself where none does.
 Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2f window_point);
+
+// The pointer as a shader drawn in `element` sees it: bent by the barrels of the elements around it
+// and, if the shader draws into the element's own picture (all but its `filter` do), its own.
+Rml::Vector2f PointerInside(const Rml::Element* element, bool in_own_picture, Rml::Vector2f window_point);
 
 // Registers `glsl` as a decorator and a filter; the instancers live until `ReleaseGameShaders`.
 void RegisterGameShaders();
