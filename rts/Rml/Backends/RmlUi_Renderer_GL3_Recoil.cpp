@@ -796,6 +796,9 @@ static bool CreateShaders(ProgramData& data)
 			const char* fmt = "RMLUI Shader '%s' (vert: '%s' frag: '%s') compilation error: %s";
 			LOG_L(L_ERROR, fmt, program->GetName().c_str(), vert_def.name_str, frag_def.name_str,
 				  program->GetLog().c_str());
+			// Only distance-field text needs it: the rest of the interface goes on without.
+			if (def.id == ProgramId::DistanceText)
+				continue;
 			return false;
 		}
 
@@ -821,6 +824,9 @@ RenderInterface_GL3_Recoil::RenderInterface_GL3_Recoil()
 		Rml::Mesh mesh;
 		Rml::MeshUtilities::GenerateQuad(mesh, Rml::Vector2f(-1), Rml::Vector2f(2), {});
 		fullscreen_quad_geometry = RenderInterface_GL3_Recoil::CompileGeometry(mesh.vertices, mesh.indices);
+	}
+	else {
+		shaderHandler->ReleaseProgramObjects("[Rml RenderInterface]");
 	}
 }
 
@@ -2375,12 +2381,12 @@ void RenderInterface_GL3_Recoil::SubmitTransformUniform(Rml::Vector2f translatio
 
 RenderInterface_GL3_Recoil::operator bool() const
 {
-	bool result = true;
-	for (auto i = 1; i < (int) ProgramId::Count; i++) {
-		auto prog = program_data->programs[(ProgramId) i];
-		result = result && prog != nullptr && prog->IsValid();
-	}
-	return result;
+	return program_data != nullptr; // set once every program it needs has linked
+}
+
+bool RenderInterface_GL3_Recoil::CanDrawDistanceFields() const
+{
+	return program_data != nullptr && program_data->programs[ProgramId::DistanceText] != nullptr;
 }
 
 RenderInterface_GL3_Recoil::RenderLayerStack::RenderLayerStack()
