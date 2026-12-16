@@ -1,6 +1,6 @@
 {
-  "total": 1456,
-  "executable_total": 1456,
+  "total": 1458,
+  "executable_total": 1458,
   "verified_total": 0,
   "production_import_total": 1149,
   "by_class": {
@@ -10,9 +10,9 @@
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
     "variable-input-borrowed": 206,
-    "variable-input-borrowed-mixed-fixed": 17,
+    "variable-input-borrowed-mixed-fixed": 18,
     "variable-input-nested-adapted": 28,
-    "variable-io-borrowed-input-caller-owned-output": 56,
+    "variable-io-borrowed-input-caller-owned-output": 57,
     "variable-output-caller-owned": 93
   },
   "executable": [
@@ -18050,6 +18050,22 @@
     },
     {
       "module": "rml_ui",
+      "function": "LoadFontFaceWithOptions",
+      "import_module": "spring:rml-ui",
+      "import_name": "load-font-face-with-options",
+      "class": "variable-input-borrowed-mixed-fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 26,
+      "production_visibility_environment_mask": 58,
+      "production_environment_mask": 26,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "rml_ui",
       "function": "RegiserEventType",
       "import_module": "spring:rml-ui",
       "import_name": "regiser-event-type",
@@ -18953,6 +18969,22 @@
       "verified": false,
       "parity_level": "untested",
       "grandfathered": true,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 127,
+      "production_visibility_environment_mask": 127,
+      "production_environment_mask": 127,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "vfs",
+      "function": "ReadLuaTable",
+      "import_module": "spring:vfs",
+      "import_name": "read-lua-table",
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
       "production_import_allowed": false,
       "production_process_safe": true,
       "production_sync_environment_mask": 127,

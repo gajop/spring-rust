@@ -15900,6 +15900,6 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(223u >= 0u, "generated borrowed Core callback count");
+static_assert(224u >= 0u, "generated borrowed Core callback count");
 
 } // namespace recoil::wasm::core::generated

@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1456
+- callouts: 1458
 
 ## Modules
 
@@ -48,8 +48,8 @@
 | `ground_decals` | 31 |
 | `system_control` | 22 |
 | `profiling` | 12 |
-| `rml_ui` | 184 |
-| `vfs` | 60 |
+| `rml_ui` | 185 |
+| `vfs` | 61 |
 | `unsynced_read` | 20 |
 | `team_control` | 15 |
 | `unit_control` | 92 |
@@ -1396,6 +1396,7 @@
 | `GetVersion` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `IsReady` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `LoadFontFace` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
+| `LoadFontFaceWithOptions` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `RegiserEventType` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `RegisterEventType` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `RemoveContext` | i64->i64 |  | x |  | x | x | unsynced-only | fixed |
@@ -1458,6 +1459,7 @@
 | `PackU8` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
 | `ReadFile` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
 | `ReadFileAsString` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
+| `ReadLuaTable` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
 | `ScanAllDirs` | i32->i32 |  |  |  |  | x | unsynced-only | fixed |
 | `SetMapSquareTexture` | i32,i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `SubDirs` | i32,i32,i32->i32 | x | x | x | x | x | synced-visible | dynamic-output-caller-owned |

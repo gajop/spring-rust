@@ -6495,5 +6495,5 @@ pub mod borrowed {
     }
 
 #[doc(hidden)]
-    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 223;
+    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 224;
 }
