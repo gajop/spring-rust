@@ -199,9 +199,9 @@ a reload or restart replaces it, and `Spring.Start` leaves it running beside the
 the game's own loading screen is shown instead, and the menu's documents and module get no input
 until it has loaded.
 
-While the game is being set up, before loading starts, calls about the replay, team colours, the
-team scope (`CallAsTeam`), mounted archives, the list of AIs and the window's geometry return a
-"not available" error, and settings written then take effect when the set-up is done.
+While the game is being set up, before loading starts, calls about the replay, the start script's
+options, teams and players, team colours, the team scope (`CallAsTeam`), mounted archives, the list
+of AIs and the window's geometry return a "not available" error, and settings written then take effect when the set-up is done.
 Quitting or starting again in that time waits until the set-up is done, which can take seconds for a
 large game read for the first time.
 See [start script format]({{% ref "/articles/start-script-format" %}}).

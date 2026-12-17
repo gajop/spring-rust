@@ -5,6 +5,7 @@
 #include "NativeInterface/WasmUiVisibility.h"
 #include "NativeInterface/WasmSyncedContext.h"
 #include "Game/GameSetup.h"
+#include "Game/LoadScreen.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -53,7 +54,9 @@ static const Error INVALID_ALLY_TEAM_ERROR = { .code = native_error::InvalidArgu
 static const Error INVALID_PLAYER_ERROR = { .code = native_error::InvalidArgument, .message = "Invalid player ID" };
 static const Error NOT_READY_ERROR = { .code = native_error::NotAvailable, .message = "Team system not ready" };
 
-static bool IsReady() { return (gs != nullptr); }
+// Not while a thread sets the game up: it fills the teams and players (CGlobalSynced::LoadFromSetup,
+// CGlobalUnsynced::LoadFromSetup) that a menu or an intro on the main thread may ask about.
+static bool IsReady() { return (gs != nullptr) && !CLoadScreen::GameSetupThreadRunning(); }
 
 static bool IsPlayerVisible(const CPlayer* player)
 {
