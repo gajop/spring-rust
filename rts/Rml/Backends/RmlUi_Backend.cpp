@@ -34,9 +34,9 @@
 #include <RmlUi/Debugger.h>
 #include <SDL.h>
 #include <algorithm>
-#include <cmath>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <tracy/Tracy.hpp>
 #include <unordered_map>
 #include <unordered_set>
@@ -1029,12 +1029,15 @@ void RmlGui::PresentFrame()
 	RMLUI_FrameMark;
 }
 
-// The window point a context hit-tests: bent through its `glsl` filters with a barrel, so a
-// click lands on what the bent picture shows there (RmlUi_GameShaders.h).
-static Rml::Vector2i PointerIn(const Rml::Context* context, int x, int y)
+// The point a context hit-tests: bent through its `glsl` filters with a barrel, so a click lands on
+// what the bent picture shows there (RmlUi_GameShaders.h). None where it cannot be given the
+// pointer: the pointer is then taken off the context.
+static std::optional<Rml::Vector2i> PointerIn(Rml::Context* context, int x, int y)
 {
-	const Rml::Vector2f point = RmlGui::MapPointerThroughFilters(context, Rml::Vector2f(float(x), float(y)));
-	return Rml::Vector2i(int(std::lround(point.x)), int(std::lround(point.y)));
+	const std::optional<Rml::Vector2i> point = RmlGui::MapPointerThroughFilters(context, {x, y});
+	if (!point)
+		context->ProcessMouseLeave();
+	return point;
 }
 
 /*
@@ -1059,8 +1062,10 @@ bool RmlGui::ProcessMouseMove(int x, int y, int dx, int dy, int button)
 	}
 	bool result = false;
 	ForActiveContexts([&](Rml::Context* context) {
-		const Rml::Vector2i point = PointerIn(context, x, y);
-		result |= !RmlSDLRecoil::EventMouseMove(context, point.x, point.y);
+		if (const auto point = PointerIn(context, x, y))
+			result |= !RmlSDLRecoil::EventMouseMove(context, point->x, point->y);
+		else
+			result |= context->IsMouseInteracting(); // pressed on before
 		return result;
 	});
 	state->inputReceiver.setActive(result);
@@ -1085,8 +1090,8 @@ bool RmlGui::ProcessMousePress(int x, int y, int button)
 		bool handled = false;
 
 		if (!result) {
-			const Rml::Vector2i point = PointerIn(context, x, y);
-			handled = !RmlSDLRecoil::EventMousePress(context, point.x, point.y, button);
+			const auto point = PointerIn(context, x, y);
+			handled = point && !RmlSDLRecoil::EventMousePress(context, point->x, point->y, button);
 			result |= handled;
 		}
 
@@ -1139,8 +1144,10 @@ bool RmlGui::ProcessMouseRelease(int x, int y, int button)
 	}
 	bool result = false;
 	ForActiveContexts([&](Rml::Context* context) {
-		const Rml::Vector2i point = PointerIn(context, x, y);
-		result |= !RmlSDLRecoil::EventMouseRelease(context, point.x, point.y, button);
+		if (const auto point = PointerIn(context, x, y))
+			result |= !RmlSDLRecoil::EventMouseRelease(context, point->x, point->y, button);
+		else
+			result |= !context->ProcessMouseButtonUp(RmlSDLRecoil::ConvertMouseButton(button), RmlSDLRecoil::GetKeyModifierState());
 		return result;
 	});
 	state->inputReceiver.setActive(result);

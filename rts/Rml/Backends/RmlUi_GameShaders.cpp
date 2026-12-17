@@ -7,6 +7,8 @@
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/Element.h>
+#include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/Geometry.h>
@@ -18,8 +20,6 @@
 #include <RmlUi/Core/RenderBox.h>
 #include <RmlUi/Core/RenderManager.h>
 #include <RmlUi/Core/StringUtilities.h>
-
-#include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/StyleSheetTypes.h>
 
 #include <algorithm>
@@ -356,68 +356,12 @@ bool IsInside(const Rml::Element* element, const Rml::Element* ancestor)
 	return element != nullptr;
 }
 
-// Where an element is drawn among the others under `ancestor`, which holds it: first by `layer`, then
-// by z-index, then in document order. RmlUi's own order (Element::AddToStackingContext) as far as
-// it matters here, where one of the two compared has a filter: what is neither positioned nor a
-// stacking context of its own lies under what is, so its order among its like is left out.
-struct DrawOrder {
-	int layer = 1; // 0 under the flow (z-index below 0), 1 the flow, 2 positioned, 3 z-index above 0
-	float z = 0.0f;
-	const Rml::Element* branch = nullptr; // the child of `ancestor` it is in
-};
-
-bool HasStackingContext(const Rml::Element* element)
+// Whether a filtered element's picture is drawn at `point`: RmlUi draws it over the box around its
+// border box as transformed, so what overflows that is not seen.
+bool PictureCovers(Rml::Element* element, Rml::Vector2f point)
 {
-	const auto& style = element->GetComputedValues();
-	return style.z_index().type != Rml::Style::ZIndex::Auto || style.has_filter() || style.has_backdrop_filter() || style.has_mask_image() ||
-		element->GetOwnerDocument() == element;
-}
-
-DrawOrder DrawOrderUnder(const Rml::Element* element, const Rml::Element* ancestor)
-{
-	DrawOrder order;
-	// The outermost stacking context decides for all in it; without one, being in a positioned element.
-	for (; element != ancestor; element = element->GetParentNode()) {
-		order.branch = element;
-		if (HasStackingContext(element)) {
-			order.z = element->GetZIndex();
-			order.layer = order.z < 0.0f ? 0 : order.z > 0.0f ? 3 : 2;
-		} else if (element->GetComputedValues().position() != Rml::Style::Position::Static && order.layer == 1) {
-			order.layer = 2;
-		}
-	}
-	return order;
-}
-
-// Whether `a` is drawn over `b`, which is not inside it.
-bool DrawnOver(const Rml::Element* a, const Rml::Element* b)
-{
-	const Rml::Element* both = b;
-	while (both != nullptr && !IsInside(a, both))
-		both = both->GetParentNode();
-	if (both == nullptr)
-		return false;
-	const DrawOrder over = DrawOrderUnder(a, both);
-	if (both == b) // inside it: over it, unless sent behind it
-		return over.layer > 0 || HasStackingContext(b);
-	const DrawOrder under = DrawOrderUnder(b, both);
-	if (over.layer != under.layer)
-		return over.layer > under.layer;
-	if (over.z != under.z)
-		return over.z > under.z;
-	for (int i = 0; i < both->GetNumChildren(); i++) {
-		const Rml::Element* child = both->GetChild(i);
-		if (child == over.branch || child == under.branch)
-			return child == under.branch;
-	}
-	return false;
-}
-
-bool Covers(Rml::Element* element, Rml::Vector2f point)
-{
-	const Rml::Vector2f local = point - element->GetAbsoluteOffset(Rml::BoxArea::Border);
-	const Rml::Vector2f size = element->GetBox().GetSize(Rml::BoxArea::Border);
-	return local.x >= 0.0f && local.y >= 0.0f && local.x <= size.x && local.y <= size.y;
+	Rml::Rectanglef bounds;
+	return !Rml::ElementUtilities::GetBoundingBox(bounds, element, Rml::BoxArea::Border) || bounds.Contains(point);
 }
 
 // The point of the element's content that shows at `point` of its picture, through all its barrels:
@@ -459,6 +403,189 @@ Rml::Rectanglei BarrelReads(Rml::Rectanglei region, Rml::Vector2f origin, Rml::V
 	return region;
 }
 
+namespace {
+
+// What RmlUi draws in a stacking context, the order of it and whom it hits at a point. RmlUi keeps
+// the list to itself (Element::AddToStackingContext, whose rules these are), and has no way to hit
+// part of it at one point and part at another. The tests compare the two.
+enum class DrawOrder {
+	BelowFlow, // a stacking context with a z-index below 0
+	Block,
+	ColumnGroup,
+	Column,
+	RowGroup,
+	Row,
+	Cell,
+	Floating,
+	Inline,
+	Positioned, // or a stacking context with z-index 0
+	AboveFlow,
+};
+struct Drawn {
+	Rml::Element* element;
+	DrawOrder order;
+};
+
+void SortDrawn(std::vector<Drawn>& drawn, size_t begin)
+{
+	std::stable_sort(drawn.begin() + begin, drawn.end(), [](const Drawn& a, const Drawn& b) {
+		return a.order != b.order ? a.order < b.order : a.element->GetZIndex() < b.element->GetZIndex();
+	});
+}
+
+bool HasStackingContext(const Rml::Element* element)
+{
+	const auto& style = element->GetComputedValues();
+	return style.z_index().type != Rml::Style::ZIndex::Auto || style.has_filter() || style.has_backdrop_filter() || style.has_mask_image() ||
+		element->GetOwnerDocument() == element;
+}
+
+void AddChildren(std::vector<Drawn>& drawn, Rml::Element* parent)
+{
+	using Rml::Style::Display;
+	const bool in_flex = parent->GetDisplay() == Display::Flex;
+	const int dom_children = parent->GetNumChildren();
+	const int children = parent->GetNumChildren(true);
+	for (int i = 0; i < children; i++) {
+		Rml::Element* child = parent->GetChild(i);
+		if (!child->IsVisible())
+			continue;
+		const Display display = child->GetDisplay();
+		const bool own_context = HasStackingContext(child);
+		DrawOrder order = DrawOrder::Inline;
+		// Drawn as one, but for what is positioned or a stacking context in it.
+		bool whole = true;
+		if (own_context)
+			order = child->GetZIndex() > 0.0f ? DrawOrder::AboveFlow : child->GetZIndex() < 0.0f ? DrawOrder::BelowFlow : DrawOrder::Positioned;
+		else if (display == Display::TableRow || display == Display::TableRowGroup || display == Display::TableColumn ||
+			display == Display::TableColumnGroup) {
+			order = display == Display::TableRow ? DrawOrder::Row : display == Display::TableRowGroup ? DrawOrder::RowGroup :
+				display == Display::TableColumn ? DrawOrder::Column : DrawOrder::ColumnGroup;
+			whole = false;
+		} else if (child->GetPosition() != Rml::Style::Position::Static)
+			order = DrawOrder::Positioned;
+		else if (child->GetFloat() != Rml::Style::Float::None)
+			order = DrawOrder::Floating;
+		else if (display == Display::TableCell)
+			order = DrawOrder::Cell;
+		else if (display == Display::Block || display == Display::FlowRoot || display == Display::Table || display == Display::Flex) {
+			order = DrawOrder::Block;
+			whole = display == Display::Table || in_flex;
+		} else
+			whole = display != Display::Inline || in_flex;
+
+		drawn.push_back({child, order});
+		if (own_context)
+			continue;
+		const size_t begin = drawn.size();
+		AddChildren(drawn, child);
+		if (!whole && i < dom_children)
+			continue;
+		SortDrawn(drawn, begin);
+		for (size_t k = begin; k < drawn.size(); k++) {
+			DrawOrder& inner = drawn[k].order;
+			if (inner != DrawOrder::BelowFlow && inner != DrawOrder::Positioned && inner != DrawOrder::AboveFlow)
+				inner = order;
+		}
+	}
+}
+
+// Whether an element around it cuts the element off at the point (`overflow`).
+bool ClippedAt(Rml::Element* element, Rml::Vector2f point)
+{
+	Rml::Rectanglei clip;
+	return Rml::ElementUtilities::GetClippingRegion(element, clip) && !clip.Contains(Rml::Vector2i(point));
+}
+
+// Whether RmlUi hits the element itself, whatever lies in or over it (Context::GetElementAtPoint).
+bool TakesPointer(Rml::Element* element, Rml::Vector2f point)
+{
+	return element->GetComputedValues().pointer_events() != Rml::Style::PointerEvents::None && element->Project(point) &&
+		element->IsPointWithinElement(point) && !ClippedAt(element, point);
+}
+
+// The element seen at a point, and the point of the flat layout it is seen from.
+struct Seen {
+	Rml::Element* element = nullptr;
+	Rml::Vector2f at;
+};
+
+// The rule: what a stacking context shows at a point is the topmost thing in it that takes the
+// pointer there, where a part with a barrel is asked at the point its picture is bent from, and shows
+// nothing beside its picture. A part without a barrel in it is as RmlUi hits it.
+Seen SeenIn(const Rml::Context* context, Rml::Element* stacking_context, Rml::Vector2f point)
+{
+	const bool bends_inside = std::any_of(barrels.begin(), barrels.end(), [stacking_context](const Barrel& entry) {
+		return entry.element != stacking_context && IsInside(entry.element, stacking_context);
+	});
+	if (!bends_inside)
+		return {context->GetElementAtPoint(point, nullptr, stacking_context), point};
+
+	std::vector<Drawn> drawn;
+	AddChildren(drawn, stacking_context);
+	SortDrawn(drawn, 0);
+
+	// A modal document takes the pointer from the others. RmlUi lets a few have it (its debugger), but
+	// does not say which: one that it hits here.
+	Rml::ElementDocument* modal = nullptr;
+	if (stacking_context->GetParentNode() == nullptr) {
+		if (Rml::Element* focus = const_cast<Rml::Context*>(context)->GetFocusElement())
+			modal = focus->GetOwnerDocument();
+		if (modal != nullptr && !modal->IsModal())
+			modal = nullptr;
+	}
+
+	for (auto entry = drawn.rbegin(); entry != drawn.rend(); ++entry) {
+		Rml::Element* element = entry->element;
+		if (modal != nullptr) {
+			const Rml::Element* hit = context->GetElementAtPoint(point);
+			if (element != modal && !IsInside(hit, element))
+				continue;
+		}
+		if (!HasStackingContext(element)) {
+			if (TakesPointer(element, point))
+				return {element, point};
+			continue;
+		}
+		const bool bent = HasBarrel(element);
+		if (bent && (!PictureCovers(element, point) || ClippedAt(element, point)))
+			continue;
+		const Seen seen = SeenIn(context, element, bent ? Bend(element, point) : point);
+		if (seen.element != nullptr)
+			return seen;
+	}
+	return {TakesPointer(stacking_context, point) ? stacking_context : nullptr, point};
+}
+
+Seen SeenAt(const Rml::Context* context, Rml::Vector2f window_point)
+{
+	return SeenIn(context, const_cast<Rml::Context*>(context)->GetRootElement(), window_point);
+}
+
+} // namespace
+
+Rml::Element* ElementSeenAt(const Rml::Context* context, Rml::Vector2f window_point)
+{
+	return SeenAt(context, window_point).element;
+}
+
+std::optional<Rml::Vector2i> MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2i window_point)
+{
+	if (std::none_of(barrels.begin(), barrels.end(), [context](const Barrel& entry) { return entry.element->GetContext() == context; }))
+		return window_point;
+	const Seen seen = SeenAt(context, Rml::Vector2f(window_point));
+
+	// RmlUi hits its flat layout, at whole pixels. What it finds there in the same picture is what is
+	// seen (the next element, at an edge); anything else lies over it there and is not seen here.
+	const Rml::Vector2i at = Rml::Vector2i(seen.at.Round());
+	const Rml::Element* hit = context->GetElementAtPoint(Rml::Vector2f(at));
+	if (hit == seen.element || (hit != nullptr && seen.element != nullptr && BentAround(hit, true) == BentAround(seen.element, true)))
+		return at;
+	if (context->GetElementAtPoint(Rml::Vector2f(window_point)) == seen.element)
+		return window_point;
+	return std::nullopt;
+}
+
 Rml::Vector2f PointerInside(const Rml::Element* element, bool in_own_picture, Rml::Vector2f point)
 {
 	if (barrels.empty())
@@ -468,51 +595,7 @@ Rml::Vector2f PointerInside(const Rml::Element* element, bool in_own_picture, Rm
 		return point;
 	point = PointerInside(bent, false, point);
 	const auto entry = std::find_if(barrels.begin(), barrels.end(), [bent](const Barrel& entry) { return entry.element == bent; });
-	return Covers(entry->element, point) ? Bend(entry->element, point) : point;
-}
-
-Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2f point)
-{
-	if (barrels.empty())
-		return point;
-
-	// Inward, one bent picture at a time: `around` is the one the point is in so far.
-	const Rml::Element* around = nullptr;
-	while (true) {
-		const Rml::Element* top = context->GetElementAtPoint(point);
-		Rml::Element* next = nullptr;
-		Rml::Element* through = nullptr;
-		for (const Barrel& entry: barrels) {
-			Rml::Element* element = entry.element;
-			if (element->GetContext() != context || BentAround(element, false) != around || !element->IsVisible(true) ||
-				!Covers(element, point))
-				continue;
-			if (top != nullptr && IsInside(top, element)) {
-				next = element;
-				continue;
-			}
-			// An element that lets the pointer through (`pointer-events: none`) and is drawn over
-			// `top` has the pointer only where its picture shows one that does not.
-			if ((top == nullptr || DrawnOver(element, top)) && (through == nullptr || DrawnOver(element, through))) {
-				const Rml::Element* shown = context->GetElementAtPoint(Bend(element, point));
-				if (shown != nullptr && IsInside(shown, element))
-					through = element;
-			}
-		}
-		if (through != nullptr)
-			next = through;
-		if (next == nullptr)
-			return point;
-
-		const Rml::Vector2f bent = Bend(next, point);
-		// Something drawn over the picture where the bent point lies, beside the pointer: there is no
-		// point that reaches the picture's content, and the one under the pointer is nearest to it.
-		const Rml::Element* hit = context->GetElementAtPoint(bent);
-		if (hit != nullptr && !IsInside(hit, next) && !IsInside(next, hit) && !DrawnOver(next, hit))
-			return point;
-		point = bent;
-		around = next;
-	}
+	return PictureCovers(entry->element, point) ? Bend(entry->element, point) : point;
 }
 
 void RegisterGameShaders()

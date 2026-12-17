@@ -18,7 +18,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <random>
 
 namespace
 {
@@ -153,10 +158,13 @@ struct Fixture
 	// The element a click at the window point lands on.
 	Rml::String Hit(Rml::Vector2f at)
 	{
-		const Rml::Element* element = context->GetElementAtPoint(RmlGui::MapPointerThroughFilters(context, at));
+		const auto point = RmlGui::MapPointerThroughFilters(context, Rml::Vector2i(at));
+		const Rml::Element* element = point ? context->GetElementAtPoint(Rml::Vector2f(*point)) : nullptr;
 		return element != nullptr ? element->GetId() : Rml::String();
 	}
-	bool Straight(Rml::Vector2f at) { return RmlGui::MapPointerThroughFilters(context, at) == at; }
+	// The point it is hit-tested at; far outside when it is not.
+	Rml::Vector2f Mapped(Rml::Vector2f at) { return Rml::Vector2f(RmlGui::MapPointerThroughFilters(context, Rml::Vector2i(at)).value_or(Rml::Vector2i(-9999))); }
+	bool Straight(Rml::Vector2f at) { return Mapped(at) == at; }
 
 	void Frame()
 	{
@@ -204,24 +212,22 @@ TEST_CASE("A glsl filter reads its shader, colours, numbers and barrel, and bend
 
 	// Inside the panel: the point whose content shows there; outside it: unchanged.
 	const Rml::Vector2f at = {120.0f, 60.0f};
-	const Rml::Vector2f bent = RmlGui::MapPointerThroughFilters(fixture.context, at);
+	const Rml::Vector2f bent = fixture.Mapped(at);
 	const Rml::Vector2f expected = Rml::Vector2f(100, 50) + RmlGui::BarrelSource(at - Rml::Vector2f(100, 50), {400, 200}, {0.05f, 0.1f});
-	CHECK(bent.x == Catch::Approx(expected.x));
-	CHECK(bent.y == Catch::Approx(expected.y));
-	const Rml::Vector2f outside = RmlGui::MapPointerThroughFilters(fixture.context, {700.0f, 400.0f});
+	CHECK(bent.x == std::round(expected.x));
+	CHECK(bent.y == std::round(expected.y));
+	const Rml::Vector2f outside = fixture.Mapped({700.0f, 400.0f});
 	CHECK(outside.x == 700.0f);
 	CHECK(outside.y == 400.0f);
 
 	// Another context is not bent by this one's filters.
 	Rml::Context* other = Rml::CreateContext("game-shaders-other", {1000, 500});
-	const Rml::Vector2f elsewhere = RmlGui::MapPointerThroughFilters(other, at);
-	CHECK(elsewhere.x == at.x);
-	CHECK(elsewhere.y == at.y);
+	CHECK(RmlGui::MapPointerThroughFilters(other, Rml::Vector2i(at)) == Rml::Vector2i(at));
 
 	// The filter taken off: the pointer goes straight through.
 	panel->SetProperty("filter", "none");
 	fixture.Frame();
-	const Rml::Vector2f straight = RmlGui::MapPointerThroughFilters(fixture.context, at);
+	const Rml::Vector2f straight = fixture.Mapped(at);
 	CHECK(straight.x == at.x);
 	CHECK(straight.y == at.y);
 }
@@ -235,7 +241,7 @@ TEST_CASE("A glsl filter without the barrel keyword does not bend the pointer")
 	REQUIRE(fixture.render.filters >= 1);
 	CHECK(fixture.render.barrel.x == 0.0f);
 	CHECK(fixture.render.barrel.y == 0.0f);
-	const Rml::Vector2f at = RmlGui::MapPointerThroughFilters(fixture.context, {120.0f, 60.0f});
+	const Rml::Vector2f at = fixture.Mapped({120.0f, 60.0f});
 	CHECK(at.x == 120.0f);
 	CHECK(at.y == 60.0f);
 }
@@ -253,7 +259,7 @@ TEST_CASE("A glsl decorator reads its shader and does not bend the pointer")
 	document->Show();
 	fixture.Frame();
 	CHECK(fixture.files.opened == "shaders/panel.glsl");
-	const Rml::Vector2f at = RmlGui::MapPointerThroughFilters(fixture.context, {10.0f, 10.0f});
+	const Rml::Vector2f at = fixture.Mapped({10.0f, 10.0f});
 	CHECK(at.x == 10.0f);
 	CHECK(at.y == 10.0f);
 }
@@ -289,8 +295,8 @@ TEST_CASE("A barrel bends clicks on its own picture only")
 		fixture.Frame();
 		CHECK(fixture.Straight({50.0f, 50.0f}));
 		CHECK(fixture.Hit({50.0f, 50.0f}) == "over");
-		CHECK_FALSE(fixture.Straight({200.0f, 50.0f}));
-		CHECK(fixture.Hit({200.0f, 50.0f}) == "under");
+		CHECK_FALSE(fixture.Straight({200.0f, 30.0f}));
+		CHECK(fixture.Hit({200.0f, 30.0f}) == "under");
 		// Just outside the panel, where the page's bend reaches under it: still the page.
 		const Rml::Vector2f beside = {135.0f, 50.0f};
 		CHECK(fixture.Hit(beside) == "under");
@@ -301,10 +307,10 @@ TEST_CASE("A barrel bends clicks on its own picture only")
 			R"(<div id="a"/><div id="b"/>)");
 		fixture.Frame();
 		const Rml::Vector2f both = {320.0f, 115.0f};
-		const Rml::Vector2f bent = RmlGui::MapPointerThroughFilters(fixture.context, both);
+		const Rml::Vector2f bent = fixture.Mapped(both);
 		const Rml::Vector2f expected = Rml::Vector2f(300, 100) + RmlGui::BarrelSource(both - Rml::Vector2f(300, 100), {400, 200}, {0.15f, 0.15f});
-		CHECK(bent.x == Catch::Approx(expected.x));
-		CHECK(bent.y == Catch::Approx(expected.y));
+		CHECK(bent.x == std::round(expected.x));
+		CHECK(bent.y == std::round(expected.y));
 	}
 	SECTION("a filter inside a filtered page is reached through both, the page's first")
 	{
@@ -314,9 +320,9 @@ TEST_CASE("A barrel bends clicks on its own picture only")
 		const Rml::Vector2f at = {160.0f, 100.0f};
 		const Rml::Vector2f page = RmlGui::BarrelSource(at, {1000, 500}, {0.15f, 0.15f});
 		const Rml::Vector2f inner = Rml::Vector2f(100, 50) + RmlGui::BarrelSource(page - Rml::Vector2f(100, 50), {400, 200}, {0.15f, 0.15f});
-		const Rml::Vector2f bent = RmlGui::MapPointerThroughFilters(fixture.context, at);
-		CHECK(bent.x == Catch::Approx(inner.x));
-		CHECK(bent.y == Catch::Approx(inner.y));
+		const Rml::Vector2f bent = fixture.Mapped(at);
+		CHECK(bent.x == std::round(inner.x));
+		CHECK(bent.y == std::round(inner.y));
 	}
 	SECTION("a page that lets clicks through still bends them onto its buttons")
 	{
@@ -365,6 +371,53 @@ TEST_CASE("A barrel bends clicks on its own picture only")
 		Check("#other { pointer-events: none; " + barrel + " } #second { left: 10px; top: 25px; width: 30px; height: 30px; pointer-events: auto; }",
 			R"(<div id="other"><div id="second"/></div>)" + glass, "button");
 	}
+	SECTION("what a panel does not show where it would lie flat is not hit")
+	{
+		// The button lies flat over `shown`, where its panel shows what is at (24, 38): nothing.
+		const Rml::Vector2f shown = {50.0f, 50.0f};
+		const std::string style = "#glass { pointer-events: none; left: 0px; top: 0px; width: 1000px; height: 500px; " + barrel +
+			" } #button { pointer-events: auto; left: 40px; top: 44px; width: 30px; height: 30px; } "
+			"#a { left: 40px; top: 40px; width: 30px; height: 30px; } #b { left: 10px; top: 25px; width: 25px; height: 30px; } ";
+		fixture.Page(style, R"(<div id="a"/><div id="b"/><div id="glass"><div id="button"/></div>)");
+		fixture.Frame();
+		// `a` is seen, and RmlUi cannot be led to it; neither `b` nor the button may take it.
+		CHECK(fixture.Hit(shown) == "");
+		CHECK(fixture.Hit({42.0f, 41.0f}) == "a"); // clear of the button
+		CHECK(fixture.Hit({15.0f, 30.0f}) == "b");
+	}
+	SECTION("what overflows a bent panel is not drawn and not hit")
+	{
+		fixture.Page("#panel { left: 100px; top: 100px; width: 200px; height: 100px; " + barrel + " } #far { left: 250px; top: 20px; width: 100px; height: 50px; } "
+			"#under { left: 0px; top: 0px; width: 1000px; height: 500px; }",
+			R"(<div id="under"/><div id="panel"><div id="far"/></div>)");
+		fixture.Frame();
+		CHECK(fixture.Hit({295.0f, 150.0f}) == "panel");
+		CHECK(fixture.Hit({470.0f, 150.0f}) == "under");
+		// `under` is seen here too, but RmlUi would find what is not.
+		CHECK(fixture.Hit({420.0f, 150.0f}) == "");
+	}
+	SECTION("a bent panel is cut off where it is drawn")
+	{
+		fixture.Page("#under { left: 0px; top: 0px; width: 1000px; height: 500px; } "
+			"#window { left: 100px; top: 100px; width: 30px; height: 100px; overflow: hidden; } "
+			"#panel { position: relative; width: 300px; height: 100px; " + barrel + " }",
+			R"(<div id="under"/><div id="window"><div id="panel"/></div>)");
+		fixture.Frame();
+		CHECK(fixture.Hit({120.0f, 110.0f}) == "panel");
+		// Its picture here would come from within the window.
+		CHECK(fixture.Hit({132.0f, 104.0f}) == "under");
+	}
+	SECTION("a modal document takes the pointer from the bent ones over it")
+	{
+		Rml::ElementDocument* dialog = fixture.Page("body { width: 300px; height: 300px; } #ok { left: 40px; top: 40px; width: 60px; height: 60px; }", R"(<div id="ok"/>)");
+		fixture.Page("body { " + barrel + " } #over { left: 0px; top: 0px; width: 1000px; height: 500px; }", R"(<div id="over"/>)");
+		fixture.Frame();
+		CHECK(fixture.Hit({60.0f, 60.0f}) == "over");
+		dialog->Show(Rml::ModalFlag::Modal);
+		fixture.Frame();
+		CHECK(fixture.Hit({60.0f, 60.0f}) == "ok");
+		CHECK(fixture.Hit({600.0f, 60.0f}) != "over");
+	}
 	SECTION("a barrel on a backdrop-filter bends what is behind, not the element")
 	{
 		fixture.Page(R"(#glass { left: 100px; top: 50px; width: 400px; height: 200px; backdrop-filter: glsl("shaders/crt.glsl" barrel 0.15 0.15); })",
@@ -399,6 +452,236 @@ TEST_CASE("The pointer a shader follows is bent by the pictures it is drawn into
 	CHECK(Near(RmlGui::PointerInside(page, false, at), at));
 	// Another document over the same point.
 	CHECK(Near(RmlGui::PointerInside(fixture.document, true, at), at));
+}
+
+namespace
+{
+// Boxes in boxes, and what is seen of them found as a painter would: each picture drawn back to
+// front, a bent one looked up point by point. It shares nothing with the engine but BarrelSource.
+struct Box {
+	std::string id;
+	float x = 0, y = 0, w = 0, h = 0; // in the window
+	bool through = false;             // pointer-events: none
+	bool bent = false;
+	float k = 0;
+	std::optional<int> z;
+	std::vector<Box> children;
+
+	bool Stacks() const { return bent || z.has_value(); }
+
+	// What is drawn in this stacking context, back to front; boxes without one of their own draw theirs in it.
+	void Collect(std::vector<const Box*>& out) const
+	{
+		for (const Box& child: children) {
+			out.push_back(&child);
+			if (!child.Stacks())
+				child.Collect(out);
+		}
+	}
+
+	const Box* Own(Rml::Vector2f p) const { return !through && p.x >= x && p.x <= x + w && p.y >= y && p.y <= y + h ? this : nullptr; }
+
+	// What this stacking context's drawing shows at a point of it.
+	const Box* Paint(Rml::Vector2f p) const
+	{
+		const Box* shown = Own(p);
+		std::vector<const Box*> parts;
+		Collect(parts);
+		for (int pass = -2; pass <= 2; pass++) {
+			for (const Box* part: parts) {
+				if (part->z.value_or(0) != pass)
+					continue;
+				const Box* over = part->Stacks() ? part->Picture(p) : part->Own(p);
+				if (over != nullptr)
+					shown = over;
+			}
+		}
+		return shown;
+	}
+	const Box* Picture(Rml::Vector2f p) const
+	{
+		if (!bent)
+			return Paint(p);
+		if (p.x < x || p.x > x + w || p.y < y || p.y > y + h)
+			return nullptr;
+		return Paint(Rml::Vector2f(x, y) + RmlGui::BarrelSource(p - Rml::Vector2f(x, y), {w, h}, {k, k}));
+	}
+
+	std::string Rml(Rml::Vector2f parent, std::string& style) const
+	{
+		style += "#" + id + " { left: " + std::to_string(x - parent.x) + "px; top: " + std::to_string(y - parent.y) + "px; width: " +
+			std::to_string(w) + "px; height: " + std::to_string(h) + "px; pointer-events: " + (through ? "none" : "auto") + ";";
+		if (z)
+			style += " z-index: " + std::to_string(*z) + ";";
+		if (bent)
+			style += " filter: glsl(\"shaders/crt.glsl\" barrel " + std::to_string(k) + " " + std::to_string(k) + ");";
+		style += " } ";
+		std::string inner;
+		for (const Box& child: children)
+			inner += child.Rml({x, y}, style);
+		return "<div id=\"" + id + "\">" + inner + "</div>";
+	}
+};
+
+struct Dice {
+	std::mt19937 engine;
+	int Roll(int from, int to) { return from + int(engine() % unsigned(to - from + 1)); }
+};
+
+Box Arrangement(Dice& dice, int depth, int& count)
+{
+	Box box;
+	box.id = "n" + std::to_string(count++);
+	box.x = float(dice.Roll(0, 60) * 5);
+	box.y = float(dice.Roll(0, 40) * 5);
+	box.w = float(dice.Roll(8, 60) * 5);
+	box.h = float(dice.Roll(8, 40) * 5);
+	box.through = dice.Roll(0, 2) == 0;
+	box.bent = dice.Roll(0, 2) == 0;
+	box.k = 0.1f * float(dice.Roll(-4, 8));
+	if (dice.Roll(0, 2) == 0)
+		box.z = dice.Roll(-2, 2);
+	for (int i = depth > 0 ? dice.Roll(0, 3) : 0; i > 0; i--)
+		box.children.push_back(Arrangement(dice, depth - 1, count));
+	return box;
+}
+}
+
+TEST_CASE("A click lands on what is seen there, or on nothing")
+{
+	Fixture fixture;
+	fixture.document->SetProperty("pointer-events", "none");
+	Dice dice{std::mt19937(7)};
+	int wrong = 0, missed = 0, misjudged = 0, points = 0, bent_points = 0, given_up = 0;
+	for (int round = 0; round < 400; round++) {
+		Box page;
+		page.id = "page";
+		page.w = 1000;
+		page.h = 500;
+		page.z = 0;
+		page.through = dice.Roll(0, 1) == 0;
+		int count = 0;
+		for (int i = dice.Roll(2, 4); i > 0; i--)
+			page.children.push_back(Arrangement(dice, 2, count));
+		std::string style;
+		const std::string body = page.Rml({0, 0}, style);
+		Rml::ElementDocument* document = fixture.Page("body { pointer-events: none; } " + style, body);
+		fixture.Frame();
+
+		for (int i = 0; i < 150; i++) {
+			const Rml::Vector2i at = {dice.Roll(0, 560), dice.Roll(0, 400)};
+			const Box* expected = page.Paint(Rml::Vector2f(at));
+			const auto point = RmlGui::MapPointerThroughFilters(fixture.context, at);
+			const Rml::Element* hit = point ? fixture.context->GetElementAtPoint(Rml::Vector2f(*point)) : nullptr;
+			const std::string seen = expected != nullptr ? expected->id : "", got = hit != nullptr ? hit->GetId() : "";
+			points++;
+			const Rml::Element* element = RmlGui::ElementSeenAt(fixture.context, Rml::Vector2f(at));
+			misjudged += (element != nullptr && element->GetId() != "game-shaders" ? element->GetId() : "") != seen;
+			bent_points += point && *point != at;
+			if (got == seen || (got == "game-shaders" && seen.empty()))
+				continue;
+			// Within a pixel of an edge the neighbour may have it: points are whole.
+			bool edge = false;
+			for (const Rml::Vector2f by: {Rml::Vector2f(-1, -1), {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}) {
+				for (const float reach: {0.35f, 0.7f, 1.4f}) {
+					const Box* near = page.Paint(Rml::Vector2f(at) + by * reach);
+					edge = edge || (near != nullptr ? near->id : "") == got;
+				}
+			}
+			if (point && edge)
+				continue;
+			if (!point) {
+				// Rightly given up only where the flat layout leads elsewhere at the point itself too.
+				missed++;
+				const Rml::Element* flat = fixture.context->GetElementAtPoint(Rml::Vector2f(at));
+				given_up += flat != nullptr && flat->GetId() == seen;
+				continue;
+			}
+			wrong++;
+			UNSCOPED_INFO("round " << round << " at " << at.x << "," << at.y << ": got '" << got << "', seen '" << seen << "'\n" << style << body);
+		}
+		fixture.context->UnloadDocument(document);
+		fixture.Frame();
+	}
+	CAPTURE(points, bent_points, missed);
+	CHECK(wrong == 0);
+	CHECK(given_up == 0);
+	CHECK(misjudged == 0); // also where RmlUi cannot be led to it
+	CHECK(bent_points > points / 20);
+	CHECK(missed < points / 10);
+}
+
+TEST_CASE("What lies over what is as RmlUi has it, whatever the layout")
+{
+	// With a barrel of nothing, the engine's own walk must find what RmlUi's hit test does.
+	Fixture fixture;
+	fixture.document->SetProperty("pointer-events", "none");
+	const std::string here = __FILE__;
+	const char* root = std::getenv("RECOIL_SOURCE_DIR");
+	std::ifstream file((root != nullptr && *root != '\0' ? std::string(root) : here.substr(0, here.rfind("/test/engine/Rml/"))) +
+		"/rts/lib/RmlUi/Samples/assets/LatoLatin-Regular.ttf", std::ios::binary);
+	const std::string font{std::istreambuf_iterator<char>(file), {}};
+	REQUIRE(Rml::LoadFontFace({reinterpret_cast<const Rml::byte*>(font.data()), font.size()}, "Lato", Rml::Style::FontStyle::Normal));
+	Dice dice{std::mt19937(11)};
+	const char* displays[] = {"block", "inline-block", "inline", "flex", "flow-root", "table", "inline-flex"};
+	int differ = 0, points = 0;
+	for (int round = 0; round < 300; round++) {
+		std::string style;
+		int count = 0;
+		const auto Make = [&](const auto& make, int depth, const char* display) -> std::string {
+			const std::string id = "n" + std::to_string(count++);
+			const std::string shown = display != nullptr ? display : displays[dice.Roll(0, 6)];
+			style += "#" + id + " { display: " + shown + "; margin: " + std::to_string(dice.Roll(-90, 20)) + "px; position: " +
+				(dice.Roll(0, 5) == 0 ? "relative" : "static") + ";";
+			if (shown != "inline" && display == nullptr)
+				style += " width: " + std::to_string(dice.Roll(40, 400)) + "px; height: " + std::to_string(dice.Roll(30, 200)) + "px;";
+			if (display == nullptr && dice.Roll(0, 2) == 0)
+				style += " float: left;";
+			if (dice.Roll(0, 5) == 0)
+				style += " z-index: " + std::to_string(dice.Roll(-1, 1)) + ";";
+			if (dice.Roll(0, 4) == 0)
+				style += " pointer-events: none;";
+			if (display == nullptr && shown != "table" && dice.Roll(0, 6) == 0)
+				style += " overflow: auto;";
+			style += " } ";
+			std::string inner = "text ";
+			if (shown == "table") {
+				inner.clear();
+				for (int row = 0; row < 2; row++) {
+					inner += make(make, depth, "table-row");
+				}
+			} else if (shown == "table-row") {
+				inner = make(make, depth, "table-cell") + make(make, depth, "table-cell");
+			} else if (depth > 0) {
+				for (int i = dice.Roll(0, 3); i > 0; i--)
+					inner += make(make, depth - 1, nullptr) + " more ";
+			}
+			return "<div id=\"" + id + "\">" + inner + "</div>";
+		};
+		std::string body;
+		for (int i = 0; i < 3; i++)
+			body += Make(Make, 2, nullptr);
+		Rml::ElementDocument* document = fixture.context->LoadDocumentFromMemory(
+			"<rml><head><style>body { width: 1000px; height: 500px; font-family: Lato; font-size: 20px; } " + style +
+			"#nothing { position: absolute; left: 990px; top: 490px; width: 10px; height: 10px; filter: glsl(\"shaders/crt.glsl\" barrel 0 0); }"
+			"</style></head><body>" + body + "<div id=\"nothing\"/></body></rml>");
+		REQUIRE(document != nullptr);
+		document->Show();
+		fixture.Frame();
+		for (int i = 0; i < 100; i++) {
+			const Rml::Vector2i at = {dice.Roll(0, 600), dice.Roll(0, 480)};
+			points++;
+			if (RmlGui::ElementSeenAt(fixture.context, Rml::Vector2f(at)) != fixture.context->GetElementAtPoint(Rml::Vector2f(at)) ||
+				RmlGui::MapPointerThroughFilters(fixture.context, at) != at) {
+				differ++;
+				UNSCOPED_INFO("round " << round << " at " << at.x << "," << at.y << "\n" << style << body);
+			}
+		}
+		fixture.context->UnloadDocument(document);
+		fixture.Frame();
+	}
+	CAPTURE(points);
+	CHECK(differ == 0);
 }
 
 TEST_CASE("The region a barrel reads holds every point it samples")
