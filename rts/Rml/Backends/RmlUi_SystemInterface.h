@@ -106,7 +106,6 @@ namespace RmlSDLRecoil
 	bool EventKeyDown(Rml::Context* context, Rml::Input::KeyIdentifier key);
 	bool EventKeyUp(Rml::Context* context, Rml::Input::KeyIdentifier key);
 	bool EventTextInput(Rml::Context* context, const std::string& text);
-	bool EventMouseRelease(Rml::Context* context, Sint32 x, Sint32 y, Sint32 button);
 
 	// Converts the SDL key to RmlUi key.
 	Rml::Input::KeyIdentifier ConvertKey(int sdl_key);

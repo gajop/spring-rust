@@ -141,7 +141,6 @@ struct Fixture
 		RmlGui::RegisterGameShaders();
 		context = Rml::CreateContext("game-shaders", {1000, 500});
 		REQUIRE(context != nullptr);
-		RmlGui::PointerDispatch::Attach(context); // as the backend does
 		document = context->CreateDocument();
 		REQUIRE(document != nullptr);
 		document->SetProperty("width", "1000px");
@@ -498,7 +497,8 @@ void EachContext(RmlGui::ServeContext serve)
 // "type:id" of the mouse and drag events that reach a context.
 // A module's listener on the context (Context::AddEventListener), in the bubble or capture phase.
 struct EventLog : Rml::EventListener {
-	explicit EventLog(Rml::Context* context, bool capture = false)
+	// With `root`, also what the context's root is the target of, as "type:root".
+	explicit EventLog(Rml::Context* context, bool capture = false, bool root = false) : root(root)
 	{
 		for (const char* type: {"mousedown", "mouseup", "click", "mousemove", "mouseover", "mousescroll", "dragstart", "dragover", "dragout", "dragdrop", "dragend"})
 			context->AddEventListener(type, this, capture);
@@ -509,7 +509,14 @@ struct EventLog : Rml::EventListener {
 		Rml::Element* target = event.GetTargetElement();
 		if (target->GetParentNode() != nullptr)
 			events.push_back(event.GetType() + ":" + target->GetId());
+		else if (root)
+			events.push_back(event.GetType() + ":root");
 	}
+	bool Heard(const std::string& type) const
+	{
+		return std::any_of(events.begin(), events.end(), [&](const std::string& event) { return event.rfind(type + ":", 0) == 0; });
+	}
+	const bool root;
 	std::vector<std::string> Take() { return std::exchange(events, {}); }
 	bool Has(const std::string& event) const { return std::find(events.begin(), events.end(), event) != events.end(); }
 
@@ -535,7 +542,6 @@ struct TwoContexts : Fixture {
 			"#thing { left: 190px; top: 290px; width: 20px; height: 20px; drag: drag-drop; } #slot { left: 290px; top: 290px; width: 40px; height: 40px; }",
 			R"(<div id="a"/><div id="thing"/><div id="slot"/><div id="glass"><div id="button"/></div>)");
 		below = Rml::CreateContext("game-shaders-below", {1000, 500});
-		RmlGui::PointerDispatch::Attach(below);
 		Rml::ElementDocument* other = below->LoadDocumentFromMemory(
 			"<rml><head><style>body { width: 1000px; height: 500px; } div { display: block; position: absolute; } "
 			"#lower-thing { left: 590px; top: 390px; width: 20px; height: 20px; drag: drag-drop; } "
@@ -645,6 +651,21 @@ TEST_CASE("A drag ends without a drop where no element has the pointer")
 		both.pointer.Release(both.slot_at, 0, 0);
 		CHECK(both.front_log->Has("dragdrop:slot"));
 	}
+	SECTION("let go over what cannot be reached after the page let it through: no drop on the root either")
+	{
+		// Listeners on the context in both phases, the bubble one first, the root among their targets.
+		EventLog bubble(both.context, false, true), capture(both.context, true, true);
+		CHECK(both.pointer.Move(both.beside, 0));
+		// Dragged over the root itself, which a drop would target.
+		REQUIRE(bubble.Has("dragout:slot"));
+		REQUIRE(both.context->GetElementAtPoint(Rml::Vector2f(both.beside)) == both.context->GetRootElement());
+		CHECK(both.pointer.Move(both.unreachable, 0));
+		CHECK(both.pointer.Release(both.unreachable, 0, 0));
+		CHECK_FALSE(bubble.Heard("dragdrop"));
+		CHECK_FALSE(capture.Heard("dragdrop"));
+		CHECK(bubble.Has("dragend:thing"));
+		CHECK_FALSE(both.context->IsMouseInteracting());
+	}
 	SECTION("a press that is no drag yet")
 	{
 		both.pointer.Release(both.slot_at, 0, 0);
@@ -684,6 +705,58 @@ TEST_CASE("A drag in a context below ends without a drop when one above takes it
 		CHECK(both.pointer.Release(both.unreachable, 0, 0));
 		CHECK(both.below_log->Take() == Events{});
 	}
+}
+
+TEST_CASE("A captured press is let go where RmlUi was pressed, not at the anchor the pointer is held at")
+{
+	Fixture fixture;
+	// As in "a panel that lets clicks through": the button is seen at (50, 50), its content is from (24, 38).
+	fixture.Page("#glass { pointer-events: none; left: 0px; top: 0px; width: 1000px; height: 500px; filter: glsl(\"shaders/crt.glsl\" barrel 0.15 0.15); } "
+		"#button { pointer-events: auto; left: 10px; top: 25px; width: 30px; height: 30px; } "
+		"#other { left: 0px; top: 0px; width: 1000px; height: 500px; }",
+		R"(<div id="other"/><div id="glass"><div id="button"/></div>)");
+	fixture.Frame();
+	const Rml::Vector2i shown = {50, 50};
+	REQUIRE(fixture.Hit(Rml::Vector2f(shown)) == "button");
+	REQUIRE(fixture.context->GetElementAtPoint(Rml::Vector2f(shown))->GetId() == "other");
+	over_each_other = {fixture.context};
+	RmlGui::PointerDispatch pointer{EachContext};
+	EventLog log(fixture.context);
+
+	// As the backend: the press, then SetPointerCapture with the physical anchor, then its release.
+	REQUIRE(pointer.Press(shown, 0, 0) == fixture.context);
+	REQUIRE(log.Has("mousedown:button"));
+	const auto pressed = RmlGui::MapPointerThroughFilters(fixture.context, shown);
+	REQUIRE(pressed);
+	log.Take();
+
+	SECTION("released")
+	{
+		CHECK(RmlGui::PointerDispatch::LetGoAt(fixture.context, pressed, 0, 0));
+		CHECK(log.Has("mouseup:button"));
+		CHECK(log.Has("click:button"));
+		CHECK_FALSE(log.Has("mouseup:other"));
+	}
+	SECTION("at the anchor itself, as it was: what lies flat there gets the release")
+	{
+		CHECK(RmlGui::PointerDispatch::LetGoAt(fixture.context, shown, 0, 0));
+		CHECK(log.Has("mouseup:other"));
+		CHECK_FALSE(log.Has("click:button"));
+	}
+	SECTION("cancelled: over nothing, no click")
+	{
+		CHECK(RmlGui::PointerDispatch::LetGoOverNothing(fixture.context, 0));
+		CHECK_FALSE(log.Heard("mouseup"));
+		CHECK_FALSE(log.Heard("click"));
+		CHECK_FALSE(fixture.context->IsMouseInteracting());
+	}
+	SECTION("an anchor that reaches nothing ends over nothing")
+	{
+		CHECK(RmlGui::PointerDispatch::LetGoAt(fixture.context, std::nullopt, 0, 0));
+		CHECK_FALSE(log.Heard("mouseup"));
+		CHECK_FALSE(log.Heard("click"));
+	}
+	over_each_other.clear();
 }
 
 TEST_CASE("The pointer a shader follows is bent by the pictures it is drawn into")

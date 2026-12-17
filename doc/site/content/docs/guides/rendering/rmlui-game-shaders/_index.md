@@ -117,8 +117,10 @@ menu, which runs before RmlUi), and point `src` at it. `flip="y"` shows a render
 (GL's rows run bottom-up). Changing `src` or `flip` takes effect in the frame it is changed in,
 also from `DrawScreen`. Size the target from the element (`element_get_client_width/height`);
 remake it when that changes: make the new one, point `src` at it and delete the old one, in any
-order. An element never draws from a deleted texture: it draws nothing until `src` names one
-that exists.
+order. An element never draws from a deleted `gfx` texture: it draws nothing until `src` names
+one that exists. A Lua texture's name is not checked that way: `gl.DeleteTexture` frees its slot
+for the next `gl.CreateTexture`, which the element may then draw. Point `src` at the new texture,
+or clear it, before deleting the old one.
 
 ## gfx in a menu
 
@@ -165,8 +167,13 @@ h2 { font-effect: engrave(0.06em #ffffff99 #00000099); }
 
 The arguments are width, light colour and shade colour (the values above are the defaults). On a
 bitmap face they are accepted and draw nothing; outline, glow, shadow and blur draw on both kinds.
-The lengths of all six are in `px` or `em` (of the text's size); an effect with another unit (`dp`,
-`rem`, `vw`, ...) is left out, with a warning in the log.
+Bevel and engrave take their lengths in `px` or `em` (of the text's size), as do outline, glow,
+shadow and blur given any length in `em`; such an effect with another unit (`dp`, `rem`, `vw`, ...)
+is not accepted, with a warning in the log. Otherwise outline, glow, shadow and blur are read as
+RmlUi reads them, and bitmap text draws them as RmlUi's own engine does (the number in pixels);
+distance-field text leaves out one with a length in a unit other than `px`, with a warning, and
+draws the rest of the list. RmlUi drops a whole `font-effect` declaration when one of its effects
+is not accepted.
 A fallback face fills in missing glyphs for both kinds of face, distance-field text only if it has
 outlines: a font of bitmaps alone serves bitmap faces.
 

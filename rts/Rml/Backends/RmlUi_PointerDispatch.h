@@ -4,6 +4,7 @@
 
 #include <RmlUi/Core/Types.h>
 
+#include <optional>
 #include <type_traits>
 
 namespace RmlGui {
@@ -18,8 +19,6 @@ namespace RmlGui {
 // A press or drag begun elsewhere waits while the pointer is where a context cannot have it, and
 // goes on when it is back. Let go there it ends over no element: no click and no drop. So does a press
 // in a context below one that takes its release.
-//
-// Every context must be attached when it is made (`Attach`), before anything else listens on it.
 
 // A call to something callable while it lives, without a copy or an allocation (a `function_ref`).
 class ServeContext {
@@ -43,9 +42,12 @@ public:
 	using Contexts = void (*)(ServeContext serve);
 	explicit PointerDispatch(Contexts contexts) : contexts(contexts) {}
 
-	// Lets a press or drag in the context end without a drop: the first to listen on its root, and
-	// silent until then.
-	static void Attach(Rml::Context* context);
+	// Lets go of the left button over no element: no mouseup, no click and no drop; a drag gets its
+	// dragout and dragend. Returns whether something in the context was pressed.
+	static bool LetGoOverNothing(Rml::Context* context, int modifiers);
+	// Lets go of a button at the point RmlUi has the pointer (MapPointerThroughFilters), or over
+	// nothing without one. Returns whether the context took the release.
+	static bool LetGoAt(Rml::Context* context, std::optional<Rml::Vector2i> at, int button, int modifiers);
 
 	// Buttons and modifiers are RmlUi's. Each returns whether a context took the event.
 	bool Move(Rml::Vector2i at, int modifiers);

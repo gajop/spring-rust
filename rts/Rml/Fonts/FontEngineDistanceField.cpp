@@ -30,6 +30,7 @@
 #include <map>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace RmlGui {
@@ -63,6 +64,10 @@ public:
 	Kind kind = Kind::Outline;
 	Length width, blur, offset_x, offset_y;
 	Rml::Colourb shade;
+	// False when a length is in a unit other than px or em: distance-field text leaves the effect out
+	// (said once, `said`), bitmap text draws it as RmlUi's own engine does.
+	bool distance_field = true;
+	mutable bool said = false;
 	// The same effect from RmlUi's own instancer, for faces the bitmap engine draws (FontEngineSelect):
 	// it makes their effect glyph textures. None for bevel and engrave, which bitmap text does not draw.
 	Rml::SharedPtr<Rml::FontEffect> bitmap;
@@ -70,8 +75,8 @@ public:
 	// Whether distance-field text looks the same with either.
 	bool SameLook(const DistanceFieldEffect& other) const
 	{
-		return kind == other.kind && width == other.width && blur == other.blur && offset_x == other.offset_x &&
-			offset_y == other.offset_y && shade == other.shade && GetColour() == other.GetColour() && GetLayer() == other.GetLayer();
+		return kind == other.kind && distance_field == other.distance_field && width == other.width && blur == other.blur &&
+			offset_x == other.offset_x && offset_y == other.offset_y && shade == other.shade && GetColour() == other.GetColour() && GetLayer() == other.GetLayer();
 	}
 
 	bool HasUniqueTexture() const override { return bitmap && bitmap->HasUniqueTexture(); }
@@ -86,16 +91,19 @@ public:
 	}
 };
 
-// A length in px or em; false for any other unit (dp, rem, vw, ...), which an effect does not take.
-bool ReadLength(const Rml::PropertyDictionary& properties, Rml::PropertyId id, DistanceFieldEffect::Length& length)
+// What a length's unit is to distance-field text: px (or a bare number), em of the text's size, or
+// another unit (dp, rem, vw, ...), which it does not take.
+enum class LengthUnit { Px, Em, Other };
+
+LengthUnit ReadLength(const Rml::PropertyDictionary& properties, Rml::PropertyId id, DistanceFieldEffect::Length& length)
 {
 	const Rml::Property* property = properties.GetProperty(id);
 	if (property == nullptr)
-		return true;
+		return LengthUnit::Px;
 	if (property->unit != Rml::Unit::PX && property->unit != Rml::Unit::EM && property->unit != Rml::Unit::NUMBER)
-		return false;
+		return LengthUnit::Other;
 	length = {property->Get<float>(), property->unit == Rml::Unit::EM};
-	return true;
+	return length.em ? LengthUnit::Em : LengthUnit::Px;
 }
 
 class DistanceFieldEffectInstancer final : public Rml::FontEffectInstancer {
@@ -148,12 +156,22 @@ public:
 		using Kind = DistanceFieldEffect::Kind;
 		auto effect = Rml::MakeShared<DistanceFieldEffect>();
 		effect->kind = kind;
-		// RmlUi makes an effect once for each declaration, so this is said once for it.
-		if (!ReadLength(properties, id_width, effect->width) || !ReadLength(properties, id_blur, effect->blur) ||
-			!ReadLength(properties, id_offset_x, effect->offset_x) || !ReadLength(properties, id_offset_y, effect->offset_y)) {
+		bool em = false, other = false;
+		const std::pair<Rml::PropertyId, DistanceFieldEffect::Length*> lengths[] = {
+			{id_width, &effect->width}, {id_blur, &effect->blur}, {id_offset_x, &effect->offset_x}, {id_offset_y, &effect->offset_y}};
+		for (const auto& [id, length]: lengths) {
+			const LengthUnit unit = ReadLength(properties, id, *length);
+			em = em || unit == LengthUnit::Em;
+			other = other || unit == LengthUnit::Other;
+		}
+		// Bevel and engrave, and em lengths, are new: they take px or em only. RmlUi makes an effect
+		// once for each declaration, so this is said once for it.
+		const bool added = (kind == Kind::Bevel || kind == Kind::Engrave || em);
+		if (other && added) {
 			Rml::Log::Message(Rml::Log::LT_WARNING, "font-effect: %s takes its lengths in px or em; the effect is left out.", name.c_str());
 			return nullptr;
 		}
+		effect->distance_field = !other;
 		if (id_shade != Rml::PropertyId::Invalid)
 			effect->shade = properties.GetProperty(id_shade)->Get<Rml::Colourb>();
 		effect->SetColour(properties.GetProperty(id_color)->Get<Rml::Colourb>());
@@ -171,6 +189,10 @@ public:
 			}
 			spec.SetPropertyDefaults(values);
 			effect->bitmap = bitmap_instancer->InstanceFontEffect(name, values);
+			// What RmlUi's own instancer refuses (an outline 0px wide, ...) is refused as it would be,
+			// with the whole declaration.
+			if (!effect->bitmap && !added)
+				return nullptr;
 		}
 		return effect;
 	}
@@ -861,6 +883,11 @@ int FontEngineDistanceField::GenerateString(Rml::RenderManager& render_manager, 
 			const auto* effect = dynamic_cast<const DistanceFieldEffect*>(base_effect.get());
 			if (effect == nullptr || effect->GetLayer() != layer)
 				continue;
+			if (!effect->distance_field) {
+				if (!std::exchange(effect->said, true))
+					Rml::Log::Message(Rml::Log::LT_WARNING, "font-effect: distance-field text takes effect lengths in px or em; the effect is left out.");
+				continue;
+			}
 			const Rml::ColourbPremultiplied effect_colour = effect->GetColour().ToPremultiplied(opacity);
 			const Rml::Vector2f offset(effect->offset_x.Px(size), effect->offset_y.Px(size));
 			// The widest band the packed coordinates hold, in atlas texels.
