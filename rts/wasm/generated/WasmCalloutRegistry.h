@@ -1459,6 +1459,8 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"unit_rendering", "IsUnitVisible", 26u, false, true, LoweringStatus::automatic},
 	{"object_rendering", "ClearDeferredMaterialUniform", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "ClearForwardMaterialUniform", 26u, false, false, LoweringStatus::automatic},
+	{"object_rendering", "CreateMaterial", 26u, false, false, LoweringStatus::automatic},
+	{"object_rendering", "DeleteMaterial", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "GetLOD", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetDeferredMaterialUniform", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetForwardMaterialUniform", 26u, false, false, LoweringStatus::automatic},
@@ -1467,6 +1469,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"object_rendering", "SetLODLength", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetMaterial", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetMaterialDisplayLists", 26u, false, false, LoweringStatus::automatic},
+	{"object_rendering", "SetMaterialHandle", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetMaterialLastLOD", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetPieceList", 26u, false, false, LoweringStatus::automatic},
 };

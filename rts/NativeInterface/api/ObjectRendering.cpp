@@ -7,6 +7,7 @@
 
 #include "Lua/LuaMaterial.h"
 #include "Lua/LuaOpenGLUtils.h"
+#include "NativeInterface/GfxLifecycle.h"
 #include "NativeInterface/api/Gfx.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/LuaObjectDrawer.h"
@@ -17,8 +18,19 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "System/SimRenderBridge.h"
+#include "System/UnorderedMap.hpp"
 
 namespace {
+
+struct NativeMaterialEntry {
+	LuaMatRef matref;
+	LuaMatType materialType = LUAMAT_OPAQUE;
+	GLuint preDisplayList = 0;
+	GLuint postDisplayList = 0;
+};
+
+static spring::unordered_map<uint32_t, NativeMaterialEntry> nativeMaterials;
+static uint32_t nextMaterialHandle = 1;
 
 static const Error INVALID_OBJECT_ERROR = {
 	.code = native_error::InvalidArgument,
@@ -324,6 +336,92 @@ static void NativeSetMaterial(const SetObjectMaterialQuery* query, ObjectRenderi
 	result->success = true;
 }
 
+static void NativeCreateMaterial(const CreateObjectMaterialQuery* query, CreateObjectMaterialResult* result)
+{
+	result->error = nullptr;
+	result->materialHandle = 0;
+
+	const LuaMatType luaMaterialType = ToLuaMaterialType(query->materialType);
+	if (luaMaterialType < 0 || luaMaterialType >= LUAMAT_TYPE_COUNT) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	LuaMaterial material;
+	if (!BuildMaterial(query->material, luaMaterialType, material)) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	LuaMatRef matref = luaMatHandler.GetRef(material);
+	if (!matref.IsActive()) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	uint32_t handle = nextMaterialHandle++;
+	if (handle == 0)
+		handle = nextMaterialHandle++;
+	while (nativeMaterials.contains(handle)) {
+		handle = nextMaterialHandle++;
+		if (handle == 0)
+			handle = nextMaterialHandle++;
+	}
+
+	nativeMaterials.emplace(handle, NativeMaterialEntry {
+		.matref = std::move(matref),
+		.materialType = luaMaterialType,
+		.preDisplayList = material.preList,
+		.postDisplayList = material.postList,
+	});
+	result->materialHandle = handle;
+}
+
+static void NativeSetMaterialHandle(const SetObjectMaterialHandleQuery* query, ObjectRenderingResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	const LuaMatType luaMaterialType = ToLuaMaterialType(query->materialType);
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+	LuaObjectLODMaterial* lodMaterial = GetObjectLODMaterialFromData(matData, query->materialType, query->lodLevel);
+	if (matData == nullptr) {
+		SetFailure(result, &INVALID_OBJECT_ERROR);
+		return;
+	}
+	if (lodMaterial == nullptr || luaMaterialType < 0 || luaMaterialType >= LUAMAT_TYPE_COUNT) {
+		SetFailure(result, &INVALID_ARGUMENT_ERROR);
+		return;
+	}
+
+	const auto it = nativeMaterials.find(query->materialHandle);
+	if (it == nativeMaterials.end()) {
+		SetFailure(result, &NOT_FOUND_ERROR);
+		return;
+	}
+	if (it->second.materialType != luaMaterialType) {
+		SetFailure(result, &INVALID_ARGUMENT_ERROR);
+		return;
+	}
+
+	lodMaterial->matref = it->second.matref;
+	lodMaterial->preDisplayList = it->second.preDisplayList;
+	lodMaterial->postDisplayList = it->second.postDisplayList;
+	result->success = true;
+}
+
+static void NativeDeleteMaterial(const DeleteObjectMaterialQuery* query, ObjectRenderingResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	if (nativeMaterials.erase(query->materialHandle) == 0) {
+		SetFailure(result, &NOT_FOUND_ERROR);
+		return;
+	}
+	result->success = true;
+}
+
 static void NativeSetMaterialLastLOD(const SetObjectMaterialLastLODQuery* query, ObjectRenderingResult* result)
 {
 	result->error = nullptr;
@@ -491,6 +589,11 @@ static void NativeClearDeferredMaterialUniform(const ClearObjectMaterialUniformQ
 
 } // namespace
 
+void CleanupNativeObjectMaterials()
+{
+	nativeMaterials.clear();
+}
+
 const ObjectRenderingApi OBJECT_RENDERING_API = {
 	.GetLOD = NativeGetLOD,
 	.SetLODCount = NativeSetLODCount,
@@ -498,6 +601,9 @@ const ObjectRenderingApi OBJECT_RENDERING_API = {
 	.SetLODDistance = NativeSetLODDistance,
 	.SetPieceList = NativeSetPieceList,
 	.SetMaterial = NativeSetMaterial,
+	.CreateMaterial = NativeCreateMaterial,
+	.SetMaterialHandle = NativeSetMaterialHandle,
+	.DeleteMaterial = NativeDeleteMaterial,
 	.SetMaterialLastLOD = NativeSetMaterialLastLOD,
 	.SetMaterialDisplayLists = NativeSetMaterialDisplayLists,
 	.SetForwardMaterialUniform = NativeSetForwardMaterialUniform,

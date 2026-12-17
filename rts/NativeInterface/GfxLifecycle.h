@@ -5,3 +5,4 @@
 // Engine-owned graphics handles can outlive their modules. Release them while
 // the GL context is current, rather than during static C++ destruction.
 void CleanupNativeGfxResources();
+void CleanupNativeObjectMaterials();

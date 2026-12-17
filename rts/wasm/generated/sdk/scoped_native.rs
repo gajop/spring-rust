@@ -45944,6 +45944,58 @@ pub(crate) mod object_rendering {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn create_material(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        material_type: ObjectRenderingMaterialType,
+        material: &ObjectMaterialDescriptor,
+    ) -> Result<i32> {
+        let mut inputs = Inputs::default();
+        let native_material_type = (material_type) as _;
+        let native_material = to_object_material_descriptor(material, &mut inputs)?;
+        let query = sys::CreateObjectMaterialQuery {
+            materialType: native_material_type,
+            material: native_material,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .CreateMaterial
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::CreateObjectMaterialResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.materialHandle) as _)
+    }
+    pub(crate) fn delete_material(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        material_handle: u32,
+    ) -> Result<bool> {
+        let native_material_handle = (material_handle) as _;
+        let query = sys::DeleteObjectMaterialQuery {
+            materialHandle: native_material_handle,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DeleteMaterial
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn get_lod(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::ObjectRenderingApi>,
@@ -46199,6 +46251,41 @@ pub(crate) mod object_rendering {
         let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let call = table
             .SetMaterialDisplayLists
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
+    pub(crate) fn set_material_handle(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        object_type: ObjectRenderingObjectType,
+        object_id: i32,
+        lod_level: u32,
+        material_type: ObjectRenderingMaterialType,
+        material_handle: u32,
+    ) -> Result<bool> {
+        let native_object_type = (object_type) as _;
+        let native_object_id = (object_id) as _;
+        let native_lod_level = (lod_level) as _;
+        let native_material_type = (material_type) as _;
+        let native_material_handle = (material_handle) as _;
+        let query = sys::SetObjectMaterialHandleQuery {
+            objectType: native_object_type,
+            objectID: native_object_id,
+            lodLevel: native_lod_level,
+            materialType: native_material_type,
+            materialHandle: native_material_handle,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetMaterialHandle
             .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
         unsafe {

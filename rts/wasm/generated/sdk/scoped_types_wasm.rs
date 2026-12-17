@@ -3739,9 +3739,10 @@ pub mod unit_rendering {
 pub mod object_rendering {
     pub use spring_sdk_internal::generated::owned::object_rendering::{
         AtmosphereParams, BoolResult, ClearObjectMaterialUniformQuery,
-        CollisionVolumeData, CommonErrorCode, DefRef, Error, Float2, Float2Result,
-        Float3, Float3Array, Float3Result, Float4, Float4Result, FloatArray, FloatResult,
-        GetLODValue, GetObjectLODQuery, GetObjectLODResult,
+        CollisionVolumeData, CommonErrorCode, CreateObjectMaterialQuery,
+        CreateObjectMaterialResult, DefRef, DeleteObjectMaterialQuery, Error, Float2,
+        Float2Result, Float3, Float3Array, Float3Result, Float4, Float4Result,
+        FloatArray, FloatResult, GetLODValue, GetObjectLODQuery, GetObjectLODResult,
         GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult,
         GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,
         GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2,
@@ -3752,10 +3753,11 @@ pub mod object_rendering {
         ObjectRenderingObjectType, ObjectRenderingResult, ObjectRenderingUniformType,
         ProjectileTargetRef, ResourcePack, RgbColor, SetObjectLODCountQuery,
         SetObjectLODDistanceQuery, SetObjectLODLengthQuery,
-        SetObjectMaterialDisplayListsQuery, SetObjectMaterialLastLODQuery,
-        SetObjectMaterialQuery, SetObjectMaterialUniformQuery, SetObjectPieceListQuery,
-        SetSeedQuery, SetSeedResult, SoundEffectParams, StringArray, StringResult,
-        SunLightingParams, UInt32Array, UInt32Result, UnitCostOverrides, UnitHealthValue,
-        UnitTargetRef, WaterParams,
+        SetObjectMaterialDisplayListsQuery, SetObjectMaterialHandleQuery,
+        SetObjectMaterialLastLODQuery, SetObjectMaterialQuery,
+        SetObjectMaterialUniformQuery, SetObjectPieceListQuery, SetSeedQuery,
+        SetSeedResult, SoundEffectParams, StringArray, StringResult, SunLightingParams,
+        UInt32Array, UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef,
+        WaterParams,
     };
 }

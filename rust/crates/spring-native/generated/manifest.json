@@ -125,8 +125,8 @@
     },
     {
       "name": "object_rendering_generated.rs",
-      "sha256": "b70f937454824d0b4cc266df57dbd0e76c084552256edcfb614cb8bfe7f51bb6",
-      "bytes": 10465
+      "sha256": "4ed9872a24291b1ce2ed54135e304e44b0f147feb7946a56f4f082b139ca1677",
+      "bytes": 12704
     },
     {
       "name": "path_finder_generated.rs",

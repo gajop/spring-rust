@@ -1389,6 +1389,8 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:unit-rendering", "is-unit-visible", "i32,f32,i32->i64", 26u},
     {"spring:object-rendering", "clear-deferred-material-uniform", "i32,i32,i32,i32,i32->i64", 26u},
     {"spring:object-rendering", "clear-forward-material-uniform", "i32,i32,i32,i32,i32->i64", 26u},
+    {"spring:object-rendering", "create-material", "i32,i32->i64", 26u},
+    {"spring:object-rendering", "delete-material", "i32->i64", 26u},
     {"spring:object-rendering", "get-lod", "i32,i32,i32->i32", 26u},
     {"spring:object-rendering", "set-deferred-material-uniform", "i32,i32,i32,i32,i32->i64", 26u},
     {"spring:object-rendering", "set-forward-material-uniform", "i32,i32,i32,i32,i32->i64", 26u},
@@ -1397,6 +1399,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:object-rendering", "set-lod-length", "i32,i32,i32,f32->i64", 26u},
     {"spring:object-rendering", "set-material", "i32,i32,i32,i32,i32->i64", 26u},
     {"spring:object-rendering", "set-material-display-lists", "i32,i32,i32,i32,i32,i32->i64", 26u},
+    {"spring:object-rendering", "set-material-handle", "i32,i32,i32,i32,i32->i64", 26u},
     {"spring:object-rendering", "set-material-last-lod", "i32,i32,i32,i32->i64", 26u},
     {"spring:object-rendering", "set-piece-list", "i32,i32,i32,i32,i32->i64", 26u},
 };

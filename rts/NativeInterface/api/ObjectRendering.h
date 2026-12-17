@@ -95,6 +95,28 @@ struct SetObjectMaterialQuery {
 	ObjectMaterialDescriptor material;
 };
 
+struct CreateObjectMaterialQuery {
+	ObjectRenderingMaterialType materialType;
+	ObjectMaterialDescriptor material;
+};
+
+struct CreateObjectMaterialResult {
+	const Error* error;
+	uint32_t materialHandle;
+};
+
+struct SetObjectMaterialHandleQuery {
+	ObjectRenderingObjectType objectType;
+	int32_t objectID;
+	uint32_t lodLevel;
+	ObjectRenderingMaterialType materialType;
+	uint32_t materialHandle;
+};
+
+struct DeleteObjectMaterialQuery {
+	uint32_t materialHandle;
+};
+
 struct SetObjectMaterialLastLODQuery {
 	ObjectRenderingObjectType objectType;
 	int32_t objectID;
@@ -155,6 +177,9 @@ struct ObjectRenderingApi {
 	void (*SetLODDistance)(const SetObjectLODDistanceQuery* query, ObjectRenderingResult* result);
 	void (*SetPieceList)(const SetObjectPieceListQuery* query, ObjectRenderingResult* result);
 	void (*SetMaterial)(const SetObjectMaterialQuery* query, ObjectRenderingResult* result);
+	void (*CreateMaterial)(const CreateObjectMaterialQuery* query, CreateObjectMaterialResult* result);
+	void (*SetMaterialHandle)(const SetObjectMaterialHandleQuery* query, ObjectRenderingResult* result);
+	void (*DeleteMaterial)(const DeleteObjectMaterialQuery* query, ObjectRenderingResult* result);
 	void (*SetMaterialLastLOD)(const SetObjectMaterialLastLODQuery* query, ObjectRenderingResult* result);
 	void (*SetMaterialDisplayLists)(const SetObjectMaterialDisplayListsQuery* query, ObjectRenderingResult* result);
 	void (*SetForwardMaterialUniform)(const SetObjectMaterialUniformQuery* query, ObjectRenderingResult* result);
