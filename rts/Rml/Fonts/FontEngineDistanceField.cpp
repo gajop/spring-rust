@@ -114,6 +114,8 @@ class DistanceFieldEffectInstancer final : public Rml::FontEffectInstancer {
 public:
 	// RmlUi's own instancer of the same name, whose effects draw bitmap faces; null for bevel and engrave.
 	Rml::FontEffectInstancer* bitmap_instancer = nullptr;
+	// Whether the game uses distance-field text; until it does, parse as RmlUi's own instancers.
+	FontEngineDistanceField::DistanceFieldText distance_field_text;
 
 	explicit DistanceFieldEffectInstancer(DistanceFieldEffect::Kind kind) : kind(kind)
 	{
@@ -158,6 +160,11 @@ public:
 	Rml::SharedPtr<Rml::FontEffect> InstanceFontEffect(const Rml::String& name, const Rml::PropertyDictionary& properties) override
 	{
 		using Kind = DistanceFieldEffect::Kind;
+		// A game that does not use distance-field text gets RmlUi's own parse: no bevel or engrave,
+		// and what RmlUi's instancer refuses is refused (below).
+		const bool extended = distance_field_text && distance_field_text();
+		if (!extended && bitmap_instancer == nullptr)
+			return nullptr;
 		auto effect = Rml::MakeShared<DistanceFieldEffect>();
 		effect->kind = kind;
 		bool em = false, other = false;
@@ -193,11 +200,11 @@ public:
 			spec.SetPropertyDefaults(values);
 			effect->bitmap = bitmap_instancer->InstanceFontEffect(name, values);
 			// The declaration is taken or refused as RmlUi's own instancer takes it (it reads an em
-			// length's number as px), so bitmap text is as before. One it refuses with em lengths only
-			// is taken for distance-field text, which reads em as the text's size; bitmap text then
-			// draws none of the declaration (FontEngineSelect).
+			// length's number as px), so bitmap text is as before. For a game that uses distance-field
+			// text, one it refuses with em lengths only is taken, as distance-field text reads em as
+			// the text's size; bitmap text then draws none of the declaration (FontEngineSelect).
 			if (!effect->bitmap) {
-				if (!em || other)
+				if (!extended || !em || other)
 					return nullptr;
 				effect->bitmap_refused = true;
 			}
@@ -220,15 +227,16 @@ private:
 // pointers to them until it shuts down, after the font engine.
 std::unique_ptr<DistanceFieldEffectInstancer> instancers[6];
 
-void RegisterInstancer(const char* name, DistanceFieldEffect::Kind kind)
+void RegisterInstancer(const char* name, DistanceFieldEffect::Kind kind, const FontEngineDistanceField::DistanceFieldText& distance_field_text)
 {
 	auto& instancer = instancers[size_t(kind)];
 	Rml::FontEffectInstancer* previous = Rml::Factory::GetFontEffectInstancer(name);
-	if (instancer && previous == instancer.get())
-		return; // since this start already
-	instancer = std::make_unique<DistanceFieldEffectInstancer>(kind);
-	instancer->bitmap_instancer = previous;
-	Rml::Factory::RegisterFontEffectInstancer(name, instancer.get());
+	if (!instancer || previous != instancer.get()) { // not since this start yet
+		instancer = std::make_unique<DistanceFieldEffectInstancer>(kind);
+		instancer->bitmap_instancer = previous;
+		Rml::Factory::RegisterFontEffectInstancer(name, instancer.get());
+	}
+	instancer->distance_field_text = distance_field_text;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -998,19 +1006,19 @@ bool FontEngineDistanceField::RefusedForBitmapText(const Rml::FontEffectList& fo
 	return false;
 }
 
-void FontEngineDistanceField::RegisterEffects()
+void FontEngineDistanceField::RegisterEffects(DistanceFieldText distance_field_text)
 {
-	RegisterInstancer("outline", DistanceFieldEffect::Kind::Outline);
-	RegisterInstancer("glow", DistanceFieldEffect::Kind::Glow);
-	RegisterInstancer("shadow", DistanceFieldEffect::Kind::Shadow);
-	RegisterInstancer("blur", DistanceFieldEffect::Kind::Blur);
-	RegisterEffectNames();
+	RegisterInstancer("outline", DistanceFieldEffect::Kind::Outline, distance_field_text);
+	RegisterInstancer("glow", DistanceFieldEffect::Kind::Glow, distance_field_text);
+	RegisterInstancer("shadow", DistanceFieldEffect::Kind::Shadow, distance_field_text);
+	RegisterInstancer("blur", DistanceFieldEffect::Kind::Blur, distance_field_text);
+	RegisterEffectNames(std::move(distance_field_text));
 }
 
-void FontEngineDistanceField::RegisterEffectNames()
+void FontEngineDistanceField::RegisterEffectNames(DistanceFieldText distance_field_text)
 {
-	RegisterInstancer("bevel", DistanceFieldEffect::Kind::Bevel);
-	RegisterInstancer("engrave", DistanceFieldEffect::Kind::Engrave);
+	RegisterInstancer("bevel", DistanceFieldEffect::Kind::Bevel, distance_field_text);
+	RegisterInstancer("engrave", DistanceFieldEffect::Kind::Engrave, distance_field_text);
 }
 
 } // namespace RmlGui

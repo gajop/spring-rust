@@ -1,18 +1,17 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
-// RmlUi's stylesheet and template caches when a menu's and a game's documents load in turn
-// (rts/Rml/Backends/RmlUi_AssetCaches.h): one path names different files in each archive.
+// RmlUi's caches of what it read from files, kept per file domain (Rml::FileInterface::GetDomain):
+// one path names different files in the menu's archive and a game's (RmlUi_VFSFileInterface.h),
+// and documents of both are open while a menu runs over a live game.
 
 #include <catch_amalgamated.hpp>
-
-#include "Rml/Backends/RmlUi_AssetCaches.h"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/FileInterface.h>
-#include <RmlUi/Core/Plugin.h>
 #include <RmlUi/Core/RenderInterface.h>
 
 #include <algorithm>
@@ -25,37 +24,21 @@
 
 namespace
 {
-class NullRenderInterface : public Rml::RenderInterface
-{
-public:
-	Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override { return 1; }
-	void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override {}
-	void ReleaseGeometry(Rml::CompiledGeometryHandle) override {}
-	Rml::TextureHandle LoadTexture(Rml::Vector2i& dimensions, const Rml::String&) override
-	{
-		dimensions = {};
-		return {};
-	}
-	Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte>, Rml::Vector2i) override { return 1; }
-	void ReleaseTexture(Rml::TextureHandle) override {}
-	void EnableScissorRegion(bool) override {}
-	void SetScissorRegion(Rml::Rectanglei) override {}
-};
+constexpr int GAME = 0;
+constexpr int MENU = 1;
 
-// Two archives by VFS modes, as the engine's file interface reads them (RmlUi_VFSFileInterface).
+// Two archives by domain, as the engine's file interface reads them (RmlUi_VFSFileInterface).
 class ArchiveFiles : public Rml::FileInterface
 {
 public:
-	std::string modes = "game";
-	std::map<std::pair<std::string, Rml::String>, std::string> files;
-	RmlGui::AssetCaches caches;
+	int domain = GAME;
+	std::map<std::pair<int, Rml::String>, std::string> files;
 
 	Rml::FileHandle Open(const Rml::String& path) override
 	{
-		const auto file = files.find({modes, path});
+		const auto file = files.find({domain, path});
 		if (file == files.end())
 			return 0;
-		caches.Read(modes);
 		open.push_back({&file->second, 0});
 		return Rml::FileHandle(open.size());
 	}
@@ -76,95 +59,167 @@ public:
 		return true;
 	}
 	size_t Tell(Rml::FileHandle handle) override { return open[handle - 1].second; }
+	int GetDomain() override { return domain; }
+	int SetDomain(int new_domain) override { return std::exchange(domain, new_domain); }
 
 private:
 	std::vector<std::pair<const std::string*, size_t>> open;
 };
 
-// As the backend's plugin (RmlUi_Backend.cpp, BackendState::OnDocumentOpen).
-class DocumentOpens : public Rml::Plugin
+// Images by domain, loaded in the file interface's current domain as the engine's renderer loads
+// them (RenderInterface_GL3_Recoil::LoadTexture, RmlGui::GetAssetVfsModes).
+class ImageRenderInterface : public Rml::RenderInterface
 {
 public:
-	explicit DocumentOpens(ArchiveFiles& files, bool on) : files(files), on(on) {}
-	int GetEventClasses() override { return EVT_DOCUMENT; }
-	void OnDocumentOpen(Rml::Context*, const Rml::String&) override
+	explicit ImageRenderInterface(ArchiveFiles& files) : files(files) {}
+	std::map<std::pair<int, Rml::String>, Rml::Vector2i> images;
+	std::vector<std::pair<int, Rml::String>> loads;
+
+	Rml::CompiledGeometryHandle CompileGeometry(Rml::Span<const Rml::Vertex>, Rml::Span<const int>) override { return 1; }
+	void RenderGeometry(Rml::CompiledGeometryHandle, Rml::Vector2f, Rml::TextureHandle) override {}
+	void ReleaseGeometry(Rml::CompiledGeometryHandle) override {}
+	Rml::TextureHandle LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source) override
 	{
-		if (on)
-			files.caches.DocumentOpens(files.modes);
+		loads.push_back({files.domain, source});
+		const auto image = images.find({files.domain, source});
+		if (image == images.end())
+			return {};
+		dimensions = image->second;
+		return Rml::TextureHandle(loads.size());
 	}
+	Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte>, Rml::Vector2i) override { return 1; }
+	void ReleaseTexture(Rml::TextureHandle) override {}
+	void EnableScissorRegion(bool) override {}
+	void SetScissorRegion(Rml::Rectanglei) override {}
 
 private:
 	ArchiveFiles& files;
-	bool on;
 };
 
 struct Fixture
 {
-	NullRenderInterface render;
 	ArchiveFiles files;
-	DocumentOpens plugin;
+	ImageRenderInterface render{files};
 	Rml::Context* context = nullptr;
 
-	explicit Fixture(bool on) : plugin(files, on)
+	Fixture()
 	{
 		Rml::SetFileInterface(&files);
 		Rml::SetRenderInterface(&render);
 		REQUIRE(Rml::Initialise());
-		Rml::RegisterPlugin(&plugin);
 		context = Rml::CreateContext("caches", {800, 600});
 		REQUIRE(context != nullptr);
-		for (const char* modes: {"menu", "game"}) {
-			const std::string width = modes == std::string("menu") ? "100px" : "200px";
-			files.files[{modes, "ui/theme.rcss"}] = "#box { display: block; width: " + width + "; }";
-			files.files[{modes, "ui/window.rml"}] = std::string("<template name=\"window\" content=\"content\"><head></head><body>") +
-				"<div id=\"" + modes + "-frame\"/><div id=\"content\"/></body></template>";
-			files.files[{modes, std::string("ui/") + modes + ".rml"}] =
+		for (const int domain: {MENU, GAME}) {
+			const std::string name = domain == MENU ? "menu" : "game";
+			const std::string width = domain == MENU ? "100px" : "200px";
+			files.files[{domain, "ui/theme.rcss"}] = "#box { display: block; width: " + width + "; }";
+			files.files[{domain, "ui/window.rml"}] = "<template name=\"window\" content=\"content\"><head></head><body>"
+				"<div id=\"" + name + "-frame\"/><div id=\"content\"/></body></template>";
+			files.files[{domain, "ui/" + name + ".rml"}] =
 				"<rml><head><link type=\"text/rcss\" href=\"theme.rcss\"/><link type=\"text/template\" href=\"window.rml\"/></head>"
-				"<body template=\"window\"><div id=\"box\"/></body></rml>";
+				"<body template=\"window\"><div id=\"box\"/><img id=\"logo\" src=\"logo.png\"/></body></rml>";
+			render.images[{domain, "ui/logo.png"}] = domain == MENU ? Rml::Vector2i{32, 16} : Rml::Vector2i{64, 48};
 		}
 	}
 	~Fixture() { Rml::Shutdown(); }
 
-	Rml::ElementDocument* Load(const char* modes)
+	// The domain's document, shown or left hidden, read and laid out in that domain.
+	Rml::ElementDocument* Load(int domain, bool show = true)
 	{
-		files.modes = modes;
-		Rml::ElementDocument* document = context->LoadDocument(std::string("ui/") + modes + ".rml");
+		files.domain = domain;
+		Rml::ElementDocument* document = context->LoadDocument(domain == MENU ? "ui/menu.rml" : "ui/game.rml");
 		REQUIRE(document != nullptr);
-		document->Show();
+		if (show)
+			document->Show();
 		context->Update();
 		return document;
 	}
-	static float Width(Rml::ElementDocument* document) { return document->GetElementById("box")->GetBox().GetSize().x; }
+	static float Width(Rml::ElementDocument* document, const char* id) { return document->GetElementById(id)->GetBox().GetSize().x; }
 };
 } // namespace
 
-TEST_CASE("A menu's and a game's documents take their own stylesheet and template under the same path")
+TEST_CASE("A menu's and a game's documents take their own stylesheet, template and image under the same path")
 {
-	Fixture f(true);
+	Fixture f;
 	// The game's HUD loads, then a menu panel, a game window and a menu panel again.
-	for (const char* modes: {"game", "menu", "game", "menu", "menu"}) {
-		CAPTURE(modes);
-		Rml::ElementDocument* document = f.Load(modes);
-		CHECK(Fixture::Width(document) == (modes == std::string("menu") ? 100.0f : 200.0f));
-		CHECK(document->GetElementById(std::string(modes) + "-frame") != nullptr);
+	for (const int domain: {GAME, MENU, GAME, MENU, MENU}) {
+		CAPTURE(domain);
+		Rml::ElementDocument* document = f.Load(domain);
+		CHECK(Fixture::Width(document, "box") == (domain == MENU ? 100.0f : 200.0f));
+		CHECK(Fixture::Width(document, "logo") == (domain == MENU ? 32.0f : 64.0f));
+		CHECK(document->GetElementById(domain == MENU ? "menu-frame" : "game-frame") != nullptr);
 	}
 }
 
-TEST_CASE("Documents of one archive keep RmlUi's caches")
+TEST_CASE("A hidden game document laid out first does not give the menu its image")
 {
-	Fixture f(true);
-	f.Load("game");
-	REQUIRE_FALSE(f.files.caches.DocumentOpens("game"));
-	// A changed file is not read again: the cached stylesheet stays.
-	f.files.files[{"game", "ui/theme.rcss"}] = "#box { display: block; width: 300px; }";
-	CHECK(Fixture::Width(f.Load("game")) == 200.0f);
-	f.files.caches.Emptied();
-	CHECK_FALSE(f.files.caches.DocumentOpens("menu"));
+	Fixture f;
+	// Laid out while it loads (ElementImage asks the texture for its size), never drawn.
+	Rml::ElementDocument* hud = f.Load(GAME, false);
+	Rml::ElementDocument* panel = f.Load(MENU);
+	f.context->Render();
+	CHECK(Fixture::Width(panel, "logo") == 32.0f);
+	hud->Show();
+	f.files.domain = GAME;
+	f.context->Update();
+	CHECK(Fixture::Width(hud, "logo") == 64.0f);
+	const std::vector<std::pair<int, Rml::String>> loads{{GAME, "ui/logo.png"}, {MENU, "ui/logo.png"}};
+	CHECK(f.render.loads == loads);
 }
 
-TEST_CASE("Without the check the menu's panel takes the game's stylesheet")
+TEST_CASE("A texture is loaded from the domain it was registered in, whichever is current then")
 {
-	Fixture f(false);
-	f.Load("game");
-	CHECK(Fixture::Width(f.Load("menu")) == 200.0f);
+	Fixture f;
+	Rml::ElementDocument* panel = f.Load(MENU);
+	// Registered while the menu's files are current (an image added to a document in a context), laid
+	// out and drawn while the game's are (as a game's Lua may reach any context).
+	f.files.domain = MENU;
+	panel->GetElementById("box")->SetInnerRML("<img id=\"late\" src=\"late.png\"/>");
+	f.render.images[{MENU, "ui/late.png"}] = {24, 24};
+	f.render.images[{GAME, "ui/late.png"}] = {96, 96};
+	f.render.loads.clear();
+	f.files.domain = GAME;
+	f.context->Update();
+	f.context->Render();
+	CHECK(Fixture::Width(panel, "late") == 24.0f);
+	const std::vector<std::pair<int, Rml::String>> loads{{MENU, "ui/late.png"}};
+	CHECK(f.render.loads == loads);
+	CHECK(f.files.domain == GAME);
+}
+
+TEST_CASE("An open menu document inserts its own template after a game's documents loaded")
+{
+	Fixture f;
+	Rml::ElementDocument* panel = f.Load(MENU);
+	f.Load(GAME);
+	// A match ended: the game's caches go (RmlGui::ReleaseMatchCaches), the menu's documents stay.
+	const bool match_ended = GENERATE(false, true);
+	CAPTURE(match_ended);
+	if (match_ended) {
+		Rml::Factory::ClearStyleSheetCache(GAME);
+		Rml::Factory::ClearTemplateCache(GAME);
+	}
+	f.files.domain = MENU;
+	Rml::Element* box = panel->GetElementById("box");
+	box->SetInnerRML("<template src=\"window\"/>");
+	REQUIRE(box->GetNumChildren() > 0);
+	CHECK(box->GetChild(0)->GetId() == "menu-frame");
+	// And the game's documents theirs.
+	f.files.domain = GAME;
+	Rml::Element* frame = f.Load(GAME)->GetElementById("box");
+	frame->SetInnerRML("<template src=\"window\"/>");
+	REQUIRE(frame->GetNumChildren() > 0);
+	CHECK(frame->GetChild(0)->GetId() == "game-frame");
+}
+
+TEST_CASE("Documents of one domain keep RmlUi's caches")
+{
+	Fixture f;
+	f.Load(GAME);
+	// A changed file is not read again: the cached stylesheet stays, also after the menu's are emptied.
+	f.files.files[{GAME, "ui/theme.rcss"}] = "#box { display: block; width: 300px; }";
+	Rml::Factory::ClearStyleSheetCache(MENU);
+	CHECK(Fixture::Width(f.Load(GAME), "box") == 200.0f);
+	Rml::Factory::ClearStyleSheetCache(GAME);
+	CHECK(Fixture::Width(f.Load(GAME), "box") == 300.0f);
 }

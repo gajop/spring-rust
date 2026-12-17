@@ -925,7 +925,6 @@ if (PNG_FOUND AND ZLIB_FOUND)
 	set(test_name RmlAssetCaches)
 	set(test_src
 			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rml/TestAssetCaches.cpp"
-			"${ENGINE_SOURCE_DIR}/Rml/Backends/RmlUi_AssetCaches.cpp"
 			${test_Common_sources}
 		)
 	set(test_libs

@@ -32,6 +32,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifdef __GLIBC__
@@ -96,6 +97,7 @@ class PathFiles : public Rml::FileInterface
 {
 public:
 	std::map<Rml::String, Rml::String> at;
+	int domain = 0; // the engine's: 0 the game's files, 1 the menu's (RmlUi_VFSFileInterface.h)
 
 	Rml::FileHandle Open(const Rml::String& path) override
 	{
@@ -106,6 +108,8 @@ public:
 	size_t Read(void* buffer, size_t size, Rml::FileHandle file) override { return std::fread(buffer, 1, size, reinterpret_cast<FILE*>(file)); }
 	bool Seek(Rml::FileHandle file, long offset, int origin) override { return std::fseek(reinterpret_cast<FILE*>(file), offset, origin) == 0; }
 	size_t Tell(Rml::FileHandle file) override { return size_t(std::ftell(reinterpret_cast<FILE*>(file))); }
+	int GetDomain() override { return domain; }
+	int SetDomain(int new_domain) override { return std::exchange(domain, new_domain); }
 };
 
 // Fonts in the engine's source tree: FreeSans (the engine's fallback) and RmlUi's Lato sample.
@@ -136,7 +140,8 @@ struct Fixture
 		: Fixture(rendering, [this](Rml::Span<const Rml::byte>, Rml::Vector2i, float) { return ++last_atlas; })
 	{
 	}
-	Fixture(RmlGui::FontRendering rendering, RmlGui::DistanceFieldTextureMaker make_texture)
+	// `effects`: the engine's font effects, else RmlUi's own alone (the parse of the engine before them).
+	Fixture(RmlGui::FontRendering rendering, RmlGui::DistanceFieldTextureMaker make_texture, bool effects = true)
 		: fonts(rendering, std::move(make_texture))
 	{
 		Rml::SetSystemInterface(&system);
@@ -144,7 +149,8 @@ struct Fixture
 		Rml::SetRenderInterface(&render);
 		Rml::SetFontEngineInterface(&fonts);
 		REQUIRE(Rml::Initialise());
-		fonts.RegisterEffects();
+		if (effects)
+			fonts.RegisterEffects();
 	}
 	~Fixture() { Rml::Shutdown(); }
 
@@ -164,14 +170,14 @@ struct Fixture
 	}
 
 	// A document of one paragraph, drawn once; the draws and their textures are in `render`.
-	void Show(const std::string& style, const std::string& text)
+	void Show(const std::string& style, const std::string& text, const std::string& body_style = "")
 	{
 		if (Rml::GetContext("text") == nullptr)
 			REQUIRE(Rml::CreateContext("text", {800, 600}) != nullptr);
 		Rml::Context* context = Rml::GetContext("text");
 		context->UnloadAllDocuments();
-		Rml::ElementDocument* document = context->LoadDocumentFromMemory("<rml><head><style>body { width: 800px; height: 600px; } "
-			"p { display: block; color: #ffffff; font-family: LatoLatin; font-size: 20px; " + style +
+		Rml::ElementDocument* document = context->LoadDocumentFromMemory("<rml><head><style>body { width: 800px; height: 600px; " +
+			body_style + " } p { display: block; color: #ffffff; font-family: LatoLatin; font-size: 20px; " + style +
 			" }</style></head><body><p>" + text + "</p></body></rml>");
 		REQUIRE(document != nullptr);
 		document->Show();
@@ -251,17 +257,29 @@ TEST_CASE("Font effects draw on both kinds of face")
 	SECTION("per face: outline keeps RmlUi's bitmap outline; bevel has none")
 	{
 		Fixture f(RmlGui::FontRendering::PerFace);
+		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
 		Rml::Vector2i origin = {0, 0}, dimensions = {10, 12};
 		CHECK(Effect("outline")->GetGlyphMetrics(origin, dimensions, glyph));
 		CHECK(dimensions == Rml::Vector2i(12, 14));
 		CHECK_FALSE(Effect("bevel")->GetGlyphMetrics(origin, dimensions, glyph));
 	}
-	SECTION("bitmap only: RmlUi's own outline, bevel accepted and not drawn")
+	SECTION("bitmap only, for a game that asks for distance fields: RmlUi's own outline, bevel accepted and not drawn")
 	{
 		Fixture f(RmlGui::FontRendering::Bitmap);
+		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
 		Rml::Vector2i origin = {0, 0}, dimensions = {10, 12};
 		CHECK(Effect("outline")->GetGlyphMetrics(origin, dimensions, glyph));
 		CHECK_FALSE(Effect("bevel")->GetGlyphMetrics(origin, dimensions, glyph));
+	}
+	SECTION("a game that does not: no bevel, as in RmlUi")
+	{
+		const auto rendering = GENERATE(RmlGui::FontRendering::PerFace, RmlGui::FontRendering::Bitmap);
+		Fixture f(rendering);
+		REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
+		Rml::Vector2i origin = {0, 0}, dimensions = {10, 12};
+		CHECK(Effect("outline")->GetGlyphMetrics(origin, dimensions, glyph));
+		CHECK(Effect("bevel") == nullptr);
+		CHECK(Effect("engrave") == nullptr);
 	}
 }
 
@@ -679,50 +697,90 @@ TEST_CASE("A font effect takes its lengths in px or em, and says so of others")
 	}
 }
 
+namespace
+{
+// Who has asked for a distance-field face (FontEngineSelect::DistanceFieldText) before a game's
+// document (domain 0) is read, or RmlUi's own effects alone, as the engine was before its own.
+enum class Asked { RmlUiOnly, Nobody, Menu, Game, GameThenMatchEnded };
+
+// What a bitmap face draws of a paragraph and what is said.
+std::pair<std::vector<std::vector<float>>, std::vector<Rml::String>> DrawnBitmap(Asked asked, const std::string& style,
+	const std::string& body_style = "")
+{
+	Fixture f(asked == Asked::RmlUiOnly ? RmlGui::FontRendering::Bitmap : RmlGui::FontRendering::PerFace,
+		[](Rml::Span<const Rml::byte>, Rml::Vector2i, float) { return Rml::TextureHandle(101); }, asked != Asked::RmlUiOnly);
+	REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
+	if (asked == Asked::Menu || asked == Asked::Game || asked == Asked::GameThenMatchEnded) {
+		f.files.domain = asked == Asked::Menu ? 1 : 0;
+		REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, false, Rml::Style::FontWeight::Auto, true));
+		f.files.domain = 0;
+	}
+	if (asked == Asked::GameThenMatchEnded)
+		f.fonts.ForgetDomain(0);
+	f.Show(style, "ab", body_style);
+	std::vector<std::vector<float>> drawn;
+	for (const auto& draw: f.render.draws) {
+		for (const Rml::Vertex& vertex: draw.vertices)
+			drawn.push_back({vertex.position.x, vertex.position.y, vertex.tex_coord.x, vertex.tex_coord.y, float(vertex.colour.red),
+				float(vertex.colour.green), float(vertex.colour.blue), float(vertex.colour.alpha)});
+	}
+	return {drawn, f.system.problems};
+}
+} // namespace
+
 TEST_CASE("Bitmap text takes and draws the effects RmlUi's own engine does, in any unit")
 {
-	// What a bitmap face draws and what is said, with the distance-field instancers in place (per face)
-	// and with RmlUi's own (bitmap only, as the engine was before).
-	const auto Drawn = [](RmlGui::FontRendering rendering, const std::string& effects) {
-		Fixture f(rendering);
-		REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
-		f.Show("font-effect: " + effects + ";", "ab");
-		std::vector<std::vector<float>> drawn;
-		for (const auto& draw: f.render.draws) {
-			for (const Rml::Vertex& vertex: draw.vertices)
-				drawn.push_back({vertex.position.x, vertex.position.y, vertex.tex_coord.x, vertex.tex_coord.y, float(vertex.colour.red),
-					float(vertex.colour.green), float(vertex.colour.blue), float(vertex.colour.alpha)});
-		}
-		return std::pair{drawn, f.system.problems};
-	};
 	for (const char* effects: {"shadow(2dp 2dp #000), outline(1px #fff)", "outline(1rem #fff)", "glow(1px 2vw 0px 0px #f00)",
 			 "blur(2px #0f0), shadow(1px 1px #000)", "outline(0px #fff), shadow(1px 1px #000)", "shadow(0px 0px #000)",
 			 "shadow(1em 2dp #000), outline(1px #fff)", "outline(2em #fff)", "glow(1em 0.5em 1em 0px #f00)", "glow(-1em 1dp 0px 0px #f00), shadow(1px 1px #000)"}) {
 		CAPTURE(effects);
-		const auto ours = Drawn(RmlGui::FontRendering::PerFace, effects);
-		const auto own = Drawn(RmlGui::FontRendering::Bitmap, effects);
-		CHECK(ours.first == own.first);
-		CHECK(ours.second == own.second);
+		const auto own = DrawnBitmap(Asked::RmlUiOnly, std::string("font-effect: ") + effects + ";");
+		for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::Game}) {
+			CAPTURE(int(asked));
+			CHECK(DrawnBitmap(asked, std::string("font-effect: ") + effects + ";") == own);
+		}
 	}
 	// Both effects of the mixed lists are drawn: letters, shadows and outlines.
 	for (const char* effects: {"shadow(2dp 2dp #000), outline(1px #fff)", "shadow(1em 2dp #000), outline(1px #fff)"}) {
 		CAPTURE(effects);
-		const auto mixed = Drawn(RmlGui::FontRendering::Bitmap, effects);
+		const auto mixed = DrawnBitmap(Asked::RmlUiOnly, std::string("font-effect: ") + effects + ";");
 		CHECK(mixed.first.size() == 3 * 2 * 4);
 		CHECK(mixed.second.empty());
 	}
 	// An effect RmlUi's own instancer refuses with an em length (0.1 read as 0 px): bitmap text draws the
-	// letters only, as RmlUi refused the declaration. Distance-field text takes it; bitmap text says so once.
+	// letters only, as RmlUi refused the declaration. A game that asked for distance-field text has the
+	// declaration taken (distance-field text reads em as the text's size); bitmap text says so once.
 	for (const char* effects: {"outline(0.1em #fff), shadow(1px 1px #000)", "shadow(1px 1px #000), blur(0.5em #0f0)",
 			 "outline(0.1em #fff), shadow(2dp 2dp #000)"}) {
 		CAPTURE(effects);
-		const auto ours = Drawn(RmlGui::FontRendering::PerFace, effects);
-		const auto own = Drawn(RmlGui::FontRendering::Bitmap, effects);
-		CHECK(ours.first == own.first);
+		const auto own = DrawnBitmap(Asked::RmlUiOnly, std::string("font-effect: ") + effects + ";");
 		CHECK(own.first.size() == 2 * 4);
 		CHECK_FALSE(own.second.empty());
-		REQUIRE(ours.second.size() == 1);
-		CHECK(ours.second[0].find("bitmap text does not take") != Rml::String::npos);
+		for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::GameThenMatchEnded})
+			CHECK(DrawnBitmap(asked, std::string("font-effect: ") + effects + ";") == own);
+		const auto game = DrawnBitmap(Asked::Game, std::string("font-effect: ") + effects + ";");
+		CHECK(game.first == own.first);
+		REQUIRE(game.second.size() == 1);
+		CHECK(game.second[0].find("bitmap text does not take") != Rml::String::npos);
+	}
+}
+
+TEST_CASE("A game that never asks for distance-field text inherits font effects as RmlUi does")
+{
+	// The paragraph's own declaration is refused by RmlUi (an em outline read as 0 px; bevel and
+	// engrave unknown), so it inherits the shadow: letters and shadows.
+	const std::string body = "font-effect: shadow(1px 1px #000);";
+	for (const char* effects: {"outline(0.1em #fff)", "bevel(2px #fff #000)", "engrave(0.06em #fff #000)"}) {
+		CAPTURE(effects);
+		const std::string style = std::string("font-effect: ") + effects + ";";
+		const auto own = DrawnBitmap(Asked::RmlUiOnly, style, body);
+		CHECK(own.first.size() == 2 * 2 * 4);
+		for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::GameThenMatchEnded}) {
+			CAPTURE(int(asked));
+			CHECK(DrawnBitmap(asked, style, body).first == own.first);
+		}
+		// Once the game asks, the declaration is taken: bitmap text draws the letters alone.
+		CHECK(DrawnBitmap(Asked::Game, style, body).first.size() == 2 * 4);
 	}
 }
 
