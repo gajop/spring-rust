@@ -68,6 +68,14 @@ std::recursive_mutex& RegistryMutex()
 	return mutex;
 }
 
+// A module that is not synced, on the render thread while the simulation runs on a thread of its
+// own, runs its jobs on threads of its own: the simulation's pool never waits on them.
+WasmSyncedJobs::Workers LocalWorkers()
+{
+	return SimRenderBridge::IsRunning() && !SimRenderBridge::IsSimThread()
+		? WasmSyncedJobs::Workers::Own : WasmSyncedJobs::Workers::Pool;
+}
+
 WasmSyncedJobs& SyncedJobs()
 {
 	static WasmSyncedJobs jobs;
@@ -371,7 +379,7 @@ std::int32_t WasmCoreHost::RunJobBatch(std::string exportName,
 	// CUS or UI nesting flags while workers run. The caller's import stays active
 	// until this direct return; no result callback can re-enter its application.
 	switch (jobs->RunBatch(this, std::move(program), std::move(exportName), std::move(inputs),
-			results, mode, destination)) {
+			results, mode, destination, synced ? WasmSyncedJobs::Workers::Pool : LocalWorkers())) {
 		case WasmSyncedJobs::BatchStatus::Ok: return static_cast<std::int32_t>(Status::Ok);
 		case WasmSyncedJobs::BatchStatus::InvalidState: return static_cast<std::int32_t>(Status::InvalidState);
 		case WasmSyncedJobs::BatchStatus::InvalidArgument: return static_cast<std::int32_t>(Status::InvalidArgument);
@@ -437,7 +445,7 @@ void WasmCoreHost::EndUnsyncedJobsUpdate(WasmCoreHost* host)
 		return;
 	}
 	try {
-		host->backend->localJobs->EndUpdate();
+		host->backend->localJobs->EndUpdate(LocalWorkers());
 	} catch (const std::exception& failure) {
 		host->Fault("Unsynced Wasm job dispatch failed: " + std::string(failure.what()));
 		host->backend->localJobs->CancelOwner(host);

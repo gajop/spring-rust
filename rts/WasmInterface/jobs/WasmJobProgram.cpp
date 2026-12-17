@@ -14,6 +14,15 @@
 #include "WasmRuntime.h"
 #include "System/Threading/ThreadPool.h"
 
+namespace {
+thread_local int reuseSlot = -1;
+}
+
+void WasmJobProgram::SetReuseSlot(int slot)
+{
+	reuseSlot = (slot >= 0 && slot < ThreadPool::MAX_THREADS) ? slot : 0;
+}
+
 struct WasmJobProgram::Backend {
 	WasmRuntimeConfig config;
 	std::string identity;
@@ -229,7 +238,7 @@ WasmJobResult WasmJobProgram::Run(std::string_view exportName,
 		std::call_once(backend->reusableOnce, [&] {
 			backend->reusable = std::make_unique<std::array<Backend::Slot, ThreadPool::MAX_THREADS>>();
 		});
-		auto& slot = (*backend->reusable)[ThreadPool::GetThreadNum()];
+		auto& slot = (*backend->reusable)[reuseSlot >= 0 ? reuseSlot : ThreadPool::GetThreadNum()];
 		// Foreground and background workers may share an index. Contended jobs
 		// use a private instance rather than waiting or sharing mutable state.
 		lease = std::unique_lock(slot.mutex, std::try_to_lock);

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <future>
 #include <iostream>
 #include <mutex>
 #include <chrono>
@@ -28,6 +30,7 @@ constexpr int ROUND_ZERO = FE_TOWARDZERO;
 
 #include "WasmInterface/jobs/WasmJobProgram.h"
 #include "WasmInterface/jobs/WasmSyncedJobs.h"
+#include "WasmInterface/jobs/WasmJobThreads.h"
 #include "WasmCoreAbi.h"
 #include "WasmCoreState.h"
 #include "WasmRuntime.h"
@@ -762,7 +765,10 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 	WasmRuntime runtime(config);
 	auto program = Program(runtime);
 	StopThreads stop;
+	using Workers = WasmSyncedJobs::Workers;
+	for (const auto workers: {Workers::Pool, Workers::Own})
 	for (const int threads: {1, 4}) {
+		INFO("own threads " << (workers == Workers::Own) << ", pool threads " << threads);
 		ThreadPool::SetThreadCount(threads);
 		WasmSyncedJobs synced;
 		synced.BeginFrame(0);
@@ -771,7 +777,7 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 		int owner = 0;
 		REQUIRE(local.Submit(&owner, program, "work", Input(1, 100)) == 1); // initialization
 		REQUIRE(local.BeginUpdate().empty());
-		local.EndUpdate();
+		local.EndUpdate(workers);
 		REQUIRE(local.Submit(&owner, program, "work", Input(2, 100)) == 2); // input/draw between updates
 		auto results = local.BeginUpdate();
 		REQUIRE(results.size() == 1);
@@ -779,7 +785,16 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 		CHECK(Word(results.front().result.bytes, 0) == Work(1, 100));
 		REQUIRE(local.Submit(&owner, program, "work", Input(3, 100)) == 3); // result callback
 		REQUIRE(local.Submit(&owner, program, "work", Input(4, 100)) == 4); // Update callback
-		local.EndUpdate();
+		std::vector<WasmJobBatchInput> batch;
+		for (std::uint32_t i = 0; i < 16; ++i)
+			batch.push_back({Input(10 + i, 1000), 12});
+		std::vector<WasmJobResult> now;
+		REQUIRE(local.RunBatch(&owner, program, "work", batch, now, WasmJobInstanceMode::Reuse, std::nullopt, workers) ==
+			WasmSyncedJobs::BatchStatus::Ok);
+		REQUIRE(now.size() == batch.size());
+		for (std::uint32_t i = 0; i < now.size(); ++i)
+			CHECK(Word(now[i].bytes, 0) == Work(10 + i, 1000));
+		local.EndUpdate(workers);
 		results = local.BeginUpdate();
 		REQUIRE(results.size() == 3);
 		for (std::size_t i = 0; i < results.size(); ++i) {
@@ -787,7 +802,7 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 			CHECK(results[i].submittedFrame == 1);
 			CHECK(Word(results[i].result.bytes, 0) == Work(i + 2, 100));
 		}
-		local.EndUpdate();
+		local.EndUpdate(workers);
 		CHECK(synced.StateHash(nullptr) == syncHash);
 		for (unsigned i = 0; i < WasmSyncedJobs::MAX_JOBS_PER_FRAME; ++i)
 			REQUIRE(local.Submit(&owner, program, "work", Input(i, 0)) != 0);
@@ -795,11 +810,78 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 		CHECK(synced.Submit(&owner, program, "work", Input(0, 0)) == 1);
 		local.Reset();
 		CHECK(local.Submit(&owner, program, "work", Input(1, 0)) == 1);
-		local.EndUpdate();
+		local.EndUpdate(workers);
 		local.CancelOwner(&owner);
 		CHECK(local.BeginUpdate().empty());
 		CHECK_THROWS_AS(synced.BeginUpdate(), std::logic_error);
 		CHECK_THROWS_AS(synced.EndUpdate(), std::logic_error);
+	}
+}
+
+TEST_CASE("A module's jobs held open on threads of their own leave the simulation's next frame alone")
+{
+	WasmRuntime runtime(FixtureConfig());
+	auto program = Program(runtime);
+	StopThreads stop;
+	if (ThreadPool::GetMaxThreads() < 2) return;
+	ThreadPool::SetThreadCount(2);
+	int owner = 0;
+	std::atomic<bool> holding{false}, release{false};
+	const auto hold = [&](int) {
+		holding.store(true);
+		holding.notify_all();
+		release.wait(false);
+	};
+	const auto letGo = [&] {
+		release.store(true);
+		release.notify_all();
+	};
+	// The simulation: a next-frame job, then the barrier at the next frame, on a thread of its own.
+	WasmSyncedJobs synced;
+	int frame = 0;
+	const auto simulate = [&] {
+		synced.BeginFrame(frame);
+		REQUIRE(synced.Submit(&owner, program, "work", Input(frame, 100)) != 0);
+		synced.EndFrame();
+		++frame;
+		return std::async(std::launch::async, [&] { return synced.BeginFrame(frame); });
+	};
+	const auto check = [&](std::vector<WasmSyncedJobs::Delivery> results) {
+		REQUIRE(results.size() == 1);
+		CHECK(Word(results.front().result.bytes, 0) == Work(frame - 1, 100));
+		synced.EndFrame();
+	};
+
+	SECTION("in the thread pool, a worker running a module's job holds the barrier until the job ends") {
+		auto menu = for_mt_background(0, 1, hold);
+		REQUIRE(menu);
+		holding.wait(false);
+		auto barrier = simulate();
+		CHECK(barrier.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+		letGo();
+		check(barrier.get());
+		wait_for_mt_background(menu);
+	}
+	SECTION("on threads of their own, the barrier does not wait for the module's job") {
+		REQUIRE(ThreadPool::GetNumThreads() == 2);
+		auto menu = WasmJobThreads::Start(1, hold);
+		holding.wait(false);
+		CHECK(WasmJobThreads::Threads() >= 1);
+		auto barrier = simulate();
+		REQUIRE(barrier.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
+		check(barrier.get());
+		// The module's own queue goes on as well: its thread is held, and the module's Update runs the
+		// job itself.
+		WasmSyncedJobs local(WasmSyncedJobs::Mode::Update);
+		REQUIRE(local.Submit(&owner, program, "work", Input(7, 100)) == 1);
+		local.EndUpdate(WasmSyncedJobs::Workers::Own);
+		auto results = local.BeginUpdate();
+		REQUIRE(results.size() == 1);
+		CHECK(Word(results.front().result.bytes, 0) == Work(7, 100));
+		CHECK_FALSE(menu->Finished());
+		letGo();
+		menu->Wait();
+		CHECK(menu->Finished());
 	}
 }
 

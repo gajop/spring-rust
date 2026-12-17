@@ -144,6 +144,7 @@ endmacro()
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/WasmInterface/TestWasmSyncedJobs.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/jobs/WasmJobProgram.cpp"
+		"${ENGINE_SOURCE_DIR}/WasmInterface/jobs/WasmJobThreads.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/jobs/WasmSyncedJobs.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/runtime/WasmRuntime.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/runtime/WasmNanSinks.cpp"

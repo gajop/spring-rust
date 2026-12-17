@@ -58,6 +58,9 @@ public:
 		WasmJobTiming* timing = nullptr, std::size_t maxOutputBytes = 1024 * 1024,
 		WasmJobInstanceMode mode = WasmJobInstanceMode::Fresh,
 		std::optional<std::span<std::uint8_t>> destination = std::nullopt) const;
+	// The reused-instance slot of the calling thread, for threads outside the thread pool
+	// (WasmJobThreads); a pool thread uses its own number.
+	static void SetReuseSlot(int slot);
 
 private:
 	struct Backend;
