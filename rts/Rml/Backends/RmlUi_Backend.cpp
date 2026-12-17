@@ -1002,10 +1002,10 @@ void RmlGui::RenderFrame()
 			glGenQueries(3, queries);
 		glBeginQuery(GL_TIME_ELAPSED, queries[frame % 3]);
 	}
-	// For game shaders that follow the pointer, wherever its events went.
-	int pointer_x = 0, pointer_y = 0;
-	SDL_GetMouseState(&pointer_x, &pointer_y);
-	state->render_interface.SetPointer(pointer_x, pointer_y);
+	// For game shaders that follow the pointer, wherever its events went: where the engine has it, as
+	// the contexts' input does.
+	if (mouse != nullptr)
+		state->render_interface.SetPointer(mouse->lastx, mouse->lasty);
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
 	for (size_t i = state->contexts.size(); i-- > 0; ) {
