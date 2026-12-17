@@ -91,6 +91,7 @@ private:
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
+CONFIG(float, ProjectileModelMinPixels).defaultValue(0.0f).minimumValue(0.0f).description("Projectiles drawn as 3D models (missiles, thrown pieces) whose draw radius covers fewer pixels on screen than this are not drawn as models, nor into the shadow map; 0 draws all of them. A model a pixel or two across costs a draw's vertex work and reads as nothing; a game whose shots carry other visuals (trails, sprites, tracers) can let those stand in at that size. Read every frame.");
 CONFIG(bool, ProjectileDrawThreadedFill).defaultValue(true).safemodeValue(false).description("Generate alpha-particle geometry on the ThreadPool workers instead of the render thread. Draw order is preserved; the few particle types whose Draw is not thread-safe stay on the render thread.");
 CONFIG(bool, ProjectileDrawReuseWaterPasses).defaultValue(true).safemodeValue(false).description("When water is visible, reuse the below-water pass' alpha particle geometry for the above-water pass instead of regenerating and re-uploading it. The two passes contain identical geometry by construction; disable to force a full refill per pass.");
 
@@ -658,6 +659,9 @@ struct ProjectileCulling {
 	const CCamera* camPlayer;
 	const CCamera* camUWRefl;
 	const CCamera* camShadow;
+	// ProjectileModelMinPixels as a draw radius at one elmo of depth: a model projectile whose
+	// radius over its depth from the player camera is below it is too small to draw (0: off).
+	float modelMinRadiusPerDepth;
 
 	template<typename SetSortDist>
 	uint8_t Flags(const float3& drawPos, float drawRadius, bool hasModel, bool piece, bool castShadow, SetSortDist&& setSortDist) const
@@ -667,13 +671,17 @@ struct ProjectileCulling {
 		if (!worldDrawBounds::Contains(drawPos))
 			return flags;
 
+		// Too small on screen to draw as a model: no model pass and no shadow (pieces keep their fire).
+		const bool tinyModel = hasModel && modelMinRadiusPerDepth > 0.0f &&
+			drawRadius < modelMinRadiusPerDepth * std::max(camPlayer->ProjectedDistance(drawPos), 0.0f);
+
 		if (camPlayer->InView(drawPos, drawRadius)) {
 			setSortDist(CCamera::CAMTYPE_PLAYER, camPlayer->ProjectedDistance(drawPos));
 
-			if (hasModel)
-				flags |= DrawFlags::SO_OPAQUE_FLAG;
-			else
+			if (!hasModel)
 				flags |= DrawFlags::SO_ALPHAF_FLAG;
+			else if (!tinyModel)
+				flags |= DrawFlags::SO_OPAQUE_FLAG;
 
 			if (drawPos.y - drawRadius < 0.0f)
 				flags |= DrawFlags::SO_REFRAC_FLAG;
@@ -690,7 +698,7 @@ struct ProjectileCulling {
 				flags |= DrawFlags::SO_REFLEC_FLAG;
 		}
 
-		if (drawShadowPass && castShadow && camShadow->InView(drawPos, drawRadius)) {
+		if (drawShadowPass && castShadow && !tinyModel && camShadow->InView(drawPos, drawRadius)) {
 			setSortDist(CCamera::CAMTYPE_SHADOW, camShadow->ProjectedDistance(drawPos));
 
 			if unlikely(hasModel)
@@ -709,6 +717,10 @@ struct ProjectileCulling {
 
 ProjectileCulling FrameCulling()
 {
+	const CCamera* camPlayer = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	const float minPixels = configHandler->GetFloat("ProjectileModelMinPixels");
+	// Pixels a radius of one elmo covers at one elmo of depth: half the view's height over tan(fov/2).
+	const float pixelsPerRadius = globalRendering->viewSizeY * 0.5f / std::max(camPlayer->GetTanHalfFov(), 1e-4f);
 	return {
 		// water reflections are distorted enough that small particles contribute
 		// next to nothing visually; skipping them avoids most of the reflection
@@ -719,9 +731,10 @@ ProjectileCulling FrameCulling()
 		// previously made once per particle)
 		IWater::GetWater()->CanDrawReflectionPass(),
 		(shadowHandler.shadowGenBits & CShadowHandler::SHADOWGEN_BIT_PROJ) != 0,
-		CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER),
+		camPlayer,
 		CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL),
 		CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW),
+		minPixels > 0.0f ? minPixels / pixelsPerRadius : 0.0f,
 	};
 }
 }
