@@ -505,6 +505,10 @@ static NativeTexture TextureFromParams(const GfxCreateTextureQuery* query)
 
 static void ApplyTextureParams(const NativeTexture& tex)
 {
+	// these have no sampling state
+	if (tex.target == GL_TEXTURE_2D_MULTISAMPLE)
+		return;
+
 	glTexParameteri(tex.target, GL_TEXTURE_WRAP_S, tex.wrapS);
 	glTexParameteri(tex.target, GL_TEXTURE_WRAP_T, tex.wrapT);
 	glTexParameteri(tex.target, GL_TEXTURE_WRAP_R, tex.wrapR);
@@ -2160,6 +2164,11 @@ static void ChangeTextureParams(const GfxChangeTextureParamsQuery* query, GfxEmp
 		return;
 	}
 
+	if (tex->target == GL_TEXTURE_2D_MULTISAMPLE) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
 	tex->minFilter = query->params.minFilter != 0 ? query->params.minFilter : tex->minFilter;
 	tex->magFilter = query->params.magFilter != 0 ? query->params.magFilter : tex->magFilter;
 	tex->wrapS = query->params.wrapS != 0 ? query->params.wrapS : tex->wrapS;
@@ -2180,6 +2189,11 @@ static void CopyToTexture(const GfxCopyToTextureQuery* query, GfxEmptyResult* re
 	NativeTexture* tex = GetNativeTexture(query->name);
 	if (tex == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+
+	if (tex->target == GL_TEXTURE_2D_MULTISAMPLE) {
+		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
 
@@ -2397,6 +2411,11 @@ static void GenerateMipmap(const GfxTextureNameQuery* query, GfxEmptyResult* res
 	NativeTexture* tex = GetNativeTexture(query->name);
 	if (tex == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+
+	if (tex->target == GL_TEXTURE_2D_MULTISAMPLE) {
+		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
 
