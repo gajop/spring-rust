@@ -40170,6 +40170,68 @@ pub mod object_rendering {
         }
     }
     impl<E: crate::capabilities::Local> ObjectRendering<'_, E> {
+        pub fn create_material(
+            &self,
+            material_type: ObjectRenderingMaterialType,
+            material: &ObjectMaterialDescriptor,
+        ) -> Result<i32> {
+            self._engine.check()?;
+            if ((material).shader).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            for input_item1 in ((material).texture_names).iter() {
+                if (input_item1).as_bytes().contains(&0) {
+                    return Err(
+                        crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                    );
+                }
+            }
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::object_rendering::create_material(
+                        material_type,
+                        material,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::object_rendering::create_material(
+                        &self._engine,
+                        self._native_api,
+                        material_type,
+                        material,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Local> ObjectRendering<'_, E> {
+        pub fn delete_material(&self, material_handle: u32) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::object_rendering::delete_material(
+                        material_handle,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::object_rendering::delete_material(
+                        &self._engine,
+                        self._native_api,
+                        material_handle,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Local> ObjectRendering<'_, E> {
         pub fn get_lod(
             &self,
             object_type: ObjectRenderingObjectType,
@@ -40483,6 +40545,43 @@ pub mod object_rendering {
                         material_type,
                         pre_list,
                         post_list,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Local> ObjectRendering<'_, E> {
+        pub fn set_material_handle(
+            &self,
+            object_type: ObjectRenderingObjectType,
+            object_id: i32,
+            lod_level: u32,
+            material_type: ObjectRenderingMaterialType,
+            material_handle: u32,
+        ) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::object_rendering::set_material_handle(
+                        object_type,
+                        object_id,
+                        lod_level,
+                        material_type,
+                        material_handle,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::object_rendering::set_material_handle(
+                        &self._engine,
+                        self._native_api,
+                        object_type,
+                        object_id,
+                        lod_level,
+                        material_type,
+                        material_handle,
                     )
                 }
             };

@@ -42,6 +42,22 @@
             pub name: String,
         }
 
+        #[derive(Debug, Clone, PartialEq)]
+        pub struct CreateObjectMaterialQuery {
+            pub material_type: ObjectRenderingMaterialType,
+            pub material: ObjectMaterialDescriptor,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct CreateObjectMaterialResult {
+            pub material_handle: u32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DeleteObjectMaterialQuery {
+            pub material_handle: u32,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq)]
         pub struct GetObjectLODQuery {
             pub object_type: ObjectRenderingObjectType,
@@ -115,6 +131,15 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct SetObjectMaterialHandleQuery {
+            pub object_type: ObjectRenderingObjectType,
+            pub object_id: i32,
+            pub lod_level: u32,
+            pub material_type: ObjectRenderingMaterialType,
+            pub material_handle: u32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq)]
         pub struct SetObjectMaterialLastLODQuery {
             pub object_type: ObjectRenderingObjectType,
             pub object_id: i32,
@@ -178,6 +203,18 @@
         }
 
         #[inline]
+        pub fn create_material(material_type: ObjectRenderingMaterialType, material: &ObjectMaterialDescriptor) -> Result<i32> {
+            let __blob0 = { let mut __b = Vec::new(); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&material.shader_id.to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(material.shader.len() as u32).to_le_bytes()); __b.extend_from_slice(material.shader.as_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&material.order.to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(if material.use_camera { 1u32 } else { 0u32 }).to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&material.culling.to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(material.texture_units.len() as u32).to_le_bytes()); for __item in material.texture_units.iter().copied() { while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&__item.to_le_bytes()); } while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(material.texture_names.len() as u32).to_le_bytes()); for __item in material.texture_names.iter() { while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(__item.len() as u32).to_le_bytes()); __b.extend_from_slice(__item.as_bytes()); } while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&material.pre_list.to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&material.post_list.to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b };
+            crate::generated::dynamic_input::object_rendering::create_material(material_type as i32, &__blob0)
+        }
+
+        #[inline]
+        pub fn delete_material(material_handle: u32) -> Result<bool> {
+            let value = crate::generated::object_rendering::delete_material(material_handle)?;
+            Ok(value)
+        }
+
+        #[inline]
         pub fn get_lod(object_type: ObjectRenderingObjectType, object_id: i32) -> Result<GetLODValue> {
             let value = crate::generated::object_rendering::get_lod(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id)?;
             Ok(GetLODValue {
@@ -225,6 +262,12 @@
         #[inline]
         pub fn set_material_display_lists(object_type: ObjectRenderingObjectType, object_id: i32, lod_level: u32, material_type: ObjectRenderingMaterialType, pre_list: u32, post_list: u32) -> Result<bool> {
             let value = crate::generated::object_rendering::set_material_display_lists(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, match material_type { ObjectRenderingMaterialType::ObjectRenderingAlpha => 0i32, ObjectRenderingMaterialType::ObjectRenderingAlphaReflect => 2i32, ObjectRenderingMaterialType::ObjectRenderingOpaque => 1i32, ObjectRenderingMaterialType::ObjectRenderingOpaqueReflect => 3i32, ObjectRenderingMaterialType::ObjectRenderingShadow => 4i32 }, pre_list, post_list)?;
+            Ok(value)
+        }
+
+        #[inline]
+        pub fn set_material_handle(object_type: ObjectRenderingObjectType, object_id: i32, lod_level: u32, material_type: ObjectRenderingMaterialType, material_handle: u32) -> Result<bool> {
+            let value = crate::generated::object_rendering::set_material_handle(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, match material_type { ObjectRenderingMaterialType::ObjectRenderingAlpha => 0i32, ObjectRenderingMaterialType::ObjectRenderingAlphaReflect => 2i32, ObjectRenderingMaterialType::ObjectRenderingOpaque => 1i32, ObjectRenderingMaterialType::ObjectRenderingOpaqueReflect => 3i32, ObjectRenderingMaterialType::ObjectRenderingShadow => 4i32 }, material_handle)?;
             Ok(value)
         }
 

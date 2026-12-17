@@ -13003,6 +13003,49 @@
     },
     {
       "module": "object_rendering",
+      "function": "CreateMaterial",
+      "import_module": "spring:object-rendering",
+      "import_name": "create-material",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32->i64",
+      "notes": [
+        "list<string> requires adapted Core pointer-table lowering and cannot use the native borrowed-list fast path"
+      ]
+    },
+    {
+      "module": "object_rendering",
+      "function": "DeleteMaterial",
+      "import_module": "spring:object-rendering",
+      "import_name": "delete-material",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
       "function": "GetLOD",
       "import_module": "spring:object-rendering",
       "import_name": "get-lod",
@@ -13193,6 +13236,30 @@
         "i64"
       ],
       "signature": "i32,i32,i32,i32,i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
+      "function": "SetMaterialHandle",
+      "import_module": "spring:object-rendering",
+      "import_name": "set-material-handle",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32,i32,i32,i32->i64",
       "notes": []
     },
     {
@@ -32442,7 +32509,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1231,
+  "automatic_count": 1234,
   "manual_count": 210,
   "unsupported_count": 17
 }

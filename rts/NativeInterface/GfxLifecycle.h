@@ -7,3 +7,4 @@
 // `keepMenuResources`: what the menu's module made stays, with the same names. It lives
 // on across SpringApp::Reload and goes on drawing with them.
 void CleanupNativeGfxResources(bool keepMenuResources);
+void CleanupNativeObjectMaterials();

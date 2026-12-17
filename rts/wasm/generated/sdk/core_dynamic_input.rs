@@ -9677,6 +9677,11 @@ pub safe fn clear_forward_material_uniform(p0: i32, p1: i32, p2: i32, p3: i32, p
 }
             #[link(wasm_import_module = "spring:object-rendering")]
 unsafe extern "C" {
+#[link_name = "create-material"]
+pub safe fn create_material(p0: i32, p1: i32) -> i64;
+}
+            #[link(wasm_import_module = "spring:object-rendering")]
+unsafe extern "C" {
 #[link_name = "set-deferred-material-uniform"]
 pub safe fn set_deferred_material_uniform(p0: i32, p1: i32, p2: i32, p3: i32, p4: i32) -> i64;
 }
@@ -9738,6 +9743,31 @@ crate::unpack_bool(raw::clear_forward_material_uniform(p0, p1, p2, p3, descripto
 #[cfg(not(target_arch = "wasm32"))]
 {
 let _ = (p0, p1, p2, p3, blob0);
+Err(unreachable!())
+}
+}
+
+        #[inline]
+pub fn create_material(p0: i32, blob0: &[u8]) -> crate::Result<i32> {
+#[cfg(target_arch = "wasm32")]
+{
+let mut descriptor = [0u32; 2];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+let descriptor_ptr = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+crate::unpack_i32(raw::create_material(p0, descriptor_ptr))
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (p0, blob0);
 Err(unreachable!())
 }
 }
@@ -9820,5 +9850,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 289;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 290;
 }

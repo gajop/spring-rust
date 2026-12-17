@@ -6120,6 +6120,10 @@ static void Billboard(const GfxEmptyQuery*, GfxEmptyResult* result)
 
 void CleanupNativeGfxResources(bool keepMenuResources)
 {
+	// Release cached object material handles before deleting the shaders and
+	// display lists they reference.
+	CleanupNativeObjectMaterials();
+
 	for (size_t unit = 0; unit < depthCompareUnits.size(); ++unit) {
 		if (depthCompareUnits.test(unit))
 			glBindSampler(unit, 0);

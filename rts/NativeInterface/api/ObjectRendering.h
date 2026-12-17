@@ -95,6 +95,28 @@ struct SetObjectMaterialQuery {
 	ObjectMaterialDescriptor material;
 };
 
+struct CreateObjectMaterialQuery {
+	ObjectRenderingMaterialType materialType;
+	ObjectMaterialDescriptor material;
+};
+
+struct CreateObjectMaterialResult {
+	const Error* error;
+	uint32_t materialHandle;
+};
+
+struct SetObjectMaterialHandleQuery {
+	ObjectRenderingObjectType objectType;
+	int32_t objectID;
+	uint32_t lodLevel;
+	ObjectRenderingMaterialType materialType;
+	uint32_t materialHandle;
+};
+
+struct DeleteObjectMaterialQuery {
+	uint32_t materialHandle;
+};
+
 struct SetObjectMaterialLastLODQuery {
 	ObjectRenderingObjectType objectType;
 	int32_t objectID;
@@ -161,6 +183,13 @@ struct ObjectRenderingApi {
 	void (*SetDeferredMaterialUniform)(const SetObjectMaterialUniformQuery* query, ObjectRenderingResult* result);
 	void (*ClearForwardMaterialUniform)(const ClearObjectMaterialUniformQuery* query, ObjectRenderingResult* result);
 	void (*ClearDeferredMaterialUniform)(const ClearObjectMaterialUniformQuery* query, ObjectRenderingResult* result);
+	// Reusable material handles (API 1.29+; appended to preserve 1.28 ABI).
+	// Handles live in one engine-wide table shared across modules and are cleared at
+	// match reload / teardown via CleanupNativeGfxResources(). Each object holds its own
+	// material reference, so deleting a handle leaves already-bound objects intact.
+	void (*CreateMaterial)(const CreateObjectMaterialQuery* query, CreateObjectMaterialResult* result);
+	void (*SetMaterialHandle)(const SetObjectMaterialHandleQuery* query, ObjectRenderingResult* result);
+	void (*DeleteMaterial)(const DeleteObjectMaterialQuery* query, ObjectRenderingResult* result);
 };
 
 extern const ObjectRenderingApi OBJECT_RENDERING_API;

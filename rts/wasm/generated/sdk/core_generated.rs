@@ -27296,6 +27296,11 @@ pub mod object_rendering {
     pub mod raw {
         #[link(wasm_import_module = "spring:object-rendering")]
         unsafe extern "C" {
+            #[link_name = "delete-material"]
+            pub safe fn core_delete_material(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
             #[link_name = "get-lod"]
             pub safe fn core_get_lod(p0: i32, p1: i32, p2: i32) -> i32;
         }
@@ -27321,6 +27326,11 @@ pub mod object_rendering {
         }
         #[link(wasm_import_module = "spring:object-rendering")]
         unsafe extern "C" {
+            #[link_name = "set-material-handle"]
+            pub safe fn core_set_material_handle(p0: i32, p1: i32, p2: i32, p3: i32, p4: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
             #[link_name = "set-material-last-lod"]
             pub safe fn core_set_material_last_lod(p0: i32, p1: i32, p2: i32, p3: i32) -> i64;
         }
@@ -27328,6 +27338,28 @@ pub mod object_rendering {
         unsafe extern "C" {
             #[link_name = "set-piece-list"]
             pub safe fn core_set_piece_list(p0: i32, p1: i32, p2: i32, p3: i32, p4: i32) -> i64;
+        }
+    }
+
+    #[inline]
+    pub fn delete_material(material_handle: u32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_delete_material(material_handle as i32) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (material_handle,);
+            Err(unreachable!())
         }
     }
 
@@ -27439,6 +27471,28 @@ pub mod object_rendering {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (object_type, object_id, lod_level, material_type, pre_list, post_list);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn set_material_handle(object_type: i32, object_id: i32, lod_level: u32, material_type: i32, material_handle: u32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_set_material_handle(object_type, object_id, lod_level as i32, material_type, material_handle as i32) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (object_type, object_id, lod_level, material_type, material_handle);
             Err(unreachable!())
         }
     }

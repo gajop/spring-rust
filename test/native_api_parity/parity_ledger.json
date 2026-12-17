@@ -30757,6 +30757,60 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "object_rendering.CreateMaterial": {
+      "level": "exempt",
+      "reason": "Native/Wasm handle counterpart to Lua's Spring.UnitRendering.GetMaterial userdata: creates a reusable engine LuaMatRef handle so repeated per-object material assignments skip texture parsing and bin lookup. Handle IDs are session-local engine tokens and cannot be compared across separate Lua and Wasm processes.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.DeleteMaterial": {
+      "level": "exempt",
+      "reason": "Releases a native/Wasm material handle created by CreateMaterial (dropping its LuaMatRef while keeping objects already referencing the bin valid). Lua relies on userdata garbage collection instead of an explicit delete call.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.SetMaterialHandle": {
+      "level": "exempt",
+      "reason": "Assigns a handle returned by CreateMaterial to an object LOD slot (equivalent to passing a GetMaterial userdata to Lua's SetMaterial). Handle IDs are session-local engine tokens and cannot be compared across separate Lua and Wasm processes.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "object_rendering.SetMaterial": {
       "level": "untested",
       "grandfathered": true,

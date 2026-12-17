@@ -18206,6 +18206,19 @@ pub mod object_rendering {
         pub lod_level: u32,
         pub name: String,
     }
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct CreateObjectMaterialQuery {
+        pub material_type: ObjectRenderingMaterialType,
+        pub material: ObjectMaterialDescriptor,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct CreateObjectMaterialResult {
+        pub material_handle: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DeleteObjectMaterialQuery {
+        pub material_handle: u32,
+    }
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub struct GetObjectLODQuery {
         pub object_type: ObjectRenderingObjectType,
@@ -18268,6 +18281,14 @@ pub mod object_rendering {
         pub material_type: ObjectRenderingMaterialType,
         pub pre_list: u32,
         pub post_list: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct SetObjectMaterialHandleQuery {
+        pub object_type: ObjectRenderingObjectType,
+        pub object_id: i32,
+        pub lod_level: u32,
+        pub material_type: ObjectRenderingMaterialType,
+        pub material_handle: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub struct SetObjectMaterialLastLODQuery {
