@@ -622,12 +622,17 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 
 	const bool behindMenu = CLuaMenuController::GameBehindMenu();
 
+	// A document's press: RmlUi hears of its release before map drawing, which never saw the press.
+	if (release.rmlUiFirst && RmlGui::ProcessMouseRelease(x, y, button)) {
+		return;
+	}
+
 	if (!behindMenu && inMapDrawer != nullptr && inMapDrawer->IsDrawMode()) {
 		inMapDrawer->MouseRelease(x, y, button);
 		return;
 	}
 
-	if (release.rmlUi && RmlGui::ProcessMouseRelease(x, y, button)) {
+	if (release.rmlUi && !release.rmlUiFirst && RmlGui::ProcessMouseRelease(x, y, button)) {
 		return;
 	}
 	if (behindMenu) {

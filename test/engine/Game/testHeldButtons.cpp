@@ -127,6 +127,35 @@ TEST_CASE("While a thread loads the game the intro's moves are of its own button
 	CHECK_FALSE(held.AnyTaken());
 }
 
+// Who ends a release while map drawing is on, in CMouseHandler::MouseRelease's order. `rmlUiTakes`:
+// whether RmlUi takes the release it is offered.
+static std::string EndedInMapDrawing(HeldButtons& held, int button, bool rmlUiTakes)
+{
+	const HeldButtons::Release release = HeldButtons::ReleaseOf(held.Up(button));
+	if (!release.others)
+		return (release.rmlUi && rmlUiTakes) ? "rmlui" : "nobody";
+	if (release.rmlUiFirst && rmlUiTakes)
+		return "rmlui";
+	return "map drawing";
+}
+
+TEST_CASE("In map drawing a document's press is released to RmlUi, the map's press to map drawing")
+{
+	HeldButtons held;
+	// pressed where a document is seen but cannot be reached: RmlUi keeps the pointer off its
+	// contexts until it hears of this release
+	held.Set(1, Press::RmlUi);
+	CHECK(EndedInMapDrawing(held, 1, true) == "rmlui");
+	// the map's press, released over a document
+	held.Set(1, Press::Taken);
+	CHECK(EndedInMapDrawing(held, 1, true) == "map drawing");
+	// a document's press whose release RmlUi does not take: map drawing, as before
+	held.Set(1, Press::RmlUi);
+	CHECK(EndedInMapDrawing(held, 1, false) == "map drawing");
+	// a press nobody saw
+	CHECK(EndedInMapDrawing(held, 1, true) == "map drawing");
+}
+
 TEST_CASE("A module gets the end of an abandoned press at (-1, -1), also in a view that is offset")
 {
 	for (const auto& [viewPosX, viewSizeY]: {std::pair{0, 640}, std::pair{320, 640}, std::pair{17, 1}}) {

@@ -20,18 +20,21 @@ public:
 	};
 
 	/// Who a release is offered to, in this order. `others`: the receivers, the selection, the camera.
+	/// `rmlUiFirst`: RmlUi before map drawing, which did not see the press.
 	struct Release {
 		bool rmlUiCapture;
 		bool rmlUi;
 		bool others;
+		bool rmlUiFirst;
 	};
 	static constexpr Release ReleaseOf(Press press)
 	{
 		switch (press) {
-			case Press::Taken:     return {true, false, true};
-			case Press::Stray:     return {true, true, false};
-			case Press::Abandoned: return {false, false, false};
-			default:               return {true, true, true};
+			case Press::Taken:     return {true, false, true, false};
+			case Press::RmlUi:     return {true, true, true, true};
+			case Press::Stray:     return {true, true, false, false};
+			case Press::Abandoned: return {false, false, false, false};
+			default:               return {true, true, true, false};
 		}
 	}
 
