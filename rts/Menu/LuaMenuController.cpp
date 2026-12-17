@@ -27,6 +27,8 @@
 
 #include "System/Misc/TracyDefs.h"
 
+#include <utility>
+
 CONFIG(std::string, DefaultLuaMenu).defaultValue("").description("Sets the default menu to be used when spring is started.");
 
 CONFIG(bool, RequireLuaMenu).defaultValue(false).description("When a menu archive is given (-menu or DefaultLuaMenu) and none of its menus load, stop with an error naming the cause instead of opening the engine's default menu.");
@@ -66,7 +68,7 @@ CLuaMenuController::~CLuaMenuController()
 bool CLuaMenuController::Reset()
 {
 	// the game that ran is gone (SpringApp::Reload); the next one decides for itself
-	gameBehindMenu = false;
+	menuWasInFront |= std::exchange(gameBehindMenu, false);
 
 	if (!Valid()) {
 		// if no LuaMenu, cursor will not be updated (again) until game exists so force a reset
@@ -107,6 +109,7 @@ bool CLuaMenuController::Activate(const std::string& msg)
 	assert(Valid());
 	activeController = luaMenuController;
 	gameBehindMenu = false;
+	menuWasInFront = false;
 	RmlGui::SetMenuActive(true);
 
 	mouse->Unlock();
@@ -224,15 +227,22 @@ int CLuaMenuController::TextEditing(const std::string& utf8Text, unsigned int st
 
 void CLuaMenuController::DecideGameBehindMenu(const ClientSetup& setup)
 {
+	const bool wasInFront = std::exchange(menuWasInFront, false);
 	gameBehindMenu = setup.HostsBehindMenu(
 		luaMenuController != nullptr && luaMenuController->Valid() && luaMenuController->HasWasmMenu());
 
-	// The menu is in front from here on, also after a match, which had hidden it.
+	// The menu is in front from here on, also after a match, which had hidden it; presses it holds
+	// from in front of the last game stay its own.
 	if (gameBehindMenu) {
 		mouse->TakeForMenu(!RmlGui::IsMenuActive());
 		RmlGui::SetMenuActive(true);
-	} else if (setup.behindMenu)
-		LOG_L(L_WARNING, "[LuaMenuController::%s] BehindMenu ignored: it needs a new game hosted here (no client, replay or saved game) and a menu with a module", __func__);
+	} else {
+		// a match takes over from the menu: what the menu holds is not a press in the match
+		if (wasInFront)
+			mouse->AbandonPresses(true);
+		if (setup.behindMenu)
+			LOG_L(L_WARNING, "[LuaMenuController::%s] BehindMenu ignored: it needs a new game hosted here (no client, replay or saved game) and a menu with a module", __func__);
+	}
 }
 
 void CLuaMenuController::UpdateInFrontOfGame()

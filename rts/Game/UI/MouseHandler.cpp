@@ -754,21 +754,29 @@ void CMouseHandler::SetLoadingScreenOnly(bool only)
 		return;
 
 	if (only) {
-		// Who takes part in a drag hears of its end, as when the window loses the focus: outside
-		// the window, so that it is no click.
-		for (int button = 1; button <= NUM_BUTTONS; ++button) {
-			if (!heldButtons.IsTaken(button) || activeReceiver == nullptr)
-				continue;
-			if (CLuaMenuController::GameBehindMenu())
-				luaMenuController->MouseReleaseInFrontOfGame(-1, -1, button);
-			else
-				activeReceiver->MouseRelease(-1, -1, button);
-		}
+		AbandonPresses(CLuaMenuController::GameBehindMenu());
 		if (locked)
 			Unlock();
+	} else {
+		// the loading screen's own presses
+		DropPresses();
+	}
+	loadingScreenOnly = only;
+}
+
+void CMouseHandler::AbandonPresses(bool menuInFront)
+{
+	// Who takes part in a drag hears of its end, as when the window loses the focus: outside
+	// the window, so that it is no click.
+	for (int button = 1; button <= NUM_BUTTONS; ++button) {
+		if (!heldButtons.IsTaken(button) || activeReceiver == nullptr)
+			continue;
+		if (menuInFront)
+			luaMenuController->MouseReleaseInFrontOfGame(-1, -1, button);
+		else
+			activeReceiver->MouseRelease(-1, -1, button);
 	}
 	DropPresses();
-	loadingScreenOnly = only;
 }
 
 void CMouseHandler::TakeForMenu(bool fromMatch)

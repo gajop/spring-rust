@@ -108,6 +108,9 @@ public:
 	/// The menu in front of a game that starts now has the pointer. `fromMatch`: a match had it, and
 	/// buttons still held are the match's; else they are the menu's own.
 	void TakeForMenu(bool fromMatch);
+	/// Someone else has the pointer from here on: who takes part in a drag hears of its end, and
+	/// buttons still held are released to nobody. `menuInFront`: the drags are the menu module's.
+	void AbandonPresses(bool menuInFront);
 	/// Ends a camera lock (middle click scrolling, direct control) and shows the pointer.
 	void Unlock();
 	/// True while the last motion was consumed by an engine UI context.

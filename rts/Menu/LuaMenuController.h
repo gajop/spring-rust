@@ -82,6 +82,8 @@ private:
 	bool WasmAllowDraw();
 
 	static inline bool gameBehindMenu = false;
+	/// The menu was in front of the game that SpringApp::Reload ended: the presses it holds are its own.
+	static inline bool menuWasInFront = false;
 
 	std::string menuArchive;
 	spring_time lastDrawFrameTime;
