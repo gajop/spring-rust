@@ -59,7 +59,8 @@ public:
 	void TextInputInFrontOfGame(const std::string& utf8Text);
 	void TextEditingInFrontOfGame(const std::string& utf8Text, unsigned int start, unsigned int length);
 	/// The pointer events RmlUi left, for the menu's module only. True: the module took it (and
-	/// after a press gets the moves and the release).
+	/// after a press gets the moves and the release). Not called while a loading thread runs: the
+	/// loading screen has the pointer then (CMouseHandler::SetLoadingScreenOnly).
 	bool MousePressInFrontOfGame(int x, int y, int button);
 	void MouseReleaseInFrontOfGame(int x, int y, int button);
 	void MouseMoveInFrontOfGame(int x, int y, int dx, int dy, int button);
@@ -76,10 +77,6 @@ public:
 	void FrameWhileGameLoads();
 
 private:
-	/// The menu's environment for pointer input, none while a loading thread runs: the menu's
-	/// module is not safe beside one, and the loading screen draws then (CLoadScreen::Init). Its
-	/// documents get none either (RmlGui::SetInputSuspended).
-	WasmStandaloneEnvironment* PointerEnvironment() const;
 	void InitWasmMenu();
 	void DispatchWasmActivateMenu(const std::string& msg);
 	bool WasmAllowDraw();

@@ -63,6 +63,13 @@ public:
 	int TextInput(const std::string& utf8Text) override;
 	int TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length) override;
 
+	/// The pointer while a thread loads the game, from CMouseHandler (as window coordinates): LuaIntro
+	/// gets it as it would from the event handler, the moves and the release after a press it took.
+	void IntroMousePress(int x, int y, int button);
+	void IntroMouseRelease(int x, int y, int button);
+	void IntroMouseMove(int x, int y, int dx, int dy, int button);
+	void IntroMouseWheel(float delta);
+
 	/// The menu draws and takes the input instead of this screen: single-threaded loading of a
 	/// game started behind it.
 	bool MenuInFront() const { return menuInFront; }
@@ -83,6 +90,7 @@ private:
 
 	bool mtLoading;
 	bool drawing = false;
+	bool introHasMouse = false;
 
 	spring_time lastDrawTime;
 	// The longest stretch without a draw and the message shown through it, logged at the end.

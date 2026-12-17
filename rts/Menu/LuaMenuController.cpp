@@ -109,7 +109,7 @@ bool CLuaMenuController::Activate(const std::string& msg)
 	gameBehindMenu = false;
 	RmlGui::SetMenuActive(true);
 
-	mouse->ShowMouse();
+	mouse->Unlock();
 	if (luaMenu != nullptr)
 		luaMenu->ActivateMenu(msg);
 	DispatchWasmActivateMenu(msg);
@@ -228,9 +228,10 @@ void CLuaMenuController::DecideGameBehindMenu(const ClientSetup& setup)
 		luaMenuController != nullptr && luaMenuController->Valid() && luaMenuController->HasWasmMenu());
 
 	// The menu is in front from here on, also after a match, which had hidden it.
-	if (gameBehindMenu)
+	if (gameBehindMenu) {
+		mouse->TakeForMenu(!RmlGui::IsMenuActive());
 		RmlGui::SetMenuActive(true);
-	else if (setup.behindMenu)
+	} else if (setup.behindMenu)
 		LOG_L(L_WARNING, "[LuaMenuController::%s] BehindMenu ignored: it needs a new game hosted here (no client, replay or saved game) and a menu with a module", __func__);
 }
 
@@ -311,34 +312,26 @@ void CLuaMenuController::TextEditingInFrontOfGame(const std::string& utf8Text, u
 		m_wasmEnv->TextEditing(utf8Text, start, length);
 }
 
-WasmStandaloneEnvironment* CLuaMenuController::PointerEnvironment() const
-{
-	const CLoadScreen* loading = CLoadScreen::GetInstance();
-	return (loading == nullptr || loading->MenuInFront()) ? m_wasmEnv.get() : nullptr;
-}
-
 bool CLuaMenuController::MousePressInFrontOfGame(int x, int y, int button)
 {
-	WasmStandaloneEnvironment* env = PointerEnvironment();
-	return env != nullptr && env->MousePress(x, y, button);
+	return m_wasmEnv != nullptr && m_wasmEnv->MousePress(x, y, button);
 }
 
 void CLuaMenuController::MouseReleaseInFrontOfGame(int x, int y, int button)
 {
-	if (WasmStandaloneEnvironment* env = PointerEnvironment(); env != nullptr)
-		env->MouseRelease(x, y, button);
+	if (m_wasmEnv != nullptr)
+		m_wasmEnv->MouseRelease(x, y, button);
 }
 
 void CLuaMenuController::MouseMoveInFrontOfGame(int x, int y, int dx, int dy, int button)
 {
-	if (WasmStandaloneEnvironment* env = PointerEnvironment(); env != nullptr)
-		env->MouseMove(x, y, dx, dy, button);
+	if (m_wasmEnv != nullptr)
+		m_wasmEnv->MouseMove(x, y, dx, dy, button);
 }
 
 bool CLuaMenuController::MouseWheelInFrontOfGame(float delta)
 {
-	WasmStandaloneEnvironment* env = PointerEnvironment();
-	return env != nullptr && env->MouseWheel(delta > 0.0f, delta);
+	return m_wasmEnv != nullptr && m_wasmEnv->MouseWheel(delta > 0.0f, delta);
 }
 
 

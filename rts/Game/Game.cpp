@@ -1817,7 +1817,8 @@ void CGame::BeginOverlapRenderFrame()
 				gu->fpsMode = true;
 				if (mouse != nullptr) {
 					mouse->wasLocked = mouse->locked;
-					if (!mouse->locked) {
+					// behind the menu the pointer stays the menu's
+					if (!mouse->locked && !CLuaMenuController::GameBehindMenu()) {
 						mouse->locked = true;
 						mouse->HideMouse();
 					}

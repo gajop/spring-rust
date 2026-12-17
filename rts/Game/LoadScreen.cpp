@@ -2,6 +2,7 @@
 
 #include <SDL.h>
 #include <functional>
+#include <utility>
 
 #include "Rendering/GL/myGL.h"
 #include "LoadScreen.h"
@@ -96,6 +97,15 @@ CLoadScreen::CLoadScreen(std::string&& _mapFileName, std::string&& _modFileName,
 {
 }
 
+// While a thread loads the game, the window's input is this screen's alone. Keys and text come here
+// as to any active controller.
+static void SuspendGameInput(bool suspend)
+{
+	RmlGui::SetInputSuspended(suspend);
+	if (mouse != nullptr)
+		mouse->SetLoadingScreenOnly(suspend);
+}
+
 CLoadScreen::~CLoadScreen()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -109,7 +119,7 @@ CLoadScreen::~CLoadScreen()
 		netHeartbeatThread.join();
 
 	// the loading thread is gone (Kill)
-	RmlGui::SetInputSuspended(false);
+	SuspendGameInput(false);
 
 	if (!gu->globalQuit) {
 		activeController = game;
@@ -167,7 +177,7 @@ bool CLoadScreen::Init()
 	CglFont::sync.SetThreadSafety(mtLoading);
 	CLoadLock::SetThreadSafety(mtLoading);
 	if (mtLoading) {
-		RmlGui::SetInputSuspended(true);
+		SuspendGameInput(true);
 		try {
 			// create the game-loading thread; rebinds primary context to hidden window
 			gameLoadThread = CGameLoadThread(std::bind(&CGame::Load, game, mapFileName));
@@ -177,7 +187,7 @@ bool CLoadScreen::Init()
 			LOG_L(L_WARNING, "[LoadScreen::%s] offscreen GL context creation failed (error: \"%s\")", __func__, gle.what());
 
 			mtLoading = false;
-			RmlGui::SetInputSuspended(false);
+			SuspendGameInput(false);
 			CglFont::sync.SetThreadSafety(false);
 			CLoadLock::SetThreadSafety(false);
 		}
@@ -348,7 +358,6 @@ int CLoadScreen::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 		luaMenuController->KeyPressedInFrontOfGame(keyCode, scanCode, isRepeat);
 		return 0;
 	}
-	//FIXME add mouse events
 	if (luaIntro != nullptr)
 		luaIntro->KeyPress(keyCode, scanCode, isRepeat);
 
@@ -380,6 +389,30 @@ int CLoadScreen::TextEditing(const std::string& utf8Text, unsigned int start, un
 	if (menuInFront)
 		luaMenuController->TextEditingInFrontOfGame(utf8Text, start, length);
 	return 0;
+}
+
+
+void CLoadScreen::IntroMousePress(int x, int y, int button)
+{
+	introHasMouse |= (luaIntro != nullptr && luaIntro->MousePress(x, y, button));
+}
+
+void CLoadScreen::IntroMouseRelease(int x, int y, int button)
+{
+	if (luaIntro != nullptr && std::exchange(introHasMouse, false))
+		luaIntro->MouseRelease(x, y, button);
+}
+
+void CLoadScreen::IntroMouseMove(int x, int y, int dx, int dy, int button)
+{
+	if (luaIntro != nullptr && introHasMouse)
+		luaIntro->MouseMove(x, y, dx, dy, button);
+}
+
+void CLoadScreen::IntroMouseWheel(float delta)
+{
+	if (luaIntro != nullptr)
+		luaIntro->MouseWheel(delta > 0.0f, delta);
 }
 
 

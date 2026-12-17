@@ -57,9 +57,11 @@ namespace RmlGui
 	/// ones RmlUi updates, draws and gives input to, without switching the phase the loading
 	/// game's own contexts and assets belong to (SetMenuActive).
 	void SetMenuOverLoadingGame(bool over);
+	bool IsMenuActive();
 	bool IsMenuOverLoadingGame();
-	/// No input reaches any document while a loading thread runs (CLoadScreen): the thread makes
-	/// the game's contexts and switches the phase. Called while there is no such thread.
+	/// No window event reaches any document while a loading thread runs (CLoadScreen): the thread
+	/// makes the game's contexts and switches the phase. Pointer, keys and text stop before they
+	/// come here (the active controller, CMouseHandler). Called while there is no such thread.
 	void SetInputSuspended(bool suspended);
 	void SetCurrentContextOwner(void* owner, bool menuPhase);
 	void* GetCurrentContextOwner();

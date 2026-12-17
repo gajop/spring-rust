@@ -258,7 +258,7 @@ static void SetWindowSize(int x, int y);
 
 static bool CanProcessInput()
 {
-	if (!RmlInitialized() || state->input_suspended) {
+	if (!RmlInitialized()) {
 		return false;
 	}
 	if (!IsInterfaceHidden()) {
@@ -550,6 +550,12 @@ void RmlGui::SetInputSuspended(bool suspended)
 
 	if (suspended) {
 		CancelPointerCapture();
+		// a press or drag ends here, over no element: no click and no drop
+		ForActiveContexts([](Rml::Context* context) {
+			context->ProcessMouseLeave();
+			context->ProcessMouseButtonUp(0, 0);
+			return false;
+		});
 		state->inputReceiver.setActive(false);
 		state->input_suspended = true;
 		return;
@@ -558,6 +564,11 @@ void RmlGui::SetInputSuspended(bool suspended)
 	state->input_suspended = false;
 	// the window may have changed meanwhile
 	SetWindowSize(globalRendering->winSizeX, globalRendering->winSizeY);
+}
+
+bool RmlGui::IsMenuActive()
+{
+	return RmlInitialized() && state->menu_active;
 }
 
 bool RmlGui::IsMenuOverLoadingGame()
@@ -696,7 +707,7 @@ Rml::RenderInterface* RmlGui::GetRenderInterface()
 
 bool RmlGui::IsMouseInteractingWith()
 {
-	if (!RmlInitialized() || state->input_suspended || IsInterfaceHidden()) {
+	if (!RmlInitialized() || IsInterfaceHidden()) {
 		return false;
 	}
 	return state->inputReceiver.IsAbove();
@@ -720,7 +731,7 @@ void RmlGui::SetMouseCursorAlias(std::string from, std::string to) {
 
 CInputReceiver* RmlGui::GetInputReceiver()
 {
-	if (!RmlInitialized() || state->input_suspended || IsInterfaceHidden()) {
+	if (!RmlInitialized() || IsInterfaceHidden()) {
 		return nullptr;
 	}
 	return &state->inputReceiver;

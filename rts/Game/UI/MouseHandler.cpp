@@ -22,6 +22,7 @@
 #include "Game/Players/PlayerHandler.h"
 #include "Game/UI/UnitTracker.h"
 #include "Lua/LuaInputReceiver.h"
+#include "Game/LoadScreen.h"
 #include "Menu/LuaMenuController.h"
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
@@ -258,6 +259,11 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 	// Origin for mousecursor on internal coordinates is top border of view screen
 	lasty = y - globalRendering->viewWindowOffsetY;
 
+	if (loadingScreenOnly) {
+		CLoadScreen::GetInstance()->IntroMouseMove(x, lasty, dx, dy, activeButtonIdx);
+		return;
+	}
+
 	UpdateCursorCameraDir();
 
 	// switching to MMB-mode while user is moving mouse can generate
@@ -311,7 +317,7 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 	if (inMapDrawer != nullptr && inMapDrawer->IsDrawMode())
 		inMapDrawer->MouseMove(x, lasty, dx, dy, activeButtonIdx);
 
-	if (buttons[SDL_BUTTON_MIDDLE].pressed && (activeReceiver == nullptr)) {
+	if (heldButtons.IsTaken(SDL_BUTTON_MIDDLE) && (activeReceiver == nullptr)) {
 		camHandler->GetCurrentController().MouseMove(float3(dx, dy, invertMouse ? -1.0f : 1.0f));
 		if (!camHandler->GetActiveCamera()->GetMovState()[CCamera::MOVE_STATE_RTT]) {
 			unitTracker.Disable();
@@ -357,6 +363,17 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	// Origin for mousecursor on internal coordinates is lower border of view screen
 	y = y - globalRendering->viewWindowOffsetY;
 
+	// a press not let go of before this one was released out of sight
+	heldButtons.ForgetStray(button);
+
+	if (loadingScreenOnly) {
+		activeButtonIdx = button;
+		buttons[button].pressed = true;
+		heldButtons.Leave(button);
+		CLoadScreen::GetInstance()->IntroMousePress(x, y, button);
+		return;
+	}
+
 	if (game != nullptr && !game->IsGameOver())
 		SimRenderBridge::RecordInputStats(0, 1, 0);
 
@@ -365,16 +382,6 @@ void CMouseHandler::MousePress(int x, int y, int button)
 		return;
 	}
 	mouseOverUI = false;
-	if (CLuaMenuController::GameBehindMenu()) {
-		if (!luaMenuController->MousePressInFrontOfGame(x, y, button))
-			return;
-		// the module's until the last button is up: no selection box, and RmlUi leaves the drag alone
-		activeButtonIdx = button;
-		buttons[button].pressed = true;
-		pressedBitMask |= 1 << button;
-		activeReceiver = luaInputReceiver;
-		return;
-	}
 
 	activeButtonIdx = button;
 	ButtonPressEvt& bp = buttons[activeButtonIdx];
@@ -387,7 +394,17 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	bp.dir      = (dir = GetCursorCameraDir(x, y));
 	bp.movement = 0;
 
-	pressedBitMask |= 1 << button;
+	heldButtons.Take(button);
+
+	if (CLuaMenuController::GameBehindMenu()) {
+		if (luaMenuController->MousePressInFrontOfGame(x, y, button)) {
+			// the module's until the last button is up: no selection box, and RmlUi leaves the drag alone
+			activeReceiver = luaInputReceiver;
+		} else {
+			heldButtons.Leave(button);
+		}
+		return;
+	}
 
 	const bool isXButton = (button == SDL_BUTTON_X1 || button == SDL_BUTTON_X2);
 	if (isXButton) {
@@ -475,7 +492,7 @@ bool CMouseHandler::GetSelectionBoxVertices(float3& bl, float3& br, float3& tl, 
 
 	const ButtonPressEvt& bp = buttons[SDL_BUTTON_LEFT];
 
-	if (!bp.pressed)
+	if (!heldButtons.IsTaken(SDL_BUTTON_LEFT))
 		return false;
 	if (bp.chorded)
 		return false;
@@ -553,6 +570,15 @@ void CMouseHandler::GetSelectionBoxCoeff(
 void CMouseHandler::MouseRelease(int x, int y, int button)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (loadingScreenOnly) {
+		if (button > NUM_BUTTONS)
+			return;
+		buttons[button].pressed = false;
+		heldButtons.Release(button);
+		CLoadScreen::GetInstance()->IntroMouseRelease(x, y - globalRendering->viewWindowOffsetY, button);
+		return;
+	}
+
 	const CUnit *_lastClicked = lastClicked;
 	lastClicked = nullptr;
 	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
@@ -570,9 +596,8 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 	// the pointer crossed a panel. Keep the ownership bit from before clearing
 	// the button state below; RmlUi-owned presses return from MousePress before
 	// that state is set.
-	const bool button_was_pressed = buttons[button].pressed;
+	const HeldButtons::Press press = heldButtons.Release(button);
 	buttons[button].pressed = false;
-	pressedBitMask &= ~(1 << button);
 
 	// A captured RmlUi gesture owns its release regardless of the engine mode
 	// active underneath it. In particular, map drawing must not swallow the
@@ -581,16 +606,24 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 		return;
 	}
 
-	if (inMapDrawer != nullptr && inMapDrawer->IsDrawMode()) {
+	// RmlUi was offered the press and lets go of it too; nobody else knows of it
+	if (press == HeldButtons::Press::Stray) {
+		RmlGui::ProcessMouseRelease(x, y, button);
+		return;
+	}
+
+	const bool behindMenu = CLuaMenuController::GameBehindMenu();
+
+	if (!behindMenu && inMapDrawer != nullptr && inMapDrawer->IsDrawMode()) {
 		inMapDrawer->MouseRelease(x, y, button);
 		return;
 	}
 
-	if (!button_was_pressed && RmlGui::ProcessMouseRelease(x, y, button)) {
+	if (press == HeldButtons::Press::None && RmlGui::ProcessMouseRelease(x, y, button)) {
 		return;
 	}
-	if (CLuaMenuController::GameBehindMenu()) {
-		if (button_was_pressed)
+	if (behindMenu) {
+		if (press == HeldButtons::Press::Taken)
 			luaMenuController->MouseReleaseInFrontOfGame(x, y, button);
 		if (!ButtonPressed())
 			activeReceiver = nullptr;
@@ -700,14 +733,67 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 	}
 }
 
-bool CMouseHandler::ButtonPressed()
+void CMouseHandler::DropPresses()
 {
-	return pressedBitMask > 0;
+	heldButtons.HandOver();
+	for (ButtonPressEvt& button: buttons)
+		button.pressed = false;
+	activeReceiver = nullptr;
+}
+
+void CMouseHandler::SetLoadingScreenOnly(bool only)
+{
+	if (loadingScreenOnly == only)
+		return;
+
+	if (only) {
+		// Who takes part in a drag hears of its end, as when the window loses the focus: outside
+		// the window, so that it is no click.
+		for (int button = 1; button <= NUM_BUTTONS; ++button) {
+			if (!heldButtons.IsTaken(button) || activeReceiver == nullptr)
+				continue;
+			if (CLuaMenuController::GameBehindMenu())
+				luaMenuController->MouseReleaseInFrontOfGame(-1, -1, button);
+			else
+				activeReceiver->MouseRelease(-1, -1, button);
+		}
+		if (locked)
+			Unlock();
+	}
+	DropPresses();
+	loadingScreenOnly = only;
+}
+
+void CMouseHandler::TakeForMenu(bool fromMatch)
+{
+	if (fromMatch)
+		DropPresses();
+
+	// the match's, which may have set them for its own scene
+	cursorScale = 1.0f;
+	mouseOverUI = false;
+	lastClicked = nullptr;
+	lastClickedUnitId = -1;
+
+	Unlock();
+}
+
+void CMouseHandler::Unlock()
+{
+	locked = false;
+	wasLocked = false;
+	mmbScroll = false;
+	ignoreMove = false;
+	ShowMouse();
 }
 
 void CMouseHandler::MouseWheel(float delta)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (loadingScreenOnly) {
+		CLoadScreen::GetInstance()->IntroMouseWheel(delta);
+		return;
+	}
 	if (RmlGui::ProcessMouseWheel(delta)) {
 		return;
 	}
@@ -966,6 +1052,10 @@ void CMouseHandler::HideMouse()
 void CMouseHandler::ToggleMiddleClickScroll()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	// the pointer is the menu's: a game behind it cannot take it away
+	if (CLuaMenuController::GameBehindMenu())
+		return;
+
 	locked = !locked;
 	mmbScroll = !mmbScroll;
 	ignoreMove = mmbScroll;
