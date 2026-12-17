@@ -117,8 +117,10 @@ menu, which runs before RmlUi), and point `src` at it. `flip="y"` shows a render
 (GL's rows run bottom-up). Changing `src` or `flip` takes effect in the frame it is changed in,
 also from `DrawScreen`. Size the target from the element (`element_get_client_width/height`);
 remake it when that changes: make the new one, point `src` at it and delete the old one, in any
-order. An element never draws from a deleted texture: it draws nothing until `src` names one
-that exists.
+order. An element never draws from a deleted `gfx` texture: it draws nothing until `src` names
+one that exists. A Lua texture's name is not checked that way: `gl.DeleteTexture` frees its slot
+for the next `gl.CreateTexture`, which the element may then draw. Point `src` at the new texture,
+or clear it, before deleting the old one.
 
 ## gfx in a menu
 
