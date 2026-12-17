@@ -105,12 +105,20 @@ bool ElementLuaTexture::GetIntrinsicDimensions(Rml::Vector2f& _dimensions, float
 
 void ElementLuaTexture::OnRender()
 {
+	// A `src` set after this frame's layout (a render target remade in DrawScreen, before RmlUi
+	// draws): draw the new texture now, its layout follows.
+	if (texture_dirty)
+		LoadTexture();
 	// Regenerate the geometry if required (this will be set if 'rect' changes but does not result
 	// in a resize).
 	if (geometry_dirty)
 		GenerateGeometry();
 
-	glBindTexture(GL_TEXTURE_2D, luaTexture.GetTextureID());
+	// Nothing of a texture that is gone (deleted, or never there).
+	const GLuint texture = luaTexture.GetTextureID();
+	if (texture == 0)
+		return;
+	glBindTexture(GL_TEXTURE_2D, texture);
 	GetRenderInterface()->RenderGeometry(
 		geometry_handle,
 		GetAbsoluteOffset(Rml::BoxArea::Content).Round(),

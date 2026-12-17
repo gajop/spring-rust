@@ -106,6 +106,34 @@
 extern "C" bool GetNativeGfxTextureInfo(
 	const char* name, uint32_t* id, int32_t* xsize, int32_t* ysize, uint32_t* target);
 
+// A native texture is named "!native<serial>" (Gfx.cpp, CreateTexture), and a name is never given
+// again. A LuaMatTexture keeps the serial, not the GL name: GL gives a deleted texture's name to the
+// next one made, and a texture a module deletes, for instance when it resizes a render target, must
+// not be drawn from (nor another in its place).
+static constexpr const char NATIVE_TEXTURE_PREFIX[] = "!native";
+
+static bool NativeTextureSerial(const std::string& name, uintptr_t& serial)
+{
+	constexpr size_t prefix = sizeof(NATIVE_TEXTURE_PREFIX) - 1;
+	if (name.size() <= prefix || name.compare(0, prefix, NATIVE_TEXTURE_PREFIX) != 0)
+		return false;
+	serial = 0;
+	for (size_t i = prefix; i < name.size(); ++i) {
+		if (name[i] < '0' || name[i] > '9')
+			return false;
+		serial = serial * 10 + uintptr_t(name[i] - '0');
+	}
+	return true;
+}
+
+// The native texture of a serial while it lives: its GL name, else 0.
+static GLuint NativeTexture(const void* serial, int32_t* xsize = nullptr, int32_t* ysize = nullptr)
+{
+	const std::string name = NATIVE_TEXTURE_PREFIX + std::to_string(reinterpret_cast<uintptr_t>(serial));
+	uint32_t id = 0;
+	return GetNativeGfxTextureInfo(name.c_str(), &id, xsize, ysize, nullptr) ? id : 0;
+}
+
 
 // parsed "$ssmf_splat_normals:X" names; entries hold only plain values, never a
 // pointer to an engine object: the cache outlives a match (it is process-wide),
@@ -424,9 +452,11 @@ bool LuaOpenGLUtils::ParseTextureImage(lua_State* L, LuaMatTexture& texUnit, con
 				uint32_t nativeID = 0;
 				int32_t nativeX = 0, nativeY = 0;
 				uint32_t nativeTarget = 0;
-				if (GetNativeGfxTextureInfo(image.c_str(), &nativeID, &nativeX, &nativeY, &nativeTarget) && nativeID != 0) {
+				uintptr_t serial = 0;
+				if (GetNativeGfxTextureInfo(image.c_str(), &nativeID, &nativeX, &nativeY, &nativeTarget) && nativeID != 0 &&
+					NativeTextureSerial(image, serial)) {
 					texUnit.type = LuaMatTexture::LUATEX_NATIVE;
-					texUnit.data = reinterpret_cast<const void*>(static_cast<uintptr_t>(nativeID));
+					texUnit.data = reinterpret_cast<const void*>(serial);
 					texUnit.texType = nativeTarget;
 					return true;
 				}
@@ -544,7 +574,7 @@ bool LuaMatTexture::IsAvailable() const
 			return (CNamedTextures::GetInfo(*reinterpret_cast<const size_t*>(&data)) != nullptr);
 		} break;
 		case LUATEX_NATIVE: {
-			return (data != nullptr);
+			return (NativeTexture(data) != 0);
 		} break;
 
 		case LUATEX_LUATEXTURE: {
@@ -669,8 +699,8 @@ GLuint LuaMatTexture::GetTextureID() const
 		} break;
 
 		case LUATEX_NATIVE: {
-			// `data` holds the raw GL id of a native-plugin texture.
-			texID = static_cast<GLuint>(reinterpret_cast<uintptr_t>(data));
+			// `data` holds the serial of a native-plugin texture; none once it is deleted.
+			texID = NativeTexture(data);
 		} break;
 
 		case LUATEX_LUATEXTURE: {
@@ -1037,15 +1067,8 @@ std::tuple<int, int, int> LuaMatTexture::GetSize() const
 		} break;
 
 		case LUATEX_NATIVE: {
-			// Native textures store no size in the LuaMatTexture; query GL.
-			const GLuint texID = static_cast<GLuint>(reinterpret_cast<uintptr_t>(data));
-			const GLenum target = (texType != 0) ? texType : GL_TEXTURE_2D;
-			GLint w = 0, h = 0, prevBinding = 0;
-			glGetIntegerv(GL_TEXTURE_BINDING_2D, &prevBinding);
-			glBindTexture(target, texID);
-			glGetTexLevelParameteriv(target, 0, GL_TEXTURE_WIDTH, &w);
-			glGetTexLevelParameteriv(target, 0, GL_TEXTURE_HEIGHT, &h);
-			glBindTexture(target, static_cast<GLuint>(prevBinding));
+			int32_t w = 0, h = 0;
+			NativeTexture(data, &w, &h);
 			return ReturnHelper(w, h);
 		} break;
 

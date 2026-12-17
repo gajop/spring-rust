@@ -13,7 +13,10 @@ use spring_sdk::{
         rml_ui::{RmlDocumentShowOptions, RmlFontFaceOptions},
     },
 };
-use std::{cell::Cell, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    rc::Rc,
+};
 
 const TEXTURE_2D_RGBA8: u32 = 0x8058;
 const LINEAR: u32 = 0x2601;
@@ -52,8 +55,12 @@ void main() {
 struct Example {
     context: u64,
     document: u64,
-    target: String,
-    size: (i32, i32),
+    /// The `<texture>` that shows the target.
+    shown_in: u64,
+    target: RefCell<String>,
+    size: Cell<(i32, i32)>,
+    /// The element's size, the target's at first.
+    full_size: (i32, i32),
     shader: u32,
     seconds_at: i32,
     vao: u32,
@@ -79,15 +86,25 @@ fn log(spring: &mut Spring<'_, Menu>, text: &str) {
 
 impl Module<Menu> for Example {
     fn initialize(spring: &mut Spring<'_, Menu>) -> Result<Self> {
-        spring.rml_ui().load_font_face_with_options(
-            "fonts/FreeSansBold.otf",
-            RmlFontFaceOptions {
-                fallback: true,
-                weight: None,
-                face_index: 0,
-                distance_field: true,
-            },
-        )?;
+        let font = "fonts/FreeSansBold.otf";
+        let field = RmlFontFaceOptions {
+            fallback: true,
+            weight: None,
+            face_index: 0,
+            distance_field: true,
+        };
+        // Ok(false) where the driver has no distance-field text: a bitmap face then.
+        if !spring
+            .rml_ui()
+            .load_font_face_with_options(font, field.clone())?
+        {
+            log(spring, "no distance-field text: the face is a bitmap");
+            let bitmap = RmlFontFaceOptions {
+                distance_field: false,
+                ..field
+            };
+            spring.rml_ui().load_font_face_with_options(font, bitmap)?;
+        }
         let context = spring
             .rml_ui()
             .create_context("menu-gfx-example")?
@@ -114,20 +131,7 @@ impl Module<Menu> for Example {
             (width.round() as i32).max(16),
             (height.round() as i32).max(16),
         );
-        let target = spring.gfx().create_texture(
-            size.0,
-            size.1,
-            1,
-            GfxTextureParams {
-                format: TEXTURE_2D_RGBA8,
-                min_filter: LINEAR,
-                mag_filter: LINEAR,
-                wrap_s: CLAMP_TO_EDGE,
-                wrap_t: CLAMP_TO_EDGE,
-                fbo: true,
-                ..Default::default()
-            },
-        )?;
+        let target = create_target(spring, size)?;
         let texture = spring
             .rml_ui()
             .element_get_element_by_id(document, "target")?;
@@ -189,8 +193,10 @@ impl Module<Menu> for Example {
         Ok(Self {
             context,
             document,
-            target,
-            size,
+            shown_in: texture.element_handle,
+            target: RefCell::new(target),
+            size: Cell::new(size),
+            full_size: size,
             shader,
             seconds_at,
             vao,
@@ -202,13 +208,50 @@ impl Module<Menu> for Example {
     }
 
     fn shutdown(&self, spring: &mut Spring<'_, Menu>) -> Result<()> {
-        spring.gfx().delete_texture(&self.target)?;
+        spring.gfx().delete_texture(&self.target.borrow())?;
         spring.gfx().delete_shader(self.shader)?;
         spring.gfx().delete_vao(self.vao)?;
         spring.rml_ui().document_close(self.document)?;
         spring.rml_ui().remove_context(self.context)?;
         Ok(())
     }
+}
+
+fn create_target(spring: &mut Spring<'_, Menu>, size: (i32, i32)) -> Result<String> {
+    spring.gfx().create_texture(
+        size.0,
+        size.1,
+        1,
+        GfxTextureParams {
+            format: TEXTURE_2D_RGBA8,
+            min_filter: LINEAR,
+            mag_filter: LINEAR,
+            wrap_s: CLAMP_TO_EDGE,
+            wrap_t: CLAMP_TO_EDGE,
+            fbo: true,
+            ..Default::default()
+        },
+    )
+}
+
+/// A target of another size in place of the old one, as when its element is resized: the new one
+/// shown, the old one deleted, in DrawScreen after RmlUi laid the document out for this frame.
+fn remake_target(module: &Example, spring: &mut Spring<'_, Menu>) -> Result<()> {
+    let (w, h) = module.size.get();
+    let size = if (w, h) == module.full_size {
+        ((w / 2).max(16), (h / 2).max(16))
+    } else {
+        module.full_size
+    };
+    let target = create_target(spring, size)?;
+    spring
+        .rml_ui()
+        .element_set_attribute(module.shown_in, "src", &target)?;
+    let old = module.target.replace(target);
+    spring.gfx().delete_texture(&old)?;
+    module.size.set(size);
+    log(spring, &format!("target remade {}x{}", size.0, size.1));
+    Ok(())
 }
 
 /// Outside a match the menu's Update gets the seconds since the last one.
@@ -286,13 +329,18 @@ fn mouse_wheel(_: &Example, spring: &mut Spring<'_, Menu>, up: bool, _value: f32
     Ok(true)
 }
 
-/// Draw into the target before RmlUi draws the document that shows it.
+/// Draw into the target before RmlUi draws the document that shows it. The frame a picture is
+/// taken of shows a target made in it.
 fn draw_screen(module: &Example, spring: &mut Spring<'_, Menu>, _w: i32, _h: i32) -> Result<()> {
+    if module.frames.get() + 1 == 90 && !module.saved.get() {
+        remake_target(module, spring)?;
+    }
     let gfx = spring.gfx();
     gfx.use_shader(module.shader)?;
     gfx.uniform(module.seconds_at, &[module.seconds.get()], 1)?;
     let vao = module.vao;
-    spring.gfx().render_to_texture(&module.target, |spring| {
+    let target = module.target.borrow().clone();
+    spring.gfx().render_to_texture(&target, |spring| {
         let _ = spring
             .gfx()
             .clear(COLOR_BUFFER_BIT, &[0.0, 0.0, 0.0, 0.0], 4);
@@ -320,7 +368,11 @@ fn draw_screen_post(module: &Example, spring: &mut Spring<'_, Menu>, w: i32, h: 
             .save_image(0, 0, w, h, picture, options, BACK)?;
         log(
             spring,
-            &format!("{word} {w}x{h} target {}x{}", module.size.0, module.size.1),
+            &format!(
+                "{word} {w}x{h} target {}x{}",
+                module.size.get().0,
+                module.size.get().1
+            ),
         );
     }
     Ok(())
