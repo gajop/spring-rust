@@ -799,7 +799,8 @@ struct TaskPool {
 	}
 
 
-	FuncTaskGroupPtr GetTaskGroup() {
+	// A free group, or none when every group is in use or still queued.
+	FuncTaskGroupPtr TryGetTaskGroup() {
 		// A group whose last use returned without draining (WaitForFinished's `drain`) may still
 		// sit in a busy worker's queue: take the next one free.
 		for (size_t tries = 0; tries < tgPool.size(); ++tries) {
@@ -811,6 +812,12 @@ struct TaskPool {
 			tg->ResetState(true, true, true);
 			return tg;
 		}
+		return {};
+	}
+
+	FuncTaskGroupPtr GetTaskGroup() {
+		if (auto tg = TryGetTaskGroup())
+			return tg;
 		auto tg = tgPool[pos.fetch_add(1) % tgPool.size()];
 		while (tg->IsInJobQueue())
 			std::this_thread::yield();
@@ -884,7 +891,16 @@ static inline auto for_mt_background(int start, int end, int step, F&& f)
 
 		// static, so TaskGroup's are recycled
 		static TaskPool<ForBackgroundTaskGroup, F> pool;
-		auto taskGroup = pool.GetTaskGroup();
+		auto taskGroup = pool.TryGetTaskGroup();
+		if (!taskGroup) {
+			// Every group is held by work not joined yet, and a caller joins its groups only when
+			// it needs their results (Wasm jobs up to 300 frames later): waiting here for one
+			// could wait for this caller itself. Run the work here instead.
+			for (int i = start; i < end; i += step) {
+				f(i);
+			}
+			return taskGroup;
+		}
 
 		taskGroup->Enqueue(start, end, step, f);
 		taskGroup->UpdateId();

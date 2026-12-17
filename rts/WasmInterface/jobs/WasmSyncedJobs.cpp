@@ -471,7 +471,9 @@ void WasmSyncedJobs::State::Seal(Workers workers)
 			continue;
 		}
 #if defined(THREADPOOL)
-		bucket.background.push_back(for_mt_background(0, batch->jobs.size(), 1, std::move(work)));
+		// none when the work already ran here (no workers, or every pooled group held)
+		if (auto group = for_mt_background(0, batch->jobs.size(), 1, std::move(work)))
+			bucket.background.push_back(std::move(group));
 #else
 		for (int i = 0; i < batch->jobs.size(); ++i) work(i);
 #endif

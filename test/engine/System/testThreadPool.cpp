@@ -68,6 +68,50 @@ TEST_CASE("background barrier drains a blocked worker queue", "[background-queue
 	CHECK(waited.load());
 }
 
+TEST_CASE("background work past the pool's held groups runs on the caller", "[background-exhausted]")
+{
+	if (ThreadPool::GetMaxThreads() < 2) return;
+	struct StopThreads { ~StopThreads() { ThreadPool::SetThreadCount(1); } } stopThreads;
+	ThreadPool::SetThreadCount(2);
+	// Every group of this pool held, as deferred Wasm jobs are until their delivery frame: none is
+	// joined, so none goes back to the pool.
+	const auto start = [](std::atomic<int>* calls) {
+		return for_mt_background(0, 2, [calls](const int) { calls->fetch_add(1); });
+	};
+	std::atomic<int> heldCalls{0}, extraCalls{0};
+	std::vector<decltype(start(&heldCalls))> held;
+	for (int i = 0; i < 256; ++i) {
+		held.push_back(start(&heldCalls));
+		REQUIRE(held.back());
+	}
+	// Waiting for a free group would wait for this caller, which joins them only later.
+	auto extra = start(&extraCalls);
+	CHECK_FALSE(extra);
+	CHECK(extraCalls.load() == 2);
+	for (auto& group: held)
+		wait_for_mt_background(group);
+	CHECK(heldCalls.load() == 2 * 256);
+	// joined groups go back to the pool
+	auto again = start(&extraCalls);
+	CHECK(again);
+	wait_for_mt_background(again);
+	CHECK(extraCalls.load() == 4);
+
+	// What for_mt_background did before: ask the pool for a group anyway, and wait for one to be
+	// joined.
+	TaskPool<ForBackgroundTaskGroup, std::function<void(int)>> pool;
+	std::vector<decltype(pool.GetTaskGroup())> taken;
+	for (int i = 0; i < 256; ++i)
+		taken.push_back(pool.GetTaskGroup());
+	CHECK_FALSE(pool.TryGetTaskGroup());
+	auto waiting = std::async(std::launch::async, [&] { return pool.GetTaskGroup(); });
+	CHECK(waiting.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+	// as WaitForFinished leaves a joined group
+	for (auto& group: taken)
+		group->ResetState(false, true, false);
+	CHECK(waiting.get());
+}
+
 TEST_CASE("background completion publishes plain results before pool reuse", "[background-publication]")
 {
 	struct StopThreads { ~StopThreads() { ThreadPool::SetThreadCount(1); } } stopThreads;
