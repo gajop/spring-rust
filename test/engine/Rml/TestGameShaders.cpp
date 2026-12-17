@@ -76,6 +76,7 @@ public:
 	// As the engine's: a bent picture is drawn within the scissor.
 	void CompositeLayers(Rml::LayerHandle, Rml::LayerHandle, Rml::BlendMode, Rml::Span<const Rml::CompiledFilterHandle> handles) override
 	{
+		composites++;
 		for (const Rml::CompiledFilterHandle handle: handles) {
 			if (const auto element = bent.find(handle - 1); element != bent.end())
 				RmlGui::PictureDrawn(element->second, scissor);
@@ -88,6 +89,7 @@ public:
 	std::map<Rml::CompiledFilterHandle, Rml::Element*> bent;
 	Rml::CompiledFilterHandle last_bent = 0;
 	int filters = 0;
+	int composites = 0;
 	Rml::Vector2f barrel;
 	void* element = nullptr;
 	float params[2] = {};
@@ -306,6 +308,26 @@ TEST_CASE("A glsl filter that did not compile does not bend the pointer")
 	CHECK(fixture.Straight({120.0f, 60.0f}));
 }
 
+TEST_CASE("A backdrop filter that did not compile leaves the backdrop as it is")
+{
+	Fixture fixture;
+	fixture.render.broken = "shaders/broken.glsl";
+	Rml::Element* panel = fixture.Panel("none");
+	// The layers composited in a frame with the panel's backdrop filters.
+	const auto Composites = [&](const char* backdrop) {
+		panel->SetProperty("backdrop-filter", backdrop);
+		fixture.Frame();
+		fixture.render.composites = 0;
+		fixture.Frame();
+		return fixture.render.composites;
+	};
+	const int none = Composites("none");
+	CHECK(Composites(R"(glsl("shaders/broken.glsl"))") == none);
+	// Its siblings that did compile are drawn.
+	CHECK(Composites(R"(glsl("shaders/crt.glsl"))") == none + 2);
+	CHECK(Composites(R"(glsl("shaders/broken.glsl") glsl("shaders/crt.glsl"))") == none + 2);
+}
+
 TEST_CASE("A barrel bends clicks on its own picture only")
 {
 	Fixture fixture;
@@ -500,7 +522,7 @@ struct EventLog : Rml::EventListener {
 	// With `root`, also what the context's root is the target of, as "type:root".
 	explicit EventLog(Rml::Context* context, bool capture = false, bool root = false) : root(root)
 	{
-		for (const char* type: {"mousedown", "mouseup", "click", "mousemove", "mouseover", "mousescroll", "dragstart", "dragover", "dragout", "dragdrop", "dragend"})
+		for (const char* type: {"mousedown", "mouseup", "click", "dblclick", "mousemove", "mouseover", "mousescroll", "dragstart", "dragover", "dragout", "dragdrop", "dragend"})
 			context->AddEventListener(type, this, capture);
 	}
 	// The context's root, under every document, is no element of them.
@@ -673,6 +695,41 @@ TEST_CASE("A drag ends without a drop where no element has the pointer")
 		both.front_log->Take();
 		both.pointer.Cancel();
 		CHECK(both.front_log->Take() == Events{});
+	}
+}
+
+TEST_CASE("A press ended without a release is no half of a double-click")
+{
+	TwoContexts both;
+	const auto PressAndRelease = [&](Rml::Vector2i at) {
+		both.pointer.Move(at, 0);
+		both.pointer.Press(at, 0, 0);
+		both.pointer.Move(at, 0);
+		both.pointer.Release(at, 0, 0);
+	};
+	SECTION("let go over what cannot be reached, then pressed again where it was")
+	{
+		both.pointer.Move(both.slot_at, 0);
+		CHECK(both.pointer.Press(both.slot_at, 0, 0) == both.context);
+		CHECK(both.pointer.Move(both.unreachable, 0));
+		CHECK(both.pointer.Release(both.unreachable, 0, 0));
+		PressAndRelease(both.slot_at);
+		CHECK(both.front_log->Has("click:slot"));
+		CHECK_FALSE(both.front_log->Heard("dblclick"));
+	}
+	SECTION("input suspended, then pressed again where it was")
+	{
+		both.pointer.Move(both.slot_at, 0);
+		both.pointer.Press(both.slot_at, 0, 0);
+		both.pointer.Cancel();
+		PressAndRelease(both.slot_at);
+		CHECK_FALSE(both.front_log->Heard("dblclick"));
+	}
+	SECTION("two whole clicks are one")
+	{
+		PressAndRelease(both.slot_at);
+		PressAndRelease(both.slot_at);
+		CHECK(both.front_log->Has("dblclick:slot"));
 	}
 }
 

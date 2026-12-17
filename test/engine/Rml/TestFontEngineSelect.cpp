@@ -696,24 +696,52 @@ TEST_CASE("Bitmap text takes and draws the effects RmlUi's own engine does, in a
 		return std::pair{drawn, f.system.problems};
 	};
 	for (const char* effects: {"shadow(2dp 2dp #000), outline(1px #fff)", "outline(1rem #fff)", "glow(1px 2vw 0px 0px #f00)",
-			 "blur(2px #0f0), shadow(1px 1px #000)", "outline(0px #fff), shadow(1px 1px #000)", "shadow(0px 0px #000)"}) {
+			 "blur(2px #0f0), shadow(1px 1px #000)", "outline(0px #fff), shadow(1px 1px #000)", "shadow(0px 0px #000)",
+			 "shadow(1em 2dp #000), outline(1px #fff)", "outline(2em #fff)", "glow(1em 0.5em 1em 0px #f00)", "glow(-1em 1dp 0px 0px #f00), shadow(1px 1px #000)"}) {
 		CAPTURE(effects);
 		const auto ours = Drawn(RmlGui::FontRendering::PerFace, effects);
 		const auto own = Drawn(RmlGui::FontRendering::Bitmap, effects);
 		CHECK(ours.first == own.first);
 		CHECK(ours.second == own.second);
 	}
-	// Both effects of the mixed list are drawn: letters, shadows and outlines.
-	const auto mixed = Drawn(RmlGui::FontRendering::Bitmap, "shadow(2dp 2dp #000), outline(1px #fff)");
-	CHECK(mixed.first.size() == 3 * 2 * 4);
-	CHECK(mixed.second.empty());
+	// Both effects of the mixed lists are drawn: letters, shadows and outlines.
+	for (const char* effects: {"shadow(2dp 2dp #000), outline(1px #fff)", "shadow(1em 2dp #000), outline(1px #fff)"}) {
+		CAPTURE(effects);
+		const auto mixed = Drawn(RmlGui::FontRendering::Bitmap, effects);
+		CHECK(mixed.first.size() == 3 * 2 * 4);
+		CHECK(mixed.second.empty());
+	}
+	// An effect RmlUi's own instancer refuses with an em length (0.1 read as 0 px): bitmap text draws the
+	// letters only, as RmlUi refused the declaration. Distance-field text takes it; bitmap text says so once.
+	for (const char* effects: {"outline(0.1em #fff), shadow(1px 1px #000)", "shadow(1px 1px #000), blur(0.5em #0f0)",
+			 "outline(0.1em #fff), shadow(2dp 2dp #000)"}) {
+		CAPTURE(effects);
+		const auto ours = Drawn(RmlGui::FontRendering::PerFace, effects);
+		const auto own = Drawn(RmlGui::FontRendering::Bitmap, effects);
+		CHECK(ours.first == own.first);
+		CHECK(own.first.size() == 2 * 4);
+		CHECK_FALSE(own.second.empty());
+		REQUIRE(ours.second.size() == 1);
+		CHECK(ours.second[0].find("bitmap text does not take") != Rml::String::npos);
+	}
+}
+
+TEST_CASE("Distance-field text reads em effects as the text's size where bitmap text refuses them")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	f.Show("font-effect: outline(0.1em #fff), shadow(1px 1px #000);", "ab ab");
+	CHECK(f.Quads() == 3 * 4); // the shadow, the outline and the letters
+	CHECK(f.system.problems.empty());
 }
 
 TEST_CASE("Distance-field text leaves out an existing effect in another unit, and draws the rest of the list")
 {
 	Fixture f(RmlGui::FontRendering::PerFace);
 	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
-	f.Show("font-effect: shadow(2dp 2dp #000), outline(1px #fff);", "ab ab");
+	const char* effects = GENERATE("shadow(2dp 2dp #000), outline(1px #fff)", "shadow(1em 2dp #000), outline(1px #fff)");
+	CAPTURE(effects);
+	f.Show(std::string("font-effect: ") + effects + ";", "ab ab");
 	CHECK(f.Quads() == 2 * 4); // the outline and the letters
 	const auto said = std::count_if(f.system.problems.begin(), f.system.problems.end(),
 		[](const Rml::String& problem) { return problem.find("px or em") != Rml::String::npos; });

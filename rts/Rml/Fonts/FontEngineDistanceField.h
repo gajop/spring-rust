@@ -84,6 +84,9 @@ public:
 	// Each effect also carries RmlUi's own effect of the same name, so faces the bitmap engine draws
 	// keep their outlines and shadows.
 	static void RegisterEffects();
+	// Whether bitmap text draws none of these effects: RmlUi's own instancer refused one of them
+	// (its em length read as px), and so would have refused their declaration. Says so once.
+	static bool RefusedForBitmapText(const Rml::FontEffectList& font_effects);
 	// `bevel` and `engrave` for the bitmap font engine, which draws nothing for them, so a
 	// stylesheet that asks for them parses the same under either engine.
 	static void RegisterEffectNames();

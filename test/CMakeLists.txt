@@ -921,6 +921,21 @@ if (PNG_FOUND AND ZLIB_FOUND)
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/)
 
 ################################################################################
+### RmlAssetCaches
+	set(test_name RmlAssetCaches)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rml/TestAssetCaches.cpp"
+			"${ENGINE_SOURCE_DIR}/Rml/Backends/RmlUi_AssetCaches.cpp"
+			${test_Common_sources}
+		)
+	set(test_libs
+			rmlui_core
+		)
+	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+	target_link_libraries(test_${test_name} ${FREETYPE_LIBRARY_RELEASE} PNG::PNG ZLIB::ZLIB)
+	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/)
+
+################################################################################
 ### RmlFontEngineSelect
 	set(test_name RmlFontEngineSelect)
 	set(test_src
