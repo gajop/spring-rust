@@ -144,6 +144,17 @@ impl Module<Menu> for MenuFixture {
             script.starts_with("[GAME]"),
             "fixture start script must be loaded from the menu VFS"
         );
+        // one read runs the definition once, through either backend: the runner counts the
+        // definition's own log lines against this one
+        let table = spring
+            .vfs()
+            .read_lua_table("WasmMenu/definition.lua", "e")?;
+        assert_eq!(table.json, r#"{"name":"scoped","part":2}"#);
+        assert!(
+            spring
+                .messages()
+                .echo("[ScopedSdkProof] read a definition", "")?
+        );
         Ok(Self {
             context,
             document,

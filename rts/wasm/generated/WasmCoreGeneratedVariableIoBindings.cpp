@@ -5,11 +5,13 @@
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "NativeInterface/NativeInterface.h"
@@ -3978,23 +3980,49 @@ wasm_trap_t* CoreVariableIo_vfs_read_lua_table(void* environment, wasmtime_calle
         slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
         return nullptr;
     }
-    ReadLuaTableResult result{};
-    state->native->vfs->ReadLuaTable(&query, &result);
-    const std::int32_t errorCode = NativeErrorCode(result.error);
-    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    std::string retainedKey("vfs.ReadLuaTable");
+    retainedKey += '\0';
+    retainedKey += std::to_string(pathInputStorage.size());
+    retainedKey += ':';
+    retainedKey += pathInputStorage;
+    retainedKey += '\0';
+    retainedKey += std::to_string(modeInputStorage.size());
+    retainedKey += ':';
+    retainedKey += modeInputStorage;
+    HostState::RetainedOutputs outputs;
+    if (state->retainedOutputs.call + 1 == state->importCalls && state->retainedOutputs.key == retainedKey) {
+        outputs = std::move(state->retainedOutputs);
+    } else {
+        state->retainedOutputs = {};
+        ReadLuaTableResult result{};
+        state->native->vfs->ReadLuaTable(&query, &result);
+        const std::int32_t errorCode = NativeErrorCode(result.error);
+        if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+        const std::size_t jsonRequiredSize = result.json == nullptr ? 0u : std::char_traits<char>::length(result.json);
+        if (jsonRequiredSize > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+        const std::uint32_t jsonRequired = static_cast<std::uint32_t>(jsonRequiredSize);
+        outputs.variable.emplace_back(jsonRequired == 0 ? std::string() : std::string(result.json, jsonRequired));
+        outputs.fixed.resize(4u);
+        std::span<std::uint8_t> fixedWire(outputs.fixed);
+        WireWriter writer(fixedWire);
+        if (!writer.U32(result.jsonLength)) return Trap("generated Core wire overflow");
+        if (!writer.Finish(4u)) return Trap("generated Core fixed output layout mismatch");
+        outputs.key = std::move(retainedKey);
+    }
+    state->retainedOutputs = {};
     bool outputTooSmall = false;
-    const std::size_t jsonRequiredSize = result.json == nullptr ? 0u : std::char_traits<char>::length(result.json);
-    if (jsonRequiredSize > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
-    const std::uint32_t jsonRequired = static_cast<std::uint32_t>(jsonRequiredSize);
-    if (!WriteCoreU32(outputWire, 8u, jsonRequired))
+    const std::uint32_t jsonKept = static_cast<std::uint32_t>(outputs.variable[0].size());
+    if (!WriteCoreU32(outputWire, 8u, jsonKept))
         return Trap("generated Core output descriptor changed unexpectedly");
-    outputTooSmall = outputTooSmall || jsonCapacity < jsonRequired;
-    if (outputTooSmall) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
-    if (jsonRequired != 0 && !state->memory.Write(jsonPointer, result.json, jsonRequired)) return Trap("generated Core variable output range changed unexpectedly");
-    std::span<std::uint8_t> fixedWire = outputWire.subspan(12u, 4u);
-    WireWriter writer(fixedWire);
-    if (!writer.U32(result.jsonLength)) return Trap("generated Core wire overflow");
-    if (!writer.Finish(4u)) return Trap("generated Core fixed output layout mismatch");
+    outputTooSmall = outputTooSmall || jsonCapacity < jsonKept;
+    if (outputTooSmall) {
+        outputs.call = state->importCalls;
+        state->retainedOutputs = std::move(outputs);
+        slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow);
+        return nullptr;
+    }
+    if (jsonKept != 0 && !state->memory.Write(jsonPointer, outputs.variable[0].data(), jsonKept)) return Trap("generated Core variable output range changed unexpectedly");
+    std::memcpy(outputWire.data() + 12u, outputs.fixed.data(), 4u);
     slots[0].i32 = 0;
     return nullptr;
 }

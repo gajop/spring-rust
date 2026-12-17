@@ -31910,7 +31910,8 @@
       ],
       "signature": "i32,i32->i32",
       "notes": [
-        "reads a player's local files and the menu's archive: simulation code must not depend on what differs between machines"
+        "reads a player's local files and the menu's archive: simulation code must not depend on what differs between machines",
+        "runs a Lua file: its logging and includes happen once a call"
       ]
     },
     {

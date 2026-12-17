@@ -12,6 +12,8 @@
 # UNSYNCED_ONLY(module, function, reason)
 # IN_GAME_ONLY(module, function, reason): not in the menu or the intro
 # IMPORT_NAME(module, function, kebab-case-wasm-import-name)
+# RUNS_ONCE(module, function, reason): effects beyond the result; a Wasm retry with a larger
+#   output buffer gets the first run's outputs
 
 MANUAL(rml_ui, DataModelBindEvent, synchronous guest callback and host resource)
 MANUAL(rml_ui, DataModelUnbindEvent, synchronous guest callback and host resource)
@@ -57,6 +59,7 @@ UNSYNCED_ONLY(vfs, GameOutputOpen, a player's local files: simulation code must 
 UNSYNCED_ONLY(vfs, GameOutputWrite, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, GameOutputClose, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, ReadLuaTable, reads a player's local files and the menu's archive: simulation code must not depend on what differs between machines)
+RUNS_ONCE(vfs, ReadLuaTable, runs a Lua file: its logging and includes happen once a call)
 IN_GAME_ONLY(gfx, DrawFuncAtUnit, draws at a unit: the menu and the intro have none)
 UNSYNCED_ONLY(profiling, SetRenderProfileEnabled, render-thread capture is local to this client)
 UNSYNCED_ONLY(profiling, GetRenderProfileFrame, render-thread timings and submissions are local to this client)

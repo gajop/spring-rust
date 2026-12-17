@@ -232,6 +232,12 @@ def run(engine: Path, transport: str, output: Path, fail_init: bool = False, all
             expected.append("[ScopedSdkGame] loading-thread handoff")
     settings = (write / "springsettings.cfg").read_text(errors="replace")
     missing = [s for s in expected if s not in log]
+    # VFS ReadLuaTable runs a definition, with its includes, once a call on both transports
+    reads = log.count("[ScopedSdkProof] read a definition")
+    runs = log.count("[ScopedSdkProof] definition ran")
+    includes = log.count("[ScopedSdkProof] definition include ran")
+    if not fail_init and (reads == 0 or runs != reads or includes != reads):
+        missing.append(f"one definition run per ReadLuaTable (reads {reads}, runs {runs}, includes {includes})")
     if "shutdown:bindings-invalidated" not in settings:
         missing.append("shutdown:bindings-invalidated in saved config")
     if fail_init:

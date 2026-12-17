@@ -61,6 +61,12 @@ pub fn render_cpp(model: &ApiModel) -> String {
                 continue;
             };
             if !eligible(plan, &function.inputs, &function.outputs, &records) {
+                // only this transport keeps outputs for a retry
+                assert!(
+                    !function.runs_once,
+                    "RUNS_ONCE {}::{} is not a variable input and output import",
+                    module.name, function.name
+                );
                 continue;
             }
             generated_count += 1;
@@ -81,11 +87,13 @@ pub fn render_cpp(model: &ApiModel) -> String {
 #include <array>
 #include <bit>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "NativeInterface/NativeInterface.h"
@@ -319,6 +327,16 @@ fn render_callback(
         "    if (!reader.Finish({input_alignment}u)) {{\n        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);\n        return nullptr;\n    }}\n",
     ));
 
+    if function.runs_once {
+        body.push_str(&render_runs_once(
+            module_name,
+            function,
+            records,
+            &output_layout,
+        ));
+        return body;
+    }
+
     body.push_str(&format!(
         "    {} result{{}};\n    state->native->{api_member}->{function_name}(&query, &result);\n    const std::int32_t errorCode = NativeErrorCode(result.error);\n    if (errorCode != 0) {{ slots[0].i32 = errorCode; return nullptr; }}\n    bool outputTooSmall = false;\n",
         function.result,
@@ -372,6 +390,123 @@ fn render_callback(
         body.push_str(&format!(
             "    if (!writer.Finish({alignment}u)) return Trap(\"generated Core fixed output layout mismatch\");\n",
             alignment = output_layout.fixed_alignment,
+        ));
+    }
+    body.push_str("    slots[0].i32 = 0;\n    return nullptr;\n}\n");
+    body
+}
+
+/// The native call and the outputs of a `RUNS_ONCE` function: the outputs of a run whose buffer
+/// was too small stay in `HostState::retainedOutputs` for the guest's retry, the next import
+/// call with the same input, which gets them instead of a second run. The input is text only and
+/// the variable outputs are text or bytes, as the key and the kept bytes need.
+fn render_runs_once(
+    module_name: &str,
+    function: &crate::model::FunctionModel,
+    records: &BTreeMap<String, RecordModel>,
+    output_layout: &OutputLayout,
+) -> String {
+    let api_member = native_member(module_name);
+    let mut key = format!(
+        "    std::string retainedKey(\"{module_name}.{}\");\n",
+        function.name
+    );
+    for field in &function.inputs {
+        assert!(
+            matches!(field.ty, SemanticType::String) && !optional_string(field),
+            "RUNS_ONCE {module_name}::{}: input {} is not text",
+            function.name,
+            field.name
+        );
+        let stem = sanitize(&field.name);
+        key.push_str(&format!(
+            "    retainedKey += '\\0';\n    retainedKey += std::to_string({stem}InputStorage.size());\n    retainedKey += ':';\n    retainedKey += {stem}InputStorage;\n"
+        ));
+    }
+    let mut body = key;
+    body.push_str(&format!(
+        "    HostState::RetainedOutputs outputs;\n    if (state->retainedOutputs.call + 1 == state->importCalls && state->retainedOutputs.key == retainedKey) {{\n        outputs = std::move(state->retainedOutputs);\n    }} else {{\n        state->retainedOutputs = {{}};\n        {result} result{{}};\n        state->native->{api_member}->{function_name}(&query, &result);\n        const std::int32_t errorCode = NativeErrorCode(result.error);\n        if (errorCode != 0) {{ slots[0].i32 = errorCode; return nullptr; }}\n",
+        result = function.result,
+        function_name = function.name,
+    ));
+    for field in function
+        .outputs
+        .iter()
+        .filter(|field| variable_type(&field.ty))
+    {
+        let stem = sanitize(&field.name);
+        let cast = match &field.ty {
+            SemanticType::String => format!("result.{}", field.name),
+            SemanticType::Bytes => format!("reinterpret_cast<const char*>(result.{})", field.name),
+            _ => panic!(
+                "RUNS_ONCE {module_name}::{}: output {} is not text or bytes",
+                function.name, field.name
+            ),
+        };
+        for line in render_required_length(field, &stem).lines() {
+            body.push_str(&format!("    {line}\n"));
+        }
+        body.push_str(&format!(
+            "        outputs.variable.emplace_back({stem}Required == 0 ? std::string() : std::string({cast}, {stem}Required));\n"
+        ));
+    }
+    if output_layout.fixed_bytes != 0 {
+        body.push_str(&format!(
+            "        outputs.fixed.resize({fixed_bytes}u);\n        std::span<std::uint8_t> fixedWire(outputs.fixed);\n        WireWriter writer(fixedWire);\n",
+            fixed_bytes = output_layout.fixed_bytes,
+        ));
+        for field in function
+            .outputs
+            .iter()
+            .filter(|field| !variable_type(&field.ty))
+        {
+            for line in render_wire_write_field(
+                field,
+                &format!("result.{}", field.name),
+                "result",
+                records,
+                "writer",
+                1,
+            )
+            .lines()
+            {
+                body.push_str(&format!("    {line}\n"));
+            }
+        }
+        body.push_str(&format!(
+            "        if (!writer.Finish({alignment}u)) return Trap(\"generated Core fixed output layout mismatch\");\n",
+            alignment = output_layout.fixed_alignment,
+        ));
+    }
+    body.push_str(
+        "        outputs.key = std::move(retainedKey);\n    }\n    state->retainedOutputs = {};\n    bool outputTooSmall = false;\n",
+    );
+    let variable_outputs = function
+        .outputs
+        .iter()
+        .filter(|field| variable_type(&field.ty))
+        .collect::<Vec<_>>();
+    for (index, field) in variable_outputs.iter().enumerate() {
+        let stem = sanitize(&field.name);
+        let length_offset = index * 12 + 8;
+        body.push_str(&format!(
+            "    const std::uint32_t {stem}Kept = static_cast<std::uint32_t>(outputs.variable[{index}].size());\n    if (!WriteCoreU32(outputWire, {length_offset}u, {stem}Kept))\n        return Trap(\"generated Core output descriptor changed unexpectedly\");\n    outputTooSmall = outputTooSmall || {stem}Capacity < {stem}Kept;\n"
+        ));
+    }
+    body.push_str(
+        "    if (outputTooSmall) {\n        outputs.call = state->importCalls;\n        state->retainedOutputs = std::move(outputs);\n        slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow);\n        return nullptr;\n    }\n",
+    );
+    for (index, field) in variable_outputs.iter().enumerate() {
+        let stem = sanitize(&field.name);
+        body.push_str(&format!(
+            "    if ({stem}Kept != 0 && !state->memory.Write({stem}Pointer, outputs.variable[{index}].data(), {stem}Kept)) return Trap(\"generated Core variable output range changed unexpectedly\");\n"
+        ));
+    }
+    if output_layout.fixed_bytes != 0 {
+        body.push_str(&format!(
+            "    std::memcpy(outputWire.data() + {fixed_offset}u, outputs.fixed.data(), {fixed_bytes}u);\n",
+            fixed_offset = output_layout.fixed_offset,
+            fixed_bytes = output_layout.fixed_bytes,
         ));
     }
     body.push_str("    slots[0].i32 = 0;\n    return nullptr;\n}\n");

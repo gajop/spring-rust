@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "NativeInterface/NativeInterface.h"
 #include "System/SimRenderState.h"
@@ -33,6 +34,18 @@ struct HostState {
 	wasmtime_func_t callbackDispatch{};
 	bool callbackDispatchBound = false;
 	std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+
+	/// Imports entered so far (ImportGuard): tells a guest's retry, the next import, from a later call.
+	std::uint64_t importCalls = 0;
+	/// The outputs of a call that runs once (RUNS_ONCE in WasmAnnotations.def) whose output buffer
+	/// was too small, kept for the guest's retry with a large enough one.
+	struct RetainedOutputs {
+		std::string key; ///< the import and its input
+		std::uint64_t call = 0; ///< importCalls of the call that kept them
+		std::vector<std::string> variable;
+		std::vector<std::uint8_t> fixed;
+	};
+	RetainedOutputs retainedOutputs;
 
 	~HostState() {
 		if (alive) {

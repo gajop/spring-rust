@@ -605,6 +605,7 @@ mod tests {
             status: LoweringStatus::Annotated,
             notes: vec!["reviewed mutating variable-size-result exception".to_owned()],
             import_name: None,
+            runs_once: false,
         };
 
         let plan = plan_function("unit_script", &function, &BTreeMap::new());

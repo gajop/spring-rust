@@ -94,6 +94,7 @@ private:
 			return;
 		}
 
+		++state->importCalls;
 		budget = state->budget;
 		if (budget == nullptr) {
 			entered = true;
