@@ -24,6 +24,7 @@
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/KeySet.h"
+#include "Game/UI/ModulePointer.h"
 #include "Game/UI/MiniMap.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/FBO.h"
@@ -138,10 +139,8 @@ namespace {
 		if (globalRendering == nullptr)
 			return {x, y};
 
-		return {
-			x - globalRendering->viewPosX,
-			globalRendering->viewSizeY - y - 1,
-		};
+		const auto position = ModulePointer::FromRenderer(x, y, globalRendering->viewPosX, globalRendering->viewSizeY);
+		return {position.x, position.y};
 	}
 
 

@@ -1,10 +1,12 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Game/UI/HeldButtons.h"
+#include "Game/UI/ModulePointer.h"
 
 #include <catch_amalgamated.hpp>
 
 #include <string>
+#include <utility>
 
 using Press = HeldButtons::Press;
 
@@ -123,4 +125,22 @@ TEST_CASE("While a thread loads the game the intro's moves are of its own button
 	CHECK(moveButton() == 1);
 	held.Up(1);
 	CHECK_FALSE(held.AnyTaken());
+}
+
+TEST_CASE("A module gets the end of an abandoned press at (-1, -1), also in a view that is offset")
+{
+	for (const auto& [viewPosX, viewSizeY]: {std::pair{0, 640}, std::pair{320, 640}, std::pair{17, 1}}) {
+		const ModulePointer::Position renderer = ModulePointer::ToRenderer(-1, -1, viewPosX, viewSizeY);
+		const ModulePointer::Position module = ModulePointer::FromRenderer(renderer.x, renderer.y, viewPosX, viewSizeY);
+		CHECK(module.x == -1);
+		CHECK(module.y == -1);
+	}
+	// the renderer's (-1, -1) is no (-1, -1) for the module
+	const ModulePointer::Position renderer = ModulePointer::FromRenderer(-1, -1, 320, 640);
+	CHECK(renderer.x == -321);
+	CHECK(renderer.y == 640);
+	// the view's top-left pixel
+	const ModulePointer::Position corner = ModulePointer::FromRenderer(320, 0, 320, 640);
+	CHECK(corner.x == 0);
+	CHECK(corner.y == 639);
 }

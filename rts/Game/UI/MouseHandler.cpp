@@ -20,6 +20,7 @@
 #include "Game/Camera/CameraController.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
+#include "Game/UI/ModulePointer.h"
 #include "Game/UI/UnitTracker.h"
 #include "Lua/LuaInputReceiver.h"
 #include "Game/LoadScreen.h"
@@ -772,9 +773,11 @@ void CMouseHandler::AbandonPresses(bool menuInFront)
 	for (int button = 1; button <= NUM_BUTTONS; ++button) {
 		if (!heldButtons.IsTaken(button) || activeReceiver == nullptr)
 			continue;
-		if (menuInFront)
-			luaMenuController->MouseReleaseInFrontOfGame(-1, -1, button);
-		else
+		if (menuInFront) {
+			// the module's (-1, -1), as its MouseRelease turns renderer positions into its own
+			const auto outside = ModulePointer::ToRenderer(-1, -1, globalRendering->viewPosX, globalRendering->viewSizeY);
+			luaMenuController->MouseReleaseInFrontOfGame(outside.x, outside.y, button);
+		} else
 			activeReceiver->MouseRelease(-1, -1, button);
 	}
 	DropPresses();
