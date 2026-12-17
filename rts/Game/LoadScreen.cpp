@@ -396,20 +396,20 @@ int CLoadScreen::TextEditing(const std::string& utf8Text, unsigned int start, un
 }
 
 
-void CLoadScreen::IntroMousePress(int x, int y, int button)
+bool CLoadScreen::IntroMousePress(int x, int y, int button)
 {
-	introHasMouse |= (luaIntro != nullptr && luaIntro->MousePress(x, y, button));
+	return luaIntro != nullptr && luaIntro->MousePress(x, y, button);
 }
 
 void CLoadScreen::IntroMouseRelease(int x, int y, int button)
 {
-	if (luaIntro != nullptr && std::exchange(introHasMouse, false))
+	if (luaIntro != nullptr)
 		luaIntro->MouseRelease(x, y, button);
 }
 
 void CLoadScreen::IntroMouseMove(int x, int y, int dx, int dy, int button)
 {
-	if (luaIntro != nullptr && introHasMouse)
+	if (luaIntro != nullptr)
 		luaIntro->MouseMove(x, y, dx, dy, button);
 }
 

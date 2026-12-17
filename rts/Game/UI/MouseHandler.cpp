@@ -260,7 +260,8 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 	lasty = y - globalRendering->viewWindowOffsetY;
 
 	if (loadingScreenOnly) {
-		CLoadScreen::GetInstance()->IntroMouseMove(x, lasty, dx, dy, activeButtonIdx);
+		if (heldButtons.AnyTaken())
+			CLoadScreen::GetInstance()->IntroMouseMove(x, lasty, dx, dy, activeButtonIdx);
 		return;
 	}
 
@@ -366,8 +367,9 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	if (loadingScreenOnly) {
 		activeButtonIdx = button;
 		buttons[button].pressed = true;
-		heldButtons.Set(button, HeldButtons::Press::Stray);
-		CLoadScreen::GetInstance()->IntroMousePress(x, y, button);
+		// the intro's press, or nobody's; abandoned either way when the load ends
+		const bool taken = CLoadScreen::GetInstance()->IntroMousePress(x, y, button);
+		heldButtons.Set(button, taken ? HeldButtons::Press::Taken : HeldButtons::Press::Stray);
 		return;
 	}
 
@@ -576,8 +578,9 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 		if (button > NUM_BUTTONS)
 			return;
 		buttons[button].pressed = false;
-		heldButtons.Set(button, HeldButtons::Press::None);
-		CLoadScreen::GetInstance()->IntroMouseRelease(x, y - globalRendering->viewWindowOffsetY, button);
+		// only the intro's own presses: not one held into the load, not one it refused
+		if (heldButtons.Up(button) == HeldButtons::Press::Taken)
+			CLoadScreen::GetInstance()->IntroMouseRelease(x, y - globalRendering->viewWindowOffsetY, button);
 		return;
 	}
 

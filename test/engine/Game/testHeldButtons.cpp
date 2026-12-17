@@ -70,3 +70,28 @@ TEST_CASE("A second button does not take over the first one's drag")
 	held.Up(1);
 	CHECK(held.DragButton(1) == 1);
 }
+
+TEST_CASE("While a thread loads the game the intro hears only of its own presses")
+{
+	// as CMouseHandler while only the loading screen has the pointer: the release reaches the intro
+	// when the press was the intro's, and the moves while it has one
+	const auto introHears = [](HeldButtons& held, int button) { return held.Up(button) == Press::Taken; };
+
+	HeldButtons held;
+	held.Set(1, Press::Taken);
+	// the load starts with the left button held
+	held.Abandon();
+	CHECK_FALSE(held.AnyTaken());
+	// the intro takes the right button, refuses the middle one
+	held.Set(3, Press::Taken);
+	held.Set(2, Press::Stray);
+	CHECK(held.AnyTaken());
+	CHECK_FALSE(introHears(held, 1));
+	CHECK_FALSE(introHears(held, 2));
+	// its drag goes on
+	CHECK(held.AnyTaken());
+	CHECK(introHears(held, 3));
+	CHECK_FALSE(held.AnyTaken());
+	// up already
+	CHECK_FALSE(introHears(held, 3));
+}

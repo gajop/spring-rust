@@ -64,8 +64,9 @@ public:
 	int TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length) override;
 
 	/// The pointer while a thread loads the game, from CMouseHandler (as window coordinates): LuaIntro
-	/// gets it as it would from the event handler, the moves and the release after a press it took.
-	void IntroMousePress(int x, int y, int button);
+	/// gets it as it would from the event handler. IntroMousePress tells whether the intro took the
+	/// press; CMouseHandler keeps track and sends only the moves and the releases of presses it took.
+	bool IntroMousePress(int x, int y, int button);
 	void IntroMouseRelease(int x, int y, int button);
 	void IntroMouseMove(int x, int y, int dx, int dy, int button);
 	void IntroMouseWheel(float delta);
@@ -90,7 +91,6 @@ private:
 
 	bool mtLoading;
 	bool drawing = false;
-	bool introHasMouse = false;
 
 	spring_time lastDrawTime;
 	// The longest stretch without a draw and the message shown through it, logged at the end.
