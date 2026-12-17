@@ -39,6 +39,7 @@
 #include "Rendering/Env/SunLighting.h"
 #include "Rendering/Env/WaterRendering.h"
 #include "Rendering/Fonts/CFontTexture.h"
+#include "Rendering/GL/ActiveQueries.h"
 #include "Rendering/GL/FBO.h"
 #include "Rendering/GL/VAO.h"
 #include "Rendering/GL/VBO.h"
@@ -4513,20 +4514,22 @@ static void RunQuery(const GfxRunQueryQuery* query, GfxEmptyResult* result)
 		return;
 	}
 
-	if (it->second.running) {
-		result->error = &OPERATION_FAILED_ERROR;
-		return;
-	}
-
 	// the callback may create queries and delete any, this one included
 	const uint32_t queryID = it->first;
 	const GLuint glID = it->second.id;
 	const GLenum target = it->second.target;
 
+	// this query, or another of its target, is measuring already
+	if (!GL::activeQueries.Begin(target)) {
+		result->error = &OPERATION_FAILED_ERROR;
+		return;
+	}
+
 	it->second.running = true;
 	glBeginQuery(target, glID);
 	query->callback(query->userData);
 	glEndQuery(target);
+	GL::activeQueries.End(target);
 
 	if (const auto after = nativeQueries.find(queryID); after != nativeQueries.end())
 		after->second.running = false;
@@ -4545,6 +4548,12 @@ static void GetQuery(const GfxUIntQuery* query, GfxUInt64Result* result)
 		return;
 	}
 
+	// GL has no answer, and takes no timestamp, while it runs
+	if (it->second.running) {
+		result->error = &OPERATION_FAILED_ERROR;
+		return;
+	}
+
 	glGetQueryObjectui64v(it->second.id, GL_QUERY_RESULT, &result->value);
 }
 
@@ -4555,6 +4564,12 @@ static void QueryCounter(const GfxUIntQuery* query, GfxEmptyResult* result)
 	const auto it = nativeQueries.find(query->value);
 	if (it == nativeQueries.end()) {
 		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+
+	// GL has no answer, and takes no timestamp, while it runs
+	if (it->second.running) {
+		result->error = &OPERATION_FAILED_ERROR;
 		return;
 	}
 
@@ -4569,6 +4584,12 @@ static void IsQueryAvailable(const GfxUIntQuery* query, GfxBoolResult* result)
 	const auto it = nativeQueries.find(query->value);
 	if (it == nativeQueries.end()) {
 		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+
+	// GL has no answer, and takes no timestamp, while it runs
+	if (it->second.running) {
+		result->error = &OPERATION_FAILED_ERROR;
 		return;
 	}
 

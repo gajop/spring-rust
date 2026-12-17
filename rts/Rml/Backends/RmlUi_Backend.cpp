@@ -47,6 +47,7 @@
 #include "System/Log/ILog.h"
 #include "Lua/LuaUI.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/GL/ActiveQueries.h"
 #include "Rendering/GL/myGL.h"
 #include "Rml/Components/ElementLuaTexture.h"
 #include "Rml/RmlInputReceiver.h"
@@ -995,7 +996,8 @@ void RmlGui::RenderFrame()
 	static GLuint queries[3] = {0, 0, 0};
 	static unsigned frame = 0;
 	static double sumMs = 0.0;
-	if (timed) {
+	const bool measured = timed && GL::activeQueries.Begin(GL_TIME_ELAPSED);
+	if (measured) {
 		if (queries[0] == 0)
 			glGenQueries(3, queries);
 		glBeginQuery(GL_TIME_ELAPSED, queries[frame % 3]);
@@ -1013,8 +1015,9 @@ void RmlGui::RenderFrame()
 		}
 	}
 	RmlGui::PresentFrame();
-	if (timed) {
+	if (measured) {
 		glEndQuery(GL_TIME_ELAPSED);
+		GL::activeQueries.End(GL_TIME_ELAPSED);
 		if (++frame > 2) {
 			GLuint64 ns = 0;
 			glGetQueryObjectui64v(queries[frame % 3], GL_QUERY_RESULT, &ns);

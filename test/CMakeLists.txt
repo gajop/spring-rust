@@ -988,10 +988,17 @@ endif (PNG_FOUND AND ZLIB_FOUND)
 	target_include_directories(test_${test_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 ################################################################################
-### HeldButtons: a header alone
+### HeldButtons, ActiveQueries: headers alone
 	set(test_name HeldButtons)
 	set(test_src
 			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Game/testHeldButtons.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "")
+
+	set(test_name ActiveQueries)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rendering/testActiveQueries.cpp"
 			${test_Common_sources}
 		)
 	add_spring_test(${test_name} "${test_src}" "" "")

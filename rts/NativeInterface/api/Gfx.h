@@ -367,6 +367,8 @@ struct GfxBeginEndQuery { uint32_t primitive; NativeCallback callback; void* use
 struct GfxRenderToTextureQuery { const char* name; NativeCallback callback; void* userData; };
 struct GfxUnsafeStateQuery { uint32_t state; bool reverse; NativeCallback callback; void* userData; };
 struct GfxCreateQueryQuery { uint32_t target; bool hasTarget; };
+// GL measures one query of a target at a time (the three that count samples count as one target):
+// a run inside another of its target fails, with the callback not called.
 struct GfxRunQueryQuery { uint32_t id; NativeCallback callback; void* userData; };
 struct GfxSaveImageOptions { bool alpha; bool yflip; bool grayscale16bit; };
 struct GfxSaveImageQuery { int32_t x; int32_t y; int32_t width; int32_t height; const char* filename; GfxSaveImageOptions options; uint32_t readBuffer; };

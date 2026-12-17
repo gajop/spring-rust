@@ -8,6 +8,7 @@
 //    requires the ARB_imaging extension)
 // - use materials instead of raw calls (again, handle dlists)
 
+#include "Rendering/GL/ActiveQueries.h"
 #include "Rendering/GL/myGL.h"
 
 #include <array>
@@ -6836,10 +6837,18 @@ int LuaOpenGL::RunQuery(lua_State* L)
 
 	const int args = lua_gettop(L); // number of arguments
 
+	// inside another measurement of the same kind only that one counts
+	const GLenum target = qry->target;
+	const bool measured = GL::activeQueries.Begin(target);
+
 	running = true;
-	glBeginQuery(qry->target, qry->id);
+	if (measured)
+		glBeginQuery(target, qry->id);
 	const int error = lua_pcall(L, (args - 2), 0, 0);
-	glEndQuery(qry->target);
+	if (measured) {
+		glEndQuery(target);
+		GL::activeQueries.End(target);
+	}
 	running = false;
 
 	if (error != 0) {
