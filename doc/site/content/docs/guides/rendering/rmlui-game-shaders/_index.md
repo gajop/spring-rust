@@ -230,8 +230,9 @@ thread stops, before a reload goes on to the next menu or game.
 
 While the game is being set up, before loading starts, calls about the replay, the start script's
 options, teams and players, team colours, the team scope (`CallAsTeam`), mapping an archive
-(`UseArchive`), the list of AIs (`GetAvailableAIs`) and the window's geometry return a "not available"
-error, and settings written then take effect when the set-up is done. The list of mounted archives
+(`UseArchive`, a native module's call: a Wasm module cannot import it), the list of AIs
+(`GetAvailableAIs`) and the window's geometry return a "not available" error, and settings written
+then take effect when the set-up is done. The list of mounted archives
 (`GetLoadedArchives`) answers then, with the archives mapped so far.
 Quitting or starting again in that time waits until the set-up is done, which can take seconds for a
 large game read for the first time.
