@@ -122,7 +122,9 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	if (module == "spring:vfs")
 		return name == "file-exists" || name == "get-file-size" || name == "get-file-absolute-path" ||
 			name == "load-file" || name == "load-file-range" || name == "read-file-as-string" ||
-			name == "set-map-square-texture" || name == "create-dir";
+			name == "set-map-square-texture" || name == "create-dir" ||
+			// a LuaParser of its own (no world state, as on the loading threads) and thread-local output
+			name == "read-lua-table";
 	// These queries read loaded definitions and use thread-local output buffers.
 	if (module == "spring:feature-defs" || module == "spring:weapon-defs")
 		return true;
