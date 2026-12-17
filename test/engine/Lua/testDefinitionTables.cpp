@@ -88,10 +88,11 @@ TEST_CASE("Keys that are not strings or numbers are refused, and the log names t
 		CHECK(keyWarnings[0].find("a key of type " + type + " has no JSON form") != std::string::npos);
 	};
 
+	// (the log leaves out a record that repeats the one before)
 	refused("return {[true] = 'enabled', [false] = 'disabled'}", "boolean");
+	refused("return {a = {[{}] = 1}}", "table");
 	// a boolean key does not leave the rest an array
 	refused("return {'a', 'b', [true] = 'c'}", "boolean");
-	refused("return {a = {[{}] = 1}}", "table");
 	refused("return {[print] = 1}", "function");
 }
 

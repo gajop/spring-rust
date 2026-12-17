@@ -457,7 +457,7 @@ static void NativeReadLuaTable(const ReadLuaTableQuery* query, ReadLuaTableResul
 
 	static thread_local std::string json;
 	if (!LuaTableToJson(parser.GetRoot(), json)) {
-		LOG_L(L_WARNING, "[NativeVFS::ReadLuaTable] %s: no JSON for this table: it contains itself, has two keys of one name, or is nested too deep or too large", query->path);
+		LOG_L(L_WARNING, "[NativeVFS::ReadLuaTable] %s: no JSON for this table: it contains itself, has two keys of one name or a key that is not a string or a number, or is nested too deep or too large", query->path);
 		json = {};
 		result->error = &READ_ERROR;
 		return;
