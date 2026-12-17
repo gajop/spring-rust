@@ -70,8 +70,10 @@ inside the element is bent: a panel beside or over it is not. A filter that fail
 nothing, and neither does a `barrel` on a `backdrop-filter`.
 
 The pointer goes to the topmost element seen under it, in RmlUi's drawing order, that does not let
-it through (`pointer-events: none`). A filtered element shows its content bent, and only within its
-border box: what overflows that is not drawn, so it is not hit.
+it through (`pointer-events: none`). An element with a `barrel` shows its content bent, and is hit
+exactly where its picture is drawn: its border box, widened by an outer `box-shadow` and by the blur
+of its filters (three times a `glsl` filter's blur length), less what is cut off around it. Content
+that overflows further is neither drawn nor hit.
 
 One case is out of reach. RmlUi is given a point of the flat, unbent layout, so an element that is
 seen gets no clicks where another lies over it in the flat layout but is not seen there: a panel

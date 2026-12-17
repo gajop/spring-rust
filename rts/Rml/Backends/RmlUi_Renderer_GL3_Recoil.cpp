@@ -2031,7 +2031,12 @@ static Rml::Rectanglei FilterReads(Rml::Span<const Rml::CompiledFilterHandle> fi
 	for (size_t i = filter_handles.size(); i > 0; --i) {
 		const GameShaderValues& game = reinterpret_cast<const CompiledFilter*>(filter_handles[i - 1])->game;
 		Rml::Element* element = game.element.get();
-		if (element != nullptr && game.barrel != Rml::Vector2f(0.f))
+		if (element == nullptr)
+			continue;
+		// A barrel of 0 0 bends nothing, and is still where the pointer finds the picture.
+		if (!game.backdrop)
+			RmlGui::PictureDrawn(element, drawn);
+		if (region.Valid() && game.barrel != Rml::Vector2f(0.f))
 			region = RmlGui::BarrelReads(region, element->GetAbsoluteOffset(Rml::BoxArea::Border),
 				element->GetBox().GetSize(Rml::BoxArea::Border), game.barrel);
 	}
@@ -2237,7 +2242,7 @@ void RenderInterface_GL3_Recoil::CompositeLayers(Rml::LayerHandle source_handle,
 	// applied, because we need to resolve the multi-sampled framebuffer in any case.
 	// @performance If we have BlendMode::Replace and no filters or mask then we can just blit directly to the destination.
 	const Rml::Rectanglei drawn = scissor_state;
-	const Rml::Rectanglei read = drawn.Valid() ? FilterReads(filters, drawn, {viewport_width, viewport_height}) : drawn;
+	const Rml::Rectanglei read = FilterReads(filters, drawn, {viewport_width, viewport_height});
 	if (read == drawn)
 		BlitLayerToPostprocessPrimary(source_handle);
 	else

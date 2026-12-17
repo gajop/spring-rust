@@ -21,9 +21,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <functional>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <random>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -40,8 +45,12 @@ public:
 	}
 	Rml::TextureHandle GenerateTexture(Rml::Span<const Rml::byte>, Rml::Vector2i) override { return 1; }
 	void ReleaseTexture(Rml::TextureHandle) override {}
-	void EnableScissorRegion(bool) override {}
-	void SetScissorRegion(Rml::Rectanglei) override {}
+	void EnableScissorRegion(bool enable) override
+	{
+		if (!enable)
+			scissor = Rml::Rectanglei::MakeInvalid();
+	}
+	void SetScissorRegion(Rml::Rectanglei region) override { scissor = region; }
 
 	// What the glsl filter handed the renderer, the last time one was compiled.
 	Rml::CompiledFilterHandle CompileFilter(const Rml::String& name, const Rml::Dictionary& parameters) override
@@ -54,14 +63,28 @@ public:
 			params[1] = Rml::Get(parameters, "param1", -1.0f);
 			if (Rml::Get(parameters, "path", Rml::String()) == broken)
 				return 0;
+			if (!Rml::Get(parameters, "backdrop", false))
+				bent[++last_bent] = static_cast<Rml::Element*>(element);
+			return last_bent + 1;
 		}
 		return 1;
 	}
-	void ReleaseFilter(Rml::CompiledFilterHandle) override {}
+	void ReleaseFilter(Rml::CompiledFilterHandle filter) override { bent.erase(filter - 1); }
 	Rml::LayerHandle PushLayer() override { return 1; }
-	void CompositeLayers(Rml::LayerHandle, Rml::LayerHandle, Rml::BlendMode, Rml::Span<const Rml::CompiledFilterHandle>) override {}
+	// As the engine's: a bent picture is drawn within the scissor.
+	void CompositeLayers(Rml::LayerHandle, Rml::LayerHandle, Rml::BlendMode, Rml::Span<const Rml::CompiledFilterHandle> handles) override
+	{
+		for (const Rml::CompiledFilterHandle handle: handles) {
+			if (const auto element = bent.find(handle - 1); element != bent.end())
+				RmlGui::PictureDrawn(element->second, scissor);
+		}
+	}
 	void PopLayer() override {}
 
+	Rml::Rectanglei scissor = Rml::Rectanglei::MakeInvalid();
+	// The elements of the compiled glsl filters (not backdrop), each by its handle less 1.
+	std::map<Rml::CompiledFilterHandle, Rml::Element*> bent;
+	Rml::CompiledFilterHandle last_bent = 0;
 	int filters = 0;
 	Rml::Vector2f barrel;
 	void* element = nullptr;
@@ -395,6 +418,35 @@ TEST_CASE("A barrel bends clicks on its own picture only")
 		CHECK(fixture.Hit({470.0f, 150.0f}) == "under");
 		// `under` is seen here too, but RmlUi would find what is not.
 		CHECK(fixture.Hit({420.0f, 150.0f}) == "");
+	}
+	SECTION("what overflows a bent panel is hit where the picture still shows it")
+	{
+		const auto Seen = [&](Rml::Vector2f at) {
+			const Rml::Element* element = RmlGui::ElementSeenAt(fixture.context, at);
+			return element != nullptr ? element->GetId() : Rml::String();
+		};
+		// The panel ends at x = 300; its child lies beyond it, up to 345.
+		const auto Show = [&](const std::string& style) {
+			fixture.Page("#panel { left: 100px; top: 100px; width: 200px; height: 100px; " + style + " } #near { left: 205px; top: 0px; width: 40px; height: 100px; } "
+				"#under { left: 0px; top: 0px; width: 1000px; height: 500px; }",
+				R"(<div id="under"/><div id="panel"><div id="near"/></div>)");
+			fixture.Frame();
+		};
+		Show(barrel);
+		CHECK(Seen({318.0f, 150.0f}) == "under");
+		// A blur reaches three times its length.
+		Show(R"(filter: glsl("shaders/crt.glsl" barrel 0.15 0.15 10px);)");
+		CHECK(Seen({318.0f, 150.0f}) == "near");
+		CHECK(fixture.Hit({318.0f, 150.0f}) == "near");
+		CHECK(Seen({330.0f, 150.0f}) == "near");
+		CHECK(Seen({331.0f, 150.0f}) == "under");
+		Show(barrel + " box-shadow: #000 0px 0px 0px 20px;");
+		CHECK(Seen({320.0f, 150.0f}) == "near");
+		CHECK(Seen({321.0f, 150.0f}) == "under");
+		// Any filter beside it, before or after.
+		Show(R"(filter: glsl("shaders/crt.glsl" barrel 0.15 0.15) blur(4px);)");
+		CHECK(Seen({312.0f, 150.0f}) == "near");
+		CHECK(Seen({313.0f, 150.0f}) == "under");
 	}
 	SECTION("a bent panel is cut off where it is drawn")
 	{
