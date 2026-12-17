@@ -224,6 +224,10 @@ Quitting or starting again in that time waits until the set-up is done, which ca
 large game read for the first time.
 See [start script format]({{% ref "/articles/start-script-format" %}}).
 
+The menu's documents and the game's each read their own archives: a stylesheet, template or image
+at the same path is each one's own, also for a document that stays open and inserts a template
+later. When a match ends, what RmlUi read from the game's files is let go.
+
 What the menu's module made with the graphics API (textures, shaders, buffers, fonts, ...) stays
 its own when a game starts or ends: the names keep working, so it is made once and released by
 the module when it is done with it. The module also keeps its own game data directory

@@ -104,7 +104,7 @@ class BackendState : public Rml::Plugin {
 public:
 	int GetEventClasses() override
 	{
-		return EVT_BASIC | EVT_DOCUMENT;
+		return EVT_BASIC;
 	}
 
 	void OnInitialise() override{};
@@ -118,13 +118,6 @@ public:
 	void OnContextDestroy(Rml::Context* context) override
 	{
 		RmlGui::OnContextDestroy(context);
-	}
-
-	// A menu's and a game's documents load in turn while the menu runs over a live game: no stylesheet
-	// or template of the one's archive is taken for the other's under the same path (AssetCaches).
-	void OnDocumentOpen(Rml::Context*, const Rml::String&) override
-	{
-		file_interface.DocumentOpens();
 	}
 
 	RmlSystemInterface system_interface;
@@ -195,8 +188,7 @@ static Rml::UniquePtr<BackendState> state;
 
 static void SetAssetVfsModes(bool menuPhase)
 {
-	state->file_interface.SetModes(menuPhase
-		? SPRING_VFS_RAW SPRING_VFS_MENU_BASE : SPRING_VFS_RAW_FIRST);
+	state->file_interface.SetDomain(menuPhase ? VFSFileInterface::MENU_DOMAIN : VFSFileInterface::GAME_DOMAIN);
 }
 
 /// Whether what is made or loaded now (a context, an asset) is the menu's: who makes it decides,
@@ -525,9 +517,17 @@ void RmlGui::ReleaseMatchCaches()
 	state->pending_deletes.clear();
 	state->pending_deletes.shrink_to_fit();
 
-	Rml::Factory::ClearStyleSheetCache();
-	Rml::Factory::ClearTemplateCache();
-	state->file_interface.Caches().Emptied();
+	// The game's archives change with the match: what RmlUi read from them goes. The menu's goes too
+	// unless one of its contexts stays, whose documents may still insert its templates.
+	const bool menuStays = std::ranges::any_of(state->contexts, [](Rml::Context* context) {
+		return RmlGui::IsMenuContext(context) && !state->contexts_to_remove.contains(context);
+	});
+	for (const int domain: {VFSFileInterface::GAME_DOMAIN, VFSFileInterface::MENU_DOMAIN}) {
+		if (domain == VFSFileInterface::MENU_DOMAIN && menuStays)
+			continue;
+		Rml::Factory::ClearStyleSheetCache(domain);
+		Rml::Factory::ClearTemplateCache(domain);
+	}
 	Rml::ReleaseCompiledGeometry(&state->render_interface);
 	Rml::ReleaseTextures(&state->render_interface);
 	Rml::ReleaseFontResources();
@@ -540,9 +540,8 @@ static void SwitchMenuPhase(bool active, bool inputPasses)
 	if (state->menu_active == active)
 		return;
 
-	// RmlUi keys file textures by source string. Release them at a phase
-	// boundary so a same-named menu/game asset cannot reuse the other phase's
-	// GPU handle after the VFS precedence changes.
+	// File textures leave the GPU at a phase boundary; each loads again,
+	// from its own domain's files (VFSFileInterface), when next drawn.
 	Rml::ReleaseTextures(&state->render_interface);
 	state->menu_active = active;
 	SetAssetVfsModes(CurrentMenuPhase());
@@ -644,8 +643,8 @@ const char* RmlGui::GetAssetVfsModes()
 {
 	if (!RmlInitialized())
 		return SPRING_VFS_RAW_FIRST;
-	return CurrentMenuPhase()
-		? SPRING_VFS_RAW SPRING_VFS_MENU_BASE : SPRING_VFS_RAW_FIRST;
+	// The file interface's: RmlUi makes a texture's own domain current while it loads it.
+	return state->file_interface.Modes();
 }
 
 void RmlGui::SetDebugContext(Rml::Context* context)

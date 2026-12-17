@@ -4,19 +4,25 @@
 
 #include "System/FileSystem/FileHandler.h"
 
-VFSFileInterface::VFSFileInterface()
-	: vfsModes(SPRING_VFS_RAW_FIRST)
+#include <utility>
+
+int VFSFileInterface::SetDomain(int newDomain)
 {
+	return std::exchange(domain, newDomain == MENU_DOMAIN ? MENU_DOMAIN : GAME_DOMAIN);
+}
+
+const char* VFSFileInterface::Modes() const
+{
+	return domain == MENU_DOMAIN ? SPRING_VFS_RAW SPRING_VFS_MENU_BASE : SPRING_VFS_RAW_FIRST;
 }
 
 Rml::FileHandle VFSFileInterface::Open(const Rml::String& path)
 {
-	CFileHandler* fh = new CFileHandler(path, vfsModes);
+	CFileHandler* fh = new CFileHandler(path, Modes());
 	if (!fh->FileExists()) {
 		delete fh;
 		return (Rml::FileHandle) nullptr;
 	}
-	caches.Read(vfsModes);
 	return (Rml::FileHandle)fh;
 }
 
