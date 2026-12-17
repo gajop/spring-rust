@@ -2,7 +2,7 @@
 # This file is part of the Spring engine (GPL v2 or later), see LICENSE.html
 """Build the menu graphics example, run it in the engine on a private X display and check it:
 the shaders compiled, the render target is shown upright, two panels of one shader keep their
-own colours, and a click where the curved picture shows the corner button (but its flat layout
+own colours, a bent panel drawn after a clipped list is drawn, and a click where the curved picture shows the corner button (but its flat layout
 does not reach) lands on it. Then it starts a live game behind the menu and checks that the menu
 keeps its render target and gets the pointer, that a second start is refused while the game
 loads, and that the game opens no port."""
@@ -283,12 +283,17 @@ def main() -> int:
             return red - blue
 
         orange, blue = red_over_blue(0.08), red_over_blue(0.40)
+        # The bent one is drawn at all, after a list cut off at its box (background: about 20).
+        x0, y0 = WIDTH * 0.08, HEIGHT * 0.30
+        light_box = (x0 + WIDTH * 0.05, y0 + h // 4, x0 + WIDTH * 0.20, y0 + 3 * h // 4)
+        light = sum(ImageStat.Stat(picture.crop(tuple(map(int, light_box)))).mean) / 3
         result = {
             "ok": clicked
             and compiled >= 2
             and not errors
             and upper > lower + 5
             and orange > blue + 40
+            and light > 50
             and live["ok"],
             "click": [x, y],
             "click_shows": list(barrel_source(x + 0.5, y + 0.5)),
@@ -298,6 +303,7 @@ def main() -> int:
             "target_upper_mean": round(upper, 1),
             "target_lower_mean": round(lower, 1),
             "live_game": live,
+            "light_panel_mean": round(light, 1),
             "orange_panel_red_over_blue": round(orange, 1),
             "blue_panel_red_over_blue": round(blue, 1),
         }
