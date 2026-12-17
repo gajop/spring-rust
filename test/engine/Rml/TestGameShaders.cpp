@@ -8,11 +8,14 @@
 #include <catch_amalgamated.hpp>
 
 #include "Rml/Backends/RmlUi_GameShaders.h"
+#include "Rml/Backends/RmlUi_PointerDispatch.h"
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/ElementDocument.h>
+#include <RmlUi/Core/Event.h>
+#include <RmlUi/Core/EventListener.h>
 #include <RmlUi/Core/FileInterface.h>
 #include <RmlUi/Core/RenderInterface.h>
 
@@ -477,6 +480,166 @@ TEST_CASE("A barrel bends clicks on its own picture only")
 		fixture.Frame();
 		REQUIRE(fixture.render.filters >= 1);
 		CHECK(fixture.Straight({120.0f, 60.0f}));
+	}
+}
+
+namespace
+{
+// The contexts the mouse is given to, front to back.
+std::vector<Rml::Context*> over_each_other;
+void EachContext(const std::function<bool(Rml::Context*)>& serve)
+{
+	for (Rml::Context* context: over_each_other) {
+		if (serve(context))
+			return;
+	}
+}
+
+// "type:id" of the mouse and drag events that reach a context.
+struct EventLog : Rml::EventListener {
+	explicit EventLog(Rml::Context* context)
+	{
+		for (const char* type: {"mousedown", "mouseup", "click", "mousemove", "mouseover", "mousescroll", "dragstart", "dragover", "dragout", "dragdrop", "dragend"})
+			context->GetRootElement()->AddEventListener(type, this);
+	}
+	// The context's root, under every document, is no element of them.
+	void ProcessEvent(Rml::Event& event) override
+	{
+		Rml::Element* target = event.GetTargetElement();
+		if (target->GetParentNode() != nullptr)
+			events.push_back(event.GetType() + ":" + target->GetId());
+	}
+	std::vector<std::string> Take() { return std::exchange(events, {}); }
+	bool Has(const std::string& event) const { return std::find(events.begin(), events.end(), event) != events.end(); }
+
+	std::vector<std::string> events;
+};
+
+// A bent page over another context. At `unreachable` it shows `a`, over which its button lies flat.
+struct TwoContexts : Fixture {
+	const Rml::Vector2i unreachable = {50, 50}, beside = {700, 400}, slot_at = {300, 300}, thing_at = {200, 300};
+	Rml::Context* below = nullptr;
+	Rml::ElementDocument* page = nullptr;
+	RmlGui::PointerDispatch pointer{EachContext};
+	std::optional<EventLog> front_log, below_log;
+
+	TwoContexts()
+	{
+		document->SetProperty("pointer-events", "none");
+		page = Page("body { pointer-events: none; } div { pointer-events: auto; } "
+			"#glass { pointer-events: none; left: 0px; top: 0px; width: 1000px; height: 500px; filter: glsl(\"shaders/crt.glsl\" barrel 0.15 0.15); } "
+			"#button { left: 40px; top: 44px; width: 30px; height: 30px; } #a { left: 40px; top: 40px; width: 30px; height: 30px; } "
+			"#thing { left: 190px; top: 290px; width: 20px; height: 20px; drag: drag-drop; } #slot { left: 290px; top: 290px; width: 40px; height: 40px; }",
+			R"(<div id="a"/><div id="thing"/><div id="slot"/><div id="glass"><div id="button"/></div>)");
+		below = Rml::CreateContext("game-shaders-below", {1000, 500});
+		Rml::ElementDocument* other = below->LoadDocumentFromMemory(
+			"<rml><head><style>body { width: 1000px; height: 500px; }</style></head><body id=\"below\"/></rml>");
+		other->Show();
+		Frame();
+		below->Update();
+		over_each_other = {context, below};
+		front_log.emplace(context);
+		below_log.emplace(below);
+		REQUIRE_FALSE(RmlGui::MapPointerThroughFilters(context, unreachable));
+		REQUIRE(RmlGui::ElementSeenAt(context, Rml::Vector2f(unreachable))->GetId() == "a");
+	}
+	~TwoContexts() { over_each_other.clear(); }
+};
+using Events = std::vector<std::string>;
+}
+
+TEST_CASE("A press on what is seen but cannot be reached goes no further")
+{
+	TwoContexts both;
+
+	CHECK(both.pointer.Move(both.unreachable, 0));
+	for (const int button: {0, 1}) {
+		CHECK(both.pointer.Press(both.unreachable, button, 0) == both.context);
+		CHECK(both.pointer.Move(both.beside, 0));
+		CHECK(both.pointer.Release(both.beside, button, 0));
+	}
+	CHECK(both.front_log->Take() == Events{});
+	both.below_log->Take(); // the pointer is over it again after the release
+	CHECK(both.pointer.Move(both.unreachable, 0));
+	CHECK(both.pointer.Wheel(1.0f, 0));
+	CHECK(both.below_log->Take() == Events{});
+
+	// Where the front one shows nothing, the press is the next one's, wherever it is let go.
+	CHECK(both.pointer.Press(both.beside, 0, 0) == both.below);
+	CHECK(both.below_log->Has("mousedown:below"));
+	CHECK(both.pointer.Release(both.beside, 0, 0));
+	CHECK(both.below_log->Has("click:below"));
+	CHECK_FALSE(both.front_log->Has("mousedown:a"));
+
+	// Its release never came: a press anew is not held by it.
+	CHECK(both.pointer.Press(both.unreachable, 0, 0) == both.context);
+	both.below_log->Take();
+	CHECK(both.pointer.Press(both.beside, 0, 0) == both.below);
+	CHECK(both.pointer.Release(both.beside, 0, 0));
+	CHECK(both.below_log->Has("click:below"));
+}
+
+TEST_CASE("A press and its moves over what cannot be reached tell the other context nothing")
+{
+	TwoContexts both;
+	both.pointer.Press(both.unreachable, 0, 0);
+	both.pointer.Move(both.beside, 0);
+	CHECK(both.below_log->Take() == Events{});
+	both.pointer.Release(both.unreachable, 0, 0);
+	CHECK(both.below_log->Take() == Events{});
+	CHECK(both.front_log->Take() == Events{});
+}
+
+TEST_CASE("A drag ends without a drop where no element has the pointer")
+{
+	TwoContexts both;
+	const auto StartDrag = [&] {
+		both.pointer.Press(both.thing_at, 0, 0);
+		both.pointer.Move(both.slot_at, 0);
+		REQUIRE(both.front_log->Has("dragover:slot"));
+		both.front_log->Take();
+	};
+	const auto Hovered = [&](const char* id) { return both.page->GetElementById(id)->IsPseudoClassSet("hover"); };
+	StartDrag();
+
+	SECTION("let go over what cannot be reached")
+	{
+		CHECK(both.pointer.Move(both.unreachable, 0));
+		CHECK(both.front_log->Take() == Events{});
+		CHECK(both.pointer.Release(both.unreachable, 0, 0));
+		CHECK(both.front_log->Take() == Events{"dragout:slot", "dragend:thing"});
+		CHECK_FALSE(Hovered("slot"));
+		CHECK_FALSE(Hovered("thing"));
+	}
+	SECTION("it goes on when the pointer is back")
+	{
+		both.pointer.Move(both.unreachable, 0);
+		both.pointer.Move(both.slot_at, 0);
+		both.pointer.Release(both.slot_at, 0, 0);
+		CHECK(both.front_log->Has("dragdrop:slot"));
+	}
+	SECTION("input suspended")
+	{
+		both.pointer.Cancel();
+		CHECK(both.front_log->Take() == Events{"dragout:slot", "dragend:thing"});
+		CHECK_FALSE(Hovered("slot"));
+		CHECK_FALSE(both.context->IsMouseInteracting());
+		both.Frame();
+		CHECK_FALSE(Hovered("slot"));
+		both.pointer.Release(both.slot_at, 0, 0);
+		CHECK_FALSE(both.front_log->Has("dragdrop:slot"));
+		// And the next one is whole.
+		StartDrag();
+		both.pointer.Release(both.slot_at, 0, 0);
+		CHECK(both.front_log->Has("dragdrop:slot"));
+	}
+	SECTION("a press that is no drag yet")
+	{
+		both.pointer.Release(both.slot_at, 0, 0);
+		both.pointer.Press(both.slot_at, 0, 0);
+		both.front_log->Take();
+		both.pointer.Cancel();
+		CHECK(both.front_log->Take() == Events{});
 	}
 }
 

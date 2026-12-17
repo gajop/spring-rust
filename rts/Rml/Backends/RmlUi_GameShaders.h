@@ -102,8 +102,8 @@ Rml::Element* ElementSeenAt(const Rml::Context* context, Rml::Vector2f window_po
 // The point to hit-test `context` at for a pointer at `window_point`, so that RmlUi finds the
 // element seen there. None where RmlUi cannot be led to it: it takes a
 // point of the flat layout, and there something lies over the element that is not seen over it (or,
-// with nothing seen, something lies). The context then has no pointer over it. The point itself in a
-// context without barrels.
+// with nothing seen, something lies). `PointerDispatch` (RmlUi_PointerDispatch.h) then keeps the
+// pointer off the context. The point itself in a context without barrels.
 std::optional<Rml::Vector2i> MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2i window_point);
 
 // The pointer as a shader drawn in `element` sees it: bent by the barrels of the elements around it
