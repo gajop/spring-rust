@@ -12,7 +12,7 @@
 // while the simulation runs on a thread of its own (a menu or interface in front of a live game).
 // The simulation's thread pool never runs this work: its workers, task groups and joins never
 // wait on it, so the two compete only for cores. There are as many threads as the pool has
-// workers, started on first use.
+// workers, started on first use and ended by Stop.
 class WasmJobThreads {
 public:
 	// `count` calls of `work`, each index once. `work` must not throw.
@@ -35,6 +35,9 @@ public:
 	};
 
 	static std::shared_ptr<Group> Start(int count, std::function<void(int)> work);
-	// Threads started so far.
+	// Threads running now.
 	static int Threads();
+	// Ends and joins the threads; the next Start makes as many as the pool then has workers.
+	// The engine calls it once every queue has drained, at reload and shutdown.
+	static void Stop();
 };

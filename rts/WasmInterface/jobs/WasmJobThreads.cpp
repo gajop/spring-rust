@@ -15,17 +15,7 @@
 namespace {
 class ThreadSet {
 public:
-	~ThreadSet()
-	{
-		{
-			std::lock_guard lock(mutex);
-			stop = true;
-		}
-		wake.notify_all();
-		// A group's waiter runs whatever calls are still untaken, so none waits on these threads.
-		for (auto& thread: threads)
-			thread.join();
-	}
+	~ThreadSet() { Stop(); }
 
 	void Push(const std::shared_ptr<WasmJobThreads::Group>& group, int count)
 	{
@@ -35,7 +25,7 @@ public:
 			const int wanted = std::max(0, ThreadPool::GetNumThreads() - 1);
 			while (int(threads.size()) < wanted) {
 				const int index = int(threads.size());
-				threads.emplace_back([this, index] { Run(index); });
+				threads.emplace_back([this, index, current = generation] { Run(index, current); });
 			}
 			// one entry per thread that can take part, each takes calls until none are left
 			entries = std::min(count, int(threads.size()));
@@ -48,6 +38,22 @@ public:
 			wake.notify_all();
 	}
 
+	void Stop()
+	{
+		std::vector<std::thread> stopping;
+		{
+			std::lock_guard lock(mutex);
+			++generation;
+			stopping.swap(threads);
+		}
+		wake.notify_all();
+		// A group's waiter runs whatever calls are still untaken, so none waits on these threads.
+		for (auto& thread: stopping)
+			thread.join();
+		std::lock_guard lock(mutex);
+		std::erase_if(queue, [](const auto& group) { return group->Finished(); });
+	}
+
 	int Count()
 	{
 		std::lock_guard lock(mutex);
@@ -55,7 +61,7 @@ public:
 	}
 
 private:
-	void Run(int index)
+	void Run(int index, unsigned started)
 	{
 		Threading::SetThreadName("wasm-jobs" + std::to_string(index + 1));
 		// not the render thread's cores alone, which a thread started from it would inherit
@@ -66,8 +72,8 @@ private:
 			std::shared_ptr<WasmJobThreads::Group> group;
 			{
 				std::unique_lock lock(mutex);
-				wake.wait(lock, [this] { return stop || !queue.empty(); });
-				if (stop)
+				wake.wait(lock, [this, started] { return generation != started || !queue.empty(); });
+				if (generation != started)
 					return;
 				group = std::move(queue.front());
 				queue.pop_front();
@@ -80,7 +86,8 @@ private:
 	std::condition_variable wake;
 	std::deque<std::shared_ptr<WasmJobThreads::Group>> queue;
 	std::vector<std::thread> threads;
-	bool stop = false;
+	// Stop starts a new one: the threads of earlier ones end.
+	unsigned generation = 0;
 };
 
 ThreadSet& Instance()
@@ -129,4 +136,9 @@ std::shared_ptr<WasmJobThreads::Group> WasmJobThreads::Start(int count, std::fun
 int WasmJobThreads::Threads()
 {
 	return Instance().Count();
+}
+
+void WasmJobThreads::Stop()
+{
+	Instance().Stop();
 }

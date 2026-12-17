@@ -34,6 +34,7 @@
 #include "WasmInterface/jobs/WasmSyncedJobs.h"
 #include "System/Misc/TracyDefs.h"
 #include "WasmInterface/jobs/WasmJobProgram.h"
+#include "WasmInterface/jobs/WasmJobThreads.h"
 #include "System/LoadingPump.h"
 #include "System/LoadLock.h"
 #include "System/SpringHash.h"
@@ -561,6 +562,9 @@ void WasmCoreHost::ShutdownSyncedJobs()
 		if (host->backend->localJobs)
 			host->backend->localJobs->Reset();
 	}
+	// Every queue has drained, so the job threads are idle. The next use after a reload starts as
+	// many as the pool then has workers.
+	WasmJobThreads::Stop();
 }
 
 std::vector<WasmCoreHost::SyncState> WasmCoreHost::SyncedStates(bool hashMemory)

@@ -24,8 +24,10 @@ constexpr int ROUND_DOWN = FE_DOWNWARD;
 constexpr int ROUND_ZERO = FE_TOWARDZERO;
 } // namespace
 #include <fstream>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "WasmInterface/jobs/WasmJobProgram.h"
@@ -128,6 +130,8 @@ struct StopThreads {
 	bool priorMtSection = ThreadPool::IsInMultiThreadedSection();
 	~StopThreads() {
 		ThreadPool::SetInMultiThreadedSection(priorMtSection);
+		// as SpringApp: the job threads stop once the queues have drained, then the pool changes
+		WasmJobThreads::Stop();
 		ThreadPool::SetThreadCount(1);
 	}
 };
@@ -866,7 +870,8 @@ TEST_CASE("A module's jobs held open on threads of their own leave the simulatio
 		REQUIRE(ThreadPool::GetNumThreads() == 2);
 		auto menu = WasmJobThreads::Start(1, hold);
 		holding.wait(false);
-		CHECK(WasmJobThreads::Threads() >= 1);
+		// the one job thread is held: no other may serve the module's queue below
+		REQUIRE(WasmJobThreads::Threads() == 1);
 		auto barrier = simulate();
 		REQUIRE(barrier.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
 		check(barrier.get());
@@ -883,6 +888,55 @@ TEST_CASE("A module's jobs held open on threads of their own leave the simulatio
 		menu->Wait();
 		CHECK(menu->Finished());
 	}
+}
+
+TEST_CASE("The job threads follow the worker count from one reload to the next")
+{
+	StopThreads stop;
+	if (ThreadPool::GetMaxThreads() < 4) return;
+	WasmRuntime runtime(FixtureConfig());
+	auto program = Program(runtime);
+	int owner = 0;
+	// One window of a module's queue on the job threads.
+	const auto window = [&](std::uint32_t seed) {
+		WasmSyncedJobs local(WasmSyncedJobs::Mode::Update);
+		for (std::uint32_t i = 0; i < 8; ++i)
+			REQUIRE(local.Submit(&owner, program, "work", Input(seed + i, 1000)) == i + 1);
+		local.EndUpdate(WasmSyncedJobs::Workers::Own);
+		const auto results = local.BeginUpdate();
+		REQUIRE(results.size() == 8);
+		for (std::uint32_t i = 0; i < 8; ++i)
+			CHECK(Word(results[i].result.bytes, 0) == Work(seed + i, 1000));
+	};
+	// The threads that run a group's calls: with none of their own, the waiter alone.
+	const auto runners = [] {
+		std::mutex mutex;
+		std::set<std::thread::id> ran;
+		WasmJobThreads::Start(64, [&](int) {
+			std::this_thread::sleep_for(std::chrono::microseconds(200));
+			std::lock_guard lock(mutex);
+			ran.insert(std::this_thread::get_id());
+		})->Wait();
+		return ran;
+	};
+	// SpringApp::Reload: the queues drain, the job threads stop, the pool takes the new count.
+	const auto reload = [](int threads) {
+		WasmJobThreads::Stop();
+		CHECK(WasmJobThreads::Threads() == 0);
+		ThreadPool::SetThreadCount(threads);
+	};
+
+	reload(4);
+	window(0);
+	CHECK(WasmJobThreads::Threads() == 3);
+	reload(1);
+	window(100);
+	CHECK(WasmJobThreads::Threads() == 0);
+	CHECK(runners() == std::set{std::this_thread::get_id()});
+	reload(2);
+	window(200);
+	CHECK(WasmJobThreads::Threads() == 1);
+	CHECK(runners().size() <= 2);
 }
 
 // Test-only access for the benchmark and unprotected negative control. The guest
