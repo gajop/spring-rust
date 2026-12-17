@@ -212,7 +212,8 @@ With `SimRenderOverlap=1` the game simulates on a thread of its own while the me
 menu's module has the calls of the menu environment then too. Two return a "not available" error
 while the simulation runs: `SetTeamColor`, and the instance data and submissions of unit and
 feature definitions (`InstanceDataFromUnitDefsVBO`, `AddUnitDefsToSubmissionVAO` and their feature
-twins).
+twins). Settings written then take effect at the game's next update, or when its simulation
+thread stops, before a reload goes on to the next menu or game.
 
 While the game is being set up, before loading starts, calls about the replay, the start script's
 options, teams and players, team colours, the team scope (`CallAsTeam`), mounted archives, the list

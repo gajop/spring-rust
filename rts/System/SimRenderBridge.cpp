@@ -1931,6 +1931,10 @@ void StopSimThread()
 	g_simThread.join();
 
 	running.store(false, std::memory_order_release);
+	// What draw callbacks wrote takes effect before anything after the overlap writes or reads it:
+	// a reload goes on to the next menu or game, which would read the old value or, at its set-up's
+	// end, overwrite a newer one with it.
+	ApplyDeferredConfigWrites();
 	clientNet->FlushClientSends();
 	log_framePrefixer_clearConcurrentFrame();
 	g_simError = nullptr;

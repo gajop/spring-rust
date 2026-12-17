@@ -191,8 +191,9 @@ static void NativeGetConfigParams(const GetConfigParamsQuery* query, GetConfigPa
 	result->count = configParamBuffer.size();
 }
 
-// Config writes from a draw callback become visible after the sim step, and those of a menu in
-// front of a game being set up after the thread that does it, which reads settings, is done.
+// Config writes from a draw callback become visible after the sim step, or when the simulation
+// thread stops, and those of a menu in front of a game being set up after the thread that does it,
+// which reads settings, is done.
 static std::vector<std::function<void()>> deferredConfigWrites;
 
 template<typename Value>
@@ -311,6 +312,9 @@ static void NativeSetLogSectionFilterLevel(const SetLogSectionFilterLevelQuery* 
 
 void ApplyDeferredConfigWrites()
 {
+	// the set-up's own, while its thread reads settings
+	if (deferredConfigWrites.empty() || CLoadScreen::GameSetupThreadRunning())
+		return;
 	for (const auto& apply : deferredConfigWrites)
 		apply();
 	deferredConfigWrites.clear();
