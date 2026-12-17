@@ -46,6 +46,36 @@ TEST_CASE("Keys are taken as they are")
 	CHECK(Json("return {a = 'x\\0y', ['k\\0k'] = 1}") == "{\"a\":\"x\\u0000y\",\"k\\u0000k\":1}");
 }
 
+TEST_CASE("The JSON is valid UTF-8 whatever bytes the table holds")
+{
+	// one binary string leaves its neighbours alone, also inside the same text
+	CHECK(Json("return {'Caf\\195\\169', '\\255\\255\\128\\1red'}") == "[\"Caf\xc3\xa9\",\"\\u00ff\\u00ff\\u0080\\u0001red\"]");
+	CHECK(Json("return {'\\255Caf\\195\\169'}") == "[\"\\u00ffCaf\xc3\xa9\"]");
+	CHECK(Json("return {['\\200k'] = 1, ['\\195\\169'] = 2}") == "{\"\xc3\xa9\":2,\"\\u00c8k\":1}");
+	// two, three and four bytes, the last character there is
+	CHECK(Json("return {'\\194\\128\\226\\130\\172\\244\\143\\191\\191'}") == "[\"\xc2\x80\xe2\x82\xac\xf4\x8f\xbf\xbf\"]");
+	// cut short, overlong, a surrogate, past the last character
+	CHECK(Json("return {'\\226\\130'}") == "[\"\\u00e2\\u0082\"]");
+	CHECK(Json("return {'\\192\\128'}") == "[\"\\u00c0\\u0080\"]");
+	CHECK(Json("return {'\\224\\159\\191'}") == "[\"\\u00e0\\u009f\\u00bf\"]");
+	CHECK(Json("return {'\\237\\160\\128'}") == "[\"\\u00ed\\u00a0\\u0080\"]");
+	CHECK(Json("return {'\\244\\144\\128\\128'}") == "[\"\\u00f4\\u0090\\u0080\\u0080\"]");
+}
+
+TEST_CASE("A file that returns no table is told from an empty one")
+{
+	const auto noTable = [](const std::string& chunk) {
+		LuaParser parser(chunk, "");
+		REQUIRE(parser.Execute());
+		return parser.NoTable();
+	};
+	CHECK(noTable("return 42"));
+	CHECK(noTable("return 'x'"));
+	CHECK(noTable("local t = {}"));
+	CHECK_FALSE(noTable("return {}"));
+	CHECK_FALSE(noTable("return {1}"));
+}
+
 TEST_CASE("Metatables are not asked")
 {
 	CHECK(Json("return setmetatable({a = 1, b = {2}}, {__index = function() error('asked') end})") == "{\"a\":1,\"b\":[2]}");

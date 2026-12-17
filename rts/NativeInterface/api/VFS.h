@@ -81,7 +81,10 @@ struct ReadFileAsStringResult { const Error* error; const char* content; uint32_
 
 // A Lua definition file (a unit, feature or weapon def, modinfo, a game's own tables) run the way
 // the engine reads definitions (LuaParser: no game state, VFS reads only), and the table it
-// returns as JSON: string keys an object, keys 1..n an array, other number keys as strings.
+// returns as JSON: string keys an object, keys 1..n an array, other number keys as strings. A file
+// that returns no table is an error. The JSON is always valid UTF-8: text stays as it is, and a byte
+// that is not part of UTF-8 text (colour codes, packed data) becomes the character of its number,
+// \u0080 to \u00ff, so "\255\1" reads as U+00FF U+0001.
 // `mode`: the VFS modes it is read from (empty: SPRING_VFS_ZIP). For a module that has no def
 // handlers, the menu above all, to read what a game defines without starting it.
 struct ReadLuaTableQuery { const char* path; const char* mode; };

@@ -448,6 +448,12 @@ static void NativeReadLuaTable(const ReadLuaTableQuery* query, ReadLuaTableResul
 		result->error = &READ_ERROR;
 		return;
 	}
+	// the parser gives an empty table then and leaves it to its callers
+	if (parser.NoTable()) {
+		LOG_L(L_WARNING, "[NativeVFS::ReadLuaTable] %s: the file returns no table", query->path);
+		result->error = &READ_ERROR;
+		return;
+	}
 
 	static thread_local std::string json;
 	if (!LuaTableToJson(parser.GetRoot(), json)) {
