@@ -6143,13 +6143,16 @@ void CleanupNativeGfxResources(bool keepMenuResources)
 	// borrow their buffer and destroy only the buffers they actually own.
 	clean(nativeVAOs, destructor);
 	// ... and those model buffers go with the match, whoever wraps them. A menu VAO that drew from
-	// one forgets it: its slot is free again, and the GL object, which remembers the buffer, is made anew.
+	// one, also if the wrapper was deleted before, or from a match's own buffer forgets it: its slot
+	// is free again, and the GL object, which remembers the buffer, is made anew.
 	const auto borrowed = [](const NativeVBO& vbo) { return vbo.vbo != vbo.owned.get(); };
 	for (auto& [id, vao]: nativeVAOs) {
 		bool changed = false;
 		for (uint32_t NativeVAO::*slot: {&NativeVAO::vertexVBO, &NativeVAO::instanceVBO, &NativeVAO::indexVBO}) {
+			if (vao.*slot == 0)
+				continue;
 			const NativeVBO* vbo = GetNativeVBO(vao.*slot);
-			if (vbo == nullptr || !borrowed(*vbo))
+			if (vbo != nullptr && vbo->menuOwned && !borrowed(*vbo))
 				continue;
 			vao.*slot = 0;
 			changed = true;
@@ -6158,7 +6161,7 @@ void CleanupNativeGfxResources(bool keepMenuResources)
 			continue;
 		vao.vao->Delete();
 		vao.rawID = vao.vao->GetId();
-		// the queued draws are ranges of the freed model buffers
+		// the queued draws are ranges of the buffers that go
 		vao.submissions.clear();
 		vao.baseInstance = 0;
 	}
