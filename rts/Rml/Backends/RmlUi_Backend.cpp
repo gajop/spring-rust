@@ -89,7 +89,7 @@ CONFIG(int, RmlDistanceFieldText)
 
 struct lua_State;
 
-static void ForActiveContexts(const std::function<bool(Rml::Context*)>& serve);
+static void ForActiveContexts(RmlGui::ServeContext serve);
 
 /**
   Global state used by this backend.
@@ -292,7 +292,7 @@ static void SetWindowSize(int x, int y)
 
 // Calls `serve` for every active context in its owner's scope, front to back, until it returns
 // true. By index: what is served runs module code, which may create contexts or change their order.
-static void ForActiveContexts(const std::function<bool(Rml::Context*)>& serve)
+static void ForActiveContexts(RmlGui::ServeContext serve)
 {
 	for (size_t i = 0; i < state->contexts.size(); ++i) {
 		Rml::Context* context = state->contexts[i];
@@ -534,6 +534,8 @@ void RmlGui::SetMenuActive(bool active)
 	state->menu_active = active;
 	SetAssetVfsModes(CurrentMenuPhase());
 	state->inputReceiver.setActive(false);
+	// what is held now is released to nobody (CMouseHandler::DropPresses)
+	state->pointer.Forget();
 	if (state->pointer_capture_context != nullptr &&
 		!IsContextActive(state->pointer_capture_context)) {
 		CancelPointerCapture();
@@ -740,6 +742,7 @@ CInputReceiver* RmlGui::GetInputReceiver()
 void RmlGui::OnContextCreate(Rml::Context* context)
 {
 	context->SetDimensions({state->winX, state->winY});
+	RmlGui::PointerDispatch::Attach(context);
 	// Lua-created contexts do not pass through RegisterNativeContext(), but
 	// they still need the same stable phase classification as native/Core
 	// contexts. Only the explicit native/Core registration may attach a module
@@ -756,6 +759,7 @@ void RmlGui::OnContextCreate(Rml::Context* context)
 void RmlGui::OnContextDestroy(Rml::Context* context)
 {
 	NativeRmlUi::ForgetContext(context);
+	state->pointer.Forget(context);
 	state->native_contexts.erase(context);
 	state->context_owners.erase(context);
 	state->contexts_to_remove.erase(context);
@@ -1213,6 +1217,8 @@ bool RmlGui::ProcessEvent(const SDL_Event& event)
 	}
 	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
 		CancelPointerCapture();
+		// their releases may come to another window
+		state->pointer.Forget();
 	}
 	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
 		SetWindowSize(event.window.data1, event.window.data2);

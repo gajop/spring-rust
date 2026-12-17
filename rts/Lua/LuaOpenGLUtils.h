@@ -35,7 +35,8 @@ class LuaMatTexture {
 
 			LUATEX_NAMED,
 			// Interim cross-pool bridge: a texture created by the native (Rust)
-			// plugin, resolved by handle from Lua. `data` holds the raw GL id and
+			// plugin, resolved by handle from Lua. `data` holds its serial (no GL
+			// name: none once the texture is deleted, LuaOpenGLUtils.cpp) and
 			// `texType` the GL target; the native side keeps ownership. See
 			// the Gfx API -- the proper fix unifies the pools.
 			LUATEX_NATIVE,

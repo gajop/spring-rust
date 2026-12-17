@@ -86,12 +86,16 @@ public:
 	}
 };
 
-DistanceFieldEffect::Length ReadLength(const Rml::PropertyDictionary& properties, Rml::PropertyId id)
+// A length in px or em; false for any other unit (dp, rem, vw, ...), which an effect does not take.
+bool ReadLength(const Rml::PropertyDictionary& properties, Rml::PropertyId id, DistanceFieldEffect::Length& length)
 {
 	const Rml::Property* property = properties.GetProperty(id);
 	if (property == nullptr)
-		return {};
-	return {property->Get<float>(), property->unit == Rml::Unit::EM};
+		return true;
+	if (property->unit != Rml::Unit::PX && property->unit != Rml::Unit::EM && property->unit != Rml::Unit::NUMBER)
+		return false;
+	length = {property->Get<float>(), property->unit == Rml::Unit::EM};
+	return true;
 }
 
 class DistanceFieldEffectInstancer final : public Rml::FontEffectInstancer {
@@ -144,14 +148,12 @@ public:
 		using Kind = DistanceFieldEffect::Kind;
 		auto effect = Rml::MakeShared<DistanceFieldEffect>();
 		effect->kind = kind;
-		if (id_width != Rml::PropertyId::Invalid)
-			effect->width = ReadLength(properties, id_width);
-		if (id_blur != Rml::PropertyId::Invalid)
-			effect->blur = ReadLength(properties, id_blur);
-		if (id_offset_x != Rml::PropertyId::Invalid)
-			effect->offset_x = ReadLength(properties, id_offset_x);
-		if (id_offset_y != Rml::PropertyId::Invalid)
-			effect->offset_y = ReadLength(properties, id_offset_y);
+		// RmlUi makes an effect once for each declaration, so this is said once for it.
+		if (!ReadLength(properties, id_width, effect->width) || !ReadLength(properties, id_blur, effect->blur) ||
+			!ReadLength(properties, id_offset_x, effect->offset_x) || !ReadLength(properties, id_offset_y, effect->offset_y)) {
+			Rml::Log::Message(Rml::Log::LT_WARNING, "font-effect: %s takes its lengths in px or em; the effect is left out.", name.c_str());
+			return nullptr;
+		}
 		if (id_shade != Rml::PropertyId::Invalid)
 			effect->shade = properties.GetProperty(id_shade)->Get<Rml::Colourb>();
 		effect->SetColour(properties.GetProperty(id_color)->Get<Rml::Colourb>());
@@ -527,7 +529,7 @@ struct FontEngineDistanceField::Impl {
 	}
 
 	// A character's glyph in the face, else in a fallback face.
-	std::pair<Face*, const Glyph*> Resolve(Face& face, Rml::Character character)
+	std::pair<Face*, const Glyph*> Find(Face& face, Rml::Character character)
 	{
 		if (const Glyph* glyph = FindGlyph(face, character))
 			return {&face, glyph};
@@ -538,6 +540,48 @@ struct FontEngineDistanceField::Impl {
 				return {fallback, glyph};
 		}
 		return {nullptr, nullptr};
+	}
+
+	// What draws a character: its glyph, else, as in RmlUi's bitmap engine, U+FFFD of a face, else an
+	// empty box. Nothing for a control character.
+	std::pair<Face*, const Glyph*> Resolve(Face& face, Rml::Character character)
+	{
+		const auto found = Find(face, character);
+		const char32_t code = char32_t(character);
+		if (found.second != nullptr || code < 0x20 || (code >= 0x7F && code <= 0x9F))
+			return found;
+		if (const auto replacement = Find(face, Rml::Character::Replacement); replacement.second != nullptr)
+			return replacement;
+		return {&face, &Box(face)};
+	}
+
+	// A box a third of an em wide and two thirds high on the baseline, as RmlUi's bitmap engine draws.
+	const Glyph& Box(Face& face)
+	{
+		constexpr Rml::Character key = Rml::Character(0x110000); // past every character
+		auto it = face.glyphs.find(key);
+		if (it != face.glyphs.end())
+			return it->second;
+		Glyph glyph;
+		glyph.advance = face.units_per_em * 13.0f / 30.0f;
+		constexpr int em = EM_TEXELS * SUPERSAMPLE;
+		constexpr int width = em / 3, height = em * 2 / 3, stroke = em / 16;
+		std::vector<unsigned char> pixels(size_t(width) * height, 0);
+		for (int y = 0; y < height; ++y) {
+			for (int x = 0; x < width; ++x) {
+				const bool edge = x < stroke || x >= width - stroke || y < stroke || y >= height - stroke;
+				pixels[size_t(y) * width + x] = edge ? 255 : 0;
+			}
+		}
+		FT_Bitmap bitmap{};
+		bitmap.rows = height;
+		bitmap.width = width;
+		bitmap.pitch = width;
+		bitmap.buffer = pixels.data();
+		bitmap.num_grays = 256;
+		bitmap.pixel_mode = FT_PIXEL_MODE_GRAY;
+		DrawGlyph(face, glyph, bitmap, em / 20, height); // drawn without ink if the atlas is full
+		return face.glyphs.emplace(key, glyph).first->second;
 	}
 
 	float Kerning(Face& face, Rml::Character left, Rml::Character right) const

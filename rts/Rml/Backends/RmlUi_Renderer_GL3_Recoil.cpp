@@ -2156,15 +2156,17 @@ void RenderInterface_GL3_Recoil::RenderFilters(Rml::Span<const Rml::CompiledFilt
 					? scissor_state
 					: Rml::Rectanglei::FromSize({viewport_width, viewport_height});
 				const Gfx::FramebufferData& source = render_layers.GetPostprocessPrimary();
-				const Gfx::FramebufferData& blurred = render_layers.GetPostprocessTertiary();
+				// Made only for a filter with a blur length: a screen-sized buffer.
+				const Gfx::FramebufferData* blurred = &source;
 				if (filter.sigma >= 0.5f) {
+					blurred = &render_layers.GetPostprocessTertiary();
 					// The input, blurred, beside it: one copy and RmlUi's own blur.
 					glBindFramebuffer(GL_READ_FRAMEBUFFER, source.framebuffer);
-					glBindFramebuffer(GL_DRAW_FRAMEBUFFER, blurred.framebuffer);
-					glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, blurred.width, blurred.height,
+					glBindFramebuffer(GL_DRAW_FRAMEBUFFER, blurred->framebuffer);
+					glBlitFramebuffer(0, 0, source.width, source.height, 0, 0, blurred->width, blurred->height,
 									  GL_COLOR_BUFFER_BIT, GL_NEAREST);
 					glDisable(GL_BLEND);
-					RenderBlur(filter.sigma, blurred, render_layers.GetPostprocessScratch(), VerticallyFlipped(rect, viewport_height));
+					RenderBlur(filter.sigma, *blurred, render_layers.GetPostprocessScratch(), VerticallyFlipped(rect, viewport_height));
 					glEnable(GL_BLEND);
 				}
 
@@ -2192,7 +2194,7 @@ void RenderInterface_GL3_Recoil::RenderFilters(Rml::Span<const Rml::CompiledFilt
 				glActiveTexture(GL_TEXTURE1);
 				if (texture1_backup < 0)
 					glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture1_backup);
-				Gfx::BindTexture(filter.sigma >= 0.5f ? blurred : source);
+				Gfx::BindTexture(*blurred);
 				glActiveTexture(GL_TEXTURE0);
 				Gfx::BindTexture(source);
 				glDisable(GL_BLEND);
