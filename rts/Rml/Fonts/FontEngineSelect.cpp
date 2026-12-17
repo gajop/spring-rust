@@ -67,6 +67,8 @@ bool FontEngineSelect::DistanceFieldText() const
 void FontEngineSelect::ForgetDomain(int domain)
 {
 	std::erase(distance_field_domains, domain);
+	for (LoadedFace& face : faces)
+		std::erase(face.domains, domain);
 }
 
 bool FontEngineSelect::LoadFace(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight,
@@ -74,8 +76,8 @@ bool FontEngineSelect::LoadFace(const Rml::String& file_name, int face_index, bo
 {
 	// The game uses distance-field text in this domain, whatever the player's setting or the driver
 	// makes of the face: its stylesheets parse the same either way.
-	if (const int domain = Rml::GetFileInterface()->GetDomain();
-		distance_field_face && std::ranges::find(distance_field_domains, domain) == distance_field_domains.end())
+	const int domain = Rml::GetFileInterface()->GetDomain();
+	if (distance_field_face && std::ranges::find(distance_field_domains, domain) == distance_field_domains.end())
 		distance_field_domains.push_back(domain);
 
 	if (distance_field_face && !draws_distance_fields) {
@@ -97,7 +99,8 @@ bool FontEngineSelect::LoadFace(const Rml::String& file_name, int face_index, bo
 	file->own.resize(interface->Read(file->own.data(), file->own.size(), handle));
 	interface->Close(handle);
 	file->bytes = {file->own.data(), file->own.size()};
-	return Load(std::move(file), file_name, face_index, "", Rml::Style::FontStyle::Normal, weight, fallback_face, distance_field_face || !bitmap);
+	return Load(std::move(file), file_name, face_index, "", Rml::Style::FontStyle::Normal, weight, fallback_face, distance_field_face || !bitmap,
+		domain);
 }
 
 bool FontEngineSelect::LoadFontFace(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight)
@@ -110,11 +113,11 @@ bool FontEngineSelect::LoadFontFace(Rml::Span<const Rml::byte> data, int face_in
 {
 	auto file = std::make_shared<FontFile>();
 	file->bytes = data;
-	return Load(std::move(file), "memory", face_index, family, style, weight, fallback_face, !bitmap);
+	return Load(std::move(file), "memory", face_index, family, style, weight, fallback_face, !bitmap, Rml::GetFileInterface()->GetDomain());
 }
 
 bool FontEngineSelect::Load(std::shared_ptr<const FontFile> file, const Rml::String& source, int face_index, const Rml::String& family,
-	Rml::Style::FontStyle style, Rml::Style::FontWeight weight, bool fallback_face, bool distance_field_face)
+	Rml::Style::FontStyle style, Rml::Style::FontWeight weight, bool fallback_face, bool distance_field_face, int domain)
 {
 	const std::vector<FoundFace> found = distance_field->FindFaces(file->bytes, face_index, family, style, weight);
 	if (!found.empty()) {
@@ -136,7 +139,6 @@ bool FontEngineSelect::Load(std::shared_ptr<const FontFile> file, const Rml::Str
 		return nullptr;
 	};
 
-	bool fallback_in_bitmap = false;
 	if (distance_field_face) {
 		if (found.empty()) {
 			Rml::Log::Message(Rml::Log::LT_ERROR, "Failed to load font face from '%s': not a font, or not in weight %d.", source.c_str(), int(weight));
@@ -144,26 +146,36 @@ bool FontEngineSelect::Load(std::shared_ptr<const FontFile> file, const Rml::Str
 		}
 		for (const FoundFace& face : found) {
 			LoadedFace* known = Known(face);
-			if (known != nullptr && known->distance_field >= 0)
-				continue;
-			const int number = distance_field->AddFace(file, face_index, face.instance, face.match.family);
-			if (number < 0) {
-				Rml::Log::Message(Rml::Log::LT_ERROR, "Failed to load font face from '%s': no outlines to make distance fields of.", source.c_str());
-				return false;
-			}
-			Rml::Log::Message(Rml::Log::LT_INFO, "Distance-field font face '%s' (%s, weight %d)%s.", face.match.family.c_str(), source.c_str(),
-				int(face.match.weight), fallback_face ? ", fallback" : "");
-			if (known != nullptr)
+			if (known == nullptr || known->distance_field < 0) {
+				const int number = distance_field->AddFace(file, face_index, face.instance, face.match.family);
+				if (number < 0) {
+					Rml::Log::Message(Rml::Log::LT_ERROR, "Failed to load font face from '%s': no outlines to make distance fields of.", source.c_str());
+					return false;
+				}
+				Rml::Log::Message(Rml::Log::LT_INFO, "Distance-field font face '%s' (%s, weight %d)%s.", face.match.family.c_str(), source.c_str(),
+					int(face.match.weight), fallback_face ? ", fallback" : "");
+				if (known == nullptr)
+					known = &faces.emplace_back(LoadedFace{file, face_index, face});
 				known->distance_field = number;
-			else
-				faces.push_back({file, face_index, face, number});
+			}
+			if (std::ranges::find(known->domains, domain) == known->domains.end())
+				known->domains.push_back(domain);
 		}
 		if (!has_distance_field) {
 			has_distance_field = true;
 			for (FallbackFace& fallback : fallbacks)
 				Share(fallback);
 		}
-	} else if (found.empty() || !std::all_of(found.begin(), found.end(), Known)) {
+	}
+
+	// Every face is a bitmap face too, in the same order: the domains that did not ask for it from
+	// distance fields draw it so, and the bitmap engine matches text among the same faces.
+	const auto InBitmap = [&](const FoundFace& face) {
+		const LoadedFace* known = Known(face);
+		return known != nullptr && known->bitmap;
+	};
+	bool fallback_in_bitmap = false;
+	if (bitmap && (found.empty() || !std::all_of(found.begin(), found.end(), InBitmap))) {
 		// RmlUi calls every font it is given the bytes of "memory".
 		if (!file->own.empty())
 			Rml::Log::Message(Rml::Log::LT_INFO, "Font file '%s':", source.c_str());
@@ -173,8 +185,10 @@ bool FontEngineSelect::Load(std::shared_ptr<const FontFile> file, const Rml::Str
 			files.push_back(file); // it draws from these bytes
 		fallback_in_bitmap = fallback_face;
 		for (const FoundFace& face : found) {
-			if (Known(face) == nullptr)
-				faces.push_back({file, face_index, face, -1});
+			LoadedFace* known = Known(face);
+			if (known == nullptr)
+				known = &faces.emplace_back(LoadedFace{file, face_index, face});
+			known->bitmap = true;
 		}
 	}
 
@@ -210,7 +224,9 @@ Rml::FontFaceHandle FontEngineSelect::GetFontFaceHandle(const Rml::String& famil
 	if (!has_distance_field)
 		return bitmap ? bitmap->GetFontFaceHandle(family, style, weight, size) : 0;
 
-	// The nearest face of all; the bitmap engine finds the same one among its own.
+	// The nearest face of all; the bitmap engine, which has every face in the same order, finds the
+	// same one. It is drawn from distance fields where the current domain asked for that (every face
+	// when there is no bitmap engine).
 	const LoadedFace* nearest = nullptr;
 	int best = std::numeric_limits<int>::max();
 	for (const LoadedFace& face : faces) {
@@ -220,10 +236,10 @@ Rml::FontFaceHandle FontEngineSelect::GetFontFaceHandle(const Rml::String& famil
 			nearest = &face;
 		}
 	}
-	if (nearest == nullptr)
-		return 0;
-	if (nearest->distance_field < 0)
-		return bitmap->GetFontFaceHandle(family, style, weight, size);
+	const bool from_distance_field = nearest != nullptr && nearest->distance_field >= 0 &&
+		(!bitmap || std::ranges::find(nearest->domains, Rml::GetFileInterface()->GetDomain()) != nearest->domains.end());
+	if (!from_distance_field)
+		return bitmap ? bitmap->GetFontFaceHandle(family, style, weight, size) : 0;
 	const Rml::FontFaceHandle handle = distance_field->GetFaceHandle(nearest->distance_field, size);
 	return handle != 0 ? (handle | DISTANCE_FIELD_TAG) : 0;
 }
@@ -279,11 +295,7 @@ void FontEngineSelect::ReleaseFontResources()
 
 void FontEngineSelect::RegisterEffects() const
 {
-	auto distance_field_text = [this] { return DistanceFieldText(); };
-	if (draws_distance_fields)
-		FontEngineDistanceField::RegisterEffects(distance_field_text);
-	else
-		FontEngineDistanceField::RegisterEffectNames(distance_field_text);
+	FontEngineDistanceField::RegisterEffects([this] { return DistanceFieldText(); });
 }
 
 } // namespace RmlGui

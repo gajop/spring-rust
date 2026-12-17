@@ -20,16 +20,23 @@ enum class FontRendering {
 	Bitmap = 2, // every face a bitmap (RmlUi's own engine)
 };
 
-// The RmlUi font engine: hands each face to RmlUi's own bitmap engine or to the distance-field
-// engine and routes every call for a face to the engine that holds it. An element's text is drawn
-// with the face RmlUi would match to it among all of them, so one family may have faces of both
-// kinds. Loading a bitmap face's file again as a distance-field face changes how that face is drawn
-// (the engine loads its own font, fonts/FreeSansBold.otf, as a bitmap). Fallback faces go to both,
-// so either kind of face finds missing glyphs.
+// The RmlUi font engine: hands every face to RmlUi's own bitmap engine, and a face asked for as a
+// distance-field face to the distance-field engine too, and routes every call for a face to the
+// engine that draws it. An element's text is drawn with the face RmlUi would match to it among all
+// of them, so one family may have faces of both kinds.
+//
+// Distance-field text is the choice of an asset domain (the menu's or the game's files,
+// Rml::FileInterface::GetDomain), made by asking for a distance-field face there: a face is drawn
+// from distance fields for the domains that asked for it so, and font-effect declarations parse
+// with the engine's effects (bevel, engrave, em lengths) in a domain that asked for any. A domain
+// that never asked parses and draws as RmlUi's own engine alone, whatever another domain asked for
+// the same font. A domain's choice lasts until it is forgotten (ForgetDomain: the game's at the
+// end of each match). Loading a bitmap face's file again as a distance-field face changes how that
+// domain draws it (the engine loads its own font, fonts/FreeSansBold.otf, as a bitmap). Fallback
+// faces go to both engines, so either kind of face finds missing glyphs.
 //
 // A font file is kept once, and a face loaded again (as a game does for each match) is the one
-// already there. Until a game loads a distance-field face, RmlUi's own engine draws everything and
-// chooses its faces itself.
+// already there.
 class FontEngineSelect final : public Rml::FontEngineInterface {
 public:
 	// Without `make_texture` (the renderer cannot draw distance-field text) every face is a bitmap,
@@ -39,13 +46,13 @@ public:
 
 	FontRendering Rendering() const { return rendering; }
 
-	// Whether the game uses distance-field text in the current asset domain (the menu's or the game's
-	// files, Rml::FileInterface::GetDomain): the player chose it for every face, or a distance-field
-	// face was asked for there (LoadFace), whether or not it loaded, since the domain was last
-	// forgotten. Until then font-effect declarations parse as RmlUi's own instancers parse them.
+	// Whether the current asset domain uses distance-field text: the player chose it for every face,
+	// or a distance-field face was asked for there (LoadFace), whether or not it loaded (no shader,
+	// RmlDistanceFieldText=2), since the domain was last forgotten. Until then font-effect
+	// declarations parse as RmlUi's own instancers parse them.
 	bool DistanceFieldText() const;
-	// The domain's match ended (RmlGui::ReleaseMatchCaches): it uses distance-field text again only
-	// once it asks for a distance-field face.
+	// The environment that made the domain's choices is gone (RmlGui::ReleaseMatchCaches: the game's
+	// match): its faces are bitmaps and its parse RmlUi's until it asks for a distance-field face.
 	void ForgetDomain(int domain);
 
 	// A face from a file, drawn from distance fields when `distance_field` (and the player has not
@@ -81,7 +88,9 @@ private:
 		std::shared_ptr<const FontFile> file;
 		int face_index;
 		FoundFace found;
-		int distance_field; // its number in that engine; -1: a bitmap
+		int distance_field = -1; // its number in that engine; -1: not in it
+		bool bitmap = false; // in the bitmap engine
+		std::vector<int> domains; // that draw it from distance fields
 	};
 	struct FallbackFace {
 		std::shared_ptr<const FontFile> file;
@@ -90,7 +99,7 @@ private:
 		bool bitmap = false, distance_field = false; // handed to that engine
 	};
 	bool Load(std::shared_ptr<const FontFile> file, const Rml::String& source, int face_index, const Rml::String& family,
-		Rml::Style::FontStyle style, Rml::Style::FontWeight weight, bool fallback_face, bool distance_field_face);
+		Rml::Style::FontStyle style, Rml::Style::FontWeight weight, bool fallback_face, bool distance_field_face, int domain);
 	// Hands a fallback face's glyphs to the engines that lack them, as far as they can use them.
 	void Share(FallbackFace& fallback);
 

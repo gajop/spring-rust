@@ -223,3 +223,41 @@ TEST_CASE("Documents of one domain keep RmlUi's caches")
 	Rml::Factory::ClearStyleSheetCache(GAME);
 	CHECK(Fixture::Width(f.Load(GAME), "box") == 300.0f);
 }
+
+TEST_CASE("A hidden menu's binding changed during a match inserts the menu's template when the match ends")
+{
+	// The menu's document binds markup (data-rml); the menu is hidden during the match, so its
+	// context is not updated and the change waits. At the match end the game's caches go and
+	// RmlUi updates every context as it releases its fonts (RmlGui::ReleaseMatchCaches), each in its
+	// own files' domain, the game's current.
+	Fixture f;
+	Rml::Context* menu = Rml::CreateContext("menu", {800, 600});
+	REQUIRE(menu != nullptr);
+	Rml::String markup;
+	Rml::DataModelConstructor constructor = menu->CreateDataModel("dialog");
+	REQUIRE(constructor.Bind("markup", &markup));
+	Rml::DataModelHandle model = constructor.GetModelHandle();
+	f.files.files[{MENU, "ui/bound.rml"}] = "<rml><head><link type=\"text/template\" href=\"window.rml\"/></head>"
+		"<body data-model=\"dialog\"><div id=\"dialog\" data-rml=\"markup\"/></body></rml>";
+	f.files.domain = MENU;
+	Rml::ElementDocument* bound = menu->LoadDocument("ui/bound.rml");
+	REQUIRE(bound != nullptr);
+	bound->Show();
+	menu->Update();
+	f.Load(GAME);
+
+	markup = "<template src=\"window\"/>";
+	model.DirtyVariable("markup");
+	Rml::Factory::ClearStyleSheetCache(GAME);
+	Rml::Factory::ClearTemplateCache(GAME);
+	const std::map<Rml::Context*, int> domains{{menu, MENU}, {f.context, GAME}};
+	Rml::ReleaseFontResources([&](Rml::Context& context) {
+		const int previous = f.files.SetDomain(domains.at(&context));
+		context.Update();
+		f.files.SetDomain(previous);
+	});
+	CHECK(f.files.domain == GAME);
+	Rml::Element* dialog = bound->GetElementById("dialog");
+	REQUIRE(dialog->GetNumChildren() > 0);
+	CHECK(dialog->GetChild(0)->GetId() == "menu-frame");
+}

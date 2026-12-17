@@ -137,8 +137,11 @@ fields: sharp at any size, scale or transform, with `font-effect` outline, glow,
 as passes over the same glyphs. Faces it does not mark stay bitmaps (RmlUi's own engine). This is
 how Unity's TextMesh Pro and Godot pick it too: the font asset carries its render mode, not the
 element. RmlUi matches an element's font by family, style (italic needs an italic face) and the
-nearest weight, the first loaded on a tie; the face it finds is drawn the way it was loaded. Loading
-a bitmap face's file again for distance fields changes how that face is drawn in text matched after
+nearest weight, the first loaded on a tie, among the faces the menu and the game loaded. The face
+it finds is drawn from distance fields in the documents of whichever of the two asked for that face
+so, and as a bitmap in the other's: a menu that asks for a distance-field face changes nothing in
+the documents of a game that loads the same font as a bitmap, and the other way round. Loading a
+bitmap face's file again for distance fields changes how that face is drawn in text matched after
 that; text already shown keeps the bitmap until its font properties change (the engine loads its
 own `fonts/FreeSansBold.otf` as a bitmap). A character that neither the face nor a fallback face has
 is drawn as U+FFFD from one of them, else as an empty box, with its width, as RmlUi's bitmap engine
@@ -170,10 +173,11 @@ The arguments are width, light colour and shade colour (the values above are the
 A game that never asks for a distance-field face gets RmlUi's own `font-effect`: what RmlUi
 accepts and refuses, and so what an element inherits, is unchanged, and bevel and engrave are
 unknown. The game uses distance-field text in its documents from the first `LoadFontFace` that asks
-for a distance-field face (whether or not it loads, so a stylesheet parses the same on every
-driver), or for every face when the player sets `RmlDistanceFieldText=1`; load the faces before the
-documents. A menu and the game behind it each decide for their own documents, and a game decides
-again for each match. Then:
+for a distance-field face, or for every face when the player sets `RmlDistanceFieldText=1`; load the
+faces before the documents. The ask counts whether or not the face loads, so a stylesheet parses the
+same with or without the text shader and under `RmlDistanceFieldText=2`. The menu and the game
+behind it each decide for their own documents, for as long as what loaded the faces runs: a game
+decides again for each match, a menu once, however often it closes and opens its contexts. Then:
 
 - Bevel and engrave are accepted on every face and draw nothing on a bitmap face. They take their
   lengths in `px` or `em` (of the text's size); one with another unit (`dp`, `rem`, `vw`, ...) is

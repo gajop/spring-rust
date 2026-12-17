@@ -56,7 +56,9 @@ environment's RmlUi import surface and provides shared RML/RCSS/SVG content
 for Core-WASM and native menu modules. Its `transition/` subfixture also runs
 two complete menu -> game -> menu cycles with an engine-generated map and no
 map archive. The fixture README contains the reproducible commands and archive
-layouts.
+layouts. [`data/menu_match_return`](data/menu_match_return) is a spring-sdk menu
+that stays through two ordinary matches with that game and checks what it changed
+while hidden: a data binding's template and its distance-field text choice.
 
 The typed rules-param regression builds its own guest and runs all five scopes against the
 headless engine. Rebuild the engine first after changing host bindings, then run:

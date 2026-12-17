@@ -1,0 +1,7 @@
+<template name="dialog" content="dialog-content">
+<head></head>
+<body>
+	<div id="dialog-frame">Dialog</div>
+	<div id="dialog-content"/>
+</body>
+</template>

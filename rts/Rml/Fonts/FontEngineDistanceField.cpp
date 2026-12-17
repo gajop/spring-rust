@@ -1012,11 +1012,6 @@ void FontEngineDistanceField::RegisterEffects(DistanceFieldText distance_field_t
 	RegisterInstancer("glow", DistanceFieldEffect::Kind::Glow, distance_field_text);
 	RegisterInstancer("shadow", DistanceFieldEffect::Kind::Shadow, distance_field_text);
 	RegisterInstancer("blur", DistanceFieldEffect::Kind::Blur, distance_field_text);
-	RegisterEffectNames(std::move(distance_field_text));
-}
-
-void FontEngineDistanceField::RegisterEffectNames(DistanceFieldText distance_field_text)
-{
 	RegisterInstancer("bevel", DistanceFieldEffect::Kind::Bevel, distance_field_text);
 	RegisterInstancer("engrave", DistanceFieldEffect::Kind::Engrave, distance_field_text);
 }

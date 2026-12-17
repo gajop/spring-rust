@@ -701,20 +701,40 @@ namespace
 {
 // Who has asked for a distance-field face (FontEngineSelect::DistanceFieldText) before a game's
 // document (domain 0) is read, or RmlUi's own effects alone, as the engine was before its own.
-enum class Asked { RmlUiOnly, Nobody, Menu, Game, GameThenMatchEnded };
+// The game's paragraph is in LatoLatin, which it loads as a bitmap face; the others ask for FreeSans,
+// or for the same Lato file (SameFont): the menu before the game loads it, or the game in an earlier
+// match.
+enum class Asked { RmlUiOnly, Nobody, Menu, Game, GameThenMatchEnded, MenuSameFont, GameSameFontThenMatchEnded };
+
+// What can draw distance-field text: the shader, no shader (it did not compile), or the player's
+// RmlDistanceFieldText=2. A stylesheet parses the same under each.
+enum class Renderer { Shader, NoShader, Bitmap };
 
 // What a bitmap face draws of a paragraph and what is said.
 std::pair<std::vector<std::vector<float>>, std::vector<Rml::String>> DrawnBitmap(Asked asked, const std::string& style,
-	const std::string& body_style = "")
+	const std::string& body_style = "", Renderer renderer = Renderer::Shader)
 {
-	Fixture f(asked == Asked::RmlUiOnly ? RmlGui::FontRendering::Bitmap : RmlGui::FontRendering::PerFace,
-		[](Rml::Span<const Rml::byte>, Rml::Vector2i, float) { return Rml::TextureHandle(101); }, asked != Asked::RmlUiOnly);
-	REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
-	if (asked == Asked::Menu || asked == Asked::Game || asked == Asked::GameThenMatchEnded) {
-		f.files.domain = asked == Asked::Menu ? 1 : 0;
-		REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, false, Rml::Style::FontWeight::Auto, true));
+	RmlGui::DistanceFieldTextureMaker shader = [](Rml::Span<const Rml::byte>, Rml::Vector2i, float) { return Rml::TextureHandle(101); };
+	if (renderer == Renderer::NoShader)
+		shader = nullptr;
+	Fixture f(asked == Asked::RmlUiOnly || renderer == Renderer::Bitmap ? RmlGui::FontRendering::Bitmap : RmlGui::FontRendering::PerFace,
+		std::move(shader), asked != Asked::RmlUiOnly);
+	const auto Ask = [&](const std::string& font, int domain) {
+		f.files.domain = domain;
+		// Without the shader the face does not load; it was asked for all the same.
+		CHECK(f.fonts.LoadFace(font, 0, false, Rml::Style::FontWeight::Auto, true) == (renderer != Renderer::NoShader));
 		f.files.domain = 0;
+		f.system.problems.clear();
+	};
+	if (asked == Asked::MenuSameFont)
+		Ask(LATO, 1);
+	if (asked == Asked::GameSameFontThenMatchEnded) {
+		Ask(LATO, 0);
+		f.fonts.ForgetDomain(0);
 	}
+	REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
+	if (asked == Asked::Menu || asked == Asked::Game || asked == Asked::GameThenMatchEnded)
+		Ask(FREE_SANS, asked == Asked::Menu ? 1 : 0);
 	if (asked == Asked::GameThenMatchEnded)
 		f.fonts.ForgetDomain(0);
 	f.Show(style, "ab", body_style);
@@ -735,9 +755,11 @@ TEST_CASE("Bitmap text takes and draws the effects RmlUi's own engine does, in a
 			 "shadow(1em 2dp #000), outline(1px #fff)", "outline(2em #fff)", "glow(1em 0.5em 1em 0px #f00)", "glow(-1em 1dp 0px 0px #f00), shadow(1px 1px #000)"}) {
 		CAPTURE(effects);
 		const auto own = DrawnBitmap(Asked::RmlUiOnly, std::string("font-effect: ") + effects + ";");
-		for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::Game}) {
-			CAPTURE(int(asked));
-			CHECK(DrawnBitmap(asked, std::string("font-effect: ") + effects + ";") == own);
+		for (const Renderer renderer: {Renderer::Shader, Renderer::NoShader, Renderer::Bitmap}) {
+			for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::Game, Asked::MenuSameFont, Asked::GameSameFontThenMatchEnded}) {
+				CAPTURE(int(renderer), int(asked));
+				CHECK(DrawnBitmap(asked, std::string("font-effect: ") + effects + ";", "", renderer) == own);
+			}
 		}
 	}
 	// Both effects of the mixed lists are drawn: letters, shadows and outlines.
@@ -756,12 +778,17 @@ TEST_CASE("Bitmap text takes and draws the effects RmlUi's own engine does, in a
 		const auto own = DrawnBitmap(Asked::RmlUiOnly, std::string("font-effect: ") + effects + ";");
 		CHECK(own.first.size() == 2 * 4);
 		CHECK_FALSE(own.second.empty());
-		for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::GameThenMatchEnded})
-			CHECK(DrawnBitmap(asked, std::string("font-effect: ") + effects + ";") == own);
-		const auto game = DrawnBitmap(Asked::Game, std::string("font-effect: ") + effects + ";");
-		CHECK(game.first == own.first);
-		REQUIRE(game.second.size() == 1);
-		CHECK(game.second[0].find("bitmap text does not take") != Rml::String::npos);
+		for (const Renderer renderer: {Renderer::Shader, Renderer::NoShader, Renderer::Bitmap}) {
+			CAPTURE(int(renderer));
+			for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::GameThenMatchEnded, Asked::MenuSameFont, Asked::GameSameFontThenMatchEnded}) {
+				CAPTURE(int(asked));
+				CHECK(DrawnBitmap(asked, std::string("font-effect: ") + effects + ";", "", renderer) == own);
+			}
+			const auto game = DrawnBitmap(Asked::Game, std::string("font-effect: ") + effects + ";", "", renderer);
+			CHECK(game.first == own.first);
+			REQUIRE(game.second.size() == 1);
+			CHECK(game.second[0].find("bitmap text does not take") != Rml::String::npos);
+		}
 	}
 }
 
@@ -775,13 +802,71 @@ TEST_CASE("A game that never asks for distance-field text inherits font effects 
 		const std::string style = std::string("font-effect: ") + effects + ";";
 		const auto own = DrawnBitmap(Asked::RmlUiOnly, style, body);
 		CHECK(own.first.size() == 2 * 2 * 4);
-		for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::GameThenMatchEnded}) {
-			CAPTURE(int(asked));
-			CHECK(DrawnBitmap(asked, style, body).first == own.first);
+		// Whatever draws distance-field text, or nothing does.
+		for (const Renderer renderer: {Renderer::Shader, Renderer::NoShader, Renderer::Bitmap}) {
+			CAPTURE(int(renderer));
+			for (const Asked asked: {Asked::Nobody, Asked::Menu, Asked::GameThenMatchEnded, Asked::MenuSameFont, Asked::GameSameFontThenMatchEnded}) {
+				CAPTURE(int(asked));
+				CHECK(DrawnBitmap(asked, style, body, renderer).first == own.first);
+			}
+			// Once the game asks, the declaration is taken: bitmap text draws the letters alone.
+			CHECK(DrawnBitmap(Asked::Game, style, body, renderer).first.size() == 2 * 4);
 		}
-		// Once the game asks, the declaration is taken: bitmap text draws the letters alone.
-		CHECK(DrawnBitmap(Asked::Game, style, body).first.size() == 2 * 4);
 	}
+}
+
+TEST_CASE("The same font in the menu and a game is drawn in each as each asked for it, match after match")
+{
+	// The menu asks for a face from distance fields; a game loads the same file as a bitmap.
+	Fixture f(RmlGui::FontRendering::PerFace);
+	constexpr int GAME = 0, MENU = 1;
+	const auto Load = [&](int domain, bool distance_field) {
+		f.files.domain = domain;
+		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, distance_field));
+	};
+	const auto DistanceField = [&](int domain) {
+		f.files.domain = domain;
+		const Rml::FontFaceHandle handle = f.Handle("LatoLatin");
+		REQUIRE(handle != 0);
+		return Fixture::DistanceField(handle);
+	};
+	const bool menu_first = GENERATE(true, false);
+	CAPTURE(menu_first);
+	if (menu_first)
+		Load(MENU, true);
+	Load(GAME, false);
+	if (!menu_first)
+		Load(MENU, true);
+	CHECK(DistanceField(MENU));
+	CHECK_FALSE(DistanceField(GAME));
+
+	// The next match's game asks for it from distance fields; the menu's stays.
+	f.fonts.ForgetDomain(GAME);
+	Load(GAME, true);
+	CHECK(DistanceField(GAME));
+	CHECK(DistanceField(MENU));
+	// And the one after loads it as a bitmap again.
+	f.fonts.ForgetDomain(GAME);
+	Load(GAME, false);
+	CHECK_FALSE(DistanceField(GAME));
+	CHECK(DistanceField(MENU));
+	f.files.domain = GAME;
+	CHECK_FALSE(f.fonts.DistanceFieldText());
+	f.files.domain = MENU;
+	CHECK(f.fonts.DistanceFieldText());
+}
+
+TEST_CASE("A menu that loads a font as a bitmap keeps it so when a game asks for it from distance fields")
+{
+	constexpr int GAME = 0, MENU = 1;
+	Fixture g(RmlGui::FontRendering::PerFace);
+	g.files.domain = MENU;
+	REQUIRE(g.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
+	g.files.domain = GAME;
+	REQUIRE(g.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	CHECK(Fixture::DistanceField(g.Handle("LatoLatin")));
+	g.files.domain = MENU;
+	CHECK_FALSE(Fixture::DistanceField(g.Handle("LatoLatin")));
 }
 
 TEST_CASE("Distance-field text reads em effects as the text's size where bitmap text refuses them")
