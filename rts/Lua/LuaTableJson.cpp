@@ -259,7 +259,11 @@ bool TableWriter::AppendTable(int depth)
 				if (!List(names, std::string_view(text, size)))
 					return false;
 			} break;
-			default: break;
+			default: {
+				// a boolean or table key has no JSON name, and dropping it would change the table
+				LOG_L(L_WARNING, "[LuaTableToJson] a key of type %s has no JSON form; keys are strings and numbers", luaL_typename(L, -2));
+				return false;
+			}
 		}
 	}
 

@@ -85,7 +85,8 @@ struct ReadFileAsStringResult { const Error* error; const char* content; uint32_
 // that returns no table is an error. The JSON is always valid UTF-8: text stays as it is, and a byte
 // that is not part of UTF-8 text (colour codes, packed data) becomes the character of its number,
 // \u0080 to \u00ff, so "\255\1" reads as U+00FF U+0001. A table with two keys of one name in JSON
-// (1 and "1") is an error, and the log names the key.
+// (1 and "1") is an error, and the log names the key; so is a key that is not a string or a number
+// (true, a table), and the log names its type.
 // `mode`: the VFS modes it is read from (empty: SPRING_VFS_ZIP). For a module that has no def
 // handlers, the menu above all, to read what a game defines without starting it.
 struct ReadLuaTableQuery { const char* path; const char* mode; };

@@ -73,6 +73,28 @@ TEST_CASE("Two keys of one name in JSON are refused")
 	CHECK(Json("return {['\\233'] = 1, ['\\234'] = 2}") == "{\"\\u00e9\":1,\"\\u00ea\":2}");
 }
 
+static std::vector<std::string> keyWarnings;
+
+TEST_CASE("Keys that are not strings or numbers are refused, and the log names their type")
+{
+	const auto capture = [](int, const char*, const char* record) { keyWarnings.emplace_back(record); };
+	const auto refused = [&](const std::string& chunk, const std::string& type) {
+		keyWarnings.clear();
+		log_backend_registerSink(capture);
+		const std::string json = Json(chunk);
+		log_backend_unregisterSink(capture);
+		CHECK(json == "");
+		REQUIRE(keyWarnings.size() == 1);
+		CHECK(keyWarnings[0].find("a key of type " + type + " has no JSON form") != std::string::npos);
+	};
+
+	refused("return {[true] = 'enabled', [false] = 'disabled'}", "boolean");
+	// a boolean key does not leave the rest an array
+	refused("return {'a', 'b', [true] = 'c'}", "boolean");
+	refused("return {a = {[{}] = 1}}", "table");
+	refused("return {[print] = 1}", "function");
+}
+
 TEST_CASE("A file that returns no table is told from an empty one")
 {
 	const auto noTable = [](const std::string& chunk) {
