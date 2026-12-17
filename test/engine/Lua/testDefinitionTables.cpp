@@ -38,7 +38,7 @@ TEST_CASE("Keys are taken as they are")
 	CHECK(Json("return {['ui.icon'] = 'ok', ui = {icon = 'other'}}") == "{\"ui\":{\"icon\":\"other\"},\"ui.icon\":\"ok\"}");
 	CHECK(Json("return {['.'] = 1, ['a.'] = 2, [''] = 3}") == "{\"\":3,\".\":1,\"a.\":2}");
 	// names that look like numbers, and numbers that are not whole
-	CHECK(Json("return {['1'] = 'name', [1] = 'number'}") == "{\"1\":\"number\",\"1\":\"name\"}");
+	CHECK(Json("return {['1'] = 'name', [2] = 'number'}") == "{\"2\":\"number\",\"1\":\"name\"}");
 	CHECK(Json("return {[1.5] = 'x', [1] = 'y'}") == "{\"1\":\"y\",\"1.5\":\"x\"}");
 	CHECK(Json("return {[0] = 'x', [1] = 'y'}") == "{\"0\":\"x\",\"1\":\"y\"}");
 	CHECK(Json("return {[-1] = 1, [10000000] = 2}") == "{\"-1\":1,\"10000000\":2}");
@@ -60,6 +60,17 @@ TEST_CASE("The JSON is valid UTF-8 whatever bytes the table holds")
 	CHECK(Json("return {'\\224\\159\\191'}") == "[\"\\u00e0\\u009f\\u00bf\"]");
 	CHECK(Json("return {'\\237\\160\\128'}") == "[\"\\u00ed\\u00a0\\u0080\"]");
 	CHECK(Json("return {'\\244\\144\\128\\128'}") == "[\"\\u00f4\\u0090\\u0080\\u0080\"]");
+}
+
+TEST_CASE("Two keys of one name in JSON are refused")
+{
+	CHECK(Json("return {['1'] = 'name', [1] = 'number'}") == "");
+	CHECK(Json("return {a = {{['1.5'] = 1, [1.5] = 2}}}") == "");
+	CHECK(Json("return {['01'] = 'name', [1] = 'number'}") == "{\"1\":\"number\",\"01\":\"name\"}");
+	// a byte reads as the character of its number
+	CHECK(Json("return {['\\233'] = 1, ['\\195\\169'] = 2}") == "");
+	CHECK(Json("return {['\\233\\195\\169'] = 1, ['\\195\\169\\233'] = 2}") == "");
+	CHECK(Json("return {['\\233'] = 1, ['\\234'] = 2}") == "{\"\\u00e9\":1,\"\\u00ea\":2}");
 }
 
 TEST_CASE("A file that returns no table is told from an empty one")

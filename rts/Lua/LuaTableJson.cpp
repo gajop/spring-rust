@@ -6,10 +6,12 @@
 #include <cstring>
 #include <string_view>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "LuaInclude.h"
 #include "LuaParser.h"
+#include "System/Log/ILog.h"
 
 namespace {
 
@@ -47,7 +49,8 @@ private:
 	}
 
 	bool AppendString(std::string_view text);
-	bool AppendNumberKey(lua_Number key);
+	std::string NumberText(lua_Number number);
+	bool NamesDiffer(const std::vector<lua_Number>& numbers, const std::vector<std::string_view>& names);
 	bool AppendValue(int depth);
 
 	template<typename Key>
@@ -126,12 +129,62 @@ bool TableWriter::AppendString(std::string_view text)
 	return Fits();
 }
 
-bool TableWriter::AppendNumberKey(lua_Number key)
+std::string TableWriter::NumberText(lua_Number number)
 {
-	lua_pushnumber(L, key);
-	const bool written = AppendString(lua_tostring(L, -1));
+	lua_pushnumber(L, number);
+	std::string text = lua_tostring(L, -1);
 	lua_pop(L, 1);
-	return written;
+	return text;
+}
+
+// The text a reader of the JSON gets.
+std::string Decoded(std::string_view text)
+{
+	std::string decoded;
+	decoded.reserve(text.size());
+	for (std::size_t i = 0; i < text.size(); ) {
+		if (const std::size_t length = Utf8Length(text.substr(i)); length != 0) {
+			decoded += text.substr(i, length);
+			i += length;
+		} else {
+			const unsigned char c = text[i++];
+			decoded += static_cast<char>(0xc0 | (c >> 6));
+			decoded += static_cast<char>(0x80 | (c & 0x3f));
+		}
+	}
+	return decoded;
+}
+
+// Whether each key has a name of its own in JSON; a reader would keep one of two values silently.
+// Both lists are sorted.
+bool TableWriter::NamesDiffer(const std::vector<lua_Number>& numbers, const std::vector<std::string_view>& names)
+{
+	const auto same = [](const std::string& name) {
+		LOG_L(L_WARNING, "[LuaTableToJson] two keys of a table are both \"%s\" in JSON", name.c_str());
+		return false;
+	};
+
+	std::string previous;
+	for (const lua_Number number: numbers) {
+		std::string text = NumberText(number);
+		if (text == previous || std::binary_search(names.begin(), names.end(), text))
+			return same(text);
+		previous = std::move(text);
+	}
+
+	// only names with bytes that are not text change
+	std::vector<std::string> changed;
+	for (const std::string_view name: names) {
+		std::string decoded = Decoded(name);
+		if (decoded == name)
+			continue;
+		if (std::binary_search(names.begin(), names.end(), decoded))
+			return same(decoded);
+		changed.push_back(std::move(decoded));
+	}
+	std::sort(changed.begin(), changed.end());
+	const auto twice = std::adjacent_find(changed.begin(), changed.end());
+	return twice == changed.end() || same(*twice);
 }
 
 // Writes the value at the top of the stack.
@@ -166,7 +219,7 @@ bool TableWriter::AppendEntries(const std::vector<Key>& keys, bool named, bool& 
 
 		if (named) {
 			if constexpr (std::is_same_v<Key, lua_Number>) {
-				if (!AppendNumberKey(key))
+				if (!AppendString(NumberText(key)))
 					return false;
 			} else {
 				if (!AppendString(key))
@@ -216,6 +269,8 @@ bool TableWriter::AppendTable(int depth)
 	bool sequence = names.empty() && !numbers.empty();
 	for (std::size_t i = 0; sequence && i < numbers.size(); ++i)
 		sequence = (numbers[i] == static_cast<lua_Number>(i + 1));
+	if (!sequence && !NamesDiffer(numbers, names))
+		return false;
 
 	bool first = true;
 	out += sequence ? '[' : '{';

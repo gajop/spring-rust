@@ -18,7 +18,8 @@ inline constexpr std::size_t MAX_LUA_TABLE_JSON_BYTES = 64u << 20;
  * the JSON is valid whatever the table holds and one binary string does not touch its neighbours.
  *
  * False, and nothing useful in `json`, when the table is not valid, is nested deeper than
- * definitions are (a table that contains itself is) or takes more than `maxBytes`: subtables
+ * definitions are (a table that contains itself is), has two keys of one name in JSON (1 and "1",
+ * or a byte string and the text it reads as; the log names it) or takes more than `maxBytes`: subtables
  * shared many times over are written out each time, so a small file can ask for a huge text. The
  * memory this takes is in proportion to `maxBytes` too, also when the table is refused.
  */
