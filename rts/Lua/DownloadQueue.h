@@ -9,6 +9,24 @@
 #include <thread>
 #include <utility>
 
+// The events of one download: Started once the search has found something, then exactly one of
+// Finished or Failed. `search` returns how many archives it found (none: failed with code 2) and
+// `download` fetches them (0 when it succeeded, otherwise the error code it fails with).
+template<typename Search, typename Download, typename Started, typename Finished, typename Failed>
+void RunDownloadJob(int id, Search search, Download download, Started started, Finished finished, Failed failed)
+{
+	if (search() == 0) {
+		failed(id, 2);
+		return;
+	}
+	started(id);
+	const int result = download();
+	if (result == 0)
+		finished(id);
+	else
+		failed(id, result);
+}
+
 // Archive downloads, one at a time and in order, on a worker thread that runs while the queue has
 // work. Item is any type with an `int id`. Run downloads an item and reports its outcome; Abort
 // asks a running download to stop (pr-downloader's SetAbortDownloads). Push, Remove and Join may

@@ -186,3 +186,26 @@ TEST_CASE("Cancelling a download as it is pushed, many times over, runs it at mo
 	REQUIRE(downloads.WaitStarted(1000));
 	CHECK(Idle(queue));
 }
+
+TEST_CASE("A download reports one outcome: a search that finds nothing, a failed or a finished download")
+{
+	std::vector<std::string> events;
+	const auto started = [&](int id) { events.push_back(std::to_string(id) + " started"); };
+	const auto finished = [&](int id) { events.push_back(std::to_string(id) + " finished"); };
+	const auto failed = [&](int id, int code) { events.push_back(std::to_string(id) + " failed " + std::to_string(code)); };
+	bool downloaded = false;
+	const auto download = [&](int result) { return [&downloaded, result] { downloaded = true; return result; }; };
+
+	// pr-downloader's search counts nothing when it fails or is aborted before it has results
+	RunDownloadJob(1, [] { return 0; }, download(0), started, finished, failed);
+	CHECK(events == std::vector<std::string>{"1 failed 2"});
+	CHECK_FALSE(downloaded);
+
+	events.clear();
+	RunDownloadJob(2, [] { return 1; }, download(4), started, finished, failed);
+	CHECK(events == std::vector<std::string>{"2 started", "2 failed 4"});
+
+	events.clear();
+	RunDownloadJob(3, [] { return 2; }, download(0), started, finished, failed);
+	CHECK(events == std::vector<std::string>{"3 started", "3 finished"});
+}

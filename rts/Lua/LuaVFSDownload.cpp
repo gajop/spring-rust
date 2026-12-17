@@ -93,7 +93,9 @@ static void UpdateProgress(int done, int size) { QueueDownloadProgress(currentDo
 
 
 
-static int StartDownloadJob(int id, const std::string& filename, DownloadEnum::Category cat)
+// The pr-downloader search for `filename`; how many archives it found. Its count can be 0 when the
+// search failed or was aborted.
+static int SearchDownload(int id, const std::string& filename, DownloadEnum::Category cat)
 {
 	currentDownloadID = id;
 
@@ -116,28 +118,11 @@ static int StartDownloadJob(int id, const std::string& filename, DownloadEnum::C
 		LOG_L(L_DEBUG, "\tinfo=%d name=%s cat=%d", i, dl.filename, dl.cat);
 	}
 
-	// nothing to download
 	// TODO:
 	//   count will be 1 when an archive already exists; should
 	//   instead return a different result with DownloadFailed
 	//   or DownloadFinished?
-	if (count == 0) {
-		QueueDownloadFailed(id, 2);
-		return 2;
-	}
-
-	QueueDownloadStarted(id);
-
-	// FIXME:
-	//   many functions in ArchiveScanner do not lock, and are called at
-	//   various stages during loading (e.g. ArchiveFromName in PreGame)
-	//   a call to VFS.DownloadArchive (say from LuaMenu just prior to a
-	//   Spring.Reload) pushes an item into the queue which might at any
-	//   point be consumed by the dl-pump thread running StartDownloadJob
-	//   so this is problematic
-	//   does not even make sense to rescan until download is *finished*
-	// archiveScanner->ScanAllDirs();
-	return (DownloadStart());
+	return count;
 }
 
 
@@ -147,13 +132,19 @@ static void RunDownload(const DownloadItem& downloadItem)
 	if (downloadItem.filename.empty())
 		return;
 
-	const int result = StartDownloadJob(downloadItem.id, downloadItem.filename, downloadItem.cat);
-
-	if (result == 0) {
-		QueueDownloadFinished(downloadItem.id);
-	} else {
-		QueueDownloadFailed(downloadItem.id, result);
-	}
+	// FIXME:
+	//   many functions in ArchiveScanner do not lock, and are called at
+	//   various stages during loading (e.g. ArchiveFromName in PreGame)
+	//   a call to VFS.DownloadArchive (say from LuaMenu just prior to a
+	//   Spring.Reload) pushes an item into the queue which might at any
+	//   point be consumed by the dl-pump thread running this download
+	//   so this is problematic
+	//   does not even make sense to rescan until download is *finished*
+	// archiveScanner->ScanAllDirs();
+	RunDownloadJob(downloadItem.id,
+		[&] { return SearchDownload(downloadItem.id, downloadItem.filename, downloadItem.cat); },
+		[] { return DownloadStart(); },
+		QueueDownloadStarted, QueueDownloadFinished, QueueDownloadFailed);
 }
 
 static DownloadQueue<DownloadItem> downloadQueue(RunDownload, [](bool abort) { SetAbortDownloads(abort); });
