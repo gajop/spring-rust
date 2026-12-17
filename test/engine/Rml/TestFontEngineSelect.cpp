@@ -489,14 +489,16 @@ TEST_CASE("A character set larger than one atlas is drawn whole")
 	const Rml::FontFaceHandle sans = f.Handle("FreeSans");
 	const Rml::TextShapingContext shaping{f.language};
 
-	// Letters of Latin, Greek and Cyrillic; every one the font has is an inked glyph.
+	// Letters of Latin, Greek and Cyrillic; every one the font has is an inked glyph. One it lacks is
+	// drawn as its U+FFFD, a character it has not got either.
+	const int replaced = f.fonts.GetStringWidth(sans, "\xE7\x8C\xAB", shaping);
 	std::string text;
 	int letters = 0;
 	for (const auto& [from, to]: {std::pair<int, int>{0xC0, 0x24F}, {0x391, 0x3A1}, {0x3A3, 0x3CE}, {0x400, 0x45F}}) {
 		for (int c = from; c <= to; c++) {
 			const Rml::String letter = Rml::StringUtilities::ToUTF8(Rml::Character(c));
-			if (f.fonts.GetStringWidth(sans, letter, shaping) == 0)
-				continue; // not in the font
+			if (f.fonts.GetStringWidth(sans, letter, shaping) == replaced)
+				continue; // not in the font, or as wide as its replacement
 			text += letter;
 			letters++;
 		}
@@ -544,7 +546,9 @@ TEST_CASE("A face is matched by the font it was loaded from, not by what is at i
 		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
 		const Rml::FontFaceHandle lato = f.Handle("latolatin");
 		REQUIRE(Fixture::DistanceField(lato));
-		CHECK(f.fonts.GetStringWidth(lato, "\xD0\x96", Rml::TextShapingContext{f.language}) > 0);
+		const Rml::TextShapingContext shaping{f.language};
+		// Not FreeSans's U+FFFD, which stands for what no face has.
+		CHECK(f.fonts.GetStringWidth(lato, "\xD0\x96", shaping) != f.fonts.GetStringWidth(lato, "\xE7\x8C\xAB", shaping));
 	}
 	SECTION("the same path again is another font")
 	{
@@ -601,12 +605,78 @@ TEST_CASE("A face loaded again as a fallback face becomes one")
 	REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, false, Rml::Style::FontWeight::Auto, distance_field));
 	const Rml::TextShapingContext shaping{f.language};
 	const Rml::FontFaceHandle field = f.Handle("latolatin");
-	CHECK(f.fonts.GetStringWidth(field, "\xD0\x96", shaping) == 0);
+	// Ж as what no face has (U+732B): a box.
+	CHECK(f.fonts.GetStringWidth(field, "\xD0\x96", shaping) == f.fonts.GetStringWidth(field, "\xE7\x8C\xAB", shaping));
 	REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto, distance_field));
-	CHECK(f.fonts.GetStringWidth(field, "\xD0\x96", shaping) > 0);
+	CHECK(f.fonts.GetStringWidth(field, "\xD0\x96", shaping) != f.fonts.GetStringWidth(field, "\xE7\x8C\xAB", shaping));
 	const Rml::FontFaceHandle bitmap = f.Handle("latolatin", Rml::Style::FontStyle::Italic, 400);
 	CHECK_FALSE(Fixture::DistanceField(bitmap));
 	CHECK(f.fonts.GetStringWidth(bitmap, "\xD0\x96", shaping) > 10);
+}
+
+TEST_CASE("A character no face has is drawn as RmlUi's bitmap engine draws it")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	Rml::Context* context = Rml::CreateContext("replaced", {800, 600});
+	REQUIRE(context != nullptr);
+	const Rml::FontFaceHandle lato = f.Handle("latolatin");
+	REQUIRE(Fixture::DistanceField(lato));
+	const Rml::TextShapingContext shaping{f.language};
+	const auto Width = [&](const Rml::String& text) { return f.fonts.GetStringWidth(lato, text, shaping); };
+	const auto Quads = [&](const Rml::String& text) {
+		Rml::TexturedMeshList meshes;
+		f.fonts.GenerateString(context->GetRenderManager(), lato, 0, text, {0, 20}, {}, 1.0f, shaping, meshes);
+		size_t vertices = 0;
+		for (const Rml::TexturedMesh& mesh: meshes)
+			vertices += mesh.mesh.vertices.size();
+		return int(vertices / 4);
+	};
+	const char* cat = "\xE7\x8C\xAB"; // U+732B, in neither Lato nor FreeSans
+
+	SECTION("a box, a third of the size wide, with room beside it")
+	{
+		CHECK(Width(cat) == 9); // 20 / 3 + 2 in the bitmap engine
+		CHECK(std::abs(Width("A\xE7\x8C\xAB" "B") - (Width("A") + Width(cat) + Width("B"))) <= 1);
+		CHECK(Quads("A\xE7\x8C\xAB" "B") == 3);
+		CHECK(Quads(cat) == 1);
+	}
+	SECTION("U+FFFD of a fallback face")
+	{
+		REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto, true));
+		CHECK(Width(cat) == Width("\xEF\xBF\xBD"));
+		CHECK(Width(cat) != 9);
+		CHECK(Quads(cat) == 1);
+	}
+	SECTION("not for a control character")
+	{
+		CHECK(Width("\x01") == 0);
+		CHECK(Quads("A\x01" "B") == 2);
+	}
+	CHECK(f.system.problems.empty());
+}
+
+TEST_CASE("A font effect takes its lengths in px or em, and says so of others")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	f.Show("", "ab");
+	const int plain = f.Quads();
+	REQUIRE(plain == 2);
+	for (const char* length: {"2px", "0.1em"}) {
+		f.Show(std::string("font-effect: bevel(") + length + " #fff #000);", "ab");
+		CHECK(f.Quads() == 3 * plain);
+	}
+	CHECK(f.system.problems.empty());
+	for (const char* effect: {"bevel(2dp #fff #000)", "outline(1rem #fff)", "glow(1px 2vw 0px 0px #fff)"}) {
+		f.system.problems.clear();
+		f.Show(std::string("font-effect: ") + effect + ";", "ab ab");
+		CAPTURE(effect);
+		CHECK(f.Quads() == 4);
+		const auto said = std::count_if(f.system.problems.begin(), f.system.problems.end(),
+			[](const Rml::String& problem) { return problem.find("px or em") != Rml::String::npos; });
+		CHECK(said == 1);
+	}
 }
 
 TEST_CASE("A variable font is drawn in the weight asked for")
