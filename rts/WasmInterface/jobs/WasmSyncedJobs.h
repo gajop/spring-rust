@@ -18,8 +18,8 @@ class WasmSyncedJobs {
 public:
 	enum class Mode { Synced, Update };
 	// Where a window's work runs. A local queue on the render thread, while the simulation runs
-	// on a thread of its own, uses threads of its own (WasmJobThreads.h): the simulation never
-	// waits on that work. Everything else uses the thread pool.
+	// on a thread of its own, uses threads of its own (WasmJobThreads.h): the simulation's joins
+	// never wait on that work. Everything else uses the thread pool.
 	enum class Workers { Pool, Own };
 	static constexpr std::size_t MAX_JOBS_PER_FRAME = WasmJobBatch::MAX_JOBS;
 	static constexpr std::size_t MAX_INPUT_BYTES = WasmJobBatch::MAX_BYTES;
