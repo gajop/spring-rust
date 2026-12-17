@@ -41,8 +41,10 @@ struct RestartQuery { const char* cmdArgs; const char* startScript; };
 struct RestartResult { const Error* error; bool success; };
 
 /// Launches another engine process. An error is returned in every case, also after the process was
-/// launched (a failed launch is only in the log): NotAvailable when the call was refused because a
-/// game is still loading behind the menu, where nothing was tried; "Operation failed" otherwise.
+/// launched (a failed launch is only in the log): NotAvailable when the call was refused, where
+/// nothing was tried: a game is still loading behind the menu, or the call came from drawing or
+/// input while a game that is not behind the menu simulates beside drawing (SimRenderOverlap),
+/// whose server keeps running; "Operation failed" otherwise.
 /// A game behind the menu goes on beside the new process; any other game hosted here loses its server.
 struct StartQuery { const char* cmdArgs; const char* startScript; };
 struct StartResult { const Error* error; bool success; };

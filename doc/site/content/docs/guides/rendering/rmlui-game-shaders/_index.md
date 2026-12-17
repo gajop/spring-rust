@@ -218,8 +218,10 @@ twins). Settings written then take effect at the game's next update, or when its
 thread stops, before a reload goes on to the next menu or game.
 
 While the game is being set up, before loading starts, calls about the replay, the start script's
-options, teams and players, team colours, the team scope (`CallAsTeam`), mounted archives, the list
-of AIs and the window's geometry return a "not available" error, and settings written then take effect when the set-up is done.
+options, teams and players, team colours, the team scope (`CallAsTeam`), mapping an archive
+(`UseArchive`), the list of AIs (`GetAvailableAIs`) and the window's geometry return a "not available"
+error, and settings written then take effect when the set-up is done. The list of mounted archives
+(`GetLoadedArchives`) answers then, with the archives mapped so far.
 Quitting or starting again in that time waits until the set-up is done, which can take seconds for a
 large game read for the first time.
 See [start script format]({{% ref "/articles/start-script-format" %}}).
