@@ -208,6 +208,12 @@ until it has loaded. When the menu starts an ordinary match from in front of the
 and drags of its documents end there, over no element (no click and no drop), and its module gets
 the end of its own drags at (-1, -1).
 
+With `SimRenderOverlap=1` the game simulates on a thread of its own while the menu draws, and the
+menu's module has the calls of the menu environment then too. Two return a "not available" error
+while the simulation runs: `SetTeamColor`, and the instance data and submissions of unit and
+feature definitions (`InstanceDataFromUnitDefsVBO`, `AddUnitDefsToSubmissionVAO` and their feature
+twins).
+
 While the game is being set up, before loading starts, calls about the replay, the start script's
 options, teams and players, team colours, the team scope (`CallAsTeam`), mounted archives, the list
 of AIs and the window's geometry return a "not available" error, and settings written then take effect when the set-up is done.

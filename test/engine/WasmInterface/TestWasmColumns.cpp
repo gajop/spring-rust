@@ -20,6 +20,7 @@
 #include "WasmCoreBindings.h"
 #include "WasmCoreColumns.h"
 #include "WasmResources.h"
+#include "generated/WasmCoreGeneratedRegistry.h"
 
 namespace WasmUiVisibility {
 bool Active() { return false; }
@@ -1271,4 +1272,23 @@ TEST_CASE("units-changed answers a drawing module on the render thread without t
 	CHECK(cursor == 0);
 	// and the synced readers' log was never asked
 	CHECK(gChangedReads == 0);
+}
+
+TEST_CASE("Every import of the menu environment may be called while the simulation runs beside drawing", "[wasm]")
+{
+	// A menu in front of a game with SimRenderOverlap=1 draws and takes input beside the simulation:
+	// a call that cannot run then answers "not available" itself, the same for native modules.
+	const std::uint32_t menu = WasmEnvironmentMatrix::ApiMask(WasmEnvironment::Menu);
+	std::size_t count = 0;
+	std::string refused;
+	for (const auto& import: recoil::wasm::core::generated_registry::kImports) {
+		if ((import.environmentMask & menu) == 0)
+			continue;
+		++count;
+		if (!recoil::wasm::core::CanImportOnRenderThread(import.module, import.name))
+			refused += std::string(import.module) + "/" + std::string(import.name) + " ";
+	}
+	INFO("refused: " << refused);
+	CHECK(count > 500);
+	CHECK(refused.empty());
 }

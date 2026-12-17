@@ -3649,13 +3649,28 @@ static void InstanceDataFromObjectsVBO(const GfxVBOInstanceDataQuery* query, Gfx
 	result->value = bytesWritten;
 }
 
+// The simulation may load a definition's model while drawing reads it: as for units and features,
+// not while it runs beside drawing.
+static bool RefusedBesideSimulation(GfxUIntResult* result)
+{
+	if (SimRenderBridge::RenderSnapshotPtr() == nullptr)
+		return false;
+	result->error = &NOT_READY_ERROR;
+	result->value = 0;
+	return true;
+}
+
 static void InstanceDataFromUnitDefsVBO(const GfxVBOInstanceDataQuery* query, GfxUIntResult* result)
 {
+	if (RefusedBesideSimulation(result))
+		return;
 	InstanceDataFromObjectsVBO<UnitDef>(query, result, [](uint32_t id) { return unitDefHandler != nullptr ? unitDefHandler->GetUnitDefByID(id) : nullptr; });
 }
 
 static void InstanceDataFromFeatureDefsVBO(const GfxVBOInstanceDataQuery* query, GfxUIntResult* result)
 {
+	if (RefusedBesideSimulation(result))
+		return;
 	InstanceDataFromObjectsVBO<FeatureDef>(query, result, [](uint32_t id) { return featureDefHandler != nullptr ? featureDefHandler->GetFeatureDefByID(id) : nullptr; });
 }
 
@@ -4184,11 +4199,15 @@ static void AddFeaturesToSubmissionVAO(const GfxVAOSubmissionQuery* query, GfxUI
 
 static void AddUnitDefsToSubmissionVAO(const GfxVAOSubmissionQuery* query, GfxUIntResult* result)
 {
+	if (RefusedBesideSimulation(result))
+		return;
 	AddNativeSubmissionVBO<UnitDef>(query, result, [](uint32_t id) { return unitDefHandler != nullptr ? unitDefHandler->GetUnitDefByID(id) : nullptr; });
 }
 
 static void AddFeatureDefsToSubmissionVAO(const GfxVAOSubmissionQuery* query, GfxUIntResult* result)
 {
+	if (RefusedBesideSimulation(result))
+		return;
 	AddNativeSubmissionVBO<FeatureDef>(query, result, [](uint32_t id) { return featureDefHandler != nullptr ? featureDefHandler->GetFeatureDefByID(id) : nullptr; });
 }
 

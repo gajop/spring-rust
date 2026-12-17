@@ -58,6 +58,11 @@ static const Error NOT_AVAILABLE_ERROR = {
 	.message = "Function not available"
 };
 
+static const Error OVERLAP_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "Not available while the simulation runs beside drawing",
+};
+
 static const Error GAME_LOADING_ERROR = {
 	.code = native_error::NotAvailable,
 	.message = "A game is still loading behind the menu",
@@ -241,6 +246,12 @@ static void NativeStart(const StartQuery* query, StartResult* result)
 	result->success = false;
 	if (RefusedWhileGameLoads(result->error))
 		return;
+	// The new process would end a game that is not behind the menu, its server first, which the
+	// simulation thread's connection still uses.
+	if (SimRenderBridge::IsRenderThread() && !CLuaMenuController::GameBehindMenu()) {
+		result->error = &OVERLAP_ERROR;
+		return;
+	}
 
 	const char* args = (query != nullptr && query->cmdArgs != nullptr) ? query->cmdArgs : "";
 	const char* script = (query != nullptr && query->startScript != nullptr) ? query->startScript : "";

@@ -41,6 +41,11 @@ static const Error NOT_READY_ERROR = {
 	.message = "Display system not ready"
 };
 
+static const Error OVERLAP_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "Not available while the simulation runs beside drawing"
+};
+
 static const char* CopyToScratch(const std::string& str)
 {
 	const size_t len = str.size() + 1;
@@ -518,6 +523,11 @@ static void NativeSetTeamColor(const SetTeamColorQuery* query, SetTeamColorResul
 
 	if (CLoadScreen::GameSetupThreadRunning()) {
 		result->error = &SETTING_UP_ERROR;
+		return;
+	}
+	// the simulation thread copies the colours into its snapshot
+	if (SimRenderBridge::IsRenderThread()) {
+		result->error = &OVERLAP_ERROR;
 		return;
 	}
 

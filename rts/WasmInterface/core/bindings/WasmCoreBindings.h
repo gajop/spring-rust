@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "NativeInterface/NativeInterface.h"
@@ -53,6 +54,10 @@ struct HostState {
 		}
 	}
 };
+
+// Whether a module that is not synced may call the import while the simulation runs beside
+// drawing (SimRenderOverlap); a refused one traps there. Every import of the menu environment may.
+bool CanImportOnRenderThread(std::string_view module, std::string_view name);
 
 // All engine imports register here, including the generated transports.
 wasmtime_error_t* DefineCoreImport(wasmtime_linker_t* linker,
