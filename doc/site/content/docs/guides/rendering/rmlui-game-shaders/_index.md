@@ -197,7 +197,9 @@ an error result; `Spring.Reload`, `Spring.Restart` and `Spring.Start` return `fa
 (`Spring.Start` returns `false` in every case: only the reason tells a refusal.) Once it has loaded,
 a reload or restart replaces it, and `Spring.Start` leaves it running beside the new process. With `LoadingMT=1`
 the game's own loading screen is shown instead, and the menu's documents and module get no input
-until it has loaded.
+until it has loaded. When the menu starts an ordinary match from in front of the game, the presses
+and drags of its documents end there, over no element (no click and no drop), and its module gets
+the end of its own drags at (-1, -1).
 
 While the game is being set up, before loading starts, calls about the replay, the start script's
 options, teams and players, team colours, the team scope (`CallAsTeam`), mounted archives, the list

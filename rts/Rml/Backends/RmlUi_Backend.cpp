@@ -520,7 +520,7 @@ void RmlGui::ReleaseMatchCaches()
 	Rml::ReleaseFontResources();
 }
 
-void RmlGui::SetMenuActive(bool active)
+static void SwitchMenuPhase(bool active, bool inputPasses)
 {
 	if (!RmlInitialized())
 		return;
@@ -533,13 +533,27 @@ void RmlGui::SetMenuActive(bool active)
 	Rml::ReleaseTextures(&state->render_interface);
 	state->menu_active = active;
 	SetAssetVfsModes(CurrentMenuPhase());
-	state->inputReceiver.setActive(false);
-	// what is held now is released to nobody (CMouseHandler::DropPresses)
-	state->pointer.Forget();
+	if (inputPasses) {
+		state->inputReceiver.setActive(false);
+		// what is held now is released to nobody (CMouseHandler::DropPresses)
+		state->pointer.Forget();
+	}
 	if (state->pointer_capture_context != nullptr &&
 		!IsContextActive(state->pointer_capture_context)) {
 		CancelPointerCapture();
 	}
+}
+
+void RmlGui::SetMenuActive(bool active) { SwitchMenuPhase(active, true); }
+void RmlGui::SetMenuPhase(bool active) { SwitchMenuPhase(active, false); }
+
+void RmlGui::EndPointerGestures()
+{
+	if (!RmlInitialized())
+		return;
+	CancelPointerCapture();
+	state->pointer.Cancel();
+	state->inputReceiver.setActive(false);
 }
 
 void RmlGui::SetMenuOverLoadingGame(bool over)

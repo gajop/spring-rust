@@ -126,7 +126,7 @@ CLoadScreen::~CLoadScreen()
 		if (CLuaMenuController::GameBehindMenu()) {
 			// The menu stays in front of a game started behind it, and is not told a game
 			// began: its documents keep drawing over the world and keep the input.
-			RmlGui::SetMenuActive(true);
+			RmlGui::SetMenuPhase(true);
 		} else {
 			RmlGui::SetMenuActive(false);
 

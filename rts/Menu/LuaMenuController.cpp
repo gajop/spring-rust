@@ -237,9 +237,12 @@ void CLuaMenuController::DecideGameBehindMenu(const ClientSetup& setup)
 		mouse->TakeForMenu(!RmlGui::IsMenuActive());
 		RmlGui::SetMenuActive(true);
 	} else {
-		// a match takes over from the menu: what the menu holds is not a press in the match
-		if (wasInFront)
+		// a match takes over from the menu: what the menu holds is not a press in the match, and
+		// its documents' drags end now, while they are the ones that take input
+		if (wasInFront) {
 			mouse->AbandonPresses(true);
+			RmlGui::EndPointerGestures();
+		}
 		if (setup.behindMenu)
 			LOG_L(L_WARNING, "[LuaMenuController::%s] BehindMenu ignored: it needs a new game hosted here (no client, replay or saved game) and a menu with a module", __func__);
 	}

@@ -993,7 +993,10 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 	// the GL context, and the main thread, which draws only while it holds the lock, waits.
 	{
 		auto lock = CLoadLock::GetUniqueLock();
-		RmlGui::SetMenuActive(false);
+		if (CLuaMenuController::GameBehindMenu())
+			RmlGui::SetMenuPhase(false);
+		else
+			RmlGui::SetMenuActive(false);
 	}
 	// Lua components
 	ENTER_SYNCED_CODE();

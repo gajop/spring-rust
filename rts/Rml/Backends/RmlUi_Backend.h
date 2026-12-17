@@ -52,6 +52,13 @@ namespace RmlGui
 	bool LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field);
 	void ReleaseMatchCaches();
 	void SetMenuActive(bool active);
+	/// SetMenuActive for a game that loads behind the menu, which stays in front: the documents keep
+	/// the presses and drags they have.
+	void SetMenuPhase(bool active);
+	/// Ends every press and drag of the documents that take input over no element (no click, no
+	/// drop), and a pointer capture: the pointer passes to a match while the menu's contexts are
+	/// still the active ones.
+	void EndPointerGestures();
 	/// While a game started behind the menu loads (single-threaded, from the loading screen's
 	/// start to its end, and for each menu frame of the pregame), the menu's documents are the
 	/// ones RmlUi updates, draws and gives input to, without switching the phase the loading
