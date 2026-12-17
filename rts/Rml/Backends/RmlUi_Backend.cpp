@@ -533,7 +533,12 @@ void RmlGui::ReleaseMatchCaches()
 	}
 	Rml::ReleaseCompiledGeometry(&state->render_interface);
 	Rml::ReleaseTextures(&state->render_interface);
-	Rml::ReleaseFontResources();
+	// Every context is updated again, each in its owner's scope: what the update inserts (a data
+	// binding's markup, its templates and images) is read from that context's files.
+	Rml::ReleaseFontResources([](Rml::Context& context) {
+		ScopedContextOwner ownerScope(&context);
+		context.Update();
+	});
 }
 
 static void SwitchMenuPhase(bool active, bool inputPasses)
