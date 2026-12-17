@@ -345,7 +345,8 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 			exceptions[index] = std::current_exception();
 		}
 	});
-	if (Timing().on) {
+	// the simulation thread's clock: a module that is not synced may run a batch beside it
+	if (Timing().on && state->mode == Mode::Synced) {
 		Timing().batchNs += JobClock::Ns(batchStart, JobClock::Clock::now());
 		Timing().batches++;
 	}

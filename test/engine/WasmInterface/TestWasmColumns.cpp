@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstring>
 #include <limits>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,7 +21,12 @@
 #include "WasmCoreBindings.h"
 #include "WasmCoreColumns.h"
 #include "WasmResources.h"
+#include "WasmCoreRegistry.h"
 #include "generated/WasmCoreGeneratedRegistry.h"
+
+#if !defined(RECOIL_WASM_CORE_GENERATED_REGISTRY)
+#error "a menu module links the generated registry's imports too"
+#endif
 
 namespace WasmUiVisibility {
 bool Active() { return false; }
@@ -1274,21 +1280,50 @@ TEST_CASE("units-changed answers a drawing module on the render thread without t
 	CHECK(gChangedReads == 0);
 }
 
-TEST_CASE("Every import of the menu environment may be called while the simulation runs beside drawing", "[wasm]")
+TEST_CASE("Every import of the menu environment but the world reads may be called while the simulation runs beside drawing", "[wasm]")
 {
 	// A menu in front of a game with SimRenderOverlap=1 draws and takes input beside the simulation:
 	// a call that cannot run then answers "not available" itself, the same for native modules.
+	// The imports are those a menu module may link: the handwritten registry's (jobs, columns,
+	// fault, desync, benchmark and older world reads) and the generated one's, looked up as
+	// module validation looks them up.
+	using namespace recoil::wasm::core;
 	const std::uint32_t menu = WasmEnvironmentMatrix::ApiMask(WasmEnvironment::Menu);
+	std::set<std::pair<std::string_view, std::string_view>> imports;
+	for (const auto& import: kImports)
+		imports.emplace(import.module, import.name);
+	for (const auto& import: generated_registry::kImports)
+		imports.emplace(import.module, import.name);
+	// Except reads of the simulation's world: the handwritten registry lets every environment
+	// import them, but the generated one, which the SDK follows (its Game capability), gives
+	// a menu none of them. In front of an overlapping game they trap, as in a UI module.
+	const auto worldRead = [menu](std::string_view module, std::string_view name) {
+		const auto* generated = generated_registry::Find(module, name);
+		return (generated == nullptr || (generated->environmentMask & menu) == 0) &&
+			(module == "spring:units-info" || module == "spring:units-query" || module == "spring:units-commands" ||
+			module == "spring:units-pieces" || module == "spring:terrain");
+	};
 	std::size_t count = 0;
+	std::size_t jobs = 0;
+	std::size_t worldReads = 0;
 	std::string refused;
-	for (const auto& import: recoil::wasm::core::generated_registry::kImports) {
-		if ((import.environmentMask & menu) == 0)
+	for (const auto& [module, name]: imports) {
+		const ImportLookup lookup = LookupImport(module, name);
+		REQUIRE(lookup.found);
+		if ((lookup.environmentMask & menu) == 0)
 			continue;
 		++count;
-		if (!recoil::wasm::core::CanImportOnRenderThread(import.module, import.name))
-			refused += std::string(import.module) + "/" + std::string(import.name) + " ";
+		jobs += module == "spring:jobs";
+		if (CanImportOnRenderThread(module, name))
+			continue;
+		if (worldRead(module, name))
+			++worldReads;
+		else
+			refused += std::string(module) + "/" + std::string(name) + " ";
 	}
 	INFO("refused: " << refused);
 	CHECK(count > 500);
+	CHECK(jobs == 7);
+	CHECK(worldReads == 23);
 	CHECK(refused.empty());
 }

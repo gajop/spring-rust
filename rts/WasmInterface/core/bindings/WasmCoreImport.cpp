@@ -23,6 +23,14 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name == "units-changed";
 	if (module == "spring:fault")
 		return true;
+	// A module that is not synced (as one drawing is) has a job queue of its own: submitted, sealed
+	// and delivered on this thread, at its Update (WasmCoreHost.cpp SubmitJob, RunJobBatch). Its
+	// workers run in the thread pool, which drawing already uses beside the simulation.
+	if (module == "spring:jobs")
+		return true;
+	// They only check that the module's memory holds what it passes.
+	if (module == "spring:benchmark")
+		return true;
 	// set-log-section-filter-level: the log filter has a lock of its own (DefaultFilter.cpp).
 	if (module == "spring:config")
 		return true;
