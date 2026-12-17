@@ -44,7 +44,7 @@ is an RmlUi warning naming the path; the element then draws without the decorato
 | `RML_DECORATOR` / `RML_FILTER` | defined | defined | for one file used both ways |
 | `u_time` | yes | yes | seconds since the interface started |
 | `u_size` | yes | yes | the element's size, pixels |
-| `u_pointer` | yes | yes | the pointer, pixels from the element's top-left (bent by the barrels of the elements around it; a decorator's also by its own element's) |
+| `u_pointer` | yes | yes | the pointer, pixels from the element's top-left (below; a decorator's also follows its element's `transform`) |
 | `u_dp` | yes | yes | pixels per dp |
 | `u_colors[4]`, `u_params[8]` | yes | yes | from the declaration |
 | `fragColor` | yes | | `.a` is the element's opacity |
@@ -52,7 +52,7 @@ is an RmlUi warning naming the path; the element then draws without the decorato
 | `u_texture`, `rml_sample(px)` | | yes | what the element drew (a `backdrop-filter`: what is behind it), read at a screen pixel |
 | `u_blurred`, `rml_sample_blurred(px)` | | yes | its blurred copy (needs the blur length) |
 | `u_resolution` | | yes | the screen, pixels |
-| `u_rect` | | yes | the element's border box: x, y, width, height from the screen's top-left |
+| `u_rect` | | yes | the element's border box before any `transform`: x, y, width, height from the screen's top-left |
 | `rml_screen()` | | yes | this pixel from the screen's top-left |
 | `rml_uv(px)` | | yes | a screen pixel as texture coordinates |
 | `u_barrel`, `rml_barrel(px)` | | yes | the declaration's `barrel`; the pixel to sample |
@@ -69,11 +69,22 @@ A filter without `barrel` must not move its picture, or clicks miss what is seen
 inside the element is bent: a panel beside or over it is not. A filter that fails to compile bends
 nothing, and neither does a `barrel` on a `backdrop-filter`.
 
-An element with `pointer-events: none` and a `barrel` bends the pointer where its picture shows
-something that takes it and it is drawn over what is there: by `z-index`, then document order, as
-RmlUi draws. (One exception: a positioned part of a table counts as any positioned element.)
-With several `glsl` filters on one element the pointer goes through all their barrels, but
-`u_pointer` in an earlier filter is not bent by the barrel of a later one.
+The pointer goes to the topmost element seen under it, in RmlUi's drawing order, that does not let
+it through (`pointer-events: none`). A filtered element shows its content bent, and only within its
+border box: what overflows that is not drawn, so it is not hit.
+
+One case is out of reach. RmlUi is given a point of the flat, unbent layout, so an element that is
+seen gets no clicks where another lies over it in the flat layout but is not seen there: a panel
+beside the pointer that covers the bent point, or a control of a bent panel whose picture is
+elsewhere. The pointer is then over nothing in that context, never over the wrong element. Keep
+controls clear of the places others are bent from, or put them in one bent element.
+
+`u_pointer` is bent by the barrels of the elements around the shader's; a decorator's also by its
+own element's. In a decorator it is in the element's own coordinates, with the transforms of the
+element and those around it taken back; where they leave nothing of it to see (scaled to nothing,
+or edge-on) both axes are about -1000000. A filter works in screen pixels, its box and pointer
+without transforms. With several `glsl` filters on one element clicks go through all their
+barrels, but `u_pointer` in an earlier filter is not bent by the barrel of a later one.
 
 A filter may read its own pixel and where its barrel points; one that reads further needs a blur
 length that covers the distance, or it finds what an earlier frame left there.
