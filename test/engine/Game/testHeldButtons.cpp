@@ -4,50 +4,69 @@
 
 #include <catch_amalgamated.hpp>
 
+#include <string>
+
 using Press = HeldButtons::Press;
 
-TEST_CASE("A press and its release")
+// Who hears of a release that nobody on the way takes, as CMouseHandler offers it.
+static std::string Heard(HeldButtons& held, int button)
 {
-	HeldButtons held;
-	CHECK(held.Release(1) == Press::None);
-	held.Take(1);
-	held.Take(3);
-	CHECK(held.AnyTaken());
-	CHECK(held.Release(1) == Press::Taken);
-	CHECK(held.AnyTaken());
-	CHECK(held.Release(3) == Press::Taken);
-	CHECK_FALSE(held.AnyTaken());
-	CHECK(held.Release(3) == Press::None);
+	const HeldButtons::Release release = HeldButtons::ReleaseOf(held.Up(button));
+	return std::string(release.rmlUiCapture ? "capture " : "") + (release.rmlUi ? "rmlui " : "") + (release.others ? "others" : "");
 }
 
-TEST_CASE("A press nobody took is a stray")
+TEST_CASE("A release goes to whose press it was")
 {
 	HeldButtons held;
-	held.Take(1);
-	held.Leave(1);
-	CHECK_FALSE(held.AnyTaken());
-	CHECK(held.IsStray(1));
-	CHECK(held.Release(1) == Press::Stray);
-	CHECK(held.Release(1) == Press::None);
+	held.Set(1, Press::Taken);
+	CHECK(Heard(held, 1) == "capture others");
+	held.Set(1, Press::RmlUi);
+	CHECK(Heard(held, 1) == "capture rmlui others");
+	held.Set(1, Press::Stray);
+	CHECK(Heard(held, 1) == "capture rmlui ");
+	// up already, or the press was never seen
+	CHECK(Heard(held, 1) == "capture rmlui others");
 }
 
-TEST_CASE("A button held across a change of owner is not the new owner's")
+TEST_CASE("A button held while the pointer changes hands is released to nobody")
+{
+	for (const Press press: {Press::Taken, Press::RmlUi, Press::Stray}) {
+		HeldButtons held;
+		held.Set(3, press);
+		held.Abandon();
+		CHECK_FALSE(held.AnyTaken());
+		// into the load and out of it again
+		held.Abandon();
+		held.Set(1, Press::Taken);
+		CHECK(Heard(held, 3) == "");
+		CHECK(Heard(held, 1) == "capture others");
+
+		// its release was not seen: the next press is a press as any
+		held.Set(3, press);
+		held.Abandon();
+		held.Set(3, Press::RmlUi);
+		CHECK(Heard(held, 3) == "capture rmlui others");
+	}
+	HeldButtons held;
+	held.Abandon();
+	CHECK(held.Get(1) == Press::None);
+}
+
+TEST_CASE("A second button does not take over the first one's drag")
 {
 	HeldButtons held;
-	held.Take(1);
-	held.HandOver();
-	CHECK_FALSE(held.AnyTaken());
-	held.Take(3);
-	CHECK(held.Release(1) == Press::Stray);
-	CHECK(held.Release(3) == Press::Taken);
-
-	// its release was not seen: the next press is a press as any
-	held.Take(1);
-	held.HandOver();
-	held.ForgetStray(1);
-	CHECK(held.Release(1) == Press::None);
-	held.Take(1);
-	held.HandOver();
-	held.Take(1);
-	CHECK(held.Release(1) == Press::Taken);
+	CHECK(held.DragButton(1) == 1);
+	held.Set(1, Press::Taken);
+	CHECK(held.DragButton(1) == 1);
+	// refused by the module
+	held.Set(3, Press::Stray);
+	CHECK(held.DragButton(3) == 1);
+	held.Up(3);
+	// taken, and up before the first
+	held.Set(3, Press::Taken);
+	CHECK(held.DragButton(3) == 3);
+	held.Up(3);
+	CHECK(held.DragButton(3) == 1);
+	held.Up(1);
+	CHECK(held.DragButton(1) == 1);
 }

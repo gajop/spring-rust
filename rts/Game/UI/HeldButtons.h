@@ -2,41 +2,83 @@
 
 #pragma once
 
+#include <array>
+#include <bit>
 #include <cstdint>
 
 /**
- * Who a held mouse button belongs to. A press is taken by a receiver, which then gets the moves and
- * the release, or it is a stray: held, but not a press of whoever has the pointer now. The release
- * of a stray is nobody's click, drag or selection.
+ * Who a held mouse button belongs to, and so who hears of its release.
  */
 class HeldButtons {
 public:
-	enum class Press { None, Taken, Stray };
+	enum class Press {
+		None,      ///< no press was seen
+		Taken,     ///< a receiver took it, and gets the moves and the release
+		RmlUi,     ///< a document took it
+		Stray,     ///< offered to RmlUi and refused by it and by everyone after
+		Abandoned, ///< held while the pointer changed hands: not a press of who has it now
+	};
 
-	void Take(int button) { taken |= Bit(button); stray &= ~Bit(button); }
-	void Leave(int button) { stray |= Bit(button); taken &= ~Bit(button); }
-	/// A new press, or RmlUi took it: an earlier stray was released where nobody saw it.
-	void ForgetStray(int button) { stray &= ~Bit(button); }
-
-	/// The button went up: whose press it was, None when no press was seen.
-	Press Release(int button)
+	/// Who a release is offered to, in this order. `others`: the receivers, the selection, the camera.
+	struct Release {
+		bool rmlUiCapture;
+		bool rmlUi;
+		bool others;
+	};
+	static constexpr Release ReleaseOf(Press press)
 	{
-		const Press press = (taken & Bit(button)) ? Press::Taken : (stray & Bit(button)) ? Press::Stray : Press::None;
-		taken &= ~Bit(button);
-		stray &= ~Bit(button);
-		return press;
+		switch (press) {
+			case Press::Taken:     return {true, false, true};
+			case Press::Stray:     return {true, true, false};
+			case Press::Abandoned: return {false, false, false};
+			default:               return {true, true, true};
+		}
 	}
 
+	void Set(int button, Press press)
+	{
+		for (uint32_t& mask: held)
+			mask &= ~(1u << button);
+		if (press != Press::None)
+			Held(press) |= 1u << button;
+	}
+	Press Get(int button) const
+	{
+		for (uint32_t i = 0; i < held.size(); ++i) {
+			if ((held[i] & (1u << button)) != 0)
+				return static_cast<Press>(i);
+		}
+		return Press::None;
+	}
+	/// The button went up: whose press it was.
+	Press Up(int button)
+	{
+		const Press press = Get(button);
+		Set(button, Press::None);
+		return press;
+	}
 	/// Someone else has the pointer from here on.
-	void HandOver() { stray |= taken; taken = 0; }
+	void Abandon()
+	{
+		uint32_t all = 0;
+		for (uint32_t& mask: held) {
+			all |= mask;
+			mask = 0;
+		}
+		Held(Press::Abandoned) = all;
+	}
 
-	bool AnyTaken() const { return taken != 0; }
-	bool IsTaken(int button) const { return (taken & Bit(button)) != 0; }
-	bool IsStray(int button) const { return (stray & Bit(button)) != 0; }
+	bool AnyTaken() const { return held[static_cast<uint32_t>(Press::Taken)] != 0; }
+	bool IsTaken(int button) const { return Get(button) == Press::Taken; }
+	/// The button whose drag goes on: `button`, unless only another one is taken.
+	int DragButton(int button) const
+	{
+		return (!AnyTaken() || IsTaken(button)) ? button : std::countr_zero(held[static_cast<uint32_t>(Press::Taken)]);
+	}
 
 private:
-	static constexpr uint32_t Bit(int button) { return 1u << button; }
+	uint32_t& Held(Press press) { return held[static_cast<uint32_t>(press)]; }
 
-	uint32_t taken = 0;
-	uint32_t stray = 0;
+	/// by Press, a bit for each button
+	std::array<uint32_t, 5> held = {};
 };

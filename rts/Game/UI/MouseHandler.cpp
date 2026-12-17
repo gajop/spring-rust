@@ -363,13 +363,10 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	// Origin for mousecursor on internal coordinates is lower border of view screen
 	y = y - globalRendering->viewWindowOffsetY;
 
-	// a press not let go of before this one was released out of sight
-	heldButtons.ForgetStray(button);
-
 	if (loadingScreenOnly) {
 		activeButtonIdx = button;
 		buttons[button].pressed = true;
-		heldButtons.Leave(button);
+		heldButtons.Set(button, HeldButtons::Press::Stray);
 		CLoadScreen::GetInstance()->IntroMousePress(x, y, button);
 		return;
 	}
@@ -378,12 +375,14 @@ void CMouseHandler::MousePress(int x, int y, int button)
 		SimRenderBridge::RecordInputStats(0, 1, 0);
 
 	if (RmlGui::ProcessMousePress(x, y, button)) {
+		if (!heldButtons.IsTaken(button))
+			heldButtons.Set(button, HeldButtons::Press::RmlUi);
 		mouseOverUI = true;
 		return;
 	}
 	mouseOverUI = false;
 
-	activeButtonIdx = button;
+	const int previousButtonIdx = std::exchange(activeButtonIdx, button);
 	ButtonPressEvt& bp = buttons[activeButtonIdx];
 	bp.chorded  = (buttons[SDL_BUTTON_LEFT].pressed || buttons[SDL_BUTTON_RIGHT].pressed);
 	bp.pressed  = true;
@@ -394,14 +393,17 @@ void CMouseHandler::MousePress(int x, int y, int button)
 	bp.dir      = (dir = GetCursorCameraDir(x, y));
 	bp.movement = 0;
 
-	heldButtons.Take(button);
+	heldButtons.Set(button, HeldButtons::Press::Taken);
 
 	if (CLuaMenuController::GameBehindMenu()) {
 		if (luaMenuController->MousePressInFrontOfGame(x, y, button)) {
 			// the module's until the last button is up: no selection box, and RmlUi leaves the drag alone
 			activeReceiver = luaInputReceiver;
 		} else {
-			heldButtons.Leave(button);
+			heldButtons.Set(button, HeldButtons::Press::Stray);
+			// the module's drag with another button goes on as that button's
+			if (heldButtons.AnyTaken())
+				activeButtonIdx = heldButtons.DragButton(previousButtonIdx);
 		}
 		return;
 	}
@@ -574,7 +576,7 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 		if (button > NUM_BUTTONS)
 			return;
 		buttons[button].pressed = false;
-		heldButtons.Release(button);
+		heldButtons.Set(button, HeldButtons::Press::None);
 		CLoadScreen::GetInstance()->IntroMouseRelease(x, y - globalRendering->viewWindowOffsetY, button);
 		return;
 	}
@@ -596,19 +598,20 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 	// the pointer crossed a panel. Keep the ownership bit from before clearing
 	// the button state below; RmlUi-owned presses return from MousePress before
 	// that state is set.
-	const HeldButtons::Press press = heldButtons.Release(button);
+	const HeldButtons::Press press = heldButtons.Up(button);
+	const HeldButtons::Release release = HeldButtons::ReleaseOf(press);
 	buttons[button].pressed = false;
 
 	// A captured RmlUi gesture owns its release regardless of the engine mode
 	// active underneath it. In particular, map drawing must not swallow the
 	// release that ends a native numeric-field drag.
-	if (RmlGui::ProcessPointerCaptureRelease(x, y, button)) {
+	if (release.rmlUiCapture && RmlGui::ProcessPointerCaptureRelease(x, y, button)) {
 		return;
 	}
 
-	// RmlUi was offered the press and lets go of it too; nobody else knows of it
-	if (press == HeldButtons::Press::Stray) {
-		RmlGui::ProcessMouseRelease(x, y, button);
+	if (!release.others) {
+		if (release.rmlUi)
+			RmlGui::ProcessMouseRelease(x, y, button);
 		return;
 	}
 
@@ -619,12 +622,13 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 		return;
 	}
 
-	if (press == HeldButtons::Press::None && RmlGui::ProcessMouseRelease(x, y, button)) {
+	if (release.rmlUi && RmlGui::ProcessMouseRelease(x, y, button)) {
 		return;
 	}
 	if (behindMenu) {
 		if (press == HeldButtons::Press::Taken)
 			luaMenuController->MouseReleaseInFrontOfGame(x, y, button);
+		activeButtonIdx = heldButtons.DragButton(activeButtonIdx);
 		if (!ButtonPressed())
 			activeReceiver = nullptr;
 		return;
@@ -735,7 +739,7 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 
 void CMouseHandler::DropPresses()
 {
-	heldButtons.HandOver();
+	heldButtons.Abandon();
 	for (ButtonPressEvt& button: buttons)
 		button.pressed = false;
 	activeReceiver = nullptr;
