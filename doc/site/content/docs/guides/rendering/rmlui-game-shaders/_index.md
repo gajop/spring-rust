@@ -33,8 +33,11 @@ each frame without restyling (a value bar, a hover glow driven by script).
 
 The file holds only the body of a fragment shader. The engine puts `#version 330`, the inputs
 below and `#line 1` in front, so compile errors name the file's own lines. Write premultiplied
-colour to `finalColor`. Each program compiles once per path and source; the log shows
-`[RmlUi] glsl decorator 'path' compiled`, or an error with the path and the GL log. A missing file
+colour to `finalColor`. A filter writes it at every fragment, transparent black where it draws
+nothing: one it discards keeps what an earlier filter left there. Each program compiles once per
+kind (decorator or filter) and source text, so files of the same text at two paths share one
+program; the log shows `[RmlUi] glsl decorator 'path' compiled` with the first path, or an error
+with it and the GL log. A missing file
 is an RmlUi warning naming the path; the element then draws without the decorator or filter.
 
 ### Inputs
@@ -67,7 +70,8 @@ comes from `c (1 + k|c|²) / (1 + k)` per axis: edge middles stay put; with `k >
 corners come from outside the box (a bulging screen). Nested barrel filters apply outermost first.
 A filter without `barrel` must not move its picture, or clicks miss what is seen. Only what is
 inside the element is bent: a panel beside or over it is not. A filter that fails to compile bends
-nothing, and neither does a `barrel` on a `backdrop-filter`.
+nothing. A `barrel` on a `backdrop-filter` bends the view behind the element, not the pointer:
+clicks and hover there are as without it.
 
 The pointer goes to the topmost element seen under it, in RmlUi's drawing order, that does not let
 it through (`pointer-events: none`). An element with a `barrel` shows its content bent, and is hit
@@ -110,8 +114,11 @@ void main() {
 `gfx.create_texture` (Wasm) returned. Make it with `fbo = true`, draw into it with
 `gl.RenderToTexture` / `gfx.render_to_texture` before the document draws (`DrawScreen` in a Wasm
 menu, which runs before RmlUi), and point `src` at it. `flip="y"` shows a render target upright
-(GL's rows run bottom-up). Changing `src` or `flip` takes effect on the next frame. Size the
-target from the element (`element_get_client_width/height`); remake it when that changes.
+(GL's rows run bottom-up). Changing `src` or `flip` takes effect in the frame it is changed in,
+also from `DrawScreen`. Size the target from the element (`element_get_client_width/height`);
+remake it when that changes: make the new one, point `src` at it and delete the old one, in any
+order. An element never draws from a deleted texture: it draws nothing until `src` names one
+that exists.
 
 ## gfx in a menu
 
@@ -129,16 +136,24 @@ as passes over the same glyphs. Faces it does not mark stay bitmaps (RmlUi's own
 how Unity's TextMesh Pro and Godot pick it too: the font asset carries its render mode, not the
 element. RmlUi matches an element's font by family, style (italic needs an italic face) and the
 nearest weight, the first loaded on a tie; the face it finds is drawn the way it was loaded. Loading
-a bitmap face's file again for distance fields changes how that face is drawn (the engine loads its
-own `fonts/FreeSansBold.otf` as a bitmap).
+a bitmap face's file again for distance fields changes how that face is drawn in text matched after
+that; text already shown keeps the bitmap until its font properties change (the engine loads its
+own `fonts/FreeSansBold.otf` as a bitmap). A character that neither the face nor a fallback face has
+is drawn as U+FFFD from one of them, else as an empty box, with its width, as RmlUi's bitmap engine
+does.
 
 ```lua
 RmlUi.LoadFontFace("ui/fonts/Cinzel-Bold.ttf", false, RmlUi.font_weight.Auto, 0, true) -- the last: distance field
 ```
 
 ```rust
-spring.rml_ui().load_font_face_with_options("ui/fonts/Cinzel-Bold.ttf",
-    spring::rml_ui::RmlFontFaceOptions { distance_field: true, ..Default::default() })?;
+use spring::rml_ui::RmlFontFaceOptions;
+let path = "ui/fonts/Cinzel-Bold.ttf";
+// Ok(false): not loaded (below); a bitmap face instead.
+if !spring.rml_ui().load_font_face_with_options(path,
+    RmlFontFaceOptions { distance_field: true, ..Default::default() })? {
+    spring.rml_ui().load_font_face_with_options(path, RmlFontFaceOptions::default())?;
+}
 ```
 
 Two effects are added for distance-field faces:
@@ -150,6 +165,8 @@ h2 { font-effect: engrave(0.06em #ffffff99 #00000099); }
 
 The arguments are width, light colour and shade colour (the values above are the defaults). On a
 bitmap face they are accepted and draw nothing; outline, glow, shadow and blur draw on both kinds.
+The lengths of all six are in `px` or `em` (of the text's size); an effect with another unit (`dp`,
+`rem`, `vw`, ...) is left out, with a warning in the log.
 A fallback face fills in missing glyphs for both kinds of face, distance-field text only if it has
 outlines: a font of bitmaps alone serves bitmap faces.
 
