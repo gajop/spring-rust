@@ -261,11 +261,15 @@ void CLoadScreen::Kill()
 	if (menuInFront)
 		RmlGui::SetMenuOverLoadingGame(false);
 
-	if (luaIntro != nullptr)
-		luaIntro->Shutdown();
+	{
+		// with the GL context, for what the intros delete
+		auto lock = CLoadLock::GetUniqueLock();
+		if (luaIntro != nullptr)
+			luaIntro->Shutdown();
 
-	CLuaIntro::FreeHandler();
-	m_wasmEnv.reset();
+		CLuaIntro::FreeHandler();
+		m_wasmEnv.reset();
+	}
 
 	// at this point, gameLoadThread running CGame::Load
 	// has finished and deregistered itself from WatchDog
@@ -426,6 +430,12 @@ void CLoadScreen::DeliverMessages()
 		std::lock_guard<spring::recursive_mutex> lck(mutex);
 		messages.swap(loadMessages);
 	}
+	if (messages.empty())
+		return;
+
+	// An intro may make GL calls here as in its draw: with LoadingMT=1 the lock brings the context.
+	// Not under the queue's mutex, which the loading thread takes while it holds the lock.
+	auto lock = CLoadLock::GetUniqueLock();
 
 	for (const auto& pair: messages) {
 		good_fpu_control_registers(pair.first.c_str());
