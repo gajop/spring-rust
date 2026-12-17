@@ -16,6 +16,7 @@ Rml::FileHandle VFSFileInterface::Open(const Rml::String& path)
 		delete fh;
 		return (Rml::FileHandle) nullptr;
 	}
+	caches.Read(vfsModes);
 	return (Rml::FileHandle)fh;
 }
 

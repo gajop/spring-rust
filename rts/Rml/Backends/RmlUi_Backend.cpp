@@ -104,7 +104,7 @@ class BackendState : public Rml::Plugin {
 public:
 	int GetEventClasses() override
 	{
-		return EVT_BASIC;
+		return EVT_BASIC | EVT_DOCUMENT;
 	}
 
 	void OnInitialise() override{};
@@ -118,6 +118,13 @@ public:
 	void OnContextDestroy(Rml::Context* context) override
 	{
 		RmlGui::OnContextDestroy(context);
+	}
+
+	// A menu's and a game's documents load in turn while the menu runs over a live game: no stylesheet
+	// or template of the one's archive is taken for the other's under the same path (AssetCaches).
+	void OnDocumentOpen(Rml::Context*, const Rml::String&) override
+	{
+		file_interface.DocumentOpens();
 	}
 
 	RmlSystemInterface system_interface;
@@ -520,6 +527,7 @@ void RmlGui::ReleaseMatchCaches()
 
 	Rml::Factory::ClearStyleSheetCache();
 	Rml::Factory::ClearTemplateCache();
+	state->file_interface.Caches().Emptied();
 	Rml::ReleaseCompiledGeometry(&state->render_interface);
 	Rml::ReleaseTextures(&state->render_interface);
 	Rml::ReleaseFontResources();

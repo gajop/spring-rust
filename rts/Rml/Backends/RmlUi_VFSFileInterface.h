@@ -3,6 +3,8 @@
 #ifndef RMLUI_VFSFILEINTERFACE_H
 #define RMLUI_VFSFILEINTERFACE_H
 
+#include "RmlUi_AssetCaches.h"
+
 #include "RmlUi/Core/FileInterface.h"
 #include "RmlUi/Core/Types.h"
 
@@ -19,8 +21,13 @@ public:
 	size_t Read(void* buffer, size_t size, Rml::FileHandle file) override;
 	bool Seek(Rml::FileHandle file, long offset, int origin) override;
 	size_t Tell(Rml::FileHandle file) override;
+	// What was read in which modes, for RmlUi's caches.
+	RmlGui::AssetCaches& Caches() { return caches; }
+	// Before a document is read in the modes now (Rml::Plugin::OnDocumentOpen).
+	void DocumentOpens() { caches.DocumentOpens(vfsModes); }
 
 private:
+	RmlGui::AssetCaches caches;
 	std::string vfsModes;
 };
 #endif  // RMLUI_VFSFILEINTERFACE_H
