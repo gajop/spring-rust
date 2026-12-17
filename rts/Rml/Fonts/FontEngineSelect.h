@@ -91,8 +91,9 @@ private:
 	bool has_distance_field = false;
 
 	FontRendering rendering;
-	std::unique_ptr<Rml::FontEngineInterface> bitmap;
-	std::unique_ptr<FontEngineDistanceField> distance_field;
+	bool draws_distance_fields;
+	std::unique_ptr<Rml::FontEngineInterface> bitmap; // null when every face is a distance-field face
+	std::unique_ptr<FontEngineDistanceField> distance_field; // also reads which faces a file has
 };
 
 } // namespace RmlGui

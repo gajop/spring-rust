@@ -29,12 +29,11 @@ Rml::FontFaceHandle Untag(Rml::FontFaceHandle handle) { return handle & ~DISTANC
 
 FontEngineSelect::FontEngineSelect(FontRendering rendering, DistanceFieldTextureMaker make_texture)
 	: rendering(rendering)
+	, draws_distance_fields(make_texture && rendering != FontRendering::Bitmap)
+	, distance_field(std::make_unique<FontEngineDistanceField>(std::move(make_texture)))
 {
-	const bool drawable = bool(make_texture);
-	if (rendering != FontRendering::DistanceField || !drawable)
+	if (rendering != FontRendering::DistanceField || !draws_distance_fields)
 		bitmap = std::make_unique<Rml::FontEngineInterfaceDefault>();
-	if (rendering != FontRendering::Bitmap && drawable)
-		distance_field = std::make_unique<FontEngineDistanceField>(std::move(make_texture));
 }
 
 FontEngineSelect::~FontEngineSelect() = default;
@@ -43,16 +42,14 @@ void FontEngineSelect::Initialize()
 {
 	if (bitmap)
 		bitmap->Initialize();
-	if (distance_field)
-		distance_field->Initialize();
+	distance_field->Initialize();
 }
 
 void FontEngineSelect::Shutdown()
 {
 	if (bitmap)
 		bitmap->Shutdown();
-	if (distance_field)
-		distance_field->Shutdown();
+	distance_field->Shutdown();
 	faces.clear();
 	fallbacks.clear();
 	files.clear();
@@ -62,12 +59,12 @@ void FontEngineSelect::Shutdown()
 bool FontEngineSelect::LoadFace(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight,
 	bool distance_field_face)
 {
-	if (!distance_field) {
-		if (distance_field_face && rendering != FontRendering::Bitmap) {
+	if (distance_field_face && !draws_distance_fields) {
+		if (rendering != FontRendering::Bitmap) {
 			Rml::Log::Message(Rml::Log::LT_ERROR, "Font '%s' was not loaded: distance-field text is not available.", file_name.c_str());
 			return false;
 		}
-		return bitmap->LoadFontFace(file_name, face_index, fallback_face, weight);
+		distance_field_face = false; // the player's choice
 	}
 
 	Rml::FileInterface* interface = Rml::GetFileInterface();
@@ -92,8 +89,6 @@ bool FontEngineSelect::LoadFontFace(const Rml::String& file_name, int face_index
 bool FontEngineSelect::LoadFontFace(Rml::Span<const Rml::byte> data, int face_index, const Rml::String& family,
 	Rml::Style::FontStyle style, Rml::Style::FontWeight weight, bool fallback_face)
 {
-	if (!distance_field)
-		return bitmap->LoadFontFace(data, face_index, family, style, weight, fallback_face);
 	auto file = std::make_shared<FontFile>();
 	file->bytes = data;
 	return Load(std::move(file), "memory", face_index, family, style, weight, fallback_face, !bitmap);
@@ -258,13 +253,12 @@ void FontEngineSelect::ReleaseFontResources()
 {
 	if (bitmap)
 		bitmap->ReleaseFontResources();
-	if (distance_field)
-		distance_field->ReleaseFontResources();
+	distance_field->ReleaseFontResources();
 }
 
 void FontEngineSelect::RegisterEffects() const
 {
-	if (distance_field)
+	if (draws_distance_fields)
 		FontEngineDistanceField::RegisterEffects();
 	else
 		FontEngineDistanceField::RegisterEffectNames();
