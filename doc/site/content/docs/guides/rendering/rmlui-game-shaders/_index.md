@@ -167,13 +167,15 @@ h2 { font-effect: engrave(0.06em #ffffff99 #00000099); }
 
 The arguments are width, light colour and shade colour (the values above are the defaults). On a
 bitmap face they are accepted and draw nothing; outline, glow, shadow and blur draw on both kinds.
-Bevel and engrave take their lengths in `px` or `em` (of the text's size), as do outline, glow,
-shadow and blur given any length in `em`; such an effect with another unit (`dp`, `rem`, `vw`, ...)
-is not accepted, with a warning in the log. Otherwise outline, glow, shadow and blur are read as
-RmlUi reads them, and bitmap text draws them as RmlUi's own engine does (the number in pixels);
-distance-field text leaves out one with a length in a unit other than `px`, with a warning, and
-draws the rest of the list. RmlUi drops a whole `font-effect` declaration when one of its effects
-is not accepted.
+Bevel and engrave take their lengths in `px` or `em` (of the text's size); one with another unit
+(`dp`, `rem`, `vw`, ...) is not accepted, with a warning in the log. Outline, glow, shadow and blur
+are accepted and refused as RmlUi accepts them, and bitmap text draws them as RmlUi's own engine
+does (the number in pixels, also for `em`). Distance-field text reads `em` as the text's size, and
+leaves out an effect with a length in another unit than `px` or `em`, with a warning, drawing the
+rest of the list. RmlUi drops a whole `font-effect` declaration when one of its effects is not
+accepted. One exception: an effect RmlUi refuses only because it reads an `em` length as pixels
+(`outline(0.1em #fff)`, 0 px) is accepted for distance-field text; bitmap text then draws none of
+that declaration's effects, with a warning, as if it was dropped.
 A fallback face fills in missing glyphs for both kinds of face, distance-field text only if it has
 outlines: a font of bitmaps alone serves bitmap faces.
 

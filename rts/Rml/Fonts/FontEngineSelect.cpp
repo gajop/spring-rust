@@ -213,6 +213,8 @@ Rml::FontEffectsHandle FontEngineSelect::PrepareFontEffects(Rml::FontFaceHandle 
 {
 	if (IsDistanceField(handle))
 		return distance_field->PrepareFontEffects(Untag(handle), font_effects);
+	if (FontEngineDistanceField::RefusedForBitmapText(font_effects))
+		return 0;
 	return bitmap->PrepareFontEffects(handle, font_effects);
 }
 

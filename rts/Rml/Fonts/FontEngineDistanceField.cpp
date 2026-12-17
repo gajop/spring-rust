@@ -71,6 +71,10 @@ public:
 	// The same effect from RmlUi's own instancer, for faces the bitmap engine draws (FontEngineSelect):
 	// it makes their effect glyph textures. None for bevel and engrave, which bitmap text does not draw.
 	Rml::SharedPtr<Rml::FontEffect> bitmap;
+	// RmlUi's own instancer refused it (`outline(0.1em)`: 0 px), so bitmap text draws none of the
+	// declaration's effects, as when it refused the declaration (said once, `said_bitmap`).
+	bool bitmap_refused = false;
+	mutable bool said_bitmap = false;
 
 	// Whether distance-field text looks the same with either.
 	bool SameLook(const DistanceFieldEffect& other) const
@@ -164,10 +168,9 @@ public:
 			em = em || unit == LengthUnit::Em;
 			other = other || unit == LengthUnit::Other;
 		}
-		// Bevel and engrave, and em lengths, are new: they take px or em only. RmlUi makes an effect
-		// once for each declaration, so this is said once for it.
-		const bool added = (kind == Kind::Bevel || kind == Kind::Engrave || em);
-		if (other && added) {
+		// Bevel and engrave are new: they take px or em only. RmlUi makes an effect once for each
+		// declaration, so this is said once for it.
+		if (other && (kind == Kind::Bevel || kind == Kind::Engrave)) {
 			Rml::Log::Message(Rml::Log::LT_WARNING, "font-effect: %s takes its lengths in px or em; the effect is left out.", name.c_str());
 			return nullptr;
 		}
@@ -189,10 +192,15 @@ public:
 			}
 			spec.SetPropertyDefaults(values);
 			effect->bitmap = bitmap_instancer->InstanceFontEffect(name, values);
-			// What RmlUi's own instancer refuses (an outline 0px wide, ...) is refused as it would be,
-			// with the whole declaration.
-			if (!effect->bitmap && !added)
-				return nullptr;
+			// The declaration is taken or refused as RmlUi's own instancer takes it (it reads an em
+			// length's number as px), so bitmap text is as before. One it refuses with em lengths only
+			// is taken for distance-field text, which reads em as the text's size; bitmap text then
+			// draws none of the declaration (FontEngineSelect).
+			if (!effect->bitmap) {
+				if (!em || other)
+					return nullptr;
+				effect->bitmap_refused = true;
+			}
 		}
 		return effect;
 	}
@@ -975,6 +983,19 @@ void FontEngineDistanceField::ReleaseFontResources()
 		}
 	}
 	++impl->version;
+}
+
+bool FontEngineDistanceField::RefusedForBitmapText(const Rml::FontEffectList& font_effects)
+{
+	for (const auto& base_effect : font_effects) {
+		const auto* effect = dynamic_cast<const DistanceFieldEffect*>(base_effect.get());
+		if (effect != nullptr && effect->bitmap_refused) {
+			if (!std::exchange(effect->said_bitmap, true))
+				Rml::Log::Message(Rml::Log::LT_WARNING, "font-effect: bitmap text does not take this declaration's lengths in em; it is left out.");
+			return true;
+		}
+	}
+	return false;
 }
 
 void FontEngineDistanceField::RegisterEffects()
