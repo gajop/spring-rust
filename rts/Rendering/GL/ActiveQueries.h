@@ -41,7 +41,8 @@ private:
 	std::vector<uint32_t> targets;
 };
 
-/// One for each thread, as each has a GL context of its own (the loading thread's).
-inline thread_local ActiveQueries activeQueries;
+/// Those of the engine's one GL context. Threads take turns with the context (CLoadLock), also in the
+/// middle of a measurement, and whoever has it may use this.
+inline ActiveQueries activeQueries;
 
 } // namespace GL

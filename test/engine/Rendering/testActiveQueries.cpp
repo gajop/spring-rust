@@ -37,11 +37,11 @@ TEST_CASE("The targets that count samples are one")
 	}
 }
 
-TEST_CASE("A thread has its own")
+TEST_CASE("The thread that takes the context over sees what runs in it")
 {
 	REQUIRE(GL::activeQueries.Begin(TIME_ELAPSED));
-	bool other = false;
+	bool other = true;
 	std::thread([&] { other = GL::activeQueries.Begin(TIME_ELAPSED); }).join();
-	CHECK(other);
+	CHECK_FALSE(other);
 	GL::activeQueries.End(TIME_ELAPSED);
 }
