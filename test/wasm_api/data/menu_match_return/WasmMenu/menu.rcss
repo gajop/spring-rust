@@ -1,0 +1,5 @@
+body { width: 100%; height: 100%; font-family: FreeSans; font-size: 32px; color: #ffffff; background-color: #202028; }
+#title { display: block; margin: 40px; }
+/* Taken where the menu asked for a distance-field face; RmlUi's own instancers do not know it. */
+.raised { font-effect: bevel(0.06em #ffffff99 #00000099); }
+#slot { display: block; margin: 40px; }

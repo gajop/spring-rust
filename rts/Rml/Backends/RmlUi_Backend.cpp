@@ -527,10 +527,12 @@ void RmlGui::ReleaseMatchCaches()
 			continue;
 		Rml::Factory::ClearStyleSheetCache(domain);
 		Rml::Factory::ClearTemplateCache(domain);
-#ifndef HEADLESS
-		state->fonts->ForgetDomain(domain);
-#endif
 	}
+#ifndef HEADLESS
+	// Which faces are drawn from distance fields belongs to the environment that loaded them: the
+	// game's ends with its match, the menu's (made once, with its faces) stays.
+	state->fonts->ForgetDomain(VFSFileInterface::GAME_DOMAIN);
+#endif
 	Rml::ReleaseCompiledGeometry(&state->render_interface);
 	Rml::ReleaseTextures(&state->render_interface);
 	// Every context is updated again, each in its owner's scope: what the update inserts (a data
