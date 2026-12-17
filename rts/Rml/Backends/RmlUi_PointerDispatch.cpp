@@ -6,8 +6,6 @@
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Element.h>
-#include <RmlUi/Core/Event.h>
-#include <RmlUi/Core/EventListener.h>
 
 #include <utility>
 
@@ -33,40 +31,23 @@ bool IsSeenAt(Rml::Context* context, Rml::Vector2i at)
 	return seen != nullptr && seen != context->GetRootElement();
 }
 
-// The events a press let go over no element must not send: the drop, and the hover RmlUi gives the
-// place under the pointer after a drag.
-constexpr Rml::EventId SWALLOWED[] = {Rml::EventId::Dragdrop, Rml::EventId::Mouseover, Rml::EventId::Mousemove, Rml::EventId::Mouseout};
-
-// On every context's root, first in the capture phase, so before any listener of the game's.
-struct Swallow final : Rml::EventListener {
-	void ProcessEvent(Rml::Event& event) override
-	{
-		if (on)
-			event.StopImmediatePropagation();
-	}
-	bool on = false;
-} swallow;
-
-// Lets go of the left button over no element. RmlUi has no call for it: without the pointer it
-// clicks nothing, but drops what is dragged on the element it was last over, and then looks under
-// the pointer again. Those events end at the root; the dragged element gets its `dragend` and the
-// one it was over its `dragout`. Returns whether something was pressed.
-bool LetGoOverNothing(Rml::Context* context, int modifiers)
-{
-	context->ProcessMouseLeave();
-	const bool was_on = std::exchange(swallow.on, true);
-	const bool pressed = !context->ProcessMouseButtonUp(0, modifiers);
-	context->ProcessMouseLeave();
-	swallow.on = was_on;
-	return pressed;
-}
-
 } // namespace
 
-void PointerDispatch::Attach(Rml::Context* context)
+bool PointerDispatch::LetGoOverNothing(Rml::Context* context, int modifiers)
 {
-	for (const Rml::EventId id: SWALLOWED)
-		context->GetRootElement()->AddEventListener(id, &swallow, true);
+	context->ProcessMouseLeave();
+	return !context->ProcessMouseButtonCancel(0, modifiers);
+}
+
+bool PointerDispatch::LetGoAt(Rml::Context* context, std::optional<Rml::Vector2i> at, int button, int modifiers)
+{
+	if (!at && button == 0)
+		return LetGoOverNothing(context, modifiers);
+	if (at)
+		context->ProcessMouseMove(at->x, at->y, modifiers);
+	else
+		context->ProcessMouseLeave();
+	return !context->ProcessMouseButtonUp(button, modifiers);
 }
 
 bool PointerDispatch::Move(Rml::Vector2i at, int modifiers)

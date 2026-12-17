@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
+#include <optional>
 #include <tracy/Tracy.hpp>
 #include <unordered_map>
 #include <unordered_set>
@@ -147,6 +148,8 @@ public:
 	enum class PointerCaptureEnd { None, Released, Cancelled } pointer_capture_end = PointerCaptureEnd::None;
 	int pointer_capture_x = 0;
 	int pointer_capture_y = 0;
+	// Where RmlUi was pressed: the anchor seen through the context's filters when the capture began.
+	std::optional<Rml::Vector2i> pointer_capture_point;
 	int pointer_capture_delta_x = 0;
 	int pointer_capture_delta_y = 0;
 	RmlGui::PointerDispatch pointer{ForActiveContexts};
@@ -319,7 +322,9 @@ static void CancelPointerCapture()
 	state->pointer_capture_delta_y = 0;
 	state->pointer_capture_end_context = context;
 	state->pointer_capture_end = BackendState::PointerCaptureEnd::Cancelled;
-	RmlSDLRecoil::EventMouseRelease(context, state->pointer_capture_x, state->pointer_capture_y, SDL_BUTTON_LEFT);
+	// Over nothing, so the release cannot click.
+	ScopedContextOwner ownerScope(context);
+	RmlGui::PointerDispatch::LetGoOverNothing(context, RmlSDLRecoil::GetKeyModifierState());
 }
 
 bool RmlGui::IsInitialized()
@@ -742,7 +747,6 @@ CInputReceiver* RmlGui::GetInputReceiver()
 void RmlGui::OnContextCreate(Rml::Context* context)
 {
 	context->SetDimensions({state->winX, state->winY});
-	RmlGui::PointerDispatch::Attach(context);
 	// Lua-created contexts do not pass through RegisterNativeContext(), but
 	// they still need the same stable phase classification as native/Core
 	// contexts. Only the explicit native/Core registration may attach a module
@@ -834,6 +838,7 @@ bool RmlGui::SetPointerCapture(Rml::Context* context, int anchor_x, int anchor_y
 	state->pointer_capture_end = BackendState::PointerCaptureEnd::None;
 	state->pointer_capture_x = anchor_x;
 	state->pointer_capture_y = anchor_y;
+	state->pointer_capture_point = RmlGui::MapPointerThroughFilters(context, {anchor_x, anchor_y});
 	state->pointer_capture_delta_x = 0;
 	state->pointer_capture_delta_y = 0;
 	return true;
@@ -1110,8 +1115,8 @@ bool RmlGui::ProcessPointerCaptureRelease(int x, int y, int button)
 	state->pointer_capture_context = nullptr;
 	state->pointer_capture_end_context = context;
 	state->pointer_capture_end = BackendState::PointerCaptureEnd::Released;
-	const bool result = !RmlSDLRecoil::EventMouseRelease(
-		context, state->pointer_capture_x, state->pointer_capture_y, button);
+	const bool result = RmlGui::PointerDispatch::LetGoAt(context, state->pointer_capture_point,
+		RmlSDLRecoil::ConvertMouseButton(button), RmlSDLRecoil::GetKeyModifierState());
 	state->inputReceiver.setActive(result);
 	// Pointer capture, not RmlUi's event return value, determines ownership.
 	return true;
