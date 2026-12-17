@@ -10,7 +10,7 @@ The game package contains only `modinfo.lua`, `gamedata/modrules.lua`, and a
 LuaUI `Update` hook. The menu driver loads the checked-in `startscript.txt`
 from its menu archive and calls `Spring.Reload(startScript)` after
 the RmlUi menu has been activated. The game returns with `Spring.Reload("")`
-after 30 updates. The third menu activation quits after the menu has had time
+after 30 updates, once the simulation has run ten frames. The third menu activation quits after the menu has had time
 to initialize again.
 
 From the repository root, after building with
