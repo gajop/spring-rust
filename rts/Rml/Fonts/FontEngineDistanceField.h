@@ -79,17 +79,22 @@ public:
 	int GetVersion(Rml::FontFaceHandle handle);
 	void ReleaseFontResources();
 
+	// Whether what is parsed now is for a game that uses distance-field text (FontEngineSelect::DistanceFieldText).
+	// Until it does, a font-effect parses as RmlUi's own instancers parse it: `bevel` and `engrave`
+	// are unknown, and what RmlUi refuses is refused, so inherited effects are as they were.
+	using DistanceFieldText = std::function<bool()>;
+
 	// Outline, glow, shadow and blur as distance-field passes, under their usual RCSS names, and
 	// `bevel` / `engrave` (raised or cut letters lit from the top left). Call after Rml::Initialise.
 	// Each effect also carries RmlUi's own effect of the same name, so faces the bitmap engine draws
 	// keep their outlines and shadows.
-	static void RegisterEffects();
+	static void RegisterEffects(DistanceFieldText distance_field_text);
 	// Whether bitmap text draws none of these effects: RmlUi's own instancer refused one of them
 	// (its em length read as px), and so would have refused their declaration. Says so once.
 	static bool RefusedForBitmapText(const Rml::FontEffectList& font_effects);
 	// `bevel` and `engrave` for the bitmap font engine, which draws nothing for them, so a
-	// stylesheet that asks for them parses the same under either engine.
-	static void RegisterEffectNames();
+	// stylesheet of a game that uses distance-field text parses the same under either engine.
+	static void RegisterEffectNames(DistanceFieldText distance_field_text);
 
 	struct Impl;
 

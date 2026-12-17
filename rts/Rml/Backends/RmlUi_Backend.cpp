@@ -527,6 +527,9 @@ void RmlGui::ReleaseMatchCaches()
 			continue;
 		Rml::Factory::ClearStyleSheetCache(domain);
 		Rml::Factory::ClearTemplateCache(domain);
+#ifndef HEADLESS
+		state->fonts->ForgetDomain(domain);
+#endif
 	}
 	Rml::ReleaseCompiledGeometry(&state->render_interface);
 	Rml::ReleaseTextures(&state->render_interface);

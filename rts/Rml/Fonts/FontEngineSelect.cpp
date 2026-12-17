@@ -54,11 +54,30 @@ void FontEngineSelect::Shutdown()
 	fallbacks.clear();
 	files.clear();
 	has_distance_field = false;
+	distance_field_domains.clear();
+}
+
+bool FontEngineSelect::DistanceFieldText() const
+{
+	if (rendering == FontRendering::DistanceField)
+		return true;
+	return std::ranges::find(distance_field_domains, Rml::GetFileInterface()->GetDomain()) != distance_field_domains.end();
+}
+
+void FontEngineSelect::ForgetDomain(int domain)
+{
+	std::erase(distance_field_domains, domain);
 }
 
 bool FontEngineSelect::LoadFace(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight,
 	bool distance_field_face)
 {
+	// The game uses distance-field text in this domain, whatever the player's setting or the driver
+	// makes of the face: its stylesheets parse the same either way.
+	if (const int domain = Rml::GetFileInterface()->GetDomain();
+		distance_field_face && std::ranges::find(distance_field_domains, domain) == distance_field_domains.end())
+		distance_field_domains.push_back(domain);
+
 	if (distance_field_face && !draws_distance_fields) {
 		if (rendering != FontRendering::Bitmap) {
 			Rml::Log::Message(Rml::Log::LT_ERROR, "Font '%s' was not loaded: distance-field text is not available.", file_name.c_str());
@@ -260,10 +279,11 @@ void FontEngineSelect::ReleaseFontResources()
 
 void FontEngineSelect::RegisterEffects() const
 {
+	auto distance_field_text = [this] { return DistanceFieldText(); };
 	if (draws_distance_fields)
-		FontEngineDistanceField::RegisterEffects();
+		FontEngineDistanceField::RegisterEffects(distance_field_text);
 	else
-		FontEngineDistanceField::RegisterEffectNames();
+		FontEngineDistanceField::RegisterEffectNames(distance_field_text);
 }
 
 } // namespace RmlGui

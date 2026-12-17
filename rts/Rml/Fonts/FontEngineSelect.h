@@ -39,6 +39,15 @@ public:
 
 	FontRendering Rendering() const { return rendering; }
 
+	// Whether the game uses distance-field text in the current asset domain (the menu's or the game's
+	// files, Rml::FileInterface::GetDomain): the player chose it for every face, or a distance-field
+	// face was asked for there (LoadFace), whether or not it loaded, since the domain was last
+	// forgotten. Until then font-effect declarations parse as RmlUi's own instancers parse them.
+	bool DistanceFieldText() const;
+	// The domain's match ended (RmlGui::ReleaseMatchCaches): it uses distance-field text again only
+	// once it asks for a distance-field face.
+	void ForgetDomain(int domain);
+
 	// A face from a file, drawn from distance fields when `distance_field` (and the player has not
 	// chosen otherwise).
 	bool LoadFace(const Rml::String& file_name, int face_index, bool fallback_face, Rml::Style::FontWeight weight, bool distance_field);
@@ -89,6 +98,7 @@ private:
 	std::vector<LoadedFace> faces;
 	std::vector<FallbackFace> fallbacks;
 	bool has_distance_field = false;
+	std::vector<int> distance_field_domains; // that asked for a distance-field face (DistanceFieldText)
 
 	FontRendering rendering;
 	bool draws_distance_fields;
