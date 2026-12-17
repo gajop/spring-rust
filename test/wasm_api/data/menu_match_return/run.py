@@ -42,6 +42,36 @@ def build() -> Path:
     return HERE / "target/wasm32-unknown-unknown/release/menu_match_return.wasm"
 
 
+MARKERS = {
+    "face": "[menu-match-return] distance-field face loaded: true",
+    "match_1": "[menu-match-return] match 1: markup changed while hidden",
+    "template": "[menu-match-return] after match 1: template inserted",
+    "match_2": "[menu-match-return] match 2: context removed",
+    "remade": "[menu-match-return] after match 2: context made again",
+    "done": "[menu-match-return] done",
+}
+
+
+def evaluate(text: str, exited: bool, exit_code: int | None) -> dict:
+    """The run's result from the engine's output and how it ended: the menu logs `done` before it
+    asks to quit, so the engine must also have exited, by itself and with 0."""
+    seen = {name: marker in text for name, marker in MARKERS.items()}
+    returns = text.count("[RmlUiMenuTransitionGame] returning to menu")
+    problems = [
+        line
+        for line in text.splitlines()
+        if re.search(r"Failed to find template|could not be instanced|Error", line)
+    ]
+    return {
+        "ok": all(seen.values()) and returns == 2 and not problems and exited and exit_code == 0,
+        "seen": seen,
+        "returns_to_menu": returns,
+        "problems": problems,
+        "exited": exited,
+        "exit": exit_code,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
@@ -114,33 +144,12 @@ def main() -> int:
             if "[menu-match-return] done" in stdout.read_text(errors="replace"):
                 break
             time.sleep(0.5)
+        exited = True
         try:
             engine.wait(timeout=60)
         except subprocess.TimeoutExpired:
-            pass
-        text = stdout.read_text(errors="replace")
-        markers = {
-            "face": "[menu-match-return] distance-field face loaded: true",
-            "match_1": "[menu-match-return] match 1: markup changed while hidden",
-            "template": "[menu-match-return] after match 1: template inserted",
-            "match_2": "[menu-match-return] match 2: context removed",
-            "remade": "[menu-match-return] after match 2: context made again",
-            "done": "[menu-match-return] done",
-        }
-        seen = {name: marker in text for name, marker in markers.items()}
-        returns = text.count("[RmlUiMenuTransitionGame] returning to menu")
-        problems = [
-            line
-            for line in text.splitlines()
-            if re.search(r"Failed to find template|could not be instanced|Error", line)
-        ]
-        result = {
-            "ok": all(seen.values()) and returns == 2 and not problems,
-            "seen": seen,
-            "returns_to_menu": returns,
-            "problems": problems,
-            "exit": engine.returncode,
-        }
+            exited = False  # the cleanup below ends it
+        result = evaluate(stdout.read_text(errors="replace"), exited, engine.returncode)
     finally:
         if engine is not None and engine.poll() is None:
             os.killpg(engine.pid, signal.SIGTERM)

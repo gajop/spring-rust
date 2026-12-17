@@ -10,7 +10,8 @@ to the menu after ten simulation frames), and checks the log:
 | 1 | keeps its context; at `ActivateGame` its `data-rml` binding gets `<template src="dialog"/>` | the template, the menu's, was inserted when the match's fonts were released (`RmlGui::ReleaseMatchCaches` updates each context in its owner's file domain) |
 | 2 | removes its only context at `ActivateGame` and makes it again at `ActivateMenu`; its fonts were loaded once, at its start, the title's as a distance-field face | `font-effect: bevel` parses: the menu's distance-field choice lasts as long as the menu, not its contexts |
 
-No `Failed to find template`, `could not be instanced` or `Error` line may appear.
+No `Failed to find template`, `could not be instanced` or `Error` line may appear, and the engine
+must then quit by itself with exit code 0 (the menu logs `done` before it asks to quit).
 
 ```sh
 python3 test/wasm_api/data/menu_match_return/run.py --output /path/to/new/dir \
