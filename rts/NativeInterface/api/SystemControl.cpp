@@ -183,9 +183,10 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 		processArgs[2] = scriptFullName;
 	}
 
-	// A game behind the menu goes on, with its sound: its server has no socket the new process could
-	// want. Any other ends here.
-	if (!CLuaMenuController::GameBehindMenu()) {
+	// A game behind the menu goes on beside a new process, with its sound: its server has no socket
+	// the new process could want. Any other game ends here, as does every game when this process is
+	// replaced.
+	if (!newProcess || !CLuaMenuController::GameBehindMenu()) {
 		#ifdef _WIN32
 		// else OpenAL crashes when using execvp
 		ISound::Shutdown(false);
