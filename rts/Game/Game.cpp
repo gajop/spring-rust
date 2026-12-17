@@ -989,7 +989,12 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 	// Game-owned Lua/native contexts are created during loading, before the
 	// load screen hands control to the game controller. Switch ownership before
 	// those contexts are registered so they cannot be classified as menu UI.
-	RmlGui::SetMenuActive(false);
+	// With LoadingMT=1 this is the loading thread: the switch deletes RmlUi's textures, so it takes
+	// the GL context, and the main thread, which draws only while it holds the lock, waits.
+	{
+		auto lock = CLoadLock::GetUniqueLock();
+		RmlGui::SetMenuActive(false);
+	}
 	// Lua components
 	ENTER_SYNCED_CODE();
 	CLuaHandle::SetDevMode(gameSetup->luaDevMode);
