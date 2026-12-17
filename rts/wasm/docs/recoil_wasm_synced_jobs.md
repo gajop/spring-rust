@@ -139,6 +139,13 @@ Update and arrive before the Update after that. Intro uses DrawLoadScreen as a
 local boundary during loading. Each system pumps only its own modules, even if
 several standalone systems coexist.
 
+A local module on the render thread while the simulation runs on a thread of its own
+(`SimRenderOverlap=1`; a menu or interface in front of a live game) runs its windows and its
+same-frame batches on threads of its own (`WasmJobThreads.h`, as many as the pool has workers,
+started on first use), never in the thread pool, and gets its results without the host registry's
+lock held. The simulation then waits on none of its work and on none of its result callbacks;
+the two compete only for cores. Everything else uses the thread pool.
+
 A synced owner can target either synced world. A local owner can target another
 module in its own environment and NativeInterface system. Cross-category or
 cross-system targets are rejected. Local queue IDs, quotas, readiness, callbacks,

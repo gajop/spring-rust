@@ -190,6 +190,9 @@ public:
 
 private:
 	static void DeliverJobResults(std::span<const WasmSyncedJobs::Delivery> deliveries, int frame);
+	// One result to its owner's job_result. The caller has made sure the owner is still loaded;
+	// the registry is not locked for the guest's call.
+	void DeliverJobResult(const WasmSyncedJobs::Delivery& delivery, int frame);
 	// A result-less CUS call (Create included) waiting for the guest to return
 	// and release its CUS state.
 	struct PendingCusCall {

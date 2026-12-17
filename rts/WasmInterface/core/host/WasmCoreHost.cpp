@@ -326,7 +326,7 @@ std::uint64_t WasmCoreHost::SubmitJob(std::string exportName, std::span<const st
 		return PackU32(0, static_cast<std::int32_t>(Status::NotAvailable));
 	if (!jobs->Accepting())
 		return PackU32(0, static_cast<std::int32_t>(Status::InvalidState));
-	std::lock_guard registryLock(RegistryMutex());
+	std::unique_lock registryLock(RegistryMutex());
 	const auto* worker = (workerModule.empty() || workerModule == moduleName) ? this : Find(workerModule);
 	// A synced owner may target either synced world. A local owner targets its
 	// own world only: job execution never widens host visibility/capabilities.
@@ -339,7 +339,12 @@ std::uint64_t WasmCoreHost::SubmitJob(std::string exportName, std::span<const st
 	ZoneScopedN("Wasm::Jobs::SubmitImport");
 	if (ZoneIsActive)
 		ZoneTextF("owner=%s worker=%s environment=%s delay=%u", moduleName.c_str(), worker->moduleName.c_str(), WasmEnvironmentMatrix::Name(environment), delayTicks);
-	const auto id = jobs->Submit(this, worker->backend->jobProgram, std::move(exportName), input, mode, delayTicks
+	auto program = worker->backend->jobProgram;
+	// A local queue is this module's own, used on its thread only: copying the input there does
+	// not hold the registry, which the simulation takes every frame.
+	if (!synced)
+		registryLock.unlock();
+	const auto id = jobs->Submit(this, std::move(program), std::move(exportName), input, mode, delayTicks
 #if defined(TRACY_ENABLE)
 		, moduleName
 #endif
@@ -427,7 +432,19 @@ bool WasmCoreHost::BeginUnsyncedJobsUpdate(WasmCoreHost* host, std::string& erro
 	try {
 		auto deliveries = host->backend->localJobs->BeginUpdate();
 		const int tick = deliveries.empty() ? 0 : deliveries.front().submittedFrame + 1;
-		DeliverJobResults(deliveries, tick);
+		// Every result in a local queue is this module's. The registry is locked only to see that
+		// a callback has not unloaded it, never across the guest's call: the simulation takes the
+		// registry at every frame and must not wait for a menu's callback.
+		for (const auto& delivery: deliveries) {
+			if (delivery.owner != host)
+				continue;
+			{
+				std::lock_guard registryLock(RegistryMutex());
+				if (std::none_of(Hosts().begin(), Hosts().end(), [host](const auto& h) { return h.get() == host; }))
+					break;
+			}
+			host->DeliverJobResult(delivery, tick);
+		}
 	} catch (const std::exception& failure) {
 		error = failure.what();
 		host->Fault("Unsynced Wasm job failure: " + error);
@@ -455,64 +472,74 @@ void WasmCoreHost::EndUnsyncedJobsUpdate(WasmCoreHost* host)
 void WasmCoreHost::DeliverJobResults(std::span<const WasmSyncedJobs::Delivery> deliveries, int frame)
 {
 	std::lock_guard registryLock(RegistryMutex());
-#if defined(RECOIL_WASMTIME_AVAILABLE)
 	for (const auto& delivery: deliveries) {
 		auto* host = static_cast<WasmCoreHost*>(delivery.owner);
 		if (std::none_of(Hosts().begin(), Hosts().end(), [host](const auto& h) { return h.get() == host; }))
 			continue;
-		auto& b = *host->backend;
-		if (b.hot.faulted) continue;
-		ZoneScopedN("Wasm::Jobs::ResultCallback");
-		ZoneValue(delivery.id);
-		if (ZoneIsActive)
-			ZoneTextF("frame=%d submitted=%d job=%u owner=%s status=%u output=%zu", frame,
-			delivery.submittedFrame, delivery.id, host->moduleName.c_str(),
-			static_cast<unsigned>(delivery.result.status), delivery.result.bytes.size());
-		std::string error;
-		auto& budget = b.hot.budget;
-		if (!budget.ChargeHost(1 + delivery.result.bytes.size()) || !budget.EnterCallback(true)) {
-			host->Fault("Wasm job result delivery budget exhausted");
-			continue;
-		}
-		const bool touchRml = !SimRenderBridge::IsSimThread();
-		struct Scope {
-			WasmExecutionBudget& budget;
-			bool touchRml;
-			void* previousOwner;
-			bool previousMenuPhase;
-			bool active = true;
-			void Finish() { if (active) { budget.LeaveCallback(); active = false; } }
-			~Scope() { Finish(); if (touchRml) RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase); }
-		} scope{budget, touchRml, touchRml ? RmlGui::GetCurrentContextOwner() : nullptr, touchRml && RmlGui::IsCurrentContextMenuPhase()};
-		if (touchRml)
-			RmlGui::SetCurrentContextOwner(host, host->IsMenuEnvironment());
-		WasmUiVisibility::ConditionalScopedContext uiContext(host->environment == WasmEnvironment::UI);
-		std::array<wasmtime_val_raw_t, 4> slots{};
-		auto* context = wasmtime_store_context(b.store);
-		if (!b.jobResultBuffer.Call(context, slots.data(), 1, error)) {
-			host->Fault(error);
-			continue;
-		}
-		const auto pointer = static_cast<std::uint32_t>(slots[0].i32);
-		if (!b.jobResultCapacity.Call(context, slots.data(), 1, error)) {
-			host->Fault(error);
-			continue;
-		}
-		const auto capacity = static_cast<std::uint32_t>(slots[0].i32);
-		if (delivery.result.bytes.size() > capacity ||
-			!b.bindings.Host().memory.Write(pointer, delivery.result.bytes.data(), delivery.result.bytes.size())) {
-			host->Fault("Wasm job result scratch buffer is out of bounds or too small");
-			continue;
-		}
-		slots[0].i32 = delivery.id;
-		slots[1].i32 = static_cast<std::uint32_t>(delivery.result.status);
-		slots[2].i32 = pointer;
-		slots[3].i32 = delivery.result.bytes.size();
-		if (!b.jobResult.Call(context, slots.data(), slots.size(), error))
-			host->Fault(error);
-		scope.Finish();
-		host->FlushPendingCusCalls();
+		host->DeliverJobResult(delivery, frame);
 	}
+}
+
+void WasmCoreHost::DeliverJobResult(const WasmSyncedJobs::Delivery& delivery, int frame)
+{
+#if defined(RECOIL_WASMTIME_AVAILABLE)
+	auto* host = this;
+	auto& b = *host->backend;
+	if (b.hot.faulted)
+		return;
+	ZoneScopedN("Wasm::Jobs::ResultCallback");
+	ZoneValue(delivery.id);
+	if (ZoneIsActive)
+		ZoneTextF("frame=%d submitted=%d job=%u owner=%s status=%u output=%zu", frame,
+		delivery.submittedFrame, delivery.id, host->moduleName.c_str(),
+		static_cast<unsigned>(delivery.result.status), delivery.result.bytes.size());
+	std::string error;
+	auto& budget = b.hot.budget;
+	if (!budget.ChargeHost(1 + delivery.result.bytes.size()) || !budget.EnterCallback(true)) {
+		host->Fault("Wasm job result delivery budget exhausted");
+		return;
+	}
+	const bool touchRml = !SimRenderBridge::IsSimThread();
+	struct Scope {
+		WasmExecutionBudget& budget;
+		bool touchRml;
+		void* previousOwner;
+		bool previousMenuPhase;
+		bool active = true;
+		void Finish() { if (active) { budget.LeaveCallback(); active = false; } }
+		~Scope() { Finish(); if (touchRml) RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase); }
+	} scope{budget, touchRml, touchRml ? RmlGui::GetCurrentContextOwner() : nullptr, touchRml && RmlGui::IsCurrentContextMenuPhase()};
+	if (touchRml)
+		RmlGui::SetCurrentContextOwner(host, host->IsMenuEnvironment());
+	WasmUiVisibility::ConditionalScopedContext uiContext(host->environment == WasmEnvironment::UI);
+	std::array<wasmtime_val_raw_t, 4> slots{};
+	auto* context = wasmtime_store_context(b.store);
+	if (!b.jobResultBuffer.Call(context, slots.data(), 1, error)) {
+		host->Fault(error);
+		return;
+	}
+	const auto pointer = static_cast<std::uint32_t>(slots[0].i32);
+	if (!b.jobResultCapacity.Call(context, slots.data(), 1, error)) {
+		host->Fault(error);
+		return;
+	}
+	const auto capacity = static_cast<std::uint32_t>(slots[0].i32);
+	if (delivery.result.bytes.size() > capacity ||
+		!b.bindings.Host().memory.Write(pointer, delivery.result.bytes.data(), delivery.result.bytes.size())) {
+		host->Fault("Wasm job result scratch buffer is out of bounds or too small");
+		return;
+	}
+	slots[0].i32 = delivery.id;
+	slots[1].i32 = static_cast<std::uint32_t>(delivery.result.status);
+	slots[2].i32 = pointer;
+	slots[3].i32 = delivery.result.bytes.size();
+	if (!b.jobResult.Call(context, slots.data(), slots.size(), error))
+		host->Fault(error);
+	scope.Finish();
+	host->FlushPendingCusCalls();
+#else
+	(void)delivery;
+	(void)frame;
 #endif
 }
 
