@@ -2683,6 +2683,22 @@ void CGameServer::PushAction(const Action& action, bool fromAutoHost)
 	}
 }
 
+std::optional<std::string> CGameServer::GetDemoName() const
+{
+	std::lock_guard<spring::recursive_mutex> lock(gameServerMutex);
+	if (demoReader == nullptr)
+		return std::nullopt;
+	return demoReader->GetName();
+}
+
+std::optional<int> CGameServer::GetDemoGameTime() const
+{
+	std::lock_guard<spring::recursive_mutex> lock(gameServerMutex);
+	if (demoReader == nullptr)
+		return std::nullopt;
+	return demoReader->GetFileHeader().gameTime;
+}
+
 bool CGameServer::HasFinished() const
 {
 	return quitServer;

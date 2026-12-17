@@ -358,10 +358,11 @@ static void NativeGetReplayLength(const GetReplayLengthQuery*, GetReplayLengthRe
 		return;
 	}
 
-	if (gameServer != nullptr && gameServer->GetDemoReader()) {
-		result->seconds = gameServer->GetDemoReader()->GetFileHeader().gameTime;
-		result->success = true;
+	if (gameServer == nullptr)
 		return;
+	if (const std::optional<int> seconds = gameServer->GetDemoGameTime()) {
+		result->seconds = static_cast<float>(*seconds);
+		result->success = true;
 	}
 }
 
@@ -376,14 +377,14 @@ static void NativeGetReplayFilePath(const GetReplayFilePathQuery*, GetReplayFile
 		return;
 	}
 
-	if (gameServer != nullptr && gameServer->GetDemoReader()) {
-		if (CopyString(gameServer->GetDemoReader()->GetName(), &result->path))
+	if (gameServer == nullptr)
+		return;
+	if (const std::optional<std::string> path = gameServer->GetDemoName()) {
+		if (CopyString(*path, &result->path))
 			result->success = true;
 		else
 			result->error = &INVALID_ARGUMENT_ERROR;
-		return;
 	}
-
 }
 
 static void NativeGetReplayRecordingFilePath(const GetReplayRecordingFilePathQuery*, GetReplayRecordingFilePathResult* result)

@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <memory>
+#include <optional>
 #include <string>
 #include <array>
 #include <deque>
@@ -117,6 +118,10 @@ public:
 	const std::shared_ptr<const  CGameSetup> GetGameSetup() const { return myGameSetup; }
 
 	const std::unique_ptr<CDemoReader>& GetDemoReader() const { return demoReader; }
+	// The replay's file name and length in game seconds, while the server plays one. Its thread
+	// drops the reader at the replay's end: other threads read them here, under its lock.
+	std::optional<std::string> GetDemoName() const;
+	std::optional<int> GetDemoGameTime() const;
 	const std::unique_ptr<CDemoRecorder>& GetDemoRecorder() const { return demoRecorder; }
 
 private:
