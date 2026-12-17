@@ -260,8 +260,9 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 	lasty = y - globalRendering->viewWindowOffsetY;
 
 	if (loadingScreenOnly) {
+		// of the intro's own button: the last press may be one it refused
 		if (heldButtons.AnyTaken())
-			CLoadScreen::GetInstance()->IntroMouseMove(x, lasty, dx, dy, activeButtonIdx);
+			CLoadScreen::GetInstance()->IntroMouseMove(x, lasty, dx, dy, heldButtons.DragButton(activeButtonIdx));
 		return;
 	}
 

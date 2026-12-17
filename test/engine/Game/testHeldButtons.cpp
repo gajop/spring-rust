@@ -95,3 +95,32 @@ TEST_CASE("While a thread loads the game the intro hears only of its own presses
 	// up already
 	CHECK_FALSE(introHears(held, 3));
 }
+
+TEST_CASE("While a thread loads the game the intro's moves are of its own button")
+{
+	// as CMouseHandler while only the loading screen has the pointer: the last press is the active
+	// button, and the moves go to the intro as of DragButton(active) while it has a press
+	HeldButtons held;
+	int active = 0;
+	const auto press = [&](int button, bool taken) {
+		active = button;
+		held.Set(button, taken ? Press::Taken : Press::Stray);
+	};
+	const auto moveButton = [&] { return held.DragButton(active); };
+
+	press(1, true);
+	CHECK(moveButton() == 1);
+	// the intro refuses the right button, which goes up while the left is held
+	press(3, false);
+	CHECK(moveButton() == 1);
+	held.Up(3);
+	REQUIRE(held.AnyTaken());
+	CHECK(moveButton() == 1);
+	// one it takes is its drag until it is up
+	press(2, true);
+	CHECK(moveButton() == 2);
+	held.Up(2);
+	CHECK(moveButton() == 1);
+	held.Up(1);
+	CHECK_FALSE(held.AnyTaken());
+}
