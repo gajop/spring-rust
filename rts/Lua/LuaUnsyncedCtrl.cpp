@@ -101,6 +101,9 @@
 #if !defined(HEADLESS) && !defined(NO_SOUND)
 #include "System/Sound/OpenAL/EFX.h"
 #include "System/Sound/OpenAL/EFXPresets.h"
+#include "System/Threading/SpringThreading.h"
+// The sound system's lock (OpenAL/Sound.cpp): its thread reads the effect as the listener moves.
+extern spring::recursive_mutex soundMutex;
 #endif
 
 #include <cctype>
@@ -966,6 +969,7 @@ int LuaUnsyncedCtrl::SetSoundStreamVolume(lua_State* L)
 int LuaUnsyncedCtrl::SetSoundEffectParams(lua_State* L)
 {
 #if !defined(HEADLESS) && !defined(NO_SOUND)
+	std::lock_guard<spring::recursive_mutex> lock(soundMutex);
 	if (!efx.Supported())
 		return 0;
 

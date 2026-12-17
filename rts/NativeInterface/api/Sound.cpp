@@ -10,9 +10,15 @@
 #include "System/Sound/IAudioChannel.h"
 #if !defined(HEADLESS) && !defined(NO_SOUND)
 #include "System/Sound/OpenAL/EFX.h"
+#include "System/Threading/SpringThreading.h"
 #endif
 #include "System/FileSystem/VFSModes.h"
 #include "System/float3.h"
+
+#if !defined(HEADLESS) && !defined(NO_SOUND)
+// The sound system's lock (OpenAL/Sound.cpp): its thread reads the effect as the listener moves.
+extern spring::recursive_mutex soundMutex;
+#endif
 
 namespace {
 
@@ -170,6 +176,7 @@ static void NativeGetSoundEffectParams(const GetSoundEffectParamsQuery* /*query*
 	result->error = nullptr;
 	result->success = false;
 #else
+	std::lock_guard<spring::recursive_mutex> lock(soundMutex);
 	result->success = efx.Supported();
 	result->error = nullptr;
 #endif
@@ -186,6 +193,7 @@ static void NativeSetSoundEffectParams(const SetSoundEffectParamsQuery* query, S
 #else
 	result->success = false;
 
+	std::lock_guard<spring::recursive_mutex> lock(soundMutex);
 	if (!efx.Supported()) {
 		result->error = nullptr;
 		return;
