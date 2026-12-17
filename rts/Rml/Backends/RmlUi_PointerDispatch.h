@@ -4,7 +4,7 @@
 
 #include <RmlUi/Core/Types.h>
 
-#include <functional>
+#include <type_traits>
 
 namespace RmlGui {
 
@@ -16,12 +16,36 @@ namespace RmlGui {
 // its release go no further, as does the wheel. Where nothing is seen it is the next context's.
 //
 // A press or drag begun elsewhere waits while the pointer is where a context cannot have it, and
-// goes on when it is back. Let go there it ends over no element: no click and no drop.
+// goes on when it is back. Let go there it ends over no element: no click and no drop. So does a press
+// in a context below one that takes its release.
+//
+// Every context must be attached when it is made (`Attach`), before anything else listens on it.
+
+// A call to something callable while it lives, without a copy or an allocation (a `function_ref`).
+class ServeContext {
+public:
+	template<typename Serve, typename = std::enable_if_t<!std::is_same_v<std::decay_t<Serve>, ServeContext>>>
+	ServeContext(Serve&& serve)
+		: object(const_cast<void*>(static_cast<const void*>(&serve)))
+		, call([](void* object, Rml::Context* context) -> bool { return (*static_cast<std::remove_reference_t<Serve>*>(object))(context); })
+	{
+	}
+	bool operator()(Rml::Context* context) const { return call(object, context); }
+
+private:
+	void* object;
+	bool (*call)(void*, Rml::Context*);
+};
+
 class PointerDispatch {
 public:
 	// Calls its argument for each context that takes input, front to back, until it returns true.
-	using Contexts = void (*)(const std::function<bool(Rml::Context*)>& serve);
+	using Contexts = void (*)(ServeContext serve);
 	explicit PointerDispatch(Contexts contexts) : contexts(contexts) {}
+
+	// Lets a press or drag in the context end without a drop: the first to listen on its root, and
+	// silent until then.
+	static void Attach(Rml::Context* context);
 
 	// Buttons and modifiers are RmlUi's. Each returns whether a context took the event.
 	bool Move(Rml::Vector2i at, int modifiers);
@@ -32,8 +56,19 @@ public:
 
 	// Ends every press and drag over no element and takes the pointer off the contexts.
 	void Cancel();
-	// Forgets the presses that reached nothing, when their release will not be seen.
-	void Forget() { nowhere_pressed = 0; }
+	// Forgets the presses that reached nothing and who has the left button, when their releases
+	// will not be seen (the window lost focus, or the pointer passes to another owner).
+	void Forget()
+	{
+		nowhere_pressed = 0;
+		left_pressed_in = nullptr;
+	}
+	// When the context is gone.
+	void Forget(const Rml::Context* context)
+	{
+		if (left_pressed_in == context)
+			left_pressed_in = nullptr;
+	}
 
 private:
 	Contexts contexts;
@@ -41,6 +76,8 @@ private:
 	Rml::Vector2i position;
 	// A bit for each button pressed on what cannot be reached.
 	unsigned nowhere_pressed = 0;
+	// The context the left button was pressed in, until it is let go.
+	const Rml::Context* left_pressed_in = nullptr;
 };
 
 } // namespace RmlGui
