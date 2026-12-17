@@ -25,6 +25,9 @@ public:
 
 	void ResetState();
 	void LoadFromSetup(const CGameSetup* setup);
+	/// the script's fixed seed for the unsynced generators, if it has one; on the main thread, which
+	/// draws from them while another sets the game up
+	void SeedFromSetup(const CGameSetup* setup);
 
 	void SetMyPlayer(const int myNumber);
 	CPlayer* GetMyPlayer();

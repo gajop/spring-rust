@@ -61,6 +61,10 @@ public:
 	/// Whether a thread works on the set-up; see CLoadScreen::GameSetupThreadRunning. A flag of its
 	/// own: the game's loading thread and the simulation ask too, while `pregame` is being deleted.
 	static bool WorkerRunning() { return workerRunning.load(std::memory_order_relaxed); }
+
+	/// Waits for that thread, if there is one, and drops its outcome. For the main thread, before
+	/// anything the thread uses goes: every way out of the game, the menu or the process.
+	void FinishWorker();
 private:
 	void AddMapArchivesToVFS(const CGameSetup* setup);
 	void AddModArchivesToVFS(const CGameSetup* setup);
@@ -77,6 +81,10 @@ private:
 	void GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet);
 
 	bool HasPendingAsyncTask();
+	/// The end of the thread's work: throws what it threw.
+	void TakeWorkerResult();
+	/// Back to the menu, or out of the process without one.
+	void LeaveRejectedSave();
 private:
 	/**
 	@brief GameData we received from server
@@ -94,7 +102,12 @@ private:
 
 	spring_time connectTimer;
 
+	/// the game's seed, if its script has none
+	unsigned gameSeed = 0;
+
 	bool wantDemo;
+	/// set by the thread: the save cannot be loaded
+	bool saveRejected = false;
 };
 
 extern CPreGame* pregame;

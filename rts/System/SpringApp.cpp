@@ -800,6 +800,10 @@ void SpringApp::Reload(const std::string script)
 {
 	LOG("[SpringApp::%s][1]", __func__);
 
+	// a game still being set up uses the thread pool, the connection and the archives
+	if (pregame != nullptr)
+		pregame->FinishWorker();
+
 	// stop dedicated Sim thread before tearing down synced job workers and ThreadPool
 	SimRenderBridge::StopSimThread();
 
@@ -831,7 +835,6 @@ void SpringApp::Reload(const std::string script)
 	// PreGame allocates clientNet, so we need to delete our old connection
 	spring::SafeDelete(game);
 	spring::SafeDelete(pregame);
-	ApplyDeferredConfigWrites();
 
 	spring::SafeDelete(clientNet);
 	// no-op if we are not the server
@@ -1079,6 +1082,9 @@ void SpringApp::Kill(bool fromRun)
 	killedCount += 1;
 
 	LOG("[SpringApp::%s][1] fromRun=%d", __func__, fromRun);
+	// see ::Reload
+	if (pregame != nullptr)
+		pregame->FinishWorker();
 	SimRenderBridge::StopSimThread();
 	WasmCoreHost::ShutdownSyncedJobs();
 	ThreadPool::SetThreadCount(0);
@@ -1101,7 +1107,6 @@ void SpringApp::Kill(bool fromRun)
 
 	spring::SafeDelete(game);
 	spring::SafeDelete(pregame);
-	ApplyDeferredConfigWrites();
 
 	LOG("[SpringApp::%s][3]", __func__);
 	spring::SafeDelete(clientNet);

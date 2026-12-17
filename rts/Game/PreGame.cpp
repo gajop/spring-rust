@@ -1,8 +1,11 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
 #include <cinttypes>
 #include <cfloat>
+#include <chrono>
 #include <functional>
+#include <utility>
 
 #include <SDL_keycode.h>
 
@@ -29,6 +32,7 @@
 #include "aGui/Gui.h"
 
 #include "Rendering/Fonts/glFont.h"
+#include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -46,6 +50,7 @@
 #include "System/LoadSave/DemoReader.h"
 #include "System/LoadSave/LoadSaveHandler.h"
 #include "System/Log/ILog.h"
+#include "System/Platform/Watchdog.h"
 #include "System/Net/RawPacket.h"
 #include "System/Net/UnpackPacket.h"
 #include "System/Platform/errorhandler.h"
@@ -98,13 +103,14 @@ CPreGame::CPreGame(std::shared_ptr<ClientSetup> setup)
 
 CPreGame::~CPreGame()
 {
+	FinishWorker();
+
 	#ifndef HEADLESS
 	// delete leftover aGUI elements but not infoconsole, it is reused by CGame
 	agui::gui->Clean();
 	#endif
 
 	pregame = nullptr;
-	workerRunning = false;
 }
 
 void CPreGame::LoadSetupScript(const std::string& script)
@@ -138,7 +144,12 @@ void CPreGame::LoadSaveFile(const std::string& save)
 	LOG_L(L_ERROR, "[PreGame::%s] incompatible save-file specified", __func__);
 
 	spring::SafeDelete(saveFileHandler);
+	// this is the set-up thread: the main thread leaves once it is done
+	saveRejected = true;
+}
 
+void CPreGame::LeaveRejectedSave()
+{
 	if (CLuaMenuController::ActivateInstance("[PreGame] incompatible save-file")) {
 		assert(pregame == this);
 		spring::SafeDelete(pregame);
@@ -164,6 +175,7 @@ int CPreGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 		return 0;
 	}
 
+	FinishWorker();
 	if (CLuaMenuController::ActivateInstance("[PreGame] User Aborted Loading")) {
 		assert(pregame == this);
 		spring::SafeDelete(pregame);
@@ -198,6 +210,9 @@ int CPreGame::TextEditing(const std::string& utf8Text, unsigned int start, unsig
 
 void CPreGame::AsyncExecute(CPreGame::AsyncExecFuncType execFunc, const std::string& argument)
 {
+	// the main thread draws from the same generator meanwhile
+	gameSeed = static_cast<unsigned>(guRNG.NextInt());
+
 	workerRunning = true;
 	pendingTask = std::async(std::launch::async,
 		[execFunc, argument/*copy the argument explicitly*/, this]() {
@@ -219,6 +234,7 @@ bool CPreGame::Draw()
 	// A game started behind the menu: the menu keeps drawing (its input comes through the main
 	// loop, keys below) while the server starts and the game's data arrives.
 	if (CLuaMenuController::GameBehindMenu()) {
+		globalRendering->drawFrame = std::max(1U, globalRendering->drawFrame + 1);
 		luaMenuController->FrameWhileGameLoads();
 		return true;
 	}
@@ -321,7 +337,7 @@ void CPreGame::StartServer(const std::string& setupscript)
 	// a game behind the menu is this process's own: no port is opened for it
 	startGameSetup->onlyLocal |= CLuaMenuController::GameBehindMenu();
 	if (startGameSetup->fixedRNGSeed == 0) {
-		startGameData->SetRandomSeed(static_cast<unsigned>(guRNG.NextInt()));
+		startGameData->SetRandomSeed(gameSeed);
 	} else {
 		startGameData->SetRandomSeed(startGameSetup->fixedRNGSeed);
 	}
@@ -385,6 +401,11 @@ void CPreGame::UpdateClientNet()
 
 	if (HasPendingAsyncTask())
 		return;
+
+	if (saveRejected) {
+		LeaveRejectedSave();
+		return;
+	}
 
 	clientNet->Update();
 
@@ -498,6 +519,7 @@ void CPreGame::UpdateClientNet()
 					throw content_error("Invalid player number received from server");
 
 				// respond with the client data and content checksums
+				gu->SeedFromSetup(gameSetup);
 				gu->SetMyPlayer(playerNum);
 				clientNet->Send(CBaseNetProtocol::Get().SendClientData(playerNum, ClientData::GetCompressed()));
 
@@ -745,12 +767,36 @@ bool CPreGame::HasPendingAsyncTask()
 	if (pendingTask.wait_for(0ms) != std::future_status::ready)
 		return true;
 
+	TakeWorkerResult();
+	return false;
+}
+
+void CPreGame::TakeWorkerResult()
+{
 	// the thread is done, also when it ended with an exception, which get() throws here
 	workerRunning = false;
 	ApplyDeferredConfigWrites();
 
-	pendingTask.get();
-	pendingTask = {};
-	return false;
+	std::exchange(pendingTask, {}).get();
+}
+
+void CPreGame::FinishWorker()
+{
+	if (!pendingTask.valid())
+		return;
+
+	LOG("[PreGame::%s] waiting for the game's set-up to end", __func__);
+
+	// it may be reading an archive for its checksum
+	while (pendingTask.wait_for(std::chrono::seconds(1)) != std::future_status::ready)
+		Watchdog::ClearTimer();
+
+	try {
+		TakeWorkerResult();
+	} catch (const std::exception& ex) {
+		LOG_L(L_WARNING, "[PreGame::%s] the abandoned set-up had failed: %s", __func__, ex.what());
+	} catch (...) {
+		LOG_L(L_WARNING, "[PreGame::%s] the abandoned set-up had failed", __func__);
+	}
 }
 
