@@ -36,7 +36,6 @@
 #include <algorithm>
 #include <cstdlib>
 #include <functional>
-#include <optional>
 #include <tracy/Tracy.hpp>
 #include <unordered_map>
 #include <unordered_set>
@@ -56,6 +55,7 @@
 #include "System/SimRenderBridge.h"
 
 #include "RmlUi_GameShaders.h"
+#include "RmlUi_PointerDispatch.h"
 
 #include <cstdlib>
 #include "Rml/SVG/SVGPlugin.h"
@@ -88,6 +88,8 @@ CONFIG(int, RmlDistanceFieldText)
 #define RML_DEBUG_HOST_CONTEXT_NAME "__debug_host_context__"
 
 struct lua_State;
+
+static void ForActiveContexts(const std::function<bool(Rml::Context*)>& serve);
 
 /**
   Global state used by this backend.
@@ -147,6 +149,7 @@ public:
 	int pointer_capture_y = 0;
 	int pointer_capture_delta_x = 0;
 	int pointer_capture_delta_y = 0;
+	RmlGui::PointerDispatch pointer{ForActiveContexts};
 
 	InputHandler::HandlerTokenT inputCon;
 	CRmlInputReceiver inputReceiver;
@@ -271,6 +274,7 @@ static bool CanProcessInput()
 	// A capture only has meaning while RmlUi is receiving the pointer. Do not
 	// retain one across /hideinterface and later redirect an unrelated move.
 	CancelPointerCapture();
+	state->pointer.Forget();
 	return false;
 }
 
@@ -288,8 +292,7 @@ static void SetWindowSize(int x, int y)
 
 // Calls `serve` for every active context in its owner's scope, front to back, until it returns
 // true. By index: what is served runs module code, which may create contexts or change their order.
-template<typename Serve>
-static void ForActiveContexts(Serve&& serve)
+static void ForActiveContexts(const std::function<bool(Rml::Context*)>& serve)
 {
 	for (size_t i = 0; i < state->contexts.size(); ++i) {
 		Rml::Context* context = state->contexts[i];
@@ -552,11 +555,7 @@ void RmlGui::SetInputSuspended(bool suspended)
 	if (suspended) {
 		CancelPointerCapture();
 		// a press or drag ends here, over no element: no click and no drop
-		ForActiveContexts([](Rml::Context* context) {
-			context->ProcessMouseLeave();
-			context->ProcessMouseButtonUp(0, 0);
-			return false;
-		});
+		state->pointer.Cancel();
 		state->inputReceiver.setActive(false);
 		state->input_suspended = true;
 		return;
@@ -1002,10 +1001,10 @@ void RmlGui::RenderFrame()
 			glGenQueries(3, queries);
 		glBeginQuery(GL_TIME_ELAPSED, queries[frame % 3]);
 	}
-	// For game shaders that follow the pointer, wherever its events went.
-	int pointer_x = 0, pointer_y = 0;
-	SDL_GetMouseState(&pointer_x, &pointer_y);
-	state->render_interface.SetPointer(pointer_x, pointer_y);
+	// For game shaders that follow the pointer, wherever its events went: where the engine has it, as
+	// the contexts' input does.
+	if (mouse != nullptr)
+		state->render_interface.SetPointer(mouse->lastx, mouse->lasty);
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
 	for (size_t i = state->contexts.size(); i-- > 0; ) {
@@ -1043,17 +1042,6 @@ void RmlGui::PresentFrame()
 	RMLUI_FrameMark;
 }
 
-// The point a context hit-tests: bent through its `glsl` filters with a barrel, so a click lands on
-// what the bent picture shows there (RmlUi_GameShaders.h). None where it cannot be given the
-// pointer: the pointer is then taken off the context.
-static std::optional<Rml::Vector2i> PointerIn(Rml::Context* context, int x, int y)
-{
-	const std::optional<Rml::Vector2i> point = RmlGui::MapPointerThroughFilters(context, {x, y});
-	if (!point)
-		context->ProcessMouseLeave();
-	return point;
-}
-
 /*
   Return true if the event was handled by rmlui
 */
@@ -1074,14 +1062,7 @@ bool RmlGui::ProcessMouseMove(int x, int y, int dx, int dy, int button)
 		state->inputReceiver.setActive(true);
 		return true;
 	}
-	bool result = false;
-	ForActiveContexts([&](Rml::Context* context) {
-		if (const auto point = PointerIn(context, x, y))
-			result |= !RmlSDLRecoil::EventMouseMove(context, point->x, point->y);
-		else
-			result |= context->IsMouseInteracting(); // pressed on before
-		return result;
-	});
+	const bool result = state->pointer.Move({x, y}, RmlSDLRecoil::GetKeyModifierState());
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1099,26 +1080,10 @@ bool RmlGui::ProcessMousePress(int x, int y, int button)
 	// new gesture so its application cannot remain in a dragging state.
 	CancelPointerCapture();
 
-	bool result = false;
-	ForActiveContexts([&](Rml::Context* context) {
-		bool handled = false;
-
-		if (!result) {
-			const auto point = PointerIn(context, x, y);
-			handled = point && !RmlSDLRecoil::EventMousePress(context, point->x, point->y, button);
-			result |= handled;
-		}
-
-		if (!handled) {
-			Rml::Element* el = context->GetFocusElement();
-			if (el) {
-				el->Blur();
-			}
-		} else if (state->debug_host_context && state->debug_host_context != context) {
-			state->clicked_context = context;
-		}
-		return false;
-	});
+	Rml::Context* taken = state->pointer.Press({x, y}, RmlSDLRecoil::ConvertMouseButton(button), RmlSDLRecoil::GetKeyModifierState());
+	const bool result = taken != nullptr;
+	if (result && state->debug_host_context && state->debug_host_context != taken)
+		state->clicked_context = taken;
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1156,14 +1121,7 @@ bool RmlGui::ProcessMouseRelease(int x, int y, int button)
 	if (ProcessPointerCaptureRelease(x, y, button)) {
 		return true;
 	}
-	bool result = false;
-	ForActiveContexts([&](Rml::Context* context) {
-		if (const auto point = PointerIn(context, x, y))
-			result |= !RmlSDLRecoil::EventMouseRelease(context, point->x, point->y, button);
-		else
-			result |= !context->ProcessMouseButtonUp(RmlSDLRecoil::ConvertMouseButton(button), RmlSDLRecoil::GetKeyModifierState());
-		return result;
-	});
+	const bool result = state->pointer.Release({x, y}, RmlSDLRecoil::ConvertMouseButton(button), RmlSDLRecoil::GetKeyModifierState());
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1176,11 +1134,7 @@ bool RmlGui::ProcessMouseWheel(float delta)
 	if (!CanProcessInput()) {
 		return false;
 	}
-	bool result = false;
-	ForActiveContexts([&](Rml::Context* context) {
-		result |= !RmlSDLRecoil::EventMouseWheel(context, delta);
-		return result;
-	});
+	const bool result = state->pointer.Wheel(-delta, RmlSDLRecoil::GetKeyModifierState());
 	state->inputReceiver.setActive(result);
 	return result;
 }

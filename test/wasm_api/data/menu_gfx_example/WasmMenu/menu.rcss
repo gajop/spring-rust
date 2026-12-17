@@ -27,6 +27,11 @@ body.live { background-color: transparent; }
 	position: absolute; left: 40%; top: 30%; width: 25%; height: 40%;
 	decorator: glsl("WasmMenu/shaders/panel.glsl" #1e3a5c #7fd0ff 6 1.5);
 }
+/* A list cut off at its box, drawn right before the bent panel: that one is not cut off with it. */
+#news {
+	position: absolute; left: 8%; top: 74%; width: 25%; height: 60px; line-height: 26px;
+	overflow: hidden; background-color: #1a2530;
+}
 /* The same shader in other colours, its picture bent by a filter of its own inside the body's. */
 #light {
 	position: absolute; left: 8%; top: 30%; width: 25%; height: 40%;

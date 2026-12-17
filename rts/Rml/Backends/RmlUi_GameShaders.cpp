@@ -178,6 +178,7 @@ struct Barrel {
 	const Rml::Filter* filter;
 	Rml::Element* element;
 	Rml::Vector2f k;
+	Rml::Rectanglei drawn = Rml::Rectanglei::MakeInvalid(); // PictureDrawn: anywhere until then
 };
 std::vector<Barrel> barrels;
 
@@ -334,9 +335,10 @@ Rml::SharedPtr<Rml::Filter> GameShaderFilterInstancer::InstanceFilter(const Rml:
 
 namespace {
 
-bool HasBarrel(const Rml::Element* element)
+const Barrel* FindBarrel(const Rml::Element* element)
 {
-	return std::any_of(barrels.begin(), barrels.end(), [element](const Barrel& entry) { return entry.element == element; });
+	const auto entry = std::find_if(barrels.begin(), barrels.end(), [element](const Barrel& entry) { return entry.element == element; });
+	return entry != barrels.end() ? &*entry : nullptr;
 }
 
 // The element around this one, or with `self` this one, whose picture is bent; null if none is.
@@ -344,7 +346,7 @@ const Rml::Element* BentAround(const Rml::Element* element, bool self)
 {
 	if (!self)
 		element = element->GetParentNode();
-	while (element != nullptr && !HasBarrel(element))
+	while (element != nullptr && FindBarrel(element) == nullptr)
 		element = element->GetParentNode();
 	return element;
 }
@@ -356,12 +358,11 @@ bool IsInside(const Rml::Element* element, const Rml::Element* ancestor)
 	return element != nullptr;
 }
 
-// Whether a filtered element's picture is drawn at `point`: RmlUi draws it over the box around its
-// border box as transformed, so what overflows that is not seen.
-bool PictureCovers(Rml::Element* element, Rml::Vector2f point)
+// Whether the bent picture of an element is drawn at `point`, its edges in as RmlUi hits an element.
+bool PictureCovers(const Barrel& picture, Rml::Vector2f point)
 {
-	Rml::Rectanglef bounds;
-	return !Rml::ElementUtilities::GetBoundingBox(bounds, element, Rml::BoxArea::Border) || bounds.Contains(point);
+	const Rml::Rectanglef drawn = Rml::Rectanglef(picture.drawn);
+	return !picture.drawn.Valid() || drawn.Contains(point);
 }
 
 // The point of the element's content that shows at `point` of its picture, through all its barrels:
@@ -378,6 +379,14 @@ Rml::Vector2f Bend(Rml::Element* element, Rml::Vector2f point)
 }
 
 } // namespace
+
+void PictureDrawn(const Rml::Element* element, Rml::Rectanglei region)
+{
+	for (Barrel& entry: barrels) {
+		if (entry.element == element)
+			entry.drawn = region;
+	}
+}
 
 Rml::Rectanglei BarrelReads(Rml::Rectanglei region, Rml::Vector2f origin, Rml::Vector2f size, Rml::Vector2f k)
 {
@@ -547,10 +556,10 @@ Seen SeenIn(const Rml::Context* context, Rml::Element* stacking_context, Rml::Ve
 				return {element, point};
 			continue;
 		}
-		const bool bent = HasBarrel(element);
-		if (bent && (!PictureCovers(element, point) || ClippedAt(element, point)))
+		const Barrel* bent = FindBarrel(element);
+		if (bent != nullptr && !PictureCovers(*bent, point))
 			continue;
-		const Seen seen = SeenIn(context, element, bent ? Bend(element, point) : point);
+		const Seen seen = SeenIn(context, element, bent != nullptr ? Bend(element, point) : point);
 		if (seen.element != nullptr)
 			return seen;
 	}
@@ -594,8 +603,8 @@ Rml::Vector2f PointerInside(const Rml::Element* element, bool in_own_picture, Rm
 	if (bent == nullptr)
 		return point;
 	point = PointerInside(bent, false, point);
-	const auto entry = std::find_if(barrels.begin(), barrels.end(), [bent](const Barrel& entry) { return entry.element == bent; });
-	return PictureCovers(entry->element, point) ? Bend(entry->element, point) : point;
+	const Barrel* picture = FindBarrel(bent);
+	return PictureCovers(*picture, point) ? Bend(picture->element, point) : point;
 }
 
 Rml::Vector2f PointerOn(const Rml::Element* element, Rml::Vector2f point)

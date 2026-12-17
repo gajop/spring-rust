@@ -89,15 +89,21 @@ inline Rml::Vector2f BarrelSource(Rml::Vector2f local, Rml::Vector2f size, Rml::
 // The window pixels a shader with barrel `k` on the box at `origin` reads to draw `region`.
 Rml::Rectanglei BarrelReads(Rml::Rectanglei region, Rml::Vector2f origin, Rml::Vector2f size, Rml::Vector2f k);
 
+// Says where the renderer drew an element's filtered picture, in the pixels the picture is drawn to:
+// the whole of what RmlUi has it draw (the box with its outer shadow and what the filters add around
+// it, less what is cut off; anywhere if that is no valid rectangle). The pointer finds a bent
+// picture there and nowhere else.
+void PictureDrawn(const Rml::Element* element, Rml::Rectanglei region);
+
 // The element seen at a point of the window: the topmost one that takes the pointer, each filtered
-// element showing its content bent by its barrels, within its picture.
+// element showing its content bent by its barrels, where its picture is drawn.
 Rml::Element* ElementSeenAt(const Rml::Context* context, Rml::Vector2f window_point);
 
 // The point to hit-test `context` at for a pointer at `window_point`, so that RmlUi finds the
 // element seen there. None where RmlUi cannot be led to it: it takes a
 // point of the flat layout, and there something lies over the element that is not seen over it (or,
-// with nothing seen, something lies). The context then has no pointer over it. The point itself in a
-// context without barrels.
+// with nothing seen, something lies). `PointerDispatch` (RmlUi_PointerDispatch.h) then keeps the
+// pointer off the context. The point itself in a context without barrels.
 std::optional<Rml::Vector2i> MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2i window_point);
 
 // The pointer as a shader drawn in `element` sees it: bent by the barrels of the elements around it

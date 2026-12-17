@@ -70,14 +70,20 @@ inside the element is bent: a panel beside or over it is not. A filter that fail
 nothing, and neither does a `barrel` on a `backdrop-filter`.
 
 The pointer goes to the topmost element seen under it, in RmlUi's drawing order, that does not let
-it through (`pointer-events: none`). A filtered element shows its content bent, and only within its
-border box: what overflows that is not drawn, so it is not hit.
+it through (`pointer-events: none`). An element with a `barrel` shows its content bent, and is hit
+exactly where its picture is drawn: its border box, widened by an outer `box-shadow` and by the blur
+of its filters (three times a `glsl` filter's blur length), less what is cut off around it. Content
+that overflows further is neither drawn nor hit.
 
 One case is out of reach. RmlUi is given a point of the flat, unbent layout, so an element that is
 seen gets no clicks where another lies over it in the flat layout but is not seen there: a panel
 beside the pointer that covers the bent point, or a control of a bent panel whose picture is
-elsewhere. The pointer is then over nothing in that context, never over the wrong element. Keep
-controls clear of the places others are bent from, or put them in one bent element.
+elsewhere. The pointer is then over the interface but over none of its elements, never over the
+wrong one: a press there does nothing, and it, the moves until it is let go, its release and the
+wheel go to no other context, to the menu module or to the map. (Where the context shows nothing,
+they do.) A press or drag begun elsewhere waits while the pointer is there and goes on when it
+leaves; let go there, it ends without a click and without a drop (`dragout` and `dragend`, no
+`dragdrop`). Keep controls clear of the places others are bent from, or put them in one bent element.
 
 `u_pointer` is bent by the barrels of the elements around the shader's; a decorator's also by its
 own element's. In a decorator it is in the element's own coordinates, with the transforms of the

@@ -7,6 +7,7 @@
 	<button id="corner">Corner</button>
 	<button id="live">Live game</button>
 	<p id="title">Distance field</p>
+	<div id="news">News one<br/>News two<br/>News three</div>
 	<div id="light"/>
 	<div id="panel"/>
 	<div id="view"><texture id="target" flip="y"/></div>

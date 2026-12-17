@@ -2016,34 +2016,27 @@ void RenderInterface_GL3_Recoil::BlitLayerToPostprocessPrimary(Rml::LayerHandle 
 					  GL_COLOR_BUFFER_BIT, GL_NEAREST);
 }
 
-// The same for a region wider than was drawn in: transparent where the layer holds nothing of this frame.
+// The same for a region wider than the scissor, which takes the region.
 void RenderInterface_GL3_Recoil::BlitLayerToPostprocessPrimary(Rml::LayerHandle layer_handle, Rml::Rectanglei region)
 {
 	SetScissor(region);
-	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetPostprocessPrimary().framebuffer);
-	glClear(GL_COLOR_BUFFER_BIT);
-
-	// The first layer is cleared whole.
-	const Rml::Rectanglei cleared =
-		(layer_handle > 0 && layer_handle < layer_cleared.size()) ? layer_cleared[layer_handle] : Rml::Rectanglei::MakeInvalid();
-	if (cleared.Valid()) {
-		const Rml::Rectanglei drawn = region.Intersect(cleared);
-		if (!drawn.Valid() || drawn.Width() <= 0 || drawn.Height() <= 0)
-			return;
-		SetScissor(drawn);
-	}
 	BlitLayerToPostprocessPrimary(layer_handle);
-	SetScissor(region);
 }
 
-// What the filters read of their input to draw `region`: more than that for one with a barrel.
+// What the filters read of their input to draw `region`: more than that for one with a barrel, whose
+// picture the pointer then finds in `region`.
 static Rml::Rectanglei FilterReads(Rml::Span<const Rml::CompiledFilterHandle> filter_handles, Rml::Rectanglei region, Rml::Vector2i viewport)
 {
 	const Rml::Rectanglei drawn = region;
 	for (size_t i = filter_handles.size(); i > 0; --i) {
 		const GameShaderValues& game = reinterpret_cast<const CompiledFilter*>(filter_handles[i - 1])->game;
 		Rml::Element* element = game.element.get();
-		if (element != nullptr && game.barrel != Rml::Vector2f(0.f))
+		if (element == nullptr)
+			continue;
+		// A barrel of 0 0 bends nothing, and is still where the pointer finds the picture.
+		if (!game.backdrop)
+			RmlGui::PictureDrawn(element, drawn);
+		if (region.Valid() && game.barrel != Rml::Vector2f(0.f))
 			region = RmlGui::BarrelReads(region, element->GetAbsoluteOffset(Rml::BoxArea::Border),
 				element->GetBox().GetSize(Rml::BoxArea::Border), game.barrel);
 	}
@@ -2227,9 +2220,12 @@ Rml::LayerHandle RenderInterface_GL3_Recoil::PushLayer()
 	damage_all = true;
 
 	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetLayer(layer_handle).framebuffer);
+	// Whole: the scissor here is still that of what was drawn before, not of what this layer is for.
+	if (scissor_state.Valid())
+		glDisable(GL_SCISSOR_TEST);
 	glClear(GL_COLOR_BUFFER_BIT);
-	layer_cleared.resize(std::max(layer_cleared.size(), size_t(layer_handle) + 1), Rml::Rectanglei::MakeInvalid());
-	layer_cleared[layer_handle] = scissor_state;
+	if (scissor_state.Valid())
+		glEnable(GL_SCISSOR_TEST);
 
 	return layer_handle;
 }
@@ -2246,7 +2242,7 @@ void RenderInterface_GL3_Recoil::CompositeLayers(Rml::LayerHandle source_handle,
 	// applied, because we need to resolve the multi-sampled framebuffer in any case.
 	// @performance If we have BlendMode::Replace and no filters or mask then we can just blit directly to the destination.
 	const Rml::Rectanglei drawn = scissor_state;
-	const Rml::Rectanglei read = drawn.Valid() ? FilterReads(filters, drawn, {viewport_width, viewport_height}) : drawn;
+	const Rml::Rectanglei read = FilterReads(filters, drawn, {viewport_width, viewport_height});
 	if (read == drawn)
 		BlitLayerToPostprocessPrimary(source_handle);
 	else

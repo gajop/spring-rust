@@ -910,6 +910,7 @@ if (PNG_FOUND AND ZLIB_FOUND)
 	set(test_src
 			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rml/TestGameShaders.cpp"
 			"${ENGINE_SOURCE_DIR}/Rml/Backends/RmlUi_GameShaders.cpp"
+			"${ENGINE_SOURCE_DIR}/Rml/Backends/RmlUi_PointerDispatch.cpp"
 			${test_Common_sources}
 		)
 	set(test_libs
