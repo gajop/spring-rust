@@ -26,6 +26,7 @@
 #include "Rendering/GL/FBO.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/RenderBuffers.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/ModelPieceBatch.h"
 #include "Rendering/Shaders/Shader.h"
@@ -91,7 +92,7 @@ private:
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
-CONFIG(float, ProjectileModelMinPixels).defaultValue(0.0f).minimumValue(0.0f).description("Projectiles drawn as 3D models (missiles, thrown pieces) whose draw radius covers fewer pixels on screen than this are not drawn as models, nor into the shadow map; 0 draws all of them. A model a pixel or two across costs a draw's vertex work and reads as nothing; a game whose shots carry other visuals (trails, sprites, tracers) can let those stand in at that size. Read every frame.");
+CONFIG(float, ProjectileModelMinPixels).defaultValue(0.0f).minimumValue(0.0f).description("Projectiles drawn as 3D models (missiles, thrown pieces) whose model radius covers fewer pixels on screen than this are not drawn as models in any pass, nor into the shadow map; 0 draws all of them. Projectiles a script draws (DrawProjectile) are left to it. A model a pixel or two across costs a draw's vertex work and reads as nothing; a game whose shots carry other visuals (trails, sprites, tracers) can let those stand in at that size. Read every frame.");
 CONFIG(bool, ProjectileDrawThreadedFill).defaultValue(true).safemodeValue(false).description("Generate alpha-particle geometry on the ThreadPool workers instead of the render thread. Draw order is preserved; the few particle types whose Draw is not thread-safe stay on the render thread.");
 CONFIG(bool, ProjectileDrawReuseWaterPasses).defaultValue(true).safemodeValue(false).description("When water is visible, reuse the below-water pass' alpha particle geometry for the above-water pass instead of regenerating and re-uploading it. The two passes contain identical geometry by construction; disable to force a full refill per pass.");
 
@@ -663,17 +664,21 @@ struct ProjectileCulling {
 	// radius over its depth from the player camera is below it is too small to draw (0: off).
 	float modelMinRadiusPerDepth;
 
+	// `model`: the projectile's 3D model, if it has one; `luaDraw`: drawn by a script's callback.
 	template<typename SetSortDist>
-	uint8_t Flags(const float3& drawPos, float drawRadius, bool hasModel, bool piece, bool castShadow, SetSortDist&& setSortDist) const
+	uint8_t Flags(const float3& drawPos, float drawRadius, const S3DModel* model, bool luaDraw, bool piece, bool castShadow, SetSortDist&& setSortDist) const
 	{
+		const bool hasModel = model != nullptr;
 		uint8_t flags = DrawFlags::SO_DRICON_FLAG; //reuse as a minimap draw indication
 
 		if (!worldDrawBounds::Contains(drawPos))
 			return flags;
 
-		// Too small on screen to draw as a model: no model pass and no shadow (pieces keep their fire).
-		const bool tinyModel = hasModel && modelMinRadiusPerDepth > 0.0f &&
-			drawRadius < modelMinRadiusPerDepth * std::max(camPlayer->ProjectedDistance(drawPos), 0.0f);
+		// Its model too small on screen to draw (by the model's own radius, not the effect's draw
+		// radius): no model in any pass, nor its shadow. A piece keeps its fire; a script-drawn
+		// projectile is the script's to draw.
+		const bool tinyModel = hasModel && !luaDraw && modelMinRadiusPerDepth > 0.0f &&
+			model->radius < modelMinRadiusPerDepth * std::max(camPlayer->ProjectedDistance(drawPos), 0.0f);
 
 		if (camPlayer->InView(drawPos, drawRadius)) {
 			setSortDist(CCamera::CAMTYPE_PLAYER, camPlayer->ProjectedDistance(drawPos));
@@ -683,7 +688,7 @@ struct ProjectileCulling {
 			else if (!tinyModel)
 				flags |= DrawFlags::SO_OPAQUE_FLAG;
 
-			if (drawPos.y - drawRadius < 0.0f)
+			if (drawPos.y - drawRadius < 0.0f && (!tinyModel || piece))
 				flags |= DrawFlags::SO_REFRAC_FLAG;
 
 			// Special case of piece projectile, since it has a model and fire particle
@@ -691,20 +696,22 @@ struct ProjectileCulling {
 				flags |= DrawFlags::SO_ALPHAF_FLAG;
 		}
 
-		if (drawReflPass && (hasModel || drawRadius >= reflMinRadius) && camUWRefl->InView(drawPos, drawRadius)) {
+		if (drawReflPass && (hasModel || drawRadius >= reflMinRadius) && (!tinyModel || piece) && camUWRefl->InView(drawPos, drawRadius)) {
 			setSortDist(CCamera::CAMTYPE_UWREFL, camUWRefl->ProjectedDistance(drawPos));
 
 			if (CModelDrawerHelper::ObjectVisibleReflection(drawPos, camUWRefl->GetPos(), drawRadius))
 				flags |= DrawFlags::SO_REFLEC_FLAG;
 		}
 
-		if (drawShadowPass && castShadow && !tinyModel && camShadow->InView(drawPos, drawRadius)) {
+		if (drawShadowPass && castShadow && (!tinyModel || piece) && camShadow->InView(drawPos, drawRadius)) {
 			setSortDist(CCamera::CAMTYPE_SHADOW, camShadow->ProjectedDistance(drawPos));
 
-			if unlikely(hasModel)
-				flags |= DrawFlags::SO_SHOPAQ_FLAG;
-			else
+			if unlikely(hasModel) {
+				if (!tinyModel)
+					flags |= DrawFlags::SO_SHOPAQ_FLAG;
+			} else {
 				flags |= DrawFlags::SO_SHTRAN_FLAG;
+			}
 
 			// Special case of piece projectile, since it has a model and fire particle
 			if (piece)
@@ -771,7 +778,7 @@ void CProjectileDrawer::UpdateDrawFlags()
 		if (!CanDrawProjectile(p, p->GetAllyteamID()))
 			return;
 
-		p->drawFlag = culling.Flags(p->drawPos, p->GetDrawRadius(), p->model != nullptr, p->piece, p->castShadow,
+		p->drawFlag = culling.Flags(p->drawPos, p->GetDrawRadius(), p->model, p->luaDraw, p->piece, p->castShadow,
 			[p](uint32_t camType, float dist) { p->SetSortDist(camType, dist); });
 	});
 
@@ -842,7 +849,7 @@ void CProjectileDrawer::UpdateRecordDrawFlags(const SimRenderBridge::RenderSnaps
 		auto& sortDist = recordSortDist[i];
 		const float sortDistOffset = record.sortDistOffset;
 		const float drawRadius = (copy != nullptr) ? copy->GetDrawRadius() : record.drawRadius;
-		drawFlag = culling.Flags(drawPos, drawRadius, record.model != nullptr, record.Has(Flag::Piece), record.Has(Flag::CastShadow),
+		drawFlag = culling.Flags(drawPos, drawRadius, record.model, record.Has(Flag::LuaDraw), record.Has(Flag::Piece), record.Has(Flag::CastShadow),
 			[&sortDist, sortDistOffset](uint32_t camType, float dist) { sortDist[camType] = dist + sortDistOffset; });
 	}, 256);
 
