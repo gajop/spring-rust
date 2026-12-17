@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "LuaVFSDownload.h"
+#include "DownloadQueue.h"
 #include "System/SafeUtil.h"
 #include "System/EventHandler.h"
 #include "System/Platform/Threading.h" // Is{Main,GameLoad}Thread
@@ -12,6 +13,7 @@
 #include "LuaInclude.h"
 #include "LuaUtils.h"
 
+#include <atomic>
 #include <deque>
 #include <memory>
 
@@ -69,32 +71,10 @@ struct DownloadItem {
 };
 
 
-struct DownloadQueue {
-public:
-	DownloadQueue() = default;
-	~DownloadQueue() { Join(); }
-
-	void Pump();
-	void Push(const DownloadItem& downloadItem);
-	void Join();
-
-	bool Remove(int id);
-
-private:
-	std::deque<DownloadItem> queue;
-	spring::mutex mutex;
-	spring::thread thread;
-
-	bool breakLoop = false;
-};
-
-
-static DownloadQueue downloadQueue;
-
 static std::deque< std::shared_ptr<DLEvent> > dlEventQueue;
 static spring::mutex dlEventQueueMutex;
 
-static int queueIDCount = -1;
+static std::atomic<int> queueIDCount = -1;
 static int currentDownloadID = -1;
 
 
@@ -162,97 +142,21 @@ static int StartDownloadJob(int id, const std::string& filename, DownloadEnum::C
 
 
 
-void DownloadQueue::Join()
+static void RunDownload(const DownloadItem& downloadItem)
 {
-	breakLoop = true;
+	if (downloadItem.filename.empty())
+		return;
 
-	if (thread.joinable())
-		thread.join();
+	const int result = StartDownloadJob(downloadItem.id, downloadItem.filename, downloadItem.cat);
 
-	breakLoop = false;
-}
-
-__FORCE_ALIGN_STACK__
-void DownloadQueue::Pump()
-{
-	while (!breakLoop) {
-		DownloadItem downloadItem;
-		{
-			std::lock_guard<spring::mutex> lck(mutex);
-			assert(!queue.empty());
-			downloadItem = queue.front();
-		}
-
-		const std::string& filename = downloadItem.filename;
-
-		if (!filename.empty()) {
-			const int result = StartDownloadJob(downloadItem.id, filename, downloadItem.cat);
-
-			if (result == 0) {
-				QueueDownloadFinished(downloadItem.id);
-			} else {
-				QueueDownloadFailed(downloadItem.id, result);
-			}
-		}
-
-		{
-			std::lock_guard<spring::mutex> lck(mutex);
-			queue.pop_front();
-
-			if (queue.empty())
-				break;
-		}
+	if (result == 0) {
+		QueueDownloadFinished(downloadItem.id);
+	} else {
+		QueueDownloadFailed(downloadItem.id, result);
 	}
 }
 
-void DownloadQueue::Push(const DownloadItem& downloadItem)
-{
-	std::unique_lock<spring::mutex> lck(mutex);
-
-	if (queue.empty()) {
-		// keep only one concurrent download-thread
-		if (thread.joinable()) {
-			lck.unlock();
-			thread.join();
-			lck.lock();
-		}
-
-		// mutex is still locked, thread will block if it gets
-		// to queue.front() before we get to queue.push_back()
-		thread = spring::thread(&DownloadQueue::Pump, this);
-	}
-
-	queue.push_back(downloadItem);
-}
-
-bool DownloadQueue::Remove(int id)
-{
-	std::unique_lock<spring::mutex> lck(mutex);
-
-	for (auto it = queue.begin(); it != queue.end(); ++it) {
-		if (it->id != id)
-			continue;
-
-		if (it == queue.begin()) {
-			SetAbortDownloads(true);
-			lck.unlock();
-			Join();
-			lck.lock();
-			SetAbortDownloads(false);
-
-			thread = spring::thread(&DownloadQueue::Pump, this);
-		} else {
-			queue.erase(it);
-		}
-
-		return true;
-	}
-
-	return false;
-}
-
-
-
+static DownloadQueue<DownloadItem> downloadQueue(RunDownload, [](bool abort) { SetAbortDownloads(abort); });
 
 
 
@@ -356,9 +260,9 @@ bool LuaVFSDownload::QueueArchiveDownload(const std::string& filename, const std
 	// a Lua UI has requested the downloader.
 	(void)luaVFSDownload;
 
-	queueIDCount++;
-	downloadQueue.Push(DownloadItem(queueIDCount, filename, cat));
-	eventHandler.DownloadQueued(queueIDCount, filename, categoryStr);
+	const int id = ++queueIDCount;
+	downloadQueue.Push(DownloadItem(id, filename, cat));
+	eventHandler.DownloadQueued(id, filename, categoryStr);
 	return true;
 }
 
