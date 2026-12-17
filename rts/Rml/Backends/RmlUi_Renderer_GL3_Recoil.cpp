@@ -1669,6 +1669,7 @@ struct GameShaderValues
 	float dp = 1.0f;
 	Rml::Vector2f dimensions;
 	const RmlGui::GameShaderLive* live = nullptr;
+	bool reads_pointer = false;
 	// The element it draws in: where the pointer is bent, and a filter's u_rect (its border box).
 	Rml::ObserverPtr<Rml::Element> element;
 	// A filter's.
@@ -1916,6 +1917,7 @@ RenderInterface_GL3_Recoil::CompileShader(const Rml::String& name, const Rml::Di
 			return {};
 		shader.type = CompiledShaderType::Game;
 		ReadGameShaderValues(shader.game, parameters);
+		shader.game.reads_pointer = glGetUniformLocation(shader.game.program->GetObjID(), "u_pointer") >= 0;
 	}
 
 	if (shader.type != CompiledShaderType::Invalid)
@@ -1980,8 +1982,8 @@ void RenderInterface_GL3_Recoil::RenderShader(Rml::CompiledShaderHandle shader_h
 			program->SetUniform(Uniform::Translate, translation.x, translation.y);
 			const Rml::Vector2f origin = translation + geometry->lo;
 			const Rml::Element* element = shader.game.element.get();
-			SetGameShaderUniforms(program, shader.game, shader.game.dimensions,
-				(element ? RmlGui::PointerInside(element, true, pointer) : pointer) - origin);
+			const Rml::Vector2f at = element && shader.game.reads_pointer ? RmlGui::PointerOn(element, pointer) : pointer;
+			SetGameShaderUniforms(program, shader.game, shader.game.dimensions, at - origin);
 
 			geometry->vao->Bind();
 			RenderProfile::AddDraw(GL_TRIANGLES, geometry->num_indices);

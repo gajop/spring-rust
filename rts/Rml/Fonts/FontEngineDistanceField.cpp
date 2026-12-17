@@ -451,6 +451,10 @@ struct FontEngineDistanceField::Impl {
 			FT_Load_Glyph(ft, index, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0 ||
 			FT_Render_Glyph(ft->glyph, FT_RENDER_MODE_NORMAL) != 0)
 			return false;
+		// Before version 2.9 FreeType gives a variable font's unscaled advance in its default weight,
+		// unless the font has an HVAR table. The scaled one, in 1/64 pixel, is always of the instance.
+		if (face.instance != 0)
+			glyph.advance = float(ft->glyph->metrics.horiAdvance) * face.units_per_em / float(64 * EM_TEXELS * SUPERSAMPLE);
 		const FT_Bitmap& bitmap = ft->glyph->bitmap;
 		if (bitmap.width == 0 || bitmap.rows == 0)
 			return true;

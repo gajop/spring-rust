@@ -187,7 +187,7 @@ struct Fixture
 		return int(vertices / 4);
 	}
 
-	int Width(Rml::FontFaceHandle handle) { return fonts.GetStringWidth(handle, "Ship Game", Rml::TextShapingContext{language}); }
+	int Width(Rml::FontFaceHandle handle) { return fonts.GetStringWidth(handle, "Some Text", Rml::TextShapingContext{language}); }
 };
 
 // An effect from the instancer RCSS would use, with its defaults (outline: 1px white).
@@ -560,11 +560,15 @@ TEST_CASE("A face is matched by the font it was loaded from, not by what is at i
 #ifdef __GLIBC__
 TEST_CASE("Loading the same fonts for each match takes no more memory")
 {
-	const auto rendering = GENERATE(RmlGui::FontRendering::PerFace, RmlGui::FontRendering::DistanceField);
-	Fixture f(rendering);
+	const auto rendering = GENERATE(RmlGui::FontRendering::PerFace, RmlGui::FontRendering::DistanceField, RmlGui::FontRendering::Bitmap);
+	const bool drawable = GENERATE(true, false); // a renderer that can draw distance fields
+	CAPTURE(int(rendering), drawable);
+	Rml::TextureHandle last = 0;
+	Fixture f(rendering, drawable ? RmlGui::DistanceFieldTextureMaker([&last](auto&&...) { return ++last; }) : RmlGui::DistanceFieldTextureMaker());
+	const bool loads = drawable || rendering == RmlGui::FontRendering::Bitmap;
 	const auto Match = [&] {
-		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
-		REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto, true));
+		REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true) == loads);
+		REQUIRE(f.fonts.LoadFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto, true) == loads);
 		REQUIRE(f.fonts.LoadFontFace(LATO_ITALIC, 0, false, Rml::Style::FontWeight::Auto));
 		REQUIRE(f.fonts.LoadFontFace(FREE_SANS, 0, true, Rml::Style::FontWeight::Auto));
 		f.Show("font-family: FreeSans;", "match");
@@ -633,6 +637,29 @@ TEST_CASE("A variable font is drawn in the weight asked for")
 		CHECK_FALSE(f.fonts.LoadFace(VARIABLE, 0, false, Rml::Style::FontWeight(500), true));
 		CHECK(f.Handle("variable", Style::Normal, 500) == 0);
 	}
+}
+
+TEST_CASE("A variable font without a table of advances is spaced as it is drawn")
+{
+	std::vector<Rml::byte> font;
+	{
+		PathFiles disk;
+		const Rml::FileHandle file = disk.Open(VARIABLE);
+		REQUIRE(file);
+		font.resize(disk.Length(file));
+		REQUIRE(disk.Read(font.data(), font.size(), file) == font.size());
+		disk.Close(file);
+	}
+	const std::string tag = "HVAR";
+	const auto table = std::search(font.begin(), font.end(), tag.begin(), tag.end());
+	REQUIRE(table != font.end());
+	table[3] = 'S'; // a table nobody reads; they stay in order
+
+	Fixture f(RmlGui::FontRendering::DistanceField);
+	REQUIRE(f.fonts.LoadFontFace({font.data(), font.size()}, 0, "spaced", Rml::Style::FontStyle::Normal, Rml::Style::FontWeight::Auto, false));
+	const Rml::TextShapingContext shaping{f.language};
+	CHECK(f.fonts.GetStringWidth(f.Handle("spaced", Rml::Style::FontStyle::Normal, 400), "AAAA", shaping) == 40);
+	CHECK(f.fonts.GetStringWidth(f.Handle("spaced", Rml::Style::FontStyle::Normal, 700), "AAAA", shaping) == 80);
 }
 
 TEST_CASE("A variable font's bitmap weights are matched beside a distance-field face")

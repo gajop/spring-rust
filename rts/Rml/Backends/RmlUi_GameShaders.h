@@ -8,6 +8,7 @@
 #include <RmlUi/Core/Types.h>
 
 #include <array>
+#include <optional>
 
 // A game's own GLSL fragment shaders on RmlUi elements, read from the game's (or menu's) archive:
 //
@@ -88,13 +89,26 @@ inline Rml::Vector2f BarrelSource(Rml::Vector2f local, Rml::Vector2f size, Rml::
 // The window pixels a shader with barrel `k` on the box at `origin` reads to draw `region`.
 Rml::Rectanglei BarrelReads(Rml::Rectanglei region, Rml::Vector2f origin, Rml::Vector2f size, Rml::Vector2f k);
 
-// The point to hit-test `context` at for a pointer at `window_point`: bent through the barrels of
-// the picture that shows there, the outermost first. The point itself where none does.
-Rml::Vector2f MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2f window_point);
+// The element seen at a point of the window: the topmost one that takes the pointer, each filtered
+// element showing its content bent by its barrels, within its picture.
+Rml::Element* ElementSeenAt(const Rml::Context* context, Rml::Vector2f window_point);
+
+// The point to hit-test `context` at for a pointer at `window_point`, so that RmlUi finds the
+// element seen there. None where RmlUi cannot be led to it: it takes a
+// point of the flat layout, and there something lies over the element that is not seen over it (or,
+// with nothing seen, something lies). The context then has no pointer over it. The point itself in a
+// context without barrels.
+std::optional<Rml::Vector2i> MapPointerThroughFilters(const Rml::Context* context, Rml::Vector2i window_point);
 
 // The pointer as a shader drawn in `element` sees it: bent by the barrels of the elements around it
 // and, if the shader draws into the element's own picture (all but its `filter` do), its own.
 Rml::Vector2f PointerInside(const Rml::Element* element, bool in_own_picture, Rml::Vector2f window_point);
+
+// The pointer as a decorator of `element` sees it, in the flat layout its box is in: bent as above,
+// then taken back through the transforms of the element and those around it. POINTER_NOWHERE in both
+// axes where they leave the element no area (edge-on, or scaled to nothing).
+constexpr float POINTER_NOWHERE = -1.0e6f;
+Rml::Vector2f PointerOn(const Rml::Element* element, Rml::Vector2f window_point);
 
 // Registers `glsl` as a decorator and a filter; the instancers live until `ReleaseGameShaders`.
 void RegisterGameShaders();
