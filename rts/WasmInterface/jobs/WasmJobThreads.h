@@ -22,6 +22,8 @@ public:
 		// Runs the calls no thread has taken yet, then waits for those the threads took.
 		void Wait();
 		bool Finished() const;
+		// Some call no thread or waiter has taken yet.
+		bool Untaken() const;
 		// Runs one call no thread has taken yet; false when none is left.
 		bool RunOne();
 
@@ -34,9 +36,12 @@ public:
 		std::condition_variable finished;
 	};
 
+	// Throws, with none of the calls published to the threads, when it cannot publish them all.
 	static std::shared_ptr<Group> Start(int count, std::function<void(int)> work);
 	// Threads running now.
 	static int Threads();
+	// Queue entries of groups with calls no one has taken yet.
+	static int QueuedUntaken();
 	// Ends and joins the threads; the next Start makes as many as the pool then has workers.
 	// The engine calls it once every queue has drained, at reload and shutdown.
 	static void Stop();

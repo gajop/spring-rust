@@ -29,8 +29,17 @@ public:
 			}
 			// one entry per thread that can take part, each takes calls until none are left
 			entries = std::min(count, int(threads.size()));
-			for (int i = 0; i < entries; ++i)
-				queue.push_back(group);
+			// All entries or none: a group no caller holds must not reach a thread. The threads
+			// take entries only under this lock, so none has seen the ones taken back.
+			int published = 0;
+			try {
+				for (; published < entries; ++published)
+					queue.push_back(group);
+			} catch (...) {
+				for (; published > 0; --published)
+					queue.pop_back();
+				throw;
+			}
 		}
 		if (entries == 1)
 			wake.notify_one();
@@ -58,6 +67,12 @@ public:
 	{
 		std::lock_guard lock(mutex);
 		return int(threads.size());
+	}
+
+	int QueuedUntaken()
+	{
+		std::lock_guard lock(mutex);
+		return int(std::count_if(queue.begin(), queue.end(), [](const auto& group) { return group->Untaken(); }));
 	}
 
 private:
@@ -125,6 +140,11 @@ bool WasmJobThreads::Group::Finished() const
 	return done.load(std::memory_order_acquire) == count;
 }
 
+bool WasmJobThreads::Group::Untaken() const
+{
+	return next.load(std::memory_order_relaxed) < count;
+}
+
 std::shared_ptr<WasmJobThreads::Group> WasmJobThreads::Start(int count, std::function<void(int)> work)
 {
 	auto group = std::make_shared<Group>(count, std::move(work));
@@ -136,6 +156,11 @@ std::shared_ptr<WasmJobThreads::Group> WasmJobThreads::Start(int count, std::fun
 int WasmJobThreads::Threads()
 {
 	return Instance().Count();
+}
+
+int WasmJobThreads::QueuedUntaken()
+{
+	return Instance().QueuedUntaken();
 }
 
 void WasmJobThreads::Stop()

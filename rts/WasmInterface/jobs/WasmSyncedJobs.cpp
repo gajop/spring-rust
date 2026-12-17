@@ -467,7 +467,15 @@ void WasmSyncedJobs::State::Seal(Workers workers)
 					batch->results[index].bytes.size(), int(batch->exceptions[index] != nullptr));
 		};
 		if (workers == Workers::Own) {
-			bucket.own.push_back(WasmJobThreads::Start(int(batch->jobs.size()), std::move(work)));
+			// The handle's place first: once Start returns, the work is out and only the handle
+			// makes WaitBucket wait for it before the batch goes.
+			bucket.own.emplace_back();
+			try {
+				bucket.own.back() = WasmJobThreads::Start(int(batch->jobs.size()), std::move(work));
+			} catch (...) {
+				bucket.own.pop_back();
+				throw;
+			}
 			continue;
 		}
 #if defined(THREADPOOL)
