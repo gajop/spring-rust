@@ -108,56 +108,6 @@ impl<'a> ObjectRendering<'a> {
         }
     }
 
-    pub fn create_material(&self, material_type: sys::ObjectRenderingMaterialType, material: sys::ObjectMaterialDescriptor) -> Result<u32, Error> {
-        unsafe {
-            let query = sys::CreateObjectMaterialQuery {
-                materialType: material_type,
-                material,
-            };
-            let mut result = MaybeUninit::<sys::CreateObjectMaterialResult>::zeroed();
-            let func = self.api.CreateMaterial.expect("CreateMaterial function pointer must be initialized");
-            func(&query, result.as_mut_ptr());
-            let result = result.assume_init();
-            Error::result_or(result.error, {
-                result.materialHandle
-            })
-        }
-    }
-
-    pub fn set_material_handle(&self, object_type: sys::ObjectRenderingObjectType, object_id: i32, lod_level: u32, material_type: sys::ObjectRenderingMaterialType, material_handle: u32) -> Result<bool, Error> {
-        unsafe {
-            let query = sys::SetObjectMaterialHandleQuery {
-                objectType: object_type,
-                objectID: object_id,
-                lodLevel: lod_level,
-                materialType: material_type,
-                materialHandle: material_handle,
-            };
-            let mut result = MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
-            let func = self.api.SetMaterialHandle.expect("SetMaterialHandle function pointer must be initialized");
-            func(&query, result.as_mut_ptr());
-            let result = result.assume_init();
-            Error::result_or(result.error, {
-                result.success
-            })
-        }
-    }
-
-    pub fn delete_material(&self, material_handle: u32) -> Result<bool, Error> {
-        unsafe {
-            let query = sys::DeleteObjectMaterialQuery {
-                materialHandle: material_handle,
-            };
-            let mut result = MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
-            let func = self.api.DeleteMaterial.expect("DeleteMaterial function pointer must be initialized");
-            func(&query, result.as_mut_ptr());
-            let result = result.assume_init();
-            Error::result_or(result.error, {
-                result.success
-            })
-        }
-    }
-
     pub fn set_material_last_lod(&self, object_type: sys::ObjectRenderingObjectType, object_id: i32, material_type: sys::ObjectRenderingMaterialType, lod_level: u32) -> Result<bool, Error> {
         unsafe {
             let query = sys::SetObjectMaterialLastLODQuery {
@@ -266,6 +216,56 @@ impl<'a> ObjectRendering<'a> {
             };
             let mut result = MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
             let func = self.api.ClearDeferredMaterialUniform.expect("ClearDeferredMaterialUniform function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
+    pub fn create_material(&self, material_type: sys::ObjectRenderingMaterialType, material: sys::ObjectMaterialDescriptor) -> Result<u32, Error> {
+        unsafe {
+            let query = sys::CreateObjectMaterialQuery {
+                materialType: material_type,
+                material,
+            };
+            let mut result = MaybeUninit::<sys::CreateObjectMaterialResult>::zeroed();
+            let func = self.api.CreateMaterial.expect("CreateMaterial function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.materialHandle
+            })
+        }
+    }
+
+    pub fn set_material_handle(&self, object_type: sys::ObjectRenderingObjectType, object_id: i32, lod_level: u32, material_type: sys::ObjectRenderingMaterialType, material_handle: u32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::SetObjectMaterialHandleQuery {
+                objectType: object_type,
+                objectID: object_id,
+                lodLevel: lod_level,
+                materialType: material_type,
+                materialHandle: material_handle,
+            };
+            let mut result = MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+            let func = self.api.SetMaterialHandle.expect("SetMaterialHandle function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
+    pub fn delete_material(&self, material_handle: u32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::DeleteObjectMaterialQuery {
+                materialHandle: material_handle,
+            };
+            let mut result = MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+            let func = self.api.DeleteMaterial.expect("DeleteMaterial function pointer must be initialized");
             func(&query, result.as_mut_ptr());
             let result = result.assume_init();
             Error::result_or(result.error, {

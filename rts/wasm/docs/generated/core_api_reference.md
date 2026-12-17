@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1456
+- callouts: 1459
 
 ## Modules
 
@@ -63,7 +63,7 @@
 | `synced_random` | 4 |
 | `unsynced_random` | 4 |
 | `unit_rendering` | 25 |
-| `object_rendering` | 12 |
+| `object_rendering` | 15 |
 
 ## `units_query`
 
@@ -1790,6 +1790,8 @@
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `ClearDeferredMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `ClearForwardMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `CreateMaterial` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
+| `DeleteMaterial` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetLOD` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetDeferredMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
 | `SetForwardMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
@@ -1798,5 +1800,6 @@
 | `SetLODLength` | i32,i32,i32,f32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetMaterial` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
 | `SetMaterialDisplayLists` | i32,i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `SetMaterialHandle` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetMaterialLastLOD` | i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetPieceList` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |

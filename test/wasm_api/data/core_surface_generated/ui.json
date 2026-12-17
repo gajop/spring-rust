@@ -1685,7 +1685,7 @@
       ]
     }
   ],
-  "callout_count": 1220,
+  "callout_count": 1223,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -8948,6 +8948,18 @@
       "signature": "i32,i32,i32,i32,i32->i64"
     },
     {
+      "class": "variable-input-nested-adapted",
+      "function": "CreateMaterial",
+      "module": "object_rendering",
+      "signature": "i32,i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "DeleteMaterial",
+      "module": "object_rendering",
+      "signature": "i32->i64"
+    },
+    {
       "class": "fixed",
       "function": "GetLOD",
       "module": "object_rendering",
@@ -8997,6 +9009,12 @@
     },
     {
       "class": "fixed",
+      "function": "SetMaterialHandle",
+      "module": "object_rendering",
+      "signature": "i32,i32,i32,i32,i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "SetMaterialLastLOD",
       "module": "object_rendering",
       "signature": "i32,i32,i32,i32->i64"
@@ -9010,5 +9028,5 @@
   ],
   "canonical_callin_count": 92,
   "environment": "ui",
-  "surface_count": 1362
+  "surface_count": 1365
 }
