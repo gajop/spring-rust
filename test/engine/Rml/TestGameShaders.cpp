@@ -72,7 +72,11 @@ public:
 		return 1;
 	}
 	void ReleaseFilter(Rml::CompiledFilterHandle filter) override { bent.erase(filter - 1); }
-	Rml::LayerHandle PushLayer() override { return 1; }
+	Rml::LayerHandle PushLayer() override
+	{
+		layers++;
+		return 1;
+	}
 	// As the engine's: a bent picture is drawn within the scissor.
 	void CompositeLayers(Rml::LayerHandle, Rml::LayerHandle, Rml::BlendMode, Rml::Span<const Rml::CompiledFilterHandle> handles) override
 	{
@@ -90,6 +94,7 @@ public:
 	Rml::CompiledFilterHandle last_bent = 0;
 	int filters = 0;
 	int composites = 0;
+	int layers = 0;
 	Rml::Vector2f barrel;
 	void* element = nullptr;
 	float params[2] = {};
@@ -326,6 +331,31 @@ TEST_CASE("A backdrop filter that did not compile leaves the backdrop as it is")
 	// Its siblings that did compile are drawn.
 	CHECK(Composites(R"(glsl("shaders/crt.glsl"))") == none + 2);
 	CHECK(Composites(R"(glsl("shaders/broken.glsl") glsl("shaders/crt.glsl"))") == none + 2);
+}
+
+TEST_CASE("An element whose filters did not compile is drawn as without them")
+{
+	Fixture fixture;
+	fixture.render.broken = "shaders/broken.glsl";
+	Rml::Element* panel = fixture.Panel("none");
+	// The layers pushed and composited in a frame with the panel's filters: none clips what overflows it
+	// (a dropdown), which a click still reaches.
+	const auto Drawn = [&](const char* filter) {
+		panel->SetProperty("filter", filter);
+		fixture.Frame();
+		fixture.render.composites = 0;
+		fixture.render.layers = 0;
+		fixture.Frame();
+		return std::pair{fixture.render.layers, fixture.render.composites};
+	};
+	const auto none = Drawn("none");
+	CHECK(Drawn(R"(glsl("shaders/broken.glsl"))") == none);
+	CHECK(Drawn(R"(glsl("shaders/broken.glsl") glsl("shaders/broken.glsl" barrel 0.1 0.1))") == none);
+	// Its siblings that did compile are drawn, in a layer of its own.
+	const auto drawn = std::pair{none.first + 1, none.second + 1};
+	CHECK(Drawn(R"(glsl("shaders/crt.glsl"))") == drawn);
+	CHECK(Drawn(R"(glsl("shaders/broken.glsl") glsl("shaders/crt.glsl"))") == drawn);
+	CHECK(Drawn(R"(glsl("shaders/broken.glsl"))") == none);
 }
 
 TEST_CASE("A barrel bends clicks on its own picture only")
