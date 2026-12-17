@@ -679,6 +679,48 @@ TEST_CASE("A font effect takes its lengths in px or em, and says so of others")
 	}
 }
 
+TEST_CASE("Bitmap text takes and draws the effects RmlUi's own engine does, in any unit")
+{
+	// What a bitmap face draws and what is said, with the distance-field instancers in place (per face)
+	// and with RmlUi's own (bitmap only, as the engine was before).
+	const auto Drawn = [](RmlGui::FontRendering rendering, const std::string& effects) {
+		Fixture f(rendering);
+		REQUIRE(f.fonts.LoadFontFace(LATO, 0, false, Rml::Style::FontWeight::Auto));
+		f.Show("font-effect: " + effects + ";", "ab");
+		std::vector<std::vector<float>> drawn;
+		for (const auto& draw: f.render.draws) {
+			for (const Rml::Vertex& vertex: draw.vertices)
+				drawn.push_back({vertex.position.x, vertex.position.y, vertex.tex_coord.x, vertex.tex_coord.y, float(vertex.colour.red),
+					float(vertex.colour.green), float(vertex.colour.blue), float(vertex.colour.alpha)});
+		}
+		return std::pair{drawn, f.system.problems};
+	};
+	for (const char* effects: {"shadow(2dp 2dp #000), outline(1px #fff)", "outline(1rem #fff)", "glow(1px 2vw 0px 0px #f00)",
+			 "blur(2px #0f0), shadow(1px 1px #000)", "outline(0px #fff), shadow(1px 1px #000)", "shadow(0px 0px #000)"}) {
+		CAPTURE(effects);
+		const auto ours = Drawn(RmlGui::FontRendering::PerFace, effects);
+		const auto own = Drawn(RmlGui::FontRendering::Bitmap, effects);
+		CHECK(ours.first == own.first);
+		CHECK(ours.second == own.second);
+	}
+	// Both effects of the mixed list are drawn: letters, shadows and outlines.
+	const auto mixed = Drawn(RmlGui::FontRendering::Bitmap, "shadow(2dp 2dp #000), outline(1px #fff)");
+	CHECK(mixed.first.size() == 3 * 2 * 4);
+	CHECK(mixed.second.empty());
+}
+
+TEST_CASE("Distance-field text leaves out an existing effect in another unit, and draws the rest of the list")
+{
+	Fixture f(RmlGui::FontRendering::PerFace);
+	REQUIRE(f.fonts.LoadFace(LATO, 0, false, Rml::Style::FontWeight::Auto, true));
+	f.Show("font-effect: shadow(2dp 2dp #000), outline(1px #fff);", "ab ab");
+	CHECK(f.Quads() == 2 * 4); // the outline and the letters
+	const auto said = std::count_if(f.system.problems.begin(), f.system.problems.end(),
+		[](const Rml::String& problem) { return problem.find("px or em") != Rml::String::npos; });
+	CHECK(said == 1);
+	CHECK(f.system.problems.size() == 1);
+}
+
 TEST_CASE("A variable font is drawn in the weight asked for")
 {
 	using Style = Rml::Style::FontStyle;
