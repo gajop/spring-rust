@@ -292,6 +292,8 @@ def run(engine: Path, transport: str, output: Path, fail_init: bool = False, all
                 "error:",
             ]
         )
+        # the game's deliberately oversized job, logged as the jobs guide says
+        and not ("[Wasm jobs]" in line and ", oversized," in line)
     ]
     if fail_game_init:
         failures = [line for line in failures if "failed to initialize" not in line.lower()
