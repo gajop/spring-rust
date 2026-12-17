@@ -104,6 +104,12 @@ std::optional<Rml::Vector2i> MapPointerThroughFilters(const Rml::Context* contex
 // and, if the shader draws into the element's own picture (all but its `filter` do), its own.
 Rml::Vector2f PointerInside(const Rml::Element* element, bool in_own_picture, Rml::Vector2f window_point);
 
+// The pointer as a decorator of `element` sees it, in the flat layout its box is in: bent as above,
+// then taken back through the transforms of the element and those around it. POINTER_NOWHERE in both
+// axes where they leave the element no area (edge-on, or scaled to nothing).
+constexpr float POINTER_NOWHERE = -1.0e6f;
+Rml::Vector2f PointerOn(const Rml::Element* element, Rml::Vector2f window_point);
+
 // Registers `glsl` as a decorator and a filter; the instancers live until `ReleaseGameShaders`.
 void RegisterGameShaders();
 void ReleaseGameShaders();

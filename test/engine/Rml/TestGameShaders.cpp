@@ -454,6 +454,42 @@ TEST_CASE("The pointer a shader follows is bent by the pictures it is drawn into
 	CHECK(Near(RmlGui::PointerInside(fixture.document, true, at), at));
 }
 
+TEST_CASE("The pointer a decorator follows is in its element's own coordinates")
+{
+	Fixture fixture;
+	fixture.Page("#half { left: 100px; top: 50px; width: 200px; height: 100px; transform-origin: 0 0; transform: scale(2); } "
+		"#child { left: 20px; top: 10px; width: 50px; height: 50px; } "
+		"#turned { left: 600px; top: 100px; width: 100px; height: 100px; transform: rotate(90deg); } "
+		"#deep { left: 600px; top: 300px; width: 100px; height: 100px; perspective: 500px; } "
+		"#tilted { left: 0px; top: 0px; width: 100px; height: 100px; transform: rotateY(40deg); } "
+		"#flat { left: 400px; top: 300px; width: 100px; height: 100px; transform: scale(0); } "
+		R"(#bent { left: 0px; top: 250px; width: 400px; height: 200px; filter: glsl("shaders/crt.glsl" barrel 0.15 0.15); } )"
+		"#in-bent { left: 10px; top: 10px; width: 100px; height: 50px; transform-origin: 0 0; transform: scale(2); }",
+		R"(<div id="half"><div id="child"/></div><div id="turned"/><div id="deep"><div id="tilted"/></div><div id="flat"/>)"
+		R"(<div id="bent"><div id="in-bent"/></div>)");
+	Rml::ElementDocument* page = fixture.context->GetDocument(fixture.context->GetNumDocuments() - 1);
+	fixture.Frame();
+	const auto Local = [&](const char* id, Rml::Vector2f at) {
+		Rml::Element* element = page->GetElementById(id);
+		return RmlGui::PointerOn(element, at) - element->GetAbsoluteOffset(Rml::BoxArea::Border);
+	};
+	const auto Near = [](Rml::Vector2f a, Rml::Vector2f b) { return std::abs(a.x - b.x) < 0.05f && std::abs(a.y - b.y) < 0.05f; };
+
+	CHECK(Near(Local("half", {200, 150}), {50, 50}));
+	CHECK(Near(Local("child", {200, 150}), {30, 40}));
+	// A quarter turn clockwise about its middle: what was at the left of the top edge is at its right.
+	CHECK(Near(Local("turned", {690, 110}), {10, 10}));
+	CHECK(Near(Local("turned", {690, 180}), {80, 10}));
+	// Its middle is on the axis it turns around; nearer the viewer, more is seen of it per unit.
+	CHECK(Near(Local("tilted", {650, 350}), {50, 50}));
+	CHECK(Local("tilted", {670, 350}).x > 50 + 20);
+	// Through the bent picture first.
+	const Rml::Vector2f bent = RmlGui::BarrelSource({60, 40}, {400, 200}, {0.15f, 0.15f});
+	CHECK(Near(Local("in-bent", {60, 290}), (bent - Rml::Vector2f(10, 10)) * 0.5f));
+	// Nothing of it to be over.
+	CHECK(RmlGui::PointerOn(page->GetElementById("flat"), {450, 350}) == Rml::Vector2f(RmlGui::POINTER_NOWHERE));
+}
+
 namespace
 {
 // Boxes in boxes, and what is seen of them found as a painter would: each picture drawn back to

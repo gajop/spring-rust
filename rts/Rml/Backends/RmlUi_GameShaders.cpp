@@ -598,6 +598,12 @@ Rml::Vector2f PointerInside(const Rml::Element* element, bool in_own_picture, Rm
 	return PictureCovers(entry->element, point) ? Bend(entry->element, point) : point;
 }
 
+Rml::Vector2f PointerOn(const Rml::Element* element, Rml::Vector2f point)
+{
+	point = PointerInside(element, true, point);
+	return element->Project(point) ? point : Rml::Vector2f(POINTER_NOWHERE);
+}
+
 void RegisterGameShaders()
 {
 	if (!decorator_instancer)
