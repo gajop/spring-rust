@@ -604,6 +604,8 @@ static const Rml::Variant* GetEventParameter(Rml::Event* event, const char* name
 	return &it->second;
 }
 
+// The module that registers a listener is its owner when it is called and destroyed (as for data-model
+// events): a context's root element has no document, so no context to ask at that time.
 class NativeRmlEventListener : public Rml::EventListener
 {
 public:
@@ -612,6 +614,8 @@ public:
 		, userData(userData)
 		, destroyCallback(destroyCallback)
 		, element(element)
+		, owner(RmlGui::GetCurrentContextOwner())
+		, menuPhase(RmlGui::IsCurrentContextMenuPhase())
 	{}
 
 	void OnAttach(Rml::Element* attachedElement) override
@@ -623,9 +627,7 @@ public:
 	{
 		liveEventListeners.erase(ToHandle(this));
 		if (destroyCallback != nullptr) {
-			Rml::Context* context = element != nullptr ? element->GetContext() : nullptr;
-			ScopedRmlOwner ownerScope(
-				RmlGui::GetContextOwner(context), RmlGui::IsMenuContext(context));
+			ScopedRmlOwner ownerScope(owner, menuPhase);
 			destroyCallback(userData);
 		}
 		delete this;
@@ -640,9 +642,7 @@ public:
 		currentEvent = &event;
 		currentEventElement = element;
 		currentEventDocument = element != nullptr ? element->GetOwnerDocument() : nullptr;
-		Rml::Context* context = element != nullptr ? element->GetContext() : nullptr;
-		ScopedRmlOwner ownerScope(
-			RmlGui::GetContextOwner(context), RmlGui::IsMenuContext(context));
+		ScopedRmlOwner ownerScope(owner, menuPhase);
 		if (callback != nullptr) {
 			callback(userData);
 		}
@@ -657,6 +657,8 @@ private:
 	void* userData = nullptr;
 	NativeCallback destroyCallback = nullptr;
 	Rml::Element* element = nullptr;
+	void* owner = nullptr;
+	bool menuPhase = false;
 };
 
 static Rml::StringList SplitStringList(const char* values)
