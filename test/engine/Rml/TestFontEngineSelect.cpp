@@ -39,6 +39,8 @@
 #include <malloc.h>
 #endif
 
+#include "RmlUi/Source/Core/FontEngineDefault/FreeTypeInterface.h"
+
 namespace
 {
 // Keeps each textured draw's vertices, in draw order.
@@ -580,6 +582,20 @@ TEST_CASE("A face is matched by the font it was loaded from, not by what is at i
 }
 
 #ifdef __GLIBC__
+namespace
+{
+// KiB the heap has handed out.
+size_t Used()
+{
+#if __GLIBC_PREREQ(2, 33)
+	const auto info = mallinfo2();
+#else
+	const auto info = mallinfo();
+#endif
+	return (size_t(info.uordblks) + size_t(info.hblkhd)) / 1024;
+}
+} // namespace
+
 TEST_CASE("Loading the same fonts for each match takes no more memory")
 {
 	const auto rendering = GENERATE(RmlGui::FontRendering::PerFace, RmlGui::FontRendering::DistanceField, RmlGui::FontRendering::Bitmap);
@@ -596,14 +612,6 @@ TEST_CASE("Loading the same fonts for each match takes no more memory")
 		f.Show("font-family: FreeSans;", "match");
 		f.fonts.ReleaseFontResources();
 	};
-	const auto Used = [] {
-#if __GLIBC_PREREQ(2, 33)
-		const auto info = mallinfo2();
-#else
-		const auto info = mallinfo();
-#endif
-		return (size_t(info.uordblks) + size_t(info.hblkhd)) / 1024;
-	};
 	Match();
 	Match();
 	const size_t before = Used();
@@ -611,6 +619,33 @@ TEST_CASE("Loading the same fonts for each match takes no more memory")
 		Match();
 	// The fonts are over 500 KiB together.
 	CHECK(Used() < before + 200);
+}
+
+// Each face, distance-field ones too, goes to RmlUi's own engine, which first looks for the font's
+// variations. A static font has none; the face opened to look is closed again.
+TEST_CASE("Looking for the variations of a static font keeps no face open")
+{
+	std::vector<Rml::byte> font;
+	{
+		PathFiles disk;
+		const Rml::FileHandle file = disk.Open(LATO);
+		REQUIRE(file);
+		font.resize(disk.Length(file));
+		REQUIRE(disk.Read(font.data(), font.size(), file) == font.size());
+		disk.Close(file);
+	}
+	Fixture f(RmlGui::FontRendering::PerFace); // RmlUi's engine starts FreeType
+	const auto Look = [&] {
+		Rml::Vector<Rml::FaceVariation> variations;
+		REQUIRE(Rml::FreeType::GetFaceVariations({font.data(), font.size()}, variations, 0));
+		CHECK(variations.empty());
+	};
+	Look();
+	Look();
+	const size_t before = Used();
+	for (int i = 0; i < 100; i++)
+		Look();
+	CHECK(Used() < before + 50);
 }
 #endif
 
