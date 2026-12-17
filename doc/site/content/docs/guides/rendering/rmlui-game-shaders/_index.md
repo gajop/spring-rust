@@ -178,6 +178,8 @@ until it has loaded.
 While the game is being set up, before loading starts, calls about the replay, team colours, the
 team scope (`CallAsTeam`), mounted archives, the list of AIs and the window's geometry return a
 "not available" error, and settings written then take effect when the set-up is done.
+Quitting or starting again in that time waits until the set-up is done, which can take seconds for a
+large game read for the first time.
 See [start script format]({{% ref "/articles/start-script-format" %}}).
 
 What the menu's module made with the graphics API (textures, shaders, buffers, fonts, ...) stays
