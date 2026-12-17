@@ -171,7 +171,8 @@ its own clock), `DrawScreen` and `DrawScreenPost` and its documents run between 
 so its frame rate follows how often loading lets the screen draw. Starting or reloading another
 game, also in a new process, is refused until this one has loaded; retry it then. A module gets
 an error result; `Spring.Reload`, `Spring.Restart` and `Spring.Start` return `false` and the reason.
-(`Spring.Start` returns `false` in every case: only the reason tells a refusal.) With `LoadingMT=1`
+(`Spring.Start` returns `false` in every case: only the reason tells a refusal.) Once it has loaded,
+a reload or restart replaces it, and `Spring.Start` leaves it running beside the new process. With `LoadingMT=1`
 the game's own loading screen is shown instead, and the menu's documents and module get no input
 until it has loaded.
 

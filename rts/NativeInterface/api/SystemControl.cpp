@@ -141,7 +141,7 @@ static void NativeQuit(const QuitQuery*, QuitResult* result)
 }
 
 // One game at a time: a menu that stays live while a game loads behind it must not start another
-// before that one has loaded, nor a process of its own, which takes the loading game's server down.
+// before that one has loaded, nor a process of its own.
 static bool RefusedWhileGameLoads(const Error*& error)
 {
 	if (!CLoadScreen::GameLoadingBehindMenu())
@@ -183,11 +183,16 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 		processArgs[2] = scriptFullName;
 	}
 
-	#ifdef _WIN32
-	ISound::Shutdown(false);
-	#endif
-
-	spring::SafeDelete(gameServer);
+	// A game behind the menu goes on, with its sound: its server has no socket the new process could
+	// want. Any other ends here.
+	if (!CLuaMenuController::GameBehindMenu()) {
+		#ifdef _WIN32
+		// else OpenAL crashes when using execvp
+		ISound::Shutdown(false);
+		#endif
+		// close local socket to avoid "bind: Address already in use"
+		spring::SafeDelete(gameServer);
+	}
 
 	LOG("[%s] Spring \"%s\" should be restarting", __func__, springFullName.c_str());
 	Platform::ExecuteProcess(processArgs, newProcess);

@@ -41,6 +41,7 @@
 #include "Game/UI/MouseHandler.h"
 #include "Game/UI/Groups/Group.h"
 #include "Game/UI/Groups/GroupHandler.h"
+#include "Menu/LuaMenuController.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "Map/BaseGroundDrawer.h"
@@ -3437,12 +3438,16 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 		processArgs[2] = scriptFullName;
 	}
 
-	#ifdef _WIN32
-	// else OpenAL crashes when using execvp
-	ISound::Shutdown(false);
-	#endif
-	// close local socket to avoid "bind: Address already in use"
-	spring::SafeDelete(gameServer);
+	// A game behind the menu goes on, with its sound: its server has no socket the new process could
+	// want. Any other ends here.
+	if (!CLuaMenuController::GameBehindMenu()) {
+		#ifdef _WIN32
+		// else OpenAL crashes when using execvp
+		ISound::Shutdown(false);
+		#endif
+		// close local socket to avoid "bind: Address already in use"
+		spring::SafeDelete(gameServer);
+	}
 
 	LOG("[%s] Spring \"%s\" should be restarting", __func__, springFullName.c_str());
 	Platform::ExecuteProcess(processArgs, newProcess);
@@ -5519,6 +5524,9 @@ int LuaUnsyncedCtrl::Restart(lua_State* L)
  *
  * Returns `false` in every case, also after the new process was launched: a failed launch is only
  * in the log. The second value tells a refusal, where nothing was tried.
+ *
+ * A game behind the menu (`BehindMenu=1`) goes on beside the new process; any other game hosted here
+ * loses its server.
  *
  * @param commandline_args string commandline arguments passed to spring executable.
  * @param startScript string the CONTENT of the script.txt spring should use to start (if empty, no start-script is added, you can still point spring to your custom script.txt when you add the file-path to commandline_args.
