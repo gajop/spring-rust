@@ -9,6 +9,18 @@ set -e -u -o pipefail
 
 cd "$(dirname "$(readlink -f "$0")")/.."
 
+# bindgen (spring-native-sys) finds libclang through LIBCLANG_PATH or an unversioned
+# llvm-config. Distributions that install only versioned LLVMs (/usr/lib/llvm-<N>/lib,
+# llvm-config-<N>) have neither, so take the newest one that ships a libclang.
+if [ -z "${LIBCLANG_PATH:-}" ] && ! command -v llvm-config >/dev/null 2>&1; then
+  for dir in $(ls -d /usr/lib/llvm-*/lib 2>/dev/null | sort -V -r); do
+    if compgen -G "$dir/libclang*.so*" >/dev/null; then
+      export LIBCLANG_PATH="$dir"
+      break
+    fi
+  done
+fi
+
 WASM_TARGET=wasm32-unknown-unknown
 HAS_WASM_TARGET=false
 if rustup target list --installed 2>/dev/null | grep -qx "$WASM_TARGET"; then
