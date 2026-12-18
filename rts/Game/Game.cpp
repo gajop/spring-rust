@@ -1869,7 +1869,7 @@ bool CGame::Draw() {
 		// 0, 1/N, ..., before the next one is asked for.
 		// Counted on its own sim frame, not lastSimFrame: recording that starts between two draws
 		// of a frame still draws all its offsets from 0.
-		static const int subframes = std::max(1, configHandler->GetInt("VideoCapturingSubframes"));
+		const int subframes = std::max(1, configHandler->GetInt("VideoCapturingSubframes"));
 		if (videoSubframeFrame != drawSimFrame) {
 			videoSubframeFrame = drawSimFrame;
 			videoSubframe = 0;
