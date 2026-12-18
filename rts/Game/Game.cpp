@@ -172,7 +172,7 @@
 #undef CreateDirectory
 
 CONFIG(bool, GameEndOnConnectionLoss).defaultValue(true);
-CONFIG(int, VideoCapturingSubframes).defaultValue(1).minimumValue(1).maximumValue(16).description("While recording video (SetVideoCapturingMode), draws this many frames per simulation frame, the k-th at time offset k/N, before advancing: captures what drawn frames between simulation frames show.");
+CONFIG(int, VideoCapturingSubframes).defaultValue(1).minimumValue(1).maximumValue(16).description("While recording video (SetVideoCapturingMode) with SimRenderOverlap, draws this many frames per simulation frame, the k-th at time offset k/N, before advancing: captures what drawn frames between simulation frames show. Live games only (not demo playback); the AVI writer (/createvideo) still declares its usual rate.");
 // CONFIG(bool, LuaCollectGarbageOnSimFrame).defaultValue(true);
 
 CONFIG(bool, ShowFPS).defaultValue(false).description("Displays current framerate.");
@@ -192,6 +192,7 @@ CR_BIND(CGame, (std::string(""), std::string(""), nullptr))
 CR_REG_METADATA(CGame, (
 	CR_MEMBER(lastSimFrame),
 	CR_IGNORED(videoSubframe),
+	CR_IGNORED(videoSubframeFrame),
 	CR_IGNORED(lastNumQueuedSimFrames),
 	CR_IGNORED(numDrawFrames),
 
@@ -1860,12 +1861,17 @@ bool CGame::Draw() {
 
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
 	const int drawSimFrame = (activeSnap != nullptr) ? activeSnap->frameNum : gs->frameNum;
+	if (!videoCapturing->AllowRecord())
+		videoSubframeFrame = -1;
 	if (activeSnap != nullptr && playing && gameServer != nullptr && videoCapturing->AllowRecord() &&
 		!activeSnap->paused) {
 		// VideoCapturingSubframes: the same simulation frame is drawn N times, at time offsets
 		// 0, 1/N, ..., before the next one is asked for.
+		// Counted on its own sim frame, not lastSimFrame: recording that starts between two draws
+		// of a frame still draws all its offsets from 0.
 		static const int subframes = std::max(1, configHandler->GetInt("VideoCapturingSubframes"));
-		if (lastSimFrame != drawSimFrame) {
+		if (videoSubframeFrame != drawSimFrame) {
+			videoSubframeFrame = drawSimFrame;
 			videoSubframe = 0;
 			if (subframes > 1)
 				videoCapturing->SetTimeOffset(0.0f);

@@ -173,6 +173,8 @@ public:
 	/// While recording video with VideoCapturingSubframes > 1: which draw of the current
 	/// simulation frame this is.
 	int videoSubframe = 0;
+	/// The simulation frame those draws are of.
+	int videoSubframeFrame = -1;
 	int lastNumQueuedSimFrames = -1;
 
 	// number of Draw() calls per 1000ms
