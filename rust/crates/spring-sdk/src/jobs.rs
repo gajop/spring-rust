@@ -72,7 +72,8 @@ pub enum InstanceMode {
     Fresh = 0,
     /// A fresh store and instance backed by recycled allocations when available.
     Pooled = 1,
-    /// Allow a live instance to be reused for the same worker export.
+    /// Allow a live instance to be reused for later jobs on the same thread,
+    /// whichever export of the worker module they call.
     ///
     /// Memory, globals and tables can retain mutations. Results and failures
     /// must depend solely on the current input, even after arbitrary previous

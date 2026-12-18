@@ -233,13 +233,8 @@ WasmJobResult WasmJobProgram::Run(std::string_view exportName,
 		// Foreground and background workers may share an index. Contended jobs
 		// use a private instance rather than waiting or sharing mutable state.
 		lease = std::unique_lock(slot.mutex, std::try_to_lock);
-		if (lease.owns_lock()) {
+		if (lease.owns_lock())
 			cached = &slot;
-			if (slot.exportName != exportName) {
-				slot.instance = {};
-				slot.exportName = exportName;
-			}
-		}
 	}
 	// On any failure the checked-out store is destroyed. Only a completed
 	// job returns an instance to its slot, after copying the result bytes.
@@ -267,12 +262,23 @@ WasmJobResult WasmJobProgram::Run(std::string_view exportName,
 			!instance.capacity.Resolve(instance.context, instance.handle, "SPRING_JOB_INPUT_CAPACITY", 25, {}, i32, false, error) ||
 			!instance.work.Resolve(instance.context, instance.handle, exportName.data(), exportName.size(), twoI32, i64, false, error))
 			return fail(WasmJobStatus::InvalidExport, std::move(error));
-	} else if (backend->config.instructionFuel != 0) {
+	} else {
+		// A thread's instance serves every export of the program: a worker module's
+		// jobs alternate exports, and dropping the instance on each switch made most
+		// jobs instantiate and touch fresh memory. Only the export function changes.
+		const wasm_valkind_t twoI32[] = {WASM_I32, WASM_I32};
+		const wasm_valkind_t i64[] = {WASM_I64};
+		if (cached->exportName != exportName &&
+			!instance.work.Resolve(instance.context, instance.handle, exportName.data(), exportName.size(), twoI32, i64, false, error))
+			return fail(WasmJobStatus::InvalidExport, std::move(error));
 		// Core validation forbids a Wasm start function, so there is no
 		// instantiation fuel to carry over to the next call.
-		if (auto* failure = wasmtime_context_set_fuel(instance.context, backend->config.instructionFuel))
-			return fail(WasmJobStatus::RuntimeFailure, ErrorMessage(failure));
+		if (backend->config.instructionFuel != 0)
+			if (auto* failure = wasmtime_context_set_fuel(instance.context, backend->config.instructionFuel))
+				return fail(WasmJobStatus::RuntimeFailure, ErrorMessage(failure));
 	}
+	if (cached)
+		cached->exportName = exportName;
 	auto* context = instance.context;
 	auto& memory = instance.memory;
 	std::array<wasmtime_val_raw_t, 2> slots{};
