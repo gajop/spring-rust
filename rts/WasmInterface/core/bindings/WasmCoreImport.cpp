@@ -50,6 +50,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		return name == "get-timer" || name == "get-timer-micros" || name == "diff-timers" ||
 			name == "get-frame-timer" || name == "get-draw-seconds" || name == "get-vid-mem-usage" ||
 			name == "get-profiler-record-names" || name == "get-profiler-time-record" ||
+			name == "get-profiler-record-calls" ||
 			name == "get-render-profile-frame" || name == "set-render-profile-enabled";
 	if (module == "spring:selection")
 		return name == "get-selected-units" || name == "get-group-units" || name == "select-unit" ||
