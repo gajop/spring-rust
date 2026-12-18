@@ -2873,7 +2873,8 @@ fn di_render_output_decode(
     if function.outputs.len() == 1 {
         let field = &function.outputs[0];
         let decode = di_decode_field(&field.ty, all_records, wire, err);
-        format!("            Ok({decode})\n")
+        // Bound first: `Ok(x?)` of a bare scalar is clippy's needless_question_mark.
+        format!("            let __value = {decode};\n            Ok(__value)\n")
     } else {
         let fields = function
             .outputs
