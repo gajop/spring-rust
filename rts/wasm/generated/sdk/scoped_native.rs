@@ -30101,6 +30101,33 @@ pub(crate) mod profiling {
             synced_allocs_k: (result.syncedAllocsK) as _,
         })
     }
+    pub(crate) fn get_profiler_record_calls(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ProfilingApi>,
+        name: &str,
+    ) -> Result<u64> {
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let query = sys::GetProfilerRecordCallsQuery {
+            name: native_name,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetProfilerRecordCalls
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetProfilerRecordCallsResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.calls) as _)
+    }
     pub(crate) fn get_profiler_record_names(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::ProfilingApi>,

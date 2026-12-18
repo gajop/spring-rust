@@ -247,4 +247,20 @@ impl<'a> Profiling<'a> {
         }
     }
 
+    pub fn get_profiler_record_calls(&self, name: &str) -> Result<u64, Error> {
+        unsafe {
+            let name_cstr = std::ffi::CString::new(name).map_err(|_| Error::invalid_argument("name"))?;
+            let query = sys::GetProfilerRecordCallsQuery {
+                name: name_cstr.as_ptr(),
+            };
+            let mut result = MaybeUninit::<sys::GetProfilerRecordCallsResult>::zeroed();
+            let func = self.api.GetProfilerRecordCalls.expect("GetProfilerRecordCalls function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.calls
+            })
+        }
+    }
+
 }

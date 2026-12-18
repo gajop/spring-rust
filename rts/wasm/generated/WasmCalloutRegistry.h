@@ -958,6 +958,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"profiling", "GetDrawSeconds", 26u, false, false, LoweringStatus::automatic},
 	{"profiling", "GetFrameTimer", 26u, false, false, LoweringStatus::automatic},
 	{"profiling", "GetLuaMemUsage", 58u, false, false, LoweringStatus::automatic},
+	{"profiling", "GetProfilerRecordCalls", 122u, false, false, LoweringStatus::automatic},
 	{"profiling", "GetProfilerRecordNames", 26u, false, false, LoweringStatus::annotated},
 	{"profiling", "GetProfilerTimeRecord", 26u, false, false, LoweringStatus::annotated},
 	{"profiling", "GetRenderProfileFrame", 122u, false, false, LoweringStatus::annotated},

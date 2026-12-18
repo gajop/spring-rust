@@ -2,28 +2,39 @@
 
 #pragma once
 
-#ifdef RECOIL_FRAME_STAGE_PROFILE
 #include <array>
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
-#include <fstream>
+#include <string_view>
 #include <utility>
 
-#endif
-
+// Frame stage clocks: inclusive intervals of the simulation and draw frames, the time spent in
+// callins, unit scripts and engine calls made from game code within each stage, and per-callin
+// counts and times by backend (Wasm, native) and environment (synced, unsynced).
+//
+// Off unless the engine profiler is enabled (`/debug`, CTimeProfiler) or SPRING_FRAME_STAGE_PROFILE
+// names a file; off, a measure is one thread-local pointer test. On, every interval is counted;
+// stages that run once a frame are fully timed, high-frequency spans and callins time their first
+// calls of each frame and then one in eight, and the published times are scaled by calls/timed.
+// The totals go to the profiler as timers (`Stage::<name>`, `Stage::<name>::Callins|Scripts|Host`,
+// `Callin::<Wasm|Native>::<Synced|Unsynced>::<callin>`, `Wasm::Callins::<Synced|Unsynced>`), each
+// with its call count, and to the file as raw rows. `Misc::Profiler::StageClocks` estimates their
+// own cost (clock reads times a calibrated cost per read pair).
 namespace spring::frame_stage {
 
-// Inclusive intervals. The names are stable keys in the opt-in frame log.
+// Inclusive intervals. The names are stable keys in the profiler and the opt-in frame log.
 #define FRAME_STAGE_NAMES(X) \
 	X(Sim) X(PreFrame) X(GameFrame) X(Jobs) X(MapAndTerrain) X(Units) \
 	X(UnitDelete) X(UnitMovement) X(UnitLosStatus) X(UnitSlowUpdate) \
-	X(UnitSlowState) X(UnitCommandAI) X(UnitSlowWeapons) X(WeaponAutoTarget) \
-	X(WeaponTargetSearch) X(WeaponTargetSort) \
-	X(UnitUpdate) X(UnitWeapons) X(WeaponAim) X(WeaponFire) X(WeaponSalvo) \
+	X(UnitSlowState) X(UnitCommandAI) X(UnitSlowWeapons) X(WeaponSlowUpdate) X(WeaponHoldCheck) \
+	X(WeaponAutoTarget) X(WeaponAutoTargetCheck) \
+	X(WeaponTargetSearch) X(WeaponTargetSort) X(WeaponTargetTry) \
+	X(UnitUpdate) X(UnitWeaponVectors) X(UnitWeapons) X(WeaponUpdate) X(WeaponAim) X(WeaponFire) \
+	X(WeaponSalvo) X(WeaponTryTarget) X(WeaponLineOfFire) \
 	X(Path) X(Projectiles) X(ProjectileCollisions) X(ProjectileBroadPhase) \
 	X(ProjectileUnitCollision) X(ProjectileFeatureCollision) X(ProjectileShieldCollision) \
-	X(ProjectileGroundCollision) X(ProjectileUpdate) X(ProjectileSyncedUpdate) \
+	X(ProjectileGroundCollision) X(ProjectileUpdate) X(ProjectileCreateDestroy) \
+	X(ProjectileSyncedUpdate) X(ProjectileMove) X(ProjectileQuadField) X(ProjectileUnsyncedUpdate) \
 	X(NanoParticles) X(Features) X(Scripts) X(ScriptCob) X(ScriptTick) \
 	X(ScriptAnimate) X(ScriptFinished) X(ScriptPostAnimation) \
 	X(Environment) X(LosRadar) X(GhostsAndIntercept) X(TeamsPlayers) X(PostFrame) X(Draw)
@@ -31,19 +42,16 @@ namespace spring::frame_stage {
 #define FRAME_STAGE_ENUM(name) name,
 enum class Stage { FRAME_STAGE_NAMES(FRAME_STAGE_ENUM) Count };
 #undef FRAME_STAGE_ENUM
-#ifdef RECOIL_FRAME_STAGE_PROFILE
-using Clock = std::chrono::steady_clock;
 
 #define FRAME_STAGE_NAME(name) #name,
 inline constexpr std::array names{ FRAME_STAGE_NAMES(FRAME_STAGE_NAME) };
 #undef FRAME_STAGE_NAME
-#undef FRAME_STAGE_NAMES
 
-inline const char* OutputPath()
-{
-	static const char* const path = std::getenv("SPRING_FRAME_STAGE_PROFILE");
-	return path;
-}
+using Clock = std::chrono::steady_clock;
+
+// Callin backends and environments, for the per-callin totals.
+enum class CallinKind : unsigned { WasmSynced, WasmUnsynced, NativeSynced, NativeUnsynced, Count };
+inline constexpr unsigned MAX_CALLINS = 256; // generated Core callin ordinals; 0 is "other"
 
 struct Sample {
 	std::int64_t ns = 0;
@@ -58,60 +66,40 @@ struct Totals {
 };
 struct State {
 	std::array<Totals, names.size()> totals{};
-	Stage current;
+	std::array<std::array<Sample, MAX_CALLINS>, static_cast<unsigned>(CallinKind::Count)> callins{};
+	// outermost callins of each kind, so nested callins are not counted twice
+	std::array<Sample, static_cast<unsigned>(CallinKind::Count)> kinds{};
+	std::array<unsigned, static_cast<unsigned>(CallinKind::Count)> kindDepth{};
+	std::uint64_t clocks = 0;
+	Stage current = Stage::Count;
 	unsigned hostDepth = 0;
 	unsigned callDepth = 0;
 };
-inline thread_local State frameState;
 inline thread_local State* active = nullptr;
+inline thread_local unsigned phase = 0;
 
-inline void AddTime(Sample& sample, Clock::time_point start)
+// Time the first calls of a frame, then one in eight (rotating with the frame number).
+inline bool Due(std::uint64_t index) { return index < 16 || ((index + phase) & 7) == 0; }
+
+inline void AddTime(State& state, Sample& sample, Clock::time_point start)
 {
 	++sample.timed;
+	++state.clocks;
 	sample.ns += std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
 }
 
-// Capture only on the frame thread. Worker time stays in the enclosing wall interval.
+// Capture on the thread running the frame (sim or draw). Worker time stays in the enclosing interval.
 class Frame {
 public:
-	Frame(Stage root, int number): number(number), root(root)
-	{
-		if (OutputPath() == nullptr || active != nullptr)
-			return;
-		frameState = {};
-		frameState.current = root;
-		active = &frameState;
-		started = true;
-		start = Clock::now();
-	}
-	~Frame()
-	{
-		if (!started)
-			return;
-		active = nullptr;
-		auto& total = frameState.totals[static_cast<unsigned>(root)].stage;
-		total.calls = 1;
-		AddTime(total, start);
-		static std::ofstream output(OutputPath());
-		for (unsigned i = 0; i < names.size(); ++i) {
-			const auto& s = frameState.totals[i];
-			if (s.stage.calls + s.callin.calls + s.script.calls + s.host.calls == 0)
-				continue;
-			output << names[static_cast<unsigned>(root)] << '\t' << number << '\t' << names[i];
-			for (const auto* sample: {&s.stage, &s.callin, &s.script, &s.host})
-				output << '\t' << sample->ns << '\t' << sample->calls << '\t' << sample->timed;
-			output << '\n';
-		}
-	}
+	Frame(Stage root, int number);
+	~Frame();
 private:
 	int number;
 	Stage root;
-	bool started = false;
+	State* state = nullptr;
 	Clock::time_point start;
 };
 
-// High-frequency spans count every call and time a rotating eighth. Their enclosing
-// per-frame stage is fully timed. The raw log carries both counts for scaling.
 class Measure {
 public:
 	explicit Measure(Stage stage, bool sampled = false): state(active)
@@ -121,7 +109,7 @@ public:
 		parent = std::exchange(state->current, stage);
 		sample = &state->totals[static_cast<unsigned>(stage)].stage;
 		const auto index = sample->calls++;
-		time = !sampled || ((index + phase) & 7) == 0;
+		time = !sampled || Due(index);
 		if (time)
 			start = Clock::now();
 	}
@@ -130,10 +118,9 @@ public:
 		if (state == nullptr)
 			return;
 		if (time)
-			AddTime(*sample, start);
+			AddTime(*state, *sample, start);
 		state->current = parent;
 	}
-	inline static thread_local unsigned phase = 0;
 private:
 	State* state;
 	Stage parent = Stage::Count;
@@ -147,33 +134,86 @@ class Boundary {
 public:
 	explicit Boundary(Crossing kind): state(active)
 	{
-		if (state == nullptr)
+		if (state == nullptr || state->current == Stage::Count)
 			return;
 		depth = kind == Crossing::Host ? &state->hostDepth : &state->callDepth;
 		if ((*depth)++ != 0)
 			return;
 		auto& total = state->totals[static_cast<unsigned>(state->current)];
 		auto& target = kind == Crossing::Host ? total.host : kind == Crossing::Script ? total.script : total.callin;
-		const auto index = target.calls++;
-		if (((index + Measure::phase) & 7) == 0) {
+		if (Due(target.calls++)) {
 			sample = &target;
 			start = Clock::now();
 		}
 	}
 	~Boundary()
 	{
-		if (state == nullptr)
+		if (depth == nullptr)
 			return;
 		--*depth;
 		if (sample != nullptr)
-			AddTime(*sample, start);
+			AddTime(*state, *sample, start);
 	}
 private:
 	State* state;
-	unsigned* depth;
+	unsigned* depth = nullptr;
 	Sample* sample = nullptr;
 	Clock::time_point start;
 };
+
+// One callin raised into one backend: counted per callin ordinal, and per kind at the outermost level.
+class CallinMeasure {
+public:
+	CallinMeasure(CallinKind kind, unsigned callin): state(active)
+	{
+		if (state == nullptr)
+			return;
+		const unsigned k = static_cast<unsigned>(kind);
+		sample = &state->callins[k][callin < MAX_CALLINS ? callin : 0];
+		const bool timeCallin = Due(sample->calls++);
+		if (!timeCallin)
+			sample = nullptr;
+		if (state->kindDepth[k]++ == 0) {
+			outer = &state->kinds[k];
+			if (!Due(outer->calls++))
+				outer = nullptr;
+		}
+		depth = &state->kindDepth[k];
+		if (sample != nullptr || outer != nullptr)
+			start = Clock::now();
+	}
+	~CallinMeasure()
+	{
+		if (state == nullptr)
+			return;
+		--*depth;
+		if (sample == nullptr && outer == nullptr)
+			return;
+		const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+		++state->clocks;
+		if (sample != nullptr) { sample->ns += ns; ++sample->timed; }
+		if (outer != nullptr) { outer->ns += ns; ++outer->timed; }
+	}
+private:
+	State* state;
+	Sample* sample = nullptr;
+	Sample* outer = nullptr;
+	unsigned* depth = nullptr;
+	Clock::time_point start;
+};
+
+// The callin ordinal of a native callin pointer member named m_<Callin>FuncPtr, else 0.
+template<std::size_t N>
+consteval std::string_view NativeCallinName(const char (&member)[N])
+{
+	std::string_view name(member, N - 1);
+	constexpr std::string_view prefix = "m_";
+	constexpr std::string_view suffix = "FuncPtr";
+	if (name.size() <= prefix.size() + suffix.size() || name.substr(0, prefix.size()) != prefix ||
+			name.substr(name.size() - suffix.size()) != suffix)
+		return {};
+	return name.substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+}
 
 // A diagnostics build can put this wrapper in an API table without changing the
 // signature. Engine calls reached from a Wasm import are counted at its outer boundary.
@@ -189,19 +229,12 @@ struct HostCall<Function> {
 	}
 };
 
+const char* OutputPath();
+
 template<auto Function>
 auto ProfiledHostCall()
 {
 	return OutputPath() == nullptr ? Function : &HostCall<Function>::Invoke;
 }
-
-#else
-struct Frame { constexpr Frame(Stage, int) {} };
-struct Measure { constexpr explicit Measure(Stage, bool = false) {} };
-enum class Crossing { Callin, Script, Host };
-struct Boundary { constexpr explicit Boundary(Crossing) {} };
-template<auto Function>
-constexpr auto ProfiledHostCall() { return Function; }
-#endif
 
 } // namespace spring::frame_stage

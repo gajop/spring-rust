@@ -25353,6 +25353,33 @@ pub mod profiling {
             self._engine.finish(result)
         }
     }
+    impl<E: crate::capabilities::Render> Profiling<'_, E> {
+        pub fn get_profiler_record_calls(&self, name: &str) -> Result<u64> {
+            self._engine.check()?;
+            if (name).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::profiling::get_profiler_record_calls(
+                        name,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::profiling::get_profiler_record_calls(
+                        &self._engine,
+                        self._native_api,
+                        name,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
     impl<E: crate::capabilities::Local> Profiling<'_, E> {
         pub fn get_profiler_record_names(&self) -> Result<Vec<String>> {
             self._engine.check()?;

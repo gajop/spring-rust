@@ -28,6 +28,11 @@ struct GetDrawSecondsResult { const Error* error; float seconds; };
 struct GetProfilerTimeRecordQuery { const char* name; bool includeFrameData; };
 struct GetProfilerTimeRecordResult { const Error* error; float totalMs; float currentMs; float maxDt; float timePct; float peakPct; const float* frameData; uint32_t frameCount; };
 
+// The intervals a profiler record has added up: one per scoped timer, or the spans and callins
+// the frame stage clocks counted for their Stage:: and Callin:: records. 0 for an unknown name.
+struct GetProfilerRecordCallsQuery { const char* name; };
+struct GetProfilerRecordCallsResult { const Error* error; uint64_t calls; };
+
 struct GetProfilerRecordNamesQuery { uint8_t _unused; };
 struct GetProfilerRecordNamesResult { const Error* error; const char** names; uint32_t count; };
 
@@ -65,6 +70,7 @@ struct ProfilingApi {
 	void (*GetSyncedGCInfo)(const GetSyncedGCInfoQuery* query, GetSyncedGCInfoResult* result);
 	void (*SetRenderProfileEnabled)(const SetRenderProfileEnabledQuery* query, SetRenderProfileEnabledResult* result);
 	void (*GetRenderProfileFrame)(const GetRenderProfileFrameQuery* query, GetRenderProfileFrameResult* result);
+	void (*GetProfilerRecordCalls)(const GetProfilerRecordCallsQuery* query, GetProfilerRecordCallsResult* result);
 };
 
 extern const ProfilingApi PROFILING_API;

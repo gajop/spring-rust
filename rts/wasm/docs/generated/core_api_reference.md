@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1461
+- callouts: 1462
 
 ## Modules
 
@@ -47,7 +47,7 @@
 | `markers` | 6 |
 | `ground_decals` | 31 |
 | `system_control` | 22 |
-| `profiling` | 12 |
+| `profiling` | 13 |
 | `rml_ui` | 185 |
 | `vfs` | 61 |
 | `unsynced_read` | 20 |
@@ -1209,6 +1209,7 @@
 | `GetDrawSeconds` | i32->i64 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GetFrameTimer` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GetLuaMemUsage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
+| `GetProfilerRecordCalls` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GetProfilerRecordNames` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GetProfilerTimeRecord` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
 | `GetRenderProfileFrame` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |

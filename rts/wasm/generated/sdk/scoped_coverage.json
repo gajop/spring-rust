@@ -621,6 +621,7 @@
   "profiling.GetDrawSeconds": "generated",
   "profiling.GetFrameTimer": "generated",
   "profiling.GetLuaMemUsage": "generated",
+  "profiling.GetProfilerRecordCalls": "generated",
   "profiling.GetProfilerRecordNames": "generated",
   "profiling.GetProfilerTimeRecord": "generated",
   "profiling.GetRenderProfileFrame": "generated",
