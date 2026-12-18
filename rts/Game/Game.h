@@ -170,6 +170,9 @@ public:
 	unsigned char gameID[16];
 
 	int lastSimFrame = -1;
+	/// While recording video with VideoCapturingSubframes > 1: which draw of the current
+	/// simulation frame this is.
+	int videoSubframe = 0;
 	int lastNumQueuedSimFrames = -1;
 
 	// number of Draw() calls per 1000ms
