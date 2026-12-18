@@ -4949,6 +4949,43 @@ Err(unreachable!())
 
     }
 
+    pub mod profiling {
+        #[cfg(target_arch = "wasm32")]
+        mod raw {
+            #[link(wasm_import_module = "spring:profiling")]
+unsafe extern "C" {
+#[link_name = "get-profiler-record-calls"]
+pub safe fn get_profiler_record_calls(p0: i32, p1: i32) -> i32;
+}
+        }
+
+        #[inline]
+pub fn get_profiler_record_calls(blob0: &[u8], output: &mut [u8]) -> crate::Result<()> {
+#[cfg(target_arch = "wasm32")]
+{
+if output.len() != 8usize { return Err(crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32)); }
+let mut descriptor = [0u32; 2];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+let (output_ptr, _) = crate::wasm_mut_slice_parts(output)?;
+let status = raw::get_profiler_record_calls(descriptor_ptr, output_ptr);
+if status == 0 { Ok(()) } else { Err(crate::ApiError::new(status)) }
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (blob0, output);
+Err(unreachable!())
+}
+}
+
+    }
+
     pub mod rml_ui {
         #[cfg(target_arch = "wasm32")]
         mod raw {
@@ -9850,5 +9887,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 290;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 291;
 }

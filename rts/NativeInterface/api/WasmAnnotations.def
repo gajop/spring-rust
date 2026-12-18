@@ -63,6 +63,7 @@ RUNS_ONCE(vfs, ReadLuaTable, runs a Lua file: its logging and includes happen on
 IN_GAME_ONLY(gfx, DrawFuncAtUnit, draws at a unit: the menu and the intro have none)
 UNSYNCED_ONLY(profiling, SetRenderProfileEnabled, render-thread capture is local to this client)
 UNSYNCED_ONLY(profiling, GetRenderProfileFrame, render-thread timings and submissions are local to this client)
+UNSYNCED_ONLY(profiling, GetProfilerRecordCalls, profiler counts are local to this client)
 UNSYNCED_ONLY(platform, GetLocalTime, the local clock differs between machines: simulation code must not depend on it)
 UNSYNCED_ONLY(unsynced_ctrl, UploadQueuedModels, a GL upload on the draw thread: simulation code must not run it)
 

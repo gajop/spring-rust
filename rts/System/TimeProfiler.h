@@ -4,6 +4,7 @@
 #define TIME_PROFILER_H
 
 #include <atomic>
+#include <cstdint>
 #include <string>
 #include <deque>
 #include <vector>
@@ -117,6 +118,8 @@ public:
 
 		spring_time total = spring_notime;
 		spring_time current = spring_notime;
+		// intervals added (scoped timers: one per scope; counted totals: their own count)
+		std::uint64_t calls = 0;
 		std::array<spring_time, numFrames> frames;
 
 		// .x := maximum dt, .y := time-percentage, .z := peak-percentage
@@ -188,6 +191,7 @@ public:
 	void CleanupOldThreadProfiles();
 
 	void SetEnabled(bool b) { enabled = b; }
+	bool IsEnabled() const { return enabled; }
 	void PrintProfilingInfo() const;
 
 	void AddTime(
@@ -205,6 +209,9 @@ public:
 		const bool showGraph,
 		const bool threadTimer
 	);
+	/// A total measured elsewhere (the frame stage clocks): <deltaTime> over <calls> intervals.
+	/// Only while enabled; the name must be registered to be listed.
+	void AddCounted(unsigned nameHash, const spring_time deltaTime, std::uint64_t calls);
 
 private:
 	void AddTimeRaw(
@@ -214,7 +221,8 @@ private:
 		const bool showGraph,
 		const bool threadTimer,
 		int threadNum,
-		const spring_time endTime
+		const spring_time endTime,
+		std::uint64_t calls = 1
 	);
 	/// Merge the timings threads buffered since the last merge; profileMutex held
 	void FlushPendingRaw();

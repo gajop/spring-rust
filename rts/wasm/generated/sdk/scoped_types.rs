@@ -14250,6 +14250,14 @@ pub mod profiling {
         pub synced_alloced_kb: f32,
         pub synced_allocs_k: f32,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetProfilerRecordCallsQuery {
+        pub name: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetProfilerRecordCallsResult {
+        pub calls: u64,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetProfilerRecordNamesQuery {
         pub unused: u8,

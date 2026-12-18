@@ -1,6 +1,6 @@
 {
-  "total": 1461,
-  "executable_total": 1461,
+  "total": 1462,
+  "executable_total": 1462,
   "verified_total": 0,
   "production_import_total": 1152,
   "by_class": {
@@ -9,7 +9,7 @@
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
-    "variable-input-borrowed": 206,
+    "variable-input-borrowed": 207,
     "variable-input-borrowed-mixed-fixed": 18,
     "variable-input-nested-adapted": 29,
     "variable-io-borrowed-input-caller-owned-output": 57,
@@ -15134,6 +15134,22 @@
       "production_sync_environment_mask": 58,
       "production_visibility_environment_mask": 58,
       "production_environment_mask": 58,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "profiling",
+      "function": "GetProfilerRecordCalls",
+      "import_module": "spring:profiling",
+      "import_name": "get-profiler-record-calls",
+      "class": "variable-input-borrowed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 122,
+      "production_visibility_environment_mask": 122,
+      "production_environment_mask": 122,
       "reason": "withheld from production Core import registry by capability policy"
     },
     {
