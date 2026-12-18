@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 595,
+  "callout_count": 596,
   "callouts": [
     {
       "class": "fixed",
@@ -2661,6 +2661,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "GetProfilerRecordCalls",
+      "module": "profiling",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "variable-output-caller-owned",
       "function": "GetRenderProfileFrame",
       "module": "profiling",
@@ -4139,5 +4145,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 645
+  "surface_count": 646
 }

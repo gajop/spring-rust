@@ -8766,7 +8766,7 @@
           ]
         }
       ],
-      "callout_count": 1220,
+      "callout_count": 1221,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -14199,6 +14199,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "dynamic-output-caller-owned",
           "function": "GetProfilerRecordNames",
           "module": "profiling",
@@ -16091,7 +16097,7 @@
       ],
       "canonical_callin_count": 101,
       "environment": "rules-unsynced",
-      "surface_count": 1371
+      "surface_count": 1372
     },
     {
       "alias_callin_count": 53,
@@ -24845,7 +24851,7 @@
           ]
         }
       ],
-      "callout_count": 1220,
+      "callout_count": 1221,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -30274,6 +30280,12 @@
         {
           "class": "handwritten-reviewed",
           "function": "GetLuaMemUsage",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
           "module": "profiling",
           "signature": "i32,i32->i32"
         },
@@ -32170,7 +32182,7 @@
       ],
       "canonical_callin_count": 101,
       "environment": "gaia-unsynced",
-      "surface_count": 1371
+      "surface_count": 1372
     },
     {
       "alias_callin_count": 50,
@@ -33859,7 +33871,7 @@
           ]
         }
       ],
-      "callout_count": 1223,
+      "callout_count": 1224,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -39288,6 +39300,12 @@
         {
           "class": "handwritten-reviewed",
           "function": "GetLuaMemUsage",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
           "module": "profiling",
           "signature": "i32,i32->i32"
         },
@@ -41202,7 +41220,7 @@
       ],
       "canonical_callin_count": 92,
       "environment": "ui",
-      "surface_count": 1365
+      "surface_count": 1366
     },
     {
       "alias_callin_count": 24,
@@ -41770,7 +41788,7 @@
           "results": []
         }
       ],
-      "callout_count": 595,
+      "callout_count": 596,
       "callouts": [
         {
           "class": "fixed",
@@ -43867,6 +43885,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-output-caller-owned",
           "function": "GetRenderProfileFrame",
           "module": "profiling",
@@ -45345,7 +45369,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 645
+      "surface_count": 646
     },
     {
       "alias_callin_count": 19,
@@ -45621,7 +45645,7 @@
           "results": []
         }
       ],
-      "callout_count": 420,
+      "callout_count": 421,
       "callouts": [
         {
           "class": "fixed",
@@ -47796,6 +47820,12 @@
           "signature": "i64,i64,i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-output-caller-owned",
           "function": "GetRenderProfileFrame",
           "module": "profiling",
@@ -48146,12 +48176,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 445
+      "surface_count": 446
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 187,
   "unique_executable_callins": 134,
-  "unique_executable_callouts": 1459,
+  "unique_executable_callouts": 1460,
   "version": 2
 }

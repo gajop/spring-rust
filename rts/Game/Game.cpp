@@ -1873,10 +1873,6 @@ bool CGame::Draw() {
 	const spring_time currentTimePreDraw = spring_gettime();
 
 
-#ifdef RECOIL_FRAME_STAGE_PROFILE
-	if (spring::frame_stage::OutputPath() != nullptr)
-		spring::frame_stage::Measure::phase = globalRendering->drawFrame;
-#endif
 	spring::frame_stage::Frame drawProfile(spring::frame_stage::Stage::Draw, globalRendering->drawFrame);
 	SCOPED_SPECIAL_TIMER("Draw");
 	SCOPED_GL_DEBUGGROUP("Draw");
@@ -2261,10 +2257,6 @@ void CGame::SimFrame() {
 		using spring::frame_stage::Frame;
 		using spring::frame_stage::Measure;
 		using spring::frame_stage::Stage;
-#ifdef RECOIL_FRAME_STAGE_PROFILE
-		if (spring::frame_stage::OutputPath() != nullptr)
-			Measure::phase = gs->frameNum;
-#endif
 		Frame simProfile(Stage::Sim, gs->frameNum);
 		SCOPED_SPECIAL_TIMER("Sim");
 

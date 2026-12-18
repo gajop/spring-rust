@@ -3549,6 +3549,42 @@ pub mod borrowed {
 
     }
 
+    pub mod profiling {
+        use crate::{ApiError, ErrorCode, Result};
+
+        #[cfg(target_arch = "wasm32")]
+        mod raw {
+            #[link(wasm_import_module = "spring:profiling")]
+            unsafe extern "C" {
+                #[link_name = "get-profiler-record-calls"]
+                pub safe fn get_profiler_record_calls(arg0: i32, arg1: i32) -> i32;
+            }
+        }
+
+        #[inline]
+        pub fn get_profiler_record_calls(name: &core::ffi::CStr) -> Result<[u8; 8]> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut output = [0u8; 8];
+            let mut descriptor = [0u8; 8];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(name.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let status = raw::get_profiler_record_calls(descriptor_ptr, crate::wasm_output_ptr(&mut output)?);
+            if status != 0 { return Err(ApiError::new(status)); }
+            Ok(output)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (name);
+                Err(unreachable!())
+            }
+        }
+
+    }
+
     pub mod rml_ui {
         use crate::{ApiError, ErrorCode, Result};
 
@@ -6466,5 +6502,5 @@ pub mod borrowed {
     }
 
 #[doc(hidden)]
-    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 223;
+    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 224;
 }

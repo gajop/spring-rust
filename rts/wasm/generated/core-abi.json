@@ -13840,6 +13840,34 @@
     },
     {
       "module": "profiling",
+      "function": "GetProfilerRecordCalls",
+      "import_module": "spring:profiling",
+      "import_name": "get-profiler-record-calls",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 8
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "profiler counts are local to this client"
+      ]
+    },
+    {
+      "module": "profiling",
       "function": "GetProfilerRecordNames",
       "import_module": "spring:profiling",
       "import_name": "get-profiler-record-names",
@@ -32464,7 +32492,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1232,
+  "automatic_count": 1233,
   "manual_count": 210,
   "unsupported_count": 17
 }

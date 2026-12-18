@@ -632,6 +632,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:profiling", "get-draw-seconds", "i32->i64", 26u, Strategy::direct},
 	{"spring:profiling", "get-frame-timer", "i32,i32->i32", 26u, Strategy::fixedOutput},
 	{"spring:profiling", "get-lua-mem-usage", "i32,i32->i32", 58u, Strategy::fixedOutput},
+	{"spring:profiling", "get-profiler-record-calls", "i32,i32->i32", 122u, Strategy::variableInput},
 	{"spring:profiling", "get-profiler-record-names", "i32,i32->i32", 26u, Strategy::manual},
 	{"spring:profiling", "get-profiler-time-record", "i32,i32,i32->i32", 26u, Strategy::manual},
 	{"spring:profiling", "get-render-profile-frame", "i32,i32->i32", 122u, Strategy::manual},

@@ -7992,6 +7992,73 @@ wasm_trap_t* CoreBorrowed_system_control_start(void* environment, wasmtime_calle
     return nullptr;
 }
 
+wasm_trap_t* CoreBorrowed_profiling_get_profiler_record_calls(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->profiling == nullptr ||
+        state->native->profiling->GetProfilerRecordCalls == nullptr)
+        return Trap("GetProfilerRecordCalls borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 2u)
+        return Trap("GetProfilerRecordCalls borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 8u, descriptorWire)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
+    if (!state->memory.Contains(output, 8u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    GetProfilerRecordCallsQuery query{};
+    std::uint32_t namePointer = 0;
+    std::uint32_t nameCount = 0;
+    if (!reader.U32(namePointer) || !reader.U32(nameCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    if (nameCount == std::numeric_limits<std::uint32_t>::max()) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> nameBytes;
+    if (!state->memory.View(namePointer, static_cast<std::size_t>(nameCount) + 1u, nameBytes)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    if (nameBytes[nameCount] != 0) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    query.name = reinterpret_cast<const char*>(nameBytes.data());
+    if (!reader.Finish(4u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    GetProfilerRecordCallsResult result{};
+    state->native->profiling->GetProfilerRecordCalls(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    std::array<std::uint8_t, 8> wire{};
+    WireWriter writer(wire);
+    if (!writer.U64(result.calls)) return Trap("borrowed Core wire overflow");
+    if (!writer.Finish(8u)) return Trap("borrowed Core output layout mismatch");
+    if (!state->memory.Write(output, wire.data(), wire.size())) return Trap("borrowed Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* CoreBorrowed_rml_ui_add_translation_string(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -15827,6 +15894,6 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(223u >= 0u, "generated borrowed Core callback count");
+static_assert(224u >= 0u, "generated borrowed Core callback count");
 
 } // namespace recoil::wasm::core::generated

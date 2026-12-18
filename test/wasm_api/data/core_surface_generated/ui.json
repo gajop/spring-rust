@@ -1685,7 +1685,7 @@
       ]
     }
   ],
-  "callout_count": 1223,
+  "callout_count": 1224,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -7118,6 +7118,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "GetProfilerRecordCalls",
+      "module": "profiling",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "dynamic-output-caller-owned",
       "function": "GetProfilerRecordNames",
       "module": "profiling",
@@ -9028,5 +9034,5 @@
   ],
   "canonical_callin_count": 92,
   "environment": "ui",
-  "surface_count": 1365
+  "surface_count": 1366
 }

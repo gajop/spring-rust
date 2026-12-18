@@ -229,6 +229,9 @@ namespace {
 		if (m_loggedNativeError && !m_shuttingDown) \
 			break; \
 		RECOIL_DETAILED_TRACY_ZONE; \
+		spring::frame_stage::CallinMeasure callinMeasure(authority.syncedAuthority ? \
+			spring::frame_stage::CallinKind::NativeSynced : spring::frame_stage::CallinKind::NativeUnsynced, \
+			static_cast<unsigned>(CoreCallinOf(spring::frame_stage::NativeCallinName(#Function)))); \
 		ScopedNativeContextOwner ownerScope(*this); \
 		WasmUiVisibility::ConditionalScopedContext uiScope(SimRenderBridge::IsRunning() && IsUiModule()); \
 		recoil::wasm::core::columns::NativeCallerScope columnsCaller(authority.syncedAuthority); \

@@ -2060,12 +2060,13 @@ bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan
 {
 	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 	spring::game_perf::Scope perfScope(spring::game_perf::Kind::Wasm);
-	static TimerNameRegistrar syncedTimer("Wasm::Callins::Synced");
-	static TimerNameRegistrar unsyncedTimer("Wasm::Callins::Unsynced");
-	static TimerNameRegistrar uiTimer("Wasm::Callins::UI");
+	// Counted and timed per callin by the frame stage clocks (Wasm::Callins::Synced and
+	// Callin::Wasm::*), only while the profiler runs; a scoped timer per dispatch cost more
+	// than many callins it measured.
 	const bool synced = plan != nullptr && plan->host != nullptr && WasmEnvironmentMatrix::Policy(plan->host->environment).synced;
-	ScopedTimer contextTimer(synced ? hashString("Wasm::Callins::Synced") :
-		(plan != nullptr && plan->uiEnvironment ? hashString("Wasm::Callins::UI") : hashString("Wasm::Callins::Unsynced")), false, true);
+	spring::frame_stage::CallinMeasure callinMeasure(
+		synced ? spring::frame_stage::CallinKind::WasmSynced : spring::frame_stage::CallinKind::WasmUnsynced,
+		plan != nullptr ? static_cast<unsigned>(plan->callin) : 0u);
 	ZoneScopedN("Wasm::Callin");
 #ifdef TRACY_ENABLE
 	if (plan != nullptr && plan->host != nullptr) {

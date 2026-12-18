@@ -145,8 +145,8 @@
     },
     {
       "name": "profiling_generated.rs",
-      "sha256": "29986d94c663c0b7f64198426c19d99048202134e558e5f098178c83284a7432",
-      "bytes": 9824
+      "sha256": "83576559c01995d69980a7898c3c7dd2af69e3a3c7e5ef704c3b9d5912062593",
+      "bytes": 10556
     },
     {
       "name": "projectile_control_generated.rs",

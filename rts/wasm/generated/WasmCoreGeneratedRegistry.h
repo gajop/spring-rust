@@ -904,6 +904,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:system-control", "share-resources", "i32,f32,i32->i64", 31u},
     {"spring:system-control", "start", "i32->i64", 63u},
     {"spring:system-control", "yield", "i32->i64", 31u},
+    {"spring:profiling", "get-profiler-record-calls", "i32,i32->i32", 122u},
     {"spring:profiling", "get-profiler-record-names", "i32,i32->i32", 26u},
     {"spring:profiling", "get-profiler-time-record", "i32,i32,i32->i32", 26u},
     {"spring:profiling", "get-render-profile-frame", "i32,i32->i32", 122u},
