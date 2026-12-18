@@ -222,7 +222,8 @@
             let mut __output = [0u8; 8];
             crate::generated::dynamic_input::profiling::get_profiler_record_calls(&__blob0, &mut __output)?;
             let mut __cursor = 0usize;
-            Ok(crate::generated::__core_wire::u64(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?)
+            let __value = crate::generated::__core_wire::u64(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?;
+            Ok(__value)
         }
 
         #[inline]
