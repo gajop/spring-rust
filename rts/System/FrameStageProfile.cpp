@@ -21,6 +21,13 @@ static_assert(NUM_CALLINS < MAX_CALLINS, "raise MAX_CALLINS: callin ordinals ind
 
 constexpr const char* KIND_NAMES[NUM_KINDS] = {"Wasm::Synced", "Wasm::Unsynced", "Native::Synced", "Native::Unsynced"};
 
+std::string HostName(unsigned id)
+{
+	auto& hosts = Hosts();
+	std::lock_guard lock(hosts.mutex);
+	return id < hosts.names.size() ? hosts.names[id] : hosts.names[0];
+}
+
 const char* CallinName(unsigned ordinal)
 {
 	return ordinal == 0 || ordinal > NUM_CALLINS ? "Other" : recoil::wasm::generated::kCallins[ordinal - 1].name;
@@ -51,6 +58,7 @@ struct Names {
 	std::array<std::array<Name, 4>, names.size()> stages;
 	std::array<std::array<Name, MAX_CALLINS>, NUM_KINDS> callins;
 	std::array<Name, NUM_KINDS> kinds;
+	std::array<Name, MAX_HOSTS> hosts;
 	Name clocks;
 
 	Names()
@@ -108,6 +116,13 @@ void Publish(const State& state, Stage root)
 		n.stages[i][2].Add(t.script, profiler);
 		n.stages[i][3].Add(t.host, profiler);
 	}
+	for (unsigned h = 0; h < MAX_HOSTS; ++h) {
+		if (state.hosts[h].calls == 0)
+			continue;
+		if (n.hosts[h].text.empty())
+			n.hosts[h].Set("Host::" + HostName(h));
+		n.hosts[h].Add(state.hosts[h], profiler);
+	}
 	for (unsigned k = 0; k < NUM_KINDS; ++k) {
 		n.kinds[k].Add(state.kinds[k], profiler);
 		for (unsigned c = 0; c < MAX_CALLINS; ++c)
@@ -144,6 +159,13 @@ void Write(const State& state, Stage root, int number)
 				<< "::" << CallinName(c) << '\t' << s.ns << '\t' << s.calls << '\t' << s.timed
 				<< "\t0\t0\t0\t0\t0\t0\t0\t0\t0\n"; // the stage row's shape, no crossings
 		}
+	}
+	for (unsigned h = 0; h < MAX_HOSTS; ++h) {
+		const auto& s = state.hosts[h];
+		if (s.calls == 0)
+			continue;
+		output << names[static_cast<unsigned>(root)] << '\t' << number << "\tHost::" << HostName(h)
+			<< '\t' << s.ns << '\t' << s.calls << '\t' << s.timed << "\t0\t0\t0\t0\t0\t0\t0\t0\t0\n";
 	}
 }
 } // namespace

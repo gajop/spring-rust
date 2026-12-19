@@ -46,6 +46,8 @@ wasm_trap_t* Core_messages_is_user_writing(void* environment, wasmtime_caller_t*
         return Trap("IsUserWriting generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsUserWriting");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

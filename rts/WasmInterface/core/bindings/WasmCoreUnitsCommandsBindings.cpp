@@ -75,6 +75,8 @@ wasm_trap_t* GetUnitCommands(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 4)
 		return Trap("GetUnitCommands Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 6);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -149,6 +151,8 @@ wasm_trap_t* GetUnitCommandCount(void* environment, wasmtime_caller_t*,
 	if (slots == nullptr || slotCount != 1)
 		return Trap("GetUnitCommandCount Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -171,6 +175,8 @@ wasm_trap_t* GiveOrder(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 5)
 		return Trap("GiveOrder Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 7);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -211,6 +217,8 @@ wasm_trap_t* GiveOrderToUnitMap(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 7)
 		return Trap("GiveOrderToUnitMap Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 10);
 	if (!guard.Ok())
 		return Trap(guard.Error());

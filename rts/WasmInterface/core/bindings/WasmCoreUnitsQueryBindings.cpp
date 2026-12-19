@@ -97,6 +97,8 @@ wasm_trap_t* ValidUnitID(void* environment, wasmtime_caller_t*,
 		return Trap("ValidUnitID Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("ValidUnitID Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -117,6 +119,8 @@ wasm_trap_t* GetAllUnits(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetAllUnits Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetAllUnits Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -141,6 +145,8 @@ wasm_trap_t* GetTeamUnits(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetTeamUnits Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("GetTeamUnits Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -165,6 +171,8 @@ wasm_trap_t* GetTeamUnitDefCount(void* environment, wasmtime_caller_t*,
 		return Trap("GetTeamUnitDefCount Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetTeamUnitDefCount Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -185,6 +193,8 @@ wasm_trap_t* GetTeamUnitCount(void* environment, wasmtime_caller_t*,
 		return Trap("GetTeamUnitCount Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("GetTeamUnitCount Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -205,6 +215,8 @@ wasm_trap_t* GetUnitsInRectangle(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetUnitsInRectangle Core binding is unavailable");
 	if (slots == nullptr || slotCount != 7)
 		return Trap("GetUnitsInRectangle Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 8);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -230,6 +242,8 @@ wasm_trap_t* GetUnitsInBox(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetUnitsInBox Core binding is unavailable");
 	if (slots == nullptr || slotCount != 9)
 		return Trap("GetUnitsInBox Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 10);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -255,6 +269,8 @@ wasm_trap_t* GetUnitsInSphere(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetUnitsInSphere Core binding is unavailable");
 	if (slots == nullptr || slotCount != 7)
 		return Trap("GetUnitsInSphere Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 8);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -280,6 +296,8 @@ wasm_trap_t* GetUnitsInCylinder(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetUnitsInCylinder Core binding is unavailable");
 	if (slots == nullptr || slotCount != 6)
 		return Trap("GetUnitsInCylinder Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 7);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -305,6 +323,8 @@ wasm_trap_t* GetUnitNearestAlly(void* environment, wasmtime_caller_t*,
 		return Trap("GetUnitNearestAlly Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetUnitNearestAlly Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -325,6 +345,8 @@ wasm_trap_t* GetUnitNearestEnemy(void* environment, wasmtime_caller_t*,
 		return Trap("GetUnitNearestEnemy Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("GetUnitNearestEnemy Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -353,6 +375,8 @@ wasm_trap_t* GetUnitSeparation(void* environment, wasmtime_caller_t*,
 		return Trap("GetUnitSeparation Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("GetUnitSeparation Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());

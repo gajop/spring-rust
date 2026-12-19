@@ -46,6 +46,8 @@ wasm_trap_t* Core_ground_decals_create_ground_decal(void* environment, wasmtime_
         return Trap("CreateGroundDecal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateGroundDecal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -93,6 +95,8 @@ wasm_trap_t* Core_ground_decals_destroy_ground_decal(void* environment, wasmtime
         return Trap("DestroyGroundDecal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DestroyGroundDecal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -119,6 +123,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_alpha(void* environment, wasmti
         return Trap("GetGroundDecalAlpha generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalAlpha");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -166,6 +172,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_creation_frame(void* environmen
         return Trap("GetGroundDecalCreationFrame generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalCreationFrame");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -213,6 +221,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_glow_params(void* environment, 
         return Trap("GetGroundDecalGlowParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalGlowParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -260,6 +270,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_middle_pos(void* environment, w
         return Trap("GetGroundDecalMiddlePos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalMiddlePos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -309,6 +321,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_misc(void* environment, wasmtim
         return Trap("GetGroundDecalMisc generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalMisc");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -359,6 +373,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_normal(void* environment, wasmt
         return Trap("GetGroundDecalNormal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalNormal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -407,6 +423,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_owner(void* environment, wasmti
         return Trap("GetGroundDecalOwner generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalOwner");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -454,6 +472,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_quad_pos(void* environment, was
         return Trap("GetGroundDecalQuadPos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalQuadPos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -503,6 +523,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_rotation(void* environment, was
         return Trap("GetGroundDecalRotation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalRotation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -550,6 +572,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_size_and_height(void* environme
         return Trap("GetGroundDecalSizeAndHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalSizeAndHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -599,6 +623,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_texture_params(void* environmen
         return Trap("GetGroundDecalTextureParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalTextureParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -646,6 +672,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_tint(void* environment, wasmtim
         return Trap("GetGroundDecalTint generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalTint");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -694,6 +722,8 @@ wasm_trap_t* Core_ground_decals_get_ground_decal_user_data(void* environment, wa
         return Trap("GetGroundDecalUserData generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalUserData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -744,6 +774,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_alpha(void* environment, wasmti
         return Trap("SetGroundDecalAlpha generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalAlpha");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -772,6 +804,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_creation_frame(void* environmen
         return Trap("SetGroundDecalCreationFrame generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalCreationFrame");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -800,6 +834,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_glow_params(void* environment, 
         return Trap("SetGroundDecalGlowParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalGlowParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -828,6 +864,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_misc(void* environment, wasmtim
         return Trap("SetGroundDecalMisc generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalMisc");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -859,6 +897,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_normal(void* environment, wasmt
         return Trap("SetGroundDecalNormal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalNormal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -888,6 +928,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_pos_and_dims(void* environment,
         return Trap("SetGroundDecalPosAndDims generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalPosAndDims");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -919,6 +961,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_quad_pos_and_height(void* envir
         return Trap("SetGroundDecalQuadPosAndHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalQuadPosAndHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 11u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -954,6 +998,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_rotation(void* environment, was
         return Trap("SetGroundDecalRotation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalRotation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -981,6 +1027,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_texture_params(void* environmen
         return Trap("SetGroundDecalTextureParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalTextureParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1009,6 +1057,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_tint(void* environment, wasmtim
         return Trap("SetGroundDecalTint generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalTint");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1039,6 +1089,8 @@ wasm_trap_t* Core_ground_decals_set_ground_decal_user_data(void* environment, wa
         return Trap("SetGroundDecalUserData generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalUserData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

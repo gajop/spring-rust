@@ -5,7 +5,10 @@
 #include <array>
 #include <chrono>
 #include <cstdint>
+#include <mutex>
+#include <string>
 #include <string_view>
+#include <vector>
 #include <utility>
 
 // Frame stage clocks: inclusive intervals of the simulation and draw frames, the time spent in
@@ -17,7 +20,8 @@
 // stages that run once a frame are fully timed, high-frequency spans and callins time their first
 // calls of each frame and then one in eight, and the published times are scaled by calls/timed.
 // The totals go to the profiler as timers (`Stage::<name>`, `Stage::<name>::Callins|Scripts|Host`,
-// `Callin::<Wasm|Native>::<Synced|Unsynced>::<callin>`, `Wasm::Callins::<Synced|Unsynced>`), each
+// `Callin::<Wasm|Native>::<Synced|Unsynced>::<callin>`, `Wasm::Callins::<Synced|Unsynced>`,
+// `Host::<engine call>` for the named engine calls made from game code), each
 // with its call count, and to the file as raw rows. `Misc::Profiler::StageClocks` estimates their
 // own cost (clock reads times a calibrated cost per read pair).
 namespace spring::frame_stage {
@@ -52,6 +56,31 @@ using Clock = std::chrono::steady_clock;
 // Callin backends and environments, for the per-callin totals.
 enum class CallinKind : unsigned { WasmSynced, WasmUnsynced, NativeSynced, NativeUnsynced, Count };
 inline constexpr unsigned MAX_CALLINS = 256; // generated Core callin ordinals; 0 is "other"
+inline constexpr unsigned MAX_HOSTS = 2048; // named engine calls made from game code; 0 is "other"
+
+// The names of the engine calls counted, by id (0: "Other").
+struct HostNames {
+	std::mutex mutex;
+	std::vector<std::string> names{"Other"};
+};
+inline HostNames& Hosts()
+{
+	static HostNames hosts;
+	return hosts;
+}
+// The id of an engine call named `name` for the per-call totals, registered on first use (keep it
+// in a function-local static). 0 once MAX_HOSTS are named.
+inline unsigned HostId(const char* name)
+{
+	auto& hosts = Hosts();
+	std::lock_guard lock(hosts.mutex);
+	if (hosts.names.size() >= MAX_HOSTS)
+		return 0;
+	hosts.names.emplace_back(name);
+	return static_cast<unsigned>(hosts.names.size() - 1);
+}
+// The engine call the next host boundary on this thread is for: set just before it, read once.
+inline thread_local unsigned nextHost = 0;
 
 struct Sample {
 	std::int64_t ns = 0;
@@ -69,6 +98,8 @@ struct State {
 	std::array<std::array<Sample, MAX_CALLINS>, static_cast<unsigned>(CallinKind::Count)> callins{};
 	// outermost callins of each kind, so nested callins are not counted twice
 	std::array<Sample, static_cast<unsigned>(CallinKind::Count)> kinds{};
+	// outermost engine calls from game code, by HostId
+	std::array<Sample, MAX_HOSTS> hosts{};
 	std::array<unsigned, static_cast<unsigned>(CallinKind::Count)> kindDepth{};
 	std::uint64_t clocks = 0;
 	Stage current = Stage::Count;
@@ -134,6 +165,7 @@ class Boundary {
 public:
 	explicit Boundary(Crossing kind): state(active)
 	{
+		const unsigned host = kind == Crossing::Host ? std::exchange(nextHost, 0u) : 0u;
 		if (state == nullptr || state->current == Stage::Count)
 			return;
 		depth = kind == Crossing::Host ? &state->hostDepth : &state->callDepth;
@@ -141,23 +173,37 @@ public:
 			return;
 		auto& total = state->totals[static_cast<unsigned>(state->current)];
 		auto& target = kind == Crossing::Host ? total.host : kind == Crossing::Script ? total.script : total.callin;
-		if (Due(target.calls++)) {
+		if (Due(target.calls++))
 			sample = &target;
-			start = Clock::now();
+		if (kind == Crossing::Host) {
+			auto& named = state->hosts[host < MAX_HOSTS ? host : 0];
+			if (Due(named.calls++))
+				hostSample = &named;
 		}
+		if (sample != nullptr || hostSample != nullptr)
+			start = Clock::now();
 	}
 	~Boundary()
 	{
 		if (depth == nullptr)
 			return;
 		--*depth;
-		if (sample != nullptr)
-			AddTime(*state, *sample, start);
+		if (sample == nullptr && hostSample == nullptr)
+			return;
+		const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+		++state->clocks;
+		for (Sample* s: {sample, hostSample}) {
+			if (s != nullptr) {
+				s->ns += ns;
+				++s->timed;
+			}
+		}
 	}
 private:
 	State* state;
 	unsigned* depth = nullptr;
 	Sample* sample = nullptr;
+	Sample* hostSample = nullptr;
 	Clock::time_point start;
 };
 

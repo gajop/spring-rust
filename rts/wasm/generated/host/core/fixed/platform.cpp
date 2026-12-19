@@ -46,6 +46,8 @@ wasm_trap_t* Core_platform_get_local_time(void* environment, wasmtime_caller_t* 
         return Trap("GetLocalTime generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetLocalTime");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -97,6 +99,8 @@ wasm_trap_t* Core_platform_is_headless(void* environment, wasmtime_caller_t* cal
         return Trap("IsHeadless generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsHeadless");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

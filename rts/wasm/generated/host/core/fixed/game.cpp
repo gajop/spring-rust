@@ -46,6 +46,8 @@ wasm_trap_t* Core_game_are_helper_a_is_enabled(void* environment, wasmtime_calle
         return Trap("AreHelperAIsEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AreHelperAIsEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_game_fixed_allies(void* environment, wasmtime_caller_t* caller
         return Trap("FixedAllies generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FixedAllies");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_game_get_ally_team_start_box(void* environment, wasmtime_calle
         return Trap("GetAllyTeamStartBox generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetAllyTeamStartBox");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -149,6 +155,8 @@ wasm_trap_t* Core_game_get_facing_from_heading(void* environment, wasmtime_calle
         return Trap("GetFacingFromHeading generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFacingFromHeading");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -175,6 +183,8 @@ wasm_trap_t* Core_game_get_gaia_team_id(void* environment, wasmtime_caller_t* ca
         return Trap("GetGaiaTeamID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGaiaTeamID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -201,6 +211,8 @@ wasm_trap_t* Core_game_get_game_frame(void* environment, wasmtime_caller_t* call
         return Trap("GetGameFrame generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGameFrame");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -248,6 +260,8 @@ wasm_trap_t* Core_game_get_game_rules_info(void* environment, wasmtime_caller_t*
         return Trap("GetGameRulesInfo generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGameRulesInfo");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -321,6 +335,8 @@ wasm_trap_t* Core_game_get_game_rules_resource_info(void* environment, wasmtime_
         return Trap("GetGameRulesResourceInfo generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGameRulesResourceInfo");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -385,6 +401,8 @@ wasm_trap_t* Core_game_get_game_seconds(void* environment, wasmtime_caller_t* ca
         return Trap("GetGameSeconds generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGameSeconds");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -411,6 +429,8 @@ wasm_trap_t* Core_game_get_global_los(void* environment, wasmtime_caller_t* call
         return Trap("GetGlobalLos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGlobalLos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -437,6 +457,8 @@ wasm_trap_t* Core_game_get_heading_from_facing(void* environment, wasmtime_calle
         return Trap("GetHeadingFromFacing generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetHeadingFromFacing");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -463,6 +485,8 @@ wasm_trap_t* Core_game_get_heading_from_vector(void* environment, wasmtime_calle
         return Trap("GetHeadingFromVector generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetHeadingFromVector");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -490,6 +514,8 @@ wasm_trap_t* Core_game_get_side_data_count(void* environment, wasmtime_caller_t*
         return Trap("GetSideDataCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetSideDataCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -516,6 +542,8 @@ wasm_trap_t* Core_game_get_team_start_position(void* environment, wasmtime_calle
         return Trap("GetTeamStartPosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTeamStartPosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -566,6 +594,8 @@ wasm_trap_t* Core_game_get_tidal(void* environment, wasmtime_caller_t* caller,
         return Trap("GetTidal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTidal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -592,6 +622,8 @@ wasm_trap_t* Core_game_get_vector_from_heading(void* environment, wasmtime_calle
         return Trap("GetVectorFromHeading generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetVectorFromHeading");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -640,6 +672,8 @@ wasm_trap_t* Core_game_get_wind(void* environment, wasmtime_caller_t* caller,
         return Trap("GetWind generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWind");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -689,6 +723,8 @@ wasm_trap_t* Core_game_get_wind_vector(void* environment, wasmtime_caller_t* cal
         return Trap("GetWindVector generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWindVector");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -738,6 +774,8 @@ wasm_trap_t* Core_game_is_cheating_enabled(void* environment, wasmtime_caller_t*
         return Trap("IsCheatingEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsCheatingEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -764,6 +802,8 @@ wasm_trap_t* Core_game_is_dev_lua_enabled(void* environment, wasmtime_caller_t* 
         return Trap("IsDevLuaEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsDevLuaEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -790,6 +830,8 @@ wasm_trap_t* Core_game_is_edit_defs_enabled(void* environment, wasmtime_caller_t
         return Trap("IsEditDefsEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsEditDefsEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -816,6 +858,8 @@ wasm_trap_t* Core_game_is_game_over(void* environment, wasmtime_caller_t* caller
         return Trap("IsGameOver generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsGameOver");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -842,6 +886,8 @@ wasm_trap_t* Core_game_is_god_mode_enabled(void* environment, wasmtime_caller_t*
         return Trap("IsGodModeEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsGodModeEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -890,6 +936,8 @@ wasm_trap_t* Core_game_is_no_cost_enabled(void* environment, wasmtime_caller_t* 
         return Trap("IsNoCostEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsNoCostEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

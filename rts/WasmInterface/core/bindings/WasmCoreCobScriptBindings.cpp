@@ -51,6 +51,8 @@ wasm_trap_t* CallCOBScript(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 10)
 		return Trap("CallCOBScript Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 12);
 	if (!guard.Ok())
 		return Trap(guard.Error());

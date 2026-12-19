@@ -46,6 +46,8 @@ wasm_trap_t* Core_synced_random_next_float(void* environment, wasmtime_caller_t*
         return Trap("NextFloat generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("NextFloat");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_synced_random_next_int(void* environment, wasmtime_caller_t* c
         return Trap("NextInt generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("NextInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -99,6 +103,8 @@ wasm_trap_t* Core_synced_random_next_int_up_to(void* environment, wasmtime_calle
         return Trap("NextIntUpTo generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("NextIntUpTo");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -125,6 +131,8 @@ wasm_trap_t* Core_synced_random_set_seed(void* environment, wasmtime_caller_t* c
         return Trap("SetSeed generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetSeed");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

@@ -36,6 +36,8 @@ wasm_trap_t* GetTimerMicros(void* environment, wasmtime_caller_t*,
 	if (slots == nullptr || slotCount != 1)
 		return Trap("GetTimerMicros Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 1);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -59,6 +61,8 @@ wasm_trap_t* SendLuaRulesMsg(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 2)
 		return Trap("SendLuaRulesMsg Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -95,6 +99,8 @@ wasm_trap_t* SendLuaUIMsg(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 4)
 		return Trap("SendLuaUIMsg Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -134,6 +140,8 @@ wasm_trap_t* SetUnitRulesParamF32(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 5)
 		return Trap("SetUnitRulesParam Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -174,6 +182,8 @@ wasm_trap_t* GetUnitRulesParamF32(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 3)
 		return Trap("GetUnitRulesParam Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -225,6 +235,8 @@ wasm_trap_t* GetGroundOrigHeight(void* environment, wasmtime_caller_t*,
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetGroundOrigHeight Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -247,6 +259,8 @@ wasm_trap_t* ConsumeString(void* environment, wasmtime_caller_t* caller,
 	if (state == nullptr || slots == nullptr || slotCount != 2)
 		return Trap("ConsumeString Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 1);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -272,6 +286,8 @@ wasm_trap_t* ConsumeF32List(void* environment, wasmtime_caller_t* caller,
 	if (state == nullptr || slots == nullptr || slotCount != 2)
 		return Trap("ConsumeF32List Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 1);
 	if (!guard.Ok())
 		return Trap(guard.Error());

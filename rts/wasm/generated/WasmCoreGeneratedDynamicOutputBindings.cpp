@@ -126,6 +126,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetTeamUnitsSorted dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetTeamUnitsSorted");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -219,6 +221,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitLastAttackedPiece dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitLastAttackedPiece");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -303,6 +307,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetUnitWeaponDamages dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponDamages");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -394,6 +400,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetCommandQueue dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetCommandQueue");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -492,6 +500,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetFactoryCommands dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFactoryCommands");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -590,6 +600,8 @@ if (slots == nullptr || slotCount != 4u)
 return Trap("GetFactoryCounts dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFactoryCounts");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 5u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -687,6 +699,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitCmdDescs dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitCmdDescs");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -821,6 +835,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetUnitCurrentCommand dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitCurrentCommand");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -914,6 +930,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetFeaturePieceInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeaturePieceInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1031,6 +1049,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetFeaturePieceList dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeaturePieceList");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1120,6 +1140,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetFeaturePieceMap dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeaturePieceMap");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1210,6 +1232,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetModelPieceList dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetModelPieceList");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1321,6 +1345,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetModelPieceMap dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetModelPieceMap");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1433,6 +1459,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetUnitPieceInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitPieceInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1550,6 +1578,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitPieceList dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitPieceList");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1639,6 +1669,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitPieceMap dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitPieceMap");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1729,6 +1761,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitScriptNames dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitScriptNames");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1818,6 +1852,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetAIInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetAIInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -1934,6 +1970,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetAllyTeamInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetAllyTeamInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2037,6 +2075,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetPlayerInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetPlayerInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2142,6 +2182,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetTeamInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetTeamInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2235,6 +2277,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetFeatureLastAttackedPiece dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeatureLastAttackedPiece");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2319,6 +2363,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetFeatureResurrect dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeatureResurrect");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2403,6 +2449,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetPieceProjectileParams dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetPieceProjectileParams");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2503,6 +2551,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetProjectileDamages dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetProjectileDamages");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2624,6 +2674,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitDefByID dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefByID");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2782,6 +2834,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitDefCustomParamKeys dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefCustomParamKeys");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2871,6 +2925,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitDefParamKeys dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefParamKeys");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -2961,6 +3017,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetFeatureDefByID dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefByID");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3079,6 +3137,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetFeatureDefCustomParamKeys dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefCustomParamKeys");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3168,6 +3228,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetWeaponDefByID dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetWeaponDefByID");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3271,6 +3333,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetWeaponDefCustomParamKeys dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetWeaponDefCustomParamKeys");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3360,6 +3424,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGameMapInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGameMapInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3463,6 +3529,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGameModInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGameModInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3604,6 +3672,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGameSetupInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGameSetupInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3687,6 +3757,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetMapOptions dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetMapOptions");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3776,6 +3848,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetModOptions dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetModOptions");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3865,6 +3939,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetSideData dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetSideData");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -3981,6 +4057,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetSideDataByIndex dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetSideDataByIndex");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4075,6 +4153,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetPlayerRoster dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetPlayerRoster");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4180,6 +4260,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetFeatureRulesParam dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeatureRulesParam");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4289,6 +4371,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetFeatureRulesParams dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFeatureRulesParams");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4378,6 +4462,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGameRulesParam dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGameRulesParam");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4486,6 +4572,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGameRulesParams dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGameRulesParams");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4575,6 +4663,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetPlayerRulesParam dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetPlayerRulesParam");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4684,6 +4774,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetPlayerRulesParams dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetPlayerRulesParams");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4773,6 +4865,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetTeamRulesParam dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetTeamRulesParam");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4882,6 +4976,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetTeamRulesParams dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetTeamRulesParams");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -4971,6 +5067,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetUnitRulesParam dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitRulesParam");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5080,6 +5178,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitRulesParams dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitRulesParams");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5169,6 +5269,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetUnitMoveTypeData dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetUnitMoveTypeData");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5267,6 +5369,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetCameraNames dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetCameraNames");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5356,6 +5460,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetCameraState dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetCameraState");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5457,6 +5563,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetActionHotKeys dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetActionHotKeys");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5568,6 +5676,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetKeyBindings dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetKeyBindings");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5703,6 +5813,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetMouseButtonsPressed dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetMouseButtonsPressed");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5818,6 +5930,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGroupUnitsCounts dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGroupUnitsCounts");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -5911,6 +6025,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGroupUnitsSorted dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGroupUnitsSorted");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6004,6 +6120,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetSelectedUnitsCounts dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetSelectedUnitsCounts");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6097,6 +6215,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetSoundDevices dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetSoundDevices");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6186,6 +6306,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetConsoleBuffer dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetConsoleBuffer");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6276,6 +6398,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetConfigParams dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetConfigParams");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6391,6 +6515,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetLogSections dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetLogSections");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6480,6 +6606,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetActiveUniforms dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetActiveUniforms");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6579,6 +6707,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetConsoleCommands dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetConsoleCommands");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6676,6 +6806,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetEngineAtlasTextures dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetEngineAtlasTextures");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6792,6 +6924,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetEngineTextureNames dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetEngineTextureNames");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6881,6 +7015,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGlobalTexNames dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGlobalTexNames");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -6975,6 +7111,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetAllIconDataArray dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetAllIconDataArray");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7070,6 +7208,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("GetIconData dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetIconData");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7180,6 +7320,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGroundDecalTextures dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGroundDecalTextures");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7301,6 +7443,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetProfilerRecordNames dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetProfilerRecordNames");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7390,6 +7534,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("ElementGetActivePseudoClasses dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("ElementGetActivePseudoClasses");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7479,6 +7625,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetDocumentPathRequests dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetDocumentPathRequests");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7590,6 +7738,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("DirList dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("DirList");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7727,6 +7877,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GameDataList dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GameDataList");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7842,6 +7994,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetAllArchives dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetAllArchives");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -7931,6 +8085,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetArchiveDependencies dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetArchiveDependencies");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8042,6 +8198,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetArchiveInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetArchiveInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8168,6 +8326,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetArchiveReplaces dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetArchiveReplaces");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8279,6 +8439,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetArchives dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetArchives");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8368,6 +8530,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetAvailableAIs dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetAvailableAIs");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8498,6 +8662,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetFileInfo dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetFileInfo");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8605,6 +8771,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetGames dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetGames");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8694,6 +8862,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetLoadedArchives dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetLoadedArchives");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8783,6 +8953,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetMaps dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetMaps");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -8872,6 +9044,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("ListDir dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("ListDir");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -9009,6 +9183,8 @@ if (slots == nullptr || slotCount != 3u)
 return Trap("SubDirs dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("SubDirs");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 4u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -9145,6 +9321,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetActiveCmdDesc dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetActiveCmdDesc");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 
@@ -9272,6 +9450,8 @@ if (slots == nullptr || slotCount != 2u)
 return Trap("GetActiveCmdDescs dynamic-output Core ABI signature mismatch");
 
 std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetActiveCmdDescs");
+spring::frame_stage::nextHost = hostId;
 ImportGuard guard(state, 3u, budgetError);
 if (!guard.Ok()) return Trap(budgetError);
 

@@ -46,6 +46,8 @@ wasm_trap_t* Core_object_rendering_delete_material(void* environment, wasmtime_c
         return Trap("DeleteMaterial generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteMaterial");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_object_rendering_get_lod(void* environment, wasmtime_caller_t*
         return Trap("GetLOD generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetLOD");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -120,6 +124,8 @@ wasm_trap_t* Core_object_rendering_set_lod_count(void* environment, wasmtime_cal
         return Trap("SetLODCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLODCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -148,6 +154,8 @@ wasm_trap_t* Core_object_rendering_set_lod_distance(void* environment, wasmtime_
         return Trap("SetLODDistance generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLODDistance");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -177,6 +185,8 @@ wasm_trap_t* Core_object_rendering_set_lod_length(void* environment, wasmtime_ca
         return Trap("SetLODLength generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLODLength");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -206,6 +216,8 @@ wasm_trap_t* Core_object_rendering_set_material_display_lists(void* environment,
         return Trap("SetMaterialDisplayLists generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMaterialDisplayLists");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -237,6 +249,8 @@ wasm_trap_t* Core_object_rendering_set_material_handle(void* environment, wasmti
         return Trap("SetMaterialHandle generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMaterialHandle");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -267,6 +281,8 @@ wasm_trap_t* Core_object_rendering_set_material_last_lod(void* environment, wasm
         return Trap("SetMaterialLastLOD generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMaterialLastLOD");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -296,6 +312,8 @@ wasm_trap_t* Core_object_rendering_set_piece_list(void* environment, wasmtime_ca
         return Trap("SetPieceList generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetPieceList");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

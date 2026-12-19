@@ -46,6 +46,8 @@ wasm_trap_t* Core_sound_get_sound_effect_params(void* environment, wasmtime_call
         return Trap("GetSoundEffectParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetSoundEffectParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_sound_get_sound_stream_play_time(void* environment, wasmtime_c
         return Trap("GetSoundStreamPlayTime generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetSoundStreamPlayTime");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_sound_get_sound_stream_time(void* environment, wasmtime_caller
         return Trap("GetSoundStreamTime generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetSoundStreamTime");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -124,6 +130,8 @@ wasm_trap_t* Core_sound_pause_sound_stream(void* environment, wasmtime_caller_t*
         return Trap("PauseSoundStream generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PauseSoundStream");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -150,6 +158,8 @@ wasm_trap_t* Core_sound_set_sound_stream_volume(void* environment, wasmtime_call
         return Trap("SetSoundStreamVolume generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetSoundStreamVolume");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -176,6 +186,8 @@ wasm_trap_t* Core_sound_stop_sound_stream(void* environment, wasmtime_caller_t* 
         return Trap("StopSoundStream generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StopSoundStream");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

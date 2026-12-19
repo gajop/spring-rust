@@ -41,6 +41,8 @@ wasm_trap_t* CallOneString(HostState* state, wasmtime_caller_t* caller,
 {
 	if (slots == nullptr || slotCount != 2)
 		return Trap(std::string(name) + " Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -69,6 +71,8 @@ wasm_trap_t* CallTwoStrings(HostState* state, wasmtime_caller_t* caller,
 {
 	if (slots == nullptr || slotCount != 4)
 		return Trap(std::string(name) + " Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -100,6 +104,8 @@ wasm_trap_t* CallIdString(HostState* state, wasmtime_caller_t* caller,
 {
 	if (slots == nullptr || slotCount != 3)
 		return Trap(std::string(name) + " Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -128,6 +134,8 @@ wasm_trap_t* CallStringId(HostState* state, wasmtime_caller_t* caller,
 {
 	if (slots == nullptr || slotCount != 3)
 		return Trap(std::string(name) + " Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -156,6 +164,8 @@ wasm_trap_t* CallStringIntString(HostState* state, wasmtime_caller_t* caller,
 {
 	if (slots == nullptr || slotCount != 5)
 		return Trap(std::string(name) + " Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 6);
 	if (!guard.Ok())
 		return Trap(guard.Error());

@@ -46,6 +46,8 @@ wasm_trap_t* Core_system_control_garbage_collect_ctrl(void* environment, wasmtim
         return Trap("GarbageCollectCtrl generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GarbageCollectCtrl");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 9u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -79,6 +81,8 @@ wasm_trap_t* Core_system_control_get_game_state(void* environment, wasmtime_call
         return Trap("GetGameState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGameState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -128,6 +132,8 @@ wasm_trap_t* Core_system_control_get_gather_mode(void* environment, wasmtime_cal
         return Trap("GetGatherMode generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGatherMode");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -154,6 +160,8 @@ wasm_trap_t* Core_system_control_get_replay_length(void* environment, wasmtime_c
         return Trap("GetReplayLength generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetReplayLength");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -201,6 +209,8 @@ wasm_trap_t* Core_system_control_get_video_capturing_mode(void* environment, was
         return Trap("GetVideoCapturingMode generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetVideoCapturingMode");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -227,6 +237,8 @@ wasm_trap_t* Core_system_control_is_replay(void* environment, wasmtime_caller_t*
         return Trap("IsReplay generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsReplay");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -253,6 +265,8 @@ wasm_trap_t* Core_system_control_ping(void* environment, wasmtime_caller_t* call
         return Trap("Ping generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Ping");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -279,6 +293,8 @@ wasm_trap_t* Core_system_control_quit(void* environment, wasmtime_caller_t* call
         return Trap("Quit generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Quit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -305,6 +321,8 @@ wasm_trap_t* Core_system_control_request_start_position(void* environment, wasmt
         return Trap("RequestStartPosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("RequestStartPosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -350,6 +368,8 @@ wasm_trap_t* Core_system_control_yield(void* environment, wasmtime_caller_t* cal
         return Trap("Yield generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Yield");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

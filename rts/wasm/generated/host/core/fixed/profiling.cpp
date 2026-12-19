@@ -46,6 +46,8 @@ wasm_trap_t* Core_profiling_get_synced_gc_info(void* environment, wasmtime_calle
         return Trap("GetSyncedGCInfo generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetSyncedGCInfo");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_profiling_set_render_profile_enabled(void* environment, wasmti
         return Trap("SetRenderProfileEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetRenderProfileEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

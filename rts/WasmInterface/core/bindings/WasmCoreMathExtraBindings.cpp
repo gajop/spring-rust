@@ -32,6 +32,8 @@ wasm_trap_t* Normalize(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 4)
 		return Trap("Normalize Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());

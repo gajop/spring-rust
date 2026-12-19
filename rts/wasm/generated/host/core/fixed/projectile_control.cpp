@@ -46,6 +46,8 @@ wasm_trap_t* Core_projectile_control_delete_projectile(void* environment, wasmti
         return Trap("DeleteProjectile generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteProjectile");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_projectile_control_set_piece_projectile_params(void* environme
         return Trap("SetPieceProjectileParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetPieceProjectileParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -120,6 +124,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_always_visible(void* environ
         return Trap("SetProjectileAlwaysVisible generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileAlwaysVisible");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -147,6 +153,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_collision(void* environment,
         return Trap("SetProjectileCollision generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileCollision");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -173,6 +181,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_gravity(void* environment, w
         return Trap("SetProjectileGravity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileGravity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -200,6 +210,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_guidance(void* environment, 
         return Trap("SetProjectileGuidance generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileGuidance");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -227,6 +239,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_ignore_tracking_error(void* 
         return Trap("SetProjectileIgnoreTrackingError generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileIgnoreTrackingError");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -254,6 +268,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_is_intercepted(void* environ
         return Trap("SetProjectileIsIntercepted generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileIsIntercepted");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -281,6 +297,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_move_control(void* environme
         return Trap("SetProjectileMoveControl generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileMoveControl");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -308,6 +326,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_position(void* environment, 
         return Trap("SetProjectilePosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectilePosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -353,6 +373,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_target(void* environment, wa
         return Trap("SetProjectileTarget generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileTarget");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -402,6 +424,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_time_to_live(void* environme
         return Trap("SetProjectileTimeToLive generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileTimeToLive");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -429,6 +453,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_use_air_los(void* environmen
         return Trap("SetProjectileUseAirLos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileUseAirLos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -456,6 +482,8 @@ wasm_trap_t* Core_projectile_control_set_projectile_velocity(void* environment, 
         return Trap("SetProjectileVelocity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileVelocity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
