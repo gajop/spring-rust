@@ -920,7 +920,7 @@ pub mod callins {
         let value = unsafe { pointer.as_ref() }
             .ok_or(ApiError::new(ErrorCode::InvalidArgument as i32))?;
         Ok(LoadFrameQuery {
-            budget_micros: (value.budgetMicros) as _,
+            frame: (value.frame) as _,
         })
     }
     pub struct LoadProgressQueryInput {

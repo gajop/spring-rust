@@ -15,9 +15,11 @@
 #include "WasmCoreUiCallinFilter.h"
 #include "WasmCoreHost.h"
 #include "NativeInterface/api/RmlUi.h"
+#include "Game/LoadingState.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
+#include "System/Misc/SpringTime.h"
 #include "wasm/generated/WasmCallinRegistry.h"
 
 namespace {
@@ -43,7 +45,19 @@ bool DispatchCoreModule(const recoil::wasm::core::WasmCoreDispatchPlan* plan,
 {
 	const auto dispatchStage = spring::benchmark_callins::BeginStage(
 		spring::benchmark_callins::Stage::ModuleDispatch);
-	if (WasmCoreHost::Dispatch(plan, query, result, error)) {
+	// While the game prepares the match, a long call is a stall of its loading screen: name it.
+	const bool preparing = loading::GetPhase() == loading::Phase::Preparing;
+	const spring_time began = preparing ? spring_gettime() : spring_notime;
+	const bool dispatched = WasmCoreHost::Dispatch(plan, query, result, error);
+	if (preparing) {
+		constexpr int SLOW_MS = 50;
+		const int took = static_cast<int>((spring_gettime() - began).toMilliSecsi());
+		if (took >= SLOW_MS)
+			LOG("[loading] %s in %s took %d ms: the loading screen was not drawn meanwhile",
+				std::string(CallinName(callin)).c_str(),
+				std::string(WasmCoreHost::ModuleName(recoil::wasm::core::PlanHost(plan))).c_str(), took);
+	}
+	if (dispatched) {
 		spring::benchmark_callins::End(dispatchStage);
 		if (recoil::wasm::core::IsCoreInputRejectedError(error)) {
 			LOG_L(L_WARNING, "Core Wasm callin %s skipped in module %s: %s",

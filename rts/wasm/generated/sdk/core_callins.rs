@@ -1055,9 +1055,9 @@ macro_rules! export_load_frame {
         #[cfg(target_arch = "wasm32")]
         #[unsafe(export_name = "spring:callin/load-frame")]
         pub extern "C" fn __spring_wasm_core_callin_load_frame(
-            budget_micros: i32
+            frame: i32
         ) -> i32 {
-            if $handler(budget_micros as u32) { 1 } else { 0 }
+            if $handler(frame as u32) { 1 } else { 0 }
         }
     };
 }

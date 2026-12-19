@@ -2204,7 +2204,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->budgetMicros);
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->frame);
             if (!exports[85].Call(context, slots.data(), 1u, error))
                 return false;
             if (result != nullptr) {

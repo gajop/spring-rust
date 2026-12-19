@@ -51,7 +51,7 @@ public:
 	// returned and it is safe to unload a module.
 	void Update();
 	// Loading: each unsynced module's LoadFrame; whether all of them are ready to play.
-	bool LoadFrame(std::uint32_t budgetMicros);
+	bool LoadFrame(std::uint32_t frame);
 	// Advance native and Core-Wasm CUS schedulers once per deterministic
 	// simulation frame.
 	void Tick(std::uint32_t frame);

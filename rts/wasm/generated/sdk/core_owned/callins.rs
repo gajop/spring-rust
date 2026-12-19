@@ -633,7 +633,7 @@
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct LoadFrameQuery {
-            pub budget_micros: u32,
+            pub frame: u32,
         }
 
         #[derive(Debug, Clone, PartialEq, Default)]

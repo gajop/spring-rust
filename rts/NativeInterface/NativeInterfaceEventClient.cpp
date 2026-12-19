@@ -676,9 +676,9 @@ void NativeInterfaceEventClient::DrawLoadScreen()
 	INVOKE_NATIVE_FOR(false, m_DrawLoadScreenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 }
 
-bool NativeInterfaceEventClient::LoadFrame(std::uint32_t budgetMicros)
+bool NativeInterfaceEventClient::LoadFrame(std::uint32_t frame)
 {
-	const LoadFrameQuery query = {.budgetMicros = budgetMicros};
+	const LoadFrameQuery query = {.frame = frame};
 	// A module that does not implement LoadFrame, or has faulted, does not hold loading.
 	bool wasmReady = true;
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("LoadFrame"), &query, false, wasmReady);

@@ -2,6 +2,7 @@
 
 #include "LoadingState.h"
 
+#include <atomic>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -16,7 +17,8 @@ namespace {
 
 	// Written by the loading thread (LoadingMT=1) and the main thread, read by the screen.
 	std::mutex mutex;
-	loading::Phase phase = loading::Phase::Started;
+	// Atomic on its own: every module call reads it (the slow-call log while preparing).
+	std::atomic<loading::Phase> phase = loading::Phase::Started;
 	std::uint32_t worldDone = 0;
 	std::uint32_t worldTotal = 0;
 	std::vector<Stage> stages;
@@ -26,7 +28,7 @@ namespace loading {
 	void Begin()
 	{
 		std::lock_guard<std::mutex> lock(mutex);
-		phase = Phase::World;
+		phase.store(Phase::World, std::memory_order_relaxed);
 		worldDone = 0;
 		worldTotal = 0;
 		stages.clear();
@@ -34,14 +36,12 @@ namespace loading {
 
 	void SetPhase(Phase next)
 	{
-		std::lock_guard<std::mutex> lock(mutex);
-		phase = next;
+		phase.store(next, std::memory_order_relaxed);
 	}
 
 	Phase GetPhase()
 	{
-		std::lock_guard<std::mutex> lock(mutex);
-		return phase;
+		return phase.load(std::memory_order_relaxed);
 	}
 
 	void SetWorldStep(std::uint32_t done, std::uint32_t total)

@@ -178,7 +178,6 @@
 #undef CreateDirectory
 
 CONFIG(bool, GameEndOnConnectionLoss).defaultValue(true);
-CONFIG(int, LoadFrameBudget).defaultValue(10).minimumValue(1).description("Milliseconds each loading frame offers the game's modules (LoadFrame) once the world is built, until they are ready to play.");
 CONFIG(int, VideoCapturingSubframes).defaultValue(1).minimumValue(1).maximumValue(16).description("While recording video (SetVideoCapturingMode) with SimRenderOverlap, draws this many frames per simulation frame, the k-th at time offset k/N, before advancing: captures what drawn frames between simulation frames show. Live games only (not demo playback); the AVI writer (/createvideo) still declares its usual rate.");
 // CONFIG(bool, LuaCollectGarbageOnSimFrame).defaultValue(true);
 
@@ -574,8 +573,8 @@ void CGame::UpdateLoading()
 	switch (loading::GetPhase()) {
 		case loading::Phase::Preparing: {
 			preparingFrames += 1;
-			const std::uint32_t budget = static_cast<std::uint32_t>(configHandler->GetInt("LoadFrameBudget")) * 1000;
-			const bool ready = nativeInterfaceSystem == nullptr || nativeInterfaceSystem->LoadFrame(budget);
+			const bool ready = nativeInterfaceSystem == nullptr ||
+				nativeInterfaceSystem->LoadFrame(static_cast<std::uint32_t>(preparingFrames));
 			const spring_time now = spring_gettime();
 			if (!ready) {
 				if (now - preparingLogged >= spring_secs(5)) {

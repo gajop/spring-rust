@@ -262,8 +262,8 @@ public:
 	void Shutdown();
 	void DrawLoadScreen();
 	void LoadProgress(const std::string& message, bool replaceLastLine);
-	// Whether the module is ready to play; it prepares within budgetMicros until it is.
-	bool LoadFrame(std::uint32_t budgetMicros);
+	// Whether the module is ready to play; it prepares, at its own pace, until it is.
+	bool LoadFrame(std::uint32_t frame);
 	void RecvFromSynced(std::string_view message);
 
 	// CEventClient interface

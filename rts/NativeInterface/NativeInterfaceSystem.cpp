@@ -722,7 +722,7 @@ void NativeInterfaceSystem::Update() {
 	StopAfterSyncedWasmFault();
 }
 
-bool NativeInterfaceSystem::LoadFrame(std::uint32_t budgetMicros)
+bool NativeInterfaceSystem::LoadFrame(std::uint32_t frame)
 {
 	if (StopAfterNativeFault())
 		return true;
@@ -730,10 +730,10 @@ bool NativeInterfaceSystem::LoadFrame(std::uint32_t budgetMicros)
 	// have their own.
 	bool ready = true;
 	if (pImpl->eventClient)
-		ready = pImpl->eventClient->LoadFrame(budgetMicros) && ready;
+		ready = pImpl->eventClient->LoadFrame(frame) && ready;
 	for (auto& module : pImpl->scopedModules) {
 		if (module.environment != WasmEnvironment::RulesSynced && module.environment != WasmEnvironment::GaiaSynced)
-			ready = module.client->LoadFrame(budgetMicros) && ready;
+			ready = module.client->LoadFrame(frame) && ready;
 	}
 	return ready;
 }
