@@ -4,25 +4,50 @@ use alloc::{rc::Rc, vec::Vec};
 use core::cell::RefCell;
 
 type Logger = Rc<dyn Fn(i32, &str)>;
+
+/// The open callins' loggers, innermost last, and the last one built with the module it logs
+/// through: a module's callins all log through the same module, so one logger serves them all
+/// (built per callin, it was an allocation and a free every callin).
+struct Loggers {
+    stack: Vec<Logger>,
+    built: Option<(usize, Logger)>,
+}
+
 spring::module_local! {
-    static LOGGERS: RefCell<Vec<Logger>> = const { RefCell::new(Vec::new()) };
+    static LOGGERS: RefCell<Loggers> = const {
+        RefCell::new(Loggers {
+            stack: Vec::new(),
+            built: None,
+        })
+    };
 }
 
 pub(crate) struct Scope;
 impl Drop for Scope {
     fn drop(&mut self) {
         LOGGERS.with(|loggers| {
-            loggers.borrow_mut().pop();
+            loggers.borrow_mut().stack.pop();
         });
     }
 }
 
 pub(crate) fn enter<E: spring::capabilities::Common>(spring: &spring::Spring<'_, E>) -> Scope {
     let module = spring.module_ref();
+    let id = module.id();
     LOGGERS.with(|loggers| {
-        loggers.borrow_mut().push(Rc::new(move |level, message| {
-            let _ = module.with_spring(|spring| spring.messages().log(SECTION, level, message));
-        }))
+        let mut loggers = loggers.borrow_mut();
+        let logger = match &loggers.built {
+            Some((built, logger)) if *built == id => Rc::clone(logger),
+            _ => {
+                let logger: Logger = Rc::new(move |level, message| {
+                    let _ =
+                        module.with_spring(|spring| spring.messages().log(SECTION, level, message));
+                });
+                loggers.built = Some((id, Rc::clone(&logger)));
+                logger
+            }
+        };
+        loggers.stack.push(logger);
     });
     Scope
 }
@@ -57,7 +82,7 @@ pub fn info(message: &str) {
 }
 
 fn write(level: i32, message: &str) {
-    let logger = LOGGERS.with(|loggers| loggers.borrow().last().cloned());
+    let logger = LOGGERS.with(|loggers| loggers.borrow().stack.last().cloned());
     if let Some(logger) = logger {
         logger(level, message);
     }

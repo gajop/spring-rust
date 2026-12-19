@@ -614,6 +614,12 @@ impl<E: Environment> Clone for ModuleRef<E> {
     }
 }
 impl<E: Environment> ModuleRef<E> {
+    /// Which module instance the handle reaches: equal for every handle to the same one, so a
+    /// helper can keep what it built for a module instead of building it per callin.
+    pub fn id(&self) -> usize {
+        self.owner.as_ptr() as usize
+    }
+
     /// `call` with the module's authority, only where `with_spring` would reach it: on a
     /// thread inside one of the module's callins (native: its entry scope is open on this
     /// thread; Wasm: the module is in a callin). Otherwise `None`, the authority untouched.
