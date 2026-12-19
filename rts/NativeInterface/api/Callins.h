@@ -1206,6 +1206,13 @@ struct LoadProgressResult {
 	const Error* error;
 };
 
+// Loading (API 1.32+): called on each unsynced module every loading frame once the world is built,
+// until every module returns true. A module prepares there whatever its first match frames would
+// otherwise do for the first time; budgetMicros is the time this frame offers it.
+struct LoadFrameQuery {
+	uint32_t budgetMicros;
+};
+
 #ifdef __cplusplus
 }
 #endif

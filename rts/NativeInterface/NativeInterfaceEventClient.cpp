@@ -469,6 +469,7 @@ void NativeInterfaceEventClient::LoadSymbols() {
 	LOAD_OPTIONAL_SYMBOL(ActivateGame);
 	LOAD_OPTIONAL_SYMBOL(DrawLoadScreen);
 	LOAD_OPTIONAL_SYMBOL(LoadProgress);
+	LOAD_OPTIONAL_SYMBOL(LoadFrame);
 	LOAD_OPTIONAL_SYMBOL(RecvFromSynced);
 	LOAD_SYMBOL(Load);
 	LOAD_SYMBOL(DownloadFailed);
@@ -673,6 +674,19 @@ void NativeInterfaceEventClient::DrawLoadScreen()
 	const SimpleCallinQuery query = {};
 	SimpleCallinResult result = {};
 	INVOKE_NATIVE_FOR(false, m_DrawLoadScreenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+}
+
+bool NativeInterfaceEventClient::LoadFrame(std::uint32_t budgetMicros)
+{
+	const LoadFrameQuery query = {.budgetMicros = budgetMicros};
+	// A module that does not implement LoadFrame, or has faulted, does not hold loading.
+	bool wasmReady = true;
+	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("LoadFrame"), &query, false, wasmReady);
+	if (m_LoadFrameFuncPtr == nullptr || !m_initialized)
+		return !hasWasmValue || wasmReady;
+	BoolCallinResult result = {.error = nullptr, .value = true};
+	INVOKE_NATIVE_FOR(false, m_LoadFrameFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	return result.value && (!hasWasmValue || wasmReady);
 }
 
 void NativeInterfaceEventClient::LoadProgress(const std::string& message, bool replaceLastLine)

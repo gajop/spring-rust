@@ -89,6 +89,11 @@
       "bytes": 4983
     },
     {
+      "name": "loading_generated.rs",
+      "sha256": "ff9e2da20971795a634cacec3fb4c6cb1d9bd30dcec4155c1a96216aad129b2e",
+      "bytes": 2180
+    },
+    {
       "name": "los_generated.rs",
       "sha256": "92fffb086f46719d36b588e64ffa0005809f9cbbd9c4aa40fb670a7680f7619d",
       "bytes": 6631

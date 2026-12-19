@@ -56,6 +56,7 @@
 #include "NativeInterface/api/SystemControl.h"
 #include "NativeInterface/api/Profiling.h"
 #include "NativeInterface/api/ObjectRendering.h"
+#include "NativeInterface/api/Loading.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -135,6 +136,8 @@ struct NativeInterface {
 	const CusApi* cus;
 	// 1.28: properties of many units a call (the Core Wasm `spring:columns` imports)
 	const ColumnsApi* columns;
+	// 1.32: where loading stands, and the stages modules report (the loading screen's progress)
+	const LoadingApi* loading;
 };
 
 #ifdef __cplusplus

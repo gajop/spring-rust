@@ -24,6 +24,7 @@ class LuaParser;
 class ILoadSaveHandler;
 class ChatMessage;
 class NativeInterfaceSystem;
+class WasmStandaloneEnvironment;
 
 
 class CGame : public CGameController
@@ -84,6 +85,11 @@ public:
 	bool IsDoneLoading() const { return loadDone; }
 	bool HasDeferredLoad() const { return deferredLoad; }
 	void FinishLoadOnMainThread();
+	/// Loading goes on once the world is built: the game's modules prepare (LoadFrame) until all
+	/// are ready, then this client tells the server it has loaded and waits for the others. A Wasm
+	/// Intro's screen stays up through both, drawn over the world, until the match begins.
+	void KeepLoadingScreen(std::unique_ptr<WasmStandaloneEnvironment> intro);
+	void BeginPreparing();
 	bool IsClientPaused() const { return paused; }
 	bool IsSimLagging(float maxLatency = 500.0f) const;
 	bool IsSavedGame() const { return (saveFileHandler != nullptr); }
@@ -254,6 +260,17 @@ private:
 	CGameInputReceiver gameInputReceiver;
 
 	void FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit);
+	void UpdateLoading();
+	void DrawLoadingScreen();
+	void FinishedLoading();
+
+	/// The Intro's screen while the game prepares and waits, see KeepLoadingScreen.
+	std::unique_ptr<WasmStandaloneEnvironment> loadingScreen;
+	spring_time preparingSince;
+	spring_time preparingLogged;
+	/// When this client was ready to play, for the wait for the others.
+	spring_time readySince;
+	int preparingFrames = 0;
 	std::atomic<bool> loadDone = {false};
 	std::atomic<bool> deferredLoad = {false};
 	std::atomic<bool> gameOver = {false};

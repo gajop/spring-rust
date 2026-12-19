@@ -295,6 +295,15 @@ impl LuaLoaderMatrix {
             return unsynced_and_ui();
         }
 
+        // Loading state and stages: reported by the in-game unsynced modules and the
+        // UI, and read by the Intro that draws the loading screen. No Lua loader
+        // registers it; it has no LuaIntro counterpart.
+        if module == "loading" {
+            let mut environments = unsynced_and_ui();
+            environments.insert(Environment::Intro);
+            return environments;
+        }
+
         // RmlUi is available to the in-game unsynced/UI path and to the
         // standalone menu. It is not a synced gadget capability.
         if module == "rml_ui" {

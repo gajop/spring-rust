@@ -11153,6 +11153,80 @@
       "notes": []
     },
     {
+      "module": "loading",
+      "function": "GetLoadStage",
+      "import_module": "spring:loading",
+      "import_name": "get-load-stage",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 12,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "GetLoadState",
+      "import_module": "spring:loading",
+      "import_name": "get-load-state",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 12,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "SetLoadStage",
+      "import_module": "spring:loading",
+      "import_name": "set-load-stage",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32,i32->i32",
+      "notes": []
+    },
+    {
       "module": "los",
       "function": "GetPositionLosState",
       "import_module": "spring:los",
@@ -32571,7 +32645,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1237,
+  "automatic_count": 1240,
   "manual_count": 210,
   "unsupported_count": 17
 }

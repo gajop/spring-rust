@@ -201,6 +201,7 @@ namespace fptr {
 	using ArchiveCallinFuncPtr = void(*)(NativeInterface*, void*, const ArchiveCallinQuery*, ArchiveCallinResult*);
 	using DrawLoadScreenFuncPtr = SimpleCallinFuncPtr;
 	using LoadProgressFuncPtr = void(*)(NativeInterface*, void*, const LoadProgressQuery*, LoadProgressResult*);
+	using LoadFrameFuncPtr = void(*)(NativeInterface*, void*, const LoadFrameQuery*, BoolCallinResult*);
 	using RecvFromSyncedFuncPtr = void(*)(NativeInterface*, void*, const RecvFromSyncedQuery*, RecvFromSyncedResult*);
 	using LoadFuncPtr = ArchiveCallinFuncPtr;
 	using SaveFuncPtr = ArchiveCallinFuncPtr;
@@ -261,6 +262,8 @@ public:
 	void Shutdown();
 	void DrawLoadScreen();
 	void LoadProgress(const std::string& message, bool replaceLastLine);
+	// Whether the module is ready to play; it prepares within budgetMicros until it is.
+	bool LoadFrame(std::uint32_t budgetMicros);
 	void RecvFromSynced(std::string_view message);
 
 	// CEventClient interface
@@ -521,6 +524,7 @@ private:
 	fptr::ActivateGameFuncPtr m_ActivateGameFuncPtr = nullptr;
 	fptr::DrawLoadScreenFuncPtr m_DrawLoadScreenFuncPtr = nullptr;
 	fptr::LoadProgressFuncPtr m_LoadProgressFuncPtr = nullptr;
+	fptr::LoadFrameFuncPtr m_LoadFrameFuncPtr = nullptr;
 	fptr::RecvFromSyncedFuncPtr m_RecvFromSyncedFuncPtr = nullptr;
 	fptr::DownloadFailedFuncPtr m_DownloadFailedFuncPtr = nullptr;
 	fptr::DownloadFinishedFuncPtr m_DownloadFinishedFuncPtr = nullptr;

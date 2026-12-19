@@ -262,6 +262,10 @@ pub const MODULE_SPECS: &[ModuleSpec] = &[
         api_struct: "UnsyncedRandomApi",
         wrapper_struct: "UnsyncedRandom",
     },
+    ModuleSpec {
+        api_struct: "LoadingApi",
+        wrapper_struct: "Loading",
+    },
 ];
 
 fn generate_module(
@@ -351,6 +355,7 @@ legacy_generators! {
     (generate_unit_script, 55),
     (generate_synced_random, 56),
     (generate_unsynced_random, 57),
+    (generate_loading, 58),
 }
 pub struct CodeGenerator {
     clang: Clang,

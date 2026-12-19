@@ -912,6 +912,17 @@ pub mod callins {
             pos: from_float3(&(value.pos))?,
         })
     }
+    /// # Safety
+    /// Host query and pointed-to inputs must be valid while decoding.
+    pub unsafe fn decode_load_frame_query(
+        pointer: *const sys::LoadFrameQuery,
+    ) -> Result<LoadFrameQuery> {
+        let value = unsafe { pointer.as_ref() }
+            .ok_or(ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        Ok(LoadFrameQuery {
+            budget_micros: (value.budgetMicros) as _,
+        })
+    }
     pub struct LoadProgressQueryInput {
         pub message: crate::native::InputString,
         pub message_length: u32,

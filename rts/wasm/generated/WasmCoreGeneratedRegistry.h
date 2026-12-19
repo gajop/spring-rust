@@ -1407,6 +1407,9 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:object-rendering", "set-material-handle", "i32,i32,i32,i32,i32->i64", 26u},
     {"spring:object-rendering", "set-material-last-lod", "i32,i32,i32,i32->i64", 26u},
     {"spring:object-rendering", "set-piece-list", "i32,i32,i32,i32,i32->i64", 26u},
+    {"spring:loading", "get-load-stage", "i32,i32->i32", 90u},
+    {"spring:loading", "get-load-state", "i32,i32->i32", 90u},
+    {"spring:loading", "set-load-stage", "i32,i32,i32->i32", 90u},
 };
 
 inline const ImportDescriptor* Find(std::string_view module, std::string_view name)

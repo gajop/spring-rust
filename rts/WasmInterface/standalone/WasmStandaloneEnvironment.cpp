@@ -42,6 +42,7 @@ extern const MessagesApi MESSAGES_API;
 extern const ProfilingApi PROFILING_API;
 extern const TracingApi TRACING_API;
 extern const RmlUiApi RMLUI_API;
+extern const LoadingApi LOADING_API;
 
 namespace {
 
@@ -113,6 +114,7 @@ std::unique_ptr<WasmStandaloneEnvironment> WasmStandaloneEnvironment::Create()
 	env->m_nativeInterface->player = &PLAYER_API;
 	env->m_nativeInterface->messages = &MESSAGES_API;
 	env->m_nativeInterface->profiling = &PROFILING_API;
+	env->m_nativeInterface->loading = &LOADING_API;
 	env->m_nativeInterface->tracing = &TRACING_API;
 	env->m_nativeInterface->rmlUi = &RMLUI_API;
 

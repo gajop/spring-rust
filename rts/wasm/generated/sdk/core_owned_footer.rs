@@ -1,3 +1,3 @@
     #[doc(hidden)]
-    pub const __GENERATED_OWNED_CORE_MODULES: usize = 59;
+    pub const __GENERATED_OWNED_CORE_MODULES: usize = 60;
 }

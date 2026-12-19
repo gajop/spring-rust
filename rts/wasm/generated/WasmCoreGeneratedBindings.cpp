@@ -63,6 +63,7 @@ bool RegisterGeneratedImports_synced_random(wasmtime_linker_t*, HostState*, std:
 bool RegisterGeneratedImports_unsynced_random(wasmtime_linker_t*, HostState*, std::string&);
 bool RegisterGeneratedImports_unit_rendering(wasmtime_linker_t*, HostState*, std::string&);
 bool RegisterGeneratedImports_object_rendering(wasmtime_linker_t*, HostState*, std::string&);
+bool RegisterGeneratedImports_loading(wasmtime_linker_t*, HostState*, std::string&);
 
 bool RegisterGeneratedImports(wasmtime_linker_t* linker, HostState* state, std::string& error)
 {
@@ -187,6 +188,8 @@ bool RegisterGeneratedImports(wasmtime_linker_t* linker, HostState* state, std::
     if (!RegisterGeneratedImports_unit_rendering(linker, state, error))
         return false;
     if (!RegisterGeneratedImports_object_rendering(linker, state, error))
+        return false;
+    if (!RegisterGeneratedImports_loading(linker, state, error))
         return false;
     return true;
 }

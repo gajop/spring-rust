@@ -879,6 +879,17 @@
     ]
   },
   {
+    "name": "LoadFrame",
+    "query": "LoadFrameQuery",
+    "result": "BoolCallinResult",
+    "environments": [
+      "rules-unsynced",
+      "gaia-unsynced",
+      "ui"
+    ],
+    "aggregation": "and-false"
+  },
+  {
     "name": "LoadProgress",
     "query": "LoadProgressQuery",
     "result": "LoadProgressResult",

@@ -192,6 +192,7 @@ mod icons;
 mod input;
 mod interface;
 mod lights;
+mod loading;
 mod los;
 mod markers;
 mod math_extra;

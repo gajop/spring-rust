@@ -262,8 +262,9 @@ void CMouseHandler::MouseMove(int x, int y, int dx, int dy)
 
 	if (loadingScreenOnly) {
 		// of the intro's own button: the last press may be one it refused
-		if (heldButtons.AnyTaken())
-			CLoadScreen::GetInstance()->IntroMouseMove(x, lasty, dx, dy, heldButtons.DragButton(activeButtonIdx));
+		// After loading, while the game prepares under the same screen, nobody takes the input.
+		if (CLoadScreen* screen = CLoadScreen::GetInstance(); screen != nullptr && heldButtons.AnyTaken())
+			screen->IntroMouseMove(x, lasty, dx, dy, heldButtons.DragButton(activeButtonIdx));
 		return;
 	}
 
@@ -370,7 +371,8 @@ void CMouseHandler::MousePress(int x, int y, int button)
 		activeButtonIdx = button;
 		buttons[button].pressed = true;
 		// the intro's press, or nobody's; abandoned either way when the load ends
-		const bool taken = CLoadScreen::GetInstance()->IntroMousePress(x, y, button);
+		CLoadScreen* screen = CLoadScreen::GetInstance();
+		const bool taken = screen != nullptr && screen->IntroMousePress(x, y, button);
 		heldButtons.Set(button, taken ? HeldButtons::Press::Taken : HeldButtons::Press::Stray);
 		return;
 	}
@@ -581,8 +583,9 @@ void CMouseHandler::MouseRelease(int x, int y, int button)
 			return;
 		buttons[button].pressed = false;
 		// only the intro's own presses: not one held into the load, not one it refused
-		if (heldButtons.Up(button) == HeldButtons::Press::Taken)
-			CLoadScreen::GetInstance()->IntroMouseRelease(x, y - globalRendering->viewWindowOffsetY, button);
+		CLoadScreen* screen = CLoadScreen::GetInstance();
+		if (heldButtons.Up(button) == HeldButtons::Press::Taken && screen != nullptr)
+			screen->IntroMouseRelease(x, y - globalRendering->viewWindowOffsetY, button);
 		return;
 	}
 
@@ -815,7 +818,8 @@ void CMouseHandler::MouseWheel(float delta)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (loadingScreenOnly) {
-		CLoadScreen::GetInstance()->IntroMouseWheel(delta);
+		if (CLoadScreen* screen = CLoadScreen::GetInstance())
+			screen->IntroMouseWheel(delta);
 		return;
 	}
 	if (RmlGui::ProcessMouseWheel(delta)) {

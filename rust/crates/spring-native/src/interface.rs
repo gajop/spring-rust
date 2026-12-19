@@ -3,8 +3,8 @@ use std::ptr::NonNull;
 use crate::{
     camera::Camera, config::Config, debug_input::DebugInput, display::Display, encoding::Encoding,
     feature_defs::FeatureDefs, features::Features, game::Game, gfx::Gfx,
-    ground_decals::GroundDecals, icons::Icons, input::Input, lights::Lights, los::Los,
-    markers::Markers, math_extra::MathExtra, memory::Memory, messages::Messages,
+    ground_decals::GroundDecals, icons::Icons, input::Input, lights::Lights, loading::Loading,
+    los::Los, markers::Markers, math_extra::MathExtra, memory::Memory, messages::Messages,
     metal_map::MetalMap, move_ctrl::MoveCtrl, object_rendering::ObjectRendering,
     path_finder::PathFinder, platform::Platform, player::Player, profiling::Profiling,
     projectiles::Projectiles, rml_ui::RmlUi, rules_params::RulesParams, selection::Selection,
@@ -67,6 +67,7 @@ pub struct NativeInterfaceRef {
     profiling_api: Option<&'static sys::ProfilingApi>,
     gfx_api: Option<&'static sys::GfxApi>,
     object_rendering_api: Option<&'static sys::ObjectRenderingApi>,
+    loading_api: Option<&'static sys::LoadingApi>,
 }
 
 // Safety: The NativeInterface is managed by the Spring engine, which handles
@@ -132,6 +133,7 @@ impl NativeInterfaceRef {
                 profiling_api: iface.profiling.as_ref(),
                 gfx_api: iface.gfx.as_ref(),
                 object_rendering_api: iface.objectRendering.as_ref(),
+                loading_api: iface.loading.as_ref(),
             })
         }
     }
@@ -247,6 +249,10 @@ impl NativeInterfaceRef {
             self.object_rendering_api,
             "objectRendering",
         ))
+    }
+
+    pub fn loading(&self) -> Loading<'_> {
+        Loading::new(Self::require_api(self.loading_api, "loading"))
     }
 
     pub fn synced_ctrl(&self) -> SyncedCtrl<'_> {

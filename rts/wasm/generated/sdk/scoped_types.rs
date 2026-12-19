@@ -4630,6 +4630,10 @@ pub mod callins {
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct LastMessagePositionResult {}
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct LoadFrameQuery {
+        pub budget_micros: u32,
+    }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct LoadProgressQuery {
         pub message: String,
@@ -18358,5 +18362,70 @@ pub mod object_rendering {
     pub struct GetLODValue {
         pub lod_count: u32,
         pub current_lod: u32,
+    }
+}
+pub mod loading {
+    use alloc::string::String;
+    #[repr(i32)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum LoadingPhase {
+        LoadingPhasePreparing = 1,
+        LoadingPhaseStarted = 3,
+        LoadingPhaseWaiting = 2,
+        LoadingPhaseWorld = 0,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetLoadStageQuery {
+        pub name: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStageResult {
+        pub known: bool,
+        pub done: u32,
+        pub total: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStateQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStateResult {
+        pub phase: u32,
+        pub world_done: u32,
+        pub world_total: u32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct SetLoadStageQuery {
+        pub name: String,
+        pub done: u32,
+        pub total: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetLoadStageResult {}
+    pub use super::shared::{
+        AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,
+        Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
+        Float4Result, FloatArray, FloatResult, GiveOrderArrayToUnitArrayQuery,
+        GiveOrderArrayToUnitArrayResult, GiveOrderArrayToUnitQuery,
+        GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,
+        GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2,
+        Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand,
+        NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult,
+        NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool,
+        ProjectileTargetRef, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult,
+        SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array,
+        UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
+    };
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStageValue {
+        pub known: bool,
+        pub done: u32,
+        pub total: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStateValue {
+        pub phase: u32,
+        pub world_done: u32,
+        pub world_total: u32,
     }
 }

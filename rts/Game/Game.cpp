@@ -20,6 +20,11 @@
 #include "GameSetup.h"
 #include "GlobalUnsynced.h"
 #include "LoadScreen.h"
+#include "LoadingState.h"
+#if !defined(HEADLESS) && !defined(NO_SOUND)
+#include "System/Sound/OpenAL/EFX.h"
+#endif
+#include "WasmInterface/standalone/WasmStandaloneEnvironment.h"
 #include "SelectedUnitsHandler.h"
 #include "WaitCommandsAI.h"
 #include "WordCompletion.h"
@@ -173,6 +178,7 @@
 #undef CreateDirectory
 
 CONFIG(bool, GameEndOnConnectionLoss).defaultValue(true);
+CONFIG(int, LoadFrameBudget).defaultValue(10).minimumValue(1).description("Milliseconds each loading frame offers the game's modules (LoadFrame) once the world is built, until they are ready to play.");
 CONFIG(int, VideoCapturingSubframes).defaultValue(1).minimumValue(1).maximumValue(16).description("While recording video (SetVideoCapturingMode) with SimRenderOverlap, draws this many frames per simulation frame, the k-th at time offset k/N, before advancing: captures what drawn frames between simulation frames show. Live games only (not demo playback); the AVI writer (/createvideo) still declares its usual rate.");
 // CONFIG(bool, LuaCollectGarbageOnSimFrame).defaultValue(true);
 
@@ -221,6 +227,11 @@ CR_REG_METADATA(CGame, (
 	CR_IGNORED(gameOver),
 	CR_IGNORED(nativeInterfaceSystem),
 	CR_IGNORED(nativeModuleSelection),
+	CR_IGNORED(loadingScreen),
+	CR_IGNORED(preparingSince),
+	CR_IGNORED(preparingLogged),
+	CR_IGNORED(readySince),
+	CR_IGNORED(preparingFrames),
 
 	CR_IGNORED(gameDrawMode),
 	CR_MEMBER(showFPS),
@@ -330,6 +341,10 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 
 CGame::~CGame()
 {
+	// Quit while loading: the Intro's screen goes before the rendering it draws with.
+	loadingScreen.reset();
+	loading::SetPhase(loading::Phase::Started);
+
 	ENTER_SYNCED_CODE();
 	LOG("[Game::%s][1]", __func__);
 
@@ -389,6 +404,11 @@ void CGame::AddTimedJobs()
 	}
 }
 
+// The engine's steps building the world, as the loading screen counts them (loading::SetWorldStep):
+// map, definitions, simulation, rendering, simulation's second half, rendering's second half,
+// interface, finalization, Lua, the game's modules, GamePreload, skirmish AIs, model upload.
+static constexpr uint32_t WORLD_STEPS = 13;
+
 void CGame::Load(const std::string& mapFileName)
 {
 	// NOTE:
@@ -418,9 +438,12 @@ void CGame::Load(const std::string& mapFileName)
 	try {
 		LOG("[Game::%s][1] globalQuit=%d threaded=%d", __func__, globalQuit.load(), !Threading::IsMainThread());
 
+		loading::SetWorldStep(0, WORLD_STEPS);
 		LoadMap(mapFileName);
+		loading::SetWorldStep(1, WORLD_STEPS);
 		Watchdog::ClearTimer(WDT_LOAD);
 		LoadDefs(defsParser);
+		loading::SetWorldStep(2, WORLD_STEPS);
 		Watchdog::ClearTimer(WDT_LOAD);
 	} catch (const content_error& e) {
 		contentErrors.emplace_back(e.what());
@@ -439,8 +462,10 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][2] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			PreLoadSimulation(defsParser);
+			loading::SetWorldStep(3, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 			PreLoadRendering();
+			loading::SetWorldStep(4, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -454,8 +479,10 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][3] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			PostLoadSimulation(defsParser);
+			loading::SetWorldStep(5, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 			PostLoadRendering();
+			loading::SetWorldStep(6, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -468,6 +495,7 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][4] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			LoadInterface();
+			loading::SetWorldStep(7, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -481,6 +509,7 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][5] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			LoadFinalize();
+			loading::SetWorldStep(8, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -494,6 +523,7 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][6] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			LoadLua(saveFileHandler != nullptr, false);
+			loading::SetWorldStep(9, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -519,6 +549,88 @@ void CGame::FinishLoadOnMainThread()
 	Threading::SetGameLoadThread();
 	Watchdog::RegisterThread(WDT_LOAD);
 	FinishLoad({}, false);
+}
+
+void CGame::KeepLoadingScreen(std::unique_ptr<WasmStandaloneEnvironment> intro)
+{
+	loadingScreen = std::move(intro);
+}
+
+void CGame::BeginPreparing()
+{
+	if (gu->globalQuit)
+		return;
+	loading::SetPhase(loading::Phase::Preparing);
+	preparingSince = spring_gettime();
+	preparingLogged = preparingSince;
+	preparingFrames = 0;
+	if (loadingScreen != nullptr)
+		CLoadScreen::SuspendGameInput(true);
+	LOG("[Game::%s] the world is built; the game prepares until it is ready to play", __func__);
+}
+
+void CGame::UpdateLoading()
+{
+	switch (loading::GetPhase()) {
+		case loading::Phase::Preparing: {
+			preparingFrames += 1;
+			const std::uint32_t budget = static_cast<std::uint32_t>(configHandler->GetInt("LoadFrameBudget")) * 1000;
+			const bool ready = nativeInterfaceSystem == nullptr || nativeInterfaceSystem->LoadFrame(budget);
+			const spring_time now = spring_gettime();
+			if (!ready) {
+				if (now - preparingLogged >= spring_secs(5)) {
+					preparingLogged = now;
+					LOG("[Game::%s] still preparing: %d loading frames, %.1f s", __func__, preparingFrames,
+						(now - preparingSince).toSecsf());
+				}
+				return;
+			}
+			LOG("[Game::%s] ready to play after %d loading frames, %d ms", __func__, preparingFrames,
+				static_cast<int>((now - preparingSince).toMilliSecsi()));
+			loading::SetPhase(loading::Phase::Waiting);
+			readySince = now;
+			FinishedLoading();
+		} break;
+		case loading::Phase::Started: {
+			// StartPlaying set it, inside the synced section: the screen goes here, outside.
+			if (loadingScreen != nullptr) {
+				loadingScreen.reset();
+				CLoadScreen::SuspendGameInput(false);
+			}
+		} break;
+		default: {
+		} break;
+	}
+}
+
+void CGame::DrawLoadingScreen()
+{
+	if (loadingScreen == nullptr || loading::GetPhase() == loading::Phase::Started)
+		return;
+	// The world drawn this frame warms what the match will draw first; the loading screen covers it.
+	loadingScreen->Update();
+	ClearScreen();
+	CLoadScreen::DrawWasmIntro(*loadingScreen);
+}
+
+void CGame::FinishedLoading()
+{
+	// Tells the server this client has loaded: the match starts once every client has.
+	const CPlayer* p = playerHandler.Player(gu->myPlayerNum);
+
+	clientNet->Send(CBaseNetProtocol::Get().SendPlayerName(gu->myPlayerNum, p->name));
+	#ifdef SYNCCHECK
+	clientNet->Send(CBaseNetProtocol::Get().SendPathCheckSum(gu->myPlayerNum, pathManager->GetPathCheckSum()));
+	#endif
+	mouse->ShowMouse();
+
+	#if !defined(HEADLESS) && !defined(NO_SOUND)
+	// NB: sound is initialized at this point, but EFX support is *not* guaranteed
+	efx.CommitEffects(mapInfo->efxprops);
+	#endif
+
+	if (IsSavedGame())
+		StartOverlapAfterLoad();
 }
 
 void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
@@ -558,6 +670,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 			rejectedModuleAdmission = true;
 			forcedQuit = true;
 		}
+		loading::SetWorldStep(10, WORLD_STEPS);
 	}
 
 	if (!forcedQuit) {
@@ -584,6 +697,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 				}
 				LEAVE_SYNCED_CODE();
 			}
+			loading::SetWorldStep(11, WORLD_STEPS);
 			// Update height bounds and pathing after pregame or a saved game load.
 			{
 				ENTER_SYNCED_CODE();
@@ -613,6 +727,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 			LOG("[Game::%s][8] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			LoadSkirmishAIs();
+			loading::SetWorldStep(12, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -636,6 +751,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 		}
 	}
 
+	loading::SetWorldStep(WORLD_STEPS, WORLD_STEPS);
 	Watchdog::DeregisterThread(WDT_LOAD);
 	AddTimedJobs();
 
@@ -1459,6 +1575,8 @@ bool CGame::Update()
 			SimRenderBridge::StartSimThread(this);
 	}
 
+	UpdateLoading();
+
 	if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault()) {
 		nativeInterfaceSystem->StopAfterNativeFault();
 		return true;
@@ -2068,6 +2186,8 @@ bool CGame::Draw() {
 		}
 	}
 
+	DrawLoadingScreen();
+
 	glEnable(GL_DEPTH_TEST);
 	glLoadIdentity();
 
@@ -2206,6 +2326,10 @@ bool CGame::StartPlaying()
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!playing);
 	playing = true;
+	if (loading::GetPhase() == loading::Phase::Waiting)
+		LOG("[Game::%s] the match begins %d ms after this client was ready", __func__,
+			static_cast<int>((spring_gettime() - readySince).toMilliSecsi()));
+	loading::SetPhase(loading::Phase::Started);
 
 	{
 		lastReadNetTime = spring_gettime();

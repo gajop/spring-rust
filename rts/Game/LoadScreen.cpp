@@ -8,6 +8,7 @@
 #include "LoadScreen.h"
 #include "Game.h"
 #include "GlobalUnsynced.h"
+#include "LoadingState.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/UI/MouseHandler.h"
@@ -99,7 +100,7 @@ CLoadScreen::CLoadScreen(std::string&& _mapFileName, std::string&& _modFileName,
 
 // While a thread loads the game, the window's input is this screen's alone. Keys and text come here
 // as to any active controller.
-static void SuspendGameInput(bool suspend)
+void CLoadScreen::SuspendGameInput(bool suspend)
 {
 	RmlGui::SetInputSuspended(suspend);
 	if (mouse != nullptr)
@@ -146,6 +147,7 @@ bool CLoadScreen::Init()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	activeController = this;
+	loading::Begin();
 
 	// When calling this function, mod archives have to be loaded
 	// and gu->myPlayerNum has to be set.
@@ -268,6 +270,11 @@ void CLoadScreen::Kill()
 			luaIntro->Shutdown();
 
 		CLuaIntro::FreeHandler();
+		// The world is built, but loading goes on: the game prepares (LoadFrame) and then waits
+		// for the other clients under the same screen, which the game draws on until the match
+		// begins (CGame::DrawLoadingScreen).
+		if (game != nullptr && !gu->globalQuit && !menuInFront && !CLuaMenuController::GameBehindMenu() && HasWasmIntro())
+			game->KeepLoadingScreen(std::move(m_wasmEnv));
 		m_wasmEnv.reset();
 	}
 
@@ -288,31 +295,6 @@ void CLoadScreen::Kill()
 
 /******************************************************************************/
 
-static void FinishedLoading()
-{
-	RECOIL_DETAILED_TRACY_ZONE;
-	if (gu->globalQuit)
-		return;
-
-	// send our playername to the server to indicate we finished loading
-	const CPlayer* p = playerHandler.Player(gu->myPlayerNum);
-
-	clientNet->Send(CBaseNetProtocol::Get().SendPlayerName(gu->myPlayerNum, p->name));
-	#ifdef SYNCCHECK
-	clientNet->Send(CBaseNetProtocol::Get().SendPathCheckSum(gu->myPlayerNum, pathManager->GetPathCheckSum()));
-	#endif
-	mouse->ShowMouse();
-
-	#if !defined(HEADLESS) && !defined(NO_SOUND)
-	// NB: sound is initialized at this point, but EFX support is *not* guaranteed
-	efx.CommitEffects(mapInfo->efxprops);
-	#endif
-
-	if (game->IsSavedGame())
-		game->StartOverlapAfterLoad();
-}
-
-
 void CLoadScreen::CreateDeleteInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -321,7 +303,7 @@ void CLoadScreen::CreateDeleteInstance(std::string&& mapFileName, std::string&& 
 
 	// not mtLoading, Game::Load has completed and we can go
 	DeleteInstance();
-	FinishedLoading();
+	game->BeginPreparing();
 }
 
 bool CLoadScreen::CreateInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile)
@@ -462,7 +444,7 @@ bool CLoadScreen::Update()
 
 	if (game->IsDoneLoading()) {
 		CLoadScreen::DeleteInstance();
-		FinishedLoading();
+		game->BeginPreparing();
 		return true;
 	}
 
@@ -651,14 +633,19 @@ void CLoadScreen::DispatchWasmDrawLoadScreen()
 {
 	if (!HasWasmIntro())
 		return;
+	DrawWasmIntro(*m_wasmEnv);
+}
+
+void CLoadScreen::DrawWasmIntro(WasmStandaloneEnvironment& env)
+{
 	// Establish the same screen state as LuaIntro, even when no Lua loader ran.
 	LuaOpenGL::EnableDrawScreenCommon();
-	m_wasmEnv->DrawNativeLoadScreen();
-	m_wasmEnv->RestoreWasmAfterNativeFault("WasmIntro/manifest.json");
+	env.DrawNativeLoadScreen();
+	env.RestoreWasmAfterNativeFault("WasmIntro/manifest.json");
 	SimpleCallinQuery query = {};
 	bool handled = false;
 	std::string error;
-	if (!m_wasmEnv->GetWasmSystem()->DispatchOwnCoreCallin(
+	if (!env.GetWasmSystem()->DispatchOwnCoreCallin(
 			CoreCallinOf("DrawLoadScreen"), &query, false, nullptr, handled, error)) {
 		if (!error.empty())
 			LOG_L(L_ERROR, "WasmIntro DrawLoadScreen failed: %s", error.c_str());

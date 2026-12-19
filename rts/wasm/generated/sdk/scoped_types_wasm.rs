@@ -320,9 +320,9 @@ pub mod callins {
         HandleLuaMsgQuery, HandleLuaMsgResult, InitializeNativeModuleQuery,
         InitializeNativeModuleResult, Int2, Int3, Int32Array, Int32Result,
         IntCallinResult, KeyAction, KeyPressQuery, KeyReleaseQuery,
-        LastMessagePositionQuery, LastMessagePositionResult, LoadProgressQuery,
-        LoadProgressResult, MapDrawCmdQuery, MapRenderingParams, MiniMapDrawQuery,
-        MiniMapGeometryChangedQuery, MiniMapRotationChangedQuery,
+        LastMessagePositionQuery, LastMessagePositionResult, LoadFrameQuery,
+        LoadProgressQuery, LoadProgressResult, MapDrawCmdQuery, MapRenderingParams,
+        MiniMapDrawQuery, MiniMapGeometryChangedQuery, MiniMapRotationChangedQuery,
         MiniMapStateChangedQuery, ModuleFaultQuery, MouseMoveQuery, MousePressQuery,
         MouseReleaseQuery, MouseReleaseResult, MouseWheelQuery, MoveCtrlNotifyQuery,
         NativeCallinCommand, NativeCommand, NativeExplosionParams,
@@ -3762,5 +3762,23 @@ pub mod object_rendering {
         SetSeedResult, SoundEffectParams, StringArray, StringResult, SunLightingParams,
         UInt32Array, UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef,
         WaterParams,
+    };
+}
+pub mod loading {
+    pub use spring_sdk_internal::generated::owned::loading::{
+        AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,
+        Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
+        Float4Result, FloatArray, FloatResult, GetLoadStageQuery, GetLoadStageResult,
+        GetLoadStageValue, GetLoadStateQuery, GetLoadStateResult, GetLoadStateValue,
+        GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult,
+        GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,
+        GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2,
+        Int3, Int32Array, Int32Result, LoadingPhase, MapRenderingParams, NativeCommand,
+        NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult,
+        NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool,
+        ProjectileTargetRef, ResourcePack, RgbColor, SetLoadStageQuery,
+        SetLoadStageResult, SetSeedQuery, SetSeedResult, SoundEffectParams, StringArray,
+        StringResult, SunLightingParams, UInt32Array, UInt32Result, UnitCostOverrides,
+        UnitHealthValue, UnitTargetRef, WaterParams,
     };
 }

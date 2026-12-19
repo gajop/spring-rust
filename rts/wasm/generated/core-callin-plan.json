@@ -1488,6 +1488,24 @@
       ]
     },
     {
+      "name": "LoadFrame",
+      "query": "LoadFrameQuery",
+      "result": "BoolCallinResult",
+      "aggregation": "and-false",
+      "environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "query_strategy": "direct",
+      "result_strategy": "direct",
+      "fixed_query_bytes": 4,
+      "fixed_result_bytes": 4,
+      "numeric_flat_query_values": 1,
+      "scratch_query_eligible": false,
+      "packed_result_values": 1
+    },
+    {
       "name": "LoadProgress",
       "query": "LoadProgressQuery",
       "result": "LoadProgressResult",
@@ -2860,13 +2878,13 @@
     }
   ],
   "by_query_strategy": {
-    "direct": 93,
+    "direct": 94,
     "empty": 3,
     "fixed-wire": 11,
     "variable-scratch": 27
   },
   "by_result_strategy": {
-    "direct": 45,
+    "direct": 46,
     "empty": 81,
     "fixed-wire": 5,
     "manual": 3

@@ -6494,6 +6494,67 @@ pub mod borrowed {
 
     }
 
+    pub mod loading {
+        use crate::{ApiError, ErrorCode, Result};
+
+        #[cfg(target_arch = "wasm32")]
+        mod raw {
+            #[link(wasm_import_module = "spring:loading")]
+            unsafe extern "C" {
+                #[link_name = "get-load-stage"]
+                pub safe fn get_load_stage(arg0: i32, arg1: i32) -> i32;
+            }
+            #[link(wasm_import_module = "spring:loading")]
+            unsafe extern "C" {
+                #[link_name = "set-load-stage"]
+                pub safe fn set_load_stage(arg0: i32, arg1: i32, arg2: i32) -> i32;
+            }
+        }
+
+        #[inline]
+        pub fn get_load_stage(name: &core::ffi::CStr) -> Result<[u8; 12]> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut output = [0u8; 12];
+            let mut descriptor = [0u8; 8];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(name.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let status = raw::get_load_stage(descriptor_ptr, crate::wasm_output_ptr(&mut output)?);
+            if status != 0 { return Err(ApiError::new(status)); }
+            Ok(output)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (name);
+                Err(unreachable!())
+            }
+        }
+
+        #[inline]
+        pub fn set_load_stage(name: &core::ffi::CStr, done: u32, total: u32) -> Result<()> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut descriptor = [0u8; 8];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(name.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let status = raw::set_load_stage(done as i32, total as i32, descriptor_ptr);
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (name, done, total);
+                Err(unreachable!())
+            }
+        }
+
+    }
+
 #[doc(hidden)]
-    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 224;
+    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 226;
 }

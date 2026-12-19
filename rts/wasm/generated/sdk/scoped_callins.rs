@@ -2056,6 +2056,34 @@ macro_rules! export_load {
         }); }
     };
 }
+/// Shared scoped `LoadFrame` handler: `(&Module, &mut Spring, u32) -> Result<bool>`.
+#[macro_export]
+macro_rules! export_load_frame {
+    ($slot:ident, $handler:path) => {
+        #[cfg(target_arch = "wasm32")] #[unsafe (export_name =
+        "spring:callin/load-frame")] pub extern "C" fn
+        __spring_wasm_core_callin_load_frame(budget_micros : i32) -> i32 { if { let
+        value:$crate::types::callins::BoolCallinResult
+        =$crate::module::wasm_boundary($slot .with(| slot | slot
+        .invoke_for_environment::< 26, _ > (| module, spring | { let query = { let
+        budget_micros = budget_micros as u32; $crate::types::callins::LoadFrameQuery {
+        budget_micros } }; let returned =$handler (module, spring, query.budget_micros)
+        ?; Ok({ $crate::types::callins::BoolCallinResult { value : returned } }) })));
+        value.value } { 1 } else { 0 } } #[cfg(not(target_arch = "wasm32"))] #[unsafe
+        (no_mangle)] pub unsafe extern "C" fn LoadFrame(_interface:* const
+        $crate::__sys::NativeInterface, data:* mut core::ffi::c_void, query:* const
+        $crate::__sys::LoadFrameQuery, result:* mut $crate::__sys::BoolCallinResult) {
+        let Some(result) = (unsafe { result.as_mut() }) else { return; }; * result =
+        Default::default(); result.error =$crate::module::error_pointer(unsafe { $slot
+        .with_host(| slot | { slot.validate_identity(data) ?; slot
+        .invoke_for_environment::< 26, _ > (| module, spring | { let query = unsafe {
+        $crate::__native_callins::decode_load_frame_query(query) } ?; let returned
+        =$handler (module, spring, query.budget_micros) ?; let value = {
+        $crate::types::callins::BoolCallinResult { value : returned }
+        };$crate::__native_callins::encode_bool_callin_result(& value, result) }) }) });
+        }
+    };
+}
 /// Shared scoped `MiniMapDraw` handler: `(&Module, &mut Spring, i32, i32) -> Result<()>`.
 #[macro_export]
 macro_rules! export_mini_map_draw {

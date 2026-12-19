@@ -631,6 +631,11 @@
         pub struct LastMessagePositionResult {
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct LoadFrameQuery {
+            pub budget_micros: u32,
+        }
+
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct LoadProgressQuery {
             pub message: String,

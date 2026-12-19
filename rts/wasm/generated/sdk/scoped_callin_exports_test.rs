@@ -222,6 +222,8 @@ fn handler_last_message_position(module:&Fixture,_spring:&mut spring_sdk::Spring
 spring_sdk::export_last_message_position!(MODULE_RULES_SYNCED,handler_last_message_position);
 fn handler_load(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesSynced>)->spring_sdk::Result<()> {record_call(module);Ok(())}
 spring_sdk::export_load!(MODULE_RULES_SYNCED,handler_load);
+fn handler_load_frame(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesUnsynced>,_arg0:u32)->spring_sdk::Result<bool> {record_call(module);Ok(Default::default())}
+spring_sdk::export_load_frame!(MODULE_RULES_UNSYNCED,handler_load_frame);
 fn handler_load_progress(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::Intro>,_arg0:&str,_arg1:u8)->spring_sdk::Result<()> {record_call(module);Ok(())}
 spring_sdk::export_load_progress!(MODULE_INTRO,handler_load_progress);
 fn handler_map_draw_cmd(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesSynced>,_arg0:i32,_arg1:i32,_arg2:bool,_arg3:spring_sdk::Float3,_arg4:bool,_arg5:spring_sdk::Float3,_arg6:bool,_arg7:&str)->spring_sdk::Result<bool> {record_call(module);Ok(Default::default())}

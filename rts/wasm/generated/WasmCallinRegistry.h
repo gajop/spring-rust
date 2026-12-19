@@ -93,6 +93,7 @@ inline constexpr CallinDescriptor kCallins[] = {
 	{"KeyRelease", "KeyRelease", "KeyReleaseQuery", "BoolCallinResult", "or-true", 127u},
 	{"LastMessagePosition", "LastMessagePosition", "LastMessagePositionQuery", "LastMessagePositionResult", "ignore", 31u},
 	{"Load", "Load", "SimpleCallinQuery", "ArchiveCallinResult", "ignore", 31u},
+	{"LoadFrame", "LoadFrame", "LoadFrameQuery", "BoolCallinResult", "and-false", 26u},
 	{"LoadProgress", "LoadProgress", "LoadProgressQuery", "LoadProgressResult", "ignore", 64u},
 	{"MapDrawCmd", "MapDrawCmd", "MapDrawCmdQuery", "BoolCallinResult", "or-true", 31u},
 	{"MiniMapDraw", "MiniMapDraw", "MiniMapDrawQuery", "SimpleCallinResult", "ignore", 31u},

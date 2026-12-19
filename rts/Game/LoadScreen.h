@@ -49,6 +49,12 @@ public:
 	/// done. Never true once the game loads.
 	static bool GameSetupThreadRunning();
 
+	/// Draws a Wasm Intro's loading screen: by this screen while the world loads, then by the game
+	/// while it prepares and waits for the match to begin (CGame::DrawLoadingScreen).
+	static void DrawWasmIntro(WasmStandaloneEnvironment& env);
+	/// While a loading screen is up, the game's interface takes no input.
+	static void SuspendGameInput(bool suspend);
+
 	static void CreateDeleteInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
 	static bool CreateInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
 	static void DeleteInstance();

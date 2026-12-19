@@ -46602,6 +46602,98 @@ pub(crate) mod object_rendering {
         })
     }
 }
+pub(crate) mod loading {
+    use crate::types::loading::{GetLoadStageValue, GetLoadStateValue};
+    use crate::{Result, ApiError, ErrorCode};
+    use spring_native_sys as sys;
+    use super::check_error;
+    pub(crate) fn get_load_stage(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+        name: &str,
+    ) -> Result<GetLoadStageValue> {
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let query = sys::GetLoadStageQuery {
+            name: native_name,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetLoadStage
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetLoadStageResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetLoadStageValue {
+            known: (result.known) as _,
+            done: (result.done) as _,
+            total: (result.total) as _,
+        })
+    }
+    pub(crate) fn get_load_state(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<GetLoadStateValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetLoadStateQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetLoadState
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetLoadStateResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetLoadStateValue {
+            phase: (result.phase) as _,
+            world_done: (result.worldDone) as _,
+            world_total: (result.worldTotal) as _,
+        })
+    }
+    pub(crate) fn set_load_stage(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+        name: &str,
+        done: u32,
+        total: u32,
+    ) -> Result<()> {
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let native_done = (done) as _;
+        let native_total = (total) as _;
+        let query = sys::SetLoadStageQuery {
+            name: native_name,
+            done: native_done,
+            total: native_total,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetLoadStage
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::SetLoadStageResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
+}
 pub(crate) struct Tables {
     pub(crate) units_query: *const spring_native_sys::UnitsQueryApi,
     pub(crate) units_info: *const spring_native_sys::UnitsInfoApi,
@@ -46659,6 +46751,7 @@ pub(crate) struct Tables {
     pub(crate) unsynced_random: *const spring_native_sys::UnsyncedRandomApi,
     pub(crate) unit_rendering: *const spring_native_sys::UnitRenderingApi,
     pub(crate) object_rendering: *const spring_native_sys::ObjectRenderingApi,
+    pub(crate) loading: *const spring_native_sys::LoadingApi,
 }
 impl Tables {
     /// # Safety
@@ -46836,6 +46929,9 @@ impl Tables {
                 .map_or(core::ptr::null(), |table| table),
             object_rendering: ((Some(interface))
                 .and_then(|table| unsafe { table.objectRendering.as_ref() }))
+                .map_or(core::ptr::null(), |table| table),
+            loading: ((Some(interface))
+                .and_then(|table| unsafe { table.loading.as_ref() }))
                 .map_or(core::ptr::null(), |table| table),
         }
     }

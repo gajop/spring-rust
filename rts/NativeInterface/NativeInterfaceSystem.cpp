@@ -207,6 +207,7 @@ public:
 		nativeInterface.profiling = &PROFILING_API;
 		nativeInterface.gfx = &GFX_API;
 		nativeInterface.objectRendering = &OBJECT_RENDERING_API;
+		nativeInterface.loading = &LOADING_API;
 		nativeInterface.soundApi = &SOUND_API;
 		nativeInterface.messages = &MESSAGES_API;
 		nativeInterface.config = &CONFIG_API;
@@ -719,6 +720,22 @@ void NativeInterfaceSystem::Update() {
 		return;
 	pImpl->Update();
 	StopAfterSyncedWasmFault();
+}
+
+bool NativeInterfaceSystem::LoadFrame(std::uint32_t budgetMicros)
+{
+	if (StopAfterNativeFault())
+		return true;
+	// The Wasm modules are all dispatched through the main client; native scoped modules each
+	// have their own.
+	bool ready = true;
+	if (pImpl->eventClient)
+		ready = pImpl->eventClient->LoadFrame(budgetMicros) && ready;
+	for (auto& module : pImpl->scopedModules) {
+		if (module.environment != WasmEnvironment::RulesSynced && module.environment != WasmEnvironment::GaiaSynced)
+			ready = module.client->LoadFrame(budgetMicros) && ready;
+	}
+	return ready;
 }
 
 // SPRING_EXIT_ON_SYNCED_FAULT=1: a run nobody watches (a test, a tool, an
