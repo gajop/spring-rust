@@ -10,7 +10,7 @@ type Logger = Rc<dyn Fn(i32, &str)>;
 /// (built per callin, it was an allocation and a free every callin).
 struct Loggers {
     stack: Vec<Logger>,
-    built: Option<(usize, Logger)>,
+    built: Option<(spring::ModuleKey, Logger)>,
 }
 
 spring::module_local! {
@@ -33,17 +33,17 @@ impl Drop for Scope {
 
 pub(crate) fn enter<E: spring::capabilities::Common>(spring: &spring::Spring<'_, E>) -> Scope {
     let module = spring.module_ref();
-    let id = module.id();
+    let key = module.key();
     LOGGERS.with(|loggers| {
         let mut loggers = loggers.borrow_mut();
         let logger = match &loggers.built {
-            Some((built, logger)) if *built == id => Rc::clone(logger),
+            Some((built, logger)) if *built == key => Rc::clone(logger),
             _ => {
                 let logger: Logger = Rc::new(move |level, message| {
                     let _ =
                         module.with_spring(|spring| spring.messages().log(SECTION, level, message));
                 });
-                loggers.built = Some((id, Rc::clone(&logger)));
+                loggers.built = Some((key, Rc::clone(&logger)));
                 logger
             }
         };

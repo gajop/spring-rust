@@ -605,6 +605,19 @@ pub struct ModuleRef<E: Environment> {
     owner: std::rc::Weak<Authority>,
     environment: PhantomData<fn() -> E>,
 }
+/// [`ModuleRef::key`].
+#[derive(Clone)]
+pub struct ModuleKey(
+    #[cfg(not(target_arch = "wasm32"))] std::sync::Weak<Authority>,
+    #[cfg(target_arch = "wasm32")] std::rc::Weak<Authority>,
+);
+impl PartialEq for ModuleKey {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.ptr_eq(&other.0)
+    }
+}
+impl Eq for ModuleKey {}
+
 impl<E: Environment> Clone for ModuleRef<E> {
     fn clone(&self) -> Self {
         Self {
@@ -614,10 +627,12 @@ impl<E: Environment> Clone for ModuleRef<E> {
     }
 }
 impl<E: Environment> ModuleRef<E> {
-    /// Which module instance the handle reaches: equal for every handle to the same one, so a
-    /// helper can keep what it built for a module instead of building it per callin.
-    pub fn id(&self) -> usize {
-        self.owner.as_ptr() as usize
+    /// Which module instance the handle reaches, for any environment: equal for every handle to
+    /// the same instance, so a helper can keep what it built for a module instead of building it
+    /// per callin. A kept key holds its instance's allocation, so a later instance never compares
+    /// equal to it.
+    pub fn key(&self) -> ModuleKey {
+        ModuleKey(self.owner.clone())
     }
 
     /// `call` with the module's authority, only where `with_spring` would reach it: on a
