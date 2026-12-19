@@ -19,6 +19,7 @@
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
 #include "System/UnorderedMap.hpp"
 
@@ -696,6 +697,23 @@ static std::vector<LuaMatBin*> TemplateBins(LuaObjectMaterialData& matData)
 	return bins;
 }
 
+// Look up a template's uniforms in the bin's shader once, so every object it is copied onto
+// starts with them found instead of each looking them up by name when first drawn.
+static void ResolveUniformLocations(const LuaMatBin& bin, std::ptrdiff_t pass, std::array<LuaMatUniform, 32>& uniforms)
+{
+	const GLuint program = bin.shaders[pass].openglID;
+	if (program == 0)
+		return;
+	for (const LuaMatUniform& uniform: uniforms) {
+		if (uniform.loc == -3)
+			return;
+		if (uniform.loc != -2)
+			continue;
+		if ((uniform.loc = glGetUniformLocation(program, uniform.name)) == -1)
+			LOG_L(L_WARNING, "[ObjectRendering::ApplyTemplate] uniform \"%s\" not present in the %s shader", uniform.name, (pass == LuaMatShader::LUASHADER_PASS_DFR) ? "deferred" : "forward");
+	}
+}
+
 static void NativeCreateTemplate(const CreateObjectTemplateQuery* query, CreateObjectTemplateResult* result)
 {
 	result->error = nullptr;
@@ -776,6 +794,7 @@ static void NativeApplyTemplate(const ApplyObjectTemplateQuery* query, ObjectRen
 				uniforms.erase(query->objectID);
 				continue;
 			}
+			ResolveUniformLocations(*bin, &passUniforms - bin->uniforms, source->second);
 			// Copied out first: inserting the object's entry may rehash the map.
 			const std::array<LuaMatUniform, 32> values = source->second;
 			uniforms[query->objectID] = values;
