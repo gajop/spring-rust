@@ -94,6 +94,12 @@ struct SetShareLevelResult { const Error* error; bool success; };
 struct ShareResourcesQuery { int32_t teamID; const char* resource; float amount; };
 struct ShareResourcesResult { const Error* error; bool success; };
 
+// Called from inside a callin: the engine stops sending this module that callin, as a Lua handle
+// drops one no widget or gadget handles (Script.UpdateCallIn). For handlers that find none of
+// their parts implement an event. `dropped` is false outside a callin.
+struct DropCurrentCallinQuery { uint8_t _unused; };
+struct DropCurrentCallinResult { const Error* error; bool dropped; };
+
 struct SystemControlApi {
 	void (*CallAsTeam)(const CallAsTeamQuery* query, CallAsTeamResult* result);
 	void (*GarbageCollectCtrl)(const GarbageCollectCtrlQuery* query, GarbageCollectCtrlResult* result);
@@ -117,6 +123,7 @@ struct SystemControlApi {
 	void (*GetGatherMode)(const GetGatherModeQuery* query, GetGatherModeResult* result);
 	void (*SetShareLevel)(const SetShareLevelQuery* query, SetShareLevelResult* result);
 	void (*ShareResources)(const ShareResourcesQuery* query, ShareResourcesResult* result);
+	void (*DropCurrentCallin)(const DropCurrentCallinQuery* query, DropCurrentCallinResult* result);
 };
 
 extern const SystemControlApi SYSTEM_CONTROL_API;

@@ -1791,7 +1791,7 @@
       ]
     }
   ],
-  "callout_count": 1221,
+  "callout_count": 1224,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -7081,6 +7081,12 @@
     },
     {
       "class": "fixed",
+      "function": "DropCurrentCallin",
+      "module": "system_control",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "GarbageCollectCtrl",
       "module": "system_control",
       "signature": "i32,i32,i32,i32,f32,f32,f32,f32->i64"
@@ -8323,6 +8329,12 @@
     },
     {
       "class": "variable-input-borrowed-mixed-fixed",
+      "function": "LoadFontFaceWithOptions",
+      "module": "rml_ui",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed-mixed-fixed",
       "function": "RegiserEventType",
       "module": "rml_ui",
       "signature": "i32->i64"
@@ -8648,6 +8660,12 @@
     {
       "class": "variable-io-borrowed-input-caller-owned-output",
       "function": "ReadFileAsString",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "ReadLuaTable",
       "module": "vfs",
       "signature": "i32,i32->i32"
     },
@@ -9122,5 +9140,5 @@
   ],
   "canonical_callin_count": 101,
   "environment": "rules-unsynced",
-  "surface_count": 1372
+  "surface_count": 1375
 }

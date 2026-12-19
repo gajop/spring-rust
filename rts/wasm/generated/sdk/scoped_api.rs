@@ -24762,6 +24762,27 @@ pub mod system_control {
             self._engine.finish(result)
         }
     }
+    impl<E: crate::capabilities::Common> SystemControl<'_, E> {
+        pub fn drop_current_callin(&self) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::system_control::drop_current_callin(
+                        0,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::system_control::drop_current_callin(
+                        &self._engine,
+                        self._native_api,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
     impl<E: crate::capabilities::Game> SystemControl<'_, E> {
         pub fn garbage_collect_ctrl(
             &self,

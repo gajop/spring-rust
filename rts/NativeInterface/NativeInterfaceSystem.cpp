@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <charconv>
 #include <cctype>
@@ -144,7 +145,9 @@ public:
 	std::vector<std::unique_ptr<NativeInterfaceEventClient>> benchmarkEventClients;
 	std::unique_ptr<WasmInterfaceSystem> wasmSystem;
 	std::vector<ScopedModule> scopedModules;
-	std::array<bool, recoil::wasm::core::CORE_CALLIN_COUNT> deferredNativeSubscribers{};
+	// Read on the sim thread (whether to queue an event for replay), rewritten on the render
+	// thread when a module drops a callin (RefreshDeferredNativeSubscriber).
+	std::array<std::atomic<bool>, recoil::wasm::core::CORE_CALLIN_COUNT> deferredNativeSubscribers{};
 	NativeInterfaceEventClient* initializingSyncedClient = nullptr;
 	std::uint32_t replacedEnvironments = 0;
 	bool nativeSynced = false;
@@ -592,19 +595,26 @@ bool NativeInterfaceSystem::SupportsOverlap() const
 
 bool NativeInterfaceSystem::HasDeferredNativeSubscriber(WasmCoreCallin callin) const
 {
-	return pImpl->deferredNativeSubscribers[static_cast<std::size_t>(callin)];
+	return pImpl->deferredNativeSubscribers[static_cast<std::size_t>(callin)].load(std::memory_order_relaxed);
+}
+
+void NativeInterfaceSystem::RefreshDeferredNativeSubscriber(WasmCoreCallin callin)
+{
+	const auto i = static_cast<std::size_t>(callin);
+	if (i == 0 || i >= pImpl->deferredNativeSubscribers.size())
+		return;
+	const auto name = std::string(recoil::wasm::core::CallinName(callin));
+	pImpl->deferredNativeSubscribers[i].store(std::any_of(
+		pImpl->scopedModules.begin(), pImpl->scopedModules.end(), [&name](const auto& module) {
+			return module.environment != WasmEnvironment::RulesSynced &&
+				module.client->WantsEvent(name);
+		}), std::memory_order_relaxed);
 }
 
 void NativeInterfaceSystem::PrepareDeferredNativeCallins()
 {
-	for (std::size_t i = 1; i < pImpl->deferredNativeSubscribers.size(); ++i) {
-		const auto name = recoil::wasm::core::CallinName(static_cast<WasmCoreCallin>(i));
-		pImpl->deferredNativeSubscribers[i] = std::any_of(
-			pImpl->scopedModules.begin(), pImpl->scopedModules.end(), [name](const auto& module) {
-				return module.environment != WasmEnvironment::RulesSynced &&
-					module.client->WantsEvent(std::string(name));
-			});
-	}
+	for (std::size_t i = 1; i < pImpl->deferredNativeSubscribers.size(); ++i)
+		RefreshDeferredNativeSubscriber(static_cast<WasmCoreCallin>(i));
 }
 
 void NativeInterfaceSystem::ReplayDeferredNativeCallin(WasmCoreCallin callin, const void* query)

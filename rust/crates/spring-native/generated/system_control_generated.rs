@@ -409,4 +409,19 @@ impl<'a> SystemControl<'a> {
         }
     }
 
+    pub fn drop_current_callin(&self) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::DropCurrentCallinQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::DropCurrentCallinResult>::zeroed();
+            let func = self.api.DropCurrentCallin.expect("DropCurrentCallin function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.dropped
+            })
+        }
+    }
+
 }

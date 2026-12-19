@@ -13972,6 +13972,14 @@ pub mod system_control {
         pub success: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DropCurrentCallinQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DropCurrentCallinResult {
+        pub dropped: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GarbageCollectCtrlQuery {
         pub iters_per_batch: i32,
         pub num_steps_per_iter: i32,

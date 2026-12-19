@@ -25,6 +25,16 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DropCurrentCallinQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DropCurrentCallinResult {
+            pub dropped: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GarbageCollectCtrlQuery {
             pub iters_per_batch: i32,
             pub num_steps_per_iter: i32,
@@ -328,6 +338,12 @@
                 None => super::CStrBuf::Heap(super::str_to_cstr_heap(thread_name)?),
             };
             crate::generated::borrowed::system_control::clear_watch_dog_timer(__core_string_0_buf.as_cstr(), keep_stopped)
+        }
+
+        #[inline]
+        pub fn drop_current_callin(unused: u8) -> Result<bool> {
+            let value = crate::generated::system_control::drop_current_callin(unused)?;
+            Ok(value)
         }
 
         #[inline]

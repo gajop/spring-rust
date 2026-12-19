@@ -35,6 +35,7 @@ pub trait UnsyncedAddon<G = (), E: spring::capabilities::Common = spring::RulesU
         _unit_team: i32,
         _builder_id: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn unit_finished(
         &self,
@@ -43,8 +44,11 @@ pub trait UnsyncedAddon<G = (), E: spring::capabilities::Common = spring::RulesU
         _unit_def_id: i32,
         _unit_team: i32,
     ) {
+        crate::interest::unhandled();
     }
-    fn unit_destroyed(&self, _ctx: &AddonContext<'_, G, E>, _event: &UnitDestroyedEvent) {}
+    fn unit_destroyed(&self, _ctx: &AddonContext<'_, G, E>, _event: &UnitDestroyedEvent) {
+        crate::interest::unhandled();
+    }
     fn unit_given(
         &self,
         _ctx: &AddonContext<'_, G, E>,
@@ -53,6 +57,7 @@ pub trait UnsyncedAddon<G = (), E: spring::capabilities::Common = spring::RulesU
         _old_team: i32,
         _new_team: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn unit_taken(
         &self,
@@ -62,8 +67,10 @@ pub trait UnsyncedAddon<G = (), E: spring::capabilities::Common = spring::RulesU
         _old_team: i32,
         _new_team: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn feature_created(&self, _ctx: &AddonContext<'_, G, E>, _feature_id: i32, _ally_team_id: i32) {
+        crate::interest::unhandled();
     }
     fn feature_destroyed(
         &self,
@@ -71,6 +78,7 @@ pub trait UnsyncedAddon<G = (), E: spring::capabilities::Common = spring::RulesU
         _feature_id: i32,
         _ally_team_id: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn projectile_created(
         &self,
@@ -79,6 +87,7 @@ pub trait UnsyncedAddon<G = (), E: spring::capabilities::Common = spring::RulesU
         _owner_id: i32,
         _weapon_def_id: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn projectile_destroyed(
         &self,
@@ -87,6 +96,7 @@ pub trait UnsyncedAddon<G = (), E: spring::capabilities::Common = spring::RulesU
         _owner_id: i32,
         _weapon_def_id: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn recv_from_synced(&self, _ctx: &AddonContext<'_, G, E>, _message: &[u8]) {}
     fn draw_screen(&self, _ctx: &AddonContext<'_, G, E>, _width: i32, _height: i32) {}
@@ -247,11 +257,17 @@ impl<G, E: spring::capabilities::Common> UnsyncedHandler<G, E> {
         builder_id: i32,
     ) {
         self.dispatch(spring, "UnitCreated", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.unit_created(ctx, unit_id, unit_def_id, unit_team, builder_id);
+                    interest.call(|| {
+                        addon.unit_created(ctx, unit_id, unit_def_id, unit_team, builder_id)
+                    });
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -263,21 +279,29 @@ impl<G, E: spring::capabilities::Common> UnsyncedHandler<G, E> {
         unit_team: i32,
     ) {
         self.dispatch(spring, "UnitFinished", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.unit_finished(ctx, unit_id, unit_def_id, unit_team);
+                    interest.call(|| addon.unit_finished(ctx, unit_id, unit_def_id, unit_team));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
     pub fn unit_destroyed(&self, spring: &spring::Spring<'_, E>, event: &UnitDestroyedEvent) {
         self.dispatch(spring, "UnitDestroyed", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.unit_destroyed(ctx, event);
+                    interest.call(|| addon.unit_destroyed(ctx, event));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -290,11 +314,16 @@ impl<G, E: spring::capabilities::Common> UnsyncedHandler<G, E> {
         new_team: i32,
     ) {
         self.dispatch(spring, "UnitGiven", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.unit_given(ctx, unit_id, unit_def_id, old_team, new_team);
+                    interest
+                        .call(|| addon.unit_given(ctx, unit_id, unit_def_id, old_team, new_team));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -307,11 +336,16 @@ impl<G, E: spring::capabilities::Common> UnsyncedHandler<G, E> {
         new_team: i32,
     ) {
         self.dispatch(spring, "UnitTaken", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.unit_taken(ctx, unit_id, unit_def_id, old_team, new_team);
+                    interest
+                        .call(|| addon.unit_taken(ctx, unit_id, unit_def_id, old_team, new_team));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -322,11 +356,15 @@ impl<G, E: spring::capabilities::Common> UnsyncedHandler<G, E> {
         ally_team_id: i32,
     ) {
         self.dispatch(spring, "FeatureCreated", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.feature_created(ctx, feature_id, ally_team_id);
+                    interest.call(|| addon.feature_created(ctx, feature_id, ally_team_id));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -337,11 +375,15 @@ impl<G, E: spring::capabilities::Common> UnsyncedHandler<G, E> {
         ally_team_id: i32,
     ) {
         self.dispatch(spring, "FeatureDestroyed", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.feature_destroyed(ctx, feature_id, ally_team_id);
+                    interest.call(|| addon.feature_destroyed(ctx, feature_id, ally_team_id));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -353,11 +395,17 @@ impl<G, E: spring::capabilities::Common> UnsyncedHandler<G, E> {
         weapon_def_id: i32,
     ) {
         self.dispatch(spring, "ProjectileCreated", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.projectile_created(ctx, projectile_id, owner_id, weapon_def_id);
+                    interest.call(|| {
+                        addon.projectile_created(ctx, projectile_id, owner_id, weapon_def_id)
+                    });
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -369,11 +417,17 @@ impl<G, E: spring::capabilities::Common> UnsyncedHandler<G, E> {
         weapon_def_id: i32,
     ) {
         self.dispatch(spring, "ProjectileDestroyed", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, addon) in self.addons.iter().enumerate() {
                 if self.enabled[i].get() {
-                    addon.projectile_destroyed(ctx, projectile_id, owner_id, weapon_def_id);
+                    interest.call(|| {
+                        addon.projectile_destroyed(ctx, projectile_id, owner_id, weapon_def_id)
+                    });
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 

@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "WasmInterfaceSystem.h"
+#include "NativeInterface/CallinInterest.h"
 
 #include "NativeInterface/NativeInterfaceSystem.h"
 
@@ -136,9 +137,19 @@ WasmInterfaceSystem::CoreSubscriberIndex::Plans(
 
 const WasmInterfaceSystem::CoreSubscriberIndex& WasmInterfaceSystem::Subscribers()
 {
-	if (SimRenderBridge::IsSimThread())
+	// A module that dropped a callin (DropCurrentCallin) leaves the lists once no callin runs on
+	// this thread, so that no dispatch is walking them.
+	const bool idle = callin_interest::Idle();
+	if (SimRenderBridge::IsSimThread()) {
+		if (idle && WasmCoreHost::TakeDroppedCallins(true))
+			simSubscribers.Rebuild(simModules);
 		return simSubscribers;
+	}
 	const bool renderOnly = SimRenderBridge::IsRunning();
+	if (idle && WasmCoreHost::TakeDroppedCallins(false))
+		coreSubscribersDirty = true;
+	if (idle && !renderOnly && WasmCoreHost::TakeDroppedCallins(true))
+		coreSubscribersDirty = true;
 	if (coreSubscribersDirty || renderOnlySubscribers != renderOnly) {
 		coreSubscribers.Rebuild(coreModules, renderOnly);
 		renderOnlySubscribers = renderOnly;

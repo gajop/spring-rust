@@ -899,6 +899,7 @@
   "synced_random.SetSeed": "generated",
   "system_control.CallAsTeam": "generated",
   "system_control.ClearWatchDogTimer": "generated",
+  "system_control.DropCurrentCallin": "generated",
   "system_control.GarbageCollectCtrl": "generated",
   "system_control.GetGameName": "generated",
   "system_control.GetGameState": "generated",

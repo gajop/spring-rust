@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1462
+- callouts: 1463
 
 ## Modules
 
@@ -46,7 +46,7 @@
 | `icons` | 6 |
 | `markers` | 6 |
 | `ground_decals` | 31 |
-| `system_control` | 22 |
+| `system_control` | 23 |
 | `profiling` | 13 |
 | `rml_ui` | 185 |
 | `vfs` | 61 |
@@ -1180,6 +1180,7 @@
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `CallAsTeam` | i32,i32->i64 | x | x | x | x | x | synced-visible | handwritten-reviewed |
 | `ClearWatchDogTimer` | i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
+| `DropCurrentCallin` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GarbageCollectCtrl` | i32,i32,i32,i32,f32,f32,f32,f32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GetGameName` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetGameState` | f32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |

@@ -29454,6 +29454,30 @@ pub(crate) mod system_control {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn drop_current_callin(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SystemControlApi>,
+    ) -> Result<bool> {
+        let native_unused = 0 as _;
+        let query = sys::DropCurrentCallinQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DropCurrentCallin
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::DropCurrentCallinResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.dropped) as _)
+    }
     pub(crate) fn garbage_collect_ctrl(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::SystemControlApi>,

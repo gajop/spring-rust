@@ -17718,6 +17718,11 @@ pub mod system_control {
     pub mod raw {
         #[link(wasm_import_module = "spring:system-control")]
         unsafe extern "C" {
+            #[link_name = "drop-current-callin"]
+            pub safe fn core_drop_current_callin(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:system-control")]
+        unsafe extern "C" {
             #[link_name = "garbage-collect-ctrl"]
             pub safe fn core_garbage_collect_ctrl(p0: i32, p1: i32, p2: i32, p3: i32, p4: f32, p5: f32, p6: f32, p7: f32) -> i64;
         }
@@ -17790,6 +17795,28 @@ pub mod system_control {
         unsafe extern "C" {
             #[link_name = "yield"]
             pub safe fn core_yield_(p0: i32) -> i64;
+        }
+    }
+
+    #[inline]
+    pub fn drop_current_callin(unused: u8) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_drop_current_callin(unused as i32) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
         }
     }
 

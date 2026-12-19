@@ -483,6 +483,15 @@ private:
 
 	std::vector<PendingCusCreate> m_pendingCusCreates;
 	std::uint32_t m_nativeCallDepth = 0;
+	// Callins this module dropped (SystemControlApi::DropCurrentCallin), by ordinal, and the one a
+	// deferred replay is running (the replay hands the macro a function pointer, not a name).
+	std::vector<bool> m_droppedCallins;
+	WasmCoreCallin m_replayCallin = WasmCoreCallin::Invalid;
+	bool CallinDropped(std::uint32_t callin) const
+	{
+		return callin < m_droppedCallins.size() && m_droppedCallins[callin];
+	}
+	static bool DropCallin(void* client, std::uint32_t callin);
 	bool m_flushingCusCreates = false;
 
 	// Dispatch a native query to the Core guest set. `nativeResult`, when

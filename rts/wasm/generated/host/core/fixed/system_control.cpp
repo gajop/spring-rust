@@ -33,6 +33,34 @@ bool DefineGenerated(wasmtime_linker_t* linker, const char* moduleName,
     return false;
 }
 
+wasm_trap_t* Core_system_control_drop_current_callin(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->systemControl == nullptr ||
+        state->native->systemControl->DropCurrentCallin == nullptr)
+        return Trap("DropCurrentCallin generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("DropCurrentCallin generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("DropCurrentCallin generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DropCurrentCallin");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    DropCurrentCallinQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    DropCurrentCallinResult result{};
+    state->native->systemControl->DropCurrentCallin(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.dropped ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* Core_system_control_garbage_collect_ctrl(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -393,6 +421,13 @@ bool RegisterGeneratedImports_system_control(wasmtime_linker_t* linker, HostStat
         return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:system-control", "drop-current-callin",
+                MakeFuncType(params, 1, results, 1), Core_system_control_drop_current_callin, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_F32, WASM_F32, WASM_F32, WASM_F32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGenerated(linker, "spring:system-control", "garbage-collect-ctrl",
@@ -466,6 +501,6 @@ bool RegisterGeneratedImports_system_control(wasmtime_linker_t* linker, HostStat
     return true;
 }
 
-static_assert(10 >= 0, "generated Core Wasm callback count");
+static_assert(11 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

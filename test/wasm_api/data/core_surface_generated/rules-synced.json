@@ -2198,7 +2198,7 @@
       "results": []
     }
   ],
-  "callout_count": 794,
+  "callout_count": 795,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -5478,6 +5478,12 @@
     },
     {
       "class": "fixed",
+      "function": "DropCurrentCallin",
+      "module": "system_control",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "GarbageCollectCtrl",
       "module": "system_control",
       "signature": "i32,i32,i32,i32,f32,f32,f32,f32->i64"
@@ -6967,5 +6973,5 @@
   ],
   "canonical_callin_count": 121,
   "environment": "rules-synced",
-  "surface_count": 968
+  "surface_count": 969
 }

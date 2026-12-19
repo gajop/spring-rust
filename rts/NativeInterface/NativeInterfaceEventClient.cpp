@@ -2,6 +2,8 @@
 
 #include "System/FrameStageProfile.h"
 #include "NativeInterfaceEventClient.h"
+#include "CallinInterest.h"
+#include "System/EventHandler.h"
 #include "NativeCallAuthority.h"
 #include "NativeInterfaceSystem.h"
 #include "WasmInterface/core/bindings/WasmCoreColumns.h"
@@ -227,10 +229,15 @@ namespace {
 			break; \
 		if (m_loggedNativeError && !m_shuttingDown) \
 			break; \
+		const auto nativeCallin = static_cast<std::uint32_t>(m_replayCallin != WasmCoreCallin::Invalid ? \
+			m_replayCallin : CoreCallinOf(spring::frame_stage::NativeCallinName(#Function))); \
+		if (CallinDropped(nativeCallin)) \
+			break; \
 		RECOIL_DETAILED_TRACY_ZONE; \
 		spring::frame_stage::CallinMeasure callinMeasure(authority.syncedAuthority ? \
 			spring::frame_stage::CallinKind::NativeSynced : spring::frame_stage::CallinKind::NativeUnsynced, \
-			static_cast<unsigned>(CoreCallinOf(spring::frame_stage::NativeCallinName(#Function)))); \
+			nativeCallin); \
+		const callin_interest::Scope interest(&NativeInterfaceEventClient::DropCallin, this, nativeCallin); \
 		ScopedNativeContextOwner ownerScope(*this); \
 		WasmUiVisibility::ConditionalScopedContext uiScope(SimRenderBridge::IsRunning() && IsUiModule()); \
 		recoil::wasm::core::columns::NativeCallerScope columnsCaller(authority.syncedAuthority); \
@@ -247,6 +254,24 @@ namespace {
 #define INVOKE_NATIVE_LIFECYCLE(Function, Interface, ...) \
 	INVOKE_NATIVE_SCOPED(NativeCallAuthority::ForLifecycle(AuthorityModule(), AuthorityCall(false)), \
 		Function, Interface, __VA_ARGS__)
+
+bool NativeInterfaceEventClient::DropCallin(void* owner, std::uint32_t callin)
+{
+	auto* client = static_cast<NativeInterfaceEventClient*>(owner);
+	if (client == nullptr || callin == 0 || callin >= recoil::wasm::core::CORE_CALLIN_COUNT)
+		return false;
+	if (client->m_droppedCallins.size() <= callin)
+		client->m_droppedCallins.resize(recoil::wasm::core::CORE_CALLIN_COUNT, false);
+	client->m_droppedCallins[callin] = true;
+	// Off the engine's event list where this thread walks it (the list tolerates a client leaving
+	// mid-dispatch); during sim/render overlap, an unsynced module's callin returns at once instead.
+	const auto name = std::string(recoil::wasm::core::CallinName(static_cast<WasmCoreCallin>(callin)));
+	if (!SimRenderBridge::IsRunning() || SimRenderBridge::IsSimThread())
+		eventHandler.RemoveEvent(client, name);
+	if (auto* system = NativeInterfaceSystem::s_instance)
+		system->RefreshDeferredNativeSubscriber(static_cast<WasmCoreCallin>(callin));
+	return true;
+}
 
 NativeCallAuthority::Module NativeInterfaceEventClient::AuthorityModule() const
 {
@@ -276,6 +301,13 @@ bool NativeInterfaceEventClient::WantsEvent(const std::string& eventName)
 {
 	if (SkipRendererCallin(eventName))
 		return false;
+	if (!m_droppedCallins.empty()) {
+		const auto& callins = recoil::wasm::generated::kCallins;
+		for (std::size_t index = 0; index < std::size(callins); ++index) {
+			if (eventName == callins[index].name && CallinDropped(static_cast<std::uint32_t>(index + 1)))
+				return false;
+		}
+	}
 	// A scoped DLL only participates in the events it implements. Registering
 	// every event would make default answers from unrelated clients take effect.
 	return m_wasmSystem != nullptr || m_sharedLib == nullptr ||
@@ -292,7 +324,7 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 {
 	const auto invoke = [this, callin, query, ui]<typename Query, typename Result>(
 		void (*function)(NativeInterface*, void*, const Query*, Result*)) {
-		if (function == nullptr)
+		if (function == nullptr || CallinDropped(static_cast<std::uint32_t>(callin)))
 			return;
 		const void* selectedQuery = query;
 		recoil::wasm::core::UiCallinFilter filter;
@@ -307,8 +339,10 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 				return;
 		}
 		Result result{};
+		const WasmCoreCallin replayed = std::exchange(m_replayCallin, callin);
 		INVOKE_NATIVE_FOR(false, function, m_nativeInterface, m_moduleData,
 			static_cast<const Query*>(selectedQuery), &result);
+		m_replayCallin = replayed;
 	};
 
 	// The overlap queue carries the native ABI queries for both transports.

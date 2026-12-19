@@ -33,6 +33,8 @@ public:
 	void ShutdownModules();
 	bool SupportsOverlap() const;
 	void PrepareDeferredNativeCallins();
+	// One callin's entry again, after a module dropped it (DropCurrentCallin).
+	void RefreshDeferredNativeSubscriber(WasmCoreCallin callin);
 	bool HasDeferredNativeSubscriber(WasmCoreCallin callin) const;
 	void ReplayDeferredNativeCallin(WasmCoreCallin callin, const void* query);
 

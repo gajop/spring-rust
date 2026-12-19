@@ -20097,6 +20097,26 @@
     },
     {
       "module": "system_control",
+      "function": "DropCurrentCallin",
+      "import_module": "spring:system-control",
+      "import_name": "drop-current-callin",
+      "environment_mask": 127,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "system_control",
       "function": "GarbageCollectCtrl",
       "import_module": "spring:system-control",
       "import_name": "garbage-collect-ctrl",
@@ -32537,7 +32557,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1235,
+  "automatic_count": 1236,
   "manual_count": 210,
   "unsupported_count": 17
 }

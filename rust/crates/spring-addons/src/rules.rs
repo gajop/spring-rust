@@ -48,8 +48,10 @@ pub trait Gadget<G = (), E: spring::capabilities::Common = spring::RulesSynced>:
         _team: i32,
         _builder: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn feature_created(&self, _ctx: &AddonContext<'_, G, E>, _feature_id: i32, _ally_team_id: i32) {
+        crate::interest::unhandled();
     }
     fn feature_destroyed(
         &self,
@@ -57,9 +59,14 @@ pub trait Gadget<G = (), E: spring::capabilities::Common = spring::RulesSynced>:
         _feature_id: i32,
         _ally_team_id: i32,
     ) {
+        crate::interest::unhandled();
     }
-    fn unit_destroyed(&self, _ctx: &AddonContext<'_, G, E>, _event: &UnitDestroyedEvent) {}
-    fn unit_idle(&self, _ctx: &AddonContext<'_, G, E>, _unit: i32, _def: i32, _team: i32) {}
+    fn unit_destroyed(&self, _ctx: &AddonContext<'_, G, E>, _event: &UnitDestroyedEvent) {
+        crate::interest::unhandled();
+    }
+    fn unit_idle(&self, _ctx: &AddonContext<'_, G, E>, _unit: i32, _def: i32, _team: i32) {
+        crate::interest::unhandled();
+    }
     fn projectile_created(
         &self,
         _ctx: &AddonContext<'_, G, E>,
@@ -67,6 +74,7 @@ pub trait Gadget<G = (), E: spring::capabilities::Common = spring::RulesSynced>:
         _owner_id: i32,
         _weapon_def_id: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn unit_pre_damaged(
         &self,
@@ -92,6 +100,7 @@ pub trait Gadget<G = (), E: spring::capabilities::Common = spring::RulesSynced>:
         _owner_id: i32,
         _weapon_def_id: i32,
     ) {
+        crate::interest::unhandled();
     }
     fn game_over(&self, _ctx: &AddonContext<'_, G, E>, _winning_ally_teams: &[u8]) {}
     fn unit_cmd_done(&self, _ctx: &AddonContext<'_, G, E>, _event: &CommandEvent<'_>) {}
@@ -244,11 +253,15 @@ impl<G, E: spring::capabilities::Common> GadgetHandler<G, E> {
         builder: i32,
     ) {
         self.dispatch(spring, "UnitCreated", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, gadget) in self.gadgets.iter().enumerate() {
                 if self.enabled[i].get() {
-                    gadget.unit_created(ctx, unit, def, team, builder);
+                    interest.call(|| gadget.unit_created(ctx, unit, def, team, builder));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -259,11 +272,15 @@ impl<G, E: spring::capabilities::Common> GadgetHandler<G, E> {
         ally_team_id: i32,
     ) {
         self.dispatch(spring, "FeatureCreated", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, gadget) in self.gadgets.iter().enumerate() {
                 if self.enabled[i].get() {
-                    gadget.feature_created(ctx, feature_id, ally_team_id);
+                    interest.call(|| gadget.feature_created(ctx, feature_id, ally_team_id));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -274,31 +291,43 @@ impl<G, E: spring::capabilities::Common> GadgetHandler<G, E> {
         ally_team_id: i32,
     ) {
         self.dispatch(spring, "FeatureDestroyed", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, gadget) in self.gadgets.iter().enumerate() {
                 if self.enabled[i].get() {
-                    gadget.feature_destroyed(ctx, feature_id, ally_team_id);
+                    interest.call(|| gadget.feature_destroyed(ctx, feature_id, ally_team_id));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
     pub fn unit_destroyed(&self, spring: &spring::Spring<'_, E>, event: &UnitDestroyedEvent) {
         self.dispatch(spring, "UnitDestroyed", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, gadget) in self.gadgets.iter().enumerate() {
                 if self.enabled[i].get() {
-                    gadget.unit_destroyed(ctx, event);
+                    interest.call(|| gadget.unit_destroyed(ctx, event));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
     pub fn unit_idle(&self, spring: &spring::Spring<'_, E>, unit: i32, def: i32, team: i32) {
         self.dispatch(spring, "UnitIdle", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, gadget) in self.gadgets.iter().enumerate() {
                 if self.enabled[i].get() {
-                    gadget.unit_idle(ctx, unit, def, team);
+                    interest.call(|| gadget.unit_idle(ctx, unit, def, team));
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -310,11 +339,17 @@ impl<G, E: spring::capabilities::Common> GadgetHandler<G, E> {
         weapon_def_id: i32,
     ) {
         self.dispatch(spring, "ProjectileCreated", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, gadget) in self.gadgets.iter().enumerate() {
                 if self.enabled[i].get() {
-                    gadget.projectile_created(ctx, projectile_id, owner_id, weapon_def_id);
+                    interest.call(|| {
+                        gadget.projectile_created(ctx, projectile_id, owner_id, weapon_def_id)
+                    });
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 
@@ -391,11 +426,17 @@ impl<G, E: spring::capabilities::Common> GadgetHandler<G, E> {
         weapon_def_id: i32,
     ) {
         self.dispatch(spring, "ProjectileDestroyed", |ctx| {
+            let mut interest = crate::interest::Interest::default();
             for (i, gadget) in self.gadgets.iter().enumerate() {
                 if self.enabled[i].get() {
-                    gadget.projectile_destroyed(ctx, projectile_id, owner_id, weapon_def_id);
+                    interest.call(|| {
+                        gadget.projectile_destroyed(ctx, projectile_id, owner_id, weapon_def_id)
+                    });
+                } else {
+                    interest.skip();
                 }
             }
+            interest.finish(spring);
         });
     }
 

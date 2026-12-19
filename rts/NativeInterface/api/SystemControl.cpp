@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "SystemControl.h"
+#include "NativeInterface/CallinInterest.h"
 
 #include <array>
 #include <cstring>
@@ -561,6 +562,13 @@ static void NativeShareResources(const ShareResourcesQuery* query, ShareResource
 
 } // namespace
 
+static void NativeDropCurrentCallin(const DropCurrentCallinQuery*, DropCurrentCallinResult* result)
+{
+	result->error = nullptr;
+	const callin_interest::Current& current = callin_interest::current;
+	result->dropped = current.drop != nullptr && current.drop(current.owner, current.callin);
+}
+
 const SystemControlApi SYSTEM_CONTROL_API = {
 	.CallAsTeam = NativeCallAsTeam,
 	.GarbageCollectCtrl = NativeGarbageCollectCtrl,
@@ -584,4 +592,5 @@ const SystemControlApi SYSTEM_CONTROL_API = {
 	.GetGatherMode = NativeGetGatherMode,
 	.SetShareLevel = NativeSetShareLevel,
 	.ShareResources = NativeShareResources,
+	.DropCurrentCallin = NativeDropCurrentCallin,
 };
