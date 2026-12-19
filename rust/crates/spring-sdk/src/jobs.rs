@@ -28,6 +28,9 @@ pub const MAX_BYTES: usize = 1024 * 1024;
 pub const MAX_DELAY_TICKS: u32 = 300;
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_JOBS: usize = 256;
+/// Native job threads at most, within the host's budget (the cores its own pool leaves).
+#[cfg(not(target_arch = "wasm32"))]
+const MAX_THREADS: usize = 8;
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_BATCH_BYTES: usize = 16 * MAX_BYTES;
 
@@ -513,7 +516,33 @@ pub(crate) mod native {
                 .wait_while(queue, |queue| queue.running != 0)
                 .unwrap()
         }
+        /// The caller works through the batch's untaken jobs beside the pool's threads, as a
+        /// Wasm group's waiter does: it would otherwise only wait for them.
+        fn help(&self) {
+            loop {
+                let (index, work) = {
+                    let mut queue = self.shared.queue.lock().unwrap();
+                    let index = queue.next;
+                    let Some(slot) = queue.batch.get_mut(index) else {
+                        return;
+                    };
+                    let work = slot.input.take().unwrap();
+                    queue.next += 1;
+                    (index, work)
+                };
+                // The join guard keeps the batch's borrowed inputs alive.
+                let result = execute(
+                    work.worker,
+                    unsafe { work.input.as_ref() },
+                    work.max_output_bytes,
+                );
+                let mut queue = self.shared.queue.lock().unwrap();
+                queue.batch[index].result = Some(result);
+                queue.running -= 1;
+            }
+        }
         fn collect(self) -> Vec<OwnedJobResult> {
+            self.help();
             self.wait()
                 .batch
                 .iter_mut()
@@ -536,7 +565,7 @@ pub(crate) mod native {
             let Some((budget, bootstrap)) = config else {
                 let count = std::thread::available_parallelism()
                     .map_or(1, |n| n.get())
-                    .min(4);
+                    .min(MAX_THREADS);
                 return Self::spawn(count);
             };
             if budget == 0 {
@@ -554,7 +583,7 @@ pub(crate) mod native {
                 state.result = std::panic::catch_unwind(|| Pool::spawn(state.count)).ok();
             }
             let mut state = Startup {
-                count: budget.min(4) as usize,
+                count: (budget as usize).min(MAX_THREADS),
                 result: None,
             };
             fn assert_send(_: &impl Send) {}
