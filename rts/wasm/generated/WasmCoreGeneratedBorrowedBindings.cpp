@@ -7838,6 +7838,104 @@ wasm_trap_t* CoreBorrowed_ground_decals_set_ground_decal_texture(void* environme
     return nullptr;
 }
 
+wasm_trap_t* CoreBorrowed_system_control_answer_weapon_targets(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->systemControl == nullptr ||
+        state->native->systemControl->AnswerWeaponTargets == nullptr)
+        return Trap("AnswerWeaponTargets borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 1u)
+        return Trap("AnswerWeaponTargets borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AnswerWeaponTargets");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 16u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    AnswerWeaponTargetsQuery query{};
+    std::uint32_t allowedPointer = 0;
+    std::uint32_t allowedCount = 0;
+    if (!reader.U32(allowedPointer) || !reader.U32(allowedCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (allowedCount == 0) {
+        query.allowed = nullptr;
+    } else {
+        if constexpr (std::endian::native != std::endian::little) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::NotAvailable)));
+            return nullptr;
+        }
+        const std::uint64_t allowedBytes64 = static_cast<std::uint64_t>(allowedCount) * 1u;
+        if (allowedBytes64 > std::numeric_limits<std::size_t>::max() || (allowedPointer % 1u) != 0u) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+            return nullptr;
+        }
+        std::span<const std::uint8_t> allowedBytes;
+        if (!state->memory.View(allowedPointer, static_cast<std::size_t>(allowedBytes64), allowedBytes)) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+            return nullptr;
+        }
+        static_assert(sizeof(std::uint8_t) == 1u, "borrowed Core/native element width mismatch");
+        query.allowed = reinterpret_cast<std::remove_reference_t<decltype(query.allowed)>>(allowedBytes.data());
+    }
+    if (!AssignCoreBorrowedCount(allowedCount, query.allowedCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::uint32_t prioritiesPointer = 0;
+    std::uint32_t prioritiesCount = 0;
+    if (!reader.U32(prioritiesPointer) || !reader.U32(prioritiesCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (prioritiesCount == 0) {
+        query.priorities = nullptr;
+    } else {
+        if constexpr (std::endian::native != std::endian::little) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::NotAvailable)));
+            return nullptr;
+        }
+        const std::uint64_t prioritiesBytes64 = static_cast<std::uint64_t>(prioritiesCount) * 4u;
+        if (prioritiesBytes64 > std::numeric_limits<std::size_t>::max() || (prioritiesPointer % 4u) != 0u) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+            return nullptr;
+        }
+        std::span<const std::uint8_t> prioritiesBytes;
+        if (!state->memory.View(prioritiesPointer, static_cast<std::size_t>(prioritiesBytes64), prioritiesBytes)) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+            return nullptr;
+        }
+        static_assert(sizeof(float) == 4u, "borrowed Core/native element width mismatch");
+        query.priorities = reinterpret_cast<std::remove_reference_t<decltype(query.priorities)>>(prioritiesBytes.data());
+    }
+    if (!AssignCoreBorrowedCount(prioritiesCount, query.priorityCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    AnswerWeaponTargetsResult result{};
+    state->native->systemControl->AnswerWeaponTargets(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.answered ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreBorrowed_system_control_clear_watch_dog_timer(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -15819,6 +15917,13 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGeneratedBorrowed(linker, "spring:system-control", "answer-weapon-targets",
+                MakeFuncType(params, 1, results, 1), CoreBorrowed_system_control_answer_weapon_targets, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedBorrowed(linker, "spring:system-control", "clear-watch-dog-timer",
@@ -16417,6 +16522,6 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(225u >= 0u, "generated borrowed Core callback count");
+static_assert(226u >= 0u, "generated borrowed Core callback count");
 
 } // namespace recoil::wasm::core::generated

@@ -1,6 +1,6 @@
 {
-  "total": 134,
-  "executable_total": 134,
+  "total": 135,
+  "executable_total": 135,
   "verified_total": 0,
   "by_class": {
     "generated-direct": 27,
@@ -10,7 +10,7 @@
     "generated-fixed-flattened-ignored-result": 4,
     "generated-packed-result": 3,
     "generated-shared-scratch": 11,
-    "generated-shared-scratch-ignored-result": 14,
+    "generated-shared-scratch-ignored-result": 15,
     "specialized": 8
   },
   "executable": [
@@ -327,6 +327,19 @@
         "gaia-synced"
       ],
       "class": "generated-direct",
+      "verified": false,
+      "reason": null
+    },
+    {
+      "name": "AllowWeaponTargets",
+      "query": "AllowWeaponTargetsQuery",
+      "result": "AllowWeaponTargetsResult",
+      "aggregation": "ignore",
+      "environments": [
+        "rules-synced",
+        "gaia-synced"
+      ],
+      "class": "generated-shared-scratch-ignored-result",
       "verified": false,
       "reason": null
     },

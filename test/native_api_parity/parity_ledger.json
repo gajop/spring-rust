@@ -20314,6 +20314,23 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "system_control.AnswerWeaponTargets": {
+      "level": "exempt",
+      "reason": "Lua's counterpart is the AllowWeaponTarget callin's own return values (allowed, priority); a game module answers a whole weapon search through this call from inside AllowWeaponTargets. It writes to the search that is asking, so there are no comparable return values outside that callin.",
+      "required_environments": [
+        "rules-synced",
+        "gaia-synced"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "system_control.DropCurrentCallin": {
       "level": "exempt",
       "reason": "Lua's counterpart is Script.UpdateCallIn, which re-reads a handle's callin table by name; a game module instead says, inside a callin, that it has no use for that callin. What the engine stops sending depends on which module asks, not on comparable return values.",
@@ -31000,6 +31017,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 31
+    "exempt": 32
   }
 }

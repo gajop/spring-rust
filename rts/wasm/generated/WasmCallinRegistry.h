@@ -36,6 +36,7 @@ inline constexpr CallinDescriptor kCallins[] = {
 	{"AllowWeaponInterceptTarget", "AllowWeaponInterceptTarget", "AllowWeaponInterceptTargetQuery", "BoolCallinResult", "and-false", 5u},
 	{"AllowWeaponTarget", "AllowWeaponTarget", "AllowWeaponTargetQuery", "AllowWeaponTargetResult", "first", 5u},
 	{"AllowWeaponTargetCheck", "AllowWeaponTargetCheck", "AllowWeaponTargetCheckQuery", "IntCallinResult", "first", 5u},
+	{"AllowWeaponTargets", "AllowWeaponTargets", "AllowWeaponTargetsQuery", "AllowWeaponTargetsResult", "ignore", 5u},
 	{"ArchiveCallin", "ArchiveCallin", "SimpleCallinQuery", "ArchiveCallinResult", "ignore", 15u},
 	{"CollectGarbage", "CollectGarbage", "CollectGarbageQuery", "CollectGarbageResult", "ignore", 63u},
 	{"CommandFallback", "CommandFallback", "CommandFallbackQuery", "BoolCallinResult", "or-true", 5u},

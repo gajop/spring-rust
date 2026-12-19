@@ -1,6 +1,6 @@
 {
-  "total": 1463,
-  "executable_total": 1463,
+  "total": 1464,
+  "executable_total": 1464,
   "verified_total": 0,
   "production_import_total": 1152,
   "by_class": {
@@ -9,7 +9,7 @@
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
-    "variable-input-borrowed": 207,
+    "variable-input-borrowed": 208,
     "variable-input-borrowed-mixed-fixed": 18,
     "variable-input-nested-adapted": 29,
     "variable-io-borrowed-input-caller-owned-output": 57,
@@ -14719,6 +14719,22 @@
       "production_visibility_environment_mask": 31,
       "production_environment_mask": 26,
       "reason": null
+    },
+    {
+      "module": "system_control",
+      "function": "AnswerWeaponTargets",
+      "import_module": "spring:system-control",
+      "import_name": "answer-weapon-targets",
+      "class": "variable-input-borrowed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 127,
+      "production_visibility_environment_mask": 127,
+      "production_environment_mask": 127,
+      "reason": "withheld from production Core import registry by capability policy"
     },
     {
       "module": "system_control",

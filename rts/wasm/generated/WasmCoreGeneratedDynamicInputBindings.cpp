@@ -7475,6 +7475,63 @@ wasm_trap_t* CoreDynamicInput_ground_decals_set_ground_decal_texture(void* envir
     return nullptr;
 }
 
+wasm_trap_t* CoreDynamicInput_system_control_answer_weapon_targets(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->systemControl == nullptr ||
+        state->native->systemControl->AnswerWeaponTargets == nullptr)
+        return Trap("AnswerWeaponTargets dynamic-input Core binding is unavailable");
+    if (slots == nullptr || slotCount != 1u)
+        return Trap("AnswerWeaponTargets dynamic-input Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AnswerWeaponTargets");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+
+    const std::uint32_t inputDescriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> inputDescriptorWire;
+    if (!state->memory.View(inputDescriptor, 16u, inputDescriptorWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader inputControl(inputDescriptorWire);
+
+    AnswerWeaponTargetsQuery query{};
+    std::uint32_t allowedPointer = 0, allowedBytes = 0;
+    if (!inputControl.U32(allowedPointer) || !inputControl.U32(allowedBytes)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!guard.Charge(allowedBytes)) return Trap(budgetError);
+    std::span<const std::uint8_t> allowedWire;
+    if (!state->memory.View(allowedPointer, allowedBytes, allowedWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader allowedReader(allowedWire);
+    std::vector<std::uint8_t> allowedStorage;
+    { std::uint32_t coreCount = 0; if (!allowedReader.U32(coreCount) || !CheckResultNodes(state, coreCount)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } allowedStorage.reserve(coreCount); for (std::uint32_t coreIndex = 0; coreIndex < coreCount; ++coreIndex) { std::uint8_t item{}; bool coreItemOk = [&]() -> bool {
+                { std::uint32_t coreRaw = 0; if (!allowedReader.U32(coreRaw)) return false; item = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(item)>>>(coreRaw); }
+                return true;
+            }(); if (!coreItemOk) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } allowedStorage.push_back(item); } query.allowed = allowedStorage.empty() ? nullptr : allowedStorage.data(); if (!AssignDynamicCount(coreCount, query.allowedCount)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } }
+    if (!allowedReader.Finish(1u)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    std::uint32_t prioritiesPointer = 0, prioritiesBytes = 0;
+    if (!inputControl.U32(prioritiesPointer) || !inputControl.U32(prioritiesBytes)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!guard.Charge(prioritiesBytes)) return Trap(budgetError);
+    std::span<const std::uint8_t> prioritiesWire;
+    if (!state->memory.View(prioritiesPointer, prioritiesBytes, prioritiesWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader prioritiesReader(prioritiesWire);
+    std::vector<float> prioritiesStorage;
+    { std::uint32_t coreCount = 0; if (!prioritiesReader.U32(coreCount) || !CheckResultNodes(state, coreCount)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } prioritiesStorage.reserve(coreCount); for (std::uint32_t coreIndex = 0; coreIndex < coreCount; ++coreIndex) { float item{}; bool coreItemOk = [&]() -> bool {
+                if (!prioritiesReader.F32(item)) return false;
+                return true;
+            }(); if (!coreItemOk) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } prioritiesStorage.push_back(item); } query.priorities = prioritiesStorage.empty() ? nullptr : prioritiesStorage.data(); if (!AssignDynamicCount(coreCount, query.priorityCount)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } }
+    if (!prioritiesReader.Finish(1u)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!inputControl.Finish(4)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+
+    AnswerWeaponTargetsResult result{};
+    state->native->systemControl->AnswerWeaponTargets(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.answered ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreDynamicInput_system_control_clear_watch_dog_timer(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -16291,6 +16348,6 @@ bool RegisterGeneratedDynamicInputImports(wasmtime_linker_t* linker, HostState* 
     return true;
 }
 
-static_assert(291u >= 0u, "generated dynamic-input Core callback count");
+static_assert(292u >= 0u, "generated dynamic-input Core callback count");
 
 } // namespace recoil::wasm::core::generated

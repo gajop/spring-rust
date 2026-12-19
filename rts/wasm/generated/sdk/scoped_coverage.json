@@ -897,6 +897,7 @@
   "synced_random.NextInt": "generated",
   "synced_random.NextIntUpTo": "generated",
   "synced_random.SetSeed": "generated",
+  "system_control.AnswerWeaponTargets": "generated",
   "system_control.CallAsTeam": "generated",
   "system_control.ClearWatchDogTimer": "generated",
   "system_control.DropCurrentCallin": "generated",

@@ -932,6 +932,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"ground_decals", "SetGroundDecalTextureParams", 31u, false, false, LoweringStatus::automatic},
 	{"ground_decals", "SetGroundDecalTint", 31u, false, false, LoweringStatus::automatic},
 	{"ground_decals", "SetGroundDecalUserData", 31u, false, false, LoweringStatus::automatic},
+	{"system_control", "AnswerWeaponTargets", 127u, false, false, LoweringStatus::annotated},
 	{"system_control", "CallAsTeam", 127u, false, false, LoweringStatus::manual},
 	{"system_control", "ClearWatchDogTimer", 31u, false, false, LoweringStatus::automatic},
 	{"system_control", "DropCurrentCallin", 127u, false, false, LoweringStatus::automatic},

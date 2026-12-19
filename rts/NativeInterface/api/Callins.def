@@ -100,6 +100,7 @@ CALLIN(AllowUnitTransportPosition, AllowUnitTransportPositionQuery, BoolCallinRe
 CALLIN(AllowWeaponInterceptTarget, AllowWeaponInterceptTargetQuery, BoolCallinResult, rules-synced|gaia-synced, and-false, none)
 CALLIN(AllowWeaponTarget, AllowWeaponTargetQuery, AllowWeaponTargetResult, rules-synced|gaia-synced, first, none)
 CALLIN(AllowWeaponTargetCheck, AllowWeaponTargetCheckQuery, IntCallinResult, rules-synced|gaia-synced, first, none)
+CALLIN(AllowWeaponTargets, AllowWeaponTargetsQuery, AllowWeaponTargetsResult, rules-synced|gaia-synced, ignore, none)
 # The native archive pointer is an engine-owned transient object. Wasm gets
 # the lifecycle notification through the safe empty query; archive access must
 # use a future scoped VFS/handle ABI rather than exposing the raw pointer.

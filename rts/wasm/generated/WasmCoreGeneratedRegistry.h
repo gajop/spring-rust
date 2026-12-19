@@ -883,6 +883,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:ground-decals", "set-ground-decal-texture-params", "i32,f32,f32->i64", 31u},
     {"spring:ground-decals", "set-ground-decal-tint", "i32,f32,f32,f32,f32->i64", 31u},
     {"spring:ground-decals", "set-ground-decal-user-data", "i32,i32,f32,f32,f32,f32->i64", 31u},
+    {"spring:system-control", "answer-weapon-targets", "i32->i64", 127u},
     {"spring:system-control", "clear-watch-dog-timer", "i32,i32->i64", 31u},
     {"spring:system-control", "drop-current-callin", "i32->i64", 127u},
     {"spring:system-control", "garbage-collect-ctrl", "i32,i32,i32,i32,f32,f32,f32,f32->i64", 31u},

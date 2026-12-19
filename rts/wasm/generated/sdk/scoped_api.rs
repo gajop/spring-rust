@@ -24704,6 +24704,34 @@ pub mod system_control {
         }
     }
     impl<E: crate::capabilities::Common> SystemControl<'_, E> {
+        pub fn answer_weapon_targets(
+            &self,
+            allowed: &[u8],
+            priorities: &[f32],
+        ) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::system_control::answer_weapon_targets(
+                        allowed,
+                        priorities,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::system_control::answer_weapon_targets(
+                        &self._engine,
+                        self._native_api,
+                        allowed,
+                        priorities,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Common> SystemControl<'_, E> {
         pub fn call_as_team<F: for<'call> FnMut(&mut crate::Spring<'call, E>)>(
             &self,
             team_id: i32,

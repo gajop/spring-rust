@@ -1791,7 +1791,7 @@
       ]
     }
   ],
-  "callout_count": 1224,
+  "callout_count": 1225,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -7068,6 +7068,12 @@
       "signature": "i32,i32,f32,f32,f32,f32->i64"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "AnswerWeaponTargets",
+      "module": "system_control",
+      "signature": "i32->i64"
+    },
+    {
       "class": "handwritten-reviewed",
       "function": "CallAsTeam",
       "module": "system_control",
@@ -9140,5 +9146,5 @@
   ],
   "canonical_callin_count": 101,
   "environment": "rules-unsynced",
-  "surface_count": 1375
+  "surface_count": 1376
 }

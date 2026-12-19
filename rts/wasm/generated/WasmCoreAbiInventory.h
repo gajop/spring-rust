@@ -908,6 +908,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:synced-random", "next-int", "i32,i32->i64", 5u, Strategy::direct},
 	{"spring:synced-random", "next-int-up-to", "i32->i64", 5u, Strategy::direct},
 	{"spring:synced-random", "set-seed", "i32->i64", 5u, Strategy::direct},
+	{"spring:system-control", "answer-weapon-targets", "i32->i64", 127u, Strategy::manual},
 	{"spring:system-control", "call-as-team", "i32,i32->i64", 127u, Strategy::unsupported},
 	{"spring:system-control", "clear-watch-dog-timer", "i32,i32->i64", 31u, Strategy::variableInput},
 	{"spring:system-control", "drop-current-callin", "i32->i64", 127u, Strategy::direct},

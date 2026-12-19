@@ -103,143 +103,150 @@ bool GeneratedScratchCallinBindings::Bind(wasmtime_context_t* context,
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t* results = nullptr;
+        if (!ResolveOptional(exports[28], context, instance, "spring:callin/allow-weapon-targets", params, std::span<const wasm_valkind_t>(results, 0), error))
+            return false;
+        anyPresent = anyPresent || exports[28].Present();
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
-        if (!ResolveOptional(exports[30], context, instance, "spring:callin/command-fallback", params, std::span<const wasm_valkind_t>(results, 1), error))
+        if (!ResolveOptional(exports[31], context, instance, "spring:callin/command-fallback", params, std::span<const wasm_valkind_t>(results, 1), error))
             return false;
-        anyPresent = anyPresent || exports[30].Present();
+        anyPresent = anyPresent || exports[31].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[36], context, instance, "spring:callin/download-queued", params, std::span<const wasm_valkind_t>(results, 0), error))
+        if (!ResolveOptional(exports[37], context, instance, "spring:callin/download-queued", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
-        anyPresent = anyPresent || exports[36].Present();
+        anyPresent = anyPresent || exports[37].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[41], context, instance, "spring:callin/draw-build-square", params, std::span<const wasm_valkind_t>(results, 0), error))
+        if (!ResolveOptional(exports[42], context, instance, "spring:callin/draw-build-square", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
-        anyPresent = anyPresent || exports[41].Present();
+        anyPresent = anyPresent || exports[42].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[67], context, instance, "spring:callin/game-id", params, std::span<const wasm_valkind_t>(results, 0), error))
-            return false;
-        anyPresent = anyPresent || exports[67].Present();
-    }
-    {
-        const wasm_valkind_t params[] = {WASM_I32};
-        const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[68], context, instance, "spring:callin/game-over", params, std::span<const wasm_valkind_t>(results, 0), error))
+        if (!ResolveOptional(exports[68], context, instance, "spring:callin/game-id", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
         anyPresent = anyPresent || exports[68].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[72], context, instance, "spring:callin/game-setup", params, std::span<const wasm_valkind_t>(results, 0), error))
+        if (!ResolveOptional(exports[69], context, instance, "spring:callin/game-over", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
-        anyPresent = anyPresent || exports[72].Present();
+        anyPresent = anyPresent || exports[69].Present();
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t* results = nullptr;
+        if (!ResolveOptional(exports[73], context, instance, "spring:callin/game-setup", params, std::span<const wasm_valkind_t>(results, 0), error))
+            return false;
+        anyPresent = anyPresent || exports[73].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
-        if (!ResolveOptional(exports[75], context, instance, "spring:callin/got-chat-msg", params, std::span<const wasm_valkind_t>(results, 1), error))
+        if (!ResolveOptional(exports[76], context, instance, "spring:callin/got-chat-msg", params, std::span<const wasm_valkind_t>(results, 1), error))
             return false;
-        anyPresent = anyPresent || exports[75].Present();
+        anyPresent = anyPresent || exports[76].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[77], context, instance, "spring:callin/handle-lua-call", params, std::span<const wasm_valkind_t>(results, 0), error))
-            return false;
-        anyPresent = anyPresent || exports[77].Present();
-    }
-    {
-        const wasm_valkind_t params[] = {WASM_I32};
-        const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[78], context, instance, "spring:callin/handle-lua-msg", params, std::span<const wasm_valkind_t>(results, 0), error))
+        if (!ResolveOptional(exports[78], context, instance, "spring:callin/handle-lua-call", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
         anyPresent = anyPresent || exports[78].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
-        const wasm_valkind_t results[] = {WASM_I32};
-        if (!ResolveOptional(exports[81], context, instance, "spring:callin/key-press", params, std::span<const wasm_valkind_t>(results, 1), error))
+        const wasm_valkind_t* results = nullptr;
+        if (!ResolveOptional(exports[79], context, instance, "spring:callin/handle-lua-msg", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
-        anyPresent = anyPresent || exports[81].Present();
+        anyPresent = anyPresent || exports[79].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
-        if (!ResolveOptional(exports[82], context, instance, "spring:callin/key-release", params, std::span<const wasm_valkind_t>(results, 1), error))
+        if (!ResolveOptional(exports[82], context, instance, "spring:callin/key-press", params, std::span<const wasm_valkind_t>(results, 1), error))
             return false;
         anyPresent = anyPresent || exports[82].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
-        const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[85], context, instance, "spring:callin/load-progress", params, std::span<const wasm_valkind_t>(results, 0), error))
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!ResolveOptional(exports[83], context, instance, "spring:callin/key-release", params, std::span<const wasm_valkind_t>(results, 1), error))
             return false;
-        anyPresent = anyPresent || exports[85].Present();
+        anyPresent = anyPresent || exports[83].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
-        const wasm_valkind_t results[] = {WASM_I32};
-        if (!ResolveOptional(exports[86], context, instance, "spring:callin/map-draw-cmd", params, std::span<const wasm_valkind_t>(results, 1), error))
+        const wasm_valkind_t* results = nullptr;
+        if (!ResolveOptional(exports[86], context, instance, "spring:callin/load-progress", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
         anyPresent = anyPresent || exports[86].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!ResolveOptional(exports[87], context, instance, "spring:callin/map-draw-cmd", params, std::span<const wasm_valkind_t>(results, 1), error))
+            return false;
+        anyPresent = anyPresent || exports[87].Present();
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[93], context, instance, "spring:callin/module-fault", params, std::span<const wasm_valkind_t>(results, 0), error))
+        if (!ResolveOptional(exports[94], context, instance, "spring:callin/module-fault", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
-        anyPresent = anyPresent || exports[93].Present();
+        anyPresent = anyPresent || exports[94].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[108], context, instance, "spring:callin/recv-from-synced", params, std::span<const wasm_valkind_t>(results, 0), error))
+        if (!ResolveOptional(exports[109], context, instance, "spring:callin/recv-from-synced", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
-        anyPresent = anyPresent || exports[108].Present();
+        anyPresent = anyPresent || exports[109].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
-        if (!ResolveOptional(exports[110], context, instance, "spring:callin/resource-excess", params, std::span<const wasm_valkind_t>(results, 1), error))
+        if (!ResolveOptional(exports[111], context, instance, "spring:callin/resource-excess", params, std::span<const wasm_valkind_t>(results, 1), error))
             return false;
-        anyPresent = anyPresent || exports[110].Present();
+        anyPresent = anyPresent || exports[111].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
-        if (!ResolveOptional(exports[143], context, instance, "spring:callin/text-editing", params, std::span<const wasm_valkind_t>(results, 1), error))
-            return false;
-        anyPresent = anyPresent || exports[143].Present();
-    }
-    {
-        const wasm_valkind_t params[] = {WASM_I32};
-        const wasm_valkind_t results[] = {WASM_I32};
-        if (!ResolveOptional(exports[144], context, instance, "spring:callin/text-input", params, std::span<const wasm_valkind_t>(results, 1), error))
+        if (!ResolveOptional(exports[144], context, instance, "spring:callin/text-editing", params, std::span<const wasm_valkind_t>(results, 1), error))
             return false;
         anyPresent = anyPresent || exports[144].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
-        const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[148], context, instance, "spring:callin/unit-cmd-done", params, std::span<const wasm_valkind_t>(results, 0), error))
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!ResolveOptional(exports[145], context, instance, "spring:callin/text-input", params, std::span<const wasm_valkind_t>(results, 1), error))
             return false;
-        anyPresent = anyPresent || exports[148].Present();
+        anyPresent = anyPresent || exports[145].Present();
     }
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t* results = nullptr;
-        if (!ResolveOptional(exports[149], context, instance, "spring:callin/unit-command", params, std::span<const wasm_valkind_t>(results, 0), error))
+        if (!ResolveOptional(exports[149], context, instance, "spring:callin/unit-cmd-done", params, std::span<const wasm_valkind_t>(results, 0), error))
             return false;
         anyPresent = anyPresent || exports[149].Present();
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t* results = nullptr;
+        if (!ResolveOptional(exports[150], context, instance, "spring:callin/unit-command", params, std::span<const wasm_valkind_t>(results, 0), error))
+            return false;
+        anyPresent = anyPresent || exports[150].Present();
     }
     if (!anyPresent)
         return true;
@@ -386,7 +393,26 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 30u: {
+        case 28u: {
+            const auto* typedQuery = static_cast<const AllowWeaponTargetsQuery*>(query);
+            if (typedQuery == nullptr) { error = "generated Core AllowWeaponTargets query is null"; return false; }
+            if (!writer.I32(typedQuery->attackerID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
+            if (!writer.I32(typedQuery->attackerWeaponNum)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
+            if (!writer.I32(typedQuery->attackerWeaponDefID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
+            static_assert(sizeof(std::int32_t) == 4u, "generated Core list element width mismatch");
+            if (!WriteNumericList(writer, reinterpret_cast<const std::int32_t*>(typedQuery->targetIDs), static_cast<std::uint32_t>(typedQuery->targetCount))) { error = InputRejected("generated Core numeric list exceeds scratch capacity or native endian is unsupported", scratchCapacity); return false; }
+            static_assert(sizeof(float) == 4u, "generated Core list element width mismatch");
+            if (!WriteNumericList(writer, reinterpret_cast<const float*>(typedQuery->targetPriorities), static_cast<std::uint32_t>(typedQuery->priorityCount))) { error = InputRejected("generated Core numeric list exceeds scratch capacity or native endian is unsupported", scratchCapacity); return false; }
+            const std::size_t used = writer.Offset();
+            if (used > std::numeric_limits<std::uint32_t>::max()) { error = "generated Core callin scratch payload exceeds u32"; return false; }
+            if (!budget.ChargeHost(static_cast<std::uint64_t>(used))) { error = "generated Core callin scratch host-work budget exhausted"; return false; }
+            wasmtime_val_raw_t slot{};
+            slot.i32 = static_cast<std::int32_t>(used);
+            scratchScope.SetUsed(used);
+            if (!exports[28].Call(context, &slot, 1, error)) return false;
+            return true;
+        }
+        case 31u: {
             const auto* typedQuery = static_cast<const CommandFallbackQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core CommandFallback query is null"; return false; }
             if (!writer.I32(typedQuery->unitID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -405,7 +431,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[30].Call(context, &slot, 1, error)) return false;
+            if (!exports[31].Call(context, &slot, 1, error)) return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
                 typedResult->error = nullptr;
@@ -413,7 +439,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 36u: {
+        case 37u: {
             const auto* typedQuery = static_cast<const DownloadQueuedQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core DownloadQueued query is null"; return false; }
             if (!writer.I32(typedQuery->downloadID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -425,10 +451,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[36].Call(context, &slot, 1, error)) return false;
+            if (!exports[37].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 41u: {
+        case 42u: {
             const auto* typedQuery = static_cast<const DrawBuildSquareQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core DrawBuildSquare query is null"; return false; }
             if (!writer.I32(typedQuery->unitDefID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -443,10 +469,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[41].Call(context, &slot, 1, error)) return false;
+            if (!exports[42].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 67u: {
+        case 68u: {
             const auto* typedQuery = static_cast<const GameIDQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core GameID query is null"; return false; }
             static_assert(sizeof(std::uint8_t) == 1u, "generated Core list element width mismatch");
@@ -457,10 +483,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[67].Call(context, &slot, 1, error)) return false;
+            if (!exports[68].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 68u: {
+        case 69u: {
             const auto* typedQuery = static_cast<const GameOverEventQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core GameOver query is null"; return false; }
             static_assert(sizeof(std::uint8_t) == 1u, "generated Core list element width mismatch");
@@ -471,10 +497,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[68].Call(context, &slot, 1, error)) return false;
+            if (!exports[69].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 72u: {
+        case 73u: {
             const auto* typedQuery = static_cast<const GameSetupQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core GameSetup query is null"; return false; }
             if (!WriteString(writer, typedQuery->state)) { error = InputRejected("generated Core string exceeds scratch capacity", scratchCapacity); return false; }
@@ -501,10 +527,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[72].Call(context, &slot, 1, error)) return false;
+            if (!exports[73].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 75u: {
+        case 76u: {
             const auto* typedQuery = static_cast<const GotChatMsgQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core GotChatMsg query is null"; return false; }
             if (!WriteString(writer, typedQuery->message)) { error = InputRejected("generated Core string exceeds scratch capacity", scratchCapacity); return false; }
@@ -515,7 +541,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[75].Call(context, &slot, 1, error)) return false;
+            if (!exports[76].Call(context, &slot, 1, error)) return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
                 typedResult->error = nullptr;
@@ -523,7 +549,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 77u: {
+        case 78u: {
             const auto* typedQuery = static_cast<const HandleLuaCallQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core HandleLuaCall query is null"; return false; }
             static_assert(sizeof(std::uint8_t) == 1u, "generated Core list element width mismatch");
@@ -534,10 +560,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[77].Call(context, &slot, 1, error)) return false;
+            if (!exports[78].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 78u: {
+        case 79u: {
             const auto* typedQuery = static_cast<const HandleLuaMsgQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core HandleLuaMsg query is null"; return false; }
             if (!writer.I32(typedQuery->playerID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -551,10 +577,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[78].Call(context, &slot, 1, error)) return false;
+            if (!exports[79].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 81u: {
+        case 82u: {
             const auto* typedQuery = static_cast<const KeyPressQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core KeyPress query is null"; return false; }
             if (!writer.I32(typedQuery->keyCode)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -589,7 +615,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[81].Call(context, &slot, 1, error)) return false;
+            if (!exports[82].Call(context, &slot, 1, error)) return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
                 typedResult->error = nullptr;
@@ -597,7 +623,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 82u: {
+        case 83u: {
             const auto* typedQuery = static_cast<const KeyReleaseQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core KeyRelease query is null"; return false; }
             if (!writer.I32(typedQuery->keyCode)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -631,7 +657,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[82].Call(context, &slot, 1, error)) return false;
+            if (!exports[83].Call(context, &slot, 1, error)) return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
                 typedResult->error = nullptr;
@@ -639,7 +665,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 85u: {
+        case 86u: {
             const auto* typedQuery = static_cast<const LoadProgressQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core LoadProgress query is null"; return false; }
             if (!WriteString(writer, typedQuery->message)) { error = InputRejected("generated Core string exceeds scratch capacity", scratchCapacity); return false; }
@@ -651,10 +677,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[85].Call(context, &slot, 1, error)) return false;
+            if (!exports[86].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 86u: {
+        case 87u: {
             const auto* typedQuery = static_cast<const MapDrawCmdQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core MapDrawCmd query is null"; return false; }
             if (!writer.I32(typedQuery->playerID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -675,7 +701,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[86].Call(context, &slot, 1, error)) return false;
+            if (!exports[87].Call(context, &slot, 1, error)) return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
                 typedResult->error = nullptr;
@@ -683,7 +709,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 93u: {
+        case 94u: {
             const auto* typedQuery = static_cast<const ModuleFaultQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core ModuleFault query is null"; return false; }
             if (!WriteString(writer, typedQuery->name)) { error = InputRejected("generated Core string exceeds scratch capacity", scratchCapacity); return false; }
@@ -697,10 +723,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[93].Call(context, &slot, 1, error)) return false;
+            if (!exports[94].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 108u: {
+        case 109u: {
             const auto* typedQuery = static_cast<const RecvFromSyncedQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core RecvFromSynced query is null"; return false; }
             static_assert(sizeof(std::uint8_t) == 1u, "generated Core list element width mismatch");
@@ -711,10 +737,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[108].Call(context, &slot, 1, error)) return false;
+            if (!exports[109].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 110u: {
+        case 111u: {
             const auto* typedQuery = static_cast<const ResourceExcessQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core ResourceExcess query is null"; return false; }
             if (typedQuery->count != 0 && typedQuery->entries == nullptr) { error = "generated Core record-list input is null"; return false; }
@@ -741,27 +767,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[110].Call(context, &slot, 1, error)) return false;
-            if (result != nullptr) {
-                auto* typedResult = static_cast<BoolCallinResult*>(result);
-                typedResult->error = nullptr;
-                typedResult->value = slot.i32 != 0;
-            }
-            return true;
-        }
-        case 143u: {
-            const auto* typedQuery = static_cast<const TextEditingQuery*>(query);
-            if (typedQuery == nullptr) { error = "generated Core TextEditing query is null"; return false; }
-            if (!WriteString(writer, typedQuery->utf8)) { error = InputRejected("generated Core string exceeds scratch capacity", scratchCapacity); return false; }
-            if (!writer.U32(typedQuery->start)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
-            if (!writer.U32(typedQuery->length)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
-            const std::size_t used = writer.Offset();
-            if (used > std::numeric_limits<std::uint32_t>::max()) { error = "generated Core callin scratch payload exceeds u32"; return false; }
-            if (!budget.ChargeHost(static_cast<std::uint64_t>(used))) { error = "generated Core callin scratch host-work budget exhausted"; return false; }
-            wasmtime_val_raw_t slot{};
-            slot.i32 = static_cast<std::int32_t>(used);
-            scratchScope.SetUsed(used);
-            if (!exports[143].Call(context, &slot, 1, error)) return false;
+            if (!exports[111].Call(context, &slot, 1, error)) return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
                 typedResult->error = nullptr;
@@ -770,9 +776,11 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 144u: {
-            const auto* typedQuery = static_cast<const TextInputQuery*>(query);
-            if (typedQuery == nullptr) { error = "generated Core TextInput query is null"; return false; }
+            const auto* typedQuery = static_cast<const TextEditingQuery*>(query);
+            if (typedQuery == nullptr) { error = "generated Core TextEditing query is null"; return false; }
             if (!WriteString(writer, typedQuery->utf8)) { error = InputRejected("generated Core string exceeds scratch capacity", scratchCapacity); return false; }
+            if (!writer.U32(typedQuery->start)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
+            if (!writer.U32(typedQuery->length)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
             const std::size_t used = writer.Offset();
             if (used > std::numeric_limits<std::uint32_t>::max()) { error = "generated Core callin scratch payload exceeds u32"; return false; }
             if (!budget.ChargeHost(static_cast<std::uint64_t>(used))) { error = "generated Core callin scratch host-work budget exhausted"; return false; }
@@ -787,7 +795,25 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 148u: {
+        case 145u: {
+            const auto* typedQuery = static_cast<const TextInputQuery*>(query);
+            if (typedQuery == nullptr) { error = "generated Core TextInput query is null"; return false; }
+            if (!WriteString(writer, typedQuery->utf8)) { error = InputRejected("generated Core string exceeds scratch capacity", scratchCapacity); return false; }
+            const std::size_t used = writer.Offset();
+            if (used > std::numeric_limits<std::uint32_t>::max()) { error = "generated Core callin scratch payload exceeds u32"; return false; }
+            if (!budget.ChargeHost(static_cast<std::uint64_t>(used))) { error = "generated Core callin scratch host-work budget exhausted"; return false; }
+            wasmtime_val_raw_t slot{};
+            slot.i32 = static_cast<std::int32_t>(used);
+            scratchScope.SetUsed(used);
+            if (!exports[145].Call(context, &slot, 1, error)) return false;
+            if (result != nullptr) {
+                auto* typedResult = static_cast<BoolCallinResult*>(result);
+                typedResult->error = nullptr;
+                typedResult->value = slot.i32 != 0;
+            }
+            return true;
+        }
+        case 149u: {
             const auto* typedQuery = static_cast<const UnitCmdDoneQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core UnitCmdDone query is null"; return false; }
             if (!writer.I32(typedQuery->unitID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -806,10 +832,10 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[148].Call(context, &slot, 1, error)) return false;
+            if (!exports[149].Call(context, &slot, 1, error)) return false;
             return true;
         }
-        case 149u: {
+        case 150u: {
             const auto* typedQuery = static_cast<const UnitCommandQuery*>(query);
             if (typedQuery == nullptr) { error = "generated Core UnitCommand query is null"; return false; }
             if (!writer.I32(typedQuery->unitID)) { error = InputRejected("generated Core scratch overflow", scratchCapacity); return false; }
@@ -831,7 +857,7 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
             wasmtime_val_raw_t slot{};
             slot.i32 = static_cast<std::int32_t>(used);
             scratchScope.SetUsed(used);
-            if (!exports[149].Call(context, &slot, 1, error)) return false;
+            if (!exports[150].Call(context, &slot, 1, error)) return false;
             return true;
         }
         default:
@@ -840,9 +866,9 @@ bool GeneratedScratchCallinBindings::Invoke(std::uint16_t ordinal,
     }
 }
 
-static_assert(kGeneratedScratchCallinSlotCount == 188u,
+static_assert(kGeneratedScratchCallinSlotCount == 189u,
     "generated scratch Core callin slot count drifted");
-static_assert(25u <= kGeneratedScratchCallinSlotCount,
+static_assert(26u <= kGeneratedScratchCallinSlotCount,
     "generated scratch Core callin coverage count");
 
 } // namespace recoil::wasm::core::generated

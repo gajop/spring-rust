@@ -7437,6 +7437,112 @@ wasm_trap_t* CoreVariable_ground_decals_set_ground_decal_texture(void* environme
     return nullptr;
 }
 
+wasm_trap_t* CoreVariable_system_control_answer_weapon_targets(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->systemControl == nullptr ||
+        state->native->systemControl->AnswerWeaponTargets == nullptr)
+        return Trap("AnswerWeaponTargets generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 1)
+        return Trap("AnswerWeaponTargets generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AnswerWeaponTargets");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 16u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    AnswerWeaponTargetsQuery query{};
+    std::uint32_t allowedPointer = 0;
+    std::uint32_t allowedCount = 0;
+    if (!reader.U32(allowedPointer) || !reader.U32(allowedCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    const std::uint64_t allowedBytes64 = static_cast<std::uint64_t>(allowedCount) * 4u;
+    if (allowedBytes64 > std::numeric_limits<std::size_t>::max()) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::span<const std::uint8_t> allowedWire;
+    if (!state->memory.View(allowedPointer, static_cast<std::size_t>(allowedBytes64), allowedWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader allowedReader(allowedWire);
+    std::vector<std::uint8_t> allowedStorage;
+    allowedStorage.reserve(allowedCount);
+    for (std::uint32_t coreIndex = 0; coreIndex < allowedCount; ++coreIndex) {
+        std::uint8_t item{};
+        { std::uint32_t coreRaw = 0; if (!allowedReader.U32(coreRaw)) return Trap("generated Core wire underflow"); item = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(item)>>>(coreRaw); }
+        allowedStorage.push_back(item);
+    }
+    if (!allowedReader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.allowed = allowedStorage.data();
+    if (!AssignCoreCount(allowedCount, query.allowedCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::uint32_t prioritiesPointer = 0;
+    std::uint32_t prioritiesCount = 0;
+    if (!reader.U32(prioritiesPointer) || !reader.U32(prioritiesCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    const std::uint64_t prioritiesBytes64 = static_cast<std::uint64_t>(prioritiesCount) * 4u;
+    if (prioritiesBytes64 > std::numeric_limits<std::size_t>::max()) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::span<const std::uint8_t> prioritiesWire;
+    if (!state->memory.View(prioritiesPointer, static_cast<std::size_t>(prioritiesBytes64), prioritiesWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader prioritiesReader(prioritiesWire);
+    std::vector<float> prioritiesStorage;
+    prioritiesStorage.reserve(prioritiesCount);
+    for (std::uint32_t coreIndex = 0; coreIndex < prioritiesCount; ++coreIndex) {
+        float item{};
+        if (!prioritiesReader.F32(item)) return Trap("generated Core wire underflow");
+        prioritiesStorage.push_back(item);
+    }
+    if (!prioritiesReader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.priorities = prioritiesStorage.data();
+    if (!AssignCoreCount(prioritiesCount, query.priorityCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    AnswerWeaponTargetsResult result{};
+    state->native->systemControl->AnswerWeaponTargets(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.answered ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreVariable_system_control_clear_watch_dog_timer(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -13924,6 +14030,6 @@ bool RegisterGeneratedVariableImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(220 >= 0, "generated variable Core callback count");
+static_assert(221 >= 0, "generated variable Core callback count");
 
 } // namespace recoil::wasm::core::generated

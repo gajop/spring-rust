@@ -424,4 +424,22 @@ impl<'a> SystemControl<'a> {
         }
     }
 
+    pub fn answer_weapon_targets(&self, allowed: &[u8], priorities: &[f32]) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::AnswerWeaponTargetsQuery {
+                allowed: allowed.as_ptr(),
+                allowedCount: allowed.len() as u32,
+                priorities: priorities.as_ptr(),
+                priorityCount: priorities.len() as u32,
+            };
+            let mut result = MaybeUninit::<sys::AnswerWeaponTargetsResult>::zeroed();
+            let func = self.api.AnswerWeaponTargets.expect("AnswerWeaponTargets function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.answered
+            })
+        }
+    }
+
 }

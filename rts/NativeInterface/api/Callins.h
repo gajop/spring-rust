@@ -786,6 +786,23 @@ struct AllowWeaponTargetQuery {
 	float targetPriority;
 };
 
+// Every target one weapon's search found, in the order found, with the priorities the engine
+// gave them: AllowWeaponTarget for all of them at once. The module answers through
+// SystemControlApi::AnswerWeaponTargets; targets it does not answer keep what they had.
+struct AllowWeaponTargetsQuery {
+	int32_t attackerID;
+	int32_t attackerWeaponNum;
+	int32_t attackerWeaponDefID;
+	const int32_t* targetIDs;
+	uint32_t targetCount;
+	const float* targetPriorities;
+	uint32_t priorityCount;
+};
+
+struct AllowWeaponTargetsResult {
+	const Error* error;
+};
+
 struct AllowWeaponInterceptTargetQuery {
 	int32_t interceptorUnitID;
 	int32_t interceptorWeaponID;

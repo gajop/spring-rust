@@ -27,6 +27,7 @@
     "AllowWeaponInterceptTarget",
     "AllowWeaponTarget",
     "AllowWeaponTargetCheck",
+    "AllowWeaponTargets",
     "ArchiveCallin",
     "CameraPositionChanged",
     "CameraRotationChanged",

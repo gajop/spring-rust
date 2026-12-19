@@ -1,6 +1,17 @@
     pub mod system_control {
         use super::{Result, String, Vec};
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct AnswerWeaponTargetsQuery {
+            pub allowed: Vec<u8>,
+            pub priorities: Vec<f32>,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct AnswerWeaponTargetsResult {
+            pub answered: bool,
+        }
+
         #[derive(Debug, Clone, PartialEq)]
         pub struct CallAsTeamQuery {
             pub team_id: i32,
@@ -312,6 +323,11 @@
             pub refresh: i32,
             pub format_name: String,
             pub success: bool,
+        }
+
+        #[inline]
+        pub fn answer_weapon_targets(allowed: &[u8], priorities: &[f32]) -> Result<bool> {
+            crate::generated::borrowed::system_control::answer_weapon_targets(allowed, priorities)
         }
 
         #[cfg(target_arch = "wasm32")]

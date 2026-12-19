@@ -209,6 +209,7 @@ namespace fptr {
 	using ExplosionFuncPtr = void(*)(NativeInterface*, void*, const ExplosionQuery*, BoolCallinResult*);
 	using AllowWeaponTargetCheckFuncPtr = void(*)(NativeInterface*, void*, const AllowWeaponTargetCheckQuery*, IntCallinResult*);
 	using AllowWeaponTargetFuncPtr = void(*)(NativeInterface*, void*, const AllowWeaponTargetQuery*, AllowWeaponTargetResult*);
+	using AllowWeaponTargetsFuncPtr = void(*)(NativeInterface*, void*, const AllowWeaponTargetsQuery*, AllowWeaponTargetsResult*);
 	using AllowWeaponInterceptTargetFuncPtr = void(*)(NativeInterface*, void*, const AllowWeaponInterceptTargetQuery*, BoolCallinResult*);
 	using ShieldPreDamagedFuncPtr = void(*)(NativeInterface*, void*, const ShieldPreDamagedQuery*, BoolCallinResult*);
 	using ScreenTooltipFuncPtr = void(*)(NativeInterface*, void*, const ScreenPositionQuery*, StringCallinResult*);
@@ -319,6 +320,7 @@ public:
 	bool MoveCtrlNotify(const CUnit* unit, int data) override;
 	int AllowWeaponTargetCheck(unsigned int attackerID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID) override;
 	bool AllowWeaponTarget(unsigned int attackerID, unsigned int targetID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID, float* targetPriority) override;
+	void AllowWeaponTargets(unsigned int attackerID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID, const int* targetIDs, float* targetPriorities, unsigned char* allowed, size_t count) override;
 	bool AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget) override;
 	bool UnitPreDamaged(const CUnit* unit, const CUnit* attacker, float damage, int weaponDefID, int projectileID, bool paralyzer, float* newDamage, float* impulseMult) override;
 	bool FeaturePreDamaged(const CFeature* feature, const CUnit* attacker, float damage, int weaponDefID, int projectileID, float* newDamage, float* impulseMult) override;
@@ -586,6 +588,7 @@ private:
 	fptr::MoveCtrlNotifyFuncPtr m_MoveCtrlNotifyFuncPtr = nullptr;
 	fptr::AllowWeaponTargetCheckFuncPtr m_AllowWeaponTargetCheckFuncPtr = nullptr;
 	fptr::AllowWeaponTargetFuncPtr m_AllowWeaponTargetFuncPtr = nullptr;
+	fptr::AllowWeaponTargetsFuncPtr m_AllowWeaponTargetsFuncPtr = nullptr;
 	fptr::AllowWeaponInterceptTargetFuncPtr m_AllowWeaponInterceptTargetFuncPtr = nullptr;
 	fptr::UnitPreDamagedFuncPtr m_UnitPreDamagedFuncPtr = nullptr;
 	fptr::FeaturePreDamagedFuncPtr m_FeaturePreDamagedFuncPtr = nullptr;

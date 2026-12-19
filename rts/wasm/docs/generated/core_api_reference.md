@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1463
+- callouts: 1464
 
 ## Modules
 
@@ -46,7 +46,7 @@
 | `icons` | 6 |
 | `markers` | 6 |
 | `ground_decals` | 31 |
-| `system_control` | 23 |
+| `system_control` | 24 |
 | `profiling` | 13 |
 | `rml_ui` | 185 |
 | `vfs` | 61 |
@@ -1178,6 +1178,7 @@
 
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `AnswerWeaponTargets` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `CallAsTeam` | i32,i32->i64 | x | x | x | x | x | synced-visible | handwritten-reviewed |
 | `ClearWatchDogTimer` | i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `DropCurrentCallin` | i32->i64 | x | x | x | x | x | synced-visible | fixed |

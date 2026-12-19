@@ -3,6 +3,7 @@
 #include "System/FrameStageProfile.h"
 #include "NativeInterfaceEventClient.h"
 #include "CallinInterest.h"
+#include "WeaponTargetsAnswer.h"
 #include "System/EventHandler.h"
 #include "NativeCallAuthority.h"
 #include "NativeInterfaceSystem.h"
@@ -310,8 +311,11 @@ bool NativeInterfaceEventClient::WantsEvent(const std::string& eventName)
 	}
 	// A scoped DLL only participates in the events it implements. Registering
 	// every event would make default answers from unrelated clients take effect.
+	// A module that takes weapon searches whole (AllowWeaponTargets) gets them through the
+	// AllowWeaponTarget event.
 	return m_wasmSystem != nullptr || m_sharedLib == nullptr ||
-		m_sharedLib->FindAddress(eventName.c_str()) != nullptr;
+		m_sharedLib->FindAddress(eventName.c_str()) != nullptr ||
+		(eventName == "AllowWeaponTarget" && m_sharedLib->FindAddress("AllowWeaponTargets") != nullptr);
 }
 
 bool NativeInterfaceEventClient::IsUiModule() const
@@ -563,6 +567,7 @@ void NativeInterfaceEventClient::LoadSymbols() {
 	LOAD_SYMBOL(MoveCtrlNotify);
 	LOAD_SYMBOL(AllowWeaponTargetCheck);
 	LOAD_SYMBOL(AllowWeaponTarget);
+	LOAD_SYMBOL(AllowWeaponTargets);
 	LOAD_SYMBOL(AllowWeaponInterceptTarget);
 	LOAD_SYMBOL(UnitPreDamaged);
 	LOAD_SYMBOL(FeaturePreDamaged);
@@ -2386,6 +2391,80 @@ bool NativeInterfaceEventClient::AllowWeaponTarget(unsigned int attackerID, unsi
 	if (targetPriority != nullptr)
 		*targetPriority = result.targetPriority;
 	return result.allowed;
+}
+
+void NativeInterfaceEventClient::AllowWeaponTargets(unsigned int attackerID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID, const int* targetIDs, float* targetPriorities, unsigned char* allowed, size_t count) {
+	const int attackerWeaponNumber = static_cast<int>(attackerWeaponNum);
+	const AllowWeaponTargetsQuery query = {
+		.attackerID = static_cast<int32_t>(attackerID),
+		.attackerWeaponNum = attackerWeaponNumber + LUA_WEAPON_BASE_INDEX * (attackerWeaponNumber >= 0),
+		.attackerWeaponDefID = static_cast<int32_t>(attackerWeaponDefID),
+		.targetIDs = reinterpret_cast<const int32_t*>(targetIDs),
+		.targetCount = static_cast<uint32_t>(count),
+		.targetPriorities = targetPriorities,
+		.priorityCount = static_cast<uint32_t>(count),
+	};
+	// The Wasm module first, as for one target: its answers stand unless a native function
+	// answers too, which then answers from the engine's priorities (as AllowWeaponTarget does).
+	const bool native = m_AllowWeaponTargetsFuncPtr != nullptr || m_AllowWeaponTargetFuncPtr != nullptr;
+	if (m_wasmSystem != nullptr) {
+		thread_local std::vector<unsigned char> allowedSpare;
+		thread_local std::vector<float> prioritiesSpare;
+		unsigned char* wasmAllowed = allowed;
+		float* wasmPriorities = targetPriorities;
+		if (native) {
+			allowedSpare.assign(allowed, allowed + count);
+			prioritiesSpare.assign(targetPriorities, targetPriorities + count);
+			wasmAllowed = allowedSpare.data();
+			wasmPriorities = prioritiesSpare.data();
+		}
+		weapon_targets::Answer answer = {.allowed = wasmAllowed, .priorities = wasmPriorities, .count = count};
+		AllowWeaponTargetsResult wasmResult = {.error = nullptr};
+		bool whole = false;
+		{
+			const weapon_targets::Scope scope(&answer);
+			whole = DispatchWasmCallin(CoreCallinOf("AllowWeaponTargets"), &query, true, &wasmResult) &&
+				wasmResult.error == nullptr;
+		}
+		for (size_t i = 0; !whole && i < count; ++i) {
+			const AllowWeaponTargetQuery one = {
+				.attackerID = query.attackerID,
+				.targetID = targetIDs[i],
+				.attackerWeaponNum = query.attackerWeaponNum,
+				.attackerWeaponDefID = query.attackerWeaponDefID,
+				.hasTargetPriority = true,
+				.targetPriority = wasmPriorities[i],
+			};
+			AllowWeaponTargetResult result = {.allowed = true, .targetPriority = one.targetPriority};
+			if (DispatchWasmCallin(CoreCallinOf("AllowWeaponTarget"), &one, true, &result) && result.error == nullptr) {
+				wasmAllowed[i] = wasmAllowed[i] && result.allowed;
+				wasmPriorities[i] = result.targetPriority;
+			}
+		}
+	}
+	weapon_targets::Answer answer = {.allowed = allowed, .priorities = targetPriorities, .count = count};
+	if (m_AllowWeaponTargetsFuncPtr != nullptr && !CallinDropped(static_cast<std::uint32_t>(CoreCallinOf("AllowWeaponTargets")))) {
+		const weapon_targets::Scope scope(&answer);
+		AllowWeaponTargetsResult result = {.error = nullptr};
+		INVOKE_NATIVE_FOR(true, m_AllowWeaponTargetsFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		return;
+	}
+	if (m_AllowWeaponTargetFuncPtr == nullptr)
+		return;
+	for (size_t i = 0; i < count; ++i) {
+		const AllowWeaponTargetQuery one = {
+			.attackerID = query.attackerID,
+			.targetID = targetIDs[i],
+			.attackerWeaponNum = query.attackerWeaponNum,
+			.attackerWeaponDefID = query.attackerWeaponDefID,
+			.hasTargetPriority = true,
+			.targetPriority = targetPriorities[i],
+		};
+		AllowWeaponTargetResult result = {.allowed = true, .targetPriority = one.targetPriority};
+		INVOKE_NATIVE_FOR(true, m_AllowWeaponTargetFuncPtr, m_nativeInterface, m_moduleData, &one, &result);
+		allowed[i] = allowed[i] && result.allowed;
+		targetPriorities[i] = result.targetPriority;
+	}
 }
 
 bool NativeInterfaceEventClient::AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget) {

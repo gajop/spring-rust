@@ -164,931 +164,931 @@ bool GeneratedCallinBindings::Bind(wasmtime_context_t* context,
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[28].Resolve(context, instance, "spring:callin/archive-callin", 28u,
+        if (!exports[29].Resolve(context, instance, "spring:callin/archive-callin", 28u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[29].Resolve(context, instance, "spring:callin/collect-garbage", 29u,
+        if (!exports[30].Resolve(context, instance, "spring:callin/collect-garbage", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I64};
-        if (!exports[32].Resolve(context, instance, "spring:callin/default-command", 29u,
+        if (!exports[33].Resolve(context, instance, "spring:callin/default-command", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[33].Resolve(context, instance, "spring:callin/download-failed", 29u,
+        if (!exports[34].Resolve(context, instance, "spring:callin/download-failed", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[34].Resolve(context, instance, "spring:callin/download-finished", 31u,
+        if (!exports[35].Resolve(context, instance, "spring:callin/download-finished", 31u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I64, WASM_I64};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[35].Resolve(context, instance, "spring:callin/download-progress", 31u,
+        if (!exports[36].Resolve(context, instance, "spring:callin/download-progress", 31u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[37].Resolve(context, instance, "spring:callin/download-started", 30u,
+        if (!exports[38].Resolve(context, instance, "spring:callin/download-started", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[38].Resolve(context, instance, "spring:callin/draw-alpha-objects-lua", 36u,
+        if (!exports[39].Resolve(context, instance, "spring:callin/draw-alpha-objects-lua", 36u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[39].Resolve(context, instance, "spring:callin/draw-alpha-features-lua", 37u,
+        if (!exports[40].Resolve(context, instance, "spring:callin/draw-alpha-features-lua", 37u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[40].Resolve(context, instance, "spring:callin/draw-alpha-units-lua", 34u,
+        if (!exports[41].Resolve(context, instance, "spring:callin/draw-alpha-units-lua", 34u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[42].Resolve(context, instance, "spring:callin/draw-feature", 26u,
+        if (!exports[43].Resolve(context, instance, "spring:callin/draw-feature", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[43].Resolve(context, instance, "spring:callin/draw-load-screen", 30u,
+        if (!exports[44].Resolve(context, instance, "spring:callin/draw-load-screen", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[44].Resolve(context, instance, "spring:callin/draw-material", 27u,
+        if (!exports[45].Resolve(context, instance, "spring:callin/draw-material", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[45].Resolve(context, instance, "spring:callin/draw-objects-lua", 30u,
+        if (!exports[46].Resolve(context, instance, "spring:callin/draw-objects-lua", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[46].Resolve(context, instance, "spring:callin/draw-opaque-features-lua", 38u,
+        if (!exports[47].Resolve(context, instance, "spring:callin/draw-opaque-features-lua", 38u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[47].Resolve(context, instance, "spring:callin/draw-opaque-units-lua", 35u,
+        if (!exports[48].Resolve(context, instance, "spring:callin/draw-opaque-units-lua", 35u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[48].Resolve(context, instance, "spring:callin/draw-projectile", 29u,
+        if (!exports[49].Resolve(context, instance, "spring:callin/draw-projectile", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[49].Resolve(context, instance, "spring:callin/draw-screen", 25u,
+        if (!exports[50].Resolve(context, instance, "spring:callin/draw-screen", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[50].Resolve(context, instance, "spring:callin/draw-screen-effects", 33u,
+        if (!exports[51].Resolve(context, instance, "spring:callin/draw-screen-effects", 33u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[51].Resolve(context, instance, "spring:callin/draw-screen-post", 30u,
+        if (!exports[52].Resolve(context, instance, "spring:callin/draw-screen-post", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[52].Resolve(context, instance, "spring:callin/screen-callin", 27u,
+        if (!exports[53].Resolve(context, instance, "spring:callin/screen-callin", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[53].Resolve(context, instance, "spring:callin/draw-shield", 25u,
+        if (!exports[54].Resolve(context, instance, "spring:callin/draw-shield", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[54].Resolve(context, instance, "spring:callin/draw-unit", 23u,
+        if (!exports[55].Resolve(context, instance, "spring:callin/draw-unit", 23u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[55].Resolve(context, instance, "spring:callin/draw-world-pre-particles", 38u,
+        if (!exports[56].Resolve(context, instance, "spring:callin/draw-world-pre-particles", 38u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 6> params{WASM_I32, WASM_F32, WASM_F32, WASM_F32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[56].Resolve(context, instance, "spring:callin/explosion", 23u,
+        if (!exports[57].Resolve(context, instance, "spring:callin/explosion", 23u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[57].Resolve(context, instance, "spring:callin/feature-created", 29u,
+        if (!exports[58].Resolve(context, instance, "spring:callin/feature-created", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 9> params{WASM_I32, WASM_I32, WASM_I32, WASM_F32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[58].Resolve(context, instance, "spring:callin/feature-damaged", 29u,
+        if (!exports[59].Resolve(context, instance, "spring:callin/feature-damaged", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[59].Resolve(context, instance, "spring:callin/feature-destroyed", 31u,
+        if (!exports[60].Resolve(context, instance, "spring:callin/feature-destroyed", 31u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_F32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[60].Resolve(context, instance, "spring:callin/feature-moved", 27u,
+        if (!exports[61].Resolve(context, instance, "spring:callin/feature-moved", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 9> params{WASM_I32, WASM_I32, WASM_I32, WASM_F32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I64};
-        if (!exports[61].Resolve(context, instance, "spring:callin/feature-pre-damaged", 33u,
+        if (!exports[62].Resolve(context, instance, "spring:callin/feature-pre-damaged", 33u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_F32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[62].Resolve(context, instance, "spring:callin/float3-callin", 27u,
+        if (!exports[63].Resolve(context, instance, "spring:callin/float3-callin", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_F32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[63].Resolve(context, instance, "spring:callin/camera-position-changed", 37u,
+        if (!exports[64].Resolve(context, instance, "spring:callin/camera-position-changed", 37u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_F32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[64].Resolve(context, instance, "spring:callin/camera-rotation-changed", 37u,
+        if (!exports[65].Resolve(context, instance, "spring:callin/camera-rotation-changed", 37u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[69].Resolve(context, instance, "spring:callin/game-paused", 25u,
+        if (!exports[70].Resolve(context, instance, "spring:callin/game-paused", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 0> params{};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[70].Resolve(context, instance, "spring:callin/game-preload", 26u,
+        if (!exports[71].Resolve(context, instance, "spring:callin/game-preload", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[71].Resolve(context, instance, "spring:callin/game-progress", 27u,
+        if (!exports[72].Resolve(context, instance, "spring:callin/game-progress", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 0> params{};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[73].Resolve(context, instance, "spring:callin/game-start", 24u,
+        if (!exports[74].Resolve(context, instance, "spring:callin/game-start", 24u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I64};
-        if (!exports[74].Resolve(context, instance, "spring:callin/generate-defs", 27u,
+        if (!exports[75].Resolve(context, instance, "spring:callin/generate-defs", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[76].Resolve(context, instance, "spring:callin/group-changed", 27u,
+        if (!exports[77].Resolve(context, instance, "spring:callin/group-changed", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[79].Resolve(context, instance, "spring:callin/initialize-native-module", 38u,
+        if (!exports[80].Resolve(context, instance, "spring:callin/initialize-native-module", 38u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[80].Resolve(context, instance, "spring:callin/key-map-changed", 29u,
+        if (!exports[81].Resolve(context, instance, "spring:callin/key-map-changed", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_F32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[83].Resolve(context, instance, "spring:callin/last-message-position", 35u,
+        if (!exports[84].Resolve(context, instance, "spring:callin/last-message-position", 35u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[84].Resolve(context, instance, "spring:callin/load", 18u,
+        if (!exports[85].Resolve(context, instance, "spring:callin/load", 18u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[87].Resolve(context, instance, "spring:callin/mini-map-draw", 27u,
+        if (!exports[88].Resolve(context, instance, "spring:callin/mini-map-draw", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[88].Resolve(context, instance, "spring:callin/draw-in-mini-map", 30u,
+        if (!exports[89].Resolve(context, instance, "spring:callin/draw-in-mini-map", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[89].Resolve(context, instance, "spring:callin/draw-in-mini-map-background", 41u,
+        if (!exports[90].Resolve(context, instance, "spring:callin/draw-in-mini-map-background", 41u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 8> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[90].Resolve(context, instance, "spring:callin/mini-map-geometry-changed", 39u,
+        if (!exports[91].Resolve(context, instance, "spring:callin/mini-map-geometry-changed", 39u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[91].Resolve(context, instance, "spring:callin/mini-map-rotation-changed", 39u,
+        if (!exports[92].Resolve(context, instance, "spring:callin/mini-map-rotation-changed", 39u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[92].Resolve(context, instance, "spring:callin/mini-map-state-changed", 36u,
+        if (!exports[93].Resolve(context, instance, "spring:callin/mini-map-state-changed", 36u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 5> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[94].Resolve(context, instance, "spring:callin/mouse-move", 24u,
+        if (!exports[95].Resolve(context, instance, "spring:callin/mouse-move", 24u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[95].Resolve(context, instance, "spring:callin/mouse-press", 25u,
+        if (!exports[96].Resolve(context, instance, "spring:callin/mouse-press", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[96].Resolve(context, instance, "spring:callin/mouse-release", 27u,
+        if (!exports[97].Resolve(context, instance, "spring:callin/mouse-release", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_F32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[97].Resolve(context, instance, "spring:callin/mouse-wheel", 25u,
+        if (!exports[98].Resolve(context, instance, "spring:callin/mouse-wheel", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[98].Resolve(context, instance, "spring:callin/move-ctrl-notify", 30u,
+        if (!exports[99].Resolve(context, instance, "spring:callin/move-ctrl-notify", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[99].Resolve(context, instance, "spring:callin/player-added", 26u,
+        if (!exports[100].Resolve(context, instance, "spring:callin/player-added", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[100].Resolve(context, instance, "spring:callin/player-changed", 28u,
+        if (!exports[101].Resolve(context, instance, "spring:callin/player-changed", 28u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[101].Resolve(context, instance, "spring:callin/player-removed", 28u,
+        if (!exports[102].Resolve(context, instance, "spring:callin/player-removed", 28u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I64, WASM_I64};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[102].Resolve(context, instance, "spring:callin/pong", 18u,
+        if (!exports[103].Resolve(context, instance, "spring:callin/pong", 18u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[103].Resolve(context, instance, "spring:callin/projectile-event", 30u,
+        if (!exports[104].Resolve(context, instance, "spring:callin/projectile-event", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[104].Resolve(context, instance, "spring:callin/projectile-created", 32u,
+        if (!exports[105].Resolve(context, instance, "spring:callin/projectile-created", 32u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[105].Resolve(context, instance, "spring:callin/projectile-destroyed", 34u,
+        if (!exports[106].Resolve(context, instance, "spring:callin/projectile-destroyed", 34u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[106].Resolve(context, instance, "spring:callin/rect-changed", 26u,
+        if (!exports[107].Resolve(context, instance, "spring:callin/rect-changed", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[107].Resolve(context, instance, "spring:callin/unsynced-height-map-update", 40u,
+        if (!exports[108].Resolve(context, instance, "spring:callin/unsynced-height-map-update", 40u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[109].Resolve(context, instance, "spring:callin/render-unit-destroyed", 35u,
+        if (!exports[110].Resolve(context, instance, "spring:callin/render-unit-destroyed", 35u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[111].Resolve(context, instance, "spring:callin/save", 18u,
+        if (!exports[112].Resolve(context, instance, "spring:callin/save", 18u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[112].Resolve(context, instance, "spring:callin/screen-position", 29u,
+        if (!exports[113].Resolve(context, instance, "spring:callin/screen-position", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[113].Resolve(context, instance, "spring:callin/is-above", 22u,
+        if (!exports[114].Resolve(context, instance, "spring:callin/is-above", 22u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I64};
-        if (!exports[114].Resolve(context, instance, "spring:callin/screen-tooltip", 28u,
+        if (!exports[115].Resolve(context, instance, "spring:callin/screen-tooltip", 28u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I64};
-        if (!exports[115].Resolve(context, instance, "spring:callin/get-tooltip", 25u,
+        if (!exports[116].Resolve(context, instance, "spring:callin/get-tooltip", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 13> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_F32, WASM_F32, WASM_F32, WASM_F32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[116].Resolve(context, instance, "spring:callin/shield-pre-damaged", 32u,
+        if (!exports[117].Resolve(context, instance, "spring:callin/shield-pre-damaged", 32u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 0> params{};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[117].Resolve(context, instance, "spring:callin/shutdown", 22u,
+        if (!exports[118].Resolve(context, instance, "spring:callin/shutdown", 22u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[118].Resolve(context, instance, "spring:callin/simple-callin", 27u,
+        if (!exports[119].Resolve(context, instance, "spring:callin/simple-callin", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[119].Resolve(context, instance, "spring:callin/draw-features-post-deferred", 41u,
+        if (!exports[120].Resolve(context, instance, "spring:callin/draw-features-post-deferred", 41u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[120].Resolve(context, instance, "spring:callin/draw-genesis", 26u,
+        if (!exports[121].Resolve(context, instance, "spring:callin/draw-genesis", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[121].Resolve(context, instance, "spring:callin/draw-ground-deferred", 34u,
+        if (!exports[122].Resolve(context, instance, "spring:callin/draw-ground-deferred", 34u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[122].Resolve(context, instance, "spring:callin/draw-ground-post-deferred", 39u,
+        if (!exports[123].Resolve(context, instance, "spring:callin/draw-ground-post-deferred", 39u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[123].Resolve(context, instance, "spring:callin/draw-ground-post-forward", 38u,
+        if (!exports[124].Resolve(context, instance, "spring:callin/draw-ground-post-forward", 38u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[124].Resolve(context, instance, "spring:callin/draw-ground-pre-deferred", 38u,
+        if (!exports[125].Resolve(context, instance, "spring:callin/draw-ground-pre-deferred", 38u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[125].Resolve(context, instance, "spring:callin/draw-ground-pre-forward", 37u,
+        if (!exports[126].Resolve(context, instance, "spring:callin/draw-ground-pre-forward", 37u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[126].Resolve(context, instance, "spring:callin/draw-pre-decals", 29u,
+        if (!exports[127].Resolve(context, instance, "spring:callin/draw-pre-decals", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[127].Resolve(context, instance, "spring:callin/draw-shadow-features-lua", 38u,
+        if (!exports[128].Resolve(context, instance, "spring:callin/draw-shadow-features-lua", 38u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[128].Resolve(context, instance, "spring:callin/draw-shadow-pass-transparent", 42u,
+        if (!exports[129].Resolve(context, instance, "spring:callin/draw-shadow-pass-transparent", 42u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[129].Resolve(context, instance, "spring:callin/draw-shadow-units-lua", 35u,
+        if (!exports[130].Resolve(context, instance, "spring:callin/draw-shadow-units-lua", 35u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[130].Resolve(context, instance, "spring:callin/draw-units-post-deferred", 38u,
+        if (!exports[131].Resolve(context, instance, "spring:callin/draw-units-post-deferred", 38u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[131].Resolve(context, instance, "spring:callin/draw-water-post", 29u,
+        if (!exports[132].Resolve(context, instance, "spring:callin/draw-water-post", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[133].Resolve(context, instance, "spring:callin/draw-world-pre-unit", 33u,
+        if (!exports[134].Resolve(context, instance, "spring:callin/draw-world-pre-unit", 33u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[134].Resolve(context, instance, "spring:callin/draw-world-reflection", 35u,
+        if (!exports[135].Resolve(context, instance, "spring:callin/draw-world-reflection", 35u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[135].Resolve(context, instance, "spring:callin/draw-world-refraction", 35u,
+        if (!exports[136].Resolve(context, instance, "spring:callin/draw-world-refraction", 35u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[136].Resolve(context, instance, "spring:callin/draw-world-shadow", 31u,
+        if (!exports[137].Resolve(context, instance, "spring:callin/draw-world-shadow", 31u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[137].Resolve(context, instance, "spring:callin/fonts-changed", 27u,
+        if (!exports[138].Resolve(context, instance, "spring:callin/fonts-changed", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 6> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[138].Resolve(context, instance, "spring:callin/stockpile-changed", 31u,
+        if (!exports[139].Resolve(context, instance, "spring:callin/stockpile-changed", 31u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[139].Resolve(context, instance, "spring:callin/sun-changed", 25u,
+        if (!exports[140].Resolve(context, instance, "spring:callin/sun-changed", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[140].Resolve(context, instance, "spring:callin/team-changed", 26u,
+        if (!exports[141].Resolve(context, instance, "spring:callin/team-changed", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 1> params{WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[141].Resolve(context, instance, "spring:callin/team-died", 23u,
+        if (!exports[142].Resolve(context, instance, "spring:callin/team-died", 23u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 6> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[142].Resolve(context, instance, "spring:callin/terraform-complete", 32u,
+        if (!exports[143].Resolve(context, instance, "spring:callin/terraform-complete", 32u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[145].Resolve(context, instance, "spring:callin/unit-cloak-event", 30u,
+        if (!exports[146].Resolve(context, instance, "spring:callin/unit-cloak-event", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[146].Resolve(context, instance, "spring:callin/unit-cloaked", 26u,
+        if (!exports[147].Resolve(context, instance, "spring:callin/unit-cloaked", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[147].Resolve(context, instance, "spring:callin/unit-decloaked", 28u,
+        if (!exports[148].Resolve(context, instance, "spring:callin/unit-decloaked", 28u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 6> params{WASM_I32, WASM_I32, WASM_I32, WASM_F32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[150].Resolve(context, instance, "spring:callin/unit-construction-decayed", 39u,
+        if (!exports[151].Resolve(context, instance, "spring:callin/unit-construction-decayed", 39u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 10> params{WASM_I32, WASM_I32, WASM_I32, WASM_F32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[152].Resolve(context, instance, "spring:callin/unit-damaged", 26u,
+        if (!exports[153].Resolve(context, instance, "spring:callin/unit-damaged", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 7> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[153].Resolve(context, instance, "spring:callin/unit-destroyed", 28u,
+        if (!exports[154].Resolve(context, instance, "spring:callin/unit-destroyed", 28u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 5> params{WASM_I32, WASM_I32, WASM_I32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[154].Resolve(context, instance, "spring:callin/unit-experience", 29u,
+        if (!exports[155].Resolve(context, instance, "spring:callin/unit-experience", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[155].Resolve(context, instance, "spring:callin/unit-feature-collision", 36u,
+        if (!exports[156].Resolve(context, instance, "spring:callin/unit-feature-collision", 36u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[156].Resolve(context, instance, "spring:callin/unit-finished", 27u,
+        if (!exports[157].Resolve(context, instance, "spring:callin/unit-finished", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 6> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[157].Resolve(context, instance, "spring:callin/unit-from-factory", 31u,
+        if (!exports[158].Resolve(context, instance, "spring:callin/unit-from-factory", 31u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[158].Resolve(context, instance, "spring:callin/unit-given", 24u,
+        if (!exports[159].Resolve(context, instance, "spring:callin/unit-given", 24u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[159].Resolve(context, instance, "spring:callin/unit-harvest-storage-full", 39u,
+        if (!exports[160].Resolve(context, instance, "spring:callin/unit-harvest-storage-full", 39u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[160].Resolve(context, instance, "spring:callin/unit-idle", 23u,
+        if (!exports[161].Resolve(context, instance, "spring:callin/unit-idle", 23u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 5> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[161].Resolve(context, instance, "spring:callin/unit-loaded", 25u,
+        if (!exports[162].Resolve(context, instance, "spring:callin/unit-loaded", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[162].Resolve(context, instance, "spring:callin/unit-los-event", 28u,
+        if (!exports[163].Resolve(context, instance, "spring:callin/unit-los-event", 28u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[163].Resolve(context, instance, "spring:callin/unit-entered-los", 30u,
+        if (!exports[164].Resolve(context, instance, "spring:callin/unit-entered-los", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[164].Resolve(context, instance, "spring:callin/unit-entered-radar", 32u,
+        if (!exports[165].Resolve(context, instance, "spring:callin/unit-entered-radar", 32u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[165].Resolve(context, instance, "spring:callin/unit-left-los", 27u,
+        if (!exports[166].Resolve(context, instance, "spring:callin/unit-left-los", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[166].Resolve(context, instance, "spring:callin/unit-left-radar", 29u,
+        if (!exports[167].Resolve(context, instance, "spring:callin/unit-left-radar", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[167].Resolve(context, instance, "spring:callin/unit-move-event", 29u,
+        if (!exports[168].Resolve(context, instance, "spring:callin/unit-move-event", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[168].Resolve(context, instance, "spring:callin/unit-arrived-at-goal", 34u,
+        if (!exports[169].Resolve(context, instance, "spring:callin/unit-arrived-at-goal", 34u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[169].Resolve(context, instance, "spring:callin/unit-move-failed", 30u,
+        if (!exports[170].Resolve(context, instance, "spring:callin/unit-move-failed", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[170].Resolve(context, instance, "spring:callin/unit-moved", 24u,
+        if (!exports[171].Resolve(context, instance, "spring:callin/unit-moved", 24u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[171].Resolve(context, instance, "spring:callin/unit-movement-class-event", 39u,
+        if (!exports[172].Resolve(context, instance, "spring:callin/unit-movement-class-event", 39u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[172].Resolve(context, instance, "spring:callin/unit-entered-air", 30u,
+        if (!exports[173].Resolve(context, instance, "spring:callin/unit-entered-air", 30u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[173].Resolve(context, instance, "spring:callin/unit-entered-underwater", 37u,
+        if (!exports[174].Resolve(context, instance, "spring:callin/unit-entered-underwater", 37u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[174].Resolve(context, instance, "spring:callin/unit-entered-water", 32u,
+        if (!exports[175].Resolve(context, instance, "spring:callin/unit-entered-water", 32u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[175].Resolve(context, instance, "spring:callin/unit-left-air", 27u,
+        if (!exports[176].Resolve(context, instance, "spring:callin/unit-left-air", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[176].Resolve(context, instance, "spring:callin/unit-left-underwater", 34u,
+        if (!exports[177].Resolve(context, instance, "spring:callin/unit-left-underwater", 34u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[177].Resolve(context, instance, "spring:callin/unit-left-water", 29u,
+        if (!exports[178].Resolve(context, instance, "spring:callin/unit-left-water", 29u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 3> params{WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[179].Resolve(context, instance, "spring:callin/unit-reverse-built", 32u,
+        if (!exports[180].Resolve(context, instance, "spring:callin/unit-reverse-built", 32u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 7> params{WASM_F32, WASM_F32, WASM_F32, WASM_F32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[180].Resolve(context, instance, "spring:callin/unit-seismic-ping", 31u,
+        if (!exports[181].Resolve(context, instance, "spring:callin/unit-seismic-ping", 31u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[181].Resolve(context, instance, "spring:callin/unit-stunned", 26u,
+        if (!exports[182].Resolve(context, instance, "spring:callin/unit-stunned", 26u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 4> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[182].Resolve(context, instance, "spring:callin/unit-taken", 24u,
+        if (!exports[183].Resolve(context, instance, "spring:callin/unit-taken", 24u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 2> params{WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 1> results{WASM_I32};
-        if (!exports[183].Resolve(context, instance, "spring:callin/unit-unit-collision", 33u,
+        if (!exports[184].Resolve(context, instance, "spring:callin/unit-unit-collision", 33u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 5> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[184].Resolve(context, instance, "spring:callin/unit-unloaded", 27u,
+        if (!exports[185].Resolve(context, instance, "spring:callin/unit-unloaded", 27u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 16> params{WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const std::array<wasm_valkind_t, 0> results{};
-        if (!exports[186].Resolve(context, instance, "spring:callin/view-resize", 25u,
+        if (!exports[187].Resolve(context, instance, "spring:callin/view-resize", 25u,
                 params, results, true, error))
             return false;
     }
     {
         const std::array<wasm_valkind_t, 6> params{WASM_I32, WASM_I32, WASM_I32, WASM_F32, WASM_F32, WASM_F32};
         const std::array<wasm_valkind_t, 1> results{WASM_I64};
-        if (!exports[187].Resolve(context, instance, "spring:callin/world-tooltip", 27u,
+        if (!exports[188].Resolve(context, instance, "spring:callin/world-tooltip", 27u,
                 params, results, true, error))
             return false;
     }
@@ -1531,7 +1531,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 28u: {
+        case 29u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core ArchiveCallin query is null";
@@ -1539,11 +1539,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
-            if (!exports[28].Call(context, slots.data(), 1u, error))
+            if (!exports[29].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
-        case 29u: {
+        case 30u: {
             const auto* typedQuery = static_cast<const CollectGarbageQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core CollectGarbage query is null";
@@ -1551,11 +1551,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = typedQuery->forced ? 1 : 0;
-            if (!exports[29].Call(context, slots.data(), 1u, error))
+            if (!exports[30].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
-        case 32u: {
+        case 33u: {
             const auto* typedQuery = static_cast<const DefaultCommandQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DefaultCommand query is null";
@@ -1565,7 +1565,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->featureID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->currentCommand);
-            if (!exports[32].Call(context, slots.data(), 3u, error))
+            if (!exports[33].Call(context, slots.data(), 3u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<DefaultCommandResult*>(result);
@@ -1578,7 +1578,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 33u: {
+        case 34u: {
             const auto* typedQuery = static_cast<const DownloadFailedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DownloadFailed query is null";
@@ -1587,11 +1587,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->downloadID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->errorID);
-            if (!exports[33].Call(context, slots.data(), 2u, error))
+            if (!exports[34].Call(context, slots.data(), 2u, error))
                 return false;
             return true;
         }
-        case 34u: {
+        case 35u: {
             const auto* typedQuery = static_cast<const DownloadFinishedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DownloadFinished query is null";
@@ -1599,11 +1599,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->downloadID);
-            if (!exports[34].Call(context, slots.data(), 1u, error))
+            if (!exports[35].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
-        case 35u: {
+        case 36u: {
             const auto* typedQuery = static_cast<const DownloadProgressQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DownloadProgress query is null";
@@ -1613,11 +1613,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->downloadID);
             slots[1].i64 = static_cast<std::int64_t>(typedQuery->downloaded);
             slots[2].i64 = static_cast<std::int64_t>(typedQuery->total);
-            if (!exports[35].Call(context, slots.data(), 3u, error))
+            if (!exports[36].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
-        case 37u: {
+        case 38u: {
             const auto* typedQuery = static_cast<const DownloadStartedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DownloadStarted query is null";
@@ -1625,27 +1625,14 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->downloadID);
-            if (!exports[37].Call(context, slots.data(), 1u, error))
-                return false;
-            return true;
-        }
-        case 38u: {
-            const auto* typedQuery = static_cast<const DrawAlphaObjectsLuaQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core DrawAlphaObjectsLua query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 2> slots{};
-            slots[0].i32 = typedQuery->drawReflection ? 1 : 0;
-            slots[1].i32 = typedQuery->drawRefraction ? 1 : 0;
-            if (!exports[38].Call(context, slots.data(), 2u, error))
+            if (!exports[38].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
         case 39u: {
             const auto* typedQuery = static_cast<const DrawAlphaObjectsLuaQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawAlphaFeaturesLua query is null";
+                error = "generated Core DrawAlphaObjectsLua query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -1658,7 +1645,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 40u: {
             const auto* typedQuery = static_cast<const DrawAlphaObjectsLuaQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawAlphaUnitsLua query is null";
+                error = "generated Core DrawAlphaFeaturesLua query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -1668,7 +1655,20 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             return true;
         }
-        case 42u: {
+        case 41u: {
+            const auto* typedQuery = static_cast<const DrawAlphaObjectsLuaQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core DrawAlphaUnitsLua query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 2> slots{};
+            slots[0].i32 = typedQuery->drawReflection ? 1 : 0;
+            slots[1].i32 = typedQuery->drawRefraction ? 1 : 0;
+            if (!exports[41].Call(context, slots.data(), 2u, error))
+                return false;
+            return true;
+        }
+        case 43u: {
             const auto* typedQuery = static_cast<const DrawFeatureQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DrawFeature query is null";
@@ -1677,7 +1677,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->featureID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->drawMode);
-            if (!exports[42].Call(context, slots.data(), 2u, error))
+            if (!exports[43].Call(context, slots.data(), 2u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -1686,7 +1686,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 43u: {
+        case 44u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DrawLoadScreen query is null";
@@ -1694,11 +1694,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
-            if (!exports[43].Call(context, slots.data(), 1u, error))
+            if (!exports[44].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
-        case 44u: {
+        case 45u: {
             const auto* typedQuery = static_cast<const DrawMaterialQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DrawMaterial query is null";
@@ -1707,7 +1707,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->uuid);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->drawMode);
-            if (!exports[44].Call(context, slots.data(), 2u, error))
+            if (!exports[45].Call(context, slots.data(), 2u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -1716,24 +1716,10 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 45u: {
-            const auto* typedQuery = static_cast<const DrawObjectsLuaQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core DrawObjectsLua query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 3> slots{};
-            slots[0].i32 = typedQuery->deferredPass ? 1 : 0;
-            slots[1].i32 = typedQuery->drawReflection ? 1 : 0;
-            slots[2].i32 = typedQuery->drawRefraction ? 1 : 0;
-            if (!exports[45].Call(context, slots.data(), 3u, error))
-                return false;
-            return true;
-        }
         case 46u: {
             const auto* typedQuery = static_cast<const DrawObjectsLuaQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawOpaqueFeaturesLua query is null";
+                error = "generated Core DrawObjectsLua query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -1747,7 +1733,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 47u: {
             const auto* typedQuery = static_cast<const DrawObjectsLuaQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawOpaqueUnitsLua query is null";
+                error = "generated Core DrawOpaqueFeaturesLua query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -1759,6 +1745,20 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 48u: {
+            const auto* typedQuery = static_cast<const DrawObjectsLuaQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core DrawOpaqueUnitsLua query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 3> slots{};
+            slots[0].i32 = typedQuery->deferredPass ? 1 : 0;
+            slots[1].i32 = typedQuery->drawReflection ? 1 : 0;
+            slots[2].i32 = typedQuery->drawRefraction ? 1 : 0;
+            if (!exports[48].Call(context, slots.data(), 3u, error))
+                return false;
+            return true;
+        }
+        case 49u: {
             const auto* typedQuery = static_cast<const DrawProjectileQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DrawProjectile query is null";
@@ -1767,7 +1767,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->projectileID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->drawMode);
-            if (!exports[48].Call(context, slots.data(), 2u, error))
+            if (!exports[49].Call(context, slots.data(), 2u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -1776,23 +1776,10 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 49u: {
-            const auto* typedQuery = static_cast<const DrawScreenQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core DrawScreen query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 2> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->viewSizeX);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->viewSizeY);
-            if (!exports[49].Call(context, slots.data(), 2u, error))
-                return false;
-            return true;
-        }
         case 50u: {
             const auto* typedQuery = static_cast<const DrawScreenQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawScreenEffects query is null";
+                error = "generated Core DrawScreen query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -1805,7 +1792,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 51u: {
             const auto* typedQuery = static_cast<const DrawScreenQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawScreenPost query is null";
+                error = "generated Core DrawScreenEffects query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -1818,7 +1805,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 52u: {
             const auto* typedQuery = static_cast<const DrawScreenQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core ScreenCallin query is null";
+                error = "generated Core DrawScreenPost query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -1829,6 +1816,19 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 53u: {
+            const auto* typedQuery = static_cast<const DrawScreenQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core ScreenCallin query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 2> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->viewSizeX);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->viewSizeY);
+            if (!exports[53].Call(context, slots.data(), 2u, error))
+                return false;
+            return true;
+        }
+        case 54u: {
             const auto* typedQuery = static_cast<const DrawShieldQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DrawShield query is null";
@@ -1838,25 +1838,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->weaponID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->drawMode);
-            if (!exports[53].Call(context, slots.data(), 3u, error))
-                return false;
-            if (result != nullptr) {
-                auto* typedResult = static_cast<BoolCallinResult*>(result);
-                typedResult->error = nullptr;
-                typedResult->value = slots[0].i32 != 0;
-            }
-            return true;
-        }
-        case 54u: {
-            const auto* typedQuery = static_cast<const DrawUnitQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core DrawUnit query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 2> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->drawMode);
-            if (!exports[54].Call(context, slots.data(), 2u, error))
+            if (!exports[54].Call(context, slots.data(), 3u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -1866,6 +1848,24 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 55u: {
+            const auto* typedQuery = static_cast<const DrawUnitQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core DrawUnit query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 2> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->drawMode);
+            if (!exports[55].Call(context, slots.data(), 2u, error))
+                return false;
+            if (result != nullptr) {
+                auto* typedResult = static_cast<BoolCallinResult*>(result);
+                typedResult->error = nullptr;
+                typedResult->value = slots[0].i32 != 0;
+            }
+            return true;
+        }
+        case 56u: {
             const auto* typedQuery = static_cast<const DrawWorldPreParticlesQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core DrawWorldPreParticles query is null";
@@ -1876,11 +1876,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[1].i32 = typedQuery->drawBelowWater ? 1 : 0;
             slots[2].i32 = typedQuery->drawReflection ? 1 : 0;
             slots[3].i32 = typedQuery->drawRefraction ? 1 : 0;
-            if (!exports[55].Call(context, slots.data(), 4u, error))
+            if (!exports[56].Call(context, slots.data(), 4u, error))
                 return false;
             return true;
         }
-        case 56u: {
+        case 57u: {
             const auto* typedQuery = static_cast<const ExplosionQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core Explosion query is null";
@@ -1893,7 +1893,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[3].f32 = typedQuery->pos.z;
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->ownerID);
             slots[5].i32 = static_cast<std::int32_t>(typedQuery->projectileID);
-            if (!exports[56].Call(context, slots.data(), 6u, error))
+            if (!exports[57].Call(context, slots.data(), 6u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -1902,7 +1902,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 57u: {
+        case 58u: {
             const auto* typedQuery = static_cast<const FeatureCreatedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core FeatureCreated query is null";
@@ -1911,11 +1911,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->featureID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->allyTeamID);
-            if (!exports[57].Call(context, slots.data(), 2u, error))
+            if (!exports[58].Call(context, slots.data(), 2u, error))
                 return false;
             return true;
         }
-        case 58u: {
+        case 59u: {
             const auto* typedQuery = static_cast<const FeatureDamagedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core FeatureDamaged query is null";
@@ -1931,11 +1931,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[6].i32 = static_cast<std::int32_t>(typedQuery->attackerID);
             slots[7].i32 = static_cast<std::int32_t>(typedQuery->attackerDefID);
             slots[8].i32 = static_cast<std::int32_t>(typedQuery->attackerTeam);
-            if (!exports[58].Call(context, slots.data(), 9u, error))
+            if (!exports[59].Call(context, slots.data(), 9u, error))
                 return false;
             return true;
         }
-        case 59u: {
+        case 60u: {
             const auto* typedQuery = static_cast<const FeatureDestroyedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core FeatureDestroyed query is null";
@@ -1944,11 +1944,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->featureID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->allyTeamID);
-            if (!exports[59].Call(context, slots.data(), 2u, error))
+            if (!exports[60].Call(context, slots.data(), 2u, error))
                 return false;
             return true;
         }
-        case 60u: {
+        case 61u: {
             const auto* typedQuery = static_cast<const FeatureMovedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core FeatureMoved query is null";
@@ -1959,11 +1959,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[1].f32 = typedQuery->oldPos.x;
             slots[2].f32 = typedQuery->oldPos.y;
             slots[3].f32 = typedQuery->oldPos.z;
-            if (!exports[60].Call(context, slots.data(), 4u, error))
+            if (!exports[61].Call(context, slots.data(), 4u, error))
                 return false;
             return true;
         }
-        case 61u: {
+        case 62u: {
             const auto* typedQuery = static_cast<const FeatureDamagedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core FeaturePreDamaged query is null";
@@ -1979,7 +1979,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[6].i32 = static_cast<std::int32_t>(typedQuery->attackerID);
             slots[7].i32 = static_cast<std::int32_t>(typedQuery->attackerDefID);
             slots[8].i32 = static_cast<std::int32_t>(typedQuery->attackerTeam);
-            if (!exports[61].Call(context, slots.data(), 9u, error))
+            if (!exports[62].Call(context, slots.data(), 9u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<DamageCallinResult*>(result);
@@ -1992,24 +1992,10 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 62u: {
-            const auto* typedQuery = static_cast<const Float3CallinQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core Float3Callin query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 3> slots{};
-            slots[0].f32 = typedQuery->value.x;
-            slots[1].f32 = typedQuery->value.y;
-            slots[2].f32 = typedQuery->value.z;
-            if (!exports[62].Call(context, slots.data(), 3u, error))
-                return false;
-            return true;
-        }
         case 63u: {
             const auto* typedQuery = static_cast<const Float3CallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core CameraPositionChanged query is null";
+                error = "generated Core Float3Callin query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -2023,7 +2009,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 64u: {
             const auto* typedQuery = static_cast<const Float3CallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core CameraRotationChanged query is null";
+                error = "generated Core CameraPositionChanged query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -2034,7 +2020,21 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             return true;
         }
-        case 69u: {
+        case 65u: {
+            const auto* typedQuery = static_cast<const Float3CallinQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core CameraRotationChanged query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 3> slots{};
+            slots[0].f32 = typedQuery->value.x;
+            slots[1].f32 = typedQuery->value.y;
+            slots[2].f32 = typedQuery->value.z;
+            if (!exports[65].Call(context, slots.data(), 3u, error))
+                return false;
+            return true;
+        }
+        case 70u: {
             const auto* typedQuery = static_cast<const GamePausedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core GamePaused query is null";
@@ -2043,17 +2043,17 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->playerID);
             slots[1].i32 = typedQuery->paused ? 1 : 0;
-            if (!exports[69].Call(context, slots.data(), 2u, error))
-                return false;
-            return true;
-        }
-        case 70u: {
-            std::array<wasmtime_val_raw_t, 1> slots{};
-            if (!exports[70].Call(context, nullptr, 0u, error))
+            if (!exports[70].Call(context, slots.data(), 2u, error))
                 return false;
             return true;
         }
         case 71u: {
+            std::array<wasmtime_val_raw_t, 1> slots{};
+            if (!exports[71].Call(context, nullptr, 0u, error))
+                return false;
+            return true;
+        }
+        case 72u: {
             const auto* typedQuery = static_cast<const GameProgressQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core GameProgress query is null";
@@ -2061,17 +2061,17 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->gameFrame);
-            if (!exports[71].Call(context, slots.data(), 1u, error))
-                return false;
-            return true;
-        }
-        case 73u: {
-            std::array<wasmtime_val_raw_t, 1> slots{};
-            if (!exports[73].Call(context, nullptr, 0u, error))
+            if (!exports[72].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
         case 74u: {
+            std::array<wasmtime_val_raw_t, 1> slots{};
+            if (!exports[74].Call(context, nullptr, 0u, error))
+                return false;
+            return true;
+        }
+        case 75u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core GenerateDefs query is null";
@@ -2084,7 +2084,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             }
             stringResultInUse = true;
-            const bool callSucceeded = exports[74].Call(context, slots.data(), 1u, error);
+            const bool callSucceeded = exports[75].Call(context, slots.data(), 1u, error);
             stringResultInUse = false;
             if (!callSucceeded)
                 return false;
@@ -2116,7 +2116,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 76u: {
+        case 77u: {
             const auto* typedQuery = static_cast<const GroupChangedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core GroupChanged query is null";
@@ -2124,7 +2124,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->groupID);
-            if (!exports[76].Call(context, slots.data(), 1u, error))
+            if (!exports[77].Call(context, slots.data(), 1u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -2133,7 +2133,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 79u: {
+        case 80u: {
             const auto* typedQuery = static_cast<const InitializeNativeModuleQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core InitializeNativeModule query is null";
@@ -2143,11 +2143,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->hostVersionMajor);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->hostVersionMinor);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->hostVersionPatch);
-            if (!exports[79].Call(context, slots.data(), 3u, error))
+            if (!exports[80].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
-        case 80u: {
+        case 81u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core KeyMapChanged query is null";
@@ -2155,7 +2155,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
-            if (!exports[80].Call(context, slots.data(), 1u, error))
+            if (!exports[81].Call(context, slots.data(), 1u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -2164,7 +2164,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 83u: {
+        case 84u: {
             const auto* typedQuery = static_cast<const LastMessagePositionQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core LastMessagePosition query is null";
@@ -2174,11 +2174,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].f32 = typedQuery->pos.x;
             slots[1].f32 = typedQuery->pos.y;
             slots[2].f32 = typedQuery->pos.z;
-            if (!exports[83].Call(context, slots.data(), 3u, error))
+            if (!exports[84].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
-        case 84u: {
+        case 85u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core Load query is null";
@@ -2186,27 +2186,14 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
-            if (!exports[84].Call(context, slots.data(), 1u, error))
-                return false;
-            return true;
-        }
-        case 87u: {
-            const auto* typedQuery = static_cast<const MiniMapDrawQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core MiniMapDraw query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 2> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->sizeX);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->sizeY);
-            if (!exports[87].Call(context, slots.data(), 2u, error))
+            if (!exports[85].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
         case 88u: {
             const auto* typedQuery = static_cast<const MiniMapDrawQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawInMiniMap query is null";
+                error = "generated Core MiniMapDraw query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -2219,7 +2206,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 89u: {
             const auto* typedQuery = static_cast<const MiniMapDrawQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawInMiniMapBackground query is null";
+                error = "generated Core DrawInMiniMap query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -2230,6 +2217,19 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 90u: {
+            const auto* typedQuery = static_cast<const MiniMapDrawQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core DrawInMiniMapBackground query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 2> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->sizeX);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->sizeY);
+            if (!exports[90].Call(context, slots.data(), 2u, error))
+                return false;
+            return true;
+        }
+        case 91u: {
             const auto* typedQuery = static_cast<const MiniMapGeometryChangedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core MiniMapGeometryChanged query is null";
@@ -2244,11 +2244,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[5].i32 = static_cast<std::int32_t>(typedQuery->oldPosY);
             slots[6].i32 = static_cast<std::int32_t>(typedQuery->oldDimX);
             slots[7].i32 = static_cast<std::int32_t>(typedQuery->oldDimY);
-            if (!exports[90].Call(context, slots.data(), 8u, error))
+            if (!exports[91].Call(context, slots.data(), 8u, error))
                 return false;
             return true;
         }
-        case 91u: {
+        case 92u: {
             const auto* typedQuery = static_cast<const MiniMapRotationChangedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core MiniMapRotationChanged query is null";
@@ -2257,11 +2257,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].f32 = typedQuery->newRot;
             slots[1].f32 = typedQuery->oldRot;
-            if (!exports[91].Call(context, slots.data(), 2u, error))
+            if (!exports[92].Call(context, slots.data(), 2u, error))
                 return false;
             return true;
         }
-        case 92u: {
+        case 93u: {
             const auto* typedQuery = static_cast<const MiniMapStateChangedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core MiniMapStateChanged query is null";
@@ -2271,11 +2271,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = typedQuery->isMinimized ? 1 : 0;
             slots[1].i32 = typedQuery->isMaximized ? 1 : 0;
             slots[2].i32 = typedQuery->isSlaved ? 1 : 0;
-            if (!exports[92].Call(context, slots.data(), 3u, error))
+            if (!exports[93].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
-        case 94u: {
+        case 95u: {
             const auto* typedQuery = static_cast<const MouseMoveQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core MouseMove query is null";
@@ -2287,26 +2287,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->dx);
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->dy);
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->button);
-            if (!exports[94].Call(context, slots.data(), 5u, error))
-                return false;
-            if (result != nullptr) {
-                auto* typedResult = static_cast<BoolCallinResult*>(result);
-                typedResult->error = nullptr;
-                typedResult->value = slots[0].i32 != 0;
-            }
-            return true;
-        }
-        case 95u: {
-            const auto* typedQuery = static_cast<const MousePressQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core MousePress query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 3> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->x);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->y);
-            slots[2].i32 = static_cast<std::int32_t>(typedQuery->button);
-            if (!exports[95].Call(context, slots.data(), 3u, error))
+            if (!exports[95].Call(context, slots.data(), 5u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -2316,6 +2297,25 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 96u: {
+            const auto* typedQuery = static_cast<const MousePressQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core MousePress query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 3> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->x);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->y);
+            slots[2].i32 = static_cast<std::int32_t>(typedQuery->button);
+            if (!exports[96].Call(context, slots.data(), 3u, error))
+                return false;
+            if (result != nullptr) {
+                auto* typedResult = static_cast<BoolCallinResult*>(result);
+                typedResult->error = nullptr;
+                typedResult->value = slots[0].i32 != 0;
+            }
+            return true;
+        }
+        case 97u: {
             const auto* typedQuery = static_cast<const MouseReleaseQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core MouseRelease query is null";
@@ -2325,11 +2325,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->x);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->y);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->button);
-            if (!exports[96].Call(context, slots.data(), 3u, error))
+            if (!exports[97].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
-        case 97u: {
+        case 98u: {
             const auto* typedQuery = static_cast<const MouseWheelQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core MouseWheel query is null";
@@ -2338,7 +2338,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = typedQuery->up ? 1 : 0;
             slots[1].f32 = typedQuery->value;
-            if (!exports[97].Call(context, slots.data(), 2u, error))
+            if (!exports[98].Call(context, slots.data(), 2u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -2347,7 +2347,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 98u: {
+        case 99u: {
             const auto* typedQuery = static_cast<const MoveCtrlNotifyQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core MoveCtrlNotify query is null";
@@ -2358,7 +2358,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->data);
-            if (!exports[98].Call(context, slots.data(), 4u, error))
+            if (!exports[99].Call(context, slots.data(), 4u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -2367,22 +2367,10 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 99u: {
+        case 100u: {
             const auto* typedQuery = static_cast<const PlayerAddedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core PlayerAdded query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 1> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->playerID);
-            if (!exports[99].Call(context, slots.data(), 1u, error))
-                return false;
-            return true;
-        }
-        case 100u: {
-            const auto* typedQuery = static_cast<const PlayerChangedQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core PlayerChanged query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2392,6 +2380,18 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 101u: {
+            const auto* typedQuery = static_cast<const PlayerChangedQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core PlayerChanged query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 1> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->playerID);
+            if (!exports[101].Call(context, slots.data(), 1u, error))
+                return false;
+            return true;
+        }
+        case 102u: {
             const auto* typedQuery = static_cast<const PlayerRemovedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core PlayerRemoved query is null";
@@ -2400,11 +2400,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->playerID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->reason);
-            if (!exports[101].Call(context, slots.data(), 2u, error))
+            if (!exports[102].Call(context, slots.data(), 2u, error))
                 return false;
             return true;
         }
-        case 102u: {
+        case 103u: {
             const auto* typedQuery = static_cast<const PongQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core Pong query is null";
@@ -2414,20 +2414,6 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->pingTag);
             slots[1].i64 = static_cast<std::int64_t>(typedQuery->packetSendTimeMillis);
             slots[2].i64 = static_cast<std::int64_t>(typedQuery->packetRecvTimeMillis);
-            if (!exports[102].Call(context, slots.data(), 3u, error))
-                return false;
-            return true;
-        }
-        case 103u: {
-            const auto* typedQuery = static_cast<const ProjectileEventQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core ProjectileEvent query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 3> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->projectileID);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->ownerID);
-            slots[2].i32 = static_cast<std::int32_t>(typedQuery->weaponDefID);
             if (!exports[103].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
@@ -2435,7 +2421,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 104u: {
             const auto* typedQuery = static_cast<const ProjectileEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core ProjectileCreated query is null";
+                error = "generated Core ProjectileEvent query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -2449,7 +2435,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 105u: {
             const auto* typedQuery = static_cast<const ProjectileEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core ProjectileDestroyed query is null";
+                error = "generated Core ProjectileCreated query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -2461,24 +2447,23 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 106u: {
-            const auto* typedQuery = static_cast<const RectChangedQuery*>(query);
+            const auto* typedQuery = static_cast<const ProjectileEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core RectChanged query is null";
+                error = "generated Core ProjectileDestroyed query is null";
                 return false;
             }
-            std::array<wasmtime_val_raw_t, 4> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->x1);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->z1);
-            slots[2].i32 = static_cast<std::int32_t>(typedQuery->x2);
-            slots[3].i32 = static_cast<std::int32_t>(typedQuery->z2);
-            if (!exports[106].Call(context, slots.data(), 4u, error))
+            std::array<wasmtime_val_raw_t, 3> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->projectileID);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->ownerID);
+            slots[2].i32 = static_cast<std::int32_t>(typedQuery->weaponDefID);
+            if (!exports[106].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
         case 107u: {
             const auto* typedQuery = static_cast<const RectChangedQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnsyncedHeightMapUpdate query is null";
+                error = "generated Core RectChanged query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 4> slots{};
@@ -2490,7 +2475,22 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             return true;
         }
-        case 109u: {
+        case 108u: {
+            const auto* typedQuery = static_cast<const RectChangedQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core UnsyncedHeightMapUpdate query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 4> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->x1);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->z1);
+            slots[2].i32 = static_cast<std::int32_t>(typedQuery->x2);
+            slots[3].i32 = static_cast<std::int32_t>(typedQuery->z2);
+            if (!exports[108].Call(context, slots.data(), 4u, error))
+                return false;
+            return true;
+        }
+        case 110u: {
             const auto* typedQuery = static_cast<const RenderUnitDestroyedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core RenderUnitDestroyed query is null";
@@ -2500,11 +2500,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
-            if (!exports[109].Call(context, slots.data(), 3u, error))
+            if (!exports[110].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
-        case 111u: {
+        case 112u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core Save query is null";
@@ -2512,32 +2512,14 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
-            if (!exports[111].Call(context, slots.data(), 1u, error))
+            if (!exports[112].Call(context, slots.data(), 1u, error))
                 return false;
-            return true;
-        }
-        case 112u: {
-            const auto* typedQuery = static_cast<const ScreenPositionQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core ScreenPosition query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 2> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->x);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->y);
-            if (!exports[112].Call(context, slots.data(), 2u, error))
-                return false;
-            if (result != nullptr) {
-                auto* typedResult = static_cast<BoolCallinResult*>(result);
-                typedResult->error = nullptr;
-                typedResult->value = slots[0].i32 != 0;
-            }
             return true;
         }
         case 113u: {
             const auto* typedQuery = static_cast<const ScreenPositionQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core IsAbove query is null";
+                error = "generated Core ScreenPosition query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -2555,53 +2537,25 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 114u: {
             const auto* typedQuery = static_cast<const ScreenPositionQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core ScreenTooltip query is null";
+                error = "generated Core IsAbove query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->x);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->y);
-            if (stringResultInUse) {
-                error = "nested generated Core string-result callin would overwrite guest result storage";
-                return false;
-            }
-            stringResultInUse = true;
-            const bool callSucceeded = exports[114].Call(context, slots.data(), 2u, error);
-            stringResultInUse = false;
-            if (!callSucceeded)
+            if (!exports[114].Call(context, slots.data(), 2u, error))
                 return false;
             if (result != nullptr) {
-                auto* typedResult = static_cast<StringCallinResult*>(result);
+                auto* typedResult = static_cast<BoolCallinResult*>(result);
                 typedResult->error = nullptr;
-                const std::uint64_t packed = static_cast<std::uint64_t>(slots[0].i64);
-                const std::uint32_t pointer = static_cast<std::uint32_t>(packed);
-                const std::uint32_t length = static_cast<std::uint32_t>(packed >> 32);
-                if (length == std::numeric_limits<std::uint32_t>::max()) {
-                    error = "generated Core string-result handler reported an invalid output length";
-                    return false;
-                }
-                if (!budget.CheckResultSize(length)) {
-                    error = "generated Core string result exceeds the configured result-byte limit";
-                    return false;
-                }
-                if (length == 0) {
-                    stringStorage.clear();
-                } else {
-                    std::span<const std::uint8_t> bytes;
-                    if (!memory.View(pointer, length, bytes)) {
-                        error = "generated Core string-result range is outside guest memory";
-                        return false;
-                    }
-                    stringStorage.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
-                }
-                typedResult->value = stringStorage.c_str();
+                typedResult->value = slots[0].i32 != 0;
             }
             return true;
         }
         case 115u: {
             const auto* typedQuery = static_cast<const ScreenPositionQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core GetTooltip query is null";
+                error = "generated Core ScreenTooltip query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 2> slots{};
@@ -2645,6 +2599,52 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 116u: {
+            const auto* typedQuery = static_cast<const ScreenPositionQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core GetTooltip query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 2> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->x);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->y);
+            if (stringResultInUse) {
+                error = "nested generated Core string-result callin would overwrite guest result storage";
+                return false;
+            }
+            stringResultInUse = true;
+            const bool callSucceeded = exports[116].Call(context, slots.data(), 2u, error);
+            stringResultInUse = false;
+            if (!callSucceeded)
+                return false;
+            if (result != nullptr) {
+                auto* typedResult = static_cast<StringCallinResult*>(result);
+                typedResult->error = nullptr;
+                const std::uint64_t packed = static_cast<std::uint64_t>(slots[0].i64);
+                const std::uint32_t pointer = static_cast<std::uint32_t>(packed);
+                const std::uint32_t length = static_cast<std::uint32_t>(packed >> 32);
+                if (length == std::numeric_limits<std::uint32_t>::max()) {
+                    error = "generated Core string-result handler reported an invalid output length";
+                    return false;
+                }
+                if (!budget.CheckResultSize(length)) {
+                    error = "generated Core string result exceeds the configured result-byte limit";
+                    return false;
+                }
+                if (length == 0) {
+                    stringStorage.clear();
+                } else {
+                    std::span<const std::uint8_t> bytes;
+                    if (!memory.View(pointer, length, bytes)) {
+                        error = "generated Core string-result range is outside guest memory";
+                        return false;
+                    }
+                    stringStorage.assign(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+                }
+                typedResult->value = stringStorage.c_str();
+            }
+            return true;
+        }
+        case 117u: {
             const auto* typedQuery = static_cast<const ShieldPreDamagedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core ShieldPreDamaged query is null";
@@ -2664,7 +2664,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[10].f32 = typedQuery->hitPos.x;
             slots[11].f32 = typedQuery->hitPos.y;
             slots[12].f32 = typedQuery->hitPos.z;
-            if (!exports[116].Call(context, slots.data(), 13u, error))
+            if (!exports[117].Call(context, slots.data(), 13u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -2673,28 +2673,16 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 117u: {
-            std::array<wasmtime_val_raw_t, 1> slots{};
-            if (!exports[117].Call(context, nullptr, 0u, error))
-                return false;
-            return true;
-        }
         case 118u: {
-            const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core SimpleCallin query is null";
-                return false;
-            }
             std::array<wasmtime_val_raw_t, 1> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
-            if (!exports[118].Call(context, slots.data(), 1u, error))
+            if (!exports[118].Call(context, nullptr, 0u, error))
                 return false;
             return true;
         }
         case 119u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawFeaturesPostDeferred query is null";
+                error = "generated Core SimpleCallin query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2706,7 +2694,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 120u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawGenesis query is null";
+                error = "generated Core DrawFeaturesPostDeferred query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2718,7 +2706,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 121u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawGroundDeferred query is null";
+                error = "generated Core DrawGenesis query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2730,7 +2718,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 122u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawGroundPostDeferred query is null";
+                error = "generated Core DrawGroundDeferred query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2742,7 +2730,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 123u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawGroundPostForward query is null";
+                error = "generated Core DrawGroundPostDeferred query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2754,7 +2742,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 124u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawGroundPreDeferred query is null";
+                error = "generated Core DrawGroundPostForward query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2766,7 +2754,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 125u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawGroundPreForward query is null";
+                error = "generated Core DrawGroundPreDeferred query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2778,7 +2766,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 126u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawPreDecals query is null";
+                error = "generated Core DrawGroundPreForward query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2790,7 +2778,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 127u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawShadowFeaturesLua query is null";
+                error = "generated Core DrawPreDecals query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2802,7 +2790,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 128u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawShadowPassTransparent query is null";
+                error = "generated Core DrawShadowFeaturesLua query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2814,7 +2802,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 129u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawShadowUnitsLua query is null";
+                error = "generated Core DrawShadowPassTransparent query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2826,7 +2814,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 130u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawUnitsPostDeferred query is null";
+                error = "generated Core DrawShadowUnitsLua query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2838,7 +2826,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 131u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawWaterPost query is null";
+                error = "generated Core DrawUnitsPostDeferred query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2847,22 +2835,22 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             return true;
         }
-        case 133u: {
+        case 132u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawWorldPreUnit query is null";
+                error = "generated Core DrawWaterPost query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
-            if (!exports[133].Call(context, slots.data(), 1u, error))
+            if (!exports[132].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
         case 134u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawWorldReflection query is null";
+                error = "generated Core DrawWorldPreUnit query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2874,7 +2862,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 135u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawWorldRefraction query is null";
+                error = "generated Core DrawWorldReflection query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2886,7 +2874,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 136u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core DrawWorldShadow query is null";
+                error = "generated Core DrawWorldRefraction query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2898,7 +2886,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 137u: {
             const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core FontsChanged query is null";
+                error = "generated Core DrawWorldShadow query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2908,6 +2896,18 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 138u: {
+            const auto* typedQuery = static_cast<const SimpleCallinQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core FontsChanged query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 1> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
+            if (!exports[138].Call(context, slots.data(), 1u, error))
+                return false;
+            return true;
+        }
+        case 139u: {
             const auto* typedQuery = static_cast<const StockpileChangedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core StockpileChanged query is null";
@@ -2920,11 +2920,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->weaponNum);
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->oldCount);
             slots[5].i32 = static_cast<std::int32_t>(typedQuery->newCount);
-            if (!exports[138].Call(context, slots.data(), 6u, error))
+            if (!exports[139].Call(context, slots.data(), 6u, error))
                 return false;
             return true;
         }
-        case 139u: {
+        case 140u: {
             const auto* typedQuery = static_cast<const SunChangedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core SunChanged query is null";
@@ -2932,26 +2932,14 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->_unused);
-            if (!exports[139].Call(context, slots.data(), 1u, error))
-                return false;
-            return true;
-        }
-        case 140u: {
-            const auto* typedQuery = static_cast<const TeamChangedQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core TeamChanged query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 1> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->teamID);
             if (!exports[140].Call(context, slots.data(), 1u, error))
                 return false;
             return true;
         }
         case 141u: {
-            const auto* typedQuery = static_cast<const TeamDiedQuery*>(query);
+            const auto* typedQuery = static_cast<const TeamChangedQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core TeamDied query is null";
+                error = "generated Core TeamChanged query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 1> slots{};
@@ -2961,6 +2949,18 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 142u: {
+            const auto* typedQuery = static_cast<const TeamDiedQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core TeamDied query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 1> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->teamID);
+            if (!exports[142].Call(context, slots.data(), 1u, error))
+                return false;
+            return true;
+        }
+        case 143u: {
             const auto* typedQuery = static_cast<const TerraformCompleteQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core TerraformComplete query is null";
@@ -2973,7 +2973,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->buildUnitID);
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->buildUnitDefID);
             slots[5].i32 = static_cast<std::int32_t>(typedQuery->buildUnitTeam);
-            if (!exports[142].Call(context, slots.data(), 6u, error))
+            if (!exports[143].Call(context, slots.data(), 6u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -2982,24 +2982,10 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 145u: {
-            const auto* typedQuery = static_cast<const UnitCloakEventQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core UnitCloakEvent query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 3> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
-            slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
-            if (!exports[145].Call(context, slots.data(), 3u, error))
-                return false;
-            return true;
-        }
         case 146u: {
             const auto* typedQuery = static_cast<const UnitCloakEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitCloaked query is null";
+                error = "generated Core UnitCloakEvent query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3013,7 +2999,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 147u: {
             const auto* typedQuery = static_cast<const UnitCloakEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitDecloaked query is null";
+                error = "generated Core UnitCloaked query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3024,7 +3010,21 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             return true;
         }
-        case 150u: {
+        case 148u: {
+            const auto* typedQuery = static_cast<const UnitCloakEventQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core UnitDecloaked query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 3> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
+            slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
+            if (!exports[148].Call(context, slots.data(), 3u, error))
+                return false;
+            return true;
+        }
+        case 151u: {
             const auto* typedQuery = static_cast<const UnitConstructionDecayedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitConstructionDecayed query is null";
@@ -3037,11 +3037,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[3].f32 = typedQuery->timeSinceLastBuild;
             slots[4].f32 = typedQuery->iterationPeriod;
             slots[5].f32 = typedQuery->part;
-            if (!exports[150].Call(context, slots.data(), 6u, error))
+            if (!exports[151].Call(context, slots.data(), 6u, error))
                 return false;
             return true;
         }
-        case 152u: {
+        case 153u: {
             const auto* typedQuery = static_cast<const UnitDamagedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitDamaged query is null";
@@ -3058,11 +3058,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[7].i32 = static_cast<std::int32_t>(typedQuery->attackerID);
             slots[8].i32 = static_cast<std::int32_t>(typedQuery->attackerDefID);
             slots[9].i32 = static_cast<std::int32_t>(typedQuery->attackerTeam);
-            if (!exports[152].Call(context, slots.data(), 10u, error))
+            if (!exports[153].Call(context, slots.data(), 10u, error))
                 return false;
             return true;
         }
-        case 153u: {
+        case 154u: {
             const auto* typedQuery = static_cast<const UnitDestroyedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitDestroyed query is null";
@@ -3076,11 +3076,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->attackerDefID);
             slots[5].i32 = static_cast<std::int32_t>(typedQuery->attackerTeam);
             slots[6].i32 = static_cast<std::int32_t>(typedQuery->weaponDefID);
-            if (!exports[153].Call(context, slots.data(), 7u, error))
+            if (!exports[154].Call(context, slots.data(), 7u, error))
                 return false;
             return true;
         }
-        case 154u: {
+        case 155u: {
             const auto* typedQuery = static_cast<const UnitExperienceQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitExperience query is null";
@@ -3092,11 +3092,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
             slots[3].f32 = typedQuery->experience;
             slots[4].f32 = typedQuery->oldExperience;
-            if (!exports[154].Call(context, slots.data(), 5u, error))
+            if (!exports[155].Call(context, slots.data(), 5u, error))
                 return false;
             return true;
         }
-        case 155u: {
+        case 156u: {
             const auto* typedQuery = static_cast<const UnitFeatureCollisionQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitFeatureCollision query is null";
@@ -3105,7 +3105,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->colliderID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->collideeID);
-            if (!exports[155].Call(context, slots.data(), 2u, error))
+            if (!exports[156].Call(context, slots.data(), 2u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -3114,7 +3114,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 156u: {
+        case 157u: {
             const auto* typedQuery = static_cast<const UnitFinishedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitFinished query is null";
@@ -3124,11 +3124,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
-            if (!exports[156].Call(context, slots.data(), 3u, error))
+            if (!exports[157].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
-        case 157u: {
+        case 158u: {
             const auto* typedQuery = static_cast<const UnitFromFactoryQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitFromFactory query is null";
@@ -3141,11 +3141,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->factoryID);
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->factoryDefID);
             slots[5].i32 = typedQuery->userOrders ? 1 : 0;
-            if (!exports[157].Call(context, slots.data(), 6u, error))
+            if (!exports[158].Call(context, slots.data(), 6u, error))
                 return false;
             return true;
         }
-        case 158u: {
+        case 159u: {
             const auto* typedQuery = static_cast<const UnitGivenQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitGiven query is null";
@@ -3156,28 +3156,14 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->oldTeam);
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->newTeam);
-            if (!exports[158].Call(context, slots.data(), 4u, error))
-                return false;
-            return true;
-        }
-        case 159u: {
-            const auto* typedQuery = static_cast<const UnitHarvestStorageFullQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core UnitHarvestStorageFull query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 3> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
-            slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
-            if (!exports[159].Call(context, slots.data(), 3u, error))
+            if (!exports[159].Call(context, slots.data(), 4u, error))
                 return false;
             return true;
         }
         case 160u: {
-            const auto* typedQuery = static_cast<const UnitIdleQuery*>(query);
+            const auto* typedQuery = static_cast<const UnitHarvestStorageFullQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitIdle query is null";
+                error = "generated Core UnitHarvestStorageFull query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3189,6 +3175,20 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 161u: {
+            const auto* typedQuery = static_cast<const UnitIdleQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core UnitIdle query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 3> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
+            slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
+            if (!exports[161].Call(context, slots.data(), 3u, error))
+                return false;
+            return true;
+        }
+        case 162u: {
             const auto* typedQuery = static_cast<const UnitLoadedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitLoaded query is null";
@@ -3200,29 +3200,14 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->transportID);
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->transportTeam);
-            if (!exports[161].Call(context, slots.data(), 5u, error))
-                return false;
-            return true;
-        }
-        case 162u: {
-            const auto* typedQuery = static_cast<const UnitLosEventQuery*>(query);
-            if (typedQuery == nullptr) {
-                error = "generated Core UnitLosEvent query is null";
-                return false;
-            }
-            std::array<wasmtime_val_raw_t, 4> slots{};
-            slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
-            slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
-            slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
-            slots[3].i32 = static_cast<std::int32_t>(typedQuery->allyTeam);
-            if (!exports[162].Call(context, slots.data(), 4u, error))
+            if (!exports[162].Call(context, slots.data(), 5u, error))
                 return false;
             return true;
         }
         case 163u: {
             const auto* typedQuery = static_cast<const UnitLosEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitEnteredLos query is null";
+                error = "generated Core UnitLosEvent query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 4> slots{};
@@ -3237,7 +3222,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 164u: {
             const auto* typedQuery = static_cast<const UnitLosEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitEnteredRadar query is null";
+                error = "generated Core UnitEnteredLos query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 4> slots{};
@@ -3252,7 +3237,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 165u: {
             const auto* typedQuery = static_cast<const UnitLosEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitLeftLos query is null";
+                error = "generated Core UnitEnteredRadar query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 4> slots{};
@@ -3267,7 +3252,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 166u: {
             const auto* typedQuery = static_cast<const UnitLosEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitLeftRadar query is null";
+                error = "generated Core UnitLeftLos query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 4> slots{};
@@ -3280,23 +3265,24 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 167u: {
-            const auto* typedQuery = static_cast<const UnitMoveEventQuery*>(query);
+            const auto* typedQuery = static_cast<const UnitLosEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitMoveEvent query is null";
+                error = "generated Core UnitLeftRadar query is null";
                 return false;
             }
-            std::array<wasmtime_val_raw_t, 3> slots{};
+            std::array<wasmtime_val_raw_t, 4> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
-            if (!exports[167].Call(context, slots.data(), 3u, error))
+            slots[3].i32 = static_cast<std::int32_t>(typedQuery->allyTeam);
+            if (!exports[167].Call(context, slots.data(), 4u, error))
                 return false;
             return true;
         }
         case 168u: {
             const auto* typedQuery = static_cast<const UnitMoveEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitArrivedAtGoal query is null";
+                error = "generated Core UnitMoveEvent query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3310,7 +3296,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 169u: {
             const auto* typedQuery = static_cast<const UnitMoveEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitMoveFailed query is null";
+                error = "generated Core UnitArrivedAtGoal query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3324,7 +3310,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 170u: {
             const auto* typedQuery = static_cast<const UnitMoveEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitMoved query is null";
+                error = "generated Core UnitMoveFailed query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3336,9 +3322,9 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             return true;
         }
         case 171u: {
-            const auto* typedQuery = static_cast<const UnitMovementClassEventQuery*>(query);
+            const auto* typedQuery = static_cast<const UnitMoveEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitMovementClassEvent query is null";
+                error = "generated Core UnitMoved query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3352,7 +3338,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 172u: {
             const auto* typedQuery = static_cast<const UnitMovementClassEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitEnteredAir query is null";
+                error = "generated Core UnitMovementClassEvent query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3366,7 +3352,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 173u: {
             const auto* typedQuery = static_cast<const UnitMovementClassEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitEnteredUnderwater query is null";
+                error = "generated Core UnitEnteredAir query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3380,7 +3366,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 174u: {
             const auto* typedQuery = static_cast<const UnitMovementClassEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitEnteredWater query is null";
+                error = "generated Core UnitEnteredUnderwater query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3394,7 +3380,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 175u: {
             const auto* typedQuery = static_cast<const UnitMovementClassEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitLeftAir query is null";
+                error = "generated Core UnitEnteredWater query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3408,7 +3394,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 176u: {
             const auto* typedQuery = static_cast<const UnitMovementClassEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitLeftUnderwater query is null";
+                error = "generated Core UnitLeftAir query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3422,7 +3408,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
         case 177u: {
             const auto* typedQuery = static_cast<const UnitMovementClassEventQuery*>(query);
             if (typedQuery == nullptr) {
-                error = "generated Core UnitLeftWater query is null";
+                error = "generated Core UnitLeftUnderwater query is null";
                 return false;
             }
             std::array<wasmtime_val_raw_t, 3> slots{};
@@ -3433,7 +3419,21 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             return true;
         }
-        case 179u: {
+        case 178u: {
+            const auto* typedQuery = static_cast<const UnitMovementClassEventQuery*>(query);
+            if (typedQuery == nullptr) {
+                error = "generated Core UnitLeftWater query is null";
+                return false;
+            }
+            std::array<wasmtime_val_raw_t, 3> slots{};
+            slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
+            slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
+            slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
+            if (!exports[178].Call(context, slots.data(), 3u, error))
+                return false;
+            return true;
+        }
+        case 180u: {
             const auto* typedQuery = static_cast<const UnitReverseBuiltQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitReverseBuilt query is null";
@@ -3443,11 +3443,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->unitID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
-            if (!exports[179].Call(context, slots.data(), 3u, error))
+            if (!exports[180].Call(context, slots.data(), 3u, error))
                 return false;
             return true;
         }
-        case 180u: {
+        case 181u: {
             const auto* typedQuery = static_cast<const UnitSeismicPingQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitSeismicPing query is null";
@@ -3461,11 +3461,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->allyTeam);
             slots[5].i32 = static_cast<std::int32_t>(typedQuery->unitID);
             slots[6].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
-            if (!exports[180].Call(context, slots.data(), 7u, error))
+            if (!exports[181].Call(context, slots.data(), 7u, error))
                 return false;
             return true;
         }
-        case 181u: {
+        case 182u: {
             const auto* typedQuery = static_cast<const UnitStunnedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitStunned query is null";
@@ -3476,11 +3476,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
             slots[3].i32 = typedQuery->stunned ? 1 : 0;
-            if (!exports[181].Call(context, slots.data(), 4u, error))
+            if (!exports[182].Call(context, slots.data(), 4u, error))
                 return false;
             return true;
         }
-        case 182u: {
+        case 183u: {
             const auto* typedQuery = static_cast<const UnitTakenQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitTaken query is null";
@@ -3491,11 +3491,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->unitDefID);
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->oldTeam);
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->newTeam);
-            if (!exports[182].Call(context, slots.data(), 4u, error))
+            if (!exports[183].Call(context, slots.data(), 4u, error))
                 return false;
             return true;
         }
-        case 183u: {
+        case 184u: {
             const auto* typedQuery = static_cast<const UnitUnitCollisionQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitUnitCollision query is null";
@@ -3504,7 +3504,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             std::array<wasmtime_val_raw_t, 2> slots{};
             slots[0].i32 = static_cast<std::int32_t>(typedQuery->colliderID);
             slots[1].i32 = static_cast<std::int32_t>(typedQuery->collideeID);
-            if (!exports[183].Call(context, slots.data(), 2u, error))
+            if (!exports[184].Call(context, slots.data(), 2u, error))
                 return false;
             if (result != nullptr) {
                 auto* typedResult = static_cast<BoolCallinResult*>(result);
@@ -3513,7 +3513,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             }
             return true;
         }
-        case 184u: {
+        case 185u: {
             const auto* typedQuery = static_cast<const UnitUnloadedQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core UnitUnloaded query is null";
@@ -3525,11 +3525,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[2].i32 = static_cast<std::int32_t>(typedQuery->unitTeam);
             slots[3].i32 = static_cast<std::int32_t>(typedQuery->transportID);
             slots[4].i32 = static_cast<std::int32_t>(typedQuery->transportTeam);
-            if (!exports[184].Call(context, slots.data(), 5u, error))
+            if (!exports[185].Call(context, slots.data(), 5u, error))
                 return false;
             return true;
         }
-        case 186u: {
+        case 187u: {
             const auto* typedQuery = static_cast<const ViewResizeQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core ViewResize query is null";
@@ -3552,11 +3552,11 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
             slots[13].i32 = static_cast<std::int32_t>(typedQuery->viewSizeY);
             slots[14].i32 = static_cast<std::int32_t>(typedQuery->viewPosX);
             slots[15].i32 = static_cast<std::int32_t>(typedQuery->viewPosY);
-            if (!exports[186].Call(context, slots.data(), 16u, error))
+            if (!exports[187].Call(context, slots.data(), 16u, error))
                 return false;
             return true;
         }
-        case 187u: {
+        case 188u: {
             const auto* typedQuery = static_cast<const WorldTooltipQuery*>(query);
             if (typedQuery == nullptr) {
                 error = "generated Core WorldTooltip query is null";
@@ -3574,7 +3574,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
                 return false;
             }
             stringResultInUse = true;
-            const bool callSucceeded = exports[187].Call(context, slots.data(), 6u, error);
+            const bool callSucceeded = exports[188].Call(context, slots.data(), 6u, error);
             stringResultInUse = false;
             if (!callSucceeded)
                 return false;
@@ -3612,7 +3612,7 @@ bool GeneratedCallinBindings::Invoke(std::uint16_t ordinal,
     }
 }
 
-static_assert(kGeneratedCallinSlotCount == 188u,
+static_assert(kGeneratedCallinSlotCount == 189u,
     "generated Core callin slot count drifted");
 static_assert(153u <= kGeneratedCallinSlotCount,
     "generated Core callin coverage count");

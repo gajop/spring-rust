@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 598,
+  "callout_count": 599,
   "callouts": [
     {
       "class": "fixed",
@@ -2595,6 +2595,12 @@
       "signature": "i32,i32,i32,i32->i32"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "AnswerWeaponTargets",
+      "module": "system_control",
+      "signature": "i32->i64"
+    },
+    {
       "class": "handwritten-reviewed",
       "function": "CallAsTeam",
       "module": "system_control",
@@ -4157,5 +4163,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 648
+  "surface_count": 649
 }

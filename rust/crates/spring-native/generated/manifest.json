@@ -190,8 +190,8 @@
     },
     {
       "name": "system_control_generated.rs",
-      "sha256": "9aee1ffbb923f32be584495eaf0584544b88d7eccb4dfe5f89269dab0fdf4719",
-      "bytes": 17459
+      "sha256": "20091b77b65b763aca308dd42ad0ad08284e96de0ed80d2777c59c7eb4e9f309",
+      "bytes": 18257
     },
     {
       "name": "team_control_generated.rs",

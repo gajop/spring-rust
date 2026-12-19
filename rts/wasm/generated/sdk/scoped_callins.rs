@@ -5164,6 +5164,55 @@ macro_rules! export_allow_resource_transfer {
         }
     };
 }
+/// Shared scoped `AllowWeaponTargets` handler: `(&Module, &mut Spring, i32, i32, i32, &[i32], &[f32]) -> Result<()>`.
+#[macro_export]
+macro_rules! export_allow_weapon_targets {
+    ($slot:ident, $handler:path) => {
+        #[cfg(target_arch = "wasm32")] #[unsafe (export_name =
+        "spring:callin/allow-weapon-targets")] pub extern "C" fn
+        __spring_wasm_core_callin_allow_weapon_targets(used_bytes : i32) { let bytes =
+        match __spring_core_callin_scratch_view(used_bytes) { Some(value) => value, None
+        => core::arch::wasm32::unreachable() }; let mut reader =
+        $crate::__callin_wire::Reader::new(bytes); let attacker_id = match reader.i32() {
+        Some(value) => value, None => core::arch::wasm32::unreachable() }; let
+        attacker_weapon_num = match reader.i32() { Some(value) => value, None =>
+        core::arch::wasm32::unreachable() }; let attacker_weapon_def_id = match reader
+        .i32() { Some(value) => value, None => core::arch::wasm32::unreachable() }; let
+        target_i_ds : & [i32] = match reader.slice::< i32 > () { Some(value) => value,
+        None => core::arch::wasm32::unreachable() }; let target_priorities : & [f32] =
+        match reader.slice::< f32 > () { Some(value) => value, None =>
+        core::arch::wasm32::unreachable() }; if ! reader.finish() {
+        core::arch::wasm32::unreachable(); } { let
+        value:$crate::types::callins::AllowWeaponTargetsResult
+        =$crate::module::wasm_boundary($slot .with(| slot | slot
+        .invoke_for_environment::< 5, _ > (| module, spring | { let query = { let
+        attacker_id = attacker_id; let attacker_weapon_num = attacker_weapon_num; let
+        attacker_weapon_def_id = attacker_weapon_def_id; let target_i_ds = (target_i_ds)
+        .to_vec(); let target_priorities = (target_priorities).to_vec();
+        $crate::types::callins::AllowWeaponTargetsQuery { attacker_id,
+        attacker_weapon_num, attacker_weapon_def_id, target_i_ds, target_priorities } };
+        let returned =$handler (module, spring, query.attacker_id, query
+        .attacker_weapon_num, query.attacker_weapon_def_id, query.target_i_ds.as_slice(),
+        query.target_priorities.as_slice()) ?; Ok({ let () =
+        returned;$crate::types::callins::AllowWeaponTargetsResult {} }) }))); { let _ =
+        value; } }; } #[cfg(not(target_arch = "wasm32"))] #[unsafe (no_mangle)] pub
+        unsafe extern "C" fn AllowWeaponTargets(_interface:* const
+        $crate::__sys::NativeInterface, data:* mut core::ffi::c_void, query:* const
+        $crate::__sys::AllowWeaponTargetsQuery, result:* mut
+        $crate::__sys::AllowWeaponTargetsResult) { let Some(result) = (unsafe { result
+        .as_mut() }) else { return; }; * result = Default::default(); result.error
+        =$crate::module::error_pointer(unsafe { $slot .with_host(| slot | { slot
+        .validate_identity(data) ?; slot.invoke_for_environment::< 5, _ > (| module,
+        spring | { let query = unsafe {
+        $crate::__native_callins::decode_allow_weapon_targets_query(query) } ?; let
+        returned =$handler (module, spring, query.attacker_id, query.attacker_weapon_num,
+        query.attacker_weapon_def_id, query.target_i_ds.as_slice(), query
+        .target_priorities.as_slice()) ?; let value = { let () =
+        returned;$crate::types::callins::AllowWeaponTargetsResult {}
+        };$crate::__native_callins::encode_allow_weapon_targets_result(& value, result)
+        }) }) }); }
+    };
+}
 /// Shared scoped `CommandFallback` handler: `(&Module, &mut Spring, i32, i32, i32, &$crate::CallinCommand<'_>) -> Result<bool>`.
 #[macro_export]
 macro_rules! export_command_fallback {

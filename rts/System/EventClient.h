@@ -246,6 +246,23 @@ class CEventClient
 			unsigned int attackerWeaponDefID,
 			float* targetPriority
 		) { return true; }
+		// Every target one weapon's search found, at once: each target's `allowed` (nonzero going
+		// in) is cleared where this client refuses it and its priority set as AllowWeaponTarget
+		// sets it. By default, AllowWeaponTarget for each target in turn.
+		virtual void AllowWeaponTargets(
+			unsigned int attackerID,
+			unsigned int attackerWeaponNum,
+			unsigned int attackerWeaponDefID,
+			const int* targetIDs,
+			float* targetPriorities,
+			unsigned char* allowed,
+			size_t count
+		) {
+			for (size_t i = 0; i < count; ++i) {
+				const bool allow = AllowWeaponTarget(attackerID, targetIDs[i], attackerWeaponNum, attackerWeaponDefID, &targetPriorities[i]);
+				allowed[i] = allowed[i] && allow;
+			}
+		}
 		virtual bool AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget) { return true; }
 
 		virtual bool UnitPreDamaged(

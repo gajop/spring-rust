@@ -251,6 +251,16 @@
     "aggregation": "first"
   },
   {
+    "name": "AllowWeaponTargets",
+    "query": "AllowWeaponTargetsQuery",
+    "result": "AllowWeaponTargetsResult",
+    "environments": [
+      "rules-synced",
+      "gaia-synced"
+    ],
+    "aggregation": "ignore"
+  },
+  {
     "name": "ArchiveCallin",
     "query": "SimpleCallinQuery",
     "result": "ArchiveCallinResult",

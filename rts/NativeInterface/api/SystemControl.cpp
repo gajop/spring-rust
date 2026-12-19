@@ -2,6 +2,7 @@
 
 #include "SystemControl.h"
 #include "NativeInterface/CallinInterest.h"
+#include "NativeInterface/WeaponTargetsAnswer.h"
 
 #include <array>
 #include <cstring>
@@ -569,6 +570,22 @@ static void NativeDropCurrentCallin(const DropCurrentCallinQuery*, DropCurrentCa
 	result->dropped = current.drop != nullptr && current.drop(current.owner, current.callin);
 }
 
+static void NativeAnswerWeaponTargets(const AnswerWeaponTargetsQuery* query, AnswerWeaponTargetsResult* result)
+{
+	result->error = nullptr;
+	result->answered = false;
+	weapon_targets::Answer* answer = weapon_targets::current;
+	if (answer == nullptr || query == nullptr || query->allowedCount != answer->count ||
+		query->priorityCount != answer->count || (answer->count != 0 && (query->allowed == nullptr || query->priorities == nullptr)))
+		return;
+	for (std::size_t i = 0; i < answer->count; ++i) {
+		answer->allowed[i] = answer->allowed[i] && query->allowed[i] != 0;
+		answer->priorities[i] = query->priorities[i];
+	}
+	answer->answered = true;
+	result->answered = true;
+}
+
 const SystemControlApi SYSTEM_CONTROL_API = {
 	.CallAsTeam = NativeCallAsTeam,
 	.GarbageCollectCtrl = NativeGarbageCollectCtrl,
@@ -593,4 +610,5 @@ const SystemControlApi SYSTEM_CONTROL_API = {
 	.SetShareLevel = NativeSetShareLevel,
 	.ShareResources = NativeShareResources,
 	.DropCurrentCallin = NativeDropCurrentCallin,
+	.AnswerWeaponTargets = NativeAnswerWeaponTargets,
 };
