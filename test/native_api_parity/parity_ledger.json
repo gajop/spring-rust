@@ -31068,11 +31068,30 @@
       ],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "loading.RequestWorldDraw": {
+      "level": "exempt",
+      "reason": "Asks for the world to be drawn hidden under the loading screen in this loading frame, for a module's warm-up draws. Lua games have no LoadFrame and no structured counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 33
+    "exempt": 34
   }
 }

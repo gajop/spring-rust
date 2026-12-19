@@ -11190,8 +11190,8 @@
       "input_strategy": "direct",
       "result_strategy": {
         "fixed-output-buffer": {
-          "bytes": 12,
-          "alignment": 4
+          "bytes": 24,
+          "alignment": 8
         }
       },
       "direct_params": [
@@ -11202,6 +11202,26 @@
         "i32"
       ],
       "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "RequestWorldDraw",
+      "import_module": "spring:loading",
+      "import_name": "request-world-draw",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32->i32",
       "notes": []
     },
     {
@@ -32645,7 +32665,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1240,
+  "automatic_count": 1241,
   "manual_count": 210,
   "unsupported_count": 17
 }

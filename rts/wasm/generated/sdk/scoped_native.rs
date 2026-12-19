@@ -46660,7 +46660,30 @@ pub(crate) mod loading {
             phase: (result.phase) as _,
             world_done: (result.worldDone) as _,
             world_total: (result.worldTotal) as _,
+            elapsed_micros: (result.elapsedMicros) as _,
         })
+    }
+    pub(crate) fn request_world_draw(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<()> {
+        let native_unused = 0 as _;
+        let query = sys::RequestWorldDrawQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .RequestWorldDraw
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::RequestWorldDrawResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
     }
     pub(crate) fn set_load_stage(
         _engine: &crate::Backend<'_>,

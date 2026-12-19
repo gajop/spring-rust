@@ -14,6 +14,7 @@ static void NativeGetLoadState(const GetLoadStateQuery* /*query*/, GetLoadStateR
 	result->error = nullptr;
 	result->phase = static_cast<uint32_t>(loading::GetPhase());
 	loading::GetWorldStep(result->worldDone, result->worldTotal);
+	result->elapsedMicros = loading::ElapsedMicros();
 }
 
 static void NativeSetLoadStage(const SetLoadStageQuery* query, SetLoadStageResult* result)
@@ -38,8 +39,15 @@ static void NativeGetLoadStage(const GetLoadStageQuery* query, GetLoadStageResul
 	result->known = loading::GetStage(query->name, result->done, result->total);
 }
 
+static void NativeRequestWorldDraw(const RequestWorldDrawQuery* /*query*/, RequestWorldDrawResult* result)
+{
+	result->error = nullptr;
+	loading::RequestWorldDraw();
+}
+
 const LoadingApi LOADING_API = {
 	.GetLoadState = NativeGetLoadState,
 	.SetLoadStage = NativeSetLoadStage,
 	.GetLoadStage = NativeGetLoadStage,
+	.RequestWorldDraw = NativeRequestWorldDraw,
 };

@@ -1,5 +1,8 @@
+/// The complete result tuple returned by [`get_load_state`].
+pub type GetLoadStateValue = (u32, u32, u32, u64);
+
 impl<'a> Loading<'a> {
-    pub fn get_load_state(&self) -> Result<(u32, u32, u32), Error> {
+    pub fn get_load_state(&self) -> Result<GetLoadStateValue, Error> {
         unsafe {
             let query = sys::GetLoadStateQuery {
                 _unused: 0,
@@ -12,6 +15,7 @@ impl<'a> Loading<'a> {
                 result.phase,
                 result.worldDone,
                 result.worldTotal,
+                result.elapsedMicros,
             );
             Error::result_or(result.error, value)
         }
@@ -49,6 +53,19 @@ impl<'a> Loading<'a> {
                 result.total,
             );
             Error::result_or(result.error, value)
+        }
+    }
+
+    pub fn request_world_draw(&self) -> Result<(), Error> {
+        unsafe {
+            let query = sys::RequestWorldDrawQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::RequestWorldDrawResult>::zeroed();
+            let func = self.api.RequestWorldDraw.expect("RequestWorldDraw function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, ())
         }
     }
 

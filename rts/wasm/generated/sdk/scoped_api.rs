@@ -40799,6 +40799,23 @@ pub mod loading {
         }
     }
     impl<E: crate::capabilities::Replay> Loading<'_, E> {
+        pub fn request_world_draw(&self) -> Result<()> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                { spring_sdk_internal::generated::owned::loading::request_world_draw(0) }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::loading::request_world_draw(
+                        &self._engine,
+                        self._native_api,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Replay> Loading<'_, E> {
         pub fn set_load_stage(&self, name: &str, done: u32, total: u32) -> Result<()> {
             self._engine.check()?;
             if (name).as_bytes().contains(&0) {

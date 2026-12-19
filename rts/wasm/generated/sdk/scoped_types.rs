@@ -18393,7 +18393,14 @@ pub mod loading {
         pub phase: u32,
         pub world_done: u32,
         pub world_total: u32,
+        pub elapsed_micros: u64,
     }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct RequestWorldDrawQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct RequestWorldDrawResult {}
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct SetLoadStageQuery {
         pub name: String,
@@ -18427,5 +18434,6 @@ pub mod loading {
         pub phase: u32,
         pub world_done: u32,
         pub world_total: u32,
+        pub elapsed_micros: u64,
     }
 }

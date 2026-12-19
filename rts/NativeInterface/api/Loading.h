@@ -35,6 +35,9 @@ struct GetLoadStateResult {
 	// The engine's steps building the world: worldDone of worldTotal.
 	uint32_t worldDone;
 	uint32_t worldTotal;
+	// Microseconds since this game began loading, on the engine's clock: a loading screen times
+	// its own parts by it (0 when no game is loading).
+	uint64_t elapsedMicros;
 };
 
 struct SetLoadStageQuery {
@@ -60,6 +63,14 @@ struct GetLoadStageResult {
 	uint32_t total;
 };
 
+struct RequestWorldDrawQuery {
+	uint8_t _unused;
+};
+
+struct RequestWorldDrawResult {
+	const Error* error;
+};
+
 struct LoadingApi {
 	// Where loading stands: its phase and the engine's world steps.
 	void (*GetLoadState)(const GetLoadStateQuery* query, GetLoadStateResult* result);
@@ -68,6 +79,11 @@ struct LoadingApi {
 	void (*SetLoadStage)(const SetLoadStageQuery* query, SetLoadStageResult* result);
 	// A named stage's count as last reported.
 	void (*GetLoadStage)(const GetLoadStageQuery* query, GetLoadStageResult* result);
+	// While the game prepares (LOADING_PHASE_PREPARING): draw the world at the end of this loading
+	// frame, hidden under the loading screen, for a module's warm-up draws. A loading frame nobody
+	// asks this of draws the loading screen alone, so what a first draw would make is made in
+	// LoadFrame first, at the game's pace.
+	void (*RequestWorldDraw)(const RequestWorldDrawQuery* query, RequestWorldDrawResult* result);
 };
 
 extern const LoadingApi LOADING_API;

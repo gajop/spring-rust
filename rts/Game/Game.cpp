@@ -606,7 +606,7 @@ void CGame::DrawLoadingScreen()
 {
 	if (loadingScreen == nullptr || loading::GetPhase() == loading::Phase::Started)
 		return;
-	// The world drawn this frame warms what the match will draw first; the loading screen covers it.
+	// The world, when a module asked for it this frame (its warm-up draws), is under the screen.
 	loadingScreen->Update();
 	ClearScreen();
 	CLoadScreen::DrawWasmIntro(*loadingScreen);
@@ -2060,7 +2060,12 @@ bool CGame::Draw() {
 	// Bind per-drawFrame UBO
 	UniformConstants::GetInstance().Bind();
 
-	{
+	// Under the loading screen the world is drawn only when a module asks for it this frame (its
+	// warm-up draws, RequestWorldDraw); the other loading frames draw the loading screen alone.
+	const bool drawWorld = loadingScreen == nullptr || loading::GetPhase() == loading::Phase::Started ||
+		loading::TakeWorldDrawRequest();
+
+	if (drawWorld) {
 		SCOPED_TIMER("Draw::DrawGenesis");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Genesis);
 		eventHandler.DrawGenesis();
@@ -2108,7 +2113,7 @@ bool CGame::Draw() {
 
 	//FIXME move both to UpdateUnsynced?
 	CTeamHighlight::Enable(spring_tomsecs(currentTimePreDraw));
-	{
+	if (drawWorld) {
 		minimap->Update();
 
 		// note: neither this call nor DrawWorld can be made conditional on minimap->GetMaximized()
@@ -2137,7 +2142,7 @@ bool CGame::Draw() {
 		worldDrawer.ResetMVPMatrices();
 	}
 
-	{
+	if (drawWorld) {
 		SCOPED_TIMER("Draw::Screen");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Screen);
 		SCOPED_GL_DEBUGGROUP("Draw::Screen");

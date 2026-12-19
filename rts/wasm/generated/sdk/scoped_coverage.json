@@ -499,6 +499,7 @@
   "lights.UpdateModelLight": "generated",
   "loading.GetLoadStage": "generated",
   "loading.GetLoadState": "generated",
+  "loading.RequestWorldDraw": "generated",
   "loading.SetLoadStage": "generated",
   "los.GetPositionLosState": "generated",
   "los.GetRadarErrorParams": "generated",

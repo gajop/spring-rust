@@ -3776,9 +3776,9 @@ pub mod loading {
         Int3, Int32Array, Int32Result, LoadingPhase, MapRenderingParams, NativeCommand,
         NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult,
         NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool,
-        ProjectileTargetRef, ResourcePack, RgbColor, SetLoadStageQuery,
-        SetLoadStageResult, SetSeedQuery, SetSeedResult, SoundEffectParams, StringArray,
-        StringResult, SunLightingParams, UInt32Array, UInt32Result, UnitCostOverrides,
-        UnitHealthValue, UnitTargetRef, WaterParams,
+        ProjectileTargetRef, RequestWorldDrawQuery, RequestWorldDrawResult, ResourcePack,
+        RgbColor, SetLoadStageQuery, SetLoadStageResult, SetSeedQuery, SetSeedResult,
+        SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array,
+        UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
     };
 }

@@ -54,7 +54,7 @@ wasm_trap_t* Core_loading_get_load_state(void* environment, wasmtime_caller_t* c
     if (!EnsureMemory(state, caller, memoryError))
         return Trap(memoryError);
     const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
-    if (!state->memory.Contains(output, 12u)) {
+    if (!state->memory.Contains(output, 24u)) {
         slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
         return nullptr;
     }
@@ -68,16 +68,43 @@ wasm_trap_t* Core_loading_get_load_state(void* environment, wasmtime_caller_t* c
         slots[0].i32 = errorCode;
         return nullptr;
     }
-    std::array<std::uint8_t, 12> wire{};
+    std::array<std::uint8_t, 24> wire{};
     WireWriter writer(wire);
     if (!writer.U32(result.phase)) return Trap("generated Core wire overflow");
     if (!writer.U32(result.worldDone)) return Trap("generated Core wire overflow");
     if (!writer.U32(result.worldTotal)) return Trap("generated Core wire overflow");
-    if (!writer.Finish(4u))
+    if (!writer.U64(result.elapsedMicros)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(8u))
         return Trap("generated Core wire layout mismatch for GetLoadState");
     if (!state->memory.Write(output, wire.data(), wire.size()))
         return Trap("generated Core output range changed unexpectedly");
     slots[0].i32 = 0;
+    return nullptr;
+}
+
+wasm_trap_t* Core_loading_request_world_draw(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->loading == nullptr ||
+        state->native->loading->RequestWorldDraw == nullptr)
+        return Trap("RequestWorldDraw generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("RequestWorldDraw generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("RequestWorldDraw generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    RequestWorldDrawQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    RequestWorldDrawResult result{};
+    state->native->loading->RequestWorldDraw(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i32 = errorCode;
     return nullptr;
 }
 
@@ -97,10 +124,17 @@ bool RegisterGeneratedImports_loading(wasmtime_linker_t* linker, HostState* stat
                 MakeFuncType(params, 2, results, 1), Core_loading_get_load_state, state, error))
             return false;
     }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:loading", "request-world-draw",
+                MakeFuncType(params, 1, results, 1), Core_loading_request_world_draw, state, error))
+            return false;
+    }
 
     return true;
 }
 
-static_assert(1 >= 0, "generated Core Wasm callback count");
+static_assert(2 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

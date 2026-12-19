@@ -26,6 +26,9 @@ namespace loading {
 	void SetPhase(Phase phase);
 	Phase GetPhase();
 
+	// Microseconds since Begin, 0 before any.
+	std::uint64_t ElapsedMicros();
+
 	// The engine's steps building the world: `done` of `total`.
 	void SetWorldStep(std::uint32_t done, std::uint32_t total);
 	void GetWorldStep(std::uint32_t& done, std::uint32_t& total);
@@ -33,4 +36,9 @@ namespace loading {
 	// A named count of work done; `total` 0 is a stage whose size is not known yet.
 	void SetStage(std::string_view name, std::uint32_t done, std::uint32_t total);
 	bool GetStage(std::string_view name, std::uint32_t& done, std::uint32_t& total);
+
+	// A module asks for the world to be drawn, hidden under the loading screen, at the end of this
+	// loading frame (its warm-up draws); the engine takes the request when it draws.
+	void RequestWorldDraw();
+	bool TakeWorldDrawRequest();
 }

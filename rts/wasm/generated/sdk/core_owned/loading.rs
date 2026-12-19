@@ -32,6 +32,16 @@
             pub phase: u32,
             pub world_done: u32,
             pub world_total: u32,
+            pub elapsed_micros: u64,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct RequestWorldDrawQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct RequestWorldDrawResult {
         }
 
         #[derive(Debug, Clone, PartialEq, Default)]
@@ -59,6 +69,7 @@
             pub phase: u32,
             pub world_done: u32,
             pub world_total: u32,
+            pub elapsed_micros: u64,
         }
 
         #[inline]
@@ -80,8 +91,15 @@
             Ok(GetLoadStateValue {
                 phase: value.0,
                 world_done: value.1,
-                world_total: value.2
+                world_total: value.2,
+                elapsed_micros: value.3
             })
+        }
+
+        #[inline]
+        pub fn request_world_draw(unused: u8) -> Result<()> {
+            crate::generated::loading::request_world_draw(unused)?;
+            Ok(())
         }
 
         #[inline]
