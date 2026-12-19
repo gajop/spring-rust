@@ -28,9 +28,10 @@ pub const MAX_BYTES: usize = 1024 * 1024;
 pub const MAX_DELAY_TICKS: u32 = 300;
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_JOBS: usize = 256;
-/// Native job threads at most, within the host's budget (the cores its own pool leaves).
+/// Native job threads at most, within the host's budget (the cores its own pool leaves): more
+/// slowed the engine's own stages beside a movement step worked out ahead (2,000-ship fight).
 #[cfg(not(target_arch = "wasm32"))]
-const MAX_THREADS: usize = 8;
+const MAX_THREADS: usize = 4;
 #[cfg(not(target_arch = "wasm32"))]
 const MAX_BATCH_BYTES: usize = 16 * MAX_BYTES;
 
