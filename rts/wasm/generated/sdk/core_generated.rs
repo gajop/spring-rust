@@ -27296,8 +27296,23 @@ pub mod object_rendering {
     pub mod raw {
         #[link(wasm_import_module = "spring:object-rendering")]
         unsafe extern "C" {
+            #[link_name = "apply-template"]
+            pub safe fn core_apply_template(p0: i32, p1: i32, p2: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
+            #[link_name = "create-template"]
+            pub safe fn core_create_template(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
             #[link_name = "delete-material"]
             pub safe fn core_delete_material(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
+            #[link_name = "delete-template"]
+            pub safe fn core_delete_template(p0: i32) -> i64;
         }
         #[link(wasm_import_module = "spring:object-rendering")]
         unsafe extern "C" {
@@ -27342,6 +27357,46 @@ pub mod object_rendering {
     }
 
     #[inline]
+    pub fn apply_template(object_type: i32, object_id: i32, template_id: i32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_apply_template(object_type, object_id, template_id) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (object_type, object_id, template_id);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn create_template(object_type: i32) -> Result<i32> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_create_template(object_type) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            Ok(packed as u32 as i32)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (object_type,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
     pub fn delete_material(material_handle: u32) -> Result<bool> {
         #[cfg(target_arch = "wasm32")]
         {
@@ -27359,6 +27414,28 @@ pub mod object_rendering {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (material_handle,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn delete_template(template_id: i32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_delete_template(template_id) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (template_id,);
             Err(unreachable!())
         }
     }

@@ -45951,6 +45951,35 @@ pub(crate) mod object_rendering {
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
     use super::{Inputs, check_error};
+    pub(crate) fn apply_template(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        object_type: ObjectRenderingObjectType,
+        object_id: i32,
+        template_id: i32,
+    ) -> Result<bool> {
+        let native_object_type = (object_type) as _;
+        let native_object_id = (object_id) as _;
+        let native_template_id = (template_id) as _;
+        let query = sys::ApplyObjectTemplateQuery {
+            objectType: native_object_type,
+            objectID: native_object_id,
+            templateID: native_template_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .ApplyTemplate
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn clear_deferred_material_uniform(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::ObjectRenderingApi>,
@@ -46054,6 +46083,31 @@ pub(crate) mod object_rendering {
         }
         Ok((result.materialHandle) as _)
     }
+    pub(crate) fn create_template(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        object_type: ObjectRenderingObjectType,
+    ) -> Result<i32> {
+        let native_object_type = (object_type) as _;
+        let query = sys::CreateObjectTemplateQuery {
+            objectType: native_object_type,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .CreateTemplate
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::CreateObjectTemplateResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.templateID) as _)
+    }
     pub(crate) fn delete_material(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::ObjectRenderingApi>,
@@ -46066,6 +46120,29 @@ pub(crate) mod object_rendering {
         let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let call = table
             .DeleteMaterial
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
+    pub(crate) fn delete_template(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        template_id: i32,
+    ) -> Result<bool> {
+        let native_template_id = (template_id) as _;
+        let query = sys::DeleteObjectTemplateQuery {
+            templateID: native_template_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DeleteTemplate
             .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
         unsafe {

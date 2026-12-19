@@ -12955,6 +12955,28 @@
     },
     {
       "module": "object_rendering",
+      "function": "ApplyTemplate",
+      "import_module": "spring:object-rendering",
+      "import_name": "apply-template",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
       "function": "ClearDeferredMaterialUniform",
       "import_module": "spring:object-rendering",
       "import_name": "clear-deferred-material-uniform",
@@ -13026,9 +13048,49 @@
     },
     {
       "module": "object_rendering",
+      "function": "CreateTemplate",
+      "import_module": "spring:object-rendering",
+      "import_name": "create-template",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
       "function": "DeleteMaterial",
       "import_module": "spring:object-rendering",
       "import_name": "delete-material",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
+      "function": "DeleteTemplate",
+      "import_module": "spring:object-rendering",
+      "import_name": "delete-template",
       "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
@@ -32509,7 +32571,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1234,
+  "automatic_count": 1237,
   "manual_count": 210,
   "unsupported_count": 17
 }

@@ -18182,6 +18182,7 @@ pub mod object_rendering {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum ObjectRenderingObjectType {
         ObjectRenderingFeature = 1,
+        ObjectRenderingTemplate = 2,
         ObjectRenderingUnit = 0,
     }
     #[repr(i32)]
@@ -18197,6 +18198,12 @@ pub mod object_rendering {
         ObjectRenderingUniformInt2 = 7,
         ObjectRenderingUniformInt3 = 8,
         ObjectRenderingUniformInt4 = 9,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct ApplyObjectTemplateQuery {
+        pub object_type: ObjectRenderingObjectType,
+        pub object_id: i32,
+        pub template_id: i32,
     }
     #[derive(Debug, Clone, PartialEq)]
     pub struct ClearObjectMaterialUniformQuery {
@@ -18215,9 +18222,21 @@ pub mod object_rendering {
     pub struct CreateObjectMaterialResult {
         pub material_handle: u32,
     }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct CreateObjectTemplateQuery {
+        pub object_type: ObjectRenderingObjectType,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct CreateObjectTemplateResult {
+        pub template_id: i32,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct DeleteObjectMaterialQuery {
         pub material_handle: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DeleteObjectTemplateQuery {
+        pub template_id: i32,
     }
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub struct GetObjectLODQuery {

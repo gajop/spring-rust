@@ -3739,13 +3739,15 @@ pub mod unit_rendering {
 }
 pub mod object_rendering {
     pub use spring_sdk_internal::generated::owned::object_rendering::{
-        AtmosphereParams, BoolResult, ClearObjectMaterialUniformQuery,
-        CollisionVolumeData, CommonErrorCode, CreateObjectMaterialQuery,
-        CreateObjectMaterialResult, DefRef, DeleteObjectMaterialQuery, Error, Float2,
-        Float2Result, Float3, Float3Array, Float3Result, Float4, Float4Result,
-        FloatArray, FloatResult, GetLODValue, GetObjectLODQuery, GetObjectLODResult,
-        GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult,
-        GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,
+        ApplyObjectTemplateQuery, AtmosphereParams, BoolResult,
+        ClearObjectMaterialUniformQuery, CollisionVolumeData, CommonErrorCode,
+        CreateObjectMaterialQuery, CreateObjectMaterialResult, CreateObjectTemplateQuery,
+        CreateObjectTemplateResult, DefRef, DeleteObjectMaterialQuery,
+        DeleteObjectTemplateQuery, Error, Float2, Float2Result, Float3, Float3Array,
+        Float3Result, Float4, Float4Result, FloatArray, FloatResult, GetLODValue,
+        GetObjectLODQuery, GetObjectLODResult, GiveOrderArrayToUnitArrayQuery,
+        GiveOrderArrayToUnitArrayResult, GiveOrderArrayToUnitQuery,
+        GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,
         GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2,
         Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand,
         NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult,

@@ -274,4 +274,51 @@ impl<'a> ObjectRendering<'a> {
         }
     }
 
+    pub fn create_template(&self, object_type: sys::ObjectRenderingObjectType) -> Result<i32, Error> {
+        unsafe {
+            let query = sys::CreateObjectTemplateQuery {
+                objectType: object_type,
+            };
+            let mut result = MaybeUninit::<sys::CreateObjectTemplateResult>::zeroed();
+            let func = self.api.CreateTemplate.expect("CreateTemplate function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.templateID
+            })
+        }
+    }
+
+    pub fn apply_template(&self, object_type: sys::ObjectRenderingObjectType, object_id: i32, template_id: i32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::ApplyObjectTemplateQuery {
+                objectType: object_type,
+                objectID: object_id,
+                templateID: template_id,
+            };
+            let mut result = MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+            let func = self.api.ApplyTemplate.expect("ApplyTemplate function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
+    pub fn delete_template(&self, template_id: i32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::DeleteObjectTemplateQuery {
+                templateID: template_id,
+            };
+            let mut result = MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+            let func = self.api.DeleteTemplate.expect("DeleteTemplate function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
 }

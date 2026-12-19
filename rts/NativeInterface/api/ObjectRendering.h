@@ -16,6 +16,10 @@ extern "C" {
 enum ObjectRenderingObjectType {
 	OBJECT_RENDERING_UNIT = 0,
 	OBJECT_RENDERING_FEATURE = 1,
+	// A template made by CreateTemplate (API 1.31+); objectID is its templateID. Every call
+	// that sets up an object's rendering sets up a template the same way, and ApplyTemplate
+	// copies it onto an object of the kind it was made for.
+	OBJECT_RENDERING_TEMPLATE = 2,
 };
 
 enum ObjectRenderingMaterialType {
@@ -170,6 +174,26 @@ struct ClearObjectMaterialUniformQuery {
 	const char* name;
 };
 
+struct CreateObjectTemplateQuery {
+	// The kind of object the template is for: OBJECT_RENDERING_UNIT or OBJECT_RENDERING_FEATURE.
+	ObjectRenderingObjectType objectType;
+};
+
+struct CreateObjectTemplateResult {
+	const Error* error;
+	int32_t templateID;
+};
+
+struct ApplyObjectTemplateQuery {
+	ObjectRenderingObjectType objectType;
+	int32_t objectID;
+	int32_t templateID;
+};
+
+struct DeleteObjectTemplateQuery {
+	int32_t templateID;
+};
+
 struct ObjectRenderingApi {
 	void (*GetLOD)(const GetObjectLODQuery* query, GetObjectLODResult* result);
 	void (*SetLODCount)(const SetObjectLODCountQuery* query, ObjectRenderingResult* result);
@@ -190,6 +214,14 @@ struct ObjectRenderingApi {
 	void (*CreateMaterial)(const CreateObjectMaterialQuery* query, CreateObjectMaterialResult* result);
 	void (*SetMaterialHandle)(const SetObjectMaterialHandleQuery* query, ObjectRenderingResult* result);
 	void (*DeleteMaterial)(const DeleteObjectMaterialQuery* query, ObjectRenderingResult* result);
+	// Rendering templates (API 1.31+; appended to preserve 1.30 ABI). A template holds what the
+	// calls above set on one object: level count, lengths and distances, last levels, piece lists,
+	// materials, display lists and per-object uniforms. Set it up once per kind of object, ahead
+	// of time, then ApplyTemplate gives each new object of that kind the same setup in one call,
+	// replacing what the object had. Templates are cleared with the material handles.
+	void (*CreateTemplate)(const CreateObjectTemplateQuery* query, CreateObjectTemplateResult* result);
+	void (*ApplyTemplate)(const ApplyObjectTemplateQuery* query, ObjectRenderingResult* result);
+	void (*DeleteTemplate)(const DeleteObjectTemplateQuery* query, ObjectRenderingResult* result);
 };
 
 extern const ObjectRenderingApi OBJECT_RENDERING_API;

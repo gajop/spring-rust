@@ -15,6 +15,7 @@
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum ObjectRenderingObjectType {
             ObjectRenderingFeature = 1,
+            ObjectRenderingTemplate = 2,
             ObjectRenderingUnit = 0,
         }
 
@@ -31,6 +32,13 @@
             ObjectRenderingUniformInt2 = 7,
             ObjectRenderingUniformInt3 = 8,
             ObjectRenderingUniformInt4 = 9,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct ApplyObjectTemplateQuery {
+            pub object_type: ObjectRenderingObjectType,
+            pub object_id: i32,
+            pub template_id: i32,
         }
 
         #[derive(Debug, Clone, PartialEq)]
@@ -53,9 +61,24 @@
             pub material_handle: u32,
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq)]
+        pub struct CreateObjectTemplateQuery {
+            pub object_type: ObjectRenderingObjectType,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct CreateObjectTemplateResult {
+            pub template_id: i32,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct DeleteObjectMaterialQuery {
             pub material_handle: u32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DeleteObjectTemplateQuery {
+            pub template_id: i32,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq)]
@@ -183,6 +206,12 @@
         }
 
         #[inline]
+        pub fn apply_template(object_type: ObjectRenderingObjectType, object_id: i32, template_id: i32) -> Result<bool> {
+            let value = crate::generated::object_rendering::apply_template(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, template_id)?;
+            Ok(value)
+        }
+
+        #[inline]
         pub fn clear_deferred_material_uniform(object_type: ObjectRenderingObjectType, object_id: i32, material_type: ObjectRenderingMaterialType, lod_level: u32, name: &str) -> Result<bool> {
             let mut __core_string_4_scratch = [0u8; 256];
             let __core_string_4_buf = match super::write_cstr(name, &mut __core_string_4_scratch) {
@@ -209,14 +238,26 @@
         }
 
         #[inline]
+        pub fn create_template(object_type: ObjectRenderingObjectType) -> Result<i32> {
+            let value = crate::generated::object_rendering::create_template(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 })?;
+            Ok(value)
+        }
+
+        #[inline]
         pub fn delete_material(material_handle: u32) -> Result<bool> {
             let value = crate::generated::object_rendering::delete_material(material_handle)?;
             Ok(value)
         }
 
         #[inline]
+        pub fn delete_template(template_id: i32) -> Result<bool> {
+            let value = crate::generated::object_rendering::delete_template(template_id)?;
+            Ok(value)
+        }
+
+        #[inline]
         pub fn get_lod(object_type: ObjectRenderingObjectType, object_id: i32) -> Result<GetLODValue> {
-            let value = crate::generated::object_rendering::get_lod(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id)?;
+            let value = crate::generated::object_rendering::get_lod(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id)?;
             Ok(GetLODValue {
                 lod_count: value.0,
                 current_lod: value.1
@@ -237,19 +278,19 @@
 
         #[inline]
         pub fn set_lod_count(object_type: ObjectRenderingObjectType, object_id: i32, lod_count: u32) -> Result<bool> {
-            let value = crate::generated::object_rendering::set_lod_count(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_count)?;
+            let value = crate::generated::object_rendering::set_lod_count(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_count)?;
             Ok(value)
         }
 
         #[inline]
         pub fn set_lod_distance(object_type: ObjectRenderingObjectType, object_id: i32, lod_level: u32, distance: f32) -> Result<bool> {
-            let value = crate::generated::object_rendering::set_lod_distance(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, distance)?;
+            let value = crate::generated::object_rendering::set_lod_distance(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, distance)?;
             Ok(value)
         }
 
         #[inline]
         pub fn set_lod_length(object_type: ObjectRenderingObjectType, object_id: i32, lod_level: u32, length: f32) -> Result<bool> {
-            let value = crate::generated::object_rendering::set_lod_length(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, length)?;
+            let value = crate::generated::object_rendering::set_lod_length(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, length)?;
             Ok(value)
         }
 
@@ -261,25 +302,25 @@
 
         #[inline]
         pub fn set_material_display_lists(object_type: ObjectRenderingObjectType, object_id: i32, lod_level: u32, material_type: ObjectRenderingMaterialType, pre_list: u32, post_list: u32) -> Result<bool> {
-            let value = crate::generated::object_rendering::set_material_display_lists(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, match material_type { ObjectRenderingMaterialType::ObjectRenderingAlpha => 0i32, ObjectRenderingMaterialType::ObjectRenderingAlphaReflect => 2i32, ObjectRenderingMaterialType::ObjectRenderingOpaque => 1i32, ObjectRenderingMaterialType::ObjectRenderingOpaqueReflect => 3i32, ObjectRenderingMaterialType::ObjectRenderingShadow => 4i32 }, pre_list, post_list)?;
+            let value = crate::generated::object_rendering::set_material_display_lists(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, match material_type { ObjectRenderingMaterialType::ObjectRenderingAlpha => 0i32, ObjectRenderingMaterialType::ObjectRenderingAlphaReflect => 2i32, ObjectRenderingMaterialType::ObjectRenderingOpaque => 1i32, ObjectRenderingMaterialType::ObjectRenderingOpaqueReflect => 3i32, ObjectRenderingMaterialType::ObjectRenderingShadow => 4i32 }, pre_list, post_list)?;
             Ok(value)
         }
 
         #[inline]
         pub fn set_material_handle(object_type: ObjectRenderingObjectType, object_id: i32, lod_level: u32, material_type: ObjectRenderingMaterialType, material_handle: u32) -> Result<bool> {
-            let value = crate::generated::object_rendering::set_material_handle(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, match material_type { ObjectRenderingMaterialType::ObjectRenderingAlpha => 0i32, ObjectRenderingMaterialType::ObjectRenderingAlphaReflect => 2i32, ObjectRenderingMaterialType::ObjectRenderingOpaque => 1i32, ObjectRenderingMaterialType::ObjectRenderingOpaqueReflect => 3i32, ObjectRenderingMaterialType::ObjectRenderingShadow => 4i32 }, material_handle)?;
+            let value = crate::generated::object_rendering::set_material_handle(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, match material_type { ObjectRenderingMaterialType::ObjectRenderingAlpha => 0i32, ObjectRenderingMaterialType::ObjectRenderingAlphaReflect => 2i32, ObjectRenderingMaterialType::ObjectRenderingOpaque => 1i32, ObjectRenderingMaterialType::ObjectRenderingOpaqueReflect => 3i32, ObjectRenderingMaterialType::ObjectRenderingShadow => 4i32 }, material_handle)?;
             Ok(value)
         }
 
         #[inline]
         pub fn set_material_last_lod(object_type: ObjectRenderingObjectType, object_id: i32, material_type: ObjectRenderingMaterialType, lod_level: u32) -> Result<bool> {
-            let value = crate::generated::object_rendering::set_material_last_lod(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, match material_type { ObjectRenderingMaterialType::ObjectRenderingAlpha => 0i32, ObjectRenderingMaterialType::ObjectRenderingAlphaReflect => 2i32, ObjectRenderingMaterialType::ObjectRenderingOpaque => 1i32, ObjectRenderingMaterialType::ObjectRenderingOpaqueReflect => 3i32, ObjectRenderingMaterialType::ObjectRenderingShadow => 4i32 }, lod_level)?;
+            let value = crate::generated::object_rendering::set_material_last_lod(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, match material_type { ObjectRenderingMaterialType::ObjectRenderingAlpha => 0i32, ObjectRenderingMaterialType::ObjectRenderingAlphaReflect => 2i32, ObjectRenderingMaterialType::ObjectRenderingOpaque => 1i32, ObjectRenderingMaterialType::ObjectRenderingOpaqueReflect => 3i32, ObjectRenderingMaterialType::ObjectRenderingShadow => 4i32 }, lod_level)?;
             Ok(value)
         }
 
         #[inline]
         pub fn set_piece_list(object_type: ObjectRenderingObjectType, object_id: i32, lod_level: u32, piece: u32, display_list: u32) -> Result<bool> {
-            let value = crate::generated::object_rendering::set_piece_list(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, piece, display_list)?;
+            let value = crate::generated::object_rendering::set_piece_list(match object_type { ObjectRenderingObjectType::ObjectRenderingFeature => 1i32, ObjectRenderingObjectType::ObjectRenderingTemplate => 2i32, ObjectRenderingObjectType::ObjectRenderingUnit => 0i32 }, object_id, lod_level, piece, display_list)?;
             Ok(value)
         }
 

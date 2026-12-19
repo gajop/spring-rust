@@ -30811,6 +30811,60 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "object_rendering.CreateTemplate": {
+      "level": "exempt",
+      "reason": "Native/Wasm only: makes an empty rendering template for one kind of object, set up through the same ObjectRendering calls as an object (objectType TEMPLATE). Lua has no counterpart; template IDs are session-local engine tokens and cannot be compared across separate Lua and Wasm processes.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.ApplyTemplate": {
+      "level": "exempt",
+      "reason": "Copies a template made by CreateTemplate onto an object in one call: level count, lengths, last levels, piece lists, material references, display lists and per-object uniforms, as the individual SetLODCount/SetPieceList/SetMaterialHandle/uniform calls would. Lua sets each object up call by call and has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.DeleteTemplate": {
+      "level": "exempt",
+      "reason": "Releases a template made by CreateTemplate and its uniforms in the material bins it used; objects it was applied to keep their copies. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "object_rendering.SetMaterial": {
       "level": "untested",
       "grandfathered": true,
