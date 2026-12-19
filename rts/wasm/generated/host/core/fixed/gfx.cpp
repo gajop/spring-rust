@@ -4367,6 +4367,54 @@ wasm_trap_t* Core_gfx_shade_model(void* environment, wasmtime_caller_t* caller,
     return nullptr;
 }
 
+wasm_trap_t* Core_gfx_shader_state(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->gfx == nullptr ||
+        state->native->gfx->ShaderState == nullptr)
+        return Trap("ShaderState generated Core binding is unavailable");
+    if (3 != 0 && (slots == nullptr || slotCount != 3))
+        return Trap("ShaderState generated Core ABI signature mismatch");
+    if (3 == 0 && slotCount != 0)
+        return Trap("ShaderState generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    ImportGuard guard(state, 4u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[2].i32);
+    if (!state->memory.Contains(output, 8u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    GfxShaderStateQuery query{};
+    query.shaderID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.shaderID)>>>(slots[0].i32);
+    query.wait = slots[1].i32 != 0;
+    GfxShaderStateResult result{};
+    state->native->gfx->ShaderState(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) {
+        slots[0].i32 = errorCode;
+        return nullptr;
+    }
+    std::array<std::uint8_t, 8> wire{};
+    WireWriter writer(wire);
+    if (!writer.Bool(result.done)) return Trap("generated Core wire overflow");
+    if (!writer.Bool(result.linked)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u))
+        return Trap("generated Core wire layout mismatch for ShaderState");
+    if (!state->memory.Write(output, wire.data(), wire.size()))
+        return Trap("generated Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* Core_gfx_slave_mini_map(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -6361,6 +6409,13 @@ bool RegisterGeneratedImports_gfx(wasmtime_linker_t* linker, HostState* state, s
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:gfx", "shader-state",
+                MakeFuncType(params, 3, results, 1), Core_gfx_shader_state, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGenerated(linker, "spring:gfx", "slave-mini-map",
@@ -6588,6 +6643,6 @@ bool RegisterGeneratedImports_gfx(wasmtime_linker_t* linker, HostState* state, s
     return true;
 }
 
-static_assert(167 >= 0, "generated Core Wasm callback count");
+static_assert(168 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

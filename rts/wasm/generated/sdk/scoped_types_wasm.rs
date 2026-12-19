@@ -1596,7 +1596,8 @@ pub mod gfx {
         GfxReadbackCopyQuery, GfxReadbackReadQuery, GfxRectQuery,
         GfxRenderToTextureQuery, GfxRotateQuery, GfxRunQueryQuery, GfxSaveImageOptions,
         GfxSaveImageQuery, GfxScaleQuery, GfxScissorQuery, GfxShadeModelQuery,
-        GfxShaderQuery, GfxShadowMapParamsResult, GfxShapeQuery, GfxStencilFuncQuery,
+        GfxShaderQuery, GfxShaderStateQuery, GfxShaderStateResult,
+        GfxShadowMapParamsResult, GfxShapeQuery, GfxStencilFuncQuery,
         GfxStencilFuncSeparateQuery, GfxStencilMaskQuery, GfxStencilMaskSeparateQuery,
         GfxStencilOpQuery, GfxStencilOpSeparateQuery, GfxStencilTestQuery,
         GfxStringQuery, GfxStringResult, GfxSubroutineIndexQuery,
@@ -1625,9 +1626,9 @@ pub mod gfx {
         NextFloatResult, NextIntQuery, NextIntResult, NextIntUpToQuery,
         NextIntUpToResult, NumberOrBool, ProjectileTargetRef, RawBindFBOValue,
         ReadPixelsValue, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult,
-        SoundEffectParams, StringArray, StringResult, SunLightingParams,
-        TextureInfoValue, TexturePreloadStateValue, UInt32Array, UInt32Result,
-        UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
+        ShaderStateValue, SoundEffectParams, StartShaderValue, StringArray, StringResult,
+        SunLightingParams, TextureInfoValue, TexturePreloadStateValue, UInt32Array,
+        UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
     };
 }
 pub mod lights {

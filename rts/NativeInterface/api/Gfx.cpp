@@ -153,6 +153,12 @@ struct NativeShaderProgram {
 	GLuint id = 0;
 	std::vector<NativeShaderObject> objects;
 	bool menuOwned = CalledByMenuModule();
+	// Started with StartShader: compiled and linked, but its status not asked yet (the driver may
+	// still be compiling it on its own threads).
+	bool pending = false;
+	// It failed when finished: the driver's log, given again by each ShaderState.
+	bool failed = false;
+	std::string log;
 };
 
 struct NativeRBO {
@@ -285,14 +291,16 @@ extern "C" bool GetNativeGfxDisplayList(uint32_t id, uint32_t* glID)
 	return true;
 }
 
+static NativeShaderProgram* FindShader(uint32_t shaderID);
+
 extern "C" bool GetNativeGfxShaderProgram(uint32_t id, uint32_t* glID)
 {
-	const auto it = nativeShaders.find(id);
-	if (it == nativeShaders.end())
+	NativeShaderProgram* const shader = FindShader(id);
+	if (shader == nullptr)
 		return false;
 
 	if (glID != nullptr)
-		*glID = it->second.id;
+		*glID = shader->id;
 	return true;
 }
 static thread_local std::vector<GfxAtlasTextureEntry> atlasTextureEntries;
@@ -330,7 +338,7 @@ static const char* UniformTypeString(GLenum type)
 	}
 }
 
-static GLuint CompileShaderObject(const char* definitions, const char* source, GLenum type, bool* success)
+static GLuint CompileShaderObject(const char* definitions, const char* source, GLenum type, bool* success, bool deferStatus = false)
 {
 	*success = true;
 
@@ -372,6 +380,10 @@ static GLuint CompileShaderObject(const char* definitions, const char* source, G
 	const GLchar* sourcePointer = shaderSource.c_str();
 	glShaderSource(obj, 1, &sourcePointer, nullptr);
 	glCompileShader(obj);
+
+	// Asking the status waits for the compile; a background program asks when it is finished.
+	if (deferStatus)
+		return obj;
 
 	GLint status = GL_FALSE;
 	glGetShaderiv(obj, GL_COMPILE_STATUS, &status);
@@ -1311,7 +1323,25 @@ static void PopDebugGroup(const GfxEmptyQuery*, GfxEmptyResult* result)
 	glPopDebugGroup();
 }
 
-static void CreateShader(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result)
+// The driver compiles programs on its own threads (GL_KHR_parallel_shader_compile, or its ARB
+// form): a program started in the background is then asked for its status only when finished.
+static bool ParallelShaderCompile()
+{
+	static const bool available = [] {
+		if (GLAD_GL_KHR_parallel_shader_compile && IS_GL_FUNCTION_AVAILABLE(glMaxShaderCompilerThreadsKHR)) {
+			glMaxShaderCompilerThreadsKHR(0xFFFFFFFFu); // as many threads as the driver likes
+			return true;
+		}
+		if (GLAD_GL_ARB_parallel_shader_compile && IS_GL_FUNCTION_AVAILABLE(glMaxShaderCompilerThreadsARB)) {
+			glMaxShaderCompilerThreadsARB(0xFFFFFFFFu);
+			return true;
+		}
+		return false;
+	}();
+	return available;
+}
+
+static void BuildShader(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result, bool background)
 {
 	result->error = nullptr;
 	result->shaderID = 0;
@@ -1345,7 +1375,7 @@ static void CreateShader(const GfxCreateShaderQuery* query, GfxCreateShaderResul
 	};
 
 	for (const auto& stage: stages) {
-		const GLuint objectID = CompileShaderObject(definitions, query->*(stage.source), stage.type, &success);
+		const GLuint objectID = CompileShaderObject(definitions, query->*(stage.source), stage.type, &success, background);
 		if (!success) {
 			DeleteShaderProgram(program);
 			result->error = &OPERATION_FAILED_ERROR;
@@ -1374,6 +1404,16 @@ static void CreateShader(const GfxCreateShaderQuery* query, GfxCreateShaderResul
 		glProgramParameteriEXT(program.id, GL_GEOMETRY_VERTICES_OUT_EXT, query->options.geoOutputVerts);
 
 	glLinkProgram(program.id);
+
+	if (background) {
+		program.pending = true;
+		const uint32_t shaderID = ++nativeShaderCounter;
+		result->shaderID = shaderID;
+		result->glProgramID = program.id;
+		nativeShaders[shaderID] = std::move(program);
+		return;
+	}
+
 	GLint linkStatus = GL_FALSE;
 	glGetProgramiv(program.id, GL_LINK_STATUS, &linkStatus);
 
@@ -1409,6 +1449,85 @@ static void CreateShader(const GfxCreateShaderQuery* query, GfxCreateShaderResul
 	nativeShaders[shaderID] = std::move(program);
 }
 
+static void CreateShader(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result)
+{
+	BuildShader(query, result, false);
+}
+
+static void StartShader(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result)
+{
+	BuildShader(query, result, ParallelShaderCompile());
+}
+
+// A background program's status, asked once the driver is done with it (asking waits for it).
+// Failed: its objects deleted, the log kept for ShaderState and GetShaderLog.
+static void FinishShader(NativeShaderProgram& program)
+{
+	if (!program.pending)
+		return;
+	program.pending = false;
+
+	GLchar log[4096] = { 0 };
+	GLsizei logSize = 0;
+	for (const NativeShaderObject& object: program.objects) {
+		GLint status = GL_FALSE;
+		glGetShaderiv(object.id, GL_COMPILE_STATUS, &status);
+		if (status == GL_TRUE)
+			continue;
+		glGetShaderInfoLog(object.id, sizeof(log), &logSize, log);
+		program.log = log[0] != '\0' ? log : "Shader compile failed without an info log";
+		program.failed = true;
+		break;
+	}
+	if (!program.failed) {
+		GLint linkStatus = GL_FALSE;
+		glGetProgramiv(program.id, GL_LINK_STATUS, &linkStatus);
+		if (linkStatus != GL_TRUE) {
+			glGetProgramInfoLog(program.id, sizeof(log), &logSize, log);
+			program.log = log;
+			program.failed = true;
+		}
+	}
+	if (program.failed)
+		DeleteShaderProgram(program);
+}
+
+// A program to use: one started in the background finished first, which waits for the driver
+// when it is still compiling. Null when unknown or failed.
+static NativeShaderProgram* FindShader(uint32_t shaderID)
+{
+	const auto it = nativeShaders.find(shaderID);
+	if (it == nativeShaders.end())
+		return nullptr;
+	FinishShader(it->second);
+	return it->second.failed ? nullptr : &it->second;
+}
+
+static void ShaderState(const GfxShaderStateQuery* query, GfxShaderStateResult* result)
+{
+	result->error = nullptr;
+	result->done = false;
+	result->linked = false;
+
+	const auto it = nativeShaders.find(query->shaderID);
+	if (it == nativeShaders.end()) {
+		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+	NativeShaderProgram& program = it->second;
+	if (program.pending && !query->wait) {
+		GLint complete = GL_TRUE;
+		glGetProgramiv(program.id, GL_COMPLETION_STATUS_KHR, &complete);
+		if (complete != GL_TRUE)
+			return;
+	}
+	FinishShader(program);
+	result->done = true;
+	result->linked = !program.failed;
+	if (program.failed)
+		nativeShaderLog = program.log;
+}
+
 static void DeleteShader(const GfxShaderQuery* query, GfxBoolResult* result)
 {
 	result->error = nullptr;
@@ -1440,11 +1559,11 @@ static void UseShader(const GfxShaderQuery* query, GfxUseShaderResult* result)
 		return;
 	}
 
-	const auto it = nativeShaders.find(query->shaderID);
-	if (it == nativeShaders.end())
+	NativeShaderProgram* const shader = FindShader(query->shaderID);
+	if (shader == nullptr)
 		return;
 
-	glUseProgram(it->second.id);
+	glUseProgram(shader->id);
 	activeNativeShader = query->shaderID;
 	result->linked = true;
 }
@@ -1464,13 +1583,13 @@ static void ActiveShader(const GfxActiveShaderQuery* query, GfxEmptyResult* resu
 
 	GLuint programID = 0;
 	if (query->shaderID != 0) {
-		const auto it = nativeShaders.find(query->shaderID);
-		if (it == nativeShaders.end()) {
+		NativeShaderProgram* const shader = FindShader(query->shaderID);
+		if (shader == nullptr) {
 			result->error = &NOT_FOUND_ERROR;
 			return;
 		}
 
-		programID = it->second.id;
+		programID = shader->id;
 	}
 
 	glUseProgram(programID);
@@ -1503,13 +1622,13 @@ static void GetUniformLocation(const GfxUniformLocationQuery* query, GfxUniformL
 		return;
 	}
 
-	const auto it = nativeShaders.find(query->shaderID);
-	if (it == nativeShaders.end()) {
+	NativeShaderProgram* const shader = FindShader(query->shaderID);
+	if (shader == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
 
-	result->location = glGetUniformLocation(it->second.id, query->name);
+	result->location = glGetUniformLocation(shader->id, query->name);
 }
 
 static void GetActiveUniforms(const GfxShaderQuery* query, GfxActiveUniformsResult* result)
@@ -1521,14 +1640,14 @@ static void GetActiveUniforms(const GfxShaderQuery* query, GfxActiveUniformsResu
 	activeUniformNames.clear();
 	activeUniformTypes.clear();
 
-	const auto it = nativeShaders.find(query->shaderID);
-	if (it == nativeShaders.end()) {
+	NativeShaderProgram* const shader = FindShader(query->shaderID);
+	if (shader == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
 
 	GLint numUniforms = 0;
-	glGetProgramiv(it->second.id, GL_ACTIVE_UNIFORMS, &numUniforms);
+	glGetProgramiv(shader->id, GL_ACTIVE_UNIFORMS, &numUniforms);
 	activeUniformEntries.reserve(numUniforms);
 	activeUniformNames.reserve(numUniforms);
 	activeUniformTypes.reserve(numUniforms);
@@ -1539,7 +1658,7 @@ static void GetActiveUniforms(const GfxShaderQuery* query, GfxActiveUniformsResu
 		GLint size = 0;
 		GLenum type = 0;
 		std::fill(nameBuffer.begin(), nameBuffer.end(), 0);
-		glGetActiveUniform(it->second.id, i, nameBuffer.size() - 1, &uniformLen, &size, &type, nameBuffer.data());
+		glGetActiveUniform(shader->id, i, nameBuffer.size() - 1, &uniformLen, &size, &type, nameBuffer.data());
 
 		if (std::strncmp(nameBuffer.data(), "gl_", 3) == 0)
 			continue;
@@ -1556,7 +1675,7 @@ static void GetActiveUniforms(const GfxShaderQuery* query, GfxActiveUniformsResu
 			type,
 			static_cast<int32_t>(name.size()),
 			size,
-			glGetUniformLocation(it->second.id, name.c_str()),
+			glGetUniformLocation(shader->id, name.c_str()),
 		});
 	}
 
@@ -1653,13 +1772,13 @@ static void GetSubroutineIndex(const GfxSubroutineIndexQuery* query, GfxSubrouti
 		return;
 	}
 
-	const auto it = nativeShaders.find(query->shaderID);
-	if (it == nativeShaders.end()) {
+	NativeShaderProgram* const shader = FindShader(query->shaderID);
+	if (shader == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
 
-	result->index = glGetSubroutineIndex(it->second.id, query->shaderType, query->name);
+	result->index = glGetSubroutineIndex(shader->id, query->shaderType, query->name);
 	result->success = true;
 }
 
@@ -1679,13 +1798,13 @@ static void SetGeometryShaderParameter(const GfxGeometryShaderParameterQuery* qu
 	if (!IS_GL_FUNCTION_AVAILABLE(glProgramParameteriEXT))
 		return;
 
-	const auto it = nativeShaders.find(query->shaderID);
-	if (it == nativeShaders.end()) {
+	NativeShaderProgram* const shader = FindShader(query->shaderID);
+	if (shader == nullptr) {
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
 
-	glProgramParameteriEXT(it->second.id, query->param, query->value);
+	glProgramParameteriEXT(shader->id, query->param, query->value);
 }
 
 static void SetTesselationShaderParameter(const GfxTesselationShaderParameterQuery* query, GfxEmptyResult* result)
@@ -6310,6 +6429,8 @@ const GfxApi GFX_API = {
 	.PushDebugGroup = ProfiledHostCall<PushDebugGroup>(),
 	.PopDebugGroup = ProfiledHostCall<PopDebugGroup>(),
 	.CreateShader = ProfiledHostCall<CreateShader>(),
+	.StartShader = ProfiledHostCall<StartShader>(),
+	.ShaderState = ProfiledHostCall<ShaderState>(),
 	.DeleteShader = ProfiledHostCall<DeleteShader>(),
 	.UseShader = ProfiledHostCall<UseShader>(),
 	.ActiveShader = ProfiledHostCall<ActiveShader>(),

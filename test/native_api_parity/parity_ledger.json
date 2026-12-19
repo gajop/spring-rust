@@ -31087,11 +31087,51 @@
       ],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "gfx.StartShader": {
+      "level": "exempt",
+      "reason": "CreateShader compiled on the driver's threads (GL_KHR_parallel_shader_compile), for programs asked for ahead while loading. Lua's gl.CreateShader has no background form to compare with.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "gfx.ShaderState": {
+      "level": "exempt",
+      "reason": "Whether a program from StartShader is done, and linked. Lua's gl.CreateShader has no background form to compare with.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 34
+    "exempt": 36
   }
 }

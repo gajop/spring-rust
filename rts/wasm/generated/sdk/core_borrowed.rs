@@ -2038,6 +2038,11 @@ pub mod borrowed {
             }
             #[link(wasm_import_module = "spring:gfx")]
             unsafe extern "C" {
+                #[link_name = "start-shader"]
+                pub safe fn start_shader(arg0: i32, arg1: i32) -> i32;
+            }
+            #[link(wasm_import_module = "spring:gfx")]
+            unsafe extern "C" {
                 #[link_name = "text"]
                 pub safe fn text(arg0: f32, arg1: f32, arg2: f32, arg3: i32) -> i32;
             }
@@ -3030,6 +3035,42 @@ pub mod borrowed {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let _ = (object_id, values, offset);
+                Err(unreachable!())
+            }
+        }
+
+        #[inline]
+        pub fn start_shader(definitions: &core::ffi::CStr, vertex: &core::ffi::CStr, tcs: &core::ffi::CStr, tes: &core::ffi::CStr, geometry: &core::ffi::CStr, fragment: &core::ffi::CStr, compute: &core::ffi::CStr, options: &[u8; 24]) -> Result<[u8; 8]> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut output = [0u8; 8];
+            let mut descriptor = [0u8; 80];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(definitions.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let (core_ptr, core_len) = crate::wasm_slice_parts(vertex.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let (core_ptr, core_len) = crate::wasm_slice_parts(tcs.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let (core_ptr, core_len) = crate::wasm_slice_parts(tes.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let (core_ptr, core_len) = crate::wasm_slice_parts(geometry.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let (core_ptr, core_len) = crate::wasm_slice_parts(fragment.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let (core_ptr, core_len) = crate::wasm_slice_parts(compute.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            debug_assert_eq!(options.len(), 24usize);
+            if !super::__core_borrowed_wire::put_fixed(&mut descriptor, &mut cursor, options, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let status = raw::start_shader(descriptor_ptr, crate::wasm_output_ptr(&mut output)?);
+            if status != 0 { return Err(ApiError::new(status)); }
+            Ok(output)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (definitions, vertex, tcs, tes, geometry, fragment, compute, options);
                 Err(unreachable!())
             }
         }
@@ -6556,5 +6597,5 @@ pub mod borrowed {
     }
 
 #[doc(hidden)]
-    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 226;
+    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 227;
 }

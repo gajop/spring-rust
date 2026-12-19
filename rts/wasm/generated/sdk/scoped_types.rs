@@ -12621,6 +12621,16 @@ pub mod gfx {
         pub shader_id: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxShaderStateQuery {
+        pub shader_id: u32,
+        pub wait: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxShaderStateResult {
+        pub done: bool,
+        pub linked: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxShadowMapParamsResult {
         pub params: Float4,
     }
@@ -13262,6 +13272,16 @@ pub mod gfx {
     pub struct ReadPixelsValue {
         pub values: Vec<f32>,
         pub components: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct ShaderStateValue {
+        pub done: bool,
+        pub linked: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct StartShaderValue {
+        pub shader_id: u32,
+        pub gl_program_id: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct TextureInfoValue {

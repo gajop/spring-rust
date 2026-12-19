@@ -946,6 +946,18 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GfxShaderStateQuery {
+            pub shader_id: u32,
+            pub wait: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GfxShaderStateResult {
+            pub done: bool,
+            pub linked: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GfxShadowMapParamsResult {
             pub params: Float4,
         }
@@ -1725,6 +1737,18 @@
         pub struct ReadPixelsValue {
             pub values: Vec<f32>,
             pub components: u32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct ShaderStateValue {
+            pub done: bool,
+            pub linked: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct StartShaderValue {
+            pub shader_id: u32,
+            pub gl_program_id: u32,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -3662,6 +3686,15 @@
         }
 
         #[inline]
+        pub fn shader_state(shader_id: u32, wait: bool) -> Result<ShaderStateValue> {
+            let value = crate::generated::gfx::shader_state(shader_id, wait)?;
+            Ok(ShaderStateValue {
+                done: value.0,
+                linked: value.1
+            })
+        }
+
+        #[inline]
         pub fn shape(primitive: u32, vertices: &[GfxVertexData]) -> Result<()> {
             let __blob0 = { let mut __b = Vec::new(); __b.extend_from_slice(&(vertices.len() as u32).to_le_bytes()); for __item in vertices.iter() { for __i0 in 0..3usize { while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&__item.vertex.get(__i0).copied().unwrap_or_default().to_bits().to_le_bytes()); } for __i180 in 0..3usize { while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&__item.normal.get(__i180).copied().unwrap_or_default().to_bits().to_le_bytes()); } for __i364 in 0..2usize { while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&__item.tex_coord.get(__i364).copied().unwrap_or_default().to_bits().to_le_bytes()); } for __i551 in 0..4usize { while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&__item.color.get(__i551).copied().unwrap_or_default().to_bits().to_le_bytes()); } while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(if __item.has_vertex { 1u32 } else { 0u32 }).to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(if __item.has_normal { 1u32 } else { 0u32 }).to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(if __item.has_tex_coord { 1u32 } else { 0u32 }).to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(if __item.has_color { 1u32 } else { 0u32 }).to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); }} __b };
             crate::generated::dynamic_input::gfx::shape(primitive as i32, &__blob0)
@@ -3671,6 +3704,25 @@
         pub fn slave_mini_map(value: bool) -> Result<()> {
             crate::generated::gfx::slave_mini_map(value)?;
             Ok(())
+        }
+
+        #[inline]
+        pub fn start_shader(definitions: &str, vertex: &str, tcs: &str, tes: &str, geometry: &str, fragment: &str, compute: &str, options: GfxCreateShaderOptions) -> Result<StartShaderValue> {
+            let __blob0 = { let mut __b = Vec::with_capacity(4 + definitions.len()); __b.extend_from_slice(&(definitions.len() as u32).to_le_bytes()); __b.extend_from_slice(definitions.as_bytes()); __b };
+            let __blob1 = { let mut __b = Vec::with_capacity(4 + vertex.len()); __b.extend_from_slice(&(vertex.len() as u32).to_le_bytes()); __b.extend_from_slice(vertex.as_bytes()); __b };
+            let __blob2 = { let mut __b = Vec::with_capacity(4 + tcs.len()); __b.extend_from_slice(&(tcs.len() as u32).to_le_bytes()); __b.extend_from_slice(tcs.as_bytes()); __b };
+            let __blob3 = { let mut __b = Vec::with_capacity(4 + tes.len()); __b.extend_from_slice(&(tes.len() as u32).to_le_bytes()); __b.extend_from_slice(tes.as_bytes()); __b };
+            let __blob4 = { let mut __b = Vec::with_capacity(4 + geometry.len()); __b.extend_from_slice(&(geometry.len() as u32).to_le_bytes()); __b.extend_from_slice(geometry.as_bytes()); __b };
+            let __blob5 = { let mut __b = Vec::with_capacity(4 + fragment.len()); __b.extend_from_slice(&(fragment.len() as u32).to_le_bytes()); __b.extend_from_slice(fragment.as_bytes()); __b };
+            let __blob6 = { let mut __b = Vec::with_capacity(4 + compute.len()); __b.extend_from_slice(&(compute.len() as u32).to_le_bytes()); __b.extend_from_slice(compute.as_bytes()); __b };
+            let __blob7 = { let mut __b = Vec::new(); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(if options.has_geo_input_type { 1u32 } else { 0u32 }).to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&options.geo_input_type.to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(if options.has_geo_output_type { 1u32 } else { 0u32 }).to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&options.geo_output_type.to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&(if options.has_geo_output_verts { 1u32 } else { 0u32 }).to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&options.geo_output_verts.to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b };
+            let mut __output = [0u8; 8];
+            crate::generated::dynamic_input::gfx::start_shader(&__blob0, &__blob1, &__blob2, &__blob3, &__blob4, &__blob5, &__blob6, &__blob7, &mut __output)?;
+            let mut __cursor = 0usize;
+            Ok(StartShaderValue {
+                shader_id: crate::generated::__core_wire::u32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?,
+                gl_program_id: crate::generated::__core_wire::u32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?
+            })
         }
 
         #[inline]

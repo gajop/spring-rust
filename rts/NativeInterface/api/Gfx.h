@@ -113,6 +113,10 @@ struct GfxCreateShaderQuery {
 };
 struct GfxCreateShaderResult { const Error* error; uint32_t shaderID; uint32_t glProgramID; };
 struct GfxShaderQuery { uint32_t shaderID; };
+// wait: until the driver is done with it; else at once, done false while it still compiles.
+// done and not linked: it failed, GetShaderLog says why.
+struct GfxShaderStateQuery { uint32_t shaderID; bool wait; };
+struct GfxShaderStateResult { const Error* error; bool done; bool linked; };
 struct GfxActiveShaderQuery { uint32_t shaderID; NativeCallback callback; void* userData; };
 struct GfxUseShaderResult { const Error* error; bool linked; };
 struct GfxUniformLocationQuery { uint32_t shaderID; const char* name; };
@@ -522,6 +526,11 @@ struct GfxApi {
 	void (*PushDebugGroup)(const GfxPushDebugGroupQuery* query, GfxEmptyResult* result);
 	void (*PopDebugGroup)(const GfxEmptyQuery* query, GfxEmptyResult* result);
 	void (*CreateShader)(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result);
+	// CreateShader, compiled on the driver's threads where it can (GL_KHR_parallel_shader_compile):
+	// returns at once, ShaderState says when it is done. Any use of it before then waits for it.
+	// Without the extension it is CreateShader.
+	void (*StartShader)(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result);
+	void (*ShaderState)(const GfxShaderStateQuery* query, GfxShaderStateResult* result);
 	void (*DeleteShader)(const GfxShaderQuery* query, GfxBoolResult* result);
 	void (*UseShader)(const GfxShaderQuery* query, GfxUseShaderResult* result);
 	void (*ActiveShader)(const GfxActiveShaderQuery* query, GfxEmptyResult* result);

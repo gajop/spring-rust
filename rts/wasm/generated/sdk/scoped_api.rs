@@ -21666,6 +21666,34 @@ pub mod gfx {
         }
     }
     impl<E: crate::capabilities::Render> Gfx<'_, E> {
+        pub fn shader_state(
+            &self,
+            shader_id: u32,
+            wait: bool,
+        ) -> Result<ShaderStateValue> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::gfx::shader_state(
+                        shader_id,
+                        wait,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::gfx::shader_state(
+                        &self._engine,
+                        self._native_api,
+                        shader_id,
+                        wait,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Render> Gfx<'_, E> {
         pub fn shape(&self, primitive: u32, vertices: &[GfxVertexData]) -> Result<()> {
             self._engine.check()?;
             for input_item0 in (vertices).iter() {
@@ -21723,6 +21751,87 @@ pub mod gfx {
                         &self._engine,
                         self._native_api,
                         value,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Render> Gfx<'_, E> {
+        pub fn start_shader(
+            &self,
+            definitions: &str,
+            vertex: &str,
+            tcs: &str,
+            tes: &str,
+            geometry: &str,
+            fragment: &str,
+            compute: &str,
+            options: GfxCreateShaderOptions,
+        ) -> Result<StartShaderValue> {
+            self._engine.check()?;
+            if (definitions).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            if (vertex).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            if (tcs).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            if (tes).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            if (geometry).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            if (fragment).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            if (compute).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::gfx::start_shader(
+                        definitions,
+                        vertex,
+                        tcs,
+                        tes,
+                        geometry,
+                        fragment,
+                        compute,
+                        options,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::gfx::start_shader(
+                        &self._engine,
+                        self._native_api,
+                        definitions,
+                        vertex,
+                        tcs,
+                        tes,
+                        geometry,
+                        fragment,
+                        compute,
+                        options,
                     )
                 }
             };

@@ -6341,6 +6341,153 @@ wasm_trap_t* CoreVariable_gfx_shape(void* environment, wasmtime_caller_t* caller
     return nullptr;
 }
 
+wasm_trap_t* CoreVariable_gfx_start_shader(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->gfx == nullptr ||
+        state->native->gfx->StartShader == nullptr)
+        return Trap("StartShader generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 2)
+        return Trap("StartShader generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 80u, descriptorWire)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
+    if (!state->memory.Contains(output, 8u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    GfxCreateShaderQuery query{};
+    std::uint32_t definitionsPointer = 0;
+    std::uint32_t definitionsCount = 0;
+    if (!reader.U32(definitionsPointer) || !reader.U32(definitionsCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> definitionsBytes;
+    if (!state->memory.View(definitionsPointer, definitionsCount, definitionsBytes)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    std::string definitionsStorage(reinterpret_cast<const char*>(definitionsBytes.data()), definitionsBytes.size());
+    query.definitions = definitionsStorage.c_str();
+    std::uint32_t vertexPointer = 0;
+    std::uint32_t vertexCount = 0;
+    if (!reader.U32(vertexPointer) || !reader.U32(vertexCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> vertexBytes;
+    if (!state->memory.View(vertexPointer, vertexCount, vertexBytes)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    std::string vertexStorage(reinterpret_cast<const char*>(vertexBytes.data()), vertexBytes.size());
+    query.vertex = vertexStorage.c_str();
+    std::uint32_t tcsPointer = 0;
+    std::uint32_t tcsCount = 0;
+    if (!reader.U32(tcsPointer) || !reader.U32(tcsCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> tcsBytes;
+    if (!state->memory.View(tcsPointer, tcsCount, tcsBytes)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    std::string tcsStorage(reinterpret_cast<const char*>(tcsBytes.data()), tcsBytes.size());
+    query.tcs = tcsStorage.c_str();
+    std::uint32_t tesPointer = 0;
+    std::uint32_t tesCount = 0;
+    if (!reader.U32(tesPointer) || !reader.U32(tesCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> tesBytes;
+    if (!state->memory.View(tesPointer, tesCount, tesBytes)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    std::string tesStorage(reinterpret_cast<const char*>(tesBytes.data()), tesBytes.size());
+    query.tes = tesStorage.c_str();
+    std::uint32_t geometryPointer = 0;
+    std::uint32_t geometryCount = 0;
+    if (!reader.U32(geometryPointer) || !reader.U32(geometryCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> geometryBytes;
+    if (!state->memory.View(geometryPointer, geometryCount, geometryBytes)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    std::string geometryStorage(reinterpret_cast<const char*>(geometryBytes.data()), geometryBytes.size());
+    query.geometry = geometryStorage.c_str();
+    std::uint32_t fragmentPointer = 0;
+    std::uint32_t fragmentCount = 0;
+    if (!reader.U32(fragmentPointer) || !reader.U32(fragmentCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> fragmentBytes;
+    if (!state->memory.View(fragmentPointer, fragmentCount, fragmentBytes)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    std::string fragmentStorage(reinterpret_cast<const char*>(fragmentBytes.data()), fragmentBytes.size());
+    query.fragment = fragmentStorage.c_str();
+    std::uint32_t computePointer = 0;
+    std::uint32_t computeCount = 0;
+    if (!reader.U32(computePointer) || !reader.U32(computeCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> computeBytes;
+    if (!state->memory.View(computePointer, computeCount, computeBytes)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    std::string computeStorage(reinterpret_cast<const char*>(computeBytes.data()), computeBytes.size());
+    query.compute = computeStorage.c_str();
+    if (!reader.Bool(query.options.hasGeoInputType)) return Trap("generated Core wire underflow");
+    { std::uint32_t coreRaw = 0; if (!reader.U32(coreRaw)) return Trap("generated Core wire underflow"); query.options.geoInputType = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.options.geoInputType)>>>(coreRaw); }
+    if (!reader.Bool(query.options.hasGeoOutputType)) return Trap("generated Core wire underflow");
+    { std::uint32_t coreRaw = 0; if (!reader.U32(coreRaw)) return Trap("generated Core wire underflow"); query.options.geoOutputType = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.options.geoOutputType)>>>(coreRaw); }
+    if (!reader.Bool(query.options.hasGeoOutputVerts)) return Trap("generated Core wire underflow");
+    { std::int32_t coreRaw = 0; if (!reader.I32(coreRaw)) return Trap("generated Core wire underflow"); query.options.geoOutputVerts = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.options.geoOutputVerts)>>>(coreRaw); }
+    if (!reader.Finish(4u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    GfxCreateShaderResult result{};
+    state->native->gfx->StartShader(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    std::array<std::uint8_t, 8> wire{};
+    WireWriter writer(wire);
+    if (!writer.U32(result.shaderID)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.glProgramID)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u)) return Trap("generated Core fixed output layout mismatch");
+    if (!state->memory.Write(output, wire.data(), wire.size())) return Trap("generated Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* CoreVariable_gfx_text(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -13539,6 +13686,6 @@ bool RegisterGeneratedVariableImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(221 >= 0, "generated variable Core callback count");
+static_assert(222 >= 0, "generated variable Core callback count");
 
 } // namespace recoil::wasm::core::generated

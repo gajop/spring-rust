@@ -13255,6 +13255,11 @@ pub mod gfx {
         }
         #[link(wasm_import_module = "spring:gfx")]
         unsafe extern "C" {
+            #[link_name = "shader-state"]
+            pub safe fn core_shader_state(p0: i32, p1: i32, p2: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:gfx")]
+        unsafe extern "C" {
             #[link_name = "slave-mini-map"]
             pub safe fn core_slave_mini_map(p0: i32) -> i32;
         }
@@ -15760,6 +15765,30 @@ pub mod gfx {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (mode,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn shader_state(shader_id: u32, wait: bool) -> Result<(bool, bool)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 8];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_shader_state(shader_id as i32, if wait { 1 } else { 0 }, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
+            if !super::__core_wire::finish(&wire, &mut cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (shader_id, wait);
             Err(unreachable!())
         }
     }

@@ -3031,6 +3031,11 @@ pub safe fn shape(p0: i32, p1: i32) -> i32;
 }
             #[link(wasm_import_module = "spring:gfx")]
 unsafe extern "C" {
+#[link_name = "start-shader"]
+pub safe fn start_shader(p0: i32, p1: i32) -> i32;
+}
+            #[link(wasm_import_module = "spring:gfx")]
+unsafe extern "C" {
 #[link_name = "text"]
 pub safe fn text(p0: f32, p1: f32, p2: f32, p3: i32) -> i32;
 }
@@ -4336,6 +4341,80 @@ let status = raw::shape(p0, descriptor_ptr); if status == 0 { Ok(()) } else { Er
 #[cfg(not(target_arch = "wasm32"))]
 {
 let _ = (p0, blob0);
+Err(unreachable!())
+}
+}
+
+        #[inline]
+pub fn start_shader(blob0: &[u8], blob1: &[u8], blob2: &[u8], blob3: &[u8], blob4: &[u8], blob5: &[u8], blob6: &[u8], blob7: &[u8], output: &mut [u8]) -> crate::Result<()> {
+#[cfg(target_arch = "wasm32")]
+{
+if output.len() != 8usize { return Err(crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32)); }
+let mut descriptor = [0u32; 16];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+            let (blob1_ptr, blob1_len) =
+match crate::wasm_slice_parts(blob1) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[2] = blob1_ptr as u32;
+descriptor[3] = blob1_len as u32;
+            let (blob2_ptr, blob2_len) =
+match crate::wasm_slice_parts(blob2) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[4] = blob2_ptr as u32;
+descriptor[5] = blob2_len as u32;
+            let (blob3_ptr, blob3_len) =
+match crate::wasm_slice_parts(blob3) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[6] = blob3_ptr as u32;
+descriptor[7] = blob3_len as u32;
+            let (blob4_ptr, blob4_len) =
+match crate::wasm_slice_parts(blob4) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[8] = blob4_ptr as u32;
+descriptor[9] = blob4_len as u32;
+            let (blob5_ptr, blob5_len) =
+match crate::wasm_slice_parts(blob5) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[10] = blob5_ptr as u32;
+descriptor[11] = blob5_len as u32;
+            let (blob6_ptr, blob6_len) =
+match crate::wasm_slice_parts(blob6) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[12] = blob6_ptr as u32;
+descriptor[13] = blob6_len as u32;
+            let (blob7_ptr, blob7_len) =
+match crate::wasm_slice_parts(blob7) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[14] = blob7_ptr as u32;
+descriptor[15] = blob7_len as u32;
+let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+let (output_ptr, _) = crate::wasm_mut_slice_parts(output)?;
+let status = raw::start_shader(descriptor_ptr, output_ptr);
+if status == 0 { Ok(()) } else { Err(crate::ApiError::new(status)) }
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (blob0, blob1, blob2, blob3, blob4, blob5, blob6, blob7, output);
 Err(unreachable!())
 }
 }
@@ -9917,5 +9996,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 292;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 293;
 }

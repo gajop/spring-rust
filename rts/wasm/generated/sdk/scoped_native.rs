@@ -19615,7 +19615,7 @@ pub(crate) mod gfx {
         GfxMultiTexGenOptions, GfxObjectShapeOptions, GfxSaveImageOptions,
         GfxTexGenOptions, GfxTextureParams, GfxUnitDrawOptions, GfxVBOAttributeOptions,
         GfxVertexData, IsValidFBOValue, RawBindFBOValue, ReadPixelsValue,
-        TextureInfoValue, TexturePreloadStateValue,
+        ShaderStateValue, StartShaderValue, TextureInfoValue, TexturePreloadStateValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -25905,6 +25905,35 @@ pub(crate) mod gfx {
         }
         Ok(())
     }
+    pub(crate) fn shader_state(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        shader_id: u32,
+        wait: bool,
+    ) -> Result<ShaderStateValue> {
+        let native_shader_id = (shader_id) as _;
+        let native_wait = (wait) as _;
+        let query = sys::GfxShaderStateQuery {
+            shaderID: native_shader_id,
+            wait: native_wait,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .ShaderState
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxShaderStateResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(ShaderStateValue {
+            done: (result.done) as _,
+            linked: (result.linked) as _,
+        })
+    }
     pub(crate) fn shape(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::GfxApi>,
@@ -25964,6 +25993,68 @@ pub(crate) mod gfx {
             check_error(result.error)?;
         }
         Ok(())
+    }
+    pub(crate) fn start_shader(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        definitions: &str,
+        vertex: &str,
+        tcs: &str,
+        tes: &str,
+        geometry: &str,
+        fragment: &str,
+        compute: &str,
+        options: GfxCreateShaderOptions,
+    ) -> Result<StartShaderValue> {
+        let mut inputs = Inputs::default();
+        let storage_definitions = std::ffi::CString::new(definitions)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_definitions = storage_definitions.as_ptr() as _;
+        let storage_vertex = std::ffi::CString::new(vertex)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_vertex = storage_vertex.as_ptr() as _;
+        let storage_tcs = std::ffi::CString::new(tcs)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_tcs = storage_tcs.as_ptr() as _;
+        let storage_tes = std::ffi::CString::new(tes)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_tes = storage_tes.as_ptr() as _;
+        let storage_geometry = std::ffi::CString::new(geometry)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_geometry = storage_geometry.as_ptr() as _;
+        let storage_fragment = std::ffi::CString::new(fragment)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_fragment = storage_fragment.as_ptr() as _;
+        let storage_compute = std::ffi::CString::new(compute)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_compute = storage_compute.as_ptr() as _;
+        let native_options = to_gfx_create_shader_options(&(options), &mut inputs)?;
+        let query = sys::GfxCreateShaderQuery {
+            definitions: native_definitions,
+            vertex: native_vertex,
+            tcs: native_tcs,
+            tes: native_tes,
+            geometry: native_geometry,
+            fragment: native_fragment,
+            compute: native_compute,
+            options: native_options,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .StartShader
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxCreateShaderResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(StartShaderValue {
+            shader_id: (result.shaderID) as _,
+            gl_program_id: (result.glProgramID) as _,
+        })
     }
     pub(crate) fn stencil_func(
         _engine: &crate::Backend<'_>,

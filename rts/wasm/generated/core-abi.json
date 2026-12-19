@@ -8732,6 +8732,33 @@
     },
     {
       "module": "gfx",
+      "function": "ShaderState",
+      "import_module": "spring:gfx",
+      "import_name": "shader-state",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
       "function": "Shape",
       "import_module": "spring:gfx",
       "import_name": "shape",
@@ -8769,6 +8796,32 @@
         "i32"
       ],
       "signature": "i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
+      "function": "StartShader",
+      "import_module": "spring:gfx",
+      "import_name": "start-shader",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
       "notes": []
     },
     {
@@ -32665,7 +32718,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1241,
+  "automatic_count": 1243,
   "manual_count": 210,
   "unsupported_count": 17
 }
