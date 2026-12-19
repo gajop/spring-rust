@@ -3,6 +3,7 @@
 #ifndef LUA_MATERIAL_H
 #define LUA_MATERIAL_H
 
+#include <unordered_map>
 #include <cstring> // strcmp
 #include <string>
 #include <vector>
@@ -282,7 +283,9 @@ public:
 	// Procedural ship materials use 26 stable surface controls plus dynamic
 	// effects (heat, subspace charge and phase). Keep room for those uniforms on
 	// each instance rather than silently dropping the last additions.
-	spring::unsynced_map<int, std::array<LuaMatUniform, 32>> objectUniforms[2];
+	// Node-based: an entry is 32 uniforms (5.5 KB), and an open-addressing map moved every
+	// object's entry each time it grew, a frame stall once a few thousand objects had uniforms.
+	std::unordered_map<int, std::array<LuaMatUniform, 32>> objectUniforms[2];
 
 	UniformMat<CMatrix44f> viewMatrix;
 	UniformMat<CMatrix44f> projMatrix;
