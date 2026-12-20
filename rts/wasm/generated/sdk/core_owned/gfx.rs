@@ -1144,6 +1144,13 @@
             pub loaded: bool,
         }
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct GfxTextureUniformQuery {
+            pub shader_id: u32,
+            pub location: i32,
+            pub name: String,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GfxTranslateQuery {
             pub x: f32,
@@ -1303,6 +1310,16 @@
             pub instance_count: i32,
             pub base_vertex: i32,
             pub base_instance: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GfxVAOMultiDrawElementsIndirectQuery {
+            pub vao_id: u32,
+            pub mode: u32,
+            pub command_vboid: u32,
+            pub byte_offset: u32,
+            pub draw_count: u32,
+            pub byte_stride: u32,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -3316,6 +3333,12 @@
         }
 
         #[inline]
+        pub fn multi_draw_elements_indirect_vao(vao_id: u32, mode: u32, command_vboid: u32, byte_offset: u32, draw_count: u32, byte_stride: u32) -> Result<()> {
+            crate::generated::gfx::multi_draw_elements_indirect_vao(vao_id, mode, command_vboid, byte_offset, draw_count, byte_stride)?;
+            Ok(())
+        }
+
+        #[inline]
         pub fn multi_tex_coord(tex_num: i32, s: f32, t: f32, r: f32, q: f32, count: u32) -> Result<()> {
             crate::generated::gfx::multi_tex_coord(tex_num, s, t, r, q, count)?;
             Ok(())
@@ -3672,6 +3695,16 @@
         pub fn set_tesselation_shader_parameter(param: u32, value: i32, values: &[f32], value_count: u32, use_float_array: bool) -> Result<()> {
             crate::generated::gfx::set_tesselation_shader_parameter(param, value, { let __values = values; if __values.len() > 4 { return Err(crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32)); } let mut __array: [f32; 4] = [Default::default(); 4]; __array[..__values.len()].copy_from_slice(__values); __array }, value_count, use_float_array)?;
             Ok(())
+        }
+
+        #[inline]
+        pub fn set_texture_uniform(shader_id: u32, location: i32, name: &str) -> Result<bool> {
+            let mut __core_string_2_scratch = [0u8; 256];
+            let __core_string_2_buf = match super::write_cstr(name, &mut __core_string_2_scratch) {
+                Some(s) => super::CStrBuf::Stack(s),
+                None => super::CStrBuf::Heap(super::str_to_cstr_heap(name)?),
+            };
+            crate::generated::borrowed::gfx::set_texture_uniform(shader_id, location, __core_string_2_buf.as_cstr())
         }
 
         #[inline]

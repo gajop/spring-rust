@@ -7796,6 +7796,31 @@
     },
     {
       "module": "gfx",
+      "function": "MultiDrawElementsIndirectVAO",
+      "import_module": "spring:gfx",
+      "import_name": "multi-draw-elements-indirect-vao",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32,i32,i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
       "function": "MultiTexCoord",
       "import_module": "spring:gfx",
       "import_name": "multi-tex-coord",
@@ -8686,6 +8711,28 @@
         "i32"
       ],
       "signature": "i32,i32,i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
+      "function": "SetTextureUniform",
+      "import_module": "spring:gfx",
+      "import_name": "set-texture-uniform",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32,i32->i64",
       "notes": []
     },
     {
@@ -32786,7 +32833,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1245,
+  "automatic_count": 1247,
   "manual_count": 211,
   "unsupported_count": 17
 }

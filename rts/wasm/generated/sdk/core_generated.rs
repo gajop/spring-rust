@@ -13100,6 +13100,11 @@ pub mod gfx {
         }
         #[link(wasm_import_module = "spring:gfx")]
         unsafe extern "C" {
+            #[link_name = "multi-draw-elements-indirect-vao"]
+            pub safe fn core_multi_draw_elements_indirect_vao(p0: i32, p1: i32, p2: i32, p3: i32, p4: i32, p5: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:gfx")]
+        unsafe extern "C" {
             #[link_name = "multi-tex-coord"]
             pub safe fn core_multi_tex_coord(p0: i32, p1: f32, p2: f32, p3: f32, p4: f32, p5: i32) -> i32;
         }
@@ -15306,6 +15311,20 @@ pub mod gfx {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (values,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn multi_draw_elements_indirect_vao(vao_id: u32, mode: u32, command_vboid: u32, byte_offset: u32, draw_count: u32, byte_stride: u32) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_multi_draw_elements_indirect_vao(vao_id as i32, mode as i32, command_vboid as i32, byte_offset as i32, draw_count as i32, byte_stride as i32);
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (vao_id, mode, command_vboid, byte_offset, draw_count, byte_stride);
             Err(unreachable!())
         }
     }

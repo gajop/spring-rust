@@ -24595,6 +24595,44 @@ pub(crate) mod gfx {
         }
         Ok(())
     }
+    pub(crate) fn multi_draw_elements_indirect_vao(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        vao_id: u32,
+        mode: u32,
+        command_vboid: u32,
+        byte_offset: u32,
+        draw_count: u32,
+        byte_stride: u32,
+    ) -> Result<()> {
+        let native_vao_id = (vao_id) as _;
+        let native_mode = (mode) as _;
+        let native_command_vboid = (command_vboid) as _;
+        let native_byte_offset = (byte_offset) as _;
+        let native_draw_count = (draw_count) as _;
+        let native_byte_stride = (byte_stride) as _;
+        let query = sys::GfxVAOMultiDrawElementsIndirectQuery {
+            vaoID: native_vao_id,
+            mode: native_mode,
+            commandVBOID: native_command_vboid,
+            byteOffset: native_byte_offset,
+            drawCount: native_draw_count,
+            byteStride: native_byte_stride,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .MultiDrawElementsIndirectVAO
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxEmptyResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
     pub(crate) fn multi_tex_coord(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::GfxApi>,
@@ -25839,6 +25877,37 @@ pub(crate) mod gfx {
             check_error(result.error)?;
         }
         Ok(())
+    }
+    pub(crate) fn set_texture_uniform(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        shader_id: u32,
+        location: i32,
+        name: &str,
+    ) -> Result<bool> {
+        let native_shader_id = (shader_id) as _;
+        let native_location = (location) as _;
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let query = sys::GfxTextureUniformQuery {
+            shaderID: native_shader_id,
+            location: native_location,
+            name: native_name,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetTextureUniform
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxBoolResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.value) as _)
     }
     pub(crate) fn set_unit_buffer_uniforms(
         _engine: &crate::Backend<'_>,

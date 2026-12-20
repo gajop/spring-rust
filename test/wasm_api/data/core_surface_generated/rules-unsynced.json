@@ -1,6 +1,6 @@
 {
   "alias_callin_count": 50,
-  "callin_count": 151,
+  "callin_count": 152,
   "callins": [
     {
       "alias": false,
@@ -619,6 +619,18 @@
         "i32"
       ],
       "results": []
+    },
+    {
+      "alias": false,
+      "canonical": "LoadFrame",
+      "class": "generated-direct",
+      "name": "LoadFrame",
+      "params": [
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
     },
     {
       "alias": false,
@@ -1791,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1225,
+  "callout_count": 1236,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -6265,6 +6277,12 @@
     },
     {
       "class": "fixed",
+      "function": "MultiDrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "MultiTexCoord",
       "module": "gfx",
       "signature": "i32,f32,f32,f32,f32,i32->i32"
@@ -6505,6 +6523,12 @@
     },
     {
       "class": "variable-input-borrowed",
+      "function": "SetTextureUniform",
+      "module": "gfx",
+      "signature": "i32,i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
       "function": "SetUnitBufferUniforms",
       "module": "gfx",
       "signature": "i32,i32,i32->i64"
@@ -6514,6 +6538,12 @@
       "function": "ShadeModel",
       "module": "gfx",
       "signature": "i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "ShaderState",
+      "module": "gfx",
+      "signature": "i32,i32,i32->i32"
     },
     {
       "class": "variable-input-adapted",
@@ -6526,6 +6556,12 @@
       "function": "SlaveMiniMap",
       "module": "gfx",
       "signature": "i32->i32"
+    },
+    {
+      "class": "variable-input-borrowed-mixed-fixed",
+      "function": "StartShader",
+      "module": "gfx",
+      "signature": "i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -9054,6 +9090,12 @@
       "signature": "i32,f32,i32->i64"
     },
     {
+      "class": "fixed",
+      "function": "ApplyTemplate",
+      "module": "object_rendering",
+      "signature": "i32,i32,i32->i64"
+    },
+    {
       "class": "variable-input-borrowed",
       "function": "ClearDeferredMaterialUniform",
       "module": "object_rendering",
@@ -9073,7 +9115,19 @@
     },
     {
       "class": "fixed",
+      "function": "CreateTemplate",
+      "module": "object_rendering",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "DeleteMaterial",
+      "module": "object_rendering",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "DeleteTemplate",
       "module": "object_rendering",
       "signature": "i32->i64"
     },
@@ -9142,9 +9196,33 @@
       "function": "SetPieceList",
       "module": "object_rendering",
       "signature": "i32,i32,i32,i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "GetLoadStage",
+      "module": "loading",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetLoadState",
+      "module": "loading",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "RequestWorldDraw",
+      "module": "loading",
+      "signature": "i32->i32"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "SetLoadStage",
+      "module": "loading",
+      "signature": "i32,i32,i32->i32"
     }
   ],
-  "canonical_callin_count": 101,
+  "canonical_callin_count": 102,
   "environment": "rules-unsynced",
-  "surface_count": 1376
+  "surface_count": 1388
 }

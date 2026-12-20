@@ -39,6 +39,46 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "gfx.MultiDrawElementsIndirectVAO": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: submits indexed draws from a sequence of commands in a shader storage buffer. Lua's VAO submission builds commands on the CPU and does not consume a buffer produced by a shader.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "gfx.SetTextureUniform": {
+      "level": "exempt",
+      "reason": "No Lua equivalent for assigning a resident texture to a shader sampler without a texture unit.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "gfx.DrawElementsIndirectVAO": {
       "level": "exempt",
       "reason": "No Lua equivalent: submits an indexed draw from a command in a shader storage buffer. Lua's VAO submission builds commands on the CPU and does not consume a buffer produced by a shader.",

@@ -65,8 +65,8 @@
     },
     {
       "name": "gfx_generated.rs",
-      "sha256": "e4fcb9b7e3b89190ec1cba0566ae1f403dfc3f5978185863afaed222d7e6fe1a",
-      "bytes": 182148
+      "sha256": "f9d06659893566cc17f63940f015ecf54081ff64421e0647d29a1b2f07b7b4ab",
+      "bytes": 183800
     },
     {
       "name": "ground_decals_generated.rs",

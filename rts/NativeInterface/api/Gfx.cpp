@@ -149,7 +149,9 @@ struct NativeShaderObject {
 	GLenum type = 0;
 };
 
+static std::unordered_map<GLuint64, size_t> residentTextures;
 struct NativeShaderProgram {
+	std::vector<GLuint64> textures;
 	GLuint id = 0;
 	std::vector<NativeShaderObject> objects;
 	bool menuOwned = CalledByMenuModule();
@@ -415,6 +417,14 @@ static void DeleteShaderProgram(NativeShaderProgram& program)
 	}
 
 	glDeleteProgram(program.id);
+	for (const auto handle: program.textures) {
+		auto it = residentTextures.find(handle);
+		if (--it->second != 0)
+			continue;
+		glMakeTextureHandleNonResidentARB(handle);
+		residentTextures.erase(it);
+	}
+	program.textures.clear();
 	program.objects.clear();
 	program.id = 0;
 }
@@ -2156,6 +2166,36 @@ static void BindTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
 static void BindDepthTexture(const GfxTextureBindQuery* query, GfxBoolResult* result)
 {
 	BindTextureOnUnit(query->name, query->texNum, query->enable, true, result);
+}
+
+static void SetTextureUniform(const GfxTextureUniformQuery* query, GfxBoolResult* result)
+{
+	result->error = nullptr;
+	result->value = false;
+	if (!IS_GL_FUNCTION_AVAILABLE(glGetTextureHandleARB) || !IS_GL_FUNCTION_AVAILABLE(glProgramUniformHandleui64ARB))
+		return;
+	// Never freeze the parameters of writable textures, atlases or engine render targets.
+	if (query->location < 0 || query->name == nullptr || query->name[0] == '$' || query->name[0] == '\0')
+		return;
+	NativeShaderProgram* shader = FindShader(query->shaderID);
+	ResolvedTexture tex;
+	if (!shader || !ResolveTexture(query->name, tex) || tex.target != GL_TEXTURE_2D || tex.native || tex.atlas || tex.id == 0)
+		return;
+
+	const GLuint64 handle = glGetTextureHandleARB(tex.id);
+	if (handle == 0)
+		return;
+	if (std::find(shader->textures.begin(), shader->textures.end(), handle) == shader->textures.end()) {
+		if (!residentTextures.contains(handle)) {
+			glMakeTextureHandleResidentARB(handle);
+			if (!glIsTextureHandleResidentARB(handle))
+				return;
+		}
+		shader->textures.push_back(handle);
+		++residentTextures[handle];
+	}
+	glProgramUniformHandleui64ARB(shader->id, query->location, handle);
+	result->value = true;
 }
 
 static void TextureInfo(const GfxTextureNameQuery* query, GfxTextureInfoResult* result)
@@ -4228,7 +4268,8 @@ static void DrawElementsVAO(const GfxVAODrawElementsQuery* query, GfxEmptyResult
 	glDisable(GL_PRIMITIVE_RESTART);
 }
 
-static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query, GfxEmptyResult* result)
+template<typename Query>
+static void DrawIndirectRange(const Query* query, GfxEmptyResult* result, uint32_t count, uint32_t stride)
 {
 	result->error = nullptr;
 	NativeVAO* vao = GetNativeVAO(query->vaoID);
@@ -4238,7 +4279,13 @@ static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
-	const uint64_t end = uint64_t(query->byteOffset) + sizeof(SDrawElementsIndirectCommand);
+	constexpr uint32_t commandBytes = sizeof(SDrawElementsIndirectCommand);
+	constexpr uint32_t maxGL = std::numeric_limits<GLsizei>::max();
+	if (count == 0 || count > maxGL || stride > maxGL || (stride != 0 && stride < commandBytes) || stride % 4 != 0) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	const uint64_t end = uint64_t(query->byteOffset) + uint64_t(count - 1) * (stride ? stride : commandBytes) + commandBytes;
 	if (!command->defined || command->target != GL_SHADER_STORAGE_BUFFER || index->attributes.empty()
 		|| (query->byteOffset % sizeof(uint32_t)) != 0 || end > command->bufferSizeInBytes) {
 		result->error = &INVALID_ARGUMENT_ERROR;
@@ -4261,13 +4308,30 @@ static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query
 	glEnable(GL_PRIMITIVE_RESTART);
 	glPrimitiveRestartIndex(index->primitiveRestartIndex);
 	vao->vao->Bind();
-	// The command has not reached the CPU, so only count the submission.
-	RenderProfile::AddDraw(query->mode, 0);
-	glDrawElementsIndirect(query->mode, index->attributes.front().type,
-		reinterpret_cast<const void*>(static_cast<uintptr_t>(query->byteOffset)));
+	// The command contents stay on the GPU. Only submission counts are known.
+	if (auto* work = RenderProfile::currentWork) {
+		++work->drawCalls;
+		work->drawCommands += count;
+	}
+	const auto* first = reinterpret_cast<const void*>(static_cast<uintptr_t>(query->byteOffset));
+	if (count == 1) {
+		glDrawElementsIndirect(query->mode, index->attributes.front().type, first);
+	} else {
+		glMultiDrawElementsIndirect(query->mode, index->attributes.front().type, first, count, stride);
+	}
 	vao->vao->Unbind();
 	glDisable(GL_PRIMITIVE_RESTART);
 	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, previousBuffer);
+}
+
+static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query, GfxEmptyResult* result)
+{
+	DrawIndirectRange(query, result, 1, 0);
+}
+
+static void MultiDrawElementsIndirectVAO(const GfxVAOMultiDrawElementsIndirectQuery* query, GfxEmptyResult* result)
+{
+	DrawIndirectRange(query, result, query->drawCount, query->byteStride);
 }
 
 template<typename TObj, typename Lookup>
@@ -6615,4 +6679,6 @@ const GfxApi GFX_API = {
 	.BindDepthTexture = ProfiledHostCall<BindDepthTexture>(),
 	.StartShader = ProfiledHostCall<StartShader>(),
 	.ShaderState = ProfiledHostCall<ShaderState>(),
+	.MultiDrawElementsIndirectVAO = ProfiledHostCall<MultiDrawElementsIndirectVAO>(),
+	.SetTextureUniform = ProfiledHostCall<SetTextureUniform>(),
 };

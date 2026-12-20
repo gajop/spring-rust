@@ -12802,6 +12802,12 @@ pub mod gfx {
         pub ready: bool,
         pub loaded: bool,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GfxTextureUniformQuery {
+        pub shader_id: u32,
+        pub location: i32,
+        pub name: String,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxTranslateQuery {
         pub x: f32,
@@ -12940,6 +12946,15 @@ pub mod gfx {
         pub instance_count: i32,
         pub base_vertex: i32,
         pub base_instance: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxVAOMultiDrawElementsIndirectQuery {
+        pub vao_id: u32,
+        pub mode: u32,
+        pub command_vboid: u32,
+        pub byte_offset: u32,
+        pub draw_count: u32,
+        pub byte_stride: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxVAORemoveSubmissionQuery {

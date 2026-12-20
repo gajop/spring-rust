@@ -345,6 +345,15 @@ struct GfxVAODrawElementsIndirectQuery {
 	uint32_t commandVBOID;
 	uint32_t byteOffset;
 };
+struct GfxVAOMultiDrawElementsIndirectQuery {
+	uint32_t vaoID;
+	uint32_t mode;
+	uint32_t commandVBOID;
+	uint32_t byteOffset;
+	uint32_t drawCount;
+	uint32_t byteStride;
+};
+struct GfxTextureUniformQuery { uint32_t shaderID; int32_t location; const char* name; };
 struct GfxVAOSubmissionQuery { uint32_t vaoID; const uint32_t* ids; uint32_t idCount; };
 struct GfxVAORemoveSubmissionQuery { uint32_t vaoID; int32_t index; };
 struct GfxCreateTextureAtlasQuery { int32_t xsize; int32_t ysize; int32_t allocType; };
@@ -783,6 +792,13 @@ struct GfxApi {
 	// CreateShader.
 	void (*StartShader)(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result);
 	void (*ShaderState)(const GfxShaderStateQuery* query, GfxShaderStateResult* result);
+	// A sequence of DrawElementsIndirectVAO commands in one submission. A stride of
+	// zero packs commands tightly. Otherwise use a multiple of four >= 20 bytes.
+	void (*MultiDrawElementsIndirectVAO)(const GfxVAOMultiDrawElementsIndirectQuery* query, GfxEmptyResult* result);
+	// Assign a static 2D file/model texture to a bindless sampler in this program.
+	// Requires ARB_bindless_texture. The texture's sampling parameters become
+	// immutable. Residency is shared and ends with the last referencing shader.
+	void (*SetTextureUniform)(const GfxTextureUniformQuery* query, GfxBoolResult* result);
 };
 
 extern const GfxApi GFX_API;
