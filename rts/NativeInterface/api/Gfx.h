@@ -795,7 +795,7 @@ struct GfxApi {
 	// A sequence of DrawElementsIndirectVAO commands in one submission. A stride of
 	// zero packs commands tightly. Otherwise use a multiple of four >= 20 bytes.
 	void (*MultiDrawElementsIndirectVAO)(const GfxVAOMultiDrawElementsIndirectQuery* query, GfxEmptyResult* result);
-	// Assign a static 2D file/model texture to a bindless sampler in this program.
+	// Assign a static 2D file/model texture to a uvec2 uniform (low, high) for sampler2D(handle).
 	// Requires ARB_bindless_texture. The texture's sampling parameters become
 	// immutable. Residency is shared and ends with the last referencing shader.
 	void (*SetTextureUniform)(const GfxTextureUniformQuery* query, GfxBoolResult* result);

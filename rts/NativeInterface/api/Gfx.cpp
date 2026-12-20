@@ -2172,7 +2172,7 @@ static void SetTextureUniform(const GfxTextureUniformQuery* query, GfxBoolResult
 {
 	result->error = nullptr;
 	result->value = false;
-	if (!IS_GL_FUNCTION_AVAILABLE(glGetTextureHandleARB) || !IS_GL_FUNCTION_AVAILABLE(glProgramUniformHandleui64ARB))
+	if (!IS_GL_FUNCTION_AVAILABLE(glGetTextureHandleARB) || !IS_GL_FUNCTION_AVAILABLE(glProgramUniform2ui))
 		return;
 	// Never freeze the parameters of writable textures, atlases or engine render targets.
 	if (query->location < 0 || query->name == nullptr || query->name[0] == '$' || query->name[0] == '\0')
@@ -2194,7 +2194,9 @@ static void SetTextureUniform(const GfxTextureUniformQuery* query, GfxBoolResult
 		shader->textures.push_back(handle);
 		++residentTextures[handle];
 	}
-	glProgramUniformHandleui64ARB(shader->id, query->location, handle);
+	// Store the two opaque words in a uvec2. Sampler uniform arrays count
+	// against per-stage texture unit limits on some drivers even when bindless.
+	glProgramUniform2ui(shader->id, query->location, GLuint(handle), GLuint(handle >> 32));
 	result->value = true;
 }
 
