@@ -570,6 +570,12 @@ void CGame::BeginPreparing()
 
 void CGame::UpdateLoading()
 {
+	if (gameOver && loading::GetPhase() != loading::Phase::Started) {
+		// The match ended before it began (kicked, lost the server): no start comes, so the
+		// screen goes and the end of the game shows under the player's own input.
+		ReleaseLoadingScreen();
+		return;
+	}
 	switch (loading::GetPhase()) {
 		case loading::Phase::Preparing: {
 			preparingFrames += 1;
@@ -593,9 +599,11 @@ void CGame::UpdateLoading()
 				// A running save: the server's match goes on, no NETMSG_STARTPLAYING comes.
 				loading::SetPhase(loading::Phase::Started);
 				ReleaseLoadingScreen();
-			} else if (gameSetup->startPosType == CGameSetup::StartPos_ChooseInGame && !gu->spectating) {
-				// The match waits for this player to choose a start position and ready up
-				// (GameSetupDrawer): the screen goes now, the world drawn under the setup.
+			} else if (!gu->spectating &&
+				(gameSetup->startPosType == CGameSetup::StartPos_ChooseInGame || gameSetup->waitForReady)) {
+				// The match waits for this player to act: choose a start position and ready up
+				// (GameSetupDrawer), or, with WaitForReady, a game that sends ready from its own
+				// draws. The screen goes now, the world and the game's draw callins run under it.
 				ReleaseLoadingScreen();
 			}
 		} break;
