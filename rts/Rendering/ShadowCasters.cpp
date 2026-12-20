@@ -24,6 +24,7 @@
 #include "System/SimRenderBridge.h"
 
 CONFIG(bool, ShadowCasterLOD).defaultValue(false).description("Shadow-pass models take the level of detail that matches the length one shadow-map texel covers (times LODScaleShadow), or one screen pixel at the model (times LODScale) where coarser. Off: the shadow camera's projected distance.");
+CONFIG(float, ShadowCasterFootprint).defaultValue(1.0f).minimumValue(1.0f).maximumValue(4.0f).description("Shadow-only LOD footprint in texels or screen pixels. Use a larger footprint for a wider filter. Does not affect the visible model or caster selection.");
 CONFIG(float, ShadowCasterMinTexels).defaultValue(0.0f).minimumValue(0.0f).description("Models whose diameter spans fewer shadow-map texels than this cast no shadow.");
 CONFIG(float, ShadowReceiverMinPixels).defaultValue(0.0f).minimumValue(0.0f).description("Models whose projected diameter spans fewer screen pixels than this do not demand shadows as receivers.");
 CONFIG(bool, ShadowCasterReceivers).defaultValue(false).description("A model casts only if it is in the player's view or its shadow reaches a unit or feature in the player's view. For games whose models are the only shadow receivers: the map loses the shadows of models left out, and on void/non-ground maps with zero visible model receivers the shadow pass is skipped after clearing the shadow map once.");
@@ -37,6 +38,7 @@ struct Receiver {
 struct State {
 	bool levels = false;
 	bool receivers = false;
+	float footprint = 1.0f;
 	float minTexels = 0.0f;
 	float minRecvPixels = 0.0f;
 
@@ -175,6 +177,7 @@ bool Shadows(float x, float y, float z, float r) {
 void ShadowCasters::Begin()
 {
 	s.levels = configHandler->GetBool("ShadowCasterLOD");
+	s.footprint = configHandler->GetFloat("ShadowCasterFootprint");
 	s.receivers = configHandler->GetBool("ShadowCasterReceivers");
 	s.minTexels = configHandler->GetFloat("ShadowCasterMinTexels");
 	s.minRecvPixels = configHandler->GetFloat("ShadowReceiverMinPixels");
@@ -293,7 +296,7 @@ float ShadowCasters::LevelLengthSnapshot(const float3& pos, int objType)
 		return -1.0f;
 	const CCamera* cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 	const float pixel = std::max(cam->ProjectedDistance(pos), 0.0f) * cam->GetLPPScale() * LuaObjectDrawer::GetLODScale(objType);
-	return std::max(s.texel * LuaObjectDrawer::GetLODScaleShadow(objType), pixel);
+	return s.footprint * std::max(s.texel * LuaObjectDrawer::GetLODScaleShadow(objType), pixel);
 }
 
 void ShadowCasters::CountLevel(unsigned int level)
