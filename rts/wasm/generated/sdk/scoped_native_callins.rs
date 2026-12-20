@@ -333,6 +333,27 @@ pub mod callins {
     }
     /// # Safety
     /// Host query and pointed-to inputs must be valid while decoding.
+    pub unsafe fn decode_allow_weapon_targets_query(
+        pointer: *const sys::AllowWeaponTargetsQuery,
+    ) -> Result<AllowWeaponTargetsQuery> {
+        let value = unsafe { pointer.as_ref() }
+            .ok_or(ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        Ok(AllowWeaponTargetsQuery {
+            attacker_id: (value.attackerID) as _,
+            attacker_weapon_num: (value.attackerWeaponNum) as _,
+            attacker_weapon_def_id: (value.attackerWeaponDefID) as _,
+            target_i_ds: unsafe {
+                read_slice(value.targetIDs, value.targetCount as usize)?
+            }
+                .to_vec(),
+            target_priorities: unsafe {
+                read_slice(value.targetPriorities, value.priorityCount as usize)?
+            }
+                .to_vec(),
+        })
+    }
+    /// # Safety
+    /// Host query and pointed-to inputs must be valid while decoding.
     pub unsafe fn decode_collect_garbage_query(
         pointer: *const sys::CollectGarbageQuery,
     ) -> Result<CollectGarbageQuery> {
@@ -1829,6 +1850,18 @@ pub mod callins {
             error: core::ptr::null(),
             allowed: native_allowed,
             targetPriority: native_target_priority,
+        };
+        RESULTS.with(|slot| *slot.borrow_mut() = _inputs);
+        *result = output;
+        Ok(())
+    }
+    pub fn encode_allow_weapon_targets_result(
+        _value: &AllowWeaponTargetsResult,
+        result: &mut sys::AllowWeaponTargetsResult,
+    ) -> Result<()> {
+        let mut _inputs = Inputs::default();
+        let output = sys::AllowWeaponTargetsResult {
+            error: core::ptr::null(),
         };
         RESULTS.with(|slot| *slot.borrow_mut() = _inputs);
         *result = output;

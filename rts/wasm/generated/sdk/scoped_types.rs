@@ -4298,6 +4298,16 @@ pub mod callins {
         pub allowed: bool,
         pub target_priority: f32,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct AllowWeaponTargetsQuery {
+        pub attacker_id: i32,
+        pub attacker_weapon_num: i32,
+        pub attacker_weapon_def_id: i32,
+        pub target_i_ds: Vec<i32>,
+        pub target_priorities: Vec<f32>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct AllowWeaponTargetsResult {}
     #[derive(Debug, Clone, PartialEq)]
     pub struct ArchiveCallinQuery {
         pub archive: u32,
@@ -13976,6 +13986,16 @@ pub mod ground_decals {
 }
 pub mod system_control {
     use alloc::string::String;
+    use alloc::vec::Vec;
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct AnswerWeaponTargetsQuery {
+        pub allowed: Vec<u8>,
+        pub priorities: Vec<f32>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct AnswerWeaponTargetsResult {
+        pub answered: bool,
+    }
     #[derive(Debug, Clone, PartialEq)]
     pub struct CallAsTeamQuery {
         pub team_id: i32,
@@ -13994,6 +14014,14 @@ pub mod system_control {
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct ClearWatchDogTimerResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DropCurrentCallinQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DropCurrentCallinResult {
+        pub dropped: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GarbageCollectCtrlQuery {
@@ -14273,6 +14301,14 @@ pub mod profiling {
         pub unsynced_allocs_k: f32,
         pub synced_alloced_kb: f32,
         pub synced_allocs_k: f32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetProfilerRecordCallsQuery {
+        pub name: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetProfilerRecordCallsResult {
+        pub calls: u64,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetProfilerRecordNamesQuery {

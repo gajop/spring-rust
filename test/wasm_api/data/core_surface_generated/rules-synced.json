@@ -1,6 +1,6 @@
 {
   "alias_callin_count": 53,
-  "callin_count": 174,
+  "callin_count": 175,
   "callins": [
     {
       "alias": false,
@@ -376,6 +376,16 @@
       "results": [
         "i32"
       ]
+    },
+    {
+      "alias": false,
+      "canonical": "AllowWeaponTargets",
+      "class": "generated-shared-scratch-ignored-result",
+      "name": "AllowWeaponTargets",
+      "params": [
+        "i32"
+      ],
+      "results": []
     },
     {
       "alias": false,
@@ -2198,7 +2208,7 @@
       "results": []
     }
   ],
-  "callout_count": 794,
+  "callout_count": 796,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -5465,6 +5475,12 @@
       "signature": "i32,i32,f32,f32,f32,f32->i64"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "AnswerWeaponTargets",
+      "module": "system_control",
+      "signature": "i32->i64"
+    },
+    {
       "class": "handwritten-reviewed",
       "function": "CallAsTeam",
       "module": "system_control",
@@ -5475,6 +5491,12 @@
       "function": "ClearWatchDogTimer",
       "module": "system_control",
       "signature": "i32,i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "DropCurrentCallin",
+      "module": "system_control",
+      "signature": "i32->i64"
     },
     {
       "class": "fixed",
@@ -6965,7 +6987,7 @@
       "signature": "i32->i64"
     }
   ],
-  "canonical_callin_count": 121,
+  "canonical_callin_count": 122,
   "environment": "rules-synced",
-  "surface_count": 968
+  "surface_count": 971
 }

@@ -14050,6 +14050,34 @@
     },
     {
       "module": "profiling",
+      "function": "GetProfilerRecordCalls",
+      "import_module": "spring:profiling",
+      "import_name": "get-profiler-record-calls",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 8
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "profiler counts are local to this client"
+      ]
+    },
+    {
+      "module": "profiling",
       "function": "GetProfilerRecordNames",
       "import_module": "spring:profiling",
       "import_name": "get-profiler-record-names",
@@ -20232,6 +20260,26 @@
     },
     {
       "module": "system_control",
+      "function": "AnswerWeaponTargets",
+      "import_module": "spring:system-control",
+      "import_name": "answer-weapon-targets",
+      "environment_mask": 127,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "annotated",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "system_control",
       "function": "CallAsTeam",
       "import_module": "spring:system-control",
       "import_name": "call-as-team",
@@ -20274,6 +20322,26 @@
         "i64"
       ],
       "signature": "i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "system_control",
+      "function": "DropCurrentCallin",
+      "import_module": "spring:system-control",
+      "import_name": "drop-current-callin",
+      "environment_mask": 127,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
       "notes": []
     },
     {
@@ -32718,7 +32786,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1243,
-  "manual_count": 210,
+  "automatic_count": 1245,
+  "manual_count": 211,
   "unsupported_count": 17
 }

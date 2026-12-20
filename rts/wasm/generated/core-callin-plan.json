@@ -440,6 +440,25 @@
       "packed_result_values": 1
     },
     {
+      "name": "AllowWeaponTargets",
+      "query": "AllowWeaponTargetsQuery",
+      "result": "AllowWeaponTargetsResult",
+      "aggregation": "ignore",
+      "environments": [
+        "rules-synced",
+        "gaia-synced"
+      ],
+      "query_strategy": "variable-scratch",
+      "result_strategy": "empty",
+      "fixed_result_bytes": 0,
+      "scratch_query_eligible": true,
+      "packed_result_values": 0,
+      "notes": [
+        "variable payload should use one cached guest callin scratch region",
+        "ignored aggregation elides the guest result ABI"
+      ]
+    },
+    {
       "name": "ArchiveCallin",
       "query": "SimpleCallinQuery",
       "result": "ArchiveCallinResult",
@@ -2881,11 +2900,11 @@
     "direct": 94,
     "empty": 3,
     "fixed-wire": 11,
-    "variable-scratch": 27
+    "variable-scratch": 28
   },
   "by_result_strategy": {
     "direct": 46,
-    "empty": 81,
+    "empty": 82,
     "fixed-wire": 5,
     "manual": 3
   }

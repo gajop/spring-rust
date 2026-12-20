@@ -46,6 +46,8 @@ wasm_trap_t* Core_metal_map_get_metal_amount(void* environment, wasmtime_caller_
         return Trap("GetMetalAmount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMetalAmount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -73,6 +75,8 @@ wasm_trap_t* Core_metal_map_get_metal_extraction(void* environment, wasmtime_cal
         return Trap("GetMetalExtraction generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMetalExtraction");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -100,6 +104,8 @@ wasm_trap_t* Core_metal_map_get_metal_map_size(void* environment, wasmtime_calle
         return Trap("GetMetalMapSize generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMetalMapSize");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -147,6 +153,8 @@ wasm_trap_t* Core_metal_map_set_metal_amount(void* environment, wasmtime_caller_
         return Trap("SetMetalAmount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMetalAmount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

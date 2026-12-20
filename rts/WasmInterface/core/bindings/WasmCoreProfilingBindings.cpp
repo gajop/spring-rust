@@ -60,6 +60,8 @@ wasm_trap_t* GetTimer(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetTimer Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetTimer Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -93,6 +95,8 @@ wasm_trap_t* GetTimerMicros(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetTimerMicros Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetTimerMicros Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -126,6 +130,8 @@ wasm_trap_t* DiffTimers(void* environment, wasmtime_caller_t*,
 		return Trap("DiffTimers Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("DiffTimers Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -149,6 +155,8 @@ wasm_trap_t* GetFrameTimer(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetFrameTimer Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetFrameTimer Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -182,6 +190,8 @@ wasm_trap_t* GetDrawSeconds(void* environment, wasmtime_caller_t*,
 		return Trap("GetDrawSeconds Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("GetDrawSeconds Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -201,6 +211,8 @@ wasm_trap_t* GetLuaMemUsage(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetLuaMemUsage Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetLuaMemUsage Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -247,6 +259,8 @@ wasm_trap_t* GetVidMemUsage(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetVidMemUsage Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetVidMemUsage Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -284,6 +298,8 @@ wasm_trap_t* GetSyncedGCInfo(void* environment, wasmtime_caller_t*,
 		return Trap("GetSyncedGCInfo Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("GetSyncedGCInfo Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());

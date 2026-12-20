@@ -1,15 +1,15 @@
 {
-  "total": 1470,
-  "executable_total": 1470,
+  "total": 1473,
+  "executable_total": 1473,
   "verified_total": 0,
   "production_import_total": 1161,
   "by_class": {
     "dynamic-output-caller-owned": 90,
-    "fixed": 884,
+    "fixed": 885,
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
-    "variable-input-borrowed": 208,
+    "variable-input-borrowed": 210,
     "variable-input-borrowed-mixed-fixed": 19,
     "variable-input-nested-adapted": 29,
     "variable-io-borrowed-input-caller-owned-output": 57,
@@ -14754,6 +14754,22 @@
     },
     {
       "module": "system_control",
+      "function": "AnswerWeaponTargets",
+      "import_module": "spring:system-control",
+      "import_name": "answer-weapon-targets",
+      "class": "variable-input-borrowed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 127,
+      "production_visibility_environment_mask": 127,
+      "production_environment_mask": 127,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "system_control",
       "function": "CallAsTeam",
       "import_module": "spring:system-control",
       "import_name": "call-as-team",
@@ -14782,6 +14798,22 @@
       "production_sync_environment_mask": 31,
       "production_visibility_environment_mask": 31,
       "production_environment_mask": 31,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "system_control",
+      "function": "DropCurrentCallin",
+      "import_module": "spring:system-control",
+      "import_name": "drop-current-callin",
+      "class": "fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 127,
+      "production_visibility_environment_mask": 127,
+      "production_environment_mask": 127,
       "reason": "withheld from production Core import registry by capability policy"
     },
     {
@@ -15166,6 +15198,22 @@
       "production_sync_environment_mask": 58,
       "production_visibility_environment_mask": 58,
       "production_environment_mask": 58,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "profiling",
+      "function": "GetProfilerRecordCalls",
+      "import_module": "spring:profiling",
+      "import_name": "get-profiler-record-calls",
+      "class": "variable-input-borrowed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 122,
+      "production_visibility_environment_mask": 122,
+      "production_environment_mask": 122,
       "reason": "withheld from production Core import registry by capability policy"
     },
     {

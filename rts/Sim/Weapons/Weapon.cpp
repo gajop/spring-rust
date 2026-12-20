@@ -326,6 +326,7 @@ float CWeapon::GetPredictedImpactTime(const float3& p) const
 
 void CWeapon::Update()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponUpdate, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	// nothing to aim at, fire or stockpile
@@ -755,6 +756,7 @@ bool CWeapon::HaveDeniedInterceptTarget() const
 
 bool CWeapon::AllowWeaponAutoTarget() const
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponAutoTargetCheck, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int checkAllowed = eventHandler.AllowWeaponTargetCheck(owner->id, weaponNum, weaponDef->id);
 	if (checkAllowed >= 0)
@@ -828,7 +830,9 @@ bool CWeapon::AutoTarget()
 	//   GenerateWeaponTargets sorts by INCREASING order of priority, so lower equals better
 	//   <targetPairs> is normally sorted such that all bad TargetCategory units live at the
 	//   end, but Lua can mess with the ordering arbitrarily
-	for (size_t i = 0, n = CGameHelper::GenerateWeaponTargets(this, avoidUnit, targetPairs); i < n; i++, assert(n == targetPairs.size())) {
+	const size_t numTargets = CGameHelper::GenerateWeaponTargets(this, avoidUnit, targetPairs);
+	spring::frame_stage::Measure tryTargets(spring::frame_stage::Stage::WeaponTargetTry);
+	for (size_t i = 0, n = numTargets; i < n; i++, assert(n == targetPairs.size())) {
 		CUnit* unit = targetPairs[i].second;
 
 		// save the "best" bad target in case we have no other
@@ -870,6 +874,7 @@ bool CWeapon::AutoTarget()
 
 void CWeapon::SlowUpdate()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponSlowUpdate, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	errorVectorAdd = (gsRNG.NextVector() - errorVector) * (1.0f / UNIT_SLOWUPDATE_RATE);
 	predictSpeedMod = 1.0f + (gsRNG.NextFloat() - 0.5f) * 2 * ExperienceErrorScale();
@@ -905,6 +910,7 @@ void CWeapon::SlowUpdate()
 
 void CWeapon::HoldIfTargetInvalid()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponHoldCheck, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!HaveTarget())
 		return;
@@ -1050,6 +1056,7 @@ float3 CWeapon::GetTargetBorderPos(
 
 bool CWeapon::TryTarget(const float3& tgtPos, const SWeaponTarget& trg, bool preFire) const
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponTryTarget, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(GetLeadTargetPos(trg).SqDistance(tgtPos) < Square(250.0f));
 
@@ -1208,6 +1215,7 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 
 bool CWeapon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponLineOfFire, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	// Match the pre-fire muzzle check before considering the ground-hit AoE exception.
 	if ((avoidFlags & Collision::NOGROUND) == 0 && srcPos.y < CGround::GetHeightReal(srcPos))

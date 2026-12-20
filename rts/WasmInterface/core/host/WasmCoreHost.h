@@ -102,6 +102,12 @@ public:
 
 	// Resolved dispatch plan for one callin, or null when the guest does not
 	// export it. Callers cache this; it is stable for the module's lifetime.
+	// The module no longer receives `callin` (SystemControlApi::DropCurrentCallin): its plan
+	// stays out of the subscriber lists from their next rebuild, which the dispatcher does
+	// once no callin runs (TakeDroppedCallins: whether a synced or unsynced module dropped one
+	// since the last call).
+	static bool DropCallin(void* host, std::uint32_t callin);
+	static bool TakeDroppedCallins(bool synced);
 	static const recoil::wasm::core::WasmCoreDispatchPlan* ModulePlan(
 		const WasmCoreHost* host, WasmCoreCallin callin);
 
@@ -241,6 +247,8 @@ private:
 	std::unique_ptr<Backend> backend;
 	std::vector<PendingCusCall> pendingCusCalls;
 	bool flushingCusCalls = false;
+	// Callins the module dropped, by ordinal (DropCallin).
+	std::vector<bool> droppedCallins;
 	// Set when the last guest CUS call found the guest's CUS state in use.
 	bool busyCusCall = false;
 };

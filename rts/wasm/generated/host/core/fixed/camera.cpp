@@ -46,6 +46,8 @@ wasm_trap_t* Core_camera_get_camera_direction(void* environment, wasmtime_caller
         return Trap("GetCameraDirection generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetCameraDirection");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -95,6 +97,8 @@ wasm_trap_t* Core_camera_get_camera_fov(void* environment, wasmtime_caller_t* ca
         return Trap("GetCameraFOV generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetCameraFOV");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -121,6 +125,8 @@ wasm_trap_t* Core_camera_get_camera_position(void* environment, wasmtime_caller_
         return Trap("GetCameraPosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetCameraPosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -170,6 +176,8 @@ wasm_trap_t* Core_camera_get_pixel_dir(void* environment, wasmtime_caller_t* cal
         return Trap("GetPixelDir generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetPixelDir");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -220,6 +228,8 @@ wasm_trap_t* Core_camera_trace_screen_ray(void* environment, wasmtime_caller_t* 
         return Trap("TraceScreenRay generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TraceScreenRay");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -289,6 +299,8 @@ wasm_trap_t* Core_camera_world_to_screen_coords(void* environment, wasmtime_call
         return Trap("WorldToScreenCoords generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("WorldToScreenCoords");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

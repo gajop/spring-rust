@@ -7,6 +7,7 @@ extern crate std;
 
 pub mod cus;
 pub mod event;
+pub mod interest;
 pub mod log;
 pub mod macros;
 pub mod panic;

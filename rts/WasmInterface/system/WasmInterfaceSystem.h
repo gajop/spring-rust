@@ -76,8 +76,14 @@ public:
 
 	// Per-owner dispatch. Mirrors how each Lua handle receives every event and
 	// runs only its own state: one client, its own modules, exactly once.
+	// `coveredBy` names a batched form of `callin` (AllowWeaponTargets for AllowWeaponTarget):
+	// modules that export it are left out, so that after the batch only the modules without
+	// it are asked item by item.
 	bool DispatchOwnCoreCallin(WasmCoreCallin callin, const void* query,
-		bool synced, void* nativeResult, bool& handled, std::string& error);
+		bool synced, void* nativeResult, bool& handled, std::string& error,
+		WasmCoreCallin coveredBy = static_cast<WasmCoreCallin>(0));
+	// Whether a module on this thread takes `callin` but not its batched form `coveredBy`.
+	bool HasSubscribersNotCoveredBy(WasmCoreCallin callin, WasmCoreCallin coveredBy);
 	struct CoreCallinInvocation {
 		WasmEnvironment environment;
 		const void* query = nullptr;
@@ -85,7 +91,8 @@ public:
 	};
 	bool DispatchCoreCallin(WasmCoreCallin callin,
 		std::span<const CoreCallinInvocation> invocations, void* nativeResult,
-		bool& handled, std::string& error);
+		bool& handled, std::string& error,
+		WasmCoreCallin coveredBy = static_cast<WasmCoreCallin>(0));
 	bool DispatchSyncedMessage(std::string_view message, std::string& error);
 	void ReplayDeferredEvents(std::span<const SimRenderBridge::DeferredWasmEvent> events);
 
@@ -141,6 +148,9 @@ private:
 		// reads the plan and calls the guest, with no lookup in between.
 		std::span<const recoil::wasm::core::WasmCoreDispatchPlan* const> Plans(
 			const CallinRoute& route, WasmEnvironment environment) const;
+		// Whether `plan`'s module also takes `coveredBy` in `environment`; never for Invalid.
+		bool Covered(const recoil::wasm::core::WasmCoreDispatchPlan* plan,
+			WasmEnvironment environment, WasmCoreCallin coveredBy) const;
 
 	private:
 		std::vector<const recoil::wasm::core::WasmCoreDispatchPlan*> plans;
@@ -154,7 +164,7 @@ private:
 	bool DispatchIgnoredCallin(WasmCoreCallin callin,
 		const CoreSubscriberIndex::CallinRoute& route, const void* query,
 		std::uint32_t reachable, std::span<const WasmEnvironment> primary,
-		bool& handled, std::string& error);
+		bool& handled, std::string& error, WasmCoreCallin coveredBy);
 	bool ResetBudgetWindow(bool synced, std::string& error);
 	void RemoveFaultedModules();
 	void RemoveFaultedSyncedBackends();

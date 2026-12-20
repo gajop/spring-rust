@@ -24813,6 +24813,34 @@ pub mod system_control {
         }
     }
     impl<E: crate::capabilities::Common> SystemControl<'_, E> {
+        pub fn answer_weapon_targets(
+            &self,
+            allowed: &[u8],
+            priorities: &[f32],
+        ) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::system_control::answer_weapon_targets(
+                        allowed,
+                        priorities,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::system_control::answer_weapon_targets(
+                        &self._engine,
+                        self._native_api,
+                        allowed,
+                        priorities,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Common> SystemControl<'_, E> {
         pub fn call_as_team<F: for<'call> FnMut(&mut crate::Spring<'call, E>)>(
             &self,
             team_id: i32,
@@ -24865,6 +24893,27 @@ pub mod system_control {
                         self._native_api,
                         thread_name,
                         keep_stopped,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Common> SystemControl<'_, E> {
+        pub fn drop_current_callin(&self) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::system_control::drop_current_callin(
+                        0,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::system_control::drop_current_callin(
+                        &self._engine,
+                        self._native_api,
                     )
                 }
             };
@@ -25456,6 +25505,33 @@ pub mod profiling {
                     crate::native::profiling::get_lua_mem_usage(
                         &self._engine,
                         self._native_api,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Render> Profiling<'_, E> {
+        pub fn get_profiler_record_calls(&self, name: &str) -> Result<u64> {
+            self._engine.check()?;
+            if (name).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::profiling::get_profiler_record_calls(
+                        name,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::profiling::get_profiler_record_calls(
+                        &self._engine,
+                        self._native_api,
+                        name,
                     )
                 }
             };

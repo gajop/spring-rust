@@ -346,6 +346,8 @@ wasm_trap_t* CoreDynamicInput_units_info_get_unit_sensor_radius(void* environmen
         return Trap("GetUnitSensorRadius dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitSensorRadius");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -402,6 +404,8 @@ wasm_trap_t* CoreDynamicInput_units_weapons_get_unit_weapon_state(void* environm
         return Trap("GetUnitWeaponState dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -465,6 +469,8 @@ wasm_trap_t* CoreDynamicInput_units_commands_get_command_params(void* environmen
         return Trap("GetCommandParams dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetCommandParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -531,6 +537,8 @@ wasm_trap_t* CoreDynamicInput_units_commands_give_order_array_to_unit(void* envi
         return Trap("GiveOrderArrayToUnit dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GiveOrderArrayToUnit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -573,6 +581,8 @@ wasm_trap_t* CoreDynamicInput_units_commands_give_order_array_to_unit_array(void
         return Trap("GiveOrderArrayToUnitArray dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GiveOrderArrayToUnitArray");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -627,6 +637,8 @@ wasm_trap_t* CoreDynamicInput_units_commands_give_order_array_to_unit_map(void* 
         return Trap("GiveOrderArrayToUnitMap dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GiveOrderArrayToUnitMap");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -680,6 +692,8 @@ wasm_trap_t* CoreDynamicInput_units_commands_give_order_to_unit(void* environmen
         return Trap("GiveOrderToUnit dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GiveOrderToUnit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -727,6 +741,8 @@ wasm_trap_t* CoreDynamicInput_units_commands_give_order_to_unit_array(void* envi
         return Trap("GiveOrderToUnitArray dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GiveOrderToUnitArray");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -785,6 +801,8 @@ wasm_trap_t* CoreDynamicInput_units_pieces_get_model_root_piece(void* environmen
         return Trap("GetModelRootPiece dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetModelRootPiece");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -825,6 +843,8 @@ wasm_trap_t* CoreDynamicInput_teams_get_team_resource_stats(void* environment, w
         return Trap("GetTeamResourceStats dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTeamResourceStats");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -892,6 +912,8 @@ wasm_trap_t* CoreDynamicInput_teams_get_team_resources(void* environment, wasmti
         return Trap("GetTeamResources dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTeamResources");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -959,6 +981,8 @@ wasm_trap_t* CoreDynamicInput_unit_defs_get_unit_def_custom_param(void* environm
         return Trap("GetUnitDefCustomParam dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefCustomParam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1021,6 +1045,8 @@ wasm_trap_t* CoreDynamicInput_unit_defs_get_unit_def_id_by_name(void* environmen
         return Trap("GetUnitDefIDByName dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefIDByName");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1061,6 +1087,8 @@ wasm_trap_t* CoreDynamicInput_unit_defs_get_unit_def_param_bool(void* environmen
         return Trap("GetUnitDefParamBool dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefParamBool");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1102,6 +1130,8 @@ wasm_trap_t* CoreDynamicInput_unit_defs_get_unit_def_param_float(void* environme
         return Trap("GetUnitDefParamFloat dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefParamFloat");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1143,6 +1173,8 @@ wasm_trap_t* CoreDynamicInput_unit_defs_get_unit_def_param_int(void* environment
         return Trap("GetUnitDefParamInt dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefParamInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1184,6 +1216,8 @@ wasm_trap_t* CoreDynamicInput_unit_defs_get_unit_def_param_string(void* environm
         return Trap("GetUnitDefParamString dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefParamString");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1246,6 +1280,8 @@ wasm_trap_t* CoreDynamicInput_unit_defs_get_unit_def_param_type(void* environmen
         return Trap("GetUnitDefParamType dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefParamType");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1286,6 +1322,8 @@ wasm_trap_t* CoreDynamicInput_feature_defs_get_feature_def_custom_param(void* en
         return Trap("GetFeatureDefCustomParam dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefCustomParam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1348,6 +1386,8 @@ wasm_trap_t* CoreDynamicInput_feature_defs_get_feature_def_id_by_name(void* envi
         return Trap("GetFeatureDefIDByName dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefIDByName");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1388,6 +1428,8 @@ wasm_trap_t* CoreDynamicInput_weapon_defs_get_weapon_def_custom_param(void* envi
         return Trap("GetWeaponDefCustomParam dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWeaponDefCustomParam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1450,6 +1492,8 @@ wasm_trap_t* CoreDynamicInput_weapon_defs_get_weapon_def_id(void* environment, w
         return Trap("GetWeaponDefID dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWeaponDefID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1490,6 +1534,8 @@ wasm_trap_t* CoreDynamicInput_terrain_get_ground_heights(void* environment, wasm
         return Trap("GetGroundHeights dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundHeights");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1558,6 +1604,8 @@ wasm_trap_t* CoreDynamicInput_math_extra_bit_bits(void* environment, wasmtime_ca
         return Trap("BitBits dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BitBits");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1601,6 +1649,8 @@ wasm_trap_t* CoreDynamicInput_math_extra_diag(void* environment, wasmtime_caller
         return Trap("Diag dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Diag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1644,6 +1694,8 @@ wasm_trap_t* CoreDynamicInput_encoding_decode_base64(void* environment, wasmtime
         return Trap("DecodeBase64 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DecodeBase64");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1709,6 +1761,8 @@ wasm_trap_t* CoreDynamicInput_encoding_decode_base64_url(void* environment, wasm
         return Trap("DecodeBase64Url dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DecodeBase64Url");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1774,6 +1828,8 @@ wasm_trap_t* CoreDynamicInput_encoding_encode_base64(void* environment, wasmtime
         return Trap("EncodeBase64 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EncodeBase64");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1839,6 +1895,8 @@ wasm_trap_t* CoreDynamicInput_encoding_encode_base64_url(void* environment, wasm
         return Trap("EncodeBase64Url dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EncodeBase64Url");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1903,6 +1961,8 @@ wasm_trap_t* CoreDynamicInput_encoding_is_valid_base64(void* environment, wasmti
         return Trap("IsValidBase64 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsValidBase64");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1943,6 +2003,8 @@ wasm_trap_t* CoreDynamicInput_encoding_is_valid_base64_url(void* environment, wa
         return Trap("IsValidBase64Url dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsValidBase64Url");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -1983,6 +2045,8 @@ wasm_trap_t* CoreDynamicInput_rules_params_set_feature_rules_param(void* environ
         return Trap("SetFeatureRulesParam dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetFeatureRulesParam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2035,6 +2099,8 @@ wasm_trap_t* CoreDynamicInput_rules_params_set_game_rules_param(void* environmen
         return Trap("SetGameRulesParam dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGameRulesParam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2086,6 +2152,8 @@ wasm_trap_t* CoreDynamicInput_rules_params_set_player_rules_param(void* environm
         return Trap("SetPlayerRulesParam dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetPlayerRulesParam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2138,6 +2206,8 @@ wasm_trap_t* CoreDynamicInput_rules_params_set_team_rules_param(void* environmen
         return Trap("SetTeamRulesParam dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTeamRulesParam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2190,6 +2260,8 @@ wasm_trap_t* CoreDynamicInput_rules_params_set_unit_rules_param(void* environmen
         return Trap("SetUnitRulesParam dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitRulesParam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2242,6 +2314,8 @@ wasm_trap_t* CoreDynamicInput_camera_set_camera_state(void* environment, wasmtim
         return Trap("SetCameraState dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetCameraState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2286,6 +2360,8 @@ wasm_trap_t* CoreDynamicInput_input_get_key_code(void* environment, wasmtime_cal
         return Trap("GetKeyCode dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetKeyCode");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2326,6 +2402,8 @@ wasm_trap_t* CoreDynamicInput_input_get_key_from_scan_symbol(void* environment, 
         return Trap("GetKeyFromScanSymbol dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetKeyFromScanSymbol");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2387,6 +2465,8 @@ wasm_trap_t* CoreDynamicInput_input_get_mouse_buttons_pressed(void* environment,
         return Trap("GetMouseButtonsPressed dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMouseButtonsPressed");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2455,6 +2535,8 @@ wasm_trap_t* CoreDynamicInput_debug_input_emulate_text_editing(void* environment
         return Trap("EmulateTextEditing dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EmulateTextEditing");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2497,6 +2579,8 @@ wasm_trap_t* CoreDynamicInput_debug_input_emulate_text_input(void* environment, 
         return Trap("EmulateTextInput dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EmulateTextInput");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2537,6 +2621,8 @@ wasm_trap_t* CoreDynamicInput_selection_deselect_unit_array(void* environment, w
         return Trap("DeselectUnitArray dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeselectUnitArray");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2580,6 +2666,8 @@ wasm_trap_t* CoreDynamicInput_selection_select_unit_array(void* environment, was
         return Trap("SelectUnitArray dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SelectUnitArray");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2624,6 +2712,8 @@ wasm_trap_t* CoreDynamicInput_sound_load_sound_def(void* environment, wasmtime_c
         return Trap("LoadSoundDef dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadSoundDef");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2664,6 +2754,8 @@ wasm_trap_t* CoreDynamicInput_sound_play_sound_file(void* environment, wasmtime_
         return Trap("PlaySoundFile dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PlaySoundFile");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2736,6 +2828,8 @@ wasm_trap_t* CoreDynamicInput_sound_play_sound_stream(void* environment, wasmtim
         return Trap("PlaySoundStream dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PlaySoundStream");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2778,6 +2872,8 @@ wasm_trap_t* CoreDynamicInput_sound_preload_sound_item(void* environment, wasmti
         return Trap("PreloadSoundItem dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PreloadSoundItem");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2818,6 +2914,8 @@ wasm_trap_t* CoreDynamicInput_sound_set_sound_effect_params(void* environment, w
         return Trap("SetSoundEffectParams dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetSoundEffectParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2859,6 +2957,8 @@ wasm_trap_t* CoreDynamicInput_config_set_config_float(void* environment, wasmtim
         return Trap("SetConfigFloat dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetConfigFloat");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2901,6 +3001,8 @@ wasm_trap_t* CoreDynamicInput_config_set_config_int(void* environment, wasmtime_
         return Trap("SetConfigInt dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetConfigInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2943,6 +3045,8 @@ wasm_trap_t* CoreDynamicInput_config_set_config_string(void* environment, wasmti
         return Trap("SetConfigString dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetConfigString");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -2993,6 +3097,8 @@ wasm_trap_t* CoreDynamicInput_config_set_log_section_filter_level(void* environm
         return Trap("SetLogSectionFilterLevel dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLogSectionFilterLevel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3034,6 +3140,8 @@ wasm_trap_t* CoreDynamicInput_tracing_trace_ray_between_positions(void* environm
         return Trap("TraceRayBetweenPositions dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TraceRayBetweenPositions");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3132,6 +3240,8 @@ wasm_trap_t* CoreDynamicInput_utils_get_cegid(void* environment, wasmtime_caller
         return Trap("GetCEGID dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetCEGID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3172,6 +3282,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_assign_mouse_cursor(void* environmen
         return Trap("AssignMouseCursor dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AssignMouseCursor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3223,6 +3335,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_deselect_unit_map(void* environment,
         return Trap("DeselectUnitMap dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeselectUnitMap");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3266,6 +3380,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_draw_unit_commands(void* environment
         return Trap("DrawUnitCommands dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawUnitCommands");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3311,6 +3427,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_get_water_texture(void* environment,
         return Trap("GetWaterTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWaterTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3372,6 +3490,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_load_cmd_colors_config(void* environ
         return Trap("LoadCmdColorsConfig dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadCmdColorsConfig");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3412,6 +3532,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_load_ctrl_panel_config(void* environ
         return Trap("LoadCtrlPanelConfig dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadCtrlPanelConfig");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3452,6 +3574,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_load_model_textures(void* environmen
         return Trap("LoadModelTextures dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadModelTextures");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3492,6 +3616,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_replace_mouse_cursor(void* environme
         return Trap("ReplaceMouseCursor dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ReplaceMouseCursor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3542,6 +3668,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_select_unit_map(void* environment, w
         return Trap("SelectUnitMap dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SelectUnitMap");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3586,6 +3714,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_clipboard(void* environment, was
         return Trap("SetClipboard dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetClipboard");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3626,6 +3756,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_custom_command_draw_data(void* e
         return Trap("SetCustomCommandDrawData dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetCustomCommandDrawData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3685,6 +3817,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_dolly_camera_curve(void* environ
         return Trap("SetDollyCameraCurve dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetDollyCameraCurve");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3745,6 +3879,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_dolly_camera_look_curve(void* en
         return Trap("SetDollyCameraLookCurve dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetDollyCameraLookCurve");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3805,6 +3941,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_map_shading_texture(void* enviro
         return Trap("SetMapShadingTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMapShadingTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3855,6 +3993,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_mouse_cursor(void* environment, 
         return Trap("SetMouseCursor dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMouseCursor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3896,6 +4036,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_sky_box_texture(void* environmen
         return Trap("SetSkyBoxTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetSkyBoxTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3936,6 +4078,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_unit_def_icon(void* environment,
         return Trap("SetUnitDefIcon dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitDefIcon");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -3977,6 +4121,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_unit_def_image(void* environment
         return Trap("SetUnitDefImage dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitDefImage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4018,6 +4164,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_unit_icon(void* environment, was
         return Trap("SetUnitIcon dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitIcon");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4059,6 +4207,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_wm_caption(void* environment, wa
         return Trap("SetWMCaption dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetWMCaption");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4108,6 +4258,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_wm_icon(void* environment, wasmt
         return Trap("SetWMIcon dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetWMIcon");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4149,6 +4301,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_set_water_texture(void* environment,
         return Trap("SetWaterTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetWaterTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4198,6 +4352,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_show_load_progress(void* environment
         return Trap("ShowLoadProgress dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ShowLoadProgress");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4238,6 +4394,8 @@ wasm_trap_t* CoreDynamicInput_unsynced_ctrl_track_units(void* environment, wasmt
         return Trap("TrackUnits dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TrackUnits");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4282,6 +4440,8 @@ wasm_trap_t* CoreDynamicInput_gfx_add_atlas_texture(void* environment, wasmtime_
         return Trap("AddAtlasTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddAtlasTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4331,6 +4491,8 @@ wasm_trap_t* CoreDynamicInput_gfx_add_fallback_font(void* environment, wasmtime_
         return Trap("AddFallbackFont dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddFallbackFont");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4371,6 +4533,8 @@ wasm_trap_t* CoreDynamicInput_gfx_add_feature_defs_to_submission_vao(void* envir
         return Trap("AddFeatureDefsToSubmissionVAO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddFeatureDefsToSubmissionVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4415,6 +4579,8 @@ wasm_trap_t* CoreDynamicInput_gfx_add_features_to_submission_vao(void* environme
         return Trap("AddFeaturesToSubmissionVAO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddFeaturesToSubmissionVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4459,6 +4625,8 @@ wasm_trap_t* CoreDynamicInput_gfx_add_unit_defs_to_submission_vao(void* environm
         return Trap("AddUnitDefsToSubmissionVAO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddUnitDefsToSubmissionVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4503,6 +4671,8 @@ wasm_trap_t* CoreDynamicInput_gfx_add_units_to_submission_vao(void* environment,
         return Trap("AddUnitsToSubmissionVAO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddUnitsToSubmissionVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4547,6 +4717,8 @@ wasm_trap_t* CoreDynamicInput_gfx_bind_depth_texture(void* environment, wasmtime
         return Trap("BindDepthTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BindDepthTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4589,6 +4761,8 @@ wasm_trap_t* CoreDynamicInput_gfx_bind_image_texture(void* environment, wasmtime
         return Trap("BindImageTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BindImageTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 8u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4635,6 +4809,8 @@ wasm_trap_t* CoreDynamicInput_gfx_bind_texture(void* environment, wasmtime_calle
         return Trap("BindTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BindTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4677,6 +4853,8 @@ wasm_trap_t* CoreDynamicInput_gfx_change_texture_params(void* environment, wasmt
         return Trap("ChangeTextureParams dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ChangeTextureParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4743,6 +4921,8 @@ wasm_trap_t* CoreDynamicInput_gfx_copy_to_texture(void* environment, wasmtime_ca
         return Trap("CopyToTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CopyToTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 10u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4791,6 +4971,8 @@ wasm_trap_t* CoreDynamicInput_gfx_create_fbo(void* environment, wasmtime_caller_
         return Trap("CreateFBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateFBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4855,6 +5037,8 @@ wasm_trap_t* CoreDynamicInput_gfx_create_shader(void* environment, wasmtime_call
         return Trap("CreateShader dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateShader");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -4976,6 +5160,8 @@ wasm_trap_t* CoreDynamicInput_gfx_define_vbo(void* environment, wasmtime_caller_
         return Trap("DefineVBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DefineVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 8u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5029,6 +5215,8 @@ wasm_trap_t* CoreDynamicInput_gfx_delete_texture(void* environment, wasmtime_cal
         return Trap("DeleteTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5069,6 +5257,8 @@ wasm_trap_t* CoreDynamicInput_gfx_delete_texture_atlas(void* environment, wasmti
         return Trap("DeleteTextureAtlas dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteTextureAtlas");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5109,6 +5299,8 @@ wasm_trap_t* CoreDynamicInput_gfx_delete_texture_fbo(void* environment, wasmtime
         return Trap("DeleteTextureFBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteTextureFBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5149,6 +5341,8 @@ wasm_trap_t* CoreDynamicInput_gfx_finalize_texture_atlas(void* environment, wasm
         return Trap("FinalizeTextureAtlas dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FinalizeTextureAtlas");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5189,6 +5383,8 @@ wasm_trap_t* CoreDynamicInput_gfx_font_get_text_height(void* environment, wasmti
         return Trap("FontGetTextHeight dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontGetTextHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5252,6 +5448,8 @@ wasm_trap_t* CoreDynamicInput_gfx_font_get_text_width(void* environment, wasmtim
         return Trap("FontGetTextWidth dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontGetTextWidth");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5305,6 +5503,8 @@ wasm_trap_t* CoreDynamicInput_gfx_font_print(void* environment, wasmtime_caller_
         return Trap("FontPrint dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontPrint");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5358,6 +5558,8 @@ wasm_trap_t* CoreDynamicInput_gfx_font_print_world(void* environment, wasmtime_c
         return Trap("FontPrintWorld dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontPrintWorld");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5424,6 +5626,8 @@ wasm_trap_t* CoreDynamicInput_gfx_generate_mipmap(void* environment, wasmtime_ca
         return Trap("GenerateMipmap dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GenerateMipmap");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5464,6 +5668,8 @@ wasm_trap_t* CoreDynamicInput_gfx_get_atlas_texture(void* environment, wasmtime_
         return Trap("GetAtlasTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetAtlasTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5525,6 +5731,8 @@ wasm_trap_t* CoreDynamicInput_gfx_get_fixed_state(void* environment, wasmtime_ca
         return Trap("GetFixedState dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFixedState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5584,6 +5792,8 @@ wasm_trap_t* CoreDynamicInput_gfx_get_global_tex_coords(void* environment, wasmt
         return Trap("GetGlobalTexCoords dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGlobalTexCoords");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5636,6 +5846,8 @@ wasm_trap_t* CoreDynamicInput_gfx_get_subroutine_index(void* environment, wasmti
         return Trap("GetSubroutineIndex dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetSubroutineIndex");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5687,6 +5899,8 @@ wasm_trap_t* CoreDynamicInput_gfx_get_text_height(void* environment, wasmtime_ca
         return Trap("GetTextHeight dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTextHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5737,6 +5951,8 @@ wasm_trap_t* CoreDynamicInput_gfx_get_text_width(void* environment, wasmtime_cal
         return Trap("GetTextWidth dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTextWidth");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5777,6 +5993,8 @@ wasm_trap_t* CoreDynamicInput_gfx_get_uniform_location(void* environment, wasmti
         return Trap("GetUniformLocation dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUniformLocation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5818,6 +6036,8 @@ wasm_trap_t* CoreDynamicInput_gfx_has_extension(void* environment, wasmtime_call
         return Trap("HasExtension dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("HasExtension");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5858,6 +6078,8 @@ wasm_trap_t* CoreDynamicInput_gfx_instance_data_from_feature_defs_vbo(void* envi
         return Trap("InstanceDataFromFeatureDefsVBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("InstanceDataFromFeatureDefsVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5905,6 +6127,8 @@ wasm_trap_t* CoreDynamicInput_gfx_instance_data_from_features_vbo(void* environm
         return Trap("InstanceDataFromFeaturesVBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("InstanceDataFromFeaturesVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5952,6 +6176,8 @@ wasm_trap_t* CoreDynamicInput_gfx_instance_data_from_unit_defs_vbo(void* environ
         return Trap("InstanceDataFromUnitDefsVBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("InstanceDataFromUnitDefsVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -5999,6 +6225,8 @@ wasm_trap_t* CoreDynamicInput_gfx_instance_data_from_units_vbo(void* environment
         return Trap("InstanceDataFromUnitsVBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("InstanceDataFromUnitsVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6046,6 +6274,8 @@ wasm_trap_t* CoreDynamicInput_gfx_load_font(void* environment, wasmtime_caller_t
         return Trap("LoadFont dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadFont");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6089,6 +6319,8 @@ wasm_trap_t* CoreDynamicInput_gfx_matrix_data_from_projectiles_vbo(void* environ
         return Trap("MatrixDataFromProjectilesVBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MatrixDataFromProjectilesVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6136,6 +6368,8 @@ wasm_trap_t* CoreDynamicInput_gfx_object_label(void* environment, wasmtime_calle
         return Trap("ObjectLabel dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ObjectLabel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6178,6 +6412,8 @@ wasm_trap_t* CoreDynamicInput_gfx_preload_texture(void* environment, wasmtime_ca
         return Trap("PreloadTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PreloadTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6218,6 +6454,8 @@ wasm_trap_t* CoreDynamicInput_gfx_push_debug_group(void* environment, wasmtime_c
         return Trap("PushDebugGroup dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PushDebugGroup");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6260,6 +6498,8 @@ wasm_trap_t* CoreDynamicInput_gfx_save_image(void* environment, wasmtime_caller_
         return Trap("SaveImage dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SaveImage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6320,6 +6560,8 @@ wasm_trap_t* CoreDynamicInput_gfx_set_fbo_attachment(void* environment, wasmtime
         return Trap("SetFBOAttachment dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetFBOAttachment");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 8u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6366,6 +6608,8 @@ wasm_trap_t* CoreDynamicInput_gfx_set_fbo_draw_buffers(void* environment, wasmti
         return Trap("SetFBODrawBuffers dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetFBODrawBuffers");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6410,6 +6654,8 @@ wasm_trap_t* CoreDynamicInput_gfx_set_feature_buffer_uniforms(void* environment,
         return Trap("SetFeatureBufferUniforms dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetFeatureBufferUniforms");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6455,6 +6701,8 @@ wasm_trap_t* CoreDynamicInput_gfx_set_unit_buffer_uniforms(void* environment, wa
         return Trap("SetUnitBufferUniforms dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitBufferUniforms");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6500,6 +6748,8 @@ wasm_trap_t* CoreDynamicInput_gfx_shape(void* environment, wasmtime_caller_t* ca
         return Trap("Shape dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Shape");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6560,6 +6810,8 @@ wasm_trap_t* CoreDynamicInput_gfx_start_shader(void* environment, wasmtime_calle
         return Trap("StartShader dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StartShader");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6681,6 +6933,8 @@ wasm_trap_t* CoreDynamicInput_gfx_text(void* environment, wasmtime_caller_t* cal
         return Trap("Text dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Text");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6733,6 +6987,8 @@ wasm_trap_t* CoreDynamicInput_gfx_texture_info(void* environment, wasmtime_calle
         return Trap("TextureInfo dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TextureInfo");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6786,6 +7042,8 @@ wasm_trap_t* CoreDynamicInput_gfx_texture_preload_state(void* environment, wasmt
         return Trap("TexturePreloadState dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TexturePreloadState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6836,6 +7094,8 @@ wasm_trap_t* CoreDynamicInput_gfx_uniform_array_float(void* environment, wasmtim
         return Trap("UniformArrayFloat dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UniformArrayFloat");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6881,6 +7141,8 @@ wasm_trap_t* CoreDynamicInput_gfx_uniform_array_int(void* environment, wasmtime_
         return Trap("UniformArrayInt dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UniformArrayInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6926,6 +7188,8 @@ wasm_trap_t* CoreDynamicInput_gfx_uniform_matrix(void* environment, wasmtime_cal
         return Trap("UniformMatrix dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UniformMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -6971,6 +7235,8 @@ wasm_trap_t* CoreDynamicInput_gfx_upload_texture(void* environment, wasmtime_cal
         return Trap("UploadTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UploadTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 12u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7033,6 +7299,8 @@ wasm_trap_t* CoreDynamicInput_gfx_upload_vbo(void* environment, wasmtime_caller_
         return Trap("UploadVBO dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UploadVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7081,6 +7349,8 @@ wasm_trap_t* CoreDynamicInput_icons_add_unit_icon(void* environment, wasmtime_ca
         return Trap("AddUnitIcon dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddUnitIcon");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 9u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7137,6 +7407,8 @@ wasm_trap_t* CoreDynamicInput_icons_free_unit_icon(void* environment, wasmtime_c
         return Trap("FreeUnitIcon dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FreeUnitIcon");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7177,6 +7449,8 @@ wasm_trap_t* CoreDynamicInput_markers_add_world_text(void* environment, wasmtime
         return Trap("AddWorldText dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddWorldText");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7232,6 +7506,8 @@ wasm_trap_t* CoreDynamicInput_markers_marker_add_point(void* environment, wasmti
         return Trap("MarkerAddPoint dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MarkerAddPoint");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7289,6 +7565,8 @@ wasm_trap_t* CoreDynamicInput_ground_decals_set_ground_decal_texture(void* envir
         return Trap("SetGroundDecalTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundDecalTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7320,6 +7598,63 @@ wasm_trap_t* CoreDynamicInput_ground_decals_set_ground_decal_texture(void* envir
     return nullptr;
 }
 
+wasm_trap_t* CoreDynamicInput_system_control_answer_weapon_targets(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->systemControl == nullptr ||
+        state->native->systemControl->AnswerWeaponTargets == nullptr)
+        return Trap("AnswerWeaponTargets dynamic-input Core binding is unavailable");
+    if (slots == nullptr || slotCount != 1u)
+        return Trap("AnswerWeaponTargets dynamic-input Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AnswerWeaponTargets");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+
+    const std::uint32_t inputDescriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> inputDescriptorWire;
+    if (!state->memory.View(inputDescriptor, 16u, inputDescriptorWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader inputControl(inputDescriptorWire);
+
+    AnswerWeaponTargetsQuery query{};
+    std::uint32_t allowedPointer = 0, allowedBytes = 0;
+    if (!inputControl.U32(allowedPointer) || !inputControl.U32(allowedBytes)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!guard.Charge(allowedBytes)) return Trap(budgetError);
+    std::span<const std::uint8_t> allowedWire;
+    if (!state->memory.View(allowedPointer, allowedBytes, allowedWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader allowedReader(allowedWire);
+    std::vector<std::uint8_t> allowedStorage;
+    { std::uint32_t coreCount = 0; if (!allowedReader.U32(coreCount) || !CheckResultNodes(state, coreCount)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } allowedStorage.reserve(coreCount); for (std::uint32_t coreIndex = 0; coreIndex < coreCount; ++coreIndex) { std::uint8_t item{}; bool coreItemOk = [&]() -> bool {
+                { std::uint32_t coreRaw = 0; if (!allowedReader.U32(coreRaw)) return false; item = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(item)>>>(coreRaw); }
+                return true;
+            }(); if (!coreItemOk) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } allowedStorage.push_back(item); } query.allowed = allowedStorage.empty() ? nullptr : allowedStorage.data(); if (!AssignDynamicCount(coreCount, query.allowedCount)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } }
+    if (!allowedReader.Finish(1u)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    std::uint32_t prioritiesPointer = 0, prioritiesBytes = 0;
+    if (!inputControl.U32(prioritiesPointer) || !inputControl.U32(prioritiesBytes)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!guard.Charge(prioritiesBytes)) return Trap(budgetError);
+    std::span<const std::uint8_t> prioritiesWire;
+    if (!state->memory.View(prioritiesPointer, prioritiesBytes, prioritiesWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader prioritiesReader(prioritiesWire);
+    std::vector<float> prioritiesStorage;
+    { std::uint32_t coreCount = 0; if (!prioritiesReader.U32(coreCount) || !CheckResultNodes(state, coreCount)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } prioritiesStorage.reserve(coreCount); for (std::uint32_t coreIndex = 0; coreIndex < coreCount; ++coreIndex) { float item{}; bool coreItemOk = [&]() -> bool {
+                if (!prioritiesReader.F32(item)) return false;
+                return true;
+            }(); if (!coreItemOk) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } prioritiesStorage.push_back(item); } query.priorities = prioritiesStorage.empty() ? nullptr : prioritiesStorage.data(); if (!AssignDynamicCount(coreCount, query.priorityCount)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } }
+    if (!prioritiesReader.Finish(1u)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!inputControl.Finish(4)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+
+    AnswerWeaponTargetsResult result{};
+    state->native->systemControl->AnswerWeaponTargets(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.answered ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreDynamicInput_system_control_clear_watch_dog_timer(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -7331,6 +7666,8 @@ wasm_trap_t* CoreDynamicInput_system_control_clear_watch_dog_timer(void* environ
         return Trap("ClearWatchDogTimer dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearWatchDogTimer");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7372,6 +7709,8 @@ wasm_trap_t* CoreDynamicInput_system_control_reload(void* environment, wasmtime_
         return Trap("Reload dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Reload");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7412,6 +7751,8 @@ wasm_trap_t* CoreDynamicInput_system_control_restart(void* environment, wasmtime
         return Trap("Restart dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Restart");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7461,6 +7802,8 @@ wasm_trap_t* CoreDynamicInput_system_control_set_share_level(void* environment, 
         return Trap("SetShareLevel dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetShareLevel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7502,6 +7845,8 @@ wasm_trap_t* CoreDynamicInput_system_control_share_resources(void* environment, 
         return Trap("ShareResources dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ShareResources");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7544,6 +7889,8 @@ wasm_trap_t* CoreDynamicInput_system_control_start(void* environment, wasmtime_c
         return Trap("Start dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Start");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7582,6 +7929,56 @@ wasm_trap_t* CoreDynamicInput_system_control_start(void* environment, wasmtime_c
     return nullptr;
 }
 
+wasm_trap_t* CoreDynamicInput_profiling_get_profiler_record_calls(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->profiling == nullptr ||
+        state->native->profiling->GetProfilerRecordCalls == nullptr)
+        return Trap("GetProfilerRecordCalls dynamic-input Core binding is unavailable");
+    if (slots == nullptr || slotCount != 2u)
+        return Trap("GetProfilerRecordCalls dynamic-input Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetProfilerRecordCalls");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+
+    const std::uint32_t inputDescriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> inputDescriptorWire;
+    if (!state->memory.View(inputDescriptor, 8u, inputDescriptorWire)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+    WireReader inputControl(inputDescriptorWire);
+
+    GetProfilerRecordCallsQuery query{};
+    std::uint32_t namePointer = 0, nameBytes = 0;
+    if (!inputControl.U32(namePointer) || !inputControl.U32(nameBytes)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; }
+    if (!guard.Charge(nameBytes)) return Trap(budgetError);
+    std::span<const std::uint8_t> nameWire;
+    if (!state->memory.View(namePointer, nameBytes, nameWire)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+    WireReader nameReader(nameWire);
+    std::string nameStorage;
+    { std::uint32_t coreLength = 0; if (!nameReader.U32(coreLength) || !CheckResultNodes(state, coreLength)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; } std::span<const std::uint8_t> coreBytes; if (!nameReader.Bytes(coreLength, coreBytes)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; } nameStorage.assign(reinterpret_cast<const char*>(coreBytes.data()), coreBytes.size()); query.name = nameStorage.data(); }
+    if (!nameReader.Finish(1u)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; }
+    if (!inputControl.Finish(4)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; }
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
+    if (!state->memory.Contains(output, 8u)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+
+    GetProfilerRecordCallsResult result{};
+    state->native->profiling->GetProfilerRecordCalls(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    std::array<std::uint8_t, 8> wire{};
+    WireWriter writer(wire);
+    if (!writer.U64(result.calls)) return Trap("dynamic-input Core wire overflow");
+    if (!writer.Finish(8u)) return Trap("dynamic-input Core fixed output layout mismatch");
+    if (!state->memory.Write(output, wire.data(), wire.size())) return Trap("dynamic-input Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* CoreDynamicInput_rml_ui_add_translation_string(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -7593,6 +7990,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_add_translation_string(void* environment, w
         return Trap("AddTranslationString dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddTranslationString");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7642,6 +8041,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_clear_document_path_requests(void* environm
         return Trap("ClearDocumentPathRequests dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearDocumentPathRequests");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7682,6 +8083,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_activate_theme(void* environment, w
         return Trap("ContextActivateTheme dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextActivateTheme");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7724,6 +8127,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_create_data_model(void* environment
         return Trap("ContextCreateDataModel dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextCreateDataModel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7774,6 +8179,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_create_document(void* environment, 
         return Trap("ContextCreateDocument dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextCreateDocument");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7824,6 +8231,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_get_document(void* environment, was
         return Trap("ContextGetDocument dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextGetDocument");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7874,6 +8283,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_is_theme_active(void* environment, 
         return Trap("ContextIsThemeActive dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextIsThemeActive");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7915,6 +8326,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_load_document(void* environment, wa
         return Trap("ContextLoadDocument dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextLoadDocument");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -7965,6 +8378,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_open_data_model(void* environment, 
         return Trap("ContextOpenDataModel dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextOpenDataModel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8015,6 +8430,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_process_text_input(void* environmen
         return Trap("ContextProcessTextInput dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextProcessTextInput");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8056,6 +8473,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_remove_data_model(void* environment
         return Trap("ContextRemoveDataModel dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextRemoveDataModel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8097,6 +8516,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_context_remove_event_listener(void* environ
         return Trap("ContextRemoveEventListener dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextRemoveEventListener");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8140,6 +8561,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_create_context(void* environment, wasmtime_
         return Trap("CreateContext dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateContext");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8189,6 +8612,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_bind_bool(void* environment, was
         return Trap("DataModelBindBool dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelBindBool");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8240,6 +8665,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_bind_color(void* environment, wa
         return Trap("DataModelBindColor dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelBindColor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 8u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8294,6 +8721,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_bind_float(void* environment, wa
         return Trap("DataModelBindFloat dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelBindFloat");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8345,6 +8774,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_bind_int(void* environment, wasm
         return Trap("DataModelBindInt dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelBindInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8396,6 +8827,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_bind_percent(void* environment, 
         return Trap("DataModelBindPercent dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelBindPercent");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8447,6 +8880,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_bind_pixels(void* environment, w
         return Trap("DataModelBindPixels dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelBindPixels");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8498,6 +8933,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_bind_rows(void* environment, was
         return Trap("DataModelBindRows dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelBindRows");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8558,6 +8995,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_bind_string(void* environment, w
         return Trap("DataModelBindString dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelBindString");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8617,6 +9056,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_set_rows(void* environment, wasm
         return Trap("DataModelSetRows dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelSetRows");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8659,6 +9100,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_data_model_set_string(void* environment, wa
         return Trap("DataModelSetString dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelSetString");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8700,6 +9143,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_document_append_to_style_sheet(void* enviro
         return Trap("DocumentAppendToStyleSheet dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentAppendToStyleSheet");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8741,6 +9186,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_document_create_element(void* environment, 
         return Trap("DocumentCreateElement dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentCreateElement");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8791,6 +9238,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_document_create_text_node(void* environment
         return Trap("DocumentCreateTextNode dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentCreateTextNode");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8841,6 +9290,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_document_load_external_script(void* environ
         return Trap("DocumentLoadExternalScript dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentLoadExternalScript");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8882,6 +9333,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_document_load_inline_script(void* environme
         return Trap("DocumentLoadInlineScript dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentLoadInlineScript");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8933,6 +9386,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_document_set_title(void* environment, wasmt
         return Trap("DocumentSetTitle dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentSetTitle");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -8974,6 +9429,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_are_pseudo_classes_set(void* enviro
         return Trap("ElementArePseudoClassesSet dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementArePseudoClassesSet");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9015,6 +9472,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_closest(void* environment, wasmtime
         return Trap("ElementClosest dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementClosest");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9065,6 +9524,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_dispatch_event(void* environment, w
         return Trap("ElementDispatchEvent dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementDispatchEvent");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9106,6 +9567,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_form_submit(void* environment, wasm
         return Trap("ElementFormSubmit dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFormSubmit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9156,6 +9619,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_get_element_by_id(void* environment
         return Trap("ElementGetElementById dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetElementById");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9206,6 +9671,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_get_elements_by_class_name(void* en
         return Trap("ElementGetElementsByClassName dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetElementsByClassName");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9272,6 +9739,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_get_elements_by_class_name_count(vo
         return Trap("ElementGetElementsByClassNameCount dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetElementsByClassNameCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9313,6 +9782,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_get_elements_by_tag_name(void* envi
         return Trap("ElementGetElementsByTagName dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetElementsByTagName");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9379,6 +9850,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_get_elements_by_tag_name_count(void
         return Trap("ElementGetElementsByTagNameCount dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetElementsByTagNameCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9420,6 +9893,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_has_attribute(void* environment, wa
         return Trap("ElementHasAttribute dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementHasAttribute");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9461,6 +9936,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_is_class_set(void* environment, was
         return Trap("ElementIsClassSet dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementIsClassSet");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9502,6 +9979,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_is_pseudo_class_set(void* environme
         return Trap("ElementIsPseudoClassSet dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementIsPseudoClassSet");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9543,6 +10022,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_matches(void* environment, wasmtime
         return Trap("ElementMatches dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementMatches");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9584,6 +10065,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_query_selector(void* environment, w
         return Trap("ElementQuerySelector dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementQuerySelector");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9634,6 +10117,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_query_selector_all(void* environmen
         return Trap("ElementQuerySelectorAll dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementQuerySelectorAll");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9700,6 +10185,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_query_selector_all_count(void* envi
         return Trap("ElementQuerySelectorAllCount dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementQuerySelectorAllCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9741,6 +10228,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_remove_attribute(void* environment,
         return Trap("ElementRemoveAttribute dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementRemoveAttribute");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9782,6 +10271,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_remove_event_listener(void* environ
         return Trap("ElementRemoveEventListener dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementRemoveEventListener");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9825,6 +10316,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_set_attribute(void* environment, wa
         return Trap("ElementSetAttribute dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementSetAttribute");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9875,6 +10368,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_set_class(void* environment, wasmti
         return Trap("ElementSetClass dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementSetClass");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9917,6 +10412,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_set_class_name(void* environment, w
         return Trap("ElementSetClassName dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementSetClassName");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9958,6 +10455,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_set_id(void* environment, wasmtime_
         return Trap("ElementSetId dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementSetId");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -9999,6 +10498,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_set_inner_rml(void* environment, wa
         return Trap("ElementSetInnerRml dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementSetInnerRml");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10040,6 +10541,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_set_pseudo_class(void* environment,
         return Trap("ElementSetPseudoClass dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementSetPseudoClass");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10082,6 +10585,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_tab_set_set_panel(void* environment
         return Trap("ElementTabSetSetPanel dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementTabSetSetPanel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10124,6 +10629,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_element_tab_set_set_tab(void* environment, 
         return Trap("ElementTabSetSetTab dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementTabSetSetTab");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10166,6 +10673,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_event_get_parameter_bool(void* environment,
         return Trap("EventGetParameterBool dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventGetParameterBool");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10216,6 +10725,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_event_get_parameter_float(void* environment
         return Trap("EventGetParameterFloat dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventGetParameterFloat");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10266,6 +10777,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_event_get_parameter_int(void* environment, 
         return Trap("EventGetParameterInt dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventGetParameterInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10316,6 +10829,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_event_get_parameter_type(void* environment,
         return Trap("EventGetParameterType dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventGetParameterType");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10366,6 +10881,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_get_context(void* environment, wasmtime_cal
         return Trap("GetContext dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetContext");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10415,6 +10932,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_remove_context_by_name(void* environment, w
         return Trap("RemoveContextByName dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("RemoveContextByName");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10455,6 +10974,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_set_debug_context_by_name(void* environment
         return Trap("SetDebugContextByName dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetDebugContextByName");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10495,6 +11016,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_set_mouse_cursor_alias(void* environment, w
         return Trap("SetMouseCursorAlias dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMouseCursorAlias");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10544,6 +11067,8 @@ wasm_trap_t* CoreDynamicInput_rml_ui_sol_lua_data_model_set_dirty(void* environm
         return Trap("SolLuaDataModelSetDirty dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SolLuaDataModelSetDirty");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10585,6 +11110,8 @@ wasm_trap_t* CoreDynamicInput_vfs_calculate_hash(void* environment, wasmtime_cal
         return Trap("CalculateHash dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CalculateHash");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10650,6 +11177,8 @@ wasm_trap_t* CoreDynamicInput_vfs_compress_folder(void* environment, wasmtime_ca
         return Trap("CompressFolder dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CompressFolder");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10718,6 +11247,8 @@ wasm_trap_t* CoreDynamicInput_vfs_create_dir(void* environment, wasmtime_caller_
         return Trap("CreateDir dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateDir");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10758,6 +11289,8 @@ wasm_trap_t* CoreDynamicInput_vfs_download_archive(void* environment, wasmtime_c
         return Trap("DownloadArchive dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DownloadArchive");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10807,6 +11340,8 @@ wasm_trap_t* CoreDynamicInput_vfs_extract_mod_archive_file(void* environment, wa
         return Trap("ExtractModArchiveFile dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ExtractModArchiveFile");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10847,6 +11382,8 @@ wasm_trap_t* CoreDynamicInput_vfs_file_exists(void* environment, wasmtime_caller
         return Trap("FileExists dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FileExists");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10887,6 +11424,8 @@ wasm_trap_t* CoreDynamicInput_vfs_game_data_delete(void* environment, wasmtime_c
         return Trap("GameDataDelete dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameDataDelete");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10927,6 +11466,8 @@ wasm_trap_t* CoreDynamicInput_vfs_game_data_read(void* environment, wasmtime_cal
         return Trap("GameDataRead dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameDataRead");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -10988,6 +11529,8 @@ wasm_trap_t* CoreDynamicInput_vfs_game_data_write(void* environment, wasmtime_ca
         return Trap("GameDataWrite dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameDataWrite");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11037,6 +11580,8 @@ wasm_trap_t* CoreDynamicInput_vfs_game_output_open(void* environment, wasmtime_c
         return Trap("GameOutputOpen dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameOutputOpen");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11078,6 +11623,8 @@ wasm_trap_t* CoreDynamicInput_vfs_game_output_write(void* environment, wasmtime_
         return Trap("GameOutputWrite dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameOutputWrite");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11119,6 +11666,8 @@ wasm_trap_t* CoreDynamicInput_vfs_get_archive_containing_file(void* environment,
         return Trap("GetArchiveContainingFile dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetArchiveContainingFile");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11189,6 +11738,8 @@ wasm_trap_t* CoreDynamicInput_vfs_get_archive_path(void* environment, wasmtime_c
         return Trap("GetArchivePath dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetArchivePath");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11250,6 +11801,8 @@ wasm_trap_t* CoreDynamicInput_vfs_get_file_absolute_path(void* environment, wasm
         return Trap("GetFileAbsolutePath dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFileAbsolutePath");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11320,6 +11873,8 @@ wasm_trap_t* CoreDynamicInput_vfs_get_file_size(void* environment, wasmtime_call
         return Trap("GetFileSize dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFileSize");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11360,6 +11915,8 @@ wasm_trap_t* CoreDynamicInput_vfs_get_map_square_texture(void* environment, wasm
         return Trap("GetMapSquareTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMapSquareTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11404,6 +11961,8 @@ wasm_trap_t* CoreDynamicInput_vfs_get_name_from_rapid_tag(void* environment, was
         return Trap("GetNameFromRapidTag dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetNameFromRapidTag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11465,6 +12024,8 @@ wasm_trap_t* CoreDynamicInput_vfs_has_archive(void* environment, wasmtime_caller
         return Trap("HasArchive dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("HasArchive");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11505,6 +12066,8 @@ wasm_trap_t* CoreDynamicInput_vfs_is_directory(void* environment, wasmtime_calle
         return Trap("IsDirectory dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsDirectory");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11545,6 +12108,8 @@ wasm_trap_t* CoreDynamicInput_vfs_load_file(void* environment, wasmtime_caller_t
         return Trap("LoadFile dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadFile");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11619,6 +12184,8 @@ wasm_trap_t* CoreDynamicInput_vfs_load_file_range(void* environment, wasmtime_ca
         return Trap("LoadFileRange dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadFileRange");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11691,6 +12258,8 @@ wasm_trap_t* CoreDynamicInput_vfs_pack_f32(void* environment, wasmtime_caller_t*
         return Trap("PackF32 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PackF32");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11759,6 +12328,8 @@ wasm_trap_t* CoreDynamicInput_vfs_pack_s16(void* environment, wasmtime_caller_t*
         return Trap("PackS16 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PackS16");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11827,6 +12398,8 @@ wasm_trap_t* CoreDynamicInput_vfs_pack_s32(void* environment, wasmtime_caller_t*
         return Trap("PackS32 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PackS32");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11895,6 +12468,8 @@ wasm_trap_t* CoreDynamicInput_vfs_pack_s8(void* environment, wasmtime_caller_t* 
         return Trap("PackS8 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PackS8");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -11963,6 +12538,8 @@ wasm_trap_t* CoreDynamicInput_vfs_pack_u16(void* environment, wasmtime_caller_t*
         return Trap("PackU16 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PackU16");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12031,6 +12608,8 @@ wasm_trap_t* CoreDynamicInput_vfs_pack_u32(void* environment, wasmtime_caller_t*
         return Trap("PackU32 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PackU32");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12099,6 +12678,8 @@ wasm_trap_t* CoreDynamicInput_vfs_pack_u8(void* environment, wasmtime_caller_t* 
         return Trap("PackU8 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PackU8");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12167,6 +12748,8 @@ wasm_trap_t* CoreDynamicInput_vfs_read_file(void* environment, wasmtime_caller_t
         return Trap("ReadFile dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ReadFile");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12232,6 +12815,8 @@ wasm_trap_t* CoreDynamicInput_vfs_read_file_as_string(void* environment, wasmtim
         return Trap("ReadFileAsString dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ReadFileAsString");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12293,6 +12878,8 @@ wasm_trap_t* CoreDynamicInput_vfs_set_map_square_texture(void* environment, wasm
         return Trap("SetMapSquareTexture dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMapSquareTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12335,6 +12922,8 @@ wasm_trap_t* CoreDynamicInput_vfs_unpack_f32(void* environment, wasmtime_caller_
         return Trap("UnpackF32 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnpackF32");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12405,6 +12994,8 @@ wasm_trap_t* CoreDynamicInput_vfs_unpack_s16(void* environment, wasmtime_caller_
         return Trap("UnpackS16 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnpackS16");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12475,6 +13066,8 @@ wasm_trap_t* CoreDynamicInput_vfs_unpack_s32(void* environment, wasmtime_caller_
         return Trap("UnpackS32 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnpackS32");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12545,6 +13138,8 @@ wasm_trap_t* CoreDynamicInput_vfs_unpack_s8(void* environment, wasmtime_caller_t
         return Trap("UnpackS8 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnpackS8");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12615,6 +13210,8 @@ wasm_trap_t* CoreDynamicInput_vfs_unpack_u16(void* environment, wasmtime_caller_
         return Trap("UnpackU16 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnpackU16");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12685,6 +13282,8 @@ wasm_trap_t* CoreDynamicInput_vfs_unpack_u32(void* environment, wasmtime_caller_
         return Trap("UnpackU32 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnpackU32");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12755,6 +13354,8 @@ wasm_trap_t* CoreDynamicInput_vfs_unpack_u8(void* environment, wasmtime_caller_t
         return Trap("UnpackU8 dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnpackU8");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12825,6 +13426,8 @@ wasm_trap_t* CoreDynamicInput_vfs_zlib_compress(void* environment, wasmtime_call
         return Trap("ZlibCompress dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ZlibCompress");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12893,6 +13496,8 @@ wasm_trap_t* CoreDynamicInput_vfs_zlib_decompress(void* environment, wasmtime_ca
         return Trap("ZlibDecompress dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ZlibDecompress");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -12961,6 +13566,8 @@ wasm_trap_t* CoreDynamicInput_team_control_add_team_resource(void* environment, 
         return Trap("AddTeamResource dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddTeamResource");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13003,6 +13610,8 @@ wasm_trap_t* CoreDynamicInput_team_control_add_team_resource_excess_stats(void* 
         return Trap("AddTeamResourceExcessStats dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddTeamResourceExcessStats");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13045,6 +13654,8 @@ wasm_trap_t* CoreDynamicInput_team_control_game_over(void* environment, wasmtime
         return Trap("GameOver dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameOver");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13088,6 +13699,8 @@ wasm_trap_t* CoreDynamicInput_team_control_set_team_resource(void* environment, 
         return Trap("SetTeamResource dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTeamResource");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13130,6 +13743,8 @@ wasm_trap_t* CoreDynamicInput_team_control_set_team_share_level(void* environmen
         return Trap("SetTeamShareLevel dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTeamShareLevel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13172,6 +13787,8 @@ wasm_trap_t* CoreDynamicInput_team_control_share_team_resource(void* environment
         return Trap("ShareTeamResource dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ShareTeamResource");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13215,6 +13832,8 @@ wasm_trap_t* CoreDynamicInput_team_control_use_team_resource(void* environment, 
         return Trap("UseTeamResource dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UseTeamResource");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13257,6 +13876,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_add_unit_resource(void* environment, 
         return Trap("AddUnitResource dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddUnitResource");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13299,6 +13920,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_bugger_off(void* environment, wasmtim
         return Trap("BuggerOff dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BuggerOff");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13374,6 +13997,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_create_unit(void* environment, wasmti
         return Trap("CreateUnit dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateUnit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13448,6 +14073,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_edit_unit_cmd_desc(void* environment,
         return Trap("EditUnitCmdDesc dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EditUnitCmdDesc");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13491,6 +14118,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_give_order_array_to_unit(void* enviro
         return Trap("GiveOrderArrayToUnit dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GiveOrderArrayToUnit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13533,6 +14162,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_give_order_array_to_unit_array(void* 
         return Trap("GiveOrderArrayToUnitArray dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GiveOrderArrayToUnitArray");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13587,6 +14218,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_give_order_to_unit_array(void* enviro
         return Trap("GiveOrderToUnitArray dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GiveOrderToUnitArray");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13645,6 +14278,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_insert_unit_cmd_desc(void* environmen
         return Trap("InsertUnitCmdDesc dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("InsertUnitCmdDesc");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13688,6 +14323,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_build_params(void* environme
         return Trap("SetUnitBuildParams dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitBuildParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13744,6 +14381,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_flanking(void* environment, 
         return Trap("SetUnitFlanking dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitFlanking");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13800,6 +14439,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_nano_pieces(void* environmen
         return Trap("SetUnitNanoPieces dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitNanoPieces");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13844,6 +14485,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_resourcing(void* environment
         return Trap("SetUnitResourcing dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitResourcing");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13886,6 +14529,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_sensor_radius(void* environm
         return Trap("SetUnitSensorRadius dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitSensorRadius");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13928,6 +14573,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_storage(void* environment, w
         return Trap("SetUnitStorage dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitStorage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -13970,6 +14617,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_tooltip(void* environment, w
         return Trap("SetUnitTooltip dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitTooltip");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14011,6 +14660,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_weapon_damages(void* environ
         return Trap("SetUnitWeaponDamages dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitWeaponDamages");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14054,6 +14705,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_weapon_damages_zero_based(vo
         return Trap("SetUnitWeaponDamagesZeroBased dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitWeaponDamagesZeroBased");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14097,6 +14750,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_weapon_state(void* environme
         return Trap("SetUnitWeaponState dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitWeaponState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14140,6 +14795,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_set_unit_weapon_state_zero_based(void
         return Trap("SetUnitWeaponStateZeroBased dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitWeaponStateZeroBased");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14183,6 +14840,8 @@ wasm_trap_t* CoreDynamicInput_unit_control_use_unit_resource(void* environment, 
         return Trap("UseUnitResource dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UseUnitResource");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14225,6 +14884,8 @@ wasm_trap_t* CoreDynamicInput_feature_control_create_feature(void* environment, 
         return Trap("CreateFeature dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateFeature");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14284,6 +14945,8 @@ wasm_trap_t* CoreDynamicInput_feature_control_set_feature_resurrect(void* enviro
         return Trap("SetFeatureResurrect dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetFeatureResurrect");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14328,6 +14991,8 @@ wasm_trap_t* CoreDynamicInput_terrain_control_set_terrain_type_data(void* enviro
         return Trap("SetTerrainTypeData dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTerrainTypeData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 9u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14375,6 +15040,8 @@ wasm_trap_t* CoreDynamicInput_projectile_control_set_projectile_ceg(void* enviro
         return Trap("SetProjectileCEG dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileCEG");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14416,6 +15083,8 @@ wasm_trap_t* CoreDynamicInput_projectile_control_set_projectile_damages(void* en
         return Trap("SetProjectileDamages dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProjectileDamages");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14459,6 +15128,8 @@ wasm_trap_t* CoreDynamicInput_projectile_control_spawn_projectile(void* environm
         return Trap("SpawnProjectile dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SpawnProjectile");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14501,6 +15172,8 @@ wasm_trap_t* CoreDynamicInput_projectile_control_spawn_projectile_zero_based(voi
         return Trap("SpawnProjectileZeroBased dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SpawnProjectileZeroBased");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14543,6 +15216,8 @@ wasm_trap_t* CoreDynamicInput_effects_control_spawn_ceg(void* environment, wasmt
         return Trap("SpawnCEG dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SpawnCEG");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14626,6 +15301,8 @@ wasm_trap_t* CoreDynamicInput_cob_script_get_cob_script_id(void* environment, wa
         return Trap("GetCOBScriptID dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetCOBScriptID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14667,6 +15344,8 @@ wasm_trap_t* CoreDynamicInput_object_rendering_clear_deferred_material_uniform(v
         return Trap("ClearDeferredMaterialUniform dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearDeferredMaterialUniform");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14711,6 +15390,8 @@ wasm_trap_t* CoreDynamicInput_object_rendering_clear_forward_material_uniform(vo
         return Trap("ClearForwardMaterialUniform dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearForwardMaterialUniform");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14755,6 +15436,8 @@ wasm_trap_t* CoreDynamicInput_object_rendering_create_material(void* environment
         return Trap("CreateMaterial dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateMaterial");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14797,6 +15480,8 @@ wasm_trap_t* CoreDynamicInput_object_rendering_set_deferred_material_uniform(voi
         return Trap("SetDeferredMaterialUniform dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetDeferredMaterialUniform");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14842,6 +15527,8 @@ wasm_trap_t* CoreDynamicInput_object_rendering_set_forward_material_uniform(void
         return Trap("SetForwardMaterialUniform dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetForwardMaterialUniform");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14887,6 +15574,8 @@ wasm_trap_t* CoreDynamicInput_object_rendering_set_material(void* environment, w
         return Trap("SetMaterial dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMaterial");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14932,6 +15621,8 @@ wasm_trap_t* CoreDynamicInput_loading_get_load_stage(void* environment, wasmtime
         return Trap("GetLoadStage dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetLoadStage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -14982,6 +15673,8 @@ wasm_trap_t* CoreDynamicInput_loading_set_load_stage(void* environment, wasmtime
         return Trap("SetLoadStage dynamic-input Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLoadStage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok()) return Trap(budgetError);
     std::string memoryError;
@@ -15371,6 +16064,13 @@ bool RegisterGeneratedDynamicInputImports(wasmtime_linker_t* linker, HostState* 
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedDynamicInput(linker, "spring:markers", "marker-add-point",
                 MakeFuncType(params, 3, results, 1), CoreDynamicInput_markers_marker_add_point, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGeneratedDynamicInput(linker, "spring:profiling", "get-profiler-record-calls",
+                MakeFuncType(params, 2, results, 1), CoreDynamicInput_profiling_get_profiler_record_calls, state, error))
             return false;
     }
     {
@@ -15881,6 +16581,6 @@ bool RegisterGeneratedDynamicInputImports(wasmtime_linker_t* linker, HostState* 
     return true;
 }
 
-static_assert(293u >= 0u, "generated dynamic-input Core callback count");
+static_assert(295u >= 0u, "generated dynamic-input Core callback count");
 
 } // namespace recoil::wasm::core::generated

@@ -856,17 +856,41 @@ size_t CGameHelper::GenerateWeaponTargets(const CWeapon* weapon, const CUnit* av
 					targetPriority *= tgtPriorityMults[(targetUnit == lastAttacker) * 4];
 				}
 
-				const bool allowTarget = eventHandler.AllowWeaponTarget(weaponOwner->id, targetUnit->id, weapon->weaponNum, weaponDef->id, &targetPriority);
-
-				// Lua call may have changed tempNum, so needs to be set again
-				targetUnit->tempNum = tempNum;
-
-				if (!allowTarget)
-					continue;
-
 				targets.emplace_back(targetPriority, targetUnit);
 			}
 		}
+	}
+
+	// What the event clients allow of them, asked for all of them at once.
+	if (!targets.empty()) {
+		thread_local std::vector<int> targetIDs;
+		thread_local std::vector<float> targetPriorities;
+		thread_local std::vector<unsigned char> allowed;
+		// a client's callin may search again: this search's lists are its own while it asks
+		std::vector<int> ids;
+		std::vector<float> priorities;
+		std::vector<unsigned char> allows;
+		ids.swap(targetIDs);
+		priorities.swap(targetPriorities);
+		allows.swap(allowed);
+		ids.clear();
+		priorities.clear();
+		for (const auto& [priority, unit]: targets) {
+			ids.push_back(unit->id);
+			priorities.push_back(priority);
+		}
+		allows.assign(targets.size(), 1);
+		eventHandler.AllowWeaponTargets(weaponOwner->id, weapon->weaponNum, weaponDef->id, ids.data(), priorities.data(), allows.data(), targets.size());
+
+		size_t kept = 0;
+		for (size_t i = 0; i < targets.size(); ++i) {
+			if (allows[i] != 0)
+				targets[kept++] = {priorities[i], targets[i].second};
+		}
+		targets.resize(kept);
+		ids.swap(targetIDs);
+		priorities.swap(targetPriorities);
+		allows.swap(allowed);
 	}
 
 	{

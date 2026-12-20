@@ -443,6 +443,7 @@ void CUnitHandler::UpdateUnits()
 
 	{
 		SCOPED_TIMER("Sim::Unit::UpdateWeaponVectors");
+		spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitWeaponVectors);
 
 		// one parallel pass for both, so the worker threads are woken only once
 		/* Unit list is ordered by creation, so stuff like windgens (which cost very

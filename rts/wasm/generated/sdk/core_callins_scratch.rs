@@ -241,6 +241,26 @@ macro_rules! export_allow_resource_transfer {
     };
 }
 
+/// Export `AllowWeaponTargets` through the shared-scratch Core ABI.
+#[macro_export]
+macro_rules! export_allow_weapon_targets {
+    ($handler:path) => {
+        #[cfg(target_arch = "wasm32")]
+        #[unsafe(export_name = "spring:callin/allow-weapon-targets")]
+        pub extern "C" fn __spring_wasm_core_callin_allow_weapon_targets(used_bytes: i32) {
+            let bytes = match __spring_core_callin_scratch_view(used_bytes) { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let mut reader = $crate::generated::__core_callin_scratch_wire::Reader::new(bytes);
+            let attacker_id = match reader.i32() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let attacker_weapon_num = match reader.i32() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let attacker_weapon_def_id = match reader.i32() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let target_i_ds: &[i32] = match reader.slice::<i32>() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            let target_priorities: &[f32] = match reader.slice::<f32>() { Some(value) => value, None => core::arch::wasm32::unreachable() };
+            if !reader.finish() { core::arch::wasm32::unreachable(); }
+            $handler(attacker_id, attacker_weapon_num, attacker_weapon_def_id, target_i_ds, target_priorities);
+        }
+    };
+}
+
 /// Export `CommandFallback` through the shared-scratch Core ABI.
 #[macro_export]
 macro_rules! export_command_fallback {
@@ -677,4 +697,4 @@ macro_rules! export_unit_command {
 
 
 #[doc(hidden)]
-pub const __GENERATED_SCRATCH_CALLIN_COUNT: usize = 25;
+pub const __GENERATED_SCRATCH_CALLIN_COUNT: usize = 26;

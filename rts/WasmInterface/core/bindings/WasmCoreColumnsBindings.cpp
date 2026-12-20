@@ -123,6 +123,8 @@ struct Entry {
 wasm_trap_t* Column(void* environment, wasmtime_caller_t* caller, wasmtime_val_raw_t* slots,
 	std::size_t slotCount, bool set)
 {
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	Entry entry(environment, caller, slots, slotCount, 8, true);
 	if (entry.trap != nullptr)
 		return entry.trap;
@@ -186,6 +188,8 @@ wasm_trap_t* SetUnits(void* environment, wasmtime_caller_t* caller,
 wasm_trap_t* ReadUnits(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	Entry entry(environment, caller, slots, slotCount, 8, true);
 	if (entry.trap != nullptr)
 		return entry.trap;
@@ -240,6 +244,8 @@ wasm_trap_t* ReadUnits(void* environment, wasmtime_caller_t* caller,
 wasm_trap_t* FlyUnits(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	Entry entry(environment, caller, slots, slotCount, 5, true);
 	if (entry.trap != nullptr)
 		return entry.trap;
@@ -287,6 +293,8 @@ wasm_trap_t* FlyUnits(void* environment, wasmtime_caller_t* caller,
 wasm_trap_t* CusOperations(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	Entry entry(environment, caller, slots, slotCount, 3, false);
 	if (entry.trap != nullptr)
 		return entry.trap;
@@ -335,6 +343,8 @@ wasm_trap_t* CusOperations(void* environment, wasmtime_caller_t* caller,
 wasm_trap_t* UnitsChanged(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	Entry entry(environment, caller, slots, slotCount, 5, true);
 	if (entry.trap != nullptr)
 		return entry.trap;
@@ -376,6 +386,8 @@ wasm_trap_t* UnitsChanged(void* environment, wasmtime_caller_t* caller,
 wasm_trap_t* GetUnitsRulesParam(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	Entry entry(environment, caller, slots, slotCount, 6, true);
 	if (entry.trap != nullptr)
 		return entry.trap;
@@ -423,6 +435,8 @@ wasm_trap_t* GetUnitsRulesParam(void* environment, wasmtime_caller_t* caller,
 wasm_trap_t* NearestEnemies(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	Entry entry(environment, caller, slots, slotCount, 5, true);
 	if (entry.trap != nullptr)
 		return entry.trap;
@@ -462,6 +476,8 @@ wasm_trap_t* NearestEnemies(void* environment, wasmtime_caller_t* caller,
 wasm_trap_t* SetUnitsRulesParam(void* environment, wasmtime_caller_t* caller,
 	wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	Entry entry(environment, caller, slots, slotCount, 7, true);
 	if (entry.trap != nullptr)
 		return entry.trap;

@@ -46,6 +46,8 @@ wasm_trap_t* Core_feature_defs_get_feature_def_count(void* environment, wasmtime
         return Trap("GetFeatureDefCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_feature_defs_get_feature_def_energy(void* environment, wasmtim
         return Trap("GetFeatureDefEnergy generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefEnergy");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_feature_defs_get_feature_def_metal(void* environment, wasmtime
         return Trap("GetFeatureDefMetal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefMetal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -124,6 +130,8 @@ wasm_trap_t* Core_feature_defs_valid_feature_def_id(void* environment, wasmtime_
         return Trap("ValidFeatureDefID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ValidFeatureDefID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

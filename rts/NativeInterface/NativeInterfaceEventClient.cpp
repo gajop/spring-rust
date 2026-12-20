@@ -2,6 +2,9 @@
 
 #include "System/FrameStageProfile.h"
 #include "NativeInterfaceEventClient.h"
+#include "CallinInterest.h"
+#include "WeaponTargetsAnswer.h"
+#include "System/EventHandler.h"
 #include "NativeCallAuthority.h"
 #include "NativeInterfaceSystem.h"
 #include "WasmInterface/core/bindings/WasmCoreColumns.h"
@@ -227,7 +230,15 @@ namespace {
 			break; \
 		if (m_loggedNativeError && !m_shuttingDown) \
 			break; \
+		const auto nativeCallin = static_cast<std::uint32_t>(m_replayCallin != WasmCoreCallin::Invalid ? \
+			m_replayCallin : CoreCallinOf(spring::frame_stage::NativeCallinName(#Function))); \
+		if (CallinDropped(nativeCallin)) \
+			break; \
 		RECOIL_DETAILED_TRACY_ZONE; \
+		spring::frame_stage::CallinMeasure callinMeasure(authority.syncedAuthority ? \
+			spring::frame_stage::CallinKind::NativeSynced : spring::frame_stage::CallinKind::NativeUnsynced, \
+			nativeCallin); \
+		const callin_interest::Scope interest(&NativeInterfaceEventClient::DropCallin, this, nativeCallin); \
 		ScopedNativeContextOwner ownerScope(*this); \
 		WasmUiVisibility::ConditionalScopedContext uiScope(SimRenderBridge::IsRunning() && IsUiModule()); \
 		recoil::wasm::core::columns::NativeCallerScope columnsCaller(authority.syncedAuthority); \
@@ -244,6 +255,24 @@ namespace {
 #define INVOKE_NATIVE_LIFECYCLE(Function, Interface, ...) \
 	INVOKE_NATIVE_SCOPED(NativeCallAuthority::ForLifecycle(AuthorityModule(), AuthorityCall(false)), \
 		Function, Interface, __VA_ARGS__)
+
+bool NativeInterfaceEventClient::DropCallin(void* owner, std::uint32_t callin)
+{
+	auto* client = static_cast<NativeInterfaceEventClient*>(owner);
+	if (client == nullptr || callin == 0 || callin >= recoil::wasm::core::CORE_CALLIN_COUNT)
+		return false;
+	client->m_droppedCallins[callin].store(true, std::memory_order_relaxed);
+	client->m_anyCallinDropped.store(true, std::memory_order_relaxed);
+	// Off the engine's event list where this thread walks it (the list tolerates a client leaving
+	// mid-dispatch); during sim/render overlap, an unsynced module's callin returns at once instead.
+	const auto name = std::string(recoil::wasm::core::CallinName(static_cast<WasmCoreCallin>(callin)));
+	if (!SimRenderBridge::IsRunning() || SimRenderBridge::IsSimThread())
+		eventHandler.RemoveEvent(client, name);
+	// Only unsynced modules are on the deferred (render-thread) subscriber list.
+	if (auto* system = NativeInterfaceSystem::s_instance; system != nullptr && !client->GetSynced())
+		system->RefreshDeferredNativeSubscriber(static_cast<WasmCoreCallin>(callin));
+	return true;
+}
 
 NativeCallAuthority::Module NativeInterfaceEventClient::AuthorityModule() const
 {
@@ -273,10 +302,20 @@ bool NativeInterfaceEventClient::WantsEvent(const std::string& eventName)
 {
 	if (SkipRendererCallin(eventName))
 		return false;
+	if (m_anyCallinDropped.load(std::memory_order_relaxed)) {
+		const auto& callins = recoil::wasm::generated::kCallins;
+		for (std::size_t index = 0; index < std::size(callins); ++index) {
+			if (eventName == callins[index].name && CallinDropped(static_cast<std::uint32_t>(index + 1)))
+				return false;
+		}
+	}
 	// A scoped DLL only participates in the events it implements. Registering
 	// every event would make default answers from unrelated clients take effect.
+	// A module that takes weapon searches whole (AllowWeaponTargets) gets them through the
+	// AllowWeaponTarget event.
 	return m_wasmSystem != nullptr || m_sharedLib == nullptr ||
-		m_sharedLib->FindAddress(eventName.c_str()) != nullptr;
+		m_sharedLib->FindAddress(eventName.c_str()) != nullptr ||
+		(eventName == "AllowWeaponTarget" && m_sharedLib->FindAddress("AllowWeaponTargets") != nullptr);
 }
 
 bool NativeInterfaceEventClient::IsUiModule() const
@@ -289,7 +328,7 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 {
 	const auto invoke = [this, callin, query, ui]<typename Query, typename Result>(
 		void (*function)(NativeInterface*, void*, const Query*, Result*)) {
-		if (function == nullptr)
+		if (function == nullptr || CallinDropped(static_cast<std::uint32_t>(callin)))
 			return;
 		const void* selectedQuery = query;
 		recoil::wasm::core::UiCallinFilter filter;
@@ -304,8 +343,10 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 				return;
 		}
 		Result result{};
+		const WasmCoreCallin replayed = std::exchange(m_replayCallin, callin);
 		INVOKE_NATIVE_FOR(false, function, m_nativeInterface, m_moduleData,
 			static_cast<const Query*>(selectedQuery), &result);
+		m_replayCallin = replayed;
 	};
 
 	// The overlap queue carries the native ABI queries for both transports.
@@ -375,7 +416,7 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 }
 
 bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
-	const void* query, bool synced, void* nativeResult)
+	const void* query, bool synced, void* nativeResult, WasmCoreCallin coveredBy)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 #ifdef HEADLESS
@@ -392,7 +433,7 @@ bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
 		bool coreHandled = false;
 		std::string coreError;
 		if (!m_wasmSystem->DispatchOwnCoreCallin(
-				callin, query, synced, nativeResult, coreHandled, coreError)) {
+				callin, query, synced, nativeResult, coreHandled, coreError, coveredBy)) {
 			if (!coreError.empty()) {
 				LOG_L(L_ERROR, "Core Wasm callin %s failed: %s",
 					std::string(recoil::wasm::core::CallinName(callin)).c_str(),
@@ -527,6 +568,7 @@ void NativeInterfaceEventClient::LoadSymbols() {
 	LOAD_SYMBOL(MoveCtrlNotify);
 	LOAD_SYMBOL(AllowWeaponTargetCheck);
 	LOAD_SYMBOL(AllowWeaponTarget);
+	LOAD_SYMBOL(AllowWeaponTargets);
 	LOAD_SYMBOL(AllowWeaponInterceptTarget);
 	LOAD_SYMBOL(UnitPreDamaged);
 	LOAD_SYMBOL(FeaturePreDamaged);
@@ -2363,6 +2405,87 @@ bool NativeInterfaceEventClient::AllowWeaponTarget(unsigned int attackerID, unsi
 	if (targetPriority != nullptr)
 		*targetPriority = result.targetPriority;
 	return result.allowed;
+}
+
+void NativeInterfaceEventClient::AllowWeaponTargets(unsigned int attackerID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID, const int* targetIDs, float* targetPriorities, unsigned char* allowed, size_t count) {
+	const int attackerWeaponNumber = static_cast<int>(attackerWeaponNum);
+	const AllowWeaponTargetsQuery query = {
+		.attackerID = static_cast<int32_t>(attackerID),
+		.attackerWeaponNum = attackerWeaponNumber + LUA_WEAPON_BASE_INDEX * (attackerWeaponNumber >= 0),
+		.attackerWeaponDefID = static_cast<int32_t>(attackerWeaponDefID),
+		.targetIDs = reinterpret_cast<const int32_t*>(targetIDs),
+		.targetCount = static_cast<uint32_t>(count),
+		.targetPriorities = targetPriorities,
+		.priorityCount = static_cast<uint32_t>(count),
+	};
+	// The Wasm module first, as for one target: its answers stand unless a native function
+	// answers too, which then answers from the engine's priorities (as AllowWeaponTarget does).
+	const bool native = m_AllowWeaponTargetsFuncPtr != nullptr || m_AllowWeaponTargetFuncPtr != nullptr;
+	if (m_wasmSystem != nullptr) {
+		thread_local std::vector<unsigned char> allowedSpare;
+		thread_local std::vector<float> prioritiesSpare;
+		unsigned char* wasmAllowed = allowed;
+		float* wasmPriorities = targetPriorities;
+		if (native) {
+			allowedSpare.assign(allowed, allowed + count);
+			prioritiesSpare.assign(targetPriorities, targetPriorities + count);
+			wasmAllowed = allowedSpare.data();
+			wasmPriorities = prioritiesSpare.data();
+		}
+		weapon_targets::Answer answer = {.allowed = wasmAllowed, .priorities = wasmPriorities, .count = count};
+		AllowWeaponTargetsResult wasmResult = {.error = nullptr};
+		bool whole = false;
+		{
+			const weapon_targets::Scope scope(&answer);
+			whole = DispatchWasmCallin(CoreCallinOf("AllowWeaponTargets"), &query, true, &wasmResult) &&
+				wasmResult.error == nullptr;
+		}
+		// A module without the batched callin is asked target by target, as before it existed;
+		// after a batch that failed, every module is.
+		const WasmCoreCallin batch = CoreCallinOf("AllowWeaponTargets");
+		const WasmCoreCallin coveredBy = whole ? batch : WasmCoreCallin::Invalid;
+		const bool perTarget = !whole ||
+			m_wasmSystem->HasSubscribersNotCoveredBy(CoreCallinOf("AllowWeaponTarget"), batch);
+		for (size_t i = 0; perTarget && i < count; ++i) {
+			const AllowWeaponTargetQuery one = {
+				.attackerID = query.attackerID,
+				.targetID = targetIDs[i],
+				.attackerWeaponNum = query.attackerWeaponNum,
+				.attackerWeaponDefID = query.attackerWeaponDefID,
+				.hasTargetPriority = true,
+				.targetPriority = wasmPriorities[i],
+			};
+			AllowWeaponTargetResult result = {.allowed = true, .targetPriority = one.targetPriority};
+			if (DispatchWasmCallin(CoreCallinOf("AllowWeaponTarget"), &one, true, &result, coveredBy) &&
+				result.error == nullptr) {
+				wasmAllowed[i] = wasmAllowed[i] && result.allowed;
+				wasmPriorities[i] = result.targetPriority;
+			}
+		}
+	}
+	weapon_targets::Answer answer = {.allowed = allowed, .priorities = targetPriorities, .count = count};
+	if (m_AllowWeaponTargetsFuncPtr != nullptr && !CallinDropped(static_cast<std::uint32_t>(CoreCallinOf("AllowWeaponTargets")))) {
+		const weapon_targets::Scope scope(&answer);
+		AllowWeaponTargetsResult result = {.error = nullptr};
+		INVOKE_NATIVE_FOR(true, m_AllowWeaponTargetsFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		return;
+	}
+	if (m_AllowWeaponTargetFuncPtr == nullptr)
+		return;
+	for (size_t i = 0; i < count; ++i) {
+		const AllowWeaponTargetQuery one = {
+			.attackerID = query.attackerID,
+			.targetID = targetIDs[i],
+			.attackerWeaponNum = query.attackerWeaponNum,
+			.attackerWeaponDefID = query.attackerWeaponDefID,
+			.hasTargetPriority = true,
+			.targetPriority = targetPriorities[i],
+		};
+		AllowWeaponTargetResult result = {.allowed = true, .targetPriority = one.targetPriority};
+		INVOKE_NATIVE_FOR(true, m_AllowWeaponTargetFuncPtr, m_nativeInterface, m_moduleData, &one, &result);
+		allowed[i] = allowed[i] && result.allowed;
+		targetPriorities[i] = result.targetPriority;
+	}
 }
 
 bool NativeInterfaceEventClient::AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget) {

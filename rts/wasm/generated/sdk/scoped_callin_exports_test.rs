@@ -66,6 +66,8 @@ fn handler_allow_weapon_target(module:&Fixture,_spring:&mut spring_sdk::Spring<'
 spring_sdk::export_allow_weapon_target!(MODULE_RULES_SYNCED,handler_allow_weapon_target);
 fn handler_allow_weapon_target_check(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesSynced>,_arg0:i32,_arg1:i32,_arg2:i32)->spring_sdk::Result<i32> {record_call(module);Ok(Default::default())}
 spring_sdk::export_allow_weapon_target_check!(MODULE_RULES_SYNCED,handler_allow_weapon_target_check);
+fn handler_allow_weapon_targets(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesSynced>,_arg0:i32,_arg1:i32,_arg2:i32,_arg3:&[i32],_arg4:&[f32])->spring_sdk::Result<()> {record_call(module);Ok(())}
+spring_sdk::export_allow_weapon_targets!(MODULE_RULES_SYNCED,handler_allow_weapon_targets);
 fn handler_archive_callin(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesSynced>)->spring_sdk::Result<()> {record_call(module);Ok(())}
 spring_sdk::export_archive_callin!(MODULE_RULES_SYNCED,handler_archive_callin);
 fn handler_camera_position_changed(module:&Fixture,_spring:&mut spring_sdk::Spring<'_,spring_sdk::RulesSynced>,_arg0:spring_sdk::Float3)->spring_sdk::Result<()> {record_call(module);Ok(())}

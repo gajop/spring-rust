@@ -1,0 +1,22 @@
+[package]
+name = "recoil-weapon-targets-guest"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[features]
+# With `batch` the module takes weapon searches whole (AllowWeaponTargets); without it, it
+# answers target by target (AllowWeaponTarget). Both allow every target and count what they
+# were asked in a game rules param.
+batch = []
+
+[dependencies]
+spring = { path = "../../../../rust/crates/spring", features = ["alloc"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+panic = "abort"

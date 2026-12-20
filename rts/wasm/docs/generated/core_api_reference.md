@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1461
+- callouts: 1464
 
 ## Modules
 
@@ -46,8 +46,8 @@
 | `icons` | 6 |
 | `markers` | 6 |
 | `ground_decals` | 31 |
-| `system_control` | 22 |
-| `profiling` | 12 |
+| `system_control` | 24 |
+| `profiling` | 13 |
 | `rml_ui` | 185 |
 | `vfs` | 61 |
 | `unsynced_read` | 20 |
@@ -1178,8 +1178,10 @@
 
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `AnswerWeaponTargets` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `CallAsTeam` | i32,i32->i64 | x | x | x | x | x | synced-visible | handwritten-reviewed |
 | `ClearWatchDogTimer` | i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
+| `DropCurrentCallin` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GarbageCollectCtrl` | i32,i32,i32,i32,f32,f32,f32,f32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GetGameName` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetGameState` | f32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
@@ -1209,6 +1211,7 @@
 | `GetDrawSeconds` | i32->i64 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GetFrameTimer` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GetLuaMemUsage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
+| `GetProfilerRecordCalls` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GetProfilerRecordNames` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GetProfilerTimeRecord` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
 | `GetRenderProfileFrame` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |

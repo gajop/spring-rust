@@ -46,6 +46,8 @@ wasm_trap_t* Core_markers_add_world_icon(void* environment, wasmtime_caller_t* c
         return Trap("AddWorldIcon generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddWorldIcon");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -91,6 +93,8 @@ wasm_trap_t* Core_markers_add_world_unit(void* environment, wasmtime_caller_t* c
         return Trap("AddWorldUnit generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddWorldUnit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -138,6 +142,8 @@ wasm_trap_t* Core_markers_marker_add_line(void* environment, wasmtime_caller_t* 
         return Trap("MarkerAddLine generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MarkerAddLine");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -188,6 +194,8 @@ wasm_trap_t* Core_markers_marker_erase_position(void* environment, wasmtime_call
         return Trap("MarkerErasePosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MarkerErasePosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

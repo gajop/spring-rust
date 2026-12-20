@@ -32,6 +32,8 @@ wasm_trap_t* SetHeightMap(void* environment, wasmtime_caller_t*,
 		return Trap("SetHeightMap Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("SetHeightMap Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -53,6 +55,8 @@ wasm_trap_t* LevelHeightMap(void* environment, wasmtime_caller_t*,
 		return Trap("LevelHeightMap Core binding is unavailable");
 	if (slots == nullptr || slotCount != 5)
 		return Trap("LevelHeightMap Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 6);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -75,6 +79,8 @@ wasm_trap_t* InvokeTerrainCallbackImport(HostState* state, wasmtime_caller_t* ca
 		return Trap(std::string(name) + " Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap(std::string(name) + " Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());

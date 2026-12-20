@@ -190,6 +190,19 @@
             pub target_priority: f32,
         }
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct AllowWeaponTargetsQuery {
+            pub attacker_id: i32,
+            pub attacker_weapon_num: i32,
+            pub attacker_weapon_def_id: i32,
+            pub target_i_ds: Vec<i32>,
+            pub target_priorities: Vec<f32>,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct AllowWeaponTargetsResult {
+        }
+
         #[derive(Debug, Clone, PartialEq)]
         pub struct ArchiveCallinQuery {
             pub archive: u32,

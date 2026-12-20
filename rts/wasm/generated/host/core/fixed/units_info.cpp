@@ -46,6 +46,8 @@ wasm_trap_t* Core_units_info_clear_units_previous_draw_flag(void* environment, w
         return Trap("ClearUnitsPreviousDrawFlag generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearUnitsPreviousDrawFlag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_units_info_get_unit_ally_team(void* environment, wasmtime_call
         return Trap("GetUnitAllyTeam generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitAllyTeam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_units_info_get_unit_armored(void* environment, wasmtime_caller
         return Trap("GetUnitArmored generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitArmored");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -146,6 +152,8 @@ wasm_trap_t* Core_units_info_get_unit_base_position(void* environment, wasmtime_
         return Trap("GetUnitBasePosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitBasePosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -195,6 +203,8 @@ wasm_trap_t* Core_units_info_get_unit_blocking(void* environment, wasmtime_calle
         return Trap("GetUnitBlocking generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitBlocking");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -248,6 +258,8 @@ wasm_trap_t* Core_units_info_get_unit_build_facing(void* environment, wasmtime_c
         return Trap("GetUnitBuildFacing generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitBuildFacing");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -274,6 +286,8 @@ wasm_trap_t* Core_units_info_get_unit_buildee_radius(void* environment, wasmtime
         return Trap("GetUnitBuildeeRadius generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitBuildeeRadius");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -300,6 +314,8 @@ wasm_trap_t* Core_units_info_get_unit_collision_volume_data(void* environment, w
         return Trap("GetUnitCollisionVolumeData generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitCollisionVolumeData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -356,6 +372,8 @@ wasm_trap_t* Core_units_info_get_unit_cost_table(void* environment, wasmtime_cal
         return Trap("GetUnitCostTable generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitCostTable");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -405,6 +423,8 @@ wasm_trap_t* Core_units_info_get_unit_costs(void* environment, wasmtime_caller_t
         return Trap("GetUnitCosts generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitCosts");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -454,6 +474,8 @@ wasm_trap_t* Core_units_info_get_unit_crashing(void* environment, wasmtime_calle
         return Trap("GetUnitCrashing generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitCrashing");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -501,6 +523,8 @@ wasm_trap_t* Core_units_info_get_unit_current_build_power(void* environment, was
         return Trap("GetUnitCurrentBuildPower generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitCurrentBuildPower");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -527,6 +551,8 @@ wasm_trap_t* Core_units_info_get_unit_def_id(void* environment, wasmtime_caller_
         return Trap("GetUnitDefID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -553,6 +579,8 @@ wasm_trap_t* Core_units_info_get_unit_direction(void* environment, wasmtime_call
         return Trap("GetUnitDirection generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDirection");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -602,6 +630,8 @@ wasm_trap_t* Core_units_info_get_unit_effective_build_range(void* environment, w
         return Trap("GetUnitEffectiveBuildRange generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitEffectiveBuildRange");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -629,6 +659,8 @@ wasm_trap_t* Core_units_info_get_unit_experience(void* environment, wasmtime_cal
         return Trap("GetUnitExperience generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitExperience");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -655,6 +687,8 @@ wasm_trap_t* Core_units_info_get_unit_flanking(void* environment, wasmtime_calle
         return Trap("GetUnitFlanking generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitFlanking");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -710,6 +744,8 @@ wasm_trap_t* Core_units_info_get_unit_harvest_storage(void* environment, wasmtim
         return Trap("GetUnitHarvestStorage generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitHarvestStorage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -760,6 +796,8 @@ wasm_trap_t* Core_units_info_get_unit_heading(void* environment, wasmtime_caller
         return Trap("GetUnitHeading generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitHeading");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -787,6 +825,8 @@ wasm_trap_t* Core_units_info_get_unit_health(void* environment, wasmtime_caller_
         return Trap("GetUnitHealth generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitHealth");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -838,6 +878,8 @@ wasm_trap_t* Core_units_info_get_unit_height(void* environment, wasmtime_caller_
         return Trap("GetUnitHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -864,6 +906,8 @@ wasm_trap_t* Core_units_info_get_unit_in_build_stance(void* environment, wasmtim
         return Trap("GetUnitInBuildStance generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitInBuildStance");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -890,6 +934,8 @@ wasm_trap_t* Core_units_info_get_unit_is_active(void* environment, wasmtime_call
         return Trap("GetUnitIsActive generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitIsActive");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -916,6 +962,8 @@ wasm_trap_t* Core_units_info_get_unit_is_being_built(void* environment, wasmtime
         return Trap("GetUnitIsBeingBuilt generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitIsBeingBuilt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -942,6 +990,8 @@ wasm_trap_t* Core_units_info_get_unit_is_building(void* environment, wasmtime_ca
         return Trap("GetUnitIsBuilding generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitIsBuilding");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -968,6 +1018,8 @@ wasm_trap_t* Core_units_info_get_unit_is_cloaked(void* environment, wasmtime_cal
         return Trap("GetUnitIsCloaked generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitIsCloaked");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -994,6 +1046,8 @@ wasm_trap_t* Core_units_info_get_unit_is_dead(void* environment, wasmtime_caller
         return Trap("GetUnitIsDead generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitIsDead");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1020,6 +1074,8 @@ wasm_trap_t* Core_units_info_get_unit_is_stunned(void* environment, wasmtime_cal
         return Trap("GetUnitIsStunned generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitIsStunned");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1046,6 +1102,8 @@ wasm_trap_t* Core_units_info_get_unit_los_state(void* environment, wasmtime_call
         return Trap("GetUnitLosState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitLosState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1098,6 +1156,8 @@ wasm_trap_t* Core_units_info_get_unit_mass(void* environment, wasmtime_caller_t*
         return Trap("GetUnitMass generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitMass");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1124,6 +1184,8 @@ wasm_trap_t* Core_units_info_get_unit_metal_extraction(void* environment, wasmti
         return Trap("GetUnitMetalExtraction generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitMetalExtraction");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1150,6 +1212,8 @@ wasm_trap_t* Core_units_info_get_unit_move_def_id(void* environment, wasmtime_ca
         return Trap("GetUnitMoveDefID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitMoveDefID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1176,6 +1240,8 @@ wasm_trap_t* Core_units_info_get_unit_neutral(void* environment, wasmtime_caller
         return Trap("GetUnitNeutral generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitNeutral");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1202,6 +1268,8 @@ wasm_trap_t* Core_units_info_get_unit_piece_collision_volume_data(void* environm
         return Trap("GetUnitPieceCollisionVolumeData generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitPieceCollisionVolumeData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1259,6 +1327,8 @@ wasm_trap_t* Core_units_info_get_unit_pos_error_params(void* environment, wasmti
         return Trap("GetUnitPosErrorParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitPosErrorParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1316,6 +1386,8 @@ wasm_trap_t* Core_units_info_get_unit_position(void* environment, wasmtime_calle
         return Trap("GetUnitPosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitPosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1379,6 +1451,8 @@ wasm_trap_t* Core_units_info_get_unit_radius(void* environment, wasmtime_caller_
         return Trap("GetUnitRadius generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitRadius");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1405,6 +1479,8 @@ wasm_trap_t* Core_units_info_get_unit_resources(void* environment, wasmtime_call
         return Trap("GetUnitResources generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitResources");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1457,6 +1533,8 @@ wasm_trap_t* Core_units_info_get_unit_rotation(void* environment, wasmtime_calle
         return Trap("GetUnitRotation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitRotation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1506,6 +1584,8 @@ wasm_trap_t* Core_units_info_get_unit_seismic_signature(void* environment, wasmt
         return Trap("GetUnitSeismicSignature generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitSeismicSignature");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1532,6 +1612,8 @@ wasm_trap_t* Core_units_info_get_unit_self_d_time(void* environment, wasmtime_ca
         return Trap("GetUnitSelfDTime generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitSelfDTime");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1558,6 +1640,8 @@ wasm_trap_t* Core_units_info_get_unit_states(void* environment, wasmtime_caller_
         return Trap("GetUnitStates generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitStates");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1628,6 +1712,8 @@ wasm_trap_t* Core_units_info_get_unit_storage(void* environment, wasmtime_caller
         return Trap("GetUnitStorage generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitStorage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1676,6 +1762,8 @@ wasm_trap_t* Core_units_info_get_unit_team(void* environment, wasmtime_caller_t*
         return Trap("GetUnitTeam generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitTeam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1702,6 +1790,8 @@ wasm_trap_t* Core_units_info_get_unit_transporter(void* environment, wasmtime_ca
         return Trap("GetUnitTransporter generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitTransporter");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1728,6 +1818,8 @@ wasm_trap_t* Core_units_info_get_unit_vectors(void* environment, wasmtime_caller
         return Trap("GetUnitVectors generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitVectors");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1786,6 +1878,8 @@ wasm_trap_t* Core_units_info_get_unit_velocity(void* environment, wasmtime_calle
         return Trap("GetUnitVelocity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitVelocity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1835,6 +1929,8 @@ wasm_trap_t* Core_units_info_get_unit_worker_task(void* environment, wasmtime_ca
         return Trap("GetUnitWorkerTask generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWorkerTask");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

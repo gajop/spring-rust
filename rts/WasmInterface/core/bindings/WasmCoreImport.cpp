@@ -60,16 +60,19 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		return name == "get-timer" || name == "get-timer-micros" || name == "diff-timers" ||
 			name == "get-frame-timer" || name == "get-draw-seconds" || name == "get-vid-mem-usage" ||
 			name == "get-profiler-record-names" || name == "get-profiler-time-record" ||
+			name == "get-profiler-record-calls" ||
 			name == "get-render-profile-frame" || name == "set-render-profile-enabled";
 	if (module == "spring:selection")
 		return name == "get-selected-units" || name == "get-group-units" || name == "select-unit" ||
 			name == "select-unit-array" || name == "set-unit-group";
 	// restart is reload's path; start answers "not available" itself where it would end the
-	// overlapping game's server.
+	// overlapping game's server. drop-current-callin marks the calling module's own plan; this
+	// thread rebuilds its subscriber lists once no callin runs on it (WasmCoreHost::DropCallin).
 	if (module == "spring:system-control")
 		return name == "is-replay" || name == "get-menu-name" || name == "get-game-state" || name == "quit" ||
 			name == "reload" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
-			name == "restart" || name == "start" || name == "get-game-name" || name == "get-replay-file-path";
+			name == "restart" || name == "start" || name == "get-game-name" || name == "get-replay-file-path" ||
+			name == "drop-current-callin";
 	if (module == "spring:teams")
 		return name == "are-teams-allied" || name == "get-ally-team-list" || name == "get-player-list" ||
 			name == "get-player-info" || name == "get-team-info" || name == "get-team-list" ||

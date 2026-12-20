@@ -181,6 +181,17 @@ class CEventHandler
 			unsigned int attackerWeaponDefID,
 			float* targetPriority
 		);
+		// AllowWeaponTarget for every target of one weapon's search: each client in turn, given
+		// all of them (CEventClient::AllowWeaponTargets).
+		void AllowWeaponTargets(
+			unsigned int attackerID,
+			unsigned int attackerWeaponNum,
+			unsigned int attackerWeaponDefID,
+			const int* targetIDs,
+			float* targetPriorities,
+			unsigned char* allowed,
+			size_t count
+		);
 		bool AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget);
 
 		bool UnitPreDamaged(

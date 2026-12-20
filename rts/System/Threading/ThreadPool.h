@@ -762,7 +762,13 @@ class ForBackgroundTaskGroup : public ForTaskGroup<F>
 public:
 	ForBackgroundTaskGroup(bool pooled) : ForTaskGroup<F>(pooled) {}
 	bool IsHighPriority() const override { return false; }
-	bool ShouldReschedule() const override { return !this->IsFinished(); }
+	// Back in the queue only while an item is untaken: once every item is out, an entry put back
+	// would only cycle through the workers until the last item ends (tens of thousands of turns a
+	// frame under long jobs), and the group's waiter waits on its items, not its entries.
+	bool ShouldReschedule() const override
+	{
+		return this->from + this->step * this->ctr.load(std::memory_order_relaxed) < this->to;
+	}
 
 	bool ExecuteStep(int tid) override
 	{

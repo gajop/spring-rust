@@ -102,6 +102,8 @@ wasm_trap_t* CreateTexture(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 6u)
 		return Trap("Gfx CreateTexture Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 8u);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -147,6 +149,8 @@ wasm_trap_t* CreateTextureAtlas(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 5u)
 		return Trap("Gfx CreateTextureAtlas Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 7u);
 	if (!guard.Ok())
 		return Trap(guard.Error());

@@ -2,6 +2,8 @@
 
 #include "System/FrameStageProfile.h"
 #include "WasmCoreHost.h"
+
+#include "NativeInterface/CallinInterest.h"
 #include "System/SimRenderBridge.h"
 #include "System/GamePerformanceLog.h"
 #include "System/TimeProfiler.h"
@@ -2069,11 +2071,39 @@ const recoil::wasm::core::WasmCoreDispatchPlan* WasmCoreHost::PlanFor(
 {
 	if (backend == nullptr)
 		return nullptr;
+	const auto ordinal = static_cast<std::size_t>(callin);
+	if (ordinal < droppedCallins.size() && droppedCallins[ordinal])
+		return nullptr;
 	for (const auto& plan : backend->plans) {
 		if (plan.callin == callin)
 			return &plan;
 	}
 	return nullptr;
+}
+
+namespace {
+	// [0] unsynced modules, [1] synced: each rebuilt by the thread that dispatches to them.
+	std::array<std::atomic<bool>, 2> droppedPending{};
+}
+
+bool WasmCoreHost::DropCallin(void* owner, std::uint32_t callin)
+{
+	auto* host = static_cast<WasmCoreHost*>(owner);
+	if (host == nullptr || callin == 0 || callin >= recoil::wasm::core::CORE_CALLIN_COUNT)
+		return false;
+	if (host->droppedCallins.size() <= callin)
+		host->droppedCallins.resize(recoil::wasm::core::CORE_CALLIN_COUNT, false);
+	host->droppedCallins[callin] = true;
+	const bool synced = WasmEnvironmentMatrix::Policy(host->environment).synced;
+	droppedPending[synced].store(true, std::memory_order_relaxed);
+	return true;
+}
+
+bool WasmCoreHost::TakeDroppedCallins(bool synced)
+{
+	auto& pending = droppedPending[synced];
+	return pending.load(std::memory_order_relaxed) &&
+		pending.exchange(false, std::memory_order_relaxed);
 }
 
 const recoil::wasm::core::WasmCoreDispatchPlan* WasmCoreHost::ModulePlan(
@@ -2143,12 +2173,13 @@ bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan
 {
 	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 	spring::game_perf::Scope perfScope(spring::game_perf::Kind::Wasm);
-	static TimerNameRegistrar syncedTimer("Wasm::Callins::Synced");
-	static TimerNameRegistrar unsyncedTimer("Wasm::Callins::Unsynced");
-	static TimerNameRegistrar uiTimer("Wasm::Callins::UI");
+	// Counted and timed per callin by the frame stage clocks (Wasm::Callins::Synced and
+	// Callin::Wasm::*), only while the profiler runs; a scoped timer per dispatch cost more
+	// than many callins it measured.
 	const bool synced = plan != nullptr && plan->host != nullptr && WasmEnvironmentMatrix::Policy(plan->host->environment).synced;
-	ScopedTimer contextTimer(synced ? hashString("Wasm::Callins::Synced") :
-		(plan != nullptr && plan->uiEnvironment ? hashString("Wasm::Callins::UI") : hashString("Wasm::Callins::Unsynced")), false, true);
+	spring::frame_stage::CallinMeasure callinMeasure(
+		synced ? spring::frame_stage::CallinKind::WasmSynced : spring::frame_stage::CallinKind::WasmUnsynced,
+		plan != nullptr ? static_cast<unsigned>(plan->callin) : 0u);
 	ZoneScopedN("Wasm::Callin");
 #ifdef TRACY_ENABLE
 	if (plan != nullptr && plan->host != nullptr) {
@@ -2162,6 +2193,9 @@ bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan
 	const bool previousMenuPhase = touchRml && RmlGui::IsCurrentContextMenuPhase();
 	if (touchRml && plan != nullptr && plan->host != nullptr)
 		RmlGui::SetCurrentContextOwner(plan->host, plan->host->IsMenuEnvironment());
+	const callin_interest::Scope interest(&WasmCoreHost::DropCallin,
+		plan != nullptr ? plan->host : nullptr,
+		plan != nullptr ? static_cast<std::uint32_t>(plan->callin) : 0u);
 	const bool success = recoil::wasm::core::DispatchPlan(plan, query, result, error);
 	if (touchRml)
 		RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase);

@@ -29470,10 +29470,60 @@ pub(crate) mod system_control {
         Float3, GetGameStateValue, GetReplayFilePathValue, GetReplayLengthValue,
         GetReplayRecordingFilePathValue, GetWindowDisplayModeValue,
     };
+    use alloc::vec::Vec;
     use alloc::string::String;
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
     use super::{Inputs, read_string, check_error};
+    pub(crate) fn answer_weapon_targets(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SystemControlApi>,
+        allowed: &[u8],
+        priorities: &[f32],
+    ) -> Result<bool> {
+        let mut inputs = Inputs::default();
+        let native_allowed = {
+            let mut converted: Vec<u8> = Vec::with_capacity((allowed).len());
+            for item in (allowed).iter() {
+                converted.push(*(item) as _);
+            }
+            inputs.slice(converted) as _
+        };
+        let native_priorities = {
+            let mut converted: Vec<f32> = Vec::with_capacity((priorities).len());
+            for item in (priorities).iter() {
+                converted.push(*(item) as _);
+            }
+            inputs.slice(converted) as _
+        };
+        let query = sys::AnswerWeaponTargetsQuery {
+            allowed: native_allowed,
+            allowedCount: (allowed)
+                .len()
+                .try_into()
+                .map_err(|_| ApiError::new(ErrorCode::OutOfBounds as i32))?,
+            priorities: native_priorities,
+            priorityCount: (priorities)
+                .len()
+                .try_into()
+                .map_err(|_| ApiError::new(ErrorCode::OutOfBounds as i32))?,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .AnswerWeaponTargets
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::AnswerWeaponTargetsResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.answered) as _)
+    }
     pub(crate) fn call_as_team<
         E: crate::Environment,
         F: for<'call> FnMut(&mut crate::Spring<'call, E>),
@@ -29544,6 +29594,30 @@ pub(crate) mod system_control {
             check_error(result.error)?;
         }
         Ok((result.success) as _)
+    }
+    pub(crate) fn drop_current_callin(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SystemControlApi>,
+    ) -> Result<bool> {
+        let native_unused = 0 as _;
+        let query = sys::DropCurrentCallinQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DropCurrentCallin
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::DropCurrentCallinResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.dropped) as _)
     }
     pub(crate) fn garbage_collect_ctrl(
         _engine: &crate::Backend<'_>,
@@ -30191,6 +30265,33 @@ pub(crate) mod profiling {
             synced_alloced_kb: (result.syncedAllocedKB) as _,
             synced_allocs_k: (result.syncedAllocsK) as _,
         })
+    }
+    pub(crate) fn get_profiler_record_calls(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ProfilingApi>,
+        name: &str,
+    ) -> Result<u64> {
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let query = sys::GetProfilerRecordCallsQuery {
+            name: native_name,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetProfilerRecordCalls
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetProfilerRecordCallsResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.calls) as _)
     }
     pub(crate) fn get_profiler_record_names(
         _engine: &crate::Backend<'_>,

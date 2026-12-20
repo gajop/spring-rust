@@ -46,6 +46,8 @@ wasm_trap_t* Core_features_clear_features_previous_draw_flag(void* environment, 
         return Trap("ClearFeaturesPreviousDrawFlag generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearFeaturesPreviousDrawFlag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_features_get_feature_ally_team(void* environment, wasmtime_cal
         return Trap("GetFeatureAllyTeam generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureAllyTeam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_features_get_feature_always_update_matrix(void* environment, w
         return Trap("GetFeatureAlwaysUpdateMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureAlwaysUpdateMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -124,6 +130,8 @@ wasm_trap_t* Core_features_get_feature_blocking(void* environment, wasmtime_call
         return Trap("GetFeatureBlocking generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureBlocking");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -177,6 +185,8 @@ wasm_trap_t* Core_features_get_feature_collision_volume_data(void* environment, 
         return Trap("GetFeatureCollisionVolumeData generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureCollisionVolumeData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -233,6 +243,8 @@ wasm_trap_t* Core_features_get_feature_def_id(void* environment, wasmtime_caller
         return Trap("GetFeatureDefID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -259,6 +271,8 @@ wasm_trap_t* Core_features_get_feature_direction(void* environment, wasmtime_cal
         return Trap("GetFeatureDirection generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDirection");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -308,6 +322,8 @@ wasm_trap_t* Core_features_get_feature_draw_flag(void* environment, wasmtime_cal
         return Trap("GetFeatureDrawFlag generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDrawFlag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -334,6 +350,8 @@ wasm_trap_t* Core_features_get_feature_engine_draw_mask(void* environment, wasmt
         return Trap("GetFeatureEngineDrawMask generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureEngineDrawMask");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -360,6 +378,8 @@ wasm_trap_t* Core_features_get_feature_fire_time(void* environment, wasmtime_cal
         return Trap("GetFeatureFireTime generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureFireTime");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -386,6 +406,8 @@ wasm_trap_t* Core_features_get_feature_heading(void* environment, wasmtime_calle
         return Trap("GetFeatureHeading generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureHeading");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -412,6 +434,8 @@ wasm_trap_t* Core_features_get_feature_health(void* environment, wasmtime_caller
         return Trap("GetFeatureHealth generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureHealth");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -462,6 +486,8 @@ wasm_trap_t* Core_features_get_feature_height(void* environment, wasmtime_caller
         return Trap("GetFeatureHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -488,6 +514,8 @@ wasm_trap_t* Core_features_get_feature_lua_draw(void* environment, wasmtime_call
         return Trap("GetFeatureLuaDraw generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureLuaDraw");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -514,6 +542,8 @@ wasm_trap_t* Core_features_get_feature_mass(void* environment, wasmtime_caller_t
         return Trap("GetFeatureMass generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureMass");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -540,6 +570,8 @@ wasm_trap_t* Core_features_get_feature_no_draw(void* environment, wasmtime_calle
         return Trap("GetFeatureNoDraw generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureNoDraw");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -566,6 +598,8 @@ wasm_trap_t* Core_features_get_feature_no_select(void* environment, wasmtime_cal
         return Trap("GetFeatureNoSelect generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureNoSelect");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -592,6 +626,8 @@ wasm_trap_t* Core_features_get_feature_piece_collision_volume_data(void* environ
         return Trap("GetFeaturePieceCollisionVolumeData generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeaturePieceCollisionVolumeData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -649,6 +685,8 @@ wasm_trap_t* Core_features_get_feature_position(void* environment, wasmtime_call
         return Trap("GetFeaturePosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeaturePosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -698,6 +736,8 @@ wasm_trap_t* Core_features_get_feature_position_ext(void* environment, wasmtime_
         return Trap("GetFeaturePositionExt generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeaturePositionExt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -756,6 +796,8 @@ wasm_trap_t* Core_features_get_feature_radius(void* environment, wasmtime_caller
         return Trap("GetFeatureRadius generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureRadius");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -782,6 +824,8 @@ wasm_trap_t* Core_features_get_feature_resources(void* environment, wasmtime_cal
         return Trap("GetFeatureResources generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureResources");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -834,6 +878,8 @@ wasm_trap_t* Core_features_get_feature_rotation(void* environment, wasmtime_call
         return Trap("GetFeatureRotation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureRotation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -883,6 +929,8 @@ wasm_trap_t* Core_features_get_feature_selection_volume_data(void* environment, 
         return Trap("GetFeatureSelectionVolumeData generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureSelectionVolumeData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -941,6 +989,8 @@ wasm_trap_t* Core_features_get_feature_separation(void* environment, wasmtime_ca
         return Trap("GetFeatureSeparation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureSeparation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -969,6 +1019,8 @@ wasm_trap_t* Core_features_get_feature_smoke_time(void* environment, wasmtime_ca
         return Trap("GetFeatureSmokeTime generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureSmokeTime");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -995,6 +1047,8 @@ wasm_trap_t* Core_features_get_feature_team(void* environment, wasmtime_caller_t
         return Trap("GetFeatureTeam generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureTeam");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1021,6 +1075,8 @@ wasm_trap_t* Core_features_get_feature_transform_matrix(void* environment, wasmt
         return Trap("GetFeatureTransformMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureTransformMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1070,6 +1126,8 @@ wasm_trap_t* Core_features_get_feature_velocity(void* environment, wasmtime_call
         return Trap("GetFeatureVelocity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureVelocity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1119,6 +1177,8 @@ wasm_trap_t* Core_features_valid_feature_id(void* environment, wasmtime_caller_t
         return Trap("ValidFeatureID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ValidFeatureID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

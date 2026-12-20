@@ -46,6 +46,8 @@ wasm_trap_t* Core_effects_control_spawn_explosion(void* environment, wasmtime_ca
         return Trap("SpawnExplosion generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SpawnExplosion");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -109,6 +111,8 @@ wasm_trap_t* Core_effects_control_spawn_sfx(void* environment, wasmtime_caller_t
         return Trap("SpawnSFX generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SpawnSFX");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

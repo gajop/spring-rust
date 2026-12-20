@@ -272,7 +272,7 @@
       "results": []
     }
   ],
-  "callout_count": 420,
+  "callout_count": 423,
   "callouts": [
     {
       "class": "fixed",
@@ -1367,12 +1367,6 @@
       "signature": "i32,i32,i32,i32,i32,i32,i32->i32"
     },
     {
-      "class": "handwritten-reviewed",
-      "function": "DrawFuncAtUnit",
-      "module": "gfx",
-      "signature": "i32,i32,i32->i32"
-    },
-    {
       "class": "fixed",
       "function": "DrawGroundCircle",
       "module": "gfx",
@@ -2423,10 +2417,22 @@
       "signature": "i32,i32,i32,i32->i32"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "AnswerWeaponTargets",
+      "module": "system_control",
+      "signature": "i32->i64"
+    },
+    {
       "class": "handwritten-reviewed",
       "function": "CallAsTeam",
       "module": "system_control",
       "signature": "i32,i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "DropCurrentCallin",
+      "module": "system_control",
+      "signature": "i32->i64"
     },
     {
       "class": "fixed",
@@ -2445,6 +2451,12 @@
       "function": "DiffTimers",
       "module": "profiling",
       "signature": "i64,i64,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "GetProfilerRecordCalls",
+      "module": "profiling",
+      "signature": "i32,i32->i32"
     },
     {
       "class": "variable-output-caller-owned",
@@ -2729,6 +2741,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "ReadLuaTable",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "dynamic-output-caller-owned",
       "function": "SubDirs",
       "module": "vfs",
@@ -2797,5 +2815,5 @@
   ],
   "canonical_callin_count": 6,
   "environment": "intro",
-  "surface_count": 445
+  "surface_count": 448
 }

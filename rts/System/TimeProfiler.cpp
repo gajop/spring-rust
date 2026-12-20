@@ -41,6 +41,7 @@ namespace {
 		int threadNum;
 		bool showGraph;
 		bool threadTimer;
+		std::uint64_t calls;
 	};
 
 	struct PendingTimes {
@@ -446,8 +447,8 @@ void CTimeProfiler::AddTime(
 	{
 		std::lock_guard<std::mutex> lock(pending.mutex);
 
-		pending.items.push_back({nameHash, startTime, deltaTime, endTime, threadNum, showGraph, threadTimer});
-		pending.items.push_back({hashString("Misc::Profiler::AddTime"), t0, spring_now() - t0, spring_notime, 0, false, false});
+		pending.items.push_back({nameHash, startTime, deltaTime, endTime, threadNum, showGraph, threadTimer, 1});
+		pending.items.push_back({hashString("Misc::Profiler::AddTime"), t0, spring_now() - t0, spring_notime, 0, false, false, 1});
 		numPending = pending.items.size();
 	}
 
@@ -478,7 +479,26 @@ void CTimeProfiler::FlushPendingRaw()
 	}
 
 	for (const PendingTime& item: items) {
-		AddTimeRaw(item.nameHash, item.startTime, item.deltaTime, item.showGraph, item.threadTimer, item.threadNum, item.endTime);
+		AddTimeRaw(item.nameHash, item.startTime, item.deltaTime, item.showGraph, item.threadTimer, item.threadNum, item.endTime, item.calls);
+	}
+}
+
+void CTimeProfiler::AddCounted(const unsigned nameHash, const spring_time deltaTime, const std::uint64_t calls)
+{
+	if (!enabled)
+		return;
+
+	PendingTimes& pending = GetThreadPending();
+	size_t numPending = 0;
+	{
+		std::lock_guard<std::mutex> lock(pending.mutex);
+		pending.items.push_back({nameHash, spring_now(), deltaTime, spring_notime, 0, false, false, calls});
+		numPending = pending.items.size();
+	}
+
+	if (numPending >= MAX_PENDING_TIMES) {
+		std::lock_guard<ProfileMutexType> lock(profileMutex);
+		FlushPendingRaw();
 	}
 }
 
@@ -504,7 +524,8 @@ void CTimeProfiler::AddTimeRaw(
 	const bool showGraph,
 	const bool threadTimer,
 	const int threadNum,
-	const spring_time endTime
+	const spring_time endTime,
+	const std::uint64_t calls
 ) {
 #ifdef THREADPOOL
 	if (threadTimer)
@@ -520,6 +541,7 @@ void CTimeProfiler::AddTimeRaw(
 	// these are 0 if just created, works for both paths
 	p.total   += deltaTime;
 	p.current += deltaTime;
+	p.calls   += calls;
 
 	p.newLagPeak = (p.stats.x > 0.0f && deltaTime.toMilliSecsf() > p.stats.x);
 	p.stats.x    = std::max(p.stats.x, deltaTime.toMilliSecsf());

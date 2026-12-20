@@ -31,6 +31,8 @@ wasm_trap_t* CallAsTeam(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 3)
 		return Trap("CallAsTeam Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());

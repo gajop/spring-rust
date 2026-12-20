@@ -46,6 +46,8 @@ wasm_trap_t* Core_lights_add_light_tracking_target(void* environment, wasmtime_c
         return Trap("AddLightTrackingTarget generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddLightTrackingTarget");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -75,6 +77,8 @@ wasm_trap_t* Core_lights_add_map_light(void* environment, wasmtime_caller_t* cal
         return Trap("AddMapLight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddMapLight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -155,6 +159,8 @@ wasm_trap_t* Core_lights_add_model_light(void* environment, wasmtime_caller_t* c
         return Trap("AddModelLight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddModelLight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -235,6 +241,8 @@ wasm_trap_t* Core_lights_set_map_light_tracking_state(void* environment, wasmtim
         return Trap("SetMapLightTrackingState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMapLightTrackingState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -264,6 +272,8 @@ wasm_trap_t* Core_lights_set_model_light_tracking_state(void* environment, wasmt
         return Trap("SetModelLightTrackingState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetModelLightTrackingState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -293,6 +303,8 @@ wasm_trap_t* Core_lights_update_map_light(void* environment, wasmtime_caller_t* 
         return Trap("UpdateMapLight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UpdateMapLight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -374,6 +386,8 @@ wasm_trap_t* Core_lights_update_model_light(void* environment, wasmtime_caller_t
         return Trap("UpdateModelLight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UpdateModelLight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

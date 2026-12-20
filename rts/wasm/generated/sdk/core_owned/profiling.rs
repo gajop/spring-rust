@@ -56,6 +56,16 @@
             pub synced_allocs_k: f32,
         }
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct GetProfilerRecordCallsQuery {
+            pub name: String,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetProfilerRecordCallsResult {
+            pub calls: u64,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetProfilerRecordNamesQuery {
             pub unused: u8,
@@ -204,6 +214,16 @@
                 synced_alloced_kb: value.6,
                 synced_allocs_k: value.7
             })
+        }
+
+        #[inline]
+        pub fn get_profiler_record_calls(name: &str) -> Result<u64> {
+            let __blob0 = { let mut __b = Vec::with_capacity(4 + name.len()); __b.extend_from_slice(&(name.len() as u32).to_le_bytes()); __b.extend_from_slice(name.as_bytes()); __b };
+            let mut __output = [0u8; 8];
+            crate::generated::dynamic_input::profiling::get_profiler_record_calls(&__blob0, &mut __output)?;
+            let mut __cursor = 0usize;
+            let __value = crate::generated::__core_wire::u64(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?;
+            Ok(__value)
         }
 
         #[inline]

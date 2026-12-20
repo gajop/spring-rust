@@ -134,6 +134,19 @@ static void NativeGetProfilerTimeRecord(const GetProfilerTimeRecordQuery* query,
 	result->frameCount = frameData.size();
 }
 
+static void NativeGetProfilerRecordCalls(const GetProfilerRecordCallsQuery* query, GetProfilerRecordCallsResult* result)
+{
+	result->error = nullptr;
+	result->calls = 0;
+
+	if (query->name == nullptr) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	result->calls = CTimeProfiler::GetInstance().GetTimeRecord(query->name).calls;
+}
+
 static void NativeGetProfilerRecordNames(const GetProfilerRecordNamesQuery*, GetProfilerRecordNamesResult* result)
 {
 	result->error = nullptr;
@@ -278,4 +291,5 @@ const ProfilingApi PROFILING_API = {
 	.GetSyncedGCInfo = NativeGetSyncedGCInfo,
 	.SetRenderProfileEnabled = NativeSetRenderProfileEnabled,
 	.GetRenderProfileFrame = NativeGetRenderProfileFrame,
+	.GetProfilerRecordCalls = NativeGetProfilerRecordCalls,
 };

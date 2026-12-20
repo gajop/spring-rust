@@ -46,6 +46,8 @@ wasm_trap_t* Core_loading_get_load_state(void* environment, wasmtime_caller_t* c
         return Trap("GetLoadState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetLoadState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -95,6 +97,8 @@ wasm_trap_t* Core_loading_request_world_draw(void* environment, wasmtime_caller_
         return Trap("RequestWorldDraw generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("RequestWorldDraw");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

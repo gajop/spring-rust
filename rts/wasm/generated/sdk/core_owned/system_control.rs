@@ -1,6 +1,17 @@
     pub mod system_control {
         use super::{Result, String, Vec};
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct AnswerWeaponTargetsQuery {
+            pub allowed: Vec<u8>,
+            pub priorities: Vec<f32>,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct AnswerWeaponTargetsResult {
+            pub answered: bool,
+        }
+
         #[derive(Debug, Clone, PartialEq)]
         pub struct CallAsTeamQuery {
             pub team_id: i32,
@@ -22,6 +33,16 @@
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct ClearWatchDogTimerResult {
             pub success: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DropCurrentCallinQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DropCurrentCallinResult {
+            pub dropped: bool,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -304,6 +325,11 @@
             pub success: bool,
         }
 
+        #[inline]
+        pub fn answer_weapon_targets(allowed: &[u8], priorities: &[f32]) -> Result<bool> {
+            crate::generated::borrowed::system_control::answer_weapon_targets(allowed, priorities)
+        }
+
         #[cfg(target_arch = "wasm32")]
         mod __core_owned_call_as_team {
             #[link(wasm_import_module = "spring:system-control")]
@@ -328,6 +354,12 @@
                 None => super::CStrBuf::Heap(super::str_to_cstr_heap(thread_name)?),
             };
             crate::generated::borrowed::system_control::clear_watch_dog_timer(__core_string_0_buf.as_cstr(), keep_stopped)
+        }
+
+        #[inline]
+        pub fn drop_current_callin(unused: u8) -> Result<bool> {
+            let value = crate::generated::system_control::drop_current_callin(unused)?;
+            Ok(value)
         }
 
         #[inline]

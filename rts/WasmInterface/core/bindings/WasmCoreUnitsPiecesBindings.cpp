@@ -57,6 +57,8 @@ wasm_trap_t* GetUnitScriptNames(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 6)
 		return Trap("GetUnitScriptNames Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 8);
 	if (!guard.Ok())
 		return Trap(guard.Error());

@@ -46,6 +46,8 @@ wasm_trap_t* Core_teams_are_players_allied(void* environment, wasmtime_caller_t*
         return Trap("ArePlayersAllied generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ArePlayersAllied");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -73,6 +75,8 @@ wasm_trap_t* Core_teams_are_teams_allied(void* environment, wasmtime_caller_t* c
         return Trap("AreTeamsAllied generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AreTeamsAllied");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -100,6 +104,8 @@ wasm_trap_t* Core_teams_get_player_controlled_unit(void* environment, wasmtime_c
         return Trap("GetPlayerControlledUnit generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetPlayerControlledUnit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -147,6 +153,8 @@ wasm_trap_t* Core_teams_get_team_ally_team_id(void* environment, wasmtime_caller
         return Trap("GetTeamAllyTeamID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTeamAllyTeamID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -173,6 +181,8 @@ wasm_trap_t* Core_teams_get_team_max_units(void* environment, wasmtime_caller_t*
         return Trap("GetTeamMaxUnits generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTeamMaxUnits");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -199,6 +209,8 @@ wasm_trap_t* Core_teams_get_team_unit_stats(void* environment, wasmtime_caller_t
         return Trap("GetTeamUnitStats generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTeamUnitStats");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

@@ -46,6 +46,8 @@ wasm_trap_t* Core_math_extra_bit_and(void* environment, wasmtime_caller_t* calle
         return Trap("BitAnd generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BitAnd");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -73,6 +75,8 @@ wasm_trap_t* Core_math_extra_bit_inv(void* environment, wasmtime_caller_t* calle
         return Trap("BitInv generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BitInv");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -99,6 +103,8 @@ wasm_trap_t* Core_math_extra_bit_or(void* environment, wasmtime_caller_t* caller
         return Trap("BitOr generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BitOr");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -126,6 +132,8 @@ wasm_trap_t* Core_math_extra_bit_xor(void* environment, wasmtime_caller_t* calle
         return Trap("BitXor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BitXor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -153,6 +161,8 @@ wasm_trap_t* Core_math_extra_clamp(void* environment, wasmtime_caller_t* caller,
         return Trap("Clamp generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Clamp");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -181,6 +191,8 @@ wasm_trap_t* Core_math_extra_erf(void* environment, wasmtime_caller_t* caller,
         return Trap("Erf generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Erf");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -207,6 +219,8 @@ wasm_trap_t* Core_math_extra_hypot(void* environment, wasmtime_caller_t* caller,
         return Trap("Hypot generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Hypot");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -234,6 +248,8 @@ wasm_trap_t* Core_math_extra_mix(void* environment, wasmtime_caller_t* caller,
         return Trap("Mix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Mix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -262,6 +278,8 @@ wasm_trap_t* Core_math_extra_round(void* environment, wasmtime_caller_t* caller,
         return Trap("Round generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Round");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -288,6 +306,8 @@ wasm_trap_t* Core_math_extra_sgn(void* environment, wasmtime_caller_t* caller,
         return Trap("Sgn generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Sgn");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -314,6 +334,8 @@ wasm_trap_t* Core_math_extra_smooth_step(void* environment, wasmtime_caller_t* c
         return Trap("SmoothStep generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SmoothStep");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

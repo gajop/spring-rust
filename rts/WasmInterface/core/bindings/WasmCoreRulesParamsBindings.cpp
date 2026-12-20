@@ -37,6 +37,8 @@ wasm_trap_t* GetGameRulesParamF32(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetGameRulesParamF32 Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -83,6 +85,8 @@ wasm_trap_t* GetUnitRulesParamF32(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 3)
 		return Trap("GetUnitRulesParamF32 Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -130,6 +134,8 @@ wasm_trap_t* SetUnitRulesParamF32(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 5)
 		return Trap("SetUnitRulesParamF32 Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 6);
 	if (!guard.Ok())
 		return Trap(guard.Error());

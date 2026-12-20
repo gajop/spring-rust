@@ -46,6 +46,8 @@ wasm_trap_t* Core_units_weapons_get_unit_max_range(void* environment, wasmtime_c
         return Trap("GetUnitMaxRange generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitMaxRange");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_units_weapons_get_unit_weapon_can_fire(void* environment, wasm
         return Trap("GetUnitWeaponCanFire generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponCanFire");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -99,6 +103,8 @@ wasm_trap_t* Core_units_weapons_get_unit_weapon_count(void* environment, wasmtim
         return Trap("GetUnitWeaponCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -125,6 +131,8 @@ wasm_trap_t* Core_units_weapons_get_unit_weapon_have_free_line_of_fire(void* env
         return Trap("GetUnitWeaponHaveFreeLineOfFire generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponHaveFreeLineOfFire");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -178,6 +186,8 @@ wasm_trap_t* Core_units_weapons_get_unit_weapon_target(void* environment, wasmti
         return Trap("GetUnitWeaponTarget generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponTarget");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -231,6 +241,8 @@ wasm_trap_t* Core_units_weapons_get_unit_weapon_test_range(void* environment, wa
         return Trap("GetUnitWeaponTestRange generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponTestRange");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -277,6 +289,8 @@ wasm_trap_t* Core_units_weapons_get_unit_weapon_test_target(void* environment, w
         return Trap("GetUnitWeaponTestTarget generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponTestTarget");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -326,6 +340,8 @@ wasm_trap_t* Core_units_weapons_get_unit_weapon_try_target(void* environment, wa
         return Trap("GetUnitWeaponTryTarget generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponTryTarget");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -376,6 +392,8 @@ wasm_trap_t* Core_units_weapons_get_unit_weapon_vectors(void* environment, wasmt
         return Trap("GetUnitWeaponVectors generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitWeaponVectors");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

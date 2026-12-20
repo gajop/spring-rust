@@ -70,4 +70,12 @@ python3 test/wasm_api/check_rules_params.py
 It covers bool/float/string round trips (including empty and long UTF-8 strings), missing and
 private values in synced code, size retries, and the allocation-free game float getter's
 value/type errors. This synced fixture does not test UI visibility filtering.
+
+The mixed weapon-target regression loads two rules-synced modules, one exporting the batched
+`AllowWeaponTargets` and one only `AllowWeaponTarget`, and checks that every target of every
+batch still reaches the second module:
+
+```bash
+python3 test/wasm_api/check_weapon_targets_mixed.py
+```
 Use `--spring /path/to/spring-headless` to select another engine build.

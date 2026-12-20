@@ -46,6 +46,8 @@ wasm_trap_t* Core_units_commands_find_unit_cmd_desc(void* environment, wasmtime_
         return Trap("FindUnitCmdDesc generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FindUnitCmdDesc");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -94,6 +96,8 @@ wasm_trap_t* Core_units_commands_get_factory_bugger_off(void* environment, wasmt
         return Trap("GetFactoryBuggerOff generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFactoryBuggerOff");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -145,6 +149,8 @@ wasm_trap_t* Core_units_commands_get_factory_command_count(void* environment, wa
         return Trap("GetFactoryCommandCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFactoryCommandCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -171,6 +177,8 @@ wasm_trap_t* Core_units_commands_get_unit_command_count(void* environment, wasmt
         return Trap("GetUnitCommandCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitCommandCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

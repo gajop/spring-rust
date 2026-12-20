@@ -49,6 +49,8 @@ wasm_trap_t* GetTimer(void* environment, wasmtime_caller_t*,
 		return Trap("desync get-timer Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("desync get-timer Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 1);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -76,6 +78,8 @@ wasm_trap_t* GetTimerMicros(void* environment, wasmtime_caller_t*,
 		return Trap("desync get-timer-micros Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("desync get-timer-micros Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 1);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -99,6 +103,8 @@ wasm_trap_t* TryGetTimer(void* environment, wasmtime_caller_t*,
 	auto* state = static_cast<HostState*>(environment);
 	if (state == nullptr || slots == nullptr || slotCount != 1)
 		return Trap("desync checked timer Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 9);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -143,6 +149,8 @@ wasm_trap_t* DiffTimers(void* environment, wasmtime_caller_t*,
 		return Trap("desync diff-timers Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("desync diff-timers Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());
