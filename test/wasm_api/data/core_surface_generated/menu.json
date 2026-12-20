@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 595,
+  "callout_count": 597,
   "callouts": [
     {
       "class": "fixed",
@@ -1545,12 +1545,6 @@
       "signature": "i32,i32,i32,i32,i32,i32,i32->i32"
     },
     {
-      "class": "handwritten-reviewed",
-      "function": "DrawFuncAtUnit",
-      "module": "gfx",
-      "signature": "i32,i32,i32->i32"
-    },
-    {
       "class": "fixed",
       "function": "DrawGroundCircle",
       "module": "gfx",
@@ -2095,6 +2089,12 @@
       "function": "MultMatrix",
       "module": "gfx",
       "signature": "i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "MultiDrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32,i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -3724,6 +3724,12 @@
     },
     {
       "class": "variable-input-borrowed-mixed-fixed",
+      "function": "LoadFontFaceWithOptions",
+      "module": "rml_ui",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed-mixed-fixed",
       "function": "RegiserEventType",
       "module": "rml_ui",
       "signature": "i32->i64"
@@ -4059,6 +4065,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "ReadLuaTable",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "fixed",
       "function": "ScanAllDirs",
       "module": "vfs",
@@ -4139,5 +4151,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 645
+  "surface_count": 647
 }

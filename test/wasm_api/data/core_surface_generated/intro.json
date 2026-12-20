@@ -272,7 +272,7 @@
       "results": []
     }
   ],
-  "callout_count": 420,
+  "callout_count": 421,
   "callouts": [
     {
       "class": "fixed",
@@ -1367,12 +1367,6 @@
       "signature": "i32,i32,i32,i32,i32,i32,i32->i32"
     },
     {
-      "class": "handwritten-reviewed",
-      "function": "DrawFuncAtUnit",
-      "module": "gfx",
-      "signature": "i32,i32,i32->i32"
-    },
-    {
       "class": "fixed",
       "function": "DrawGroundCircle",
       "module": "gfx",
@@ -1917,6 +1911,12 @@
       "function": "MultMatrix",
       "module": "gfx",
       "signature": "i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "MultiDrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32,i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -2729,6 +2729,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "ReadLuaTable",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "dynamic-output-caller-owned",
       "function": "SubDirs",
       "module": "vfs",
@@ -2797,5 +2803,5 @@
   ],
   "canonical_callin_count": 6,
   "environment": "intro",
-  "surface_count": 445
+  "surface_count": 446
 }

@@ -4441,4 +4441,22 @@ impl<'a> Gfx<'a> {
         }
     }
 
+    pub fn multi_draw_elements_indirect_vao(&self, vao_id: u32, mode: u32, command_vboid: u32, byte_offset: u32, draw_count: u32, byte_stride: u32) -> Result<(), Error> {
+        unsafe {
+            let query = sys::GfxVAOMultiDrawElementsIndirectQuery {
+                vaoID: vao_id,
+                mode,
+                commandVBOID: command_vboid,
+                byteOffset: byte_offset,
+                drawCount: draw_count,
+                byteStride: byte_stride,
+            };
+            let mut result = MaybeUninit::<sys::GfxEmptyResult>::zeroed();
+            let func = self.api.MultiDrawElementsIndirectVAO.expect("MultiDrawElementsIndirectVAO function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, ())
+        }
+    }
+
 }

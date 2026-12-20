@@ -4109,7 +4109,8 @@ static void DrawElementsVAO(const GfxVAODrawElementsQuery* query, GfxEmptyResult
 	glDisable(GL_PRIMITIVE_RESTART);
 }
 
-static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query, GfxEmptyResult* result)
+template<typename Query>
+static void DrawIndirectRange(const Query* query, GfxEmptyResult* result, uint32_t count, uint32_t stride)
 {
 	result->error = nullptr;
 	NativeVAO* vao = GetNativeVAO(query->vaoID);
@@ -4119,7 +4120,13 @@ static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
-	const uint64_t end = uint64_t(query->byteOffset) + sizeof(SDrawElementsIndirectCommand);
+	constexpr uint32_t commandBytes = sizeof(SDrawElementsIndirectCommand);
+	constexpr uint32_t maxGL = std::numeric_limits<GLsizei>::max();
+	if (count == 0 || count > maxGL || stride > maxGL || (stride != 0 && stride < commandBytes) || stride % 4 != 0) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	const uint64_t end = uint64_t(query->byteOffset) + uint64_t(count - 1) * (stride ? stride : commandBytes) + commandBytes;
 	if (!command->defined || command->target != GL_SHADER_STORAGE_BUFFER || index->attributes.empty()
 		|| (query->byteOffset % sizeof(uint32_t)) != 0 || end > command->bufferSizeInBytes) {
 		result->error = &INVALID_ARGUMENT_ERROR;
@@ -4142,13 +4149,30 @@ static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query
 	glEnable(GL_PRIMITIVE_RESTART);
 	glPrimitiveRestartIndex(index->primitiveRestartIndex);
 	vao->vao->Bind();
-	// The command has not reached the CPU, so only count the submission.
-	RenderProfile::AddDraw(query->mode, 0);
-	glDrawElementsIndirect(query->mode, index->attributes.front().type,
-		reinterpret_cast<const void*>(static_cast<uintptr_t>(query->byteOffset)));
+	// The command contents stay on the GPU. Only submission counts are known.
+	if (auto* work = RenderProfile::currentWork) {
+		++work->drawCalls;
+		work->drawCommands += count;
+	}
+	const auto* first = reinterpret_cast<const void*>(static_cast<uintptr_t>(query->byteOffset));
+	if (count == 1) {
+		glDrawElementsIndirect(query->mode, index->attributes.front().type, first);
+	} else {
+		glMultiDrawElementsIndirect(query->mode, index->attributes.front().type, first, count, stride);
+	}
 	vao->vao->Unbind();
 	glDisable(GL_PRIMITIVE_RESTART);
 	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, previousBuffer);
+}
+
+static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query, GfxEmptyResult* result)
+{
+	DrawIndirectRange(query, result, 1, 0);
+}
+
+static void MultiDrawElementsIndirectVAO(const GfxVAOMultiDrawElementsIndirectQuery* query, GfxEmptyResult* result)
+{
+	DrawIndirectRange(query, result, query->drawCount, query->byteStride);
 }
 
 template<typename TObj, typename Lookup>
@@ -6494,4 +6518,5 @@ const GfxApi GFX_API = {
 	.TexturePreloadState = ProfiledHostCall<TexturePreloadState>(),
 	.DrawElementsIndirectVAO = ProfiledHostCall<DrawElementsIndirectVAO>(),
 	.BindDepthTexture = ProfiledHostCall<BindDepthTexture>(),
+	.MultiDrawElementsIndirectVAO = ProfiledHostCall<MultiDrawElementsIndirectVAO>(),
 };

@@ -1791,7 +1791,7 @@
       ]
     }
   ],
-  "callout_count": 1220,
+  "callout_count": 1223,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -6265,6 +6265,12 @@
     },
     {
       "class": "fixed",
+      "function": "MultiDrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "MultiTexCoord",
       "module": "gfx",
       "signature": "i32,f32,f32,f32,f32,i32->i32"
@@ -8317,6 +8323,12 @@
     },
     {
       "class": "variable-input-borrowed-mixed-fixed",
+      "function": "LoadFontFaceWithOptions",
+      "module": "rml_ui",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed-mixed-fixed",
       "function": "RegiserEventType",
       "module": "rml_ui",
       "signature": "i32->i64"
@@ -8642,6 +8654,12 @@
     {
       "class": "variable-io-borrowed-input-caller-owned-output",
       "function": "ReadFileAsString",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "ReadLuaTable",
       "module": "vfs",
       "signature": "i32,i32->i32"
     },
@@ -9116,5 +9134,5 @@
   ],
   "canonical_callin_count": 101,
   "environment": "rules-unsynced",
-  "surface_count": 1371
+  "surface_count": 1374
 }

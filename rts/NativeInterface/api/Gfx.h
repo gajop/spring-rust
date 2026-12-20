@@ -341,6 +341,14 @@ struct GfxVAODrawElementsIndirectQuery {
 	uint32_t commandVBOID;
 	uint32_t byteOffset;
 };
+struct GfxVAOMultiDrawElementsIndirectQuery {
+	uint32_t vaoID;
+	uint32_t mode;
+	uint32_t commandVBOID;
+	uint32_t byteOffset;
+	uint32_t drawCount;
+	uint32_t byteStride;
+};
 struct GfxVAOSubmissionQuery { uint32_t vaoID; const uint32_t* ids; uint32_t idCount; };
 struct GfxVAORemoveSubmissionQuery { uint32_t vaoID; int32_t index; };
 struct GfxCreateTextureAtlasQuery { int32_t xsize; int32_t ysize; int32_t allocType; };
@@ -772,6 +780,9 @@ struct GfxApi {
 	// call with enable=false, removes the sampler. Fails with InvalidArgument for a texture
 	// that is not a 2D depth texture, NotReady without sampler objects.
 	void (*BindDepthTexture)(const GfxTextureBindQuery* query, GfxBoolResult* result);
+	// A sequence of DrawElementsIndirectVAO commands in one submission. A stride of
+	// zero packs commands tightly. Otherwise use a multiple of four >= 20 bytes.
+	void (*MultiDrawElementsIndirectVAO)(const GfxVAOMultiDrawElementsIndirectQuery* query, GfxEmptyResult* result);
 };
 
 extern const GfxApi GFX_API;

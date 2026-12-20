@@ -360,6 +360,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:gfx", "memory-barrier", "i32->i32", 122u, Strategy::direct},
 	{"spring:gfx", "models-vbo", "i32->i64", 122u, Strategy::direct},
 	{"spring:gfx", "mult-matrix", "i32->i32", 122u, Strategy::fixedInput},
+	{"spring:gfx", "multi-draw-elements-indirect-vao", "i32,i32,i32,i32,i32,i32->i32", 122u, Strategy::direct},
 	{"spring:gfx", "multi-tex-coord", "i32,f32,f32,f32,f32,i32->i32", 122u, Strategy::direct},
 	{"spring:gfx", "multi-tex-env", "i32,i32,i32,i32,i32->i32", 122u, Strategy::fixedInput},
 	{"spring:gfx", "multi-tex-gen", "i32,i32,i32,i32,i32->i32", 122u, Strategy::fixedInput},
