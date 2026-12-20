@@ -4,11 +4,14 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <iomanip>
 #include <limits>
 #include <map>
@@ -687,7 +690,9 @@ struct SharedCompilation {
 	std::map<std::string, wasm_engine_t*> engines;
 	struct Module {
 		std::string engineKey;
+		// The bytes' hash, or the source the caller named them by.
 		std::string hash;
+		std::string note;
 		wasmtime_module_t* module = nullptr;
 		std::uint64_t used = 0;
 	};
@@ -698,10 +703,128 @@ struct SharedCompilation {
 // The modules of one game (rules, its jobs, interface, look, loader) and a few more.
 constexpr std::size_t KEPT_MODULES = 8;
 
+// The key of an engine that shares no compiled code.
+const std::string EMPTY_KEY;
+
 bool KeepCompiled()
 {
 	const char* value = std::getenv("SPRING_WASM_KEEP_COMPILED");
 	return value == nullptr || std::string_view(value) != "0";
+}
+
+// Compiled code kept on disk between runs, in WasmRuntimeConfig::compiledCacheDir: a run that
+// loads a module an earlier run compiled maps that code instead of compiling it again (seconds
+// for a large module, every launch). A file is named for what compiled it (the engine's
+// configuration key, Wasmtime's version and the bytes' hash) and holds Wasmtime's own
+// serialized module, which Wasmtime checks against the engine that maps it. Files end in .so:
+// Lua may not write one (LuaIO::SafeWritePath) and Wasm modules write only their own output
+// directory, so nothing a game runs can put code there. Written to a temporary file and renamed;
+// the least recently used are deleted past DISK_CACHE_BYTES. `SPRING_WASM_DISK_CACHE=0` keeps none.
+constexpr std::uintmax_t DISK_CACHE_BYTES = std::uintmax_t(512) << 20;
+
+std::string DiskCachePath(const std::string& dir, const std::string& build, const std::string& engineKey,
+	const std::string& hash)
+{
+	const char* value = std::getenv("SPRING_WASM_DISK_CACHE");
+	if (dir.empty() || (value != nullptr && std::string_view(value) == "0"))
+		return {};
+	const std::string key = engineKey + ";wasmtime=" WASMTIME_VERSION ";build=" + build + ";" + hash;
+	sha512::raw_digest digest{};
+	sha512::calc_digest(std::vector<std::uint8_t>(key.begin(), key.end()), digest);
+	return (std::filesystem::path(dir) / (sha512::dump_digest(digest).substr(0, 40) + ".so")).string();
+}
+
+// What the caller noted with a module's code (CompileModule's `note`), beside it: its name ends
+// in .so as well, so nothing a game runs may write it.
+std::string NotePath(const std::string& path)
+{
+	return path.substr(0, path.size() - 3) + ".note.so";
+}
+
+wasmtime_module_t* LoadCompiled(wasm_engine_t* engine, const std::string& path, std::string& note)
+{
+	std::error_code ec;
+	if (path.empty() || !std::filesystem::is_regular_file(path, ec))
+		return nullptr;
+	note.clear();
+	if (std::ifstream in(NotePath(path), std::ios::binary); in.is_open()) {
+		note.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+		if (in.bad())
+			return nullptr;
+		std::filesystem::last_write_time(NotePath(path), std::filesystem::file_time_type::clock::now(), ec);
+	}
+	wasmtime_module_t* module = nullptr;
+	if (wasmtime_error_t* failure = wasmtime_module_deserialize_file(engine, path.c_str(), &module)) {
+		// Not this engine's (another Wasmtime build): compiled again and written over.
+		wasmtime_error_delete(failure);
+		return nullptr;
+	}
+	// The least recently used go first.
+	std::filesystem::last_write_time(path, std::filesystem::file_time_type::clock::now(), ec);
+	return module;
+}
+
+void TrimCompiled(const std::filesystem::path& dir)
+{
+	std::error_code ec;
+	std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> files;
+	std::uintmax_t total = 0;
+	for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+		if (!entry.is_regular_file(ec) || entry.path().extension() != ".so")
+			continue;
+		total += entry.file_size(ec);
+		files.emplace_back(entry.last_write_time(ec), entry.path());
+	}
+	std::sort(files.begin(), files.end());
+	for (const auto& [time, file] : files) {
+		if (total <= DISK_CACHE_BYTES)
+			break;
+		const auto size = std::filesystem::file_size(file, ec);
+		if (std::filesystem::remove(file, ec))
+			total -= std::min(total, size);
+	}
+}
+
+// `contents` written to `path` through a temporary file renamed over it.
+bool WriteWhole(const std::string& path, const char* data, std::size_t size)
+{
+	static std::atomic<std::uint32_t> written{0};
+	const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+	// Its last extension .so too: nothing a game runs may write it before the rename either.
+	const std::string temporary = path + "." + std::to_string(stamp) + "-" +
+		std::to_string(written++) + ".so";
+	bool ok = false;
+	{
+		std::ofstream out(temporary, std::ios::binary | std::ios::trunc);
+		out.write(data, static_cast<std::streamsize>(size));
+		ok = out.good();
+	}
+	std::error_code ec;
+	if (ok)
+		std::filesystem::rename(temporary, path, ec);
+	if (!ok || ec)
+		std::filesystem::remove(temporary, ec);
+	return ok && !ec;
+}
+
+void StoreCompiled(wasmtime_module_t* module, const std::string& path, const std::string& note)
+{
+	if (path.empty())
+		return;
+	std::error_code ec;
+	// The note first: code found without its note is not used.
+	if (note.empty())
+		std::filesystem::remove(NotePath(path), ec);
+	else if (!WriteWhole(NotePath(path), note.data(), note.size()))
+		return;
+	wasm_byte_vec_t blob;
+	if (wasmtime_error_t* failure = wasmtime_module_serialize(module, &blob)) {
+		wasmtime_error_delete(failure);
+		return;
+	}
+	WriteWhole(path, reinterpret_cast<const char*>(blob.data), blob.size);
+	wasm_byte_vec_delete(&blob);
+	TrimCompiled(std::filesystem::path(path).parent_path());
 }
 
 SharedCompilation& Shared()
@@ -831,9 +954,60 @@ void* WasmRuntime::PrepareSyncedModule(const std::vector<std::uint8_t>& original
 WasmRuntime::~WasmRuntime() = default;
 
 void* WasmRuntime::CompileModule(void* engine, const std::vector<std::uint8_t>& bytes,
-	std::string& error, bool& reused) const
+	std::string& error, WasmCompiledFrom& from) const
 {
-	reused = false;
+	return CompileModule(engine, bytes, HashModule(bytes), {}, error, from);
+}
+
+void* WasmRuntime::FindCompiled(void* engine, const std::string& source, std::string& note,
+	WasmCompiledFrom& from) const
+{
+	from = WasmCompiledFrom::Compiled;
+	note.clear();
+#if defined(RECOIL_WASMTIME_AVAILABLE)
+	if (backendState == nullptr || engine == nullptr || !KeepCompiled())
+		return nullptr;
+	const std::string& engineKey = engine == backendState->engine ? backendState->engineKey :
+		engine == backendState->canonicalizingEngine ? backendState->canonicalizingKey : EMPTY_KEY;
+	if (engineKey.empty())
+		return nullptr;
+	auto& shared = Shared();
+	{
+		std::lock_guard<std::mutex> lock(shared.mutex);
+		for (auto& kept : shared.modules) {
+			if (kept.engineKey == engineKey && kept.hash == source) {
+				kept.used = ++shared.clock;
+				from = WasmCompiledFrom::Process;
+				note = kept.note;
+				return wasmtime_module_clone(kept.module);
+			}
+		}
+	}
+	const std::string cached = DiskCachePath(config.compiledCacheDir, config.compiledCacheBuild, engineKey, source);
+	wasmtime_module_t* module = LoadCompiled(static_cast<wasm_engine_t*>(engine), cached, note);
+	if (module == nullptr)
+		return nullptr;
+	from = WasmCompiledFrom::Disk;
+	std::lock_guard<std::mutex> lock(shared.mutex);
+	if (shared.modules.size() >= KEPT_MODULES) {
+		const auto oldest = std::min_element(shared.modules.begin(), shared.modules.end(),
+			[](const auto& a, const auto& b) { return a.used < b.used; });
+		wasmtime_module_delete(oldest->module);
+		shared.modules.erase(oldest);
+	}
+	shared.modules.push_back({engineKey, source, note, wasmtime_module_clone(module), ++shared.clock});
+	return module;
+#else
+	(void)engine;
+	(void)source;
+	return nullptr;
+#endif
+}
+
+void* WasmRuntime::CompileModule(void* engine, const std::vector<std::uint8_t>& bytes,
+	const std::string& source, const std::string& note, std::string& error, WasmCompiledFrom& from) const
+{
+	from = WasmCompiledFrom::Compiled;
 #if defined(RECOIL_WASMTIME_AVAILABLE)
 	const auto compile = [&]() -> wasmtime_module_t* {
 		wasmtime_module_t* module = nullptr;
@@ -847,36 +1021,43 @@ void* WasmRuntime::CompileModule(void* engine, const std::vector<std::uint8_t>& 
 	if (backendState == nullptr || engine == nullptr || !KeepCompiled())
 		return compile();
 	const std::string& engineKey = engine == backendState->engine ? backendState->engineKey :
-		engine == backendState->canonicalizingEngine ? backendState->canonicalizingKey : "";
+		engine == backendState->canonicalizingEngine ? backendState->canonicalizingKey : EMPTY_KEY;
 	if (engineKey.empty())
 		return compile();
-	const std::string hash = HashModule(bytes);
-	auto& shared = Shared();
-	{
-		std::lock_guard<std::mutex> lock(shared.mutex);
-		for (auto& kept : shared.modules) {
-			if (kept.engineKey == engineKey && kept.hash == hash) {
-				kept.used = ++shared.clock;
-				reused = true;
-				return wasmtime_module_clone(kept.module);
-			}
-		}
+	std::string keptNote;
+	if (void* kept = FindCompiled(engine, source, keptNote, from); kept != nullptr) {
+		if (keptNote == note)
+			return kept;
+		// Kept with another note (an older file): compiled again and written over.
+		wasmtime_module_delete(static_cast<wasmtime_module_t*>(kept));
+		from = WasmCompiledFrom::Compiled;
 	}
 	wasmtime_module_t* module = compile();
 	if (module == nullptr)
 		return nullptr;
+	StoreCompiled(module, DiskCachePath(config.compiledCacheDir, config.compiledCacheBuild, engineKey, source), note);
+	auto& shared = Shared();
 	std::lock_guard<std::mutex> lock(shared.mutex);
+	for (auto it = shared.modules.begin(); it != shared.modules.end(); ++it) {
+		if (it->engineKey == engineKey && it->hash == source) {
+			wasmtime_module_delete(it->module);
+			shared.modules.erase(it);
+			break;
+		}
+	}
 	if (shared.modules.size() >= KEPT_MODULES) {
 		const auto oldest = std::min_element(shared.modules.begin(), shared.modules.end(),
 			[](const auto& a, const auto& b) { return a.used < b.used; });
 		wasmtime_module_delete(oldest->module);
 		shared.modules.erase(oldest);
 	}
-	shared.modules.push_back({engineKey, hash, wasmtime_module_clone(module), ++shared.clock});
+	shared.modules.push_back({engineKey, source, note, wasmtime_module_clone(module), ++shared.clock});
 	return module;
 #else
 	(void)engine;
 	(void)bytes;
+	(void)source;
+	(void)note;
 	error = "Wasmtime is unavailable";
 	return nullptr;
 #endif

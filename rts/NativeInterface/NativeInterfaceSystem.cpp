@@ -27,6 +27,10 @@
 #include "Lua/LuaRules.h"
 #include "Menu/LuaMenuController.h"
 #include "Sim/Misc/ModInfo.h"
+#include "Game/GameVersion.h"
+#include "System/FileSystem/DataDirsAccess.h"
+#include "System/FileSystem/FileQueryFlags.h"
+#include "System/FileSystem/FileSystem.h"
 #include "Sim/Units/Scripts/UnitScriptFactory.h"
 #include "Sim/Units/Scripts/NativeUnitScript.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
@@ -89,6 +93,10 @@ namespace {
 		LOG("[Wasm] fixed-width SIMD: %s (modrules system.WasmSimd)", config.allowSimd ? "allowed" : "off");
 		config.instructionFuel = ReadWasmLimitOption("wasm_instruction_fuel", config.instructionFuel);
 		config.hostWorkLimit = ReadWasmLimitOption("wasm_host_work_limit", config.hostWorkLimit);
+		// Compiled modules kept between runs (WasmRuntimeConfig::compiledCacheDir).
+		config.compiledCacheDir = dataDirsAccess.LocateDir(FileSystem::GetCacheDir() + "/wasm",
+			FileQueryFlags::WRITE | FileQueryFlags::CREATE_DIRS);
+		config.compiledCacheBuild = SpringVersion::GetFull();
 		return config;
 	}
 

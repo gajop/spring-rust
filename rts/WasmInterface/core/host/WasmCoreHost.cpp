@@ -7,6 +7,7 @@
 #include "System/TimeProfiler.h"
 #include "System/Log/ILog.h"
 
+#include <chrono>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -25,6 +26,7 @@
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "WasmCoreAbi.h"
 #include "WasmCoreState.h"
+#include "WasmInterface/runtime/WasmNanSinks.h"
 #include "WasmFloatEnvironment.h"
 #include "WasmCoreBindings.h"
 #include "WasmCoreCallinPolicy.h"
@@ -52,6 +54,17 @@
 #endif
 
 namespace {
+
+// How a synced module's NaN results are made deterministic, as compiled code kept for it names it.
+const char* NanTag(WasmNanCanonicalization mode)
+{
+	switch (mode) {
+		case WasmNanCanonicalization::Sinks: return recoil::wasm::NAN_SINKS_VERSION;
+		case WasmNanCanonicalization::All: return "all";
+		case WasmNanCanonicalization::None: return "none";
+	}
+	return "unknown";
+}
 
 // Bumped when a guest faults and cleared by the sweep that removes
 // it. Dispatch reads this instead of scanning the registry every call.
@@ -673,15 +686,39 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 
 #if defined(RECOIL_WASMTIME_AVAILABLE)
 	const bool synced = WasmEnvironmentMatrix::Policy(environment).synced;
+	// Compiled code is kept by the module it was compiled from (WasmRuntime::CompileModule's
+	// `source`): its identity, and for a synced module the versions of the rewrites below. Kept
+	// from an earlier load (in this process or an earlier run), it is used without making the
+	// bytes again: the rewrites and their validation are deterministic in the module's bytes,
+	// done when the code was compiled; what they worked out comes back in its note.
+	const auto loadStart = std::chrono::steady_clock::now();
+	const std::string source = !synced ? identity.sha512 :
+		identity.sha512 + ";nan=" + NanTag(runtime.NanCanonicalization()) + ";" +
+			recoil::wasm::core::STATE_EXPORTS_VERSION;
+	WasmCompiledFrom from = WasmCompiledFrom::Compiled;
+	wasm_engine_t* engine = nullptr;
+	if (synced) {
+		std::string note;
+		void* kept = runtime.FindCompiled(runtime.BackendEngine(), source, note, from);
+		if (kept != nullptr && backend->stateExports.FromNote(note)) {
+			backend->module = static_cast<wasmtime_module_t*>(kept);
+			engine = static_cast<wasm_engine_t*>(runtime.BackendEngine());
+		} else if (kept != nullptr) {
+			wasmtime_module_delete(static_cast<wasmtime_module_t*>(kept));
+			from = WasmCompiledFrom::Compiled;
+		}
+	}
 	// A synced module compiles with NaN canonicalization where NaN bits become
 	// visible (rewritten bytes), or, for a module the rewrite does not model, on
 	// every float operation (the runtime's canonicalizing engine).
 	std::shared_ptr<const std::vector<std::uint8_t>> rewritten;
 	std::string nanNote;
 	bool nanFallback = false;
-	auto* engine = static_cast<wasm_engine_t*>(synced
-		? runtime.PrepareSyncedModule(moduleBytes, identity.sha512, rewritten, nanNote, nanFallback)
-		: runtime.BackendEngine());
+	if (engine == nullptr) {
+		engine = static_cast<wasm_engine_t*>(synced
+			? runtime.PrepareSyncedModule(moduleBytes, identity.sha512, rewritten, nanNote, nanFallback)
+			: runtime.BackendEngine());
+	}
 	if (engine == nullptr) {
 		error = "Core Wasm host has no engine";
 		return false;
@@ -710,34 +747,41 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 		}
 	}
 
-	std::vector<std::uint8_t> inspectedBytes;
-	const auto* compileBytes = &moduleBytes;
-	if (synced) {
-		// Validate ORIGINAL semantics first: adding exports must not accidentally
-		// make an invalid ref.func declaration valid. Identity is also original.
-		if (auto* failure = wasmtime_module_validate(engine, moduleBytes.data(), moduleBytes.size())) {
-			error = "Core Wasm validation failed: " + recoil::wasm::core::ErrorMessage(failure);
+	if (backend->module == nullptr) {
+		std::vector<std::uint8_t> inspectedBytes;
+		const auto* compileBytes = &moduleBytes;
+		if (synced) {
+			// Validate ORIGINAL semantics first: adding exports must not accidentally
+			// make an invalid ref.func declaration valid. Identity is also original.
+			if (auto* failure = wasmtime_module_validate(engine, moduleBytes.data(), moduleBytes.size())) {
+				error = "Core Wasm validation failed: " + recoil::wasm::core::ErrorMessage(failure);
+				return false;
+			}
+			const auto& prepared = rewritten != nullptr ? *rewritten : moduleBytes;
+			if (!recoil::wasm::core::StateExports::Prepare(prepared, inspectedBytes, backend->stateExports, error))
+				return false;
+			compileBytes = &inspectedBytes;
+		}
+		// Compiling a large module takes seconds on a slow machine: on the loading screen, the
+		// compile runs beside the thread that keeps it drawing. A module loaded before, in this
+		// process (the previous match) or by an earlier run, reuses its compiled code.
+		std::string compileError;
+		backend->module = static_cast<wasmtime_module_t*>(LoadingPump::RunPumped([&] {
+			// The canonicalizing engine's code is named by its bytes (a rare module).
+			return nanFallback
+				? runtime.CompileModule(engine, *compileBytes, compileError, from)
+				: runtime.CompileModule(engine, *compileBytes, source,
+					synced ? backend->stateExports.Note() : std::string(), compileError, from);
+		}));
+		if (backend->module == nullptr) {
+			error = "Core Wasm compilation failed: " + compileError;
 			return false;
 		}
-		const auto& prepared = rewritten != nullptr ? *rewritten : moduleBytes;
-		if (!recoil::wasm::core::StateExports::Prepare(prepared, inspectedBytes, backend->stateExports, error))
-			return false;
-		compileBytes = &inspectedBytes;
 	}
-	// Compiling a large module takes seconds on a slow machine: on the loading screen, the
-	// compile runs beside the thread that keeps it drawing. A module loaded before in this
-	// process (the previous match) reuses its compiled code.
-	std::string compileError;
-	bool reused = false;
-	backend->module = static_cast<wasmtime_module_t*>(LoadingPump::RunPumped([&] {
-		return runtime.CompileModule(engine, *compileBytes, compileError, reused);
-	}));
-	if (backend->module == nullptr) {
-		error = "Core Wasm compilation failed: " + compileError;
-		return false;
-	}
-	if (reused)
-		LOG("Core Wasm module %s: compiled code reused", host->moduleName.c_str());
+	LOG("Core Wasm module %s: %s in %.0f ms", host->moduleName.c_str(),
+		from == WasmCompiledFrom::Process ? "compiled code reused" :
+		from == WasmCompiledFrom::Disk ? "compiled code read from the disk cache" : "compiled",
+		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count());
 	backend->jobProgram = WasmJobProgram::FromCompiled(runtime, backend->module, identity.sha512, engine);
 	backend->linker = wasmtime_linker_new(engine);
 	if (backend->linker == nullptr) {

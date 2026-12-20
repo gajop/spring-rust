@@ -59,6 +59,13 @@ struct WasmRuntimeConfig {
 	bool allowRelaxedSimd = false;
 	bool allowWasi = false;
 	bool allowAotDeserialization = false;
+	// Where compiled modules are kept between runs (absolute; empty keeps none). The engine
+	// sets <write dir>/cache/wasm: a module loaded again skips its compile. Not part of
+	// ConfigurationIdentity: the code is the same either way.
+	std::string compiledCacheDir;
+	// The engine build that keeps them there (its version): code a caller names by its source
+	// (CompileModule's `source`) is only reused by the build that made its bytes.
+	std::string compiledCacheBuild;
 #if defined(UNIT_TEST)
 	// Synthetic Component Model fixtures exercise value lowering with a small
 	// interface that is intentionally not part of the production callout
@@ -66,6 +73,15 @@ struct WasmRuntimeConfig {
 	// validation always requires every imported function to be generated.
 	bool allowUnregisteredComponentFunctionsForTesting = false;
 #endif
+};
+
+// Where a module's compiled code came from (WasmRuntime::CompileModule).
+enum class WasmCompiledFrom : std::uint8_t {
+	Compiled,
+	// Compiled earlier in this process.
+	Process,
+	// Compiled by an earlier run, read from WasmRuntimeConfig::compiledCacheDir.
+	Disk,
 };
 
 // How synced guest float code gets architecture-independent NaN bits.
@@ -140,9 +156,20 @@ private:
 	// BackendEngine or the one PrepareSyncedModule returned), which the caller
 	// deletes; nullptr with `error` set on failure. Code compiled for an equal
 	// configuration earlier in the process, by this runtime or one before it, is
-	// reused (`reused`) instead of compiled again.
+	// reused instead of compiled again, and so is code compiled by an earlier run and
+	// kept in Config().compiledCacheDir. `from` says which.
 	void* CompileModule(void* engine, const std::vector<std::uint8_t>& bytes, std::string& error,
-		bool& reused) const;
+		WasmCompiledFrom& from) const;
+	// The same, the code named by `source` instead of the bytes' hash: what the caller made
+	// the bytes from (the original module's identity and the versions of what rewrote it), so
+	// that FindCompiled finds the code before the bytes are made again. `note` is kept with it:
+	// what the caller worked out making them, which it needs to use the code.
+	void* CompileModule(void* engine, const std::vector<std::uint8_t>& bytes, const std::string& source,
+		const std::string& note, std::string& error, WasmCompiledFrom& from) const;
+	// Code CompileModule compiled for `engine` from bytes named `source`, in this process or
+	// kept on disk, with its `note`; nullptr when none is kept. The caller deletes it.
+	void* FindCompiled(void* engine, const std::string& source, std::string& note,
+		WasmCompiledFrom& from) const;
 
 	WasmRuntimeConfig config;
 	WasmRuntimeBackend backend = WasmRuntimeBackend::Unavailable;

@@ -20,6 +20,7 @@ public:
 	void AddRuleRegex(const string& rule) override;
 	void AddRule(const string& rule) override;
 	bool Match(const string& filename) const override;
+	bool MatchesTree(const string& dir) const override;
 
 private:
 	string glob_to_regex(const string& glob);
@@ -29,6 +30,8 @@ private:
 		string glob;
 		spring::regex regex;
 		bool negate = false;
+		/// A glob's rule (`AddRule`): a match of a path element holds for the paths below it.
+		bool glob_rule = false;
 	};
 
 	vector<Rule> rules;
@@ -38,6 +41,16 @@ private:
 IFileFilter* IFileFilter::Create()
 {
 	return new CFileFilter();
+}
+
+IFileFilter* IFileFilter::CreateArchiveIgnore(const string& rules)
+{
+	IFileFilter* ignore = Create();
+	// Hidden top-level entries and all below them (as `^\..*$`, but a glob's rule).
+	ignore->AddRule("/.*");
+	// this automatically splits lines
+	ignore->AddRule(rules);
+	return ignore;
 }
 
 
@@ -115,12 +128,22 @@ void CFileFilter::AddRule(const string& rule)
 		}
 	}
 	r.glob = rule.substr(p, 1 + q - p);
+	r.glob_rule = true;
 	r.regex = spring::regex(glob_to_regex(r.glob)
 		, spring::regex::icase);
 	rules.push_back(r);
 	//printf("added %s%s: %s\n", r.negate ? "!" : "", r.glob.c_str(), r.regex.expression());
 }
 
+
+bool CFileFilter::MatchesTree(const string& dir) const
+{
+	for (const auto& rule: rules) {
+		if (rule.negate || !rule.glob_rule)
+			return false;
+	}
+	return Match(dir);
+}
 
 /** @brief Checks whether filename matches this filter. */
 bool CFileFilter::Match(const string& filename) const

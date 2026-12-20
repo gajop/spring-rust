@@ -198,8 +198,8 @@ std::shared_ptr<WasmJobProgram> WasmJobProgram::Compile(const WasmRuntime& runti
 	bool fallback = false;
 	void* engine = runtime.PrepareSyncedModule(bytes, validated.identity.sha512, rewritten, note, fallback);
 	const auto& compileBytes = rewritten != nullptr ? *rewritten : bytes;
-	bool reused = false;
-	auto* module = static_cast<wasmtime_module_t*>(runtime.CompileModule(engine, compileBytes, error, reused));
+	WasmCompiledFrom from = WasmCompiledFrom::Compiled;
+	auto* module = static_cast<wasmtime_module_t*>(runtime.CompileModule(engine, compileBytes, error, from));
 	if (module == nullptr)
 		return nullptr;
 	auto program = FromCompiled(runtime, module, validated.identity.sha512, engine);

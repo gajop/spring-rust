@@ -529,6 +529,15 @@ endif()
 	add_dependencies(test_${test_name} generateVersionFiles)
 	include_directories("${ENGINE_SOURCE_DIR}/lib")
 ################################################################################
+### FileFilter
+	set(test_name FileFilter)
+	set(test_src
+			"${ENGINE_SOURCE_DIR}/System/FileSystem/FileFilter.cpp"
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/FileSystem/TestFileFilter.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+################################################################################
 ### GameDataFiles
 	set(test_name GameDataFiles)
 	set(test_src

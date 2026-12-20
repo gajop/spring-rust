@@ -3,9 +3,12 @@
 
 #include <algorithm>
 #include <bit>
+#include <charconv>
 #include <limits>
 #include <span>
+#include <sstream>
 #include <stdexcept>
+#include <system_error>
 
 namespace recoil::wasm::core {
 namespace {
@@ -110,6 +113,31 @@ bool StateExports::Prepare(const std::vector<std::uint8_t>& original,
 	} catch (const std::runtime_error& failure) {
 		error = failure.what(); return false;
 	}
+}
+
+std::string StateExports::Note() const
+{
+	return prefix + "\n" + std::to_string(functions) + "\n" + std::to_string(globals) + "\n" +
+		std::to_string(tables);
+}
+
+bool StateExports::FromNote(const std::string& note)
+{
+	std::istringstream in(note);
+	StateExports read;
+	std::string count[3];
+	if (!std::getline(in, read.prefix) || !std::getline(in, count[0]) || !std::getline(in, count[1]) ||
+			!std::getline(in, count[2]) || !read.prefix.starts_with("__spring_state_"))
+		return false;
+	std::uint32_t* fields[3] = {&read.functions, &read.globals, &read.tables};
+	for (int i = 0; i < 3; ++i) {
+		const char* end = count[i].data() + count[i].size();
+		const auto [at, failure] = std::from_chars(count[i].data(), end, *fields[i]);
+		if (failure != std::errc() || at != end || count[i].empty())
+			return false;
+	}
+	*this = std::move(read);
+	return true;
 }
 
 #if defined(RECOIL_WASMTIME_AVAILABLE)

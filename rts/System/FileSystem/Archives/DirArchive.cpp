@@ -3,12 +3,18 @@
 #include "DirArchive.h"
 
 #include <assert.h>
+#include <filesystem>
+#include <iterator>
+#include <memory>
+#include <system_error>
 #include <nowide/fstream.hpp>
 
 #include "System/FileSystem/DataDirsAccess.h"
+#include "System/FileSystem/FileFilter.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/FileSystem/FileQueryFlags.h"
 #include "System/Threading/ThreadPool.h"
+#include "System/Log/ILog.h"
 #include "System/StringUtil.h"
 
 
@@ -34,19 +40,68 @@ CDirArchive::CDirArchive(const std::string& archiveName)
 		sem = std::make_unique<decltype(sem)::element_type>(parallelAccessNum);
 	}
 
-	const std::vector<std::string>& found = dataDirsAccess.FindFiles(dirName, "*", FileQueryFlags::RECURSE);
+	// What the archive's checksum leaves out is not part of it: a development checkout's
+	// docs, tools and build trees (tens of thousands of files) are neither listed nor
+	// readable through the VFS, and the walk does not enter the folders they are in.
+	std::string rules;
+	{
+		const std::string ignoreFile = dataDirsAccess.LocateFile(dirName + "springignore.txt");
+		nowide::ifstream ifs(ignoreFile, std::ios::in | std::ios::binary);
+		if (!ignoreFile.empty() && ifs.is_open())
+			rules.assign(std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>());
+	}
+	const std::unique_ptr<IFileFilter> ignore(IFileFilter::CreateArchiveIgnore(rules));
 
-	for (const std::string& f: found) {
-		// effectively stores the filename of f
-		std::string origName(f, dirName.length());
-
-		// all variables here will use forward slashes, no need for conversion
-		std::string rawFileName = dataDirsAccess.LocateFile(dirName + origName);
+	const auto add = [this](std::string origName, std::string rawFileName) {
 		files.emplace_back(Files{origName, std::move(rawFileName), -1, 0});
 
 		// convert to lowercase and store
 		lcNameIndex[StringToLower(std::move(origName))] = static_cast<decltype(lcNameIndex)::value_type::second_type>(files.size() - 1);
+	};
+
+	if (!FileSystem::IsAbsolutePath(dirName)) {
+		// Relative to the data directories, merged over all of them.
+		const std::vector<std::string>& found = dataDirsAccess.FindFiles(dirName, "*", FileQueryFlags::RECURSE);
+
+		for (const std::string& f: found) {
+			// effectively stores the filename of f
+			std::string origName(f, dirName.length());
+			if (ignore->Match(origName))
+				continue;
+
+			// all variables here will use forward slashes, no need for conversion
+			std::string rawFileName = dataDirsAccess.LocateFile(dirName + origName);
+			add(std::move(origName), std::move(rawFileName));
+		}
+		return;
 	}
+
+	// As FileSystem::FindFiles walks (directory symlinks are listed, not entered), without
+	// entering a folder whose every file is ignored.
+	namespace fs = std::filesystem;
+	const std::string root = FileSystem::ForwardSlashes(dirName);
+	const fs::path rootPath(std::u8string(root.begin(), root.end()));
+	std::error_code error;
+	if (!fs::is_directory(rootPath, error))
+		return;
+
+	for (auto it = fs::recursive_directory_iterator(rootPath, error); !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
+		const std::u8string relative = it->path().lexically_relative(rootPath).generic_u8string();
+		std::string origName(relative.begin(), relative.end());
+
+		if (it->is_directory(error)) {
+			if (ignore->MatchesTree(origName))
+				it.disable_recursion_pending();
+			continue;
+		}
+		if (ignore->Match(origName))
+			continue;
+
+		std::string rawFileName = root + origName;
+		add(std::move(origName), std::move(rawFileName));
+	}
+	if (error)
+		LOG_L(L_WARNING, "[DirArchive] %s: listed %u files, then %s", root.c_str(), static_cast<unsigned>(files.size()), error.message().c_str());
 }
 
 
