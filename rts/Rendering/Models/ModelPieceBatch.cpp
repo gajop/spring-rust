@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <unordered_map>
 
 #include "3DModel.hpp"
 #include "3DModelPiece.hpp"
@@ -166,8 +167,10 @@ bool ModelPieceBatch::IsCurrent(unsigned int program)
 
 void ModelPieceBatch::ModelBuffersChanged()
 {
-	if (instance != nullptr)
+	if (instance != nullptr) {
 		instance->vao = VAO{};
+		instance->materialVAO = VAO{};
+	}
 }
 
 bool ModelPieceBatch::Add(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color)
@@ -197,23 +200,29 @@ void ModelPieceBatch::AddStatic(const S3DModel& model, const CMatrix44f& matrix,
 	}
 }
 
-void ModelPieceBatch::CreateVAO()
+void ModelPieceBatch::CreateVAO(bool material)
 {
 	const auto& models = S3DModelVAO::GetInstance();
-	vao = VAO{};
-	vao.Bind();
-	models.GetVertVBO()->Bind();
-	models.GetIndxVBO()->Bind();
-	const auto vertexAttrib = [](uint32_t index, int size, size_t offset) {
-		glEnableVertexAttribArray(index);
-		glVertexAttribDivisor(index, 0);
-		glVertexAttribPointer(index, size, GL_FLOAT, false, sizeof(SVertexData), reinterpret_cast<const void*>(offset));
-	};
-	vertexAttrib(VERTEX_POS, 3, offsetof(SVertexData, pos));
-	vertexAttrib(VERTEX_NORMAL, 3, offsetof(SVertexData, normal));
-	vertexAttrib(VERTEX_TEXCOORDS, 4, offsetof(SVertexData, texCoords[0]));
-	models.GetVertVBO()->Unbind();
-
+	auto& target = material ? materialVAO : vao;
+	target = VAO{};
+	target.Bind();
+	if (material) {
+		models.BindLegacyVertexAttribsAndVBOs();
+		glClientActiveTexture(GL_TEXTURE0);
+		models.GetVertVBO()->Unbind();
+	} else {
+		models.GetVertVBO()->Bind();
+		models.GetIndxVBO()->Bind();
+		const auto vertexAttrib = [](uint32_t index, int size, size_t offset) {
+			glEnableVertexAttribArray(index);
+			glVertexAttribDivisor(index, 0);
+			glVertexAttribPointer(index, size, GL_FLOAT, false, sizeof(SVertexData), reinterpret_cast<const void*>(offset));
+		};
+		vertexAttrib(VERTEX_POS, 3, offsetof(SVertexData, pos));
+		vertexAttrib(VERTEX_NORMAL, 3, offsetof(SVertexData, normal));
+		vertexAttrib(VERTEX_TEXCOORDS, 4, offsetof(SVertexData, texCoords[0]));
+		models.GetVertVBO()->Unbind();
+	}
 	instanceVBO.Bind();
 	const auto instanceAttrib = [](uint32_t index, size_t offset) {
 		glEnableVertexAttribArray(index);
@@ -221,15 +230,56 @@ void ModelPieceBatch::CreateVAO()
 		glVertexAttribPointer(index, 4, GL_FLOAT, false, sizeof(Instance), reinterpret_cast<const void*>(offset));
 	};
 	for (uint32_t column = 0; column < 4; ++column)
-		instanceAttrib(INSTANCE_MATRIX + column, offsetof(Instance, matrix) + column * 4 * sizeof(float));
-	instanceAttrib(INSTANCE_COLOR, offsetof(Instance, color));
+		instanceAttrib((material ? 3u : INSTANCE_MATRIX) + column, offsetof(Instance, matrix) + column * 4 * sizeof(float));
+	instanceAttrib(material ? 7u : INSTANCE_COLOR, offsetof(Instance, color));
 	instanceVBO.Unbind();
 
-	vao.Unbind();
+	target.Unbind();
 	models.GetIndxVBO()->Unbind();
 }
 
-void ModelPieceBatch::Submit()
+void ModelPieceBatch::GroupDepthInstances()
+{
+	if (commands.size() < 16)
+		return;
+	// Preserve the order of first occurrence, then place instances into the
+	// range assigned to each piece. A shared index buffer has a unique start
+	// for every (piece, index set).
+	static thread_local std::unordered_map<uint32_t, uint32_t> group;
+	static thread_local std::vector<Instance> scratch;
+	static thread_local std::vector<SDrawElementsIndirectCommand> draws;
+	static thread_local std::vector<uint32_t> groups;
+	group.clear();
+	draws.clear();
+	groups.clear();
+	for (const auto& cmd: commands) {
+		auto [it, inserted] = group.try_emplace(cmd.firstIndex, static_cast<uint32_t>(draws.size()));
+		if (inserted) {
+			draws.push_back(cmd);
+		} else {
+			draws[it->second].instanceCount += cmd.instanceCount;
+		}
+		groups.push_back(it->second);
+	}
+	if (draws.size() * 2 > commands.size())
+		return;
+	uint32_t first = 0;
+	for (auto& cmd: draws) {
+		cmd.baseInstance = first;
+		first += std::exchange(cmd.instanceCount, 0u);
+	}
+	scratch.resize(instances.size());
+	for (size_t i = 0; i < commands.size(); ++i) {
+		const auto& cmd = commands[i];
+		auto& dst = draws[groups[i]];
+		std::copy_n(instances.data() + cmd.baseInstance, cmd.instanceCount, scratch.data() + dst.baseInstance + dst.instanceCount);
+		dst.instanceCount += cmd.instanceCount;
+	}
+	commands.swap(draws);
+	instances.swap(scratch);
+}
+
+void ModelPieceBatch::Submit(bool material)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (instances.empty())
@@ -240,6 +290,7 @@ void ModelPieceBatch::Submit()
 		capacity = std::max(MIN_CAPACITY, instances.size() * 2);
 		instanceVBO.New(capacity * sizeof(Instance), GL_STREAM_DRAW);
 		vao = VAO{};
+		materialVAO = VAO{};
 		used = 0;
 	} else if (used + instances.size() > capacity) {
 		glBufferData(GL_ARRAY_BUFFER, instanceVBO.GetSize(), nullptr, GL_STREAM_DRAW);
@@ -248,8 +299,9 @@ void ModelPieceBatch::Submit()
 	instanceVBO.SetBufferSubData(instances, used);
 	instanceVBO.Unbind();
 
-	if (vao.GetIdRaw() == 0)
-		CreateVAO();
+	auto& target = material ? materialVAO : vao;
+	if (target.GetIdRaw() == 0)
+		CreateVAO(material);
 
 	for (auto& command : commands)
 		command.baseInstance += static_cast<uint32_t>(used);
@@ -262,9 +314,9 @@ void ModelPieceBatch::Submit()
 			work->triangles += RenderProfile::Triangles(GL_TRIANGLES, command.indexCount) * command.instanceCount;
 	}
 
-	vao.Bind();
+	target.Bind();
 	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, commands.data(), static_cast<GLsizei>(commands.size()), sizeof(SDrawElementsIndirectCommand));
-	vao.Unbind();
+	target.Unbind();
 
 	instances.clear();
 	commands.clear();

@@ -111,6 +111,7 @@ struct FeatureDrawItem {
 	// Cached config values updated via ConfigHandler::NotifyOnChange.
 	bool g_cfgInit = false;
 	bool g_cfgDepthPrepass = false;
+	bool g_groupShadowInstances = false;
 	float g_cfgFeatureDrawDist = 6000.0f;
 	float g_cfgFeatureFadeDist = 4500.0f;
 	struct RenderCfgObserver {
@@ -118,6 +119,8 @@ struct FeatureDrawItem {
 			if (configHandler == nullptr) return;
 			if (key == "ModelDepthPrepass")
 				g_cfgDepthPrepass = configHandler->GetBool("ModelDepthPrepass");
+			else if (key == "GroupShadowInstances")
+				g_groupShadowInstances = configHandler->GetBool("GroupShadowInstances");
 			else if (key == "FeatureDrawDistance")
 				g_cfgFeatureDrawDist = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
 			else if (key == "FeatureFadeDistance")
@@ -131,7 +134,8 @@ struct FeatureDrawItem {
 		g_cfgDepthPrepass = configHandler->GetBool("ModelDepthPrepass");
 		g_cfgFeatureDrawDist = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
 		g_cfgFeatureFadeDist = std::max(0.0f, configHandler->GetFloat("FeatureFadeDistance"));
-		configHandler->NotifyOnChange(&g_renderCfgObserver, {"ModelDepthPrepass", "FeatureDrawDistance", "FeatureFadeDistance"});
+		configHandler->NotifyOnChange(&g_renderCfgObserver, {"GroupShadowInstances", "ModelDepthPrepass", "FeatureDrawDistance", "FeatureFadeDistance"});
+		g_groupShadowInstances = configHandler->GetBool("GroupShadowInstances");
 		g_cfgInit = true;
 	}
 
@@ -352,7 +356,7 @@ void DrawSnapshotPieces(const SimRenderBridge::RenderSnapshot& snap, const Snaps
 // that take the whole transform per piece, `projection`.
 template<typename Snapshot>
 void AddToBatch(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& object, const DrawTraits& traits, const CMatrix44f& base,
-	const CMatrix44f* projection = nullptr)
+	const CMatrix44f* projection = nullptr, const float4& data = {1.0f, 1.0f, 1.0f, 1.0f})
 {
 	constexpr bool unit = std::is_same_v<Snapshot, SimRenderBridge::UnitSnap>;
 	if constexpr (unit)
@@ -361,7 +365,7 @@ void AddToBatch(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& obj
 	auto& batch = ModelPieceBatch::GetInstance();
 	bool added = false;
 	ForPlainPieces(snap, object, traits, base, [&](const S3DModelPiece& piece, const CMatrix44f& matrix) {
-		added |= batch.Add(piece, (projection != nullptr) ? ModelPieceBatch::Place(*projection, matrix) : matrix);
+		added |= batch.Add(piece, (projection != nullptr) ? ModelPieceBatch::Place(*projection, matrix) : matrix, data);
 	});
 	if (added)
 		RenderProfile::AddModel(unit ? RenderProfile::ModelKind::Unit : RenderProfile::ModelKind::Feature, object.id, object.currentLod);
@@ -545,6 +549,8 @@ void DrawShadowItems(const SimRenderBridge::RenderSnapshot& snap, const Items& i
 			return;
 		program->Disable();
 		batchedProgram->Enable();
+		if (g_groupShadowInstances)
+			batch.GroupDepthInstances();
 		batch.Submit();
 		batchedProgram->Disable();
 		program->Enable();
@@ -731,6 +737,55 @@ std::uint8_t GetPassMask(bool shadow, bool alpha, bool reflect, bool refract)
 	return alpha ? DrawFlags::SO_ALPHAF_FLAG : DrawFlags::SO_OPAQUE_FLAG;
 }
 
+// Opt-in forward material contract: an active "recoilPieceBatch" int
+// uniform requests per-piece model-view matrix (locations 3..6) and team RGB
+// plus the object's float stateSlot (location 7). All other uniforms must be
+// constant in a bin. The default path remains available to the same shader.
+// Validate the entire bin before issuing any commands. No scripted pieces,
+// lists, alpha overrides, missing slots or changes to depth / colour order.
+bool DrawMaterialInstances(const SimRenderBridge::RenderSnapshot& snap, const LuaMatBin& bin, const std::vector<UnitDrawItem>& items)
+{
+	const auto& sh = bin.shaders[0];
+	if (items.size() < 2 || !sh.IsCustomType() || !bin.useCamera || bin.preList || bin.postList || !ModelPieceBatch::Supported())
+		return false;
+	const GLint enable = glGetUniformLocation(sh.openglID, "recoilPieceBatch");
+	if (enable < 0 || !ModelPieceBatch::IsCurrent(sh.openglID))
+		return false;
+	struct Params { DrawTraits traits; float4 data; };
+	static thread_local std::vector<Params> params;
+	params.clear();
+	const auto& objects = bin.uniforms[0].objectUniforms[LUAOBJ_UNIT];
+	for (const auto& item: items) {
+		const auto& u = *item.unit;
+		const auto traits = GetDrawTraits(snap, u, item.lodMat);
+		if (!traits.plain || u.cloaked)
+			return false;
+		const auto object = objects.find(u.id);
+		if (object == objects.end())
+			return false;
+		const auto& fields = object->second;
+		const auto slot = std::find_if(fields.begin(), fields.end(), [](const LuaMatUniform& v) {
+			return v.type == GL_FLOAT && v.size == 1 && std::strcmp(v.name, "stateSlot") == 0;
+		});
+		if (slot == fields.end())
+			return false;
+		auto team = CModelDrawerHelper::GetTeamColor(u.team, 1.0f);
+		team.w = slot->data.f[0];
+		params.push_back({traits, team});
+	}
+	PlainObjectScope scope;
+	bin.ExecuteInstanceUniforms(items.front().unit->id, LUAOBJ_UNIT, false);
+	glUniform1i(enable, 1);
+	for (size_t i = 0; i < items.size(); ++i)
+		AddToBatch(snap, *items[i].unit, params[i].traits, scope.Base(), nullptr, params[i].data);
+	ModelPieceBatch::GetInstance().Submit(true);
+	glUniform1i(enable, 0);
+	static bool announced = false;
+	if (!std::exchange(announced, true))
+		LOG("[ModelPieceBatch] forward material active (%zu units)", items.size());
+	return true;
+}
+
 void DrawBinnedUnits(
 	const SimRenderBridge::RenderSnapshot& snap,
 	LuaMatType matType,
@@ -867,6 +922,8 @@ void DrawBinnedUnits(
 			DrawShadowItems(snap, binMap[bin], shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
 			continue;
 		}
+		if (matType == LUAMAT_OPAQUE && !deferredPass && DrawMaterialInstances(snap, *bin, binMap[bin]))
+			continue;
 		int binTeam = -1;
 		PlainObjectScope scope;
 		for (const auto& item : binMap[bin]) {

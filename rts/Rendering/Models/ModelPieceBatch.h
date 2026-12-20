@@ -73,7 +73,10 @@ public:
 	bool Empty() const { return instances.empty(); }
 
 	/// draws and clears the batch with the program that is bound
-	void Submit();
+	void Submit(bool material = false);
+    // Merge non-adjacent repetitions of the same geometry for depth-only
+    // submissions. Never reorder objects during colour or alpha drawing.
+    void GroupDepthInstances();
 
 private:
 	// as the vertex shader reads it
@@ -82,12 +85,13 @@ private:
 		std::array<float, 4> color;
 	};
 
-	void CreateVAO();
+	void CreateVAO(bool material);
 
 	std::vector<Instance> instances;
 	std::vector<SDrawElementsIndirectCommand> commands; // their instances count from 0 until submitted
 
 	VAO vao;
+	VAO materialVAO;
 	VBO instanceVBO{GL_ARRAY_BUFFER, false};
 	size_t capacity = 0; // of instanceVBO, in instances
 	size_t used = 0;     // instances written since its storage was last renewed

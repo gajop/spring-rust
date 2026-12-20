@@ -123,6 +123,7 @@ static DECL_ARRAY(std::vector<const CSolidObject*>, objectBuckets, MAX_TEAMS);
 
 
 
+CONFIG(bool, GroupShadowInstances).defaultValue(false).description("Group instances of identical model pieces in depth-only shadow passes.");
 CONFIG(bool, ModelDepthPrepass)
 	.defaultValue(false)
 	.description("Draw the opaque models' depth before shading them, through programs with a recoilDepthPrepass uniform (or a minimal Z-only shader when the program has an active recoilDepthPrepassSolid uniform, useCamera=true, and no material preList/postList): a model close up then shades each pixel once. Read every frame.");
