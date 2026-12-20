@@ -43,16 +43,6 @@ IFileFilter* IFileFilter::Create()
 	return new CFileFilter();
 }
 
-IFileFilter* IFileFilter::CreateArchiveIgnore(const string& rules)
-{
-	IFileFilter* ignore = Create();
-	// Hidden top-level entries and all below them (as `^\..*$`, but a glob's rule).
-	ignore->AddRule("/.*");
-	// this automatically splits lines
-	ignore->AddRule(rules);
-	return ignore;
-}
-
 
 void CFileFilter::AddRuleRegex(const string& rule)
 {

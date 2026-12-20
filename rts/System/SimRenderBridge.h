@@ -943,6 +943,9 @@ void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint
 const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, std::uint32_t lodIdx);
 void SetRenderFeaturePieceList(std::int32_t featureId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId);
 const std::vector<std::uint32_t>* GetRenderFeaturePieceLists(std::int32_t featureId, std::uint32_t lodIdx);
+// An object's piece lists all back to none (its pieces drawn as the model's).
+void ClearRenderUnitPieceLists(std::int32_t unitId);
+void ClearRenderFeaturePieceLists(std::int32_t featureId);
 
 // Clean up render-thread side-tables when units/features/projectiles are destroyed during event replay
 void OnRenderUnitDestroyed(std::int32_t unitId);

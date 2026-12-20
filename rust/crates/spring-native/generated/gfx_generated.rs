@@ -1282,55 +1282,6 @@ impl<'a> Gfx<'a> {
         }
     }
 
-    pub fn start_shader(&self, definitions: &str, vertex: &str, tcs: &str, tes: &str, geometry: &str, fragment: &str, compute: &str, options: GfxCreateShaderOptions) -> Result<(u32, u32), Error> {
-        unsafe {
-            let definitions_cstr = std::ffi::CString::new(definitions).map_err(|_| Error::invalid_argument("definitions"))?;
-            let vertex_cstr = std::ffi::CString::new(vertex).map_err(|_| Error::invalid_argument("vertex"))?;
-            let tcs_cstr = std::ffi::CString::new(tcs).map_err(|_| Error::invalid_argument("tcs"))?;
-            let tes_cstr = std::ffi::CString::new(tes).map_err(|_| Error::invalid_argument("tes"))?;
-            let geometry_cstr = std::ffi::CString::new(geometry).map_err(|_| Error::invalid_argument("geometry"))?;
-            let fragment_cstr = std::ffi::CString::new(fragment).map_err(|_| Error::invalid_argument("fragment"))?;
-            let compute_cstr = std::ffi::CString::new(compute).map_err(|_| Error::invalid_argument("compute"))?;
-            let query = sys::GfxCreateShaderQuery {
-                definitions: definitions_cstr.as_ptr(),
-                vertex: vertex_cstr.as_ptr(),
-                tcs: tcs_cstr.as_ptr(),
-                tes: tes_cstr.as_ptr(),
-                geometry: geometry_cstr.as_ptr(),
-                fragment: fragment_cstr.as_ptr(),
-                compute: compute_cstr.as_ptr(),
-                options: options.into(),
-            };
-            let mut result = MaybeUninit::<sys::GfxCreateShaderResult>::zeroed();
-            let func = self.api.StartShader.expect("StartShader function pointer must be initialized");
-            func(&query, result.as_mut_ptr());
-            let result = result.assume_init();
-            let value = (
-                result.shaderID,
-                result.glProgramID,
-            );
-            Error::result_or(result.error, value)
-        }
-    }
-
-    pub fn shader_state(&self, shader_id: u32, wait: bool) -> Result<(bool, bool), Error> {
-        unsafe {
-            let query = sys::GfxShaderStateQuery {
-                shaderID: shader_id,
-                wait,
-            };
-            let mut result = MaybeUninit::<sys::GfxShaderStateResult>::zeroed();
-            let func = self.api.ShaderState.expect("ShaderState function pointer must be initialized");
-            func(&query, result.as_mut_ptr());
-            let result = result.assume_init();
-            let value = (
-                result.done,
-                result.linked,
-            );
-            Error::result_or(result.error, value)
-        }
-    }
-
     pub fn delete_shader(&self, shader_id: u32) -> Result<bool, Error> {
         unsafe {
             let query = sys::GfxShaderQuery {
@@ -4487,6 +4438,55 @@ impl<'a> Gfx<'a> {
             Error::result_or(result.error, {
                 result.value
             })
+        }
+    }
+
+    pub fn start_shader(&self, definitions: &str, vertex: &str, tcs: &str, tes: &str, geometry: &str, fragment: &str, compute: &str, options: GfxCreateShaderOptions) -> Result<(u32, u32), Error> {
+        unsafe {
+            let definitions_cstr = std::ffi::CString::new(definitions).map_err(|_| Error::invalid_argument("definitions"))?;
+            let vertex_cstr = std::ffi::CString::new(vertex).map_err(|_| Error::invalid_argument("vertex"))?;
+            let tcs_cstr = std::ffi::CString::new(tcs).map_err(|_| Error::invalid_argument("tcs"))?;
+            let tes_cstr = std::ffi::CString::new(tes).map_err(|_| Error::invalid_argument("tes"))?;
+            let geometry_cstr = std::ffi::CString::new(geometry).map_err(|_| Error::invalid_argument("geometry"))?;
+            let fragment_cstr = std::ffi::CString::new(fragment).map_err(|_| Error::invalid_argument("fragment"))?;
+            let compute_cstr = std::ffi::CString::new(compute).map_err(|_| Error::invalid_argument("compute"))?;
+            let query = sys::GfxCreateShaderQuery {
+                definitions: definitions_cstr.as_ptr(),
+                vertex: vertex_cstr.as_ptr(),
+                tcs: tcs_cstr.as_ptr(),
+                tes: tes_cstr.as_ptr(),
+                geometry: geometry_cstr.as_ptr(),
+                fragment: fragment_cstr.as_ptr(),
+                compute: compute_cstr.as_ptr(),
+                options: options.into(),
+            };
+            let mut result = MaybeUninit::<sys::GfxCreateShaderResult>::zeroed();
+            let func = self.api.StartShader.expect("StartShader function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.shaderID,
+                result.glProgramID,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
+    pub fn shader_state(&self, shader_id: u32, wait: bool) -> Result<(bool, bool), Error> {
+        unsafe {
+            let query = sys::GfxShaderStateQuery {
+                shaderID: shader_id,
+                wait,
+            };
+            let mut result = MaybeUninit::<sys::GfxShaderStateResult>::zeroed();
+            let func = self.api.ShaderState.expect("ShaderState function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.done,
+                result.linked,
+            );
+            Error::result_or(result.error, value)
         }
     }
 

@@ -10,11 +10,6 @@ class IFileFilter
 {
 public:
 	static IFileFilter* Create();
-	/**
-	 * What an archive leaves out of its checksum and its files: hidden top-level entries
-	 * and the rules of its `springignore.txt` (`rules`, that file's text).
-	 */
-	static IFileFilter* CreateArchiveIgnore(const std::string& rules);
 
 	virtual ~IFileFilter() {}
 	virtual void AddRuleRegex(const std::string& rule) = 0;

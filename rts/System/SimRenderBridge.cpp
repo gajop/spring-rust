@@ -2663,6 +2663,16 @@ void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint
 	pieces[pieceIdx] = glListId;
 }
 
+void ClearRenderUnitPieceLists(std::int32_t unitId)
+{
+	g_unitPieceLists.erase(unitId);
+}
+
+void ClearRenderFeaturePieceLists(std::int32_t featureId)
+{
+	g_featurePieceLists.erase(featureId);
+}
+
 const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, std::uint32_t lodIdx)
 {
 	auto it = g_unitPieceLists.find(unitId);

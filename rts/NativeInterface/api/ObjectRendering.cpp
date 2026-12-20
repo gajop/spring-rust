@@ -759,6 +759,11 @@ static void NativeApplyTemplate(const ApplyObjectTemplateQuery* query, ObjectRen
 			return;
 		}
 		*matData = objectTemplate->matData;
+		// The template's piece lists replace the object's: pieces it does not list draw as the model's.
+		if (feature)
+			SimRenderBridge::ClearRenderFeaturePieceLists(query->objectID);
+		else
+			SimRenderBridge::ClearRenderUnitPieceLists(query->objectID);
 		for (const ObjectTemplate::PieceList& list: objectTemplate->pieceLists) {
 			if (feature)
 				SimRenderBridge::SetRenderFeaturePieceList(query->objectID, list.lod, list.piece, list.glList);
@@ -773,6 +778,9 @@ static void NativeApplyTemplate(const ApplyObjectTemplateQuery* query, ObjectRen
 		}
 		LuaObjectDrawer::SetObjectLOD(object, objType, objectTemplate->matData.GetLODCount());
 		*object->GetLuaMaterialData() = objectTemplate->matData;
+		// The template's piece lists replace the object's: pieces it does not list draw as the model's.
+		for (LocalModelPiece& piece: object->localModel.pieces)
+			std::fill(piece.lodDispLists.begin(), piece.lodDispLists.end(), 0u);
 		for (const ObjectTemplate::PieceList& list: objectTemplate->pieceLists) {
 			// Pieces the object's model lacks are skipped, as SetPieceList refuses them.
 			if (!object->localModel.HasPiece(list.piece))

@@ -6429,8 +6429,6 @@ const GfxApi GFX_API = {
 	.PushDebugGroup = ProfiledHostCall<PushDebugGroup>(),
 	.PopDebugGroup = ProfiledHostCall<PopDebugGroup>(),
 	.CreateShader = ProfiledHostCall<CreateShader>(),
-	.StartShader = ProfiledHostCall<StartShader>(),
-	.ShaderState = ProfiledHostCall<ShaderState>(),
 	.DeleteShader = ProfiledHostCall<DeleteShader>(),
 	.UseShader = ProfiledHostCall<UseShader>(),
 	.ActiveShader = ProfiledHostCall<ActiveShader>(),
@@ -6615,4 +6613,6 @@ const GfxApi GFX_API = {
 	.TexturePreloadState = ProfiledHostCall<TexturePreloadState>(),
 	.DrawElementsIndirectVAO = ProfiledHostCall<DrawElementsIndirectVAO>(),
 	.BindDepthTexture = ProfiledHostCall<BindDepthTexture>(),
+	.StartShader = ProfiledHostCall<StartShader>(),
+	.ShaderState = ProfiledHostCall<ShaderState>(),
 };

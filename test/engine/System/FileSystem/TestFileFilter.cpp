@@ -9,44 +9,46 @@
 
 namespace {
 
-std::unique_ptr<IFileFilter> ArchiveIgnore(const std::string& rules)
+std::unique_ptr<IFileFilter> Rules(const std::string& rules)
 {
-	return std::unique_ptr<IFileFilter>(IFileFilter::CreateArchiveIgnore(rules));
+	std::unique_ptr<IFileFilter> filter(IFileFilter::Create());
+	filter->AddRule(rules);
+	return filter;
 }
 
 } // namespace
 
-TEST_CASE("An archive's ignore rules leave out hidden top-level entries and springignore's")
+TEST_CASE("springignore.txt's rules: comments, anchored folders, names anywhere, single files")
 {
-	const auto ignore = ArchiveIgnore("# docs\n/dist-docs\n__pycache__\n/WasmIntro/NativeIntro.dll\n");
+	const auto rules = Rules("# docs\n/dist-docs\n__pycache__\n/WasmIntro/NativeIntro.dll\n/.git\n");
 
-	CHECK(ignore->Match(".git"));
-	CHECK(ignore->Match(".git/HEAD"));
-	CHECK(ignore->Match(".gitignore"));
-	CHECK_FALSE(ignore->Match("units/.hidden"));
-	CHECK(ignore->Match("dist-docs"));
-	CHECK(ignore->Match("dist-docs/index.html"));
-	CHECK_FALSE(ignore->Match("dist-docs-fx/index.html"));
-	CHECK(ignore->Match("tools/__pycache__/a.pyc"));
-	CHECK(ignore->Match("WasmIntro/NativeIntro.dll"));
-	CHECK_FALSE(ignore->Match("WasmIntro/shipgame-intro.wasm"));
-	CHECK_FALSE(ignore->Match("modinfo.lua"));
-	CHECK_FALSE(ignore->Match("springignore.txt"));
+	CHECK(rules->Match(".git"));
+	CHECK(rules->Match(".git/HEAD"));
+	CHECK_FALSE(rules->Match("units/.git"));
+	CHECK(rules->Match("dist-docs"));
+	CHECK(rules->Match("dist-docs/index.html"));
+	CHECK_FALSE(rules->Match("dist-docs-fx/index.html"));
+	CHECK(rules->Match("tools/__pycache__/a.pyc"));
+	CHECK(rules->Match("WasmIntro/NativeIntro.dll"));
+	CHECK_FALSE(rules->Match("WasmIntro/shipgame-intro.wasm"));
+	CHECK_FALSE(rules->Match("modinfo.lua"));
+	CHECK_FALSE(rules->Match("# docs"));
 }
 
-TEST_CASE("A folder whose every path is ignored need not be walked")
+TEST_CASE("A folder whose every path is matched need not be walked")
 {
-	const auto ignore = ArchiveIgnore("/dist-docs\n__pycache__\n*.tmp\n");
+	const auto rules = Rules("/dist-docs\n__pycache__\n*.tmp\n/WasmIntro/NativeIntro.dll\n");
 
-	CHECK(ignore->MatchesTree(".venv"));
-	CHECK(ignore->MatchesTree("dist-docs"));
-	CHECK(ignore->MatchesTree("tools/__pycache__"));
-	CHECK(ignore->MatchesTree("scratch.tmp"));
-	CHECK_FALSE(ignore->MatchesTree("units"));
-	CHECK_FALSE(ignore->MatchesTree("dist"));
+	CHECK(rules->MatchesTree("dist-docs"));
+	CHECK(rules->MatchesTree("tools/__pycache__"));
+	CHECK(rules->MatchesTree("scratch.tmp"));
+	CHECK_FALSE(rules->MatchesTree("units"));
+	CHECK_FALSE(rules->MatchesTree("dist"));
+	// A rule for one file in a folder leaves the folder's other files.
+	CHECK_FALSE(rules->MatchesTree("WasmIntro"));
 
-	// A negation may bring back a path below an ignored folder: every folder is walked.
-	const auto negated = ArchiveIgnore("/docs\n!/docs/keep.txt\n");
+	// A negation may bring back a path below a matched folder: every folder is walked.
+	const auto negated = Rules("/docs\n!/docs/keep.txt\n");
 	CHECK(negated->Match("docs/other.txt"));
 	CHECK_FALSE(negated->Match("docs/keep.txt"));
 	CHECK_FALSE(negated->MatchesTree("docs"));
@@ -56,4 +58,9 @@ TEST_CASE("A folder whose every path is ignored need not be walked")
 	regex->AddRuleRegex("\\.txt$");
 	CHECK(regex->Match("notes.txt"));
 	CHECK_FALSE(regex->MatchesTree("notes.txt"));
+
+	// No rules (no springunlisted.txt): nothing is left out.
+	const auto none = Rules("");
+	CHECK_FALSE(none->Match("dist-docs/index.html"));
+	CHECK_FALSE(none->MatchesTree("dist-docs"));
 }

@@ -983,11 +983,16 @@ bool CArchiveScanner::ScanArchiveLua(IArchive* ar, const std::string& fileName, 
 
 IFileFilter* CArchiveScanner::CreateIgnoreFilter(IArchive* ar)
 {
+	IFileFilter* ignore = IFileFilter::Create();
 	std::vector<std::uint8_t> buf;
-	if (!ar->GetFile("springignore.txt", buf))
-		buf.clear();
 
-	return IFileFilter::CreateArchiveIgnore(std::string(buf.begin(), buf.end()));
+	ignore->AddRuleRegex("^\\..*$");
+
+	// this automatically splits lines
+	if (ar->GetFile("springignore.txt", buf) && !buf.empty())
+		ignore->AddRule(std::string((char*)(&buf[0]), buf.size()));
+
+	return ignore;
 }
 
 

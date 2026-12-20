@@ -262,6 +262,8 @@ private:
 	void FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit);
 	void UpdateLoading();
 	void DrawLoadingScreen();
+	/// The loading screen goes and the game takes input.
+	void ReleaseLoadingScreen();
 	void FinishedLoading();
 
 	/// The Intro's screen while the game prepares and waits, see KeepLoadingScreen.

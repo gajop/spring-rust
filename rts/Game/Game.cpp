@@ -589,17 +589,31 @@ void CGame::UpdateLoading()
 			loading::SetPhase(loading::Phase::Waiting);
 			readySince = now;
 			FinishedLoading();
+			if (playing) {
+				// A running save: the server's match goes on, no NETMSG_STARTPLAYING comes.
+				loading::SetPhase(loading::Phase::Started);
+				ReleaseLoadingScreen();
+			} else if (gameSetup->startPosType == CGameSetup::StartPos_ChooseInGame && !gu->spectating) {
+				// The match waits for this player to choose a start position and ready up
+				// (GameSetupDrawer): the screen goes now, the world drawn under the setup.
+				ReleaseLoadingScreen();
+			}
 		} break;
 		case loading::Phase::Started: {
 			// StartPlaying set it, inside the synced section: the screen goes here, outside.
-			if (loadingScreen != nullptr) {
-				loadingScreen.reset();
-				CLoadScreen::SuspendGameInput(false);
-			}
+			ReleaseLoadingScreen();
 		} break;
 		default: {
 		} break;
 	}
+}
+
+void CGame::ReleaseLoadingScreen()
+{
+	if (loadingScreen == nullptr)
+		return;
+	loadingScreen.reset();
+	CLoadScreen::SuspendGameInput(false);
 }
 
 void CGame::DrawLoadingScreen()
@@ -1406,6 +1420,9 @@ int CGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 		luaMenuController->KeyPressedInFrontOfGame(keyCode, scanCode, isRepeat);
 		return 0;
 	}
+	// Under the loading screen keys reach no game binding or module, as while the world is built.
+	if (loadingScreen != nullptr)
+		return 0;
 	gameInputReceiver.KeyPressed(keyCode, scanCode, isRepeat);
 	return 0;
 }
@@ -1416,6 +1433,8 @@ int CGame::KeyReleased(int keyCode, int scanCode)
 		luaMenuController->KeyReleasedInFrontOfGame(keyCode, scanCode);
 		return 0;
 	}
+	if (loadingScreen != nullptr)
+		return 0;
 	gameInputReceiver.KeyReleased(keyCode, scanCode);
 	return 0;
 }
@@ -1440,6 +1459,8 @@ int CGame::TextInput(const std::string& utf8Text)
 		luaMenuController->TextInputInFrontOfGame(utf8Text);
 		return 0;
 	}
+	if (loadingScreen != nullptr)
+		return 0;
 	if (RmlGui::ProcessTextInput(utf8Text))
 		return 0;
 
@@ -1456,6 +1477,8 @@ int CGame::TextEditing(const std::string& utf8Text, unsigned int start, unsigned
 		luaMenuController->TextEditingInFrontOfGame(utf8Text, start, length);
 		return 0;
 	}
+	if (loadingScreen != nullptr)
+		return 0;
 	if (eventHandler.TextEditing(utf8Text, start, length))
 		return 0;
 
@@ -1551,7 +1574,10 @@ bool CGame::Update()
 
 		ENTER_SYNCED_CODE();
 		SendClientProcUsage();
-		const bool startOverlap = ClientReadNet(); // issues new SimFrame()s
+		// While preparing, the server's messages wait as they did while the world was built: this
+		// client has not told it that it loaded (FinishedLoading), and a late joiner's queued
+		// NETMSG_STARTPLAYING or frames would start the match under the modules' preparation.
+		const bool startOverlap = loading::GetPhase() != loading::Phase::Preparing && ClientReadNet(); // issues new SimFrame()s
 		static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
 		static bool perfUnpauseRequested = false;
 		if (!gs->paused) perfUnpauseRequested = false;

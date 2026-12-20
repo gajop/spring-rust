@@ -526,11 +526,6 @@ struct GfxApi {
 	void (*PushDebugGroup)(const GfxPushDebugGroupQuery* query, GfxEmptyResult* result);
 	void (*PopDebugGroup)(const GfxEmptyQuery* query, GfxEmptyResult* result);
 	void (*CreateShader)(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result);
-	// CreateShader, compiled on the driver's threads where it can (GL_KHR_parallel_shader_compile):
-	// returns at once, ShaderState says when it is done. Any use of it before then waits for it.
-	// Without the extension it is CreateShader.
-	void (*StartShader)(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result);
-	void (*ShaderState)(const GfxShaderStateQuery* query, GfxShaderStateResult* result);
 	void (*DeleteShader)(const GfxShaderQuery* query, GfxBoolResult* result);
 	void (*UseShader)(const GfxShaderQuery* query, GfxUseShaderResult* result);
 	void (*ActiveShader)(const GfxActiveShaderQuery* query, GfxEmptyResult* result);
@@ -781,6 +776,13 @@ struct GfxApi {
 	// call with enable=false, removes the sampler. Fails with InvalidArgument for a texture
 	// that is not a 2D depth texture, NotReady without sampler objects.
 	void (*BindDepthTexture)(const GfxTextureBindQuery* query, GfxBoolResult* result);
+
+	// API 1.32+, appended to keep the 1.31 table's slots. CreateShader, compiled on the driver's
+	// threads where it can (GL_KHR_parallel_shader_compile): returns at once, ShaderState says
+	// when it is done. Any use of it before then waits for it. Without the extension it is
+	// CreateShader.
+	void (*StartShader)(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result);
+	void (*ShaderState)(const GfxShaderStateQuery* query, GfxShaderStateResult* result);
 };
 
 extern const GfxApi GFX_API;

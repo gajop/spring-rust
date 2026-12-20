@@ -40,17 +40,20 @@ CDirArchive::CDirArchive(const std::string& archiveName)
 		sem = std::make_unique<decltype(sem)::element_type>(parallelAccessNum);
 	}
 
-	// What the archive's checksum leaves out is not part of it: a development checkout's
-	// docs, tools and build trees (tens of thousands of files) are neither listed nor
-	// readable through the VFS, and the walk does not enter the folders they are in.
+	// What the archive's `springunlisted.txt` lists (springignore.txt's rules) is not part of
+	// it: neither listed, readable through the VFS nor in its checksum, and the walk does not
+	// enter a folder it lists. A development checkout keeps its docs and build trees (tens of
+	// thousands of files) out this way. springignore.txt alone leaves files readable.
 	std::string rules;
 	{
-		const std::string ignoreFile = dataDirsAccess.LocateFile(dirName + "springignore.txt");
-		nowide::ifstream ifs(ignoreFile, std::ios::in | std::ios::binary);
-		if (!ignoreFile.empty() && ifs.is_open())
+		const std::string unlistedFile = dataDirsAccess.LocateFile(dirName + "springunlisted.txt");
+		nowide::ifstream ifs(unlistedFile, std::ios::in | std::ios::binary);
+		if (!unlistedFile.empty() && ifs.is_open())
 			rules.assign(std::istreambuf_iterator<char>(ifs), std::istreambuf_iterator<char>());
 	}
-	const std::unique_ptr<IFileFilter> ignore(IFileFilter::CreateArchiveIgnore(rules));
+	const std::unique_ptr<IFileFilter> unlisted(IFileFilter::Create());
+	// this automatically splits lines
+	unlisted->AddRule(rules);
 
 	const auto add = [this](std::string origName, std::string rawFileName) {
 		files.emplace_back(Files{origName, std::move(rawFileName), -1, 0});
@@ -66,7 +69,7 @@ CDirArchive::CDirArchive(const std::string& archiveName)
 		for (const std::string& f: found) {
 			// effectively stores the filename of f
 			std::string origName(f, dirName.length());
-			if (ignore->Match(origName))
+			if (unlisted->Match(origName))
 				continue;
 
 			// all variables here will use forward slashes, no need for conversion
@@ -77,7 +80,7 @@ CDirArchive::CDirArchive(const std::string& archiveName)
 	}
 
 	// As FileSystem::FindFiles walks (directory symlinks are listed, not entered), without
-	// entering a folder whose every file is ignored.
+	// entering a folder whose every file is unlisted.
 	namespace fs = std::filesystem;
 	const std::string root = FileSystem::ForwardSlashes(dirName);
 	const fs::path rootPath(std::u8string(root.begin(), root.end()));
@@ -90,11 +93,11 @@ CDirArchive::CDirArchive(const std::string& archiveName)
 		std::string origName(relative.begin(), relative.end());
 
 		if (it->is_directory(error)) {
-			if (ignore->MatchesTree(origName))
+			if (unlisted->MatchesTree(origName))
 				it.disable_recursion_pending();
 			continue;
 		}
-		if (ignore->Match(origName))
+		if (unlisted->Match(origName))
 			continue;
 
 		std::string rawFileName = root + origName;
