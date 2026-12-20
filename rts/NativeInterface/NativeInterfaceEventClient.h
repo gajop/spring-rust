@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -14,6 +16,7 @@
 #include "Sim/Units/Scripts/NativeUnitScript.h"
 #include "System/EventClient.h"
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
+#include "WasmInterface/core/host/WasmCoreCallinPolicy.h"
 
 class CUnit;
 class CFeature;
@@ -487,11 +490,14 @@ private:
 	std::uint32_t m_nativeCallDepth = 0;
 	// Callins this module dropped (SystemControlApi::DropCurrentCallin), by ordinal, and the one a
 	// deferred replay is running (the replay hands the macro a function pointer, not a name).
-	std::vector<bool> m_droppedCallins;
+	// Atomic: an unsynced module drops on the render thread under SimRenderOverlap while the sim
+	// thread may read the flags (WantsEvent through RefreshDeferredNativeSubscriber).
+	std::array<std::atomic<bool>, recoil::wasm::core::CORE_CALLIN_COUNT> m_droppedCallins{};
+	std::atomic<bool> m_anyCallinDropped = false;
 	WasmCoreCallin m_replayCallin = WasmCoreCallin::Invalid;
 	bool CallinDropped(std::uint32_t callin) const
 	{
-		return callin < m_droppedCallins.size() && m_droppedCallins[callin];
+		return callin < m_droppedCallins.size() && m_droppedCallins[callin].load(std::memory_order_relaxed);
 	}
 	static bool DropCallin(void* client, std::uint32_t callin);
 	bool m_flushingCusCreates = false;

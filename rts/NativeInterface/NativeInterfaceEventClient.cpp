@@ -261,15 +261,15 @@ bool NativeInterfaceEventClient::DropCallin(void* owner, std::uint32_t callin)
 	auto* client = static_cast<NativeInterfaceEventClient*>(owner);
 	if (client == nullptr || callin == 0 || callin >= recoil::wasm::core::CORE_CALLIN_COUNT)
 		return false;
-	if (client->m_droppedCallins.size() <= callin)
-		client->m_droppedCallins.resize(recoil::wasm::core::CORE_CALLIN_COUNT, false);
-	client->m_droppedCallins[callin] = true;
+	client->m_droppedCallins[callin].store(true, std::memory_order_relaxed);
+	client->m_anyCallinDropped.store(true, std::memory_order_relaxed);
 	// Off the engine's event list where this thread walks it (the list tolerates a client leaving
 	// mid-dispatch); during sim/render overlap, an unsynced module's callin returns at once instead.
 	const auto name = std::string(recoil::wasm::core::CallinName(static_cast<WasmCoreCallin>(callin)));
 	if (!SimRenderBridge::IsRunning() || SimRenderBridge::IsSimThread())
 		eventHandler.RemoveEvent(client, name);
-	if (auto* system = NativeInterfaceSystem::s_instance)
+	// Only unsynced modules are on the deferred (render-thread) subscriber list.
+	if (auto* system = NativeInterfaceSystem::s_instance; system != nullptr && !client->GetSynced())
 		system->RefreshDeferredNativeSubscriber(static_cast<WasmCoreCallin>(callin));
 	return true;
 }
@@ -302,7 +302,7 @@ bool NativeInterfaceEventClient::WantsEvent(const std::string& eventName)
 {
 	if (SkipRendererCallin(eventName))
 		return false;
-	if (!m_droppedCallins.empty()) {
+	if (m_anyCallinDropped.load(std::memory_order_relaxed)) {
 		const auto& callins = recoil::wasm::generated::kCallins;
 		for (std::size_t index = 0; index < std::size(callins); ++index) {
 			if (eventName == callins[index].name && CallinDropped(static_cast<std::uint32_t>(index + 1)))
