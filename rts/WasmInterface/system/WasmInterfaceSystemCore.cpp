@@ -207,9 +207,37 @@ void WasmInterfaceSystem::InvalidateSubscribers()
 		(void)Subscribers();
 }
 
+bool WasmInterfaceSystem::CoreSubscriberIndex::Covered(
+	const recoil::wasm::core::WasmCoreDispatchPlan* plan, WasmEnvironment environment,
+	WasmCoreCallin coveredBy) const
+{
+	if (coveredBy == WasmCoreCallin::Invalid)
+		return false;
+	for (const auto* other : Plans(Route(coveredBy), environment)) {
+		if (other->host == plan->host)
+			return true;
+	}
+	return false;
+}
+
+bool WasmInterfaceSystem::HasSubscribersNotCoveredBy(WasmCoreCallin callin, WasmCoreCallin coveredBy)
+{
+	const CoreSubscriberIndex& subscribers = Subscribers();
+	const CoreSubscriberIndex::CallinRoute& route = subscribers.Route(callin);
+	for (const WasmEnvironment environment : WasmEnvironmentMatrix::All()) {
+		if ((route.environmentMask & (1u << static_cast<std::uint32_t>(environment))) == 0)
+			continue;
+		for (const auto* plan : subscribers.Plans(route, environment)) {
+			if (!subscribers.Covered(plan, environment, coveredBy))
+				return true;
+		}
+	}
+	return false;
+}
+
 bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	const void* query, bool synced, void* nativeResult, bool& handled,
-	std::string& error)
+	std::string& error, WasmCoreCallin coveredBy)
 {
 	handled = false;
 	WasmInterfaceSystem* system = this;
@@ -465,7 +493,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		const auto aggregationStage = spring::benchmark_callins::BeginStage(
 			spring::benchmark_callins::Stage::CoreAggregation);
 		bool success = system->DispatchIgnoredCallin(callin, route, query, reachable,
-			primary, handled, error);
+			primary, handled, error, coveredBy);
 		deferBroadcast();
 		spring::benchmark_callins::End(aggregationStage);
 		if (WasmCoreHost::PendingFaults() != 0) {
@@ -516,7 +544,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		spring::benchmark_callins::Stage::CoreAggregation);
 	const bool success = system->DispatchCoreCallin(callin,
 		std::span<const CoreCallinInvocation>(invocations.data(), invocationCount),
-		nativeResult, handled, error);
+		nativeResult, handled, error, coveredBy);
 	deferBroadcast();
 	spring::benchmark_callins::End(aggregationStage);
 
@@ -533,11 +561,13 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 bool WasmInterfaceSystem::DispatchIgnoredCallin(WasmCoreCallin callin,
 	const CoreSubscriberIndex::CallinRoute& route, const void* query,
 	std::uint32_t reachable, std::span<const WasmEnvironment> primary,
-	bool& handled, std::string& error)
+	bool& handled, std::string& error, WasmCoreCallin coveredBy)
 {
 	const CoreSubscriberIndex& subscribers = Subscribers();
 	const auto run = [&](WasmEnvironment environment, const void* environmentQuery) {
 		for (const auto* plan : subscribers.Plans(route, environment)) {
+			if (subscribers.Covered(plan, environment, coveredBy))
+				continue;
 			handled = true;
 			if (!DispatchCoreModule(plan, callin, environmentQuery, nullptr, error))
 				return false;
@@ -692,7 +722,7 @@ bool WasmInterfaceSystem::HasCoreModules(WasmEnvironment environment) const
 bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 	std::span<const CoreCallinInvocation> invocations,
 	void* nativeResult, bool& handled,
-	std::string& error)
+	std::string& error, WasmCoreCallin coveredBy)
 {
 	handled = false;
 	const CoreCallinPolicy& policy = CallinPolicy(callin);
@@ -719,6 +749,8 @@ bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 	if (aggregation == CoreAggregation::Ignore) {
 		for (const CoreCallinInvocation& invocation : invocations) {
 			for (const auto* plan : subscribers.Plans(route, invocation.environment)) {
+				if (subscribers.Covered(plan, invocation.environment, coveredBy))
+					continue;
 				handled = true;
 				if (!DispatchCoreModule(plan, callin, invocation.query, nullptr, error))
 					return false;
@@ -776,6 +808,8 @@ bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 		// not reach and modules that do not export it, so every entry here is a
 		// guest that will actually run.
 		for (const auto* plan : subscribers.Plans(route, invocation.environment)) {
+			if (subscribers.Covered(plan, invocation.environment, coveredBy))
+				continue;
 			handled = true;
 			if (resultKind == CoreResultKind::Bool &&
 				(aggregation == CoreAggregation::OrTrue || aggregation == CoreAggregation::AndFalse)) {

@@ -416,7 +416,7 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 }
 
 bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
-	const void* query, bool synced, void* nativeResult)
+	const void* query, bool synced, void* nativeResult, WasmCoreCallin coveredBy)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 #ifdef HEADLESS
@@ -433,7 +433,7 @@ bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
 		bool coreHandled = false;
 		std::string coreError;
 		if (!m_wasmSystem->DispatchOwnCoreCallin(
-				callin, query, synced, nativeResult, coreHandled, coreError)) {
+				callin, query, synced, nativeResult, coreHandled, coreError, coveredBy)) {
 			if (!coreError.empty()) {
 				LOG_L(L_ERROR, "Core Wasm callin %s failed: %s",
 					std::string(recoil::wasm::core::CallinName(callin)).c_str(),
@@ -2426,7 +2426,13 @@ void NativeInterfaceEventClient::AllowWeaponTargets(unsigned int attackerID, uns
 			whole = DispatchWasmCallin(CoreCallinOf("AllowWeaponTargets"), &query, true, &wasmResult) &&
 				wasmResult.error == nullptr;
 		}
-		for (size_t i = 0; !whole && i < count; ++i) {
+		// A module without the batched callin is asked target by target, as before it existed;
+		// after a batch that failed, every module is.
+		const WasmCoreCallin batch = CoreCallinOf("AllowWeaponTargets");
+		const WasmCoreCallin coveredBy = whole ? batch : WasmCoreCallin::Invalid;
+		const bool perTarget = !whole ||
+			m_wasmSystem->HasSubscribersNotCoveredBy(CoreCallinOf("AllowWeaponTarget"), batch);
+		for (size_t i = 0; perTarget && i < count; ++i) {
 			const AllowWeaponTargetQuery one = {
 				.attackerID = query.attackerID,
 				.targetID = targetIDs[i],
@@ -2436,7 +2442,8 @@ void NativeInterfaceEventClient::AllowWeaponTargets(unsigned int attackerID, uns
 				.targetPriority = wasmPriorities[i],
 			};
 			AllowWeaponTargetResult result = {.allowed = true, .targetPriority = one.targetPriority};
-			if (DispatchWasmCallin(CoreCallinOf("AllowWeaponTarget"), &one, true, &result) && result.error == nullptr) {
+			if (DispatchWasmCallin(CoreCallinOf("AllowWeaponTarget"), &one, true, &result, coveredBy) &&
+				result.error == nullptr) {
 				wasmAllowed[i] = wasmAllowed[i] && result.allowed;
 				wasmPriorities[i] = result.targetPriority;
 			}

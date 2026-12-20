@@ -505,8 +505,9 @@ private:
 	// Dispatch a native query to the Core guest set. `nativeResult`, when
 	// supplied, points at the generated native result struct for result-bearing
 	// callins.
+	// `coveredBy` leaves out the modules that export that batched form of the callin.
 	bool DispatchWasmCallin(WasmCoreCallin callin, const void* query, bool synced,
-		void* nativeResult = nullptr);
+		void* nativeResult = nullptr, WasmCoreCallin coveredBy = WasmCoreCallin::Invalid);
 	bool DispatchWasmBoolCallin(WasmCoreCallin callin, const void* query, bool synced,
 		bool& result);
 	bool DispatchWasmStringCallin(WasmCoreCallin callin, const void* query, bool synced,
