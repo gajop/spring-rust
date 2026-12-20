@@ -3399,6 +3399,30 @@ static void UploadVBO(const GfxVBOUploadQuery* query, GfxVBOUploadResult* result
 	size_t bytesWritten = 0;
 	uint8_t* destination = vbo->shadow.data() + bufferOffset;
 	const size_t destinationSize = vbo->bufferSizeInBytes - bufferOffset;
+	// Every attribute stored as floats, all of them written: the bytes are the input's, in order.
+	// One copy instead of one per value; the same bytes, attribute by attribute, as the loop below
+	// writes (whole elements, then the attributes of a last one that fit).
+	if (query->attributeIndex < 0 && !vbo->attributes.empty() && std::all_of(vbo->attributes.begin(), vbo->attributes.end(), [](const auto& attr) {
+		return attr.type == GL_FLOAT || attr.type == GL_FLOAT_VEC4 || attr.type == GL_FLOAT_MAT4;
+	})) {
+		const auto floatsOf = [](const NativeVBOAttribute& attr) {
+			return static_cast<size_t>(attr.size) * static_cast<size_t>(std::max<GLsizei>(1, attr.typeSizeInBytes / 4));
+		};
+		size_t perElement = 0;
+		for (const NativeVBOAttribute& attribute : vbo->attributes)
+			perElement += floatsOf(attribute);
+		const size_t room = destinationSize / sizeof(float);
+		size_t floats = perElement == 0 ? 0 : std::min(dataCount / perElement, room / perElement) * perElement;
+		for (const NativeVBOAttribute& attribute : vbo->attributes) {
+			const size_t next = floats + floatsOf(attribute);
+			if (next > dataCount || next > room)
+				break;
+			floats = next;
+		}
+		std::memcpy(destination, data, floats * sizeof(float));
+		bytesWritten = floats * sizeof(float);
+		dataIndex = dataCount;
+	}
 	while (dataIndex < dataCount) {
 		for (const NativeVBOAttribute& attribute : vbo->attributes) {
 			if (!WriteNativeVBOAttribute(*vbo, data, dataCount, dataIndex, attribute, query->attributeIndex, destination, destinationSize, bytesWritten)) {

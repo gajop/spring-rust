@@ -173,6 +173,7 @@
 #undef CreateDirectory
 
 CONFIG(bool, GameEndOnConnectionLoss).defaultValue(true);
+CONFIG(int, VideoCapturingSubframes).defaultValue(1).minimumValue(1).maximumValue(16).description("While recording video (SetVideoCapturingMode) with SimRenderOverlap, draws this many frames per simulation frame, the k-th at time offset k/N, before advancing: captures what drawn frames between simulation frames show. Live games only (not demo playback); the AVI writer (/createvideo) still declares its usual rate.");
 // CONFIG(bool, LuaCollectGarbageOnSimFrame).defaultValue(true);
 
 CONFIG(bool, ShowFPS).defaultValue(false).description("Displays current framerate.");
@@ -191,6 +192,8 @@ CR_BIND(CGame, (std::string(""), std::string(""), nullptr))
 
 CR_REG_METADATA(CGame, (
 	CR_MEMBER(lastSimFrame),
+	CR_IGNORED(videoSubframe),
+	CR_IGNORED(videoSubframeFrame),
 	CR_IGNORED(lastNumQueuedSimFrames),
 	CR_IGNORED(numDrawFrames),
 
@@ -1886,10 +1889,34 @@ bool CGame::Draw() {
 
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
 	const int drawSimFrame = (activeSnap != nullptr) ? activeSnap->frameNum : gs->frameNum;
+	if (!videoCapturing->AllowRecord())
+		videoSubframeFrame = -1;
 	if (activeSnap != nullptr && playing && gameServer != nullptr && videoCapturing->AllowRecord() &&
-		!activeSnap->paused && lastSimFrame == drawSimFrame) {
-		gameServer->AdvanceVideoFrame(drawSimFrame);
-		return false;
+		!activeSnap->paused) {
+		// VideoCapturingSubframes: the same simulation frame is drawn N times, at time offsets
+		// 0, 1/N, ..., before the next one is asked for.
+		// Counted on its own sim frame, not lastSimFrame: recording that starts between two draws
+		// of a frame still draws all its offsets from 0.
+		// Read when a recording starts and kept for it: a count changed part way would skip or
+		// repeat offsets.
+		static int subframes = 1;
+		const bool starting = videoSubframeFrame == -1;
+		if (starting)
+			subframes = std::max(1, configHandler->GetInt("VideoCapturingSubframes"));
+		if (videoSubframeFrame != drawSimFrame) {
+			videoSubframeFrame = drawSimFrame;
+			videoSubframe = 0;
+			// From 0, and at the start of any recording: one sample a frame does not keep the
+			// offset an earlier recording stopped at.
+			if (subframes > 1 || starting)
+				videoCapturing->SetTimeOffset(0.0f);
+		} else if (videoSubframe + 1 < subframes) {
+			videoSubframe++;
+			videoCapturing->SetTimeOffset(float(videoSubframe) / float(subframes));
+		} else {
+			gameServer->AdvanceVideoFrame(drawSimFrame);
+			return false;
+		}
 	}
 	spring::game_perf::Frame perfFrame("draw", drawSimFrame);
 	const spring_time currentTimePreUpdate = spring_gettime();

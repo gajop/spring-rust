@@ -9,12 +9,11 @@ set -e -u -o pipefail
 
 cd "$(dirname "$(readlink -f "$0")")/.."
 
-# bindgen (spring-native-sys) finds libclang through LIBCLANG_PATH or an unversioned
-# llvm-config. Distributions that install only versioned LLVMs (/usr/lib/llvm-<N>/lib,
-# llvm-config-<N>) have neither, so take the newest one that ships a libclang.
-if [ -z "${LIBCLANG_PATH:-}" ] && ! command -v llvm-config >/dev/null 2>&1; then
-  for dir in $(ls -d /usr/lib/llvm-*/lib 2>/dev/null | sort -V -r); do
-    if compgen -G "$dir/libclang*.so*" >/dev/null; then
+# bindgen looks for libclang beside the `clang` on PATH; where that LLVM has no libclang (a newer
+# clang installed without its library), use the newest LLVM on the host that has one.
+if [[ -z "${LIBCLANG_PATH:-}" ]]; then
+  for dir in $(ls -d /usr/lib/llvm-*/lib 2>/dev/null | sort -t- -k2 -n -r); do
+    if compgen -G "$dir/libclang.so*" >/dev/null || compgen -G "$dir/libclang-*.so*" >/dev/null; then
       export LIBCLANG_PATH="$dir"
       break
     fi
