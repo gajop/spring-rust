@@ -273,7 +273,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"game", "GetAllyTeamStartBox", 95u, false, false, LoweringStatus::automatic},
 	{"game", "GetFacingFromHeading", 31u, false, false, LoweringStatus::automatic},
 	{"game", "GetGaiaTeamID", 95u, false, false, LoweringStatus::automatic},
-	{"game", "GetGameFrame", 31u, false, false, LoweringStatus::automatic},
+	{"game", "GetGameFrame", 63u, false, false, LoweringStatus::automatic},
 	{"game", "GetGameMapInfo", 31u, false, false, LoweringStatus::automatic},
 	{"game", "GetGameModInfo", 31u, false, false, LoweringStatus::automatic},
 	{"game", "GetGameRulesInfo", 31u, false, false, LoweringStatus::automatic},

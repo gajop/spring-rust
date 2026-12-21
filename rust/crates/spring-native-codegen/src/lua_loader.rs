@@ -252,6 +252,12 @@ impl LuaLoaderMatrix {
         visibility_sensitive: bool,
     ) -> BTreeSet<Environment> {
         let mut result = self.environments_for_module(header, module, function);
+        // The menu reads the game frame too: a menu that keeps a game behind it
+        // (`GAME\BehindMenu`) learns when that game runs and is drawn. Without a running game
+        // the call answers "not ready" (GameReady), so the menu may ask at any time.
+        if module == "game" && function == "GetGameFrame" {
+            result.insert(Environment::Menu);
+        }
 
         if mutating {
             result.retain(|environment| environment.is_synced());

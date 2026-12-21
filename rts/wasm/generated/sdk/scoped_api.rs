@@ -6813,7 +6813,7 @@ pub mod game {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> Game<'_, E> {
+    impl<E: crate::capabilities::Launch> Game<'_, E> {
         pub fn get_game_frame(&self) -> Result<GetGameFrameValue> {
             self._engine.check()?;
             let result = {

@@ -258,7 +258,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:game", "get-ally-team-start-box", "i32,i32->i32", 95u},
     {"spring:game", "get-facing-from-heading", "i32->i64", 31u},
     {"spring:game", "get-gaia-team-id", "i32->i64", 95u},
-    {"spring:game", "get-game-frame", "i32,i32->i32", 31u},
+    {"spring:game", "get-game-frame", "i32,i32->i32", 63u},
     {"spring:game", "get-game-map-info", "i32,i32->i32", 31u},
     {"spring:game", "get-game-mod-info", "i32,i32->i32", 31u},
     {"spring:game", "get-game-rules-info", "i32,i32->i32", 31u},

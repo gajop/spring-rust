@@ -158,7 +158,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:game", "get-ally-team-start-box", "i32,i32->i32", 95u, Strategy::fixedOutput},
 	{"spring:game", "get-facing-from-heading", "i32->i64", 31u, Strategy::direct},
 	{"spring:game", "get-gaia-team-id", "i32->i64", 95u, Strategy::direct},
-	{"spring:game", "get-game-frame", "i32,i32->i32", 31u, Strategy::fixedOutput},
+	{"spring:game", "get-game-frame", "i32,i32->i32", 63u, Strategy::fixedOutput},
 	{"spring:game", "get-game-map-info", "i32,i32->i32", 31u, Strategy::variableOutput},
 	{"spring:game", "get-game-mod-info", "i32,i32->i32", 31u, Strategy::variableOutput},
 	{"spring:game", "get-game-rules-info", "i32,i32->i32", 31u, Strategy::fixedOutput},

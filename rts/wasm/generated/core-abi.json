@@ -3308,7 +3308,7 @@
       "function": "GetGameFrame",
       "import_module": "spring:game",
       "import_name": "get-game-frame",
-      "environment_mask": 31,
+      "environment_mask": 63,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
