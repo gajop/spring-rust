@@ -47,6 +47,7 @@
 #include "System/Sound/ISoundChannels.h"
 #include "System/LoadLock.h"
 #include "System/LoadingPump.h"
+#include "System/MemoryOverride.hpp"
 
 #if !defined(HEADLESS) && !defined(NO_SOUND)
 #include "System/Sound/OpenAL/EFX.h"
@@ -310,6 +311,8 @@ bool CLoadScreen::CreateInstance(std::string&& mapFileName, std::string&& modFil
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(singleton == nullptr);
+	// until the game is ready to play (CGame::UpdateLoading), before the loading thread starts
+	recoil::return_freed_at_once(true);
 	singleton = new CLoadScreen(std::move(mapFileName), std::move(modFileName), saveFile);
 
 	// returns true when mtLoading, false otherwise

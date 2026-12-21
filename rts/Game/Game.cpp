@@ -163,6 +163,7 @@
 
 #include "NativeInterface/NativeInterfaceSystem.h"
 #include "System/MainDefines.h"
+#include "System/MemoryOverride.hpp"
 #include "NativeInterface/NativeModulePath.h"
 #include "WasmInterface/standalone/WasmDefsParser.h"
 #include "WasmSyncVerification.h"
@@ -343,6 +344,7 @@ CGame::~CGame()
 	// Quit while loading: the Intro's screen goes before the rendering it draws with.
 	loadingScreen.reset();
 	loading::SetPhase(loading::Phase::Started);
+	recoil::return_freed_at_once(false);
 
 	ENTER_SYNCED_CODE();
 	LOG("[Game::%s][1]", __func__);
@@ -573,6 +575,7 @@ void CGame::UpdateLoading()
 	if (gameOver && loading::GetPhase() != loading::Phase::Started) {
 		// The match ended before it began (kicked, lost the server): no start comes, so the
 		// screen goes and the end of the game shows under the player's own input.
+		recoil::return_freed_at_once(false);
 		ReleaseLoadingScreen();
 		return;
 	}
@@ -592,6 +595,11 @@ void CGame::UpdateLoading()
 			}
 			LOG("[Game::%s] ready to play after %d loading frames, %d ms", __func__, preparingFrames,
 				static_cast<int>((now - preparingSince).toMilliSecsi()));
+			// Loading is over: what it freed goes back to the system, still under the loading screen.
+			recoil::return_freed_at_once(false);
+			recoil::return_freed();
+			LOG("[Game::%s] freed memory returned to the system in %d ms", __func__,
+				static_cast<int>((spring_gettime() - now).toMilliSecsi()));
 			loading::SetPhase(loading::Phase::Waiting);
 			readySince = now;
 			FinishedLoading();

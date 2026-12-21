@@ -118,12 +118,7 @@
 #include "Game/SyncedGameCommands.h"
 #include "lib/luasocket/src/restrictions.h"
 
-#ifdef __linux__
-#include <malloc.h>
-#endif
-#if defined(USE_MIMALLOC) && USE_MIMALLOC
-#include <mimalloc.h>
-#endif
+#include "System/MemoryOverride.hpp"
 
 
 
@@ -926,12 +921,7 @@ void SpringApp::Reload(const std::string script)
 
 	LOG("[SpringApp::%s][12] #script=" _STPF_ "", __func__, script.size());
 
-#if defined(USE_MIMALLOC) && USE_MIMALLOC
-	mi_collect(true);
-#endif
-#ifdef __linux__
-	malloc_trim(0);
-#endif
+	recoil::return_freed();
 
 	if (script.empty()) {
 		// if no script, drop back to menu
