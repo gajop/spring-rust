@@ -3,13 +3,13 @@
 #include "System/SimRenderState.h"
 #include "LosHandler.h"
 
-#include <map>
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
 #include "Game/GameSetup.h"
-#include "Game/TraceRay.h"
-#include "Sim/Misc/OpticalSlices.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Features/Feature.h"
-#include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -30,9 +30,6 @@
 #define USE_STAGGERED_UPDATES 0
 
 
-
-// Rebuilt from the feature definitions of the current match only.
-static std::map<int, OpticalSlices> opticalSlices;
 
 CR_BIND(CLosHandler, )
 
@@ -749,7 +746,7 @@ void CLosHandler::Init()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	globalLOS.fill(false);
-	opticalSlices.clear();
+	solidCover.Clear();
 	opticalAudit = {};
 	auditCover = false;
 	if (gameSetup != nullptr) {
@@ -790,7 +787,7 @@ void CLosHandler::Kill()
 	RECOIL_DETAILED_TRACY_ZONE;
 	for (auto& layer: optical)
 		layer = {};
-	opticalSlices.clear();
+	solidCover.Clear();
 	los.Kill();
 	airLos.Kill();
 	radar.Kill();
@@ -912,9 +909,7 @@ void CLosHandler::Update()
 		size_t reserved = 0;
 		for (const auto& layer: optical)
 			reserved += layer.ReservedBytes();
-		size_t sliceBytes = 0;
-		for (const auto& entry: opticalSlices)
-			sliceBytes += entry.second.ReservedBytes();
+		const size_t sliceBytes = solidCover.SliceBytes();
 		LOG("[cover-audit] queries=%u groups=%u skipped=%u visits=%u reference=%u mismatches=%u reserved=%zu slices=%zu",
 			opticalAudit.queries, opticalAudit.groups, opticalAudit.skipped, opticalAudit.visited,
 			opticalAudit.reference, opticalAudit.mismatches, reserved, sliceBytes);
@@ -923,12 +918,7 @@ void CLosHandler::Update()
 	if (featureHandler.GetLosOccluders().empty())
 		return;
 
-	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
-		const FeatureDef& def = *feature->def;
-		const CollisionMesh* mesh = feature->collisionVolume.GetMesh();
-		if (def.opticalCoreRadius > 0.5f && mesh != nullptr)
-			opticalSlices.try_emplace(def.id, *mesh, def.opticalCoreCenter, def.opticalCoreRadius);
-	}
+	solidCover.Refresh();
 	for (auto& layer: optical)
 		layer.Reset();
 
@@ -953,46 +943,47 @@ void CLosHandler::Update()
 		layer.Build();
 }
 
-enum class GroupSight { Blocked, Clear, Uncertain };
+// The rocks that can still stand between a target and a group of observers: a run of `inWay`.
+struct RocksInWay {
+	unsigned begin = 0;
+	unsigned end = 0;
+	bool hidden = true; // no observer of the group can see the target, whatever these are
+};
 
-static GroupSight ClassifyGroup(const OpticalLayers::Group& group, const float3& target)
+// Which of the parent group's rocks can block a line from this group. Lists them at the end of
+// `inWay`, unless one of them, or their distance, hides the target from the whole group.
+static RocksInWay NarrowRocks(const OpticalLayers::Group& group, const float3& target, const std::vector<CSolidCover::Rock>& rocks, const RocksInWay& parent, std::vector<unsigned>& inWay)
 {
-	bool clear = true;
-	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
-		const CollisionVolume& volume = feature->collisionVolume;
-		const FeatureDef& def = *feature->def;
-		const CollisionMesh* mesh = volume.GetMesh();
-		if (mesh == nullptr || volume.IgnoreHits() || volume.DefaultToPieceTree() || feature->IsInVoid()) {
-			clear = false;
+	RocksInWay result;
+	result.begin = result.end = inWay.size();
+	const SightSweep sweep(target, group.center - group.halfSize, group.center + group.halfSize);
+	for (unsigned i = parent.begin; i < parent.end; ++i) {
+		const unsigned index = inWay[i];
+		const CSolidCover::Rock& rock = rocks[index];
+		if (!sweep.Touches(rock.low, rock.high))
 			continue;
+		if (rock.Meshed()) {
+			if (rock.coreRadius > 0.0f && group.InsideShadow(target, rock.core, rock.coreRadius)) {
+				inWay.resize(result.begin);
+				return result;
+			}
+			const CMatrix44f& inv = rock.toModel;
+			const float3 half = float3::fabs(inv.GetX()) * group.halfSize.x
+			                  + float3::fabs(inv.GetY()) * group.halfSize.y
+			                  + float3::fabs(inv.GetZ()) * group.halfSize.z;
+			const float3 eye = inv.Mul(group.center);
+			if (!SightSweep(rock.target, eye - half, eye + half).Touches(rock.mesh->GetMins(), rock.mesh->GetMaxs()))
+				continue;
+			if (rock.slices != nullptr && rock.slices->Blocks(rock.target, eye, half)) {
+				inWay.resize(result.begin);
+				return result;
+			}
 		}
-
-		const CMatrix44f& transform = feature->GetTransformMatrixRef(true);
-		if (def.opticalCoreRadius > 0.0f && group.InsideShadow(target, transform.Mul(def.opticalCoreCenter), def.opticalCoreRadius))
-			return GroupSight::Blocked;
-
-		const CMatrix44f inv = transform.InvertAffine();
-		const float3 half = float3::fabs(inv.GetX()) * group.halfSize.x
-		                  + float3::fabs(inv.GetY()) * group.halfSize.y
-		                  + float3::fabs(inv.GetZ()) * group.halfSize.z;
-		const float3 eye = inv.Mul(group.center);
-		const float3 end = inv.Mul(target);
-		// Above or beside the obstacle, descent cannot help. The regular
-		// search still verifies range and the first clear observer.
-		const float3 lo = float3::min(end, eye - half);
-		const float3 hi = float3::max(end, eye + half);
-		const float3 mins = mesh->GetMins();
-		const float3 maxs = mesh->GetMaxs();
-		if (lo.x > maxs.x || lo.y > maxs.y || lo.z > maxs.z ||
-		    hi.x < mins.x || hi.y < mins.y || hi.z < mins.z)
-			continue;
-
-		clear = false;
-		const auto it = opticalSlices.find(def.id);
-		if (it != opticalSlices.end() && it->second.source == mesh && it->second.Blocks(end, eye, half))
-			return GroupSight::Blocked;
+		inWay.push_back(index);
 	}
-	return clear ? GroupSight::Clear : GroupSight::Uncertain;
+	result.end = inWay.size();
+	result.hidden = false;
+	return result;
 }
 
 bool CLosHandler::OpticalSight(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const
@@ -1007,66 +998,142 @@ bool CLosHandler::OpticalSight(const CUnit* unit, int allyTeam, const ILosType& 
 		return false;
 
 	const auto& layer = optical[allyTeam];
-	const float3 target = unit->midPos;
-	const float3 targetNext = target + unit->speed;
-	const float reach = layer.reach + (target - unit->pos).Length2D();
+
+	// One place of the target, now or a step ahead, with the rocks that any observer in reach
+	// could have between them.
+	struct Place {
+		Place(const float3& ground, const float3& target, bool covered, float sensorReach, std::vector<CSolidCover::Rock>& rocks)
+			: ground(ground), target(target), covered(covered), rocks(rocks)
+			// Sensors cover a ship outside the map by the nearest square on it.
+			, reach(sensorReach + (target - ground.cClampInBounds()).Length2D())
+		{ rocks.clear(); }
+
+		float3 ground, target;
+		bool covered;
+		std::vector<CSolidCover::Rock>& rocks;
+		float reach;
+	};
+	thread_local std::vector<CSolidCover::Rock> found[2];
+	Place places[2] = {
+		{unit->pos, unit->midPos, currentCovered, layer.reach, found[0]},
+		{next, unit->midPos + unit->speed, nextCovered, layer.reach, found[1]},
+	};
 	// Common case: every sightline that could reach the target misses the cover.
-	if ((currentCovered && !TraceRay::MayHaveCover(target, reach)) ||
-	    (nextCovered && !TraceRay::MayHaveCover(targetNext, reach)))
-		return true;
+	for (const Place& place: places) {
+		if (place.covered && !solidCover.Near(place.target, place.reach))
+			return true;
+	}
 
-	const auto visible = [&](unsigned begin, unsigned end, unsigned* visits) {
+	// A sensor sees no farther than its reach, whatever its height.
+	const auto inReach = [](const OpticalLayers::Group& group, const Place& place) {
+		return std::abs(group.center.x - place.target.x) <= group.halfSize.x + place.reach &&
+		       std::abs(group.center.z - place.target.z) <= group.halfSize.z + place.reach;
+	};
+	for (Place& place: places) {
+		if (!place.covered || layer.observers.empty())
+			continue;
+		float3 low = layer.low;
+		float3 high = layer.high;
+		for (const int axis: {0, 2}) {
+			low[axis] = std::max(low[axis], place.target[axis] - place.reach);
+			high[axis] = std::min(high[axis], place.target[axis] + place.reach);
+		}
+		if (low.x <= high.x && low.z <= high.z)
+			solidCover.Gather(place.target, low, high, place.rocks);
+	}
+
+	// `test(place, instance, eye)` for both places of the target, if the observer still counts.
+	const auto observerSees = [&](const OpticalLayers::Observer& entry, const auto& test) {
+		const CUnit* observer = unitHandler.GetUnit(entry.id);
+		if (observer == nullptr || observer->allyteam != allyTeam || observer->isDead || observer->beingBuilt)
+			return false;
+		const SLosInstance* instance = observer->los[sight.type];
+		return instance != nullptr && (test(0, *instance, entry.eye) || test(1, *instance, entry.eye));
+	};
+
+	thread_local std::vector<unsigned> inWay;
+	inWay.clear();
+	RocksInWay all[2];
+	for (int p: {0, 1}) {
+		all[p].begin = inWay.size();
+		for (unsigned i = 0; i < places[p].rocks.size(); ++i)
+			inWay.push_back(i);
+		all[p].end = inWay.size();
+		all[p].hidden = !places[p].covered;
+	}
+
+	const auto visible = [&](unsigned begin, unsigned end, const RocksInWay* rocks) {
+		const auto sees = [&](int p, const SLosInstance& instance, const float3& eye) {
+			const Place& place = places[p];
+			if (rocks[p].hidden || !sight.InstanceCovers(instance, place.ground))
+				return false;
+			if (eye.SqDistance(place.target) == 0.0f)
+				return true;
+			// Any proof first: a ray through the triangles costs far more.
+			for (unsigned i = rocks[p].begin; i < rocks[p].end; ++i) {
+				if (place.rocks[inWay[i]].SurelyBlocks(place.target, eye))
+					return false;
+			}
+			for (unsigned i = rocks[p].begin; i < rocks[p].end; ++i) {
+				if (place.rocks[inWay[i]].Blocks(place.target, eye))
+					return false;
+			}
+			return true;
+		};
 		for (unsigned i = begin; i < end; ++i) {
-			if (visits != nullptr)
-				++*visits;
-			const auto& [id, eye] = layer.observers[i];
-			const CUnit* observer = unitHandler.GetUnit(id);
-			if (observer == nullptr || observer->allyteam != allyTeam || observer->isDead || observer->beingBuilt)
-				continue;
-			const SLosInstance* instance = observer->los[sight.type];
-			if (instance == nullptr)
-				continue;
-
-			if (currentCovered && sight.InstanceCovers(*instance, unit->pos) && !TraceRay::BlockedByCover(eye, target))
-				return true;
-			if (nextCovered && sight.InstanceCovers(*instance, next) && !TraceRay::BlockedByCover(eye, targetNext))
-				return true;
-		}
-		return false;
-	};
-
-	const auto query = [&]() {
-		unsigned* visits = auditCover ? &opticalAudit.visited : nullptr;
-		if (layer.groups.empty())
-			return visible(0, layer.observers.size(), visits);
-
-		for (unsigned i = 0; i < layer.groups.size();) {
-			const auto& group = layer.groups[i];
 			if (auditCover)
-				++opticalAudit.groups;
-			const GroupSight now = currentCovered ? ClassifyGroup(group, target) : GroupSight::Blocked;
-			const GroupSight future = nextCovered ? ClassifyGroup(group, targetNext) : GroupSight::Blocked;
-			if (now == GroupSight::Blocked && future == GroupSight::Blocked) {
-				if (auditCover)
-					opticalAudit.skipped += group.end - group.begin;
-				i = group.after;
-				continue;
-			}
-			if (i + 1 < group.after && (now == GroupSight::Uncertain || future == GroupSight::Uncertain)) {
-				++i;
-				continue;
-			}
-			if (visible(group.begin, group.end, visits))
+				++opticalAudit.visited;
+			if (observerSees(layer.observers[i], sees))
 				return true;
-			i = group.after;
 		}
 		return false;
 	};
 
-	const bool result = query();
+	// Each group hands on to its halves only the rocks that can still be in the way.
+	const auto search = [&](const auto& self, unsigned index, const RocksInWay* parent) -> bool {
+		const auto& group = layer.groups[index];
+		const unsigned mark = inWay.size();
+		if (auditCover)
+			++opticalAudit.groups;
+		RocksInWay rocks[2];
+		for (int p: {0, 1}) {
+			if (!parent[p].hidden && inReach(group, places[p]))
+				rocks[p] = NarrowRocks(group, places[p].target, places[p].rocks, parent[p], inWay);
+		}
+		bool seen = false;
+		if (rocks[0].hidden && rocks[1].hidden) {
+			if (auditCover)
+				opticalAudit.skipped += group.end - group.begin;
+		} else if (inWay.size() > mark && index + 1 < group.after) {
+			seen = self(self, index + 1, rocks) || self(self, layer.groups[index + 1].after, rocks);
+		} else {
+			seen = visible(group.begin, group.end, rocks);
+		}
+		inWay.resize(mark);
+		return seen;
+	};
+
+	const bool result = layer.groups.empty() ? visible(0, layer.observers.size(), all) : search(search, 0, all);
 	if (auditCover) {
+		// The same question to every observer and every rock, without groups, reach or tree.
+		const auto exhaustive = [&](int p, const SLosInstance& instance, const float3& eye) {
+			const Place& place = places[p];
+			if (!place.covered || !sight.InstanceCovers(instance, place.ground))
+				return false;
+			const auto& marked = featureHandler.GetLosOccluders();
+			return eye.SqDistance(place.target) == 0.0f || std::none_of(marked.begin(), marked.end(), [&](const CFeature* feature) {
+				return CSolidCover::RockBlocks(feature, eye, place.target, false);
+			});
+		};
 		++opticalAudit.queries;
-		const bool reference = visible(0, layer.observers.size(), &opticalAudit.reference);
+		bool reference = false;
+		for (const auto& entry: layer.observers) {
+			++opticalAudit.reference;
+			if (observerSees(entry, exhaustive)) {
+				reference = true;
+				break;
+			}
+		}
 		opticalAudit.mismatches += (reference != result);
 	}
 	return result;

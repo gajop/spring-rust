@@ -15,6 +15,7 @@
 
 #include "CommandAI/BuilderCAI.h"
 #include "Sim/Ecs/Registry.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/ModInfo.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -358,6 +359,7 @@ void CUnitHandler::UpdateUnitMoveTypes()
 void CUnitHandler::UpdateUnitLosStates()
 {
 	spring::frame_stage::Measure measure(spring::frame_stage::Stage::UnitLosStatus);
+	solidCover.Refresh();
 	ZoneScopedC(tracy::Color::Goldenrod);
 	for (CUnit* unit: activeUnits) {
 		for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at) {

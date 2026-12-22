@@ -1,11 +1,15 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sim/Misc/CollisionMesh.h"
+#include "Sim/Misc/BoundsTree.h"
 #include "Sim/Misc/OpticalLayers.h"
 #include "Sim/Misc/OpticalSlices.h"
 #include "System/Misc/SpringTime.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <random>
 #include <vector>
 
 #include <catch_amalgamated.hpp>
@@ -230,4 +234,76 @@ TEST_CASE("A reentrant edge remains visible through an optical slice")
 	CHECK(slices.Blocks({800, 250, -1000}, {800, 250, 2000}, half));
 	CHECK_FALSE(slices.Blocks({800, 800, -1000}, {800, 800, 2000}, half));
 	CHECK_FALSE(slices.Blocks({500, 800, -1000}, {500, 800, 2000}, half));
+}
+
+TEST_CASE("A sweep touches every box that one of its lines meets, near the origin and far from it")
+{
+	std::mt19937 rng(7);
+	std::uniform_real_distribution<float> unit(-1.0f, 1.0f);
+	const auto point = [&](float size) { return float3(unit(rng), unit(rng), unit(rng)) * size; };
+	unsigned met = 0;
+	unsigned missed = 0;
+	for (const float shift: {0.0f, 500000.0f}) {
+		const float3 origin(shift, 0.0f, shift);
+		for (int i = 0; i < 20000; ++i) {
+			const float3 target = origin + point(5000.0f);
+			const float3 center = origin + point(5000.0f);
+			const float3 half = float3::fabs(point(i % 5 == 0 ? 0.0f : 900.0f));
+			const float3 rock = origin + point(5000.0f);
+			const float3 size = float3::fabs(point(800.0f));
+			// Any point of any line, so the box round it is met by that line.
+			const float3 eye = center + half * float3(unit(rng), unit(rng), unit(rng));
+			const float3 at = target + (eye - target) * std::abs(unit(rng));
+			const SightSweep sweep(target, center - half, center + half);
+			REQUIRE(sweep.Touches(at - size, at + size));
+			// Any other box: it may be refused only if sampled lines all miss it.
+			if (sweep.Touches(rock - size, rock + size)) {
+				++met;
+				continue;
+			}
+			++missed;
+			for (int line = 0; line < 8; ++line) {
+				const float3 end = center + half * float3(unit(rng), unit(rng), unit(rng));
+				for (int step = 0; step <= 16; ++step) {
+					const float3 p = target + (end - target) * (step / 16.0f);
+					const float3 away = float3::fabs(p - rock) - size;
+					REQUIRE(std::max({away.x, away.y, away.z}) > 0.0f);
+				}
+			}
+		}
+	}
+	REQUIRE(met > 100);
+	REQUIRE(missed > 1000);
+}
+
+TEST_CASE("The tree finds the boxes a plain walk over all of them finds")
+{
+	std::mt19937 rng(11);
+	std::uniform_real_distribution<float> unit(0.0f, 1.0f);
+	const auto point = [&](float size) { return float3(unit(rng), unit(rng), unit(rng)) * size; };
+	for (const unsigned count: {0u, 1u, 2u, 3u, 37u, 344u}) {
+		std::vector<BoundsTree::Box> boxes;
+		for (unsigned i = 0; i < count; ++i) {
+			// Some share a middle, some reach everywhere.
+			const float3 at = i % 7 == 0 ? float3(5000, 5000, 5000) : point(20000.0f);
+			const float half = i % 50 == 49 ? 1e9f : 100.0f + 400.0f * unit(rng);
+			boxes.push_back({at - float3(half, half, half), at + float3(half, half, half), i});
+		}
+		BoundsTree tree;
+		tree.Build(std::vector<BoundsTree::Box>(boxes));
+		for (int query = 0; query < 500; ++query) {
+			const float3 low = point(20000.0f);
+			const SightSweep sweep(point(20000.0f), low, low + point(query % 3 == 0 ? 0.0f : 3000.0f));
+			const auto touches = [&](const float3& a, const float3& b) { return sweep.Touches(a, b); };
+			std::vector<unsigned> expected, found;
+			for (const auto& box: boxes) {
+				if (touches(box.low, box.high))
+					expected.push_back(box.item);
+			}
+			REQUIRE_FALSE(tree.Find(touches, [&](unsigned item) { found.push_back(item); return false; }));
+			std::sort(found.begin(), found.end());
+			REQUIRE(found == expected);
+			REQUIRE(tree.Find(touches, [](unsigned) { return true; }) == !expected.empty());
+		}
+	}
 }

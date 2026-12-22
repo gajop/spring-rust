@@ -8,6 +8,7 @@
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
 #include "Sim/Ecs/Registry.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Units/CommandAI/BuilderCaches.h"
 #include "System/creg/STL_Set.h"
@@ -149,8 +150,10 @@ bool CFeatureHandler::AddFeature(CFeature* feature)
 	assert(CanAddFeature(feature->id));
 
 	InsertActiveFeature(feature);
-	if (feature->def->occludesLos)
+	if (feature->def->occludesLos) {
 		losOccluders.push_back(feature);
+		solidCover.Changed();
+	}
 	SetFeatureUpdateable(feature);
 	return true;
 }
@@ -290,8 +293,10 @@ bool CFeatureHandler::UpdateFeature(CFeature* feature)
 		activeFeatureIDs.erase(feature->id);
 
 		features[feature->id] = nullptr;
-		if (feature->def->occludesLos)
+		if (feature->def->occludesLos) {
 			std::erase(losOccluders, feature);
+			solidCover.Changed();
+		}
 
 		// ID must match parameter for object commands, just use this
 		CSolidObject::SetDeletingRefID(feature->GetBlockingMapID());

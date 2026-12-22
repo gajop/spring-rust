@@ -4521,6 +4521,7 @@ static void NativeSetFeatureMidAndAimPos(const SetFeatureMidAndAimPosQuery* quer
 		quadField.RemoveFeature(feature);
 
 	feature->SetMidAndAimPos(newMidPos, newAimPos, query->setRelative);
+	feature->ShapeChanged();
 
 	if (updateQuads)
 		quadField.AddFeature(feature);
@@ -4587,6 +4588,7 @@ static void NativeSetFeatureCollisionVolumeData(const SetFeatureCollisionVolumeD
 		query->testType,
 		query->primaryAxis
 	);
+	feature->ShapeChanged();
 
 	result->success = true;
 }

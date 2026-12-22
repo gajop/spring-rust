@@ -12,6 +12,7 @@
 #include "Rendering/Env/Particles/Classes/BubbleProjectile.h"
 #include "Rendering/Env/Particles/Classes/GeoThermSmokeProjectile.h"
 #include "Rendering/Env/Particles/Classes/SmokeProjectile.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Misc/DamageArray.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/QuadField.h"
@@ -116,6 +117,7 @@ void CFeature::PostLoad()
 	// Collision volumes serialise their bounds, while the mesh belongs to the definition cache.
 	if (def->occludesLos)
 		collisionVolume.SetMesh(def->GetCollisionMesh());
+	ShapeChanged();
 	eventHandler.RenderFeaturePreCreated(this);
 	eventHandler.RenderFeatureCreated(this);
 }
@@ -539,6 +541,12 @@ bool CFeature::RestSkips()
 	return skips;
 }
 
+void CFeature::ShapeChanged()
+{
+	if (def != nullptr && def->occludesLos)
+		solidCover.Changed();
+}
+
 void CFeature::TransformChanged(bool synced)
 {
 	if (!synced)
@@ -546,6 +554,7 @@ void CFeature::TransformChanged(bool synced)
 
 	transformVersion += 1;
 	featureHandler.MarkRestless(this);
+	ShapeChanged();
 }
 
 void CFeature::UpdateTransform(const float3& p, bool synced)

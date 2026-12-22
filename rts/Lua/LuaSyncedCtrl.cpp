@@ -5278,6 +5278,7 @@ int LuaSyncedCtrl::SetFeatureMidAndAimPos(lua_State* L)
 	}
 
 	feature->SetMidAndAimPos(newMidPos, newAimPos, setRelative);
+	feature->ShapeChanged();
 
 	if (updateQuads) {
 		quadField.AddFeature(feature);
@@ -5342,7 +5343,11 @@ int LuaSyncedCtrl::SetFeatureRadiusAndHeight(lua_State* L)
  */
 int LuaSyncedCtrl::SetFeatureCollisionVolumeData(lua_State* L)
 {
-	return (SetSolidObjectCollisionVolumeData(L, ParseFeature(L, __func__, 1)));
+	CFeature* feature = ParseFeature(L, __func__, 1);
+	const int results = SetSolidObjectCollisionVolumeData(L, feature);
+	if (feature != nullptr)
+		feature->ShapeChanged();
+	return results;
 }
 
 

@@ -48,6 +48,12 @@ public:
 
 	void Build() {
 		groups.clear();
+		if (!observers.empty())
+			low = high = observers.front().eye;
+		for (const Observer& observer: observers) {
+			low = float3::min(low, observer.eye);
+			high = float3::max(high, observer.eye);
+		}
 		if (observers.size() >= MIN_GROUP)
 			Split(0, observers.size(), 0);
 	}
@@ -58,6 +64,7 @@ public:
 
 	std::vector<Observer> observers;
 	std::vector<Group> groups;
+	float3 low, high; // around every eye
 	float reach = 0.0f;
 
 private:

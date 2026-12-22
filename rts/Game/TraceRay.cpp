@@ -7,11 +7,10 @@
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Features/Feature.h"
-#include "Sim/Features/FeatureDef.h"
-#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GeometricObjects.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -195,53 +194,12 @@ namespace TraceRay {
 
 bool BlockedByCover(const float3& from, const float3& to, bool weapon)
 {
-	const float3 segment = to - from;
-	const float lengthSquared = segment.SqLength();
-	if (lengthSquared == 0.0f)
-		return false;
-
-	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
-		if (weapon && !feature->HasCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS))
-			continue;
-
-		const CollisionVolume& volume = feature->collisionVolume;
-		const FeatureDef& def = *feature->def;
-		const CMatrix44f& transform = feature->GetTransformMatrixRef(true);
-		if (!weapon && def.opticalCoreRadius > 0.0f && volume.GetMesh() != nullptr &&
-		    !volume.IgnoreHits() && !volume.DefaultToPieceTree() && !feature->IsInVoid()) {
-			// A hit inside a certified solid core is enough. The edges still use the mesh.
-			const float3 offset = transform.Mul(def.opticalCoreCenter) - from;
-			const float t = std::clamp(offset.dot(segment) / lengthSquared, 0.0f, 1.0f);
-			if ((offset - segment * t).SqLength() < def.opticalCoreRadius * def.opticalCoreRadius)
-				return true;
-		}
-		if (!volume.DefaultToPieceTree()) {
-			const float3 offset = volume.GetWorldSpacePos(feature) - from;
-			const float t = std::clamp(offset.dot(segment) / lengthSquared, 0.0f, 1.0f);
-			if ((offset - segment * t).SqLength() > volume.GetBoundingRadiusSq())
-				continue;
-		}
-
-		if (CCollisionHandler::DetectHit(feature, transform, from, to, nullptr, true))
-			return true;
-	}
-
-	return false;
+	return solidCover.Blocks(from, to, weapon);
 }
 
 bool MayHaveCover(const float3& pos, float distance)
 {
-	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
-		const CollisionVolume& volume = feature->collisionVolume;
-		if (volume.DefaultToPieceTree())
-			return true;
-
-		const float reach = distance + volume.GetBoundingRadius();
-		if (pos.SqDistance2D(volume.GetWorldSpacePos(feature)) <= reach * reach)
-			return true;
-	}
-
-	return false;
+	return solidCover.Near(pos, distance);
 }
 
 // called by {CRifle, CBeamLaser, CLightningCannon}::Fire(), CWeapon::HaveFreeLineOfFire(), and Skirmish AIs

@@ -86,6 +86,8 @@ public:
 
 	void SetTransform(const CMatrix44f& m, bool synced) { transMatrix[synced] = m; TransformChanged(synced); }
 	void UpdateTransform(const float3& p, bool synced);
+	/// Its place or collision volume changed: solid cover is arranged again if it is some.
+	void ShapeChanged();
 	void UpdateTransformAndPhysState();
 	void UpdateQuadFieldPosition(const float3& moveVec);
 
