@@ -4,7 +4,7 @@
 
 #include "System/Config/ConfigHandler.h"
 
-CONFIG(std::string, BootScreen).defaultValue("").description("Directory (absolute, or from where the engine is started) with the picture and shader (picture.dds, boot.glsl) shown from the moment the window opens until the menu or loading screen is drawn. Empty: none.");
+CONFIG(std::string, BootScreen).defaultValue("").description("Directory (absolute, or from where the engine is started) with the pictures and shader (picture*.dds, boot.glsl) shown from the moment the window opens until the menu or loading screen is drawn. Empty: none.");
 
 #if defined(HEADLESS) || defined(_WIN32) || defined(__APPLE__)
 
@@ -42,6 +42,7 @@ namespace BootScreen {
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <mutex>
@@ -160,6 +161,7 @@ void main() {
 
 	struct Screen {
 		std::string directory;
+		std::string picture; // this showing's, a file there
 		int x = 0, y = 0, width = 0, height = 0; // on the desktop, until there is a parent
 
 		std::thread thread;
@@ -192,7 +194,7 @@ void main() {
 		void* context = nullptr;
 		Api gl;
 		GLuint program = 0;
-		GLuint coverTexture = 0;
+		GLuint pictureTexture = 0, coverTexture = 0;
 		GLint time = -1, size = -1, pictureSize = -1, covered = -1;
 		int pictureX = 0, pictureY = 0;
 
@@ -234,11 +236,29 @@ void main() {
 		return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
 	}
 
+	// One of the directory's pictures by chance, another than the last. Main thread.
+	void ChoosePicture()
+	{
+		std::vector<std::string> names;
+		std::error_code error;
+		for (std::filesystem::directory_iterator i(screen.directory, error), end; !error && i != end; i.increment(error)) {
+			const std::string name = i->path().filename().string();
+			if (name.starts_with("picture") && name.ends_with(".dds") && name != screen.picture)
+				names.push_back(name);
+		}
+		if (names.empty())
+			return;
+		std::sort(names.begin(), names.end());
+		// The engine's own random numbers are not seeded yet at the first.
+		screen.picture = names[std::chrono::system_clock::now().time_since_epoch() / std::chrono::microseconds(1) / 7 % names.size()];
+	}
+
 	void UploadPicture()
 	{
-		const std::string data = ReadFile("picture.dds");
-		if (data.empty())
+		screen.pictureX = screen.pictureY = 0;
+		if (screen.picture.empty())
 			return;
+		const std::string data = ReadFile(screen.picture);
 
 		const auto word = [&](size_t at) { std::uint32_t w = 0; std::memcpy(&w, data.data() + at, 4); return w; };
 		constexpr std::uint32_t DX10 = 0x30315844, DXT1 = 0x31545844;
@@ -257,14 +277,14 @@ void main() {
 		const size_t y = (format != 0) ? word(12) : 0, x = (format != 0) ? word(16) : 0;
 		const size_t bytes = ((x + 3) / 4) * ((y + 3) / 4) * block;
 		if (x == 0 || y == 0 || x > 16384 || y > 16384 || data.size() < start + bytes) {
-			LOG_L(L_WARNING, "[BootScreen] %s/picture.dds is not a BC1 or BC7 picture", screen.directory.c_str());
+			LOG_L(L_WARNING, "[BootScreen] %s/%s is not a BC1 or BC7 picture", screen.directory.c_str(), screen.picture.c_str());
 			return;
 		}
 
 		const Api& gl = screen.gl;
-		GLuint texture = 0;
-		gl.glGenTextures_(1, &texture);
-		gl.glBindTexture_(GL_TEXTURE_2D, texture);
+		if (screen.pictureTexture == 0)
+			gl.glGenTextures_(1, &screen.pictureTexture);
+		gl.glBindTexture_(GL_TEXTURE_2D, screen.pictureTexture);
 		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
 		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
 		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -521,6 +541,8 @@ void main() {
 			OpenWindow(parent);
 			screen.mapped = spring_gettime();
 			drawing = Sound() && MakeCurrent() && Sound();
+			if (drawing && !first)
+				UploadPicture();
 			// The loop paces itself, and the main thread must never wait here for a hidden window's
 			// vsync. Kept by the window, so for each showing's anew.
 			if (drawing && screen.gl.glXSwapInterval != nullptr)
@@ -695,6 +717,7 @@ namespace BootScreen {
 		} else if (screen.engineWindow != nullptr) {
 			Capture(GL_FRONT);
 		}
+		ChoosePicture();
 		screen.active = true;
 		screen.stop = screen.drawn = screen.fade = screen.faded = false;
 		screen.running = true;
