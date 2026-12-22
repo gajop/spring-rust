@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1476
+- callouts: 1478
 
 ## Modules
 
@@ -49,7 +49,7 @@
 | `system_control` | 25 |
 | `profiling` | 13 |
 | `rml_ui` | 185 |
-| `vfs` | 61 |
+| `vfs` | 63 |
 | `unsynced_read` | 20 |
 | `team_control` | 15 |
 | `unit_control` | 93 |
@@ -1432,6 +1432,8 @@
 | `GameDataList` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GameDataRead` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
 | `GameDataWrite` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `GameDataWriteDone` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `GameDataWriteStart` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GameOutputClose` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GameOutputOpen` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GameOutputWrite` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |

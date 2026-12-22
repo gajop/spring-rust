@@ -1106,6 +1106,8 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:vfs", "game-data-list", "i32,i32->i32", 122u},
     {"spring:vfs", "game-data-read", "i32,i32->i32", 122u},
     {"spring:vfs", "game-data-write", "i32->i64", 122u},
+    {"spring:vfs", "game-data-write-done", "i32->i64", 122u},
+    {"spring:vfs", "game-data-write-start", "i32->i64", 122u},
     {"spring:vfs", "game-output-close", "i32->i64", 122u},
     {"spring:vfs", "game-output-open", "i32,i32->i64", 122u},
     {"spring:vfs", "game-output-write", "i32,i32->i64", 122u},

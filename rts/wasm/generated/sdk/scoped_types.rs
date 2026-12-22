@@ -15757,6 +15757,14 @@ pub mod vfs {
     pub struct GameDataReadResult {
         pub data: Vec<u8>,
     }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GameDataWriteDoneQuery {
+        pub write: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GameDataWriteDoneResult {
+        pub done: bool,
+    }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GameDataWriteQuery {
         pub path: Vec<u8>,
@@ -15765,6 +15773,15 @@ pub mod vfs {
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GameDataWriteResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GameDataWriteStartQuery {
+        pub path: Vec<u8>,
+        pub data: Vec<u8>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GameDataWriteStartResult {
+        pub write: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GameOutputCloseQuery {

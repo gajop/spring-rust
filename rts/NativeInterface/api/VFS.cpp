@@ -926,6 +926,17 @@ static GameData::Sandbox GameDataSandbox() {
 		GameDataId(), GameDataReadOnly());
 }
 
+static GameData::BackgroundWrites& GameDataBackgroundWrites() {
+	static GameData::BackgroundWrites writes;
+	return writes;
+}
+
+/// The directory with every write started before now in it.
+static GameData::Sandbox SettledGameData() {
+	GameDataBackgroundWrites().Wait();
+	return GameDataSandbox();
+}
+
 /// The refusal for the caller: a code and words with no paths. The log's line has neither the
 /// module's text nor a path, and stops after a while, so a hostile module cannot fill it.
 static const Error* GameDataError(GameData::Status status, const char* call) {
@@ -984,9 +995,33 @@ static void NativeGameDataWrite(const GameDataWriteQuery* query, GameDataWriteRe
 		result->error = GameDataError(GameData::Status::RateLimited, "GameDataWrite");
 		return;
 	}
-	const GameData::Status status = GameDataSandbox().Write(path, query->data, query->size);
+	const GameData::Status status = SettledGameData().Write(path, query->data, query->size);
 	result->error = GameDataError(status, "GameDataWrite");
 	result->success = status == GameData::Status::Ok;
+}
+
+static void NativeGameDataWriteStart(const GameDataWriteStartQuery* query, GameDataWriteStartResult* result) {
+	bufferPos = 0;
+	result->write = 0;
+	std::string_view path;
+	if (!GameDataPath(query, path)) { result->error = &INVALID_ARGUMENT_ERROR; return; }
+	if (query->data == nullptr && query->size > 0) { result->error = &INVALID_ARGUMENT_ERROR; return; }
+	std::vector<std::string> components;
+	if (GameData::ParseFilePath(path, components) && !GameDataChangeAllowed()) {
+		result->error = GameDataError(GameData::Status::RateLimited, "GameDataWriteStart");
+		return;
+	}
+	const GameData::Status status = GameDataBackgroundWrites().Start(GameDataSandbox(), path, query->data, query->size, result->write);
+	result->error = GameDataError(status, "GameDataWriteStart");
+}
+
+static void NativeGameDataWriteDone(const GameDataWriteDoneQuery* query, GameDataWriteDoneResult* result) {
+	bufferPos = 0;
+	result->error = nullptr;
+	GameData::Status status = GameData::Status::Ok;
+	result->done = GameDataBackgroundWrites().Finished(query->write, status);
+	if (result->done)
+		result->error = GameDataError(status, "GameDataWriteDone");
 }
 
 static void NativeGameDataRead(const GameDataReadQuery* query, GameDataReadResult* result) {
@@ -996,7 +1031,7 @@ static void NativeGameDataRead(const GameDataReadQuery* query, GameDataReadResul
 	std::string_view path;
 	if (!GameDataPath(query, path)) { result->error = &INVALID_ARGUMENT_ERROR; return; }
 	static thread_local std::vector<uint8_t> content;
-	const GameData::Status status = GameDataSandbox().Read(path, content);
+	const GameData::Status status = SettledGameData().Read(path, content);
 	result->error = GameDataError(status, "GameDataRead");
 	if (status == GameData::Status::Ok) {
 		result->data = content.data();
@@ -1015,7 +1050,7 @@ static void NativeGameDataDelete(const GameDataDeleteQuery* query, GameDataDelet
 		result->error = GameDataError(GameData::Status::RateLimited, "GameDataDelete");
 		return;
 	}
-	const GameData::Status status = GameDataSandbox().Delete(path);
+	const GameData::Status status = SettledGameData().Delete(path);
 	result->error = GameDataError(status, "GameDataDelete");
 	result->success = status == GameData::Status::Ok;
 }
@@ -1028,7 +1063,7 @@ static void NativeGameDataList(const GameDataListQuery* query, GameDataListResul
 	if (!GameDataPath(query, path)) { result->error = &INVALID_ARGUMENT_ERROR; return; }
 	static thread_local std::vector<GameData::Entry> found;
 	static thread_local std::vector<DirEntry> entries;
-	const GameData::Status status = GameDataSandbox().List(path, found);
+	const GameData::Status status = SettledGameData().List(path, found);
 	result->error = GameDataError(status, "GameDataList");
 	if (status != GameData::Status::Ok)
 		return;
@@ -1501,4 +1536,6 @@ const VFSApi VFS_API = {
 	.GameOutputWrite = NativeGameOutputWrite,
 	.GameOutputClose = NativeGameOutputClose,
 	.ReadLuaTable = NativeReadLuaTable,
+	.GameDataWriteStart = NativeGameDataWriteStart,
+	.GameDataWriteDone = NativeGameDataWriteDone,
 };

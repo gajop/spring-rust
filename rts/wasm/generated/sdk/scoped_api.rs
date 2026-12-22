@@ -31404,6 +31404,52 @@ pub mod vfs {
         }
     }
     impl<E: crate::capabilities::Render> Vfs<'_, E> {
+        pub fn game_data_write_done(&self, write: u32) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::vfs::game_data_write_done(
+                        write,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::vfs::game_data_write_done(
+                        &self._engine,
+                        self._native_api,
+                        write,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Render> Vfs<'_, E> {
+        pub fn game_data_write_start(&self, path: &[u8], data: &[u8]) -> Result<u32> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::vfs::game_data_write_start(
+                        path,
+                        data,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::vfs::game_data_write_start(
+                        &self._engine,
+                        self._native_api,
+                        path,
+                        data,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Render> Vfs<'_, E> {
         pub fn game_output_close(&self, handle: u32) -> Result<bool> {
             self._engine.check()?;
             let result = {

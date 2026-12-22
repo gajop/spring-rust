@@ -1055,6 +1055,89 @@ std::size_t Outputs::CloseAll()
 	return closed;
 }
 
+BackgroundWrites::~BackgroundWrites()
+{
+	{
+		std::scoped_lock lock(mutex);
+		stopping = true;
+	}
+	changed.notify_all();
+	if (thread.joinable())
+		thread.join();
+}
+
+Status BackgroundWrites::Start(Sandbox sandbox, std::string_view path, const void* data, std::size_t size, std::uint32_t& handle)
+{
+	handle = 0;
+	std::vector<std::string> components;
+	if (!ParseFilePath(path, components))
+		return Status::InvalidPath;
+	if (size > MAX_FILE_BYTES)
+		return Status::FileTooLarge;
+
+	std::scoped_lock lock(mutex);
+	if (pendingBytes + size > MAX_PENDING_BYTES || jobs.size() >= MAX_RESULTS)
+		return Status::RateLimited;
+
+	const auto* bytes = static_cast<const std::uint8_t*>(data);
+	Job job{lastHandle + 1, std::move(sandbox), std::string(path), {}};
+	if (size > 0)
+		job.data.assign(bytes, bytes + size);
+	if (!thread.joinable())
+		thread = std::thread([this] { Run(); });
+	jobs.push_back(std::move(job));
+	pendingBytes += size;
+	handle = ++lastHandle;
+	changed.notify_all();
+	return Status::Ok;
+}
+
+bool BackgroundWrites::Finished(std::uint32_t handle, Status& status)
+{
+	std::scoped_lock lock(mutex);
+	if (const auto it = results.find(handle); it != results.end()) {
+		status = it->second;
+		results.erase(it);
+		return true;
+	}
+	// a job stays in the queue until its result is there
+	for (const Job& job: jobs) {
+		if (job.handle == handle)
+			return false;
+	}
+	status = Status::NotFound;
+	return true;
+}
+
+void BackgroundWrites::Wait()
+{
+	std::unique_lock lock(mutex);
+	changed.wait(lock, [this] { return jobs.empty(); });
+}
+
+void BackgroundWrites::Run()
+{
+	std::unique_lock lock(mutex);
+	while (true) {
+		changed.wait(lock, [this] { return stopping || !jobs.empty(); });
+		if (jobs.empty())
+			return;
+
+		// a deque keeps its front where it is while others are pushed behind it
+		const Job& job = jobs.front();
+		lock.unlock();
+		const Status status = job.sandbox.Write(job.path, job.data.data(), job.data.size());
+		lock.lock();
+
+		pendingBytes -= job.data.size();
+		results[job.handle] = status;
+		if (results.size() > MAX_RESULTS)
+			results.erase(results.begin());
+		jobs.pop_front();
+		changed.notify_all();
+	}
+}
+
 Outputs& ProcessOutputs()
 {
 	static Outputs outputs;

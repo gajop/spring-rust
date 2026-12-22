@@ -137,6 +137,16 @@
             pub data: Vec<u8>,
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GameDataWriteDoneQuery {
+            pub write: u32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GameDataWriteDoneResult {
+            pub done: bool,
+        }
+
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GameDataWriteQuery {
             pub path: Vec<u8>,
@@ -146,6 +156,17 @@
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GameDataWriteResult {
             pub success: bool,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct GameDataWriteStartQuery {
+            pub path: Vec<u8>,
+            pub data: Vec<u8>,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GameDataWriteStartResult {
+            pub write: u32,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -893,6 +914,17 @@
         #[inline]
         pub fn game_data_write(path: &[u8], data: &[u8]) -> Result<bool> {
             crate::generated::borrowed::vfs::game_data_write(path, data)
+        }
+
+        #[inline]
+        pub fn game_data_write_done(write: u32) -> Result<bool> {
+            let value = crate::generated::vfs::game_data_write_done(write)?;
+            Ok(value)
+        }
+
+        #[inline]
+        pub fn game_data_write_start(path: &[u8], data: &[u8]) -> Result<u32> {
+            crate::generated::borrowed::vfs::game_data_write_start(path, data)
         }
 
         #[inline]

@@ -1170,6 +1170,8 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"vfs", "GameDataList", 122u, false, false, LoweringStatus::annotated},
 	{"vfs", "GameDataRead", 122u, false, false, LoweringStatus::annotated},
 	{"vfs", "GameDataWrite", 122u, false, false, LoweringStatus::annotated},
+	{"vfs", "GameDataWriteDone", 122u, false, false, LoweringStatus::automatic},
+	{"vfs", "GameDataWriteStart", 122u, false, false, LoweringStatus::annotated},
 	{"vfs", "GameOutputClose", 122u, false, false, LoweringStatus::automatic},
 	{"vfs", "GameOutputOpen", 122u, false, false, LoweringStatus::annotated},
 	{"vfs", "GameOutputWrite", 122u, false, false, LoweringStatus::annotated},

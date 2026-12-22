@@ -8818,7 +8818,7 @@
           ]
         }
       ],
-      "callout_count": 1236,
+      "callout_count": 1238,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -15512,6 +15512,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -16239,7 +16251,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1388
+      "surface_count": 1390
     },
     {
       "alias_callin_count": 53,
@@ -25045,7 +25057,7 @@
           ]
         }
       ],
-      "callout_count": 1236,
+      "callout_count": 1238,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -31739,6 +31751,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -32466,7 +32490,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1388
+      "surface_count": 1390
     },
     {
       "alias_callin_count": 50,
@@ -34167,7 +34191,7 @@
           ]
         }
       ],
-      "callout_count": 1239,
+      "callout_count": 1241,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -40873,6 +40897,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -41606,7 +41642,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1382
+      "surface_count": 1384
     },
     {
       "alias_callin_count": 24,
@@ -42174,7 +42210,7 @@
           "results": []
         }
       ],
-      "callout_count": 603,
+      "callout_count": 605,
       "callouts": [
         {
           "class": "fixed",
@@ -45508,6 +45544,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -45797,7 +45845,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 653
+      "surface_count": 655
     },
     {
       "alias_callin_count": 19,
@@ -46073,7 +46121,7 @@
           "results": []
         }
       ],
-      "callout_count": 430,
+      "callout_count": 432,
       "callouts": [
         {
           "class": "fixed",
@@ -48357,6 +48405,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -48658,12 +48718,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 455
+      "surface_count": 457
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1476,
+  "unique_executable_callouts": 1478,
   "version": 2
 }

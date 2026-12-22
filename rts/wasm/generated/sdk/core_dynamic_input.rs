@@ -7155,6 +7155,11 @@ pub safe fn game_data_write(p0: i32) -> i64;
 }
             #[link(wasm_import_module = "spring:vfs")]
 unsafe extern "C" {
+#[link_name = "game-data-write-start"]
+pub safe fn game_data_write_start(p0: i32) -> i64;
+}
+            #[link(wasm_import_module = "spring:vfs")]
+unsafe extern "C" {
 #[link_name = "game-output-open"]
 pub safe fn game_output_open(p0: i32, p1: i32) -> i64;
 }
@@ -7580,6 +7585,38 @@ Ok(value) => value,
 Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
 };
 crate::unpack_bool(raw::game_data_write(descriptor_ptr))
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (blob0, blob1);
+Err(unreachable!())
+}
+}
+
+        #[inline]
+pub fn game_data_write_start(blob0: &[u8], blob1: &[u8]) -> crate::Result<i32> {
+#[cfg(target_arch = "wasm32")]
+{
+let mut descriptor = [0u32; 4];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+            let (blob1_ptr, blob1_len) =
+match crate::wasm_slice_parts(blob1) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[2] = blob1_ptr as u32;
+descriptor[3] = blob1_len as u32;
+let descriptor_ptr = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+crate::unpack_i32(raw::game_data_write_start(descriptor_ptr))
 }
 #[cfg(not(target_arch = "wasm32"))]
 {
@@ -10100,5 +10137,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 296;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 297;
 }

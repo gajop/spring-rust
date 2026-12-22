@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1236,
+  "callout_count": 1238,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -8497,6 +8497,18 @@
     },
     {
       "class": "fixed",
+      "function": "GameDataWriteDone",
+      "module": "vfs",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "GameDataWriteStart",
+      "module": "vfs",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "GameOutputClose",
       "module": "vfs",
       "signature": "i32->i64"
@@ -9224,5 +9236,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "gaia-unsynced",
-  "surface_count": 1388
+  "surface_count": 1390
 }

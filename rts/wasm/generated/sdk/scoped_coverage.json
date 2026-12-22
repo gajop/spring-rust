@@ -1415,6 +1415,8 @@
   "vfs.GameDataList": "generated",
   "vfs.GameDataRead": "generated",
   "vfs.GameDataWrite": "generated",
+  "vfs.GameDataWriteDone": "generated",
+  "vfs.GameDataWriteStart": "generated",
   "vfs.GameOutputClose": "generated",
   "vfs.GameOutputOpen": "generated",
   "vfs.GameOutputWrite": "generated",

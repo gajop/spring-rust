@@ -272,7 +272,7 @@
       "results": []
     }
   ],
-  "callout_count": 430,
+  "callout_count": 432,
   "callouts": [
     {
       "class": "fixed",
@@ -2556,6 +2556,18 @@
     },
     {
       "class": "fixed",
+      "function": "GameDataWriteDone",
+      "module": "vfs",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "GameDataWriteStart",
+      "module": "vfs",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "GameOutputClose",
       "module": "vfs",
       "signature": "i32->i64"
@@ -2857,5 +2869,5 @@
   ],
   "canonical_callin_count": 6,
   "environment": "intro",
-  "surface_count": 455
+  "surface_count": 457
 }
