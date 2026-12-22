@@ -165,7 +165,7 @@ void main() {
 		std::thread thread;
 		std::atomic<Window> parent{0}; // the engine's window, once it exists
 		SDL_Window* engineWindow = nullptr; // the same, for the main thread
-		std::atomic<bool> stop{false};
+		std::atomic<bool> stop{false}, running{false};
 		std::atomic<bool> drawn{false}; // a frame of this showing is on screen
 		std::atomic<bool> fade{false}; // to the frame in `cover`
 		std::atomic<bool> faded{false}; // and it is all that shows
@@ -198,15 +198,17 @@ void main() {
 
 		// where the time to the first picture went, for the log
 		spring_time mapped, ready, uploaded;
+	};
+	// Never destroyed: an exit that skips Kill leaves the thread running.
+	Screen& screen = *new Screen;
 
-		// An exit that skips Kill: a running thread left in it would abort the process.
-		~Screen()
-		{
-			stop = true;
-			if (thread.joinable())
-				thread.join();
-		}
-	} screen;
+	// Such an exit gives the thread a moment to end, and does not hang on one stuck in the driver.
+	void OnExit()
+	{
+		screen.stop = true;
+		for (int i = 0; i < 100 && screen.running; i++)
+			std::this_thread::sleep_for(std::chrono::milliseconds(2));
+	}
 
 	XErrorHandler otherErrors = nullptr;
 
@@ -495,9 +497,6 @@ void main() {
 		screen.context = screen.gl.glXCreateContextAttribs(screen.display, screen.config, nullptr, True, VERSION);
 		if (!Sound() || screen.context == nullptr || screen.gl.glXMakeCurrent(screen.display, screen.window, screen.context) == 0)
 			return false;
-		// The loop paces itself, and the main thread must never wait here for a hidden window's vsync.
-		if (screen.gl.glXSwapInterval != nullptr)
-			screen.gl.glXSwapInterval(screen.display, screen.window, 0);
 		screen.ready = spring_gettime();
 		return screen.gl.Load() && MakeProgram();
 	}
@@ -511,7 +510,7 @@ void main() {
 		screen.changed.notify_all();
 	}
 
-	void Run()
+	void Draw()
 	{
 		Threading::SetThreadName("boot-screen");
 		const spring_time begun = spring_gettime();
@@ -522,6 +521,10 @@ void main() {
 			OpenWindow(parent);
 			screen.mapped = spring_gettime();
 			drawing = Sound() && MakeCurrent() && Sound();
+			// The loop paces itself, and the main thread must never wait here for a hidden window's
+			// vsync. Kept by the window, so for each showing's anew.
+			if (drawing && screen.gl.glXSwapInterval != nullptr)
+				screen.gl.glXSwapInterval(screen.display, screen.window, 0);
 		}
 		if (!drawing) {
 			LOG("[BootScreen] none: no GLX window of its own here");
@@ -604,6 +607,12 @@ void main() {
 		}
 	}
 
+	void Run()
+	{
+		Draw();
+		screen.running = false;
+	}
+
 	// Main thread: at once, whatever it shows.
 	void Close(std::vector<std::uint32_t>* keep = nullptr)
 	{
@@ -637,6 +646,7 @@ namespace BootScreen {
 		if (XInitThreads() == 0)
 			return;
 		otherErrors = XSetErrorHandler(OnXError);
+		std::atexit(OnExit);
 		screen.x = configHandler->GetInt("WindowPosX");
 		screen.y = configHandler->GetInt("WindowPosY");
 		if (!configHandler->GetBool("Fullscreen")) {
@@ -687,6 +697,7 @@ namespace BootScreen {
 		}
 		screen.active = true;
 		screen.stop = screen.drawn = screen.fade = screen.faded = false;
+		screen.running = true;
 		screen.thread = std::thread(Run);
 	}
 
