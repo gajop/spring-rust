@@ -2329,6 +2329,11 @@ pub mod units_commands {
             #[link_name = "get-unit-command-count"]
             pub safe fn core_get_unit_command_count(p0: i32) -> i64;
         }
+        #[link(wasm_import_module = "spring:units-commands")]
+        unsafe extern "C" {
+            #[link_name = "get-unit-next-command-tag"]
+            pub safe fn core_get_unit_next_command_tag(p0: i32) -> i64;
+        }
     }
 
     #[inline]
@@ -2407,6 +2412,24 @@ pub mod units_commands {
                 return Err(ApiError::new(status));
             }
             Ok(packed as u32)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unit_id,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn get_unit_next_command_tag(unit_id: i32) -> Result<i32> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_get_unit_next_command_tag(unit_id) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            Ok(packed as u32 as i32)
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -17792,6 +17815,11 @@ pub mod system_control {
         }
         #[link(wasm_import_module = "spring:system-control")]
         unsafe extern "C" {
+            #[link_name = "get-start-script"]
+            pub safe fn core_get_start_script(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:system-control")]
+        unsafe extern "C" {
             #[link_name = "get-video-capturing-mode"]
             pub safe fn core_get_video_capturing_mode(p0: i32) -> i64;
         }
@@ -21038,6 +21066,11 @@ pub mod vfs {
         }
         #[link(wasm_import_module = "spring:vfs")]
         unsafe extern "C" {
+            #[link_name = "game-data-write-done"]
+            pub safe fn core_game_data_write_done(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:vfs")]
+        unsafe extern "C" {
             #[link_name = "game-output-close"]
             pub safe fn core_game_output_close(p0: i32) -> i64;
         }
@@ -21201,6 +21234,28 @@ pub mod vfs {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (id,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn game_data_write_done(write: u32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_game_data_write_done(write as i32) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (write,);
             Err(unreachable!())
         }
     }

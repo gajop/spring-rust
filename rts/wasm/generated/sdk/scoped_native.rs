@@ -3252,6 +3252,31 @@ pub(crate) mod units_commands {
             },
         )
     }
+    pub(crate) fn get_unit_next_command_tag(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::UnitsCommandsApi>,
+        unit_id: i32,
+    ) -> Result<i32> {
+        let native_unit_id = (unit_id) as _;
+        let query = sys::GetUnitNextCommandTagQuery {
+            unitID: native_unit_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetUnitNextCommandTag
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetUnitNextCommandTagResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.tag) as _)
+    }
     pub(crate) fn give_order(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::UnitsCommandsApi>,
@@ -29468,7 +29493,7 @@ pub(crate) mod ground_decals {
 pub(crate) mod system_control {
     use crate::types::system_control::{
         Float3, GetGameStateValue, GetReplayFilePathValue, GetReplayLengthValue,
-        GetReplayRecordingFilePathValue, GetWindowDisplayModeValue,
+        GetReplayRecordingFilePathValue, GetStartScriptValue, GetWindowDisplayModeValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -29836,6 +29861,31 @@ pub(crate) mod system_control {
         Ok(GetReplayRecordingFilePathValue {
             path: unsafe { read_string(result.path, None)? },
             success: (result.success) as _,
+        })
+    }
+    pub(crate) fn get_start_script(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SystemControlApi>,
+    ) -> Result<GetStartScriptValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetStartScriptQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetStartScript
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetStartScriptResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetStartScriptValue {
+            start_script: unsafe { read_string(result.startScript, None)? },
+            available: (result.available) as _,
         })
     }
     pub(crate) fn get_video_capturing_mode(
@@ -36390,6 +36440,80 @@ pub(crate) mod vfs {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn game_data_write_done(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::VFSApi>,
+        write: u32,
+    ) -> Result<bool> {
+        let native_write = (write) as _;
+        let query = sys::GameDataWriteDoneQuery {
+            write: native_write,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GameDataWriteDone
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GameDataWriteDoneResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.done) as _)
+    }
+    pub(crate) fn game_data_write_start(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::VFSApi>,
+        path: &[u8],
+        data: &[u8],
+    ) -> Result<u32> {
+        let mut inputs = Inputs::default();
+        let native_path = {
+            let mut converted: Vec<i8> = Vec::with_capacity((path).len());
+            for item in (path).iter() {
+                converted.push(*(item) as _);
+            }
+            inputs.slice(converted) as _
+        };
+        let native_data = {
+            let mut converted: Vec<u8> = Vec::with_capacity((data).len());
+            for item in (data).iter() {
+                converted.push(*(item) as _);
+            }
+            inputs.slice(converted) as _
+        };
+        let query = sys::GameDataWriteStartQuery {
+            path: native_path,
+            pathSize: (path)
+                .len()
+                .try_into()
+                .map_err(|_| ApiError::new(ErrorCode::OutOfBounds as i32))?,
+            data: native_data,
+            size: (data)
+                .len()
+                .try_into()
+                .map_err(|_| ApiError::new(ErrorCode::OutOfBounds as i32))?,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GameDataWriteStart
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GameDataWriteStartResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.write) as _)
+    }
     pub(crate) fn game_output_close(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::VFSApi>,
@@ -40057,6 +40181,48 @@ pub(crate) mod unit_control {
             .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let mut result = core::mem::MaybeUninit::<
             sys::SetUnitCollisionVolumeDataResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
+    pub(crate) fn set_unit_command_tags(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::UnitControlApi>,
+        unit_id: i32,
+        tags: &[i32],
+        next_tag: i32,
+    ) -> Result<bool> {
+        let mut inputs = Inputs::default();
+        let native_unit_id = (unit_id) as _;
+        let native_tags = {
+            let mut converted: Vec<i32> = Vec::with_capacity((tags).len());
+            for item in (tags).iter() {
+                converted.push(*(item) as _);
+            }
+            inputs.slice(converted) as _
+        };
+        let native_next_tag = (next_tag) as _;
+        let query = sys::SetUnitCommandTagsQuery {
+            unitID: native_unit_id,
+            tags: native_tags,
+            count: (tags)
+                .len()
+                .try_into()
+                .map_err(|_| ApiError::new(ErrorCode::OutOfBounds as i32))?,
+            nextTag: native_next_tag,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetUnitCommandTags
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::SetUnitCommandTagsResult,
         >::zeroed();
         unsafe {
             call(&query, result.as_mut_ptr());

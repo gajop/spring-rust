@@ -698,3 +698,50 @@ TEST_CASE("GameOutputRefusesLinks")
 	CHECK_FALSE(fs::exists(disk.outside / "x.txt"));
 	CHECK_FALSE(fs::exists(disk.outside / "new.txt"));
 }
+
+TEST_CASE("Background writes reach the disk in order", "[game-data]")
+{
+	Disk disk;
+	const Sandbox sandbox(disk.write.string(), "testgame", false);
+	const auto finished = [](BackgroundWrites& writes, std::uint32_t handle) {
+		Status status = Status::Ok;
+		REQUIRE(writes.Finished(handle, status));
+		return status;
+	};
+	std::uint32_t handle = 0;
+	{
+		BackgroundWrites writes;
+		writes.Wait();
+		std::vector<std::uint32_t> handles;
+		for (int i = 0; i < 20; i++) {
+			// the caller's bytes may go as soon as the call returns
+			std::string text = "text " + std::to_string(i);
+			REQUIRE(writes.Start(sandbox, "saves/one.txt", text.data(), text.size(), handle) == Status::Ok);
+			CHECK(handle != 0);
+			handles.push_back(handle);
+			text.assign(text.size(), 'x');
+		}
+		writes.Wait();
+		CHECK(ReadText(disk.game / "saves/one.txt") == "text 19");
+		for (const std::uint32_t each: handles)
+			CHECK(finished(writes, each) == Status::Ok);
+		CHECK(finished(writes, handles.back()) == Status::NotFound);
+		CHECK(finished(writes, 0) == Status::NotFound);
+
+		// refused at once, and nothing is started
+		CHECK(writes.Start(sandbox, "../one.txt", "a", 1, handle) == Status::InvalidPath);
+		CHECK(handle == 0);
+		const std::vector<char> large(MAX_FILE_BYTES + 1);
+		CHECK(writes.Start(sandbox, "large.txt", large.data(), large.size(), handle) == Status::FileTooLarge);
+
+		// refused by the sandbox: said when it is done
+		REQUIRE(writes.Start(Sandbox(disk.write.string(), "testgame", true), "two.txt", "a", 1, handle) == Status::Ok);
+		writes.Wait();
+		CHECK(finished(writes, handle) == Status::ReadOnly);
+		CHECK_FALSE(fs::exists(disk.game / "two.txt"));
+
+		REQUIRE(writes.Start(sandbox, "last.txt", "end", 3, handle) == Status::Ok);
+	}
+	// what was still to be written is written before the object goes
+	CHECK(ReadText(disk.game / "last.txt") == "end");
+}

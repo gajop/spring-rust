@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1464
+- callouts: 1478
 
 ## Modules
 
@@ -11,7 +11,7 @@
 | `units_query` | 21 |
 | `units_info` | 57 |
 | `units_weapons` | 11 |
-| `units_commands` | 20 |
+| `units_commands` | 21 |
 | `units_pieces` | 21 |
 | `teams` | 19 |
 | `features` | 38 |
@@ -41,18 +41,18 @@
 | `tracing` | 7 |
 | `utils` | 7 |
 | `unsynced_ctrl` | 90 |
-| `gfx` | 251 |
+| `gfx` | 253 |
 | `lights` | 7 |
 | `icons` | 6 |
 | `markers` | 6 |
 | `ground_decals` | 31 |
-| `system_control` | 24 |
+| `system_control` | 25 |
 | `profiling` | 13 |
 | `rml_ui` | 185 |
-| `vfs` | 61 |
+| `vfs` | 63 |
 | `unsynced_read` | 20 |
 | `team_control` | 15 |
-| `unit_control` | 92 |
+| `unit_control` | 93 |
 | `feature_control` | 32 |
 | `terrain_control` | 25 |
 | `projectile_control` | 18 |
@@ -63,7 +63,8 @@
 | `synced_random` | 4 |
 | `unsynced_random` | 4 |
 | `unit_rendering` | 25 |
-| `object_rendering` | 15 |
+| `object_rendering` | 18 |
+| `loading` | 4 |
 
 ## `units_query`
 
@@ -186,6 +187,7 @@
 | `GetUnitCommandCount` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GetUnitCommands` | i32,i32,i32->i32 | x | x | x | x | x | synced-visible | handwritten-reviewed |
 | `GetUnitCurrentCommand` | i32,i32,i32->i32 | x | x | x | x | x | synced-visible | dynamic-output-caller-owned |
+| `GetUnitNextCommandTag` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GiveOrder` | i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GiveOrderArrayToUnit` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
 | `GiveOrderArrayToUnitArray` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
@@ -1061,8 +1063,10 @@
 | `SetTesselationShaderParameter` | i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetUnitBufferUniforms` | i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `ShadeModel` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `ShaderState` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `Shape` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-adapted |
 | `SlaveMiniMap` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `StartShader` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `StencilFunc` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `StencilFuncSeparate` | i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `StencilMask` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
@@ -1190,6 +1194,7 @@
 | `GetReplayFilePath` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetReplayLength` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetReplayRecordingFilePath` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
+| `GetStartScript` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-output-caller-owned |
 | `GetVideoCapturingMode` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetWindowDisplayMode` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `IsReplay` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
@@ -1427,6 +1432,8 @@
 | `GameDataList` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GameDataRead` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
 | `GameDataWrite` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `GameDataWriteDone` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `GameDataWriteStart` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GameOutputClose` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GameOutputOpen` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GameOutputWrite` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
@@ -1557,6 +1564,7 @@
 | `SetUnitBuildeeRadius` | i32,f32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetUnitCloak` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetUnitCollisionVolumeData` | i32,i32,i32,i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
+| `SetUnitCommandTags` | i32,i32,i32->i64 | x |  | x |  |  | synced-visible | variable-input-borrowed |
 | `SetUnitCosts` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetUnitCrashing` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetUnitDirection` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
@@ -1793,10 +1801,13 @@
 
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `ApplyTemplate` | i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `ClearDeferredMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `ClearForwardMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `CreateMaterial` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
+| `CreateTemplate` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `DeleteMaterial` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `DeleteTemplate` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetLOD` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetDeferredMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
 | `SetForwardMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
@@ -1808,3 +1819,12 @@
 | `SetMaterialHandle` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetMaterialLastLOD` | i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetPieceList` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+
+## `loading`
+
+| callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `GetLoadStage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `GetLoadState` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `RequestWorldDraw` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `SetLoadStage` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |

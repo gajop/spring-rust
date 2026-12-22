@@ -6,6 +6,8 @@
 #include "System/SimRenderState.h"
 #include <algorithm>
 #include <deque>
+#include <span>
+#include <vector>
 #include "Command.h"
 #include "Sim/Units/UnitChangeLog.h"
 
@@ -142,6 +144,13 @@ class CCommandQueue {
 		[[nodiscard]] inline CommandEdit EditFront() { return CommandEdit(*this, MutableFront()); }
 		[[nodiscard]] inline CommandEdit Edit(const_iterator pos) { return CommandEdit(*this, Mutable(pos)); }
 
+		/// Tag the queued commands, first to last. False, and nothing changed, unless there is one
+		/// tag a command, each in [1, maxTagValue) and no two the same. The next command pushed
+		/// is tagged `nextTag`, or after the highest when that is 0.
+		inline bool SetTags(std::span<const int> tags, int nextTag);
+		/// The tag the next command pushed gets.
+		int PeekNextTag() const { return (tagCounter + 1 >= maxTagValue) ? 1 : tagCounter + 1; }
+
 	private:
 		CCommandQueue() : queueType(CommandQueueType), tagCounter(0) {};
 		CCommandQueue(const CCommandQueue&);
@@ -163,11 +172,30 @@ class CCommandQueue {
 
 inline int CCommandQueue::GetNextTag()
 {
-	tagCounter++;
-	if (tagCounter >= maxTagValue)
-		tagCounter = 1;
+	return (tagCounter = PeekNextTag());
+}
 
-	return tagCounter;
+
+inline bool CCommandQueue::SetTags(std::span<const int> tags, int nextTag)
+{
+	if (tags.size() != queue.size() || nextTag < 0 || nextTag >= maxTagValue)
+		return false;
+
+	std::vector<int> sorted(tags.begin(), tags.end());
+	std::sort(sorted.begin(), sorted.end());
+	if (!sorted.empty() && (sorted.front() < 1 || sorted.back() >= maxTagValue))
+		return false;
+	if (std::adjacent_find(sorted.begin(), sorted.end()) != sorted.end())
+		return false;
+
+	Changed();
+	for (size_type i = 0; i < tags.size(); i++)
+		queue[i].SetTag(tags[i]);
+	if (nextTag > 0)
+		tagCounter = nextTag - 1;
+	else if (!sorted.empty())
+		tagCounter = sorted.back();
+	return true;
 }
 
 

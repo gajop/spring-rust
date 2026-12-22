@@ -414,6 +414,23 @@ static void NativeGetReplayRecordingFilePath(const GetReplayRecordingFilePathQue
 
 }
 
+static void NativeGetStartScript(const GetStartScriptQuery*, GetStartScriptResult* result)
+{
+	result->error = nullptr;
+	result->startScript = "";
+	result->available = false;
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
+	if (gameSetup == nullptr || gameSetup->setupText.empty())
+		return;
+
+	result->startScript = gameSetup->setupText.c_str();
+	result->available = true;
+}
+
 static void NativeIsReplay(const IsReplayQuery*, IsReplayResult* result)
 {
 	result->error = nullptr;
@@ -611,4 +628,5 @@ const SystemControlApi SYSTEM_CONTROL_API = {
 	.ShareResources = NativeShareResources,
 	.DropCurrentCallin = NativeDropCurrentCallin,
 	.AnswerWeaponTargets = NativeAnswerWeaponTargets,
+	.GetStartScript = NativeGetStartScript,
 };

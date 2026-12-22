@@ -2,11 +2,15 @@
 
 #pragma once
 
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 /**
@@ -217,5 +221,48 @@ namespace GameData {
 		std::string writeDir;
 		std::string id;
 		bool readOnly;
+	};
+
+	/// Sandbox writes done on a thread of their own, one after another in the order given: a write
+	/// waits for the disk, which can take longer than a drawn frame. Whatever is still to be
+	/// written is written before the object goes.
+	class BackgroundWrites {
+	public:
+		/// Bytes given and not yet written, at most.
+		static constexpr std::size_t MAX_PENDING_BYTES = 4 * MAX_FILE_BYTES;
+		/// Results kept for a caller that has not asked for them; the oldest go first.
+		static constexpr std::size_t MAX_RESULTS = 64;
+
+		BackgroundWrites() = default;
+		~BackgroundWrites();
+		BackgroundWrites(const BackgroundWrites&) = delete;
+		BackgroundWrites& operator=(const BackgroundWrites&) = delete;
+
+		/// Copies `data` and returns at once. `handle` is never 0 and never reused; it is given only
+		/// with `Ok`, which says nothing yet of the write itself.
+		Status Start(Sandbox sandbox, std::string_view path, const void* data, std::size_t size, std::uint32_t& handle);
+		/// How a write went, once: false while it is still to be done. A handle unknown or already
+		/// asked for is done and `NotFound`.
+		bool Finished(std::uint32_t handle, Status& status);
+		/// Returns once nothing is left to write.
+		void Wait();
+
+	private:
+		struct Job {
+			std::uint32_t handle;
+			Sandbox sandbox;
+			std::string path;
+			std::vector<std::uint8_t> data;
+		};
+		void Run();
+
+		std::mutex mutex;
+		std::condition_variable changed;
+		std::deque<Job> jobs;
+		std::map<std::uint32_t, Status> results;
+		std::size_t pendingBytes = 0;
+		std::uint32_t lastHandle = 0;
+		bool stopping = false;
+		std::thread thread;
 	};
 }

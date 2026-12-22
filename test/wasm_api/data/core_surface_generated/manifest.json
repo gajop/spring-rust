@@ -2212,7 +2212,7 @@
           "results": []
         }
       ],
-      "callout_count": 796,
+      "callout_count": 799,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -2807,6 +2807,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -5509,6 +5515,12 @@
           "signature": "i32,i32,i32,i32,f32,f32,f32,f32->i64"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetStartScript",
+          "module": "system_control",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "fixed",
           "function": "Ping",
           "module": "system_control",
@@ -6053,6 +6065,12 @@
           "function": "SetUnitCollisionVolumeData",
           "module": "unit_control",
           "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "SetUnitCommandTags",
+          "module": "unit_control",
+          "signature": "i32,i32,i32->i64"
         },
         {
           "class": "fixed",
@@ -6993,11 +7011,11 @@
       ],
       "canonical_callin_count": 122,
       "environment": "rules-synced",
-      "surface_count": 971
+      "surface_count": 974
     },
     {
       "alias_callin_count": 50,
-      "callin_count": 151,
+      "callin_count": 152,
       "callins": [
         {
           "alias": false,
@@ -7616,6 +7634,18 @@
             "i32"
           ],
           "results": []
+        },
+        {
+          "alias": false,
+          "canonical": "LoadFrame",
+          "class": "generated-direct",
+          "name": "LoadFrame",
+          "params": [
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
         },
         {
           "alias": false,
@@ -8788,7 +8818,7 @@
           ]
         }
       ],
-      "callout_count": 1225,
+      "callout_count": 1238,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -9401,6 +9431,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "handwritten-reviewed",
@@ -13513,6 +13549,12 @@
           "signature": "i32->i32"
         },
         {
+          "class": "fixed",
+          "function": "ShaderState",
+          "module": "gfx",
+          "signature": "i32,i32,i32->i32"
+        },
+        {
           "class": "variable-input-adapted",
           "function": "Shape",
           "module": "gfx",
@@ -13523,6 +13565,12 @@
           "function": "SlaveMiniMap",
           "module": "gfx",
           "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
+          "function": "StartShader",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -14133,6 +14181,12 @@
         {
           "class": "variable-output-caller-owned",
           "function": "GetReplayRecordingFilePath",
+          "module": "system_control",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-output-caller-owned",
+          "function": "GetStartScript",
           "module": "system_control",
           "signature": "i32,i32->i32"
         },
@@ -15458,6 +15512,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -16051,6 +16117,12 @@
           "signature": "i32,f32,i32->i64"
         },
         {
+          "class": "fixed",
+          "function": "ApplyTemplate",
+          "module": "object_rendering",
+          "signature": "i32,i32,i32->i64"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "ClearDeferredMaterialUniform",
           "module": "object_rendering",
@@ -16070,7 +16142,19 @@
         },
         {
           "class": "fixed",
+          "function": "CreateTemplate",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "DeleteMaterial",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DeleteTemplate",
           "module": "object_rendering",
           "signature": "i32->i64"
         },
@@ -16139,11 +16223,35 @@
           "function": "SetPieceList",
           "module": "object_rendering",
           "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetLoadStage",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "RequestWorldDraw",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "SetLoadStage",
+          "module": "loading",
+          "signature": "i32,i32,i32->i32"
         }
       ],
-      "canonical_callin_count": 101,
+      "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1376
+      "surface_count": 1390
     },
     {
       "alias_callin_count": 53,
@@ -18343,7 +18451,7 @@
           "results": []
         }
       ],
-      "callout_count": 796,
+      "callout_count": 799,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -18938,6 +19046,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -21640,6 +21754,12 @@
           "signature": "i32,i32,i32,i32,f32,f32,f32,f32->i64"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetStartScript",
+          "module": "system_control",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "fixed",
           "function": "Ping",
           "module": "system_control",
@@ -22184,6 +22304,12 @@
           "function": "SetUnitCollisionVolumeData",
           "module": "unit_control",
           "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "SetUnitCommandTags",
+          "module": "unit_control",
+          "signature": "i32,i32,i32->i64"
         },
         {
           "class": "fixed",
@@ -23124,11 +23250,11 @@
       ],
       "canonical_callin_count": 121,
       "environment": "gaia-synced",
-      "surface_count": 970
+      "surface_count": 973
     },
     {
       "alias_callin_count": 50,
-      "callin_count": 151,
+      "callin_count": 152,
       "callins": [
         {
           "alias": false,
@@ -23747,6 +23873,18 @@
             "i32"
           ],
           "results": []
+        },
+        {
+          "alias": false,
+          "canonical": "LoadFrame",
+          "class": "generated-direct",
+          "name": "LoadFrame",
+          "params": [
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
         },
         {
           "alias": false,
@@ -24919,7 +25057,7 @@
           ]
         }
       ],
-      "callout_count": 1225,
+      "callout_count": 1238,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -25532,6 +25670,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "handwritten-reviewed",
@@ -29644,6 +29788,12 @@
           "signature": "i32->i32"
         },
         {
+          "class": "fixed",
+          "function": "ShaderState",
+          "module": "gfx",
+          "signature": "i32,i32,i32->i32"
+        },
+        {
           "class": "variable-input-adapted",
           "function": "Shape",
           "module": "gfx",
@@ -29654,6 +29804,12 @@
           "function": "SlaveMiniMap",
           "module": "gfx",
           "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
+          "function": "StartShader",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -30264,6 +30420,12 @@
         {
           "class": "variable-output-caller-owned",
           "function": "GetReplayRecordingFilePath",
+          "module": "system_control",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-output-caller-owned",
+          "function": "GetStartScript",
           "module": "system_control",
           "signature": "i32,i32->i32"
         },
@@ -31589,6 +31751,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -32182,6 +32356,12 @@
           "signature": "i32,f32,i32->i64"
         },
         {
+          "class": "fixed",
+          "function": "ApplyTemplate",
+          "module": "object_rendering",
+          "signature": "i32,i32,i32->i64"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "ClearDeferredMaterialUniform",
           "module": "object_rendering",
@@ -32201,7 +32381,19 @@
         },
         {
           "class": "fixed",
+          "function": "CreateTemplate",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "DeleteMaterial",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DeleteTemplate",
           "module": "object_rendering",
           "signature": "i32->i64"
         },
@@ -32270,15 +32462,39 @@
           "function": "SetPieceList",
           "module": "object_rendering",
           "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetLoadStage",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "RequestWorldDraw",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "SetLoadStage",
+          "module": "loading",
+          "signature": "i32,i32,i32->i32"
         }
       ],
-      "canonical_callin_count": 101,
+      "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1376
+      "surface_count": 1390
     },
     {
       "alias_callin_count": 50,
-      "callin_count": 142,
+      "callin_count": 143,
       "callins": [
         {
           "alias": false,
@@ -32801,6 +33017,18 @@
             "i32"
           ],
           "results": []
+        },
+        {
+          "alias": false,
+          "canonical": "LoadFrame",
+          "class": "generated-direct",
+          "name": "LoadFrame",
+          "params": [
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
         },
         {
           "alias": false,
@@ -33963,7 +34191,7 @@
           ]
         }
       ],
-      "callout_count": 1228,
+      "callout_count": 1241,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -34576,6 +34804,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "handwritten-reviewed",
@@ -38688,6 +38922,12 @@
           "signature": "i32->i32"
         },
         {
+          "class": "fixed",
+          "function": "ShaderState",
+          "module": "gfx",
+          "signature": "i32,i32,i32->i32"
+        },
+        {
           "class": "variable-input-adapted",
           "function": "Shape",
           "module": "gfx",
@@ -38698,6 +38938,12 @@
           "function": "SlaveMiniMap",
           "module": "gfx",
           "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
+          "function": "StartShader",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -39308,6 +39554,12 @@
         {
           "class": "variable-output-caller-owned",
           "function": "GetReplayRecordingFilePath",
+          "module": "system_control",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-output-caller-owned",
+          "function": "GetStartScript",
           "module": "system_control",
           "signature": "i32,i32->i32"
         },
@@ -40645,6 +40897,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -41244,6 +41508,12 @@
           "signature": "i32,f32,i32->i64"
         },
         {
+          "class": "fixed",
+          "function": "ApplyTemplate",
+          "module": "object_rendering",
+          "signature": "i32,i32,i32->i64"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "ClearDeferredMaterialUniform",
           "module": "object_rendering",
@@ -41263,7 +41533,19 @@
         },
         {
           "class": "fixed",
+          "function": "CreateTemplate",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "DeleteMaterial",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DeleteTemplate",
           "module": "object_rendering",
           "signature": "i32->i64"
         },
@@ -41332,11 +41614,35 @@
           "function": "SetPieceList",
           "module": "object_rendering",
           "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetLoadStage",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "RequestWorldDraw",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "SetLoadStage",
+          "module": "loading",
+          "signature": "i32,i32,i32->i32"
         }
       ],
-      "canonical_callin_count": 92,
+      "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1370
+      "surface_count": 1384
     },
     {
       "alias_callin_count": 24,
@@ -41904,8 +42210,14 @@
           "results": []
         }
       ],
-      "callout_count": 599,
+      "callout_count": 605,
       "callouts": [
+        {
+          "class": "fixed",
+          "function": "GetGameFrame",
+          "module": "game",
+          "signature": "i32,i32->i32"
+        },
         {
           "class": "fixed",
           "function": "GetLocalAllyTeamID",
@@ -43683,6 +43995,12 @@
           "signature": "i32->i32"
         },
         {
+          "class": "fixed",
+          "function": "ShaderState",
+          "module": "gfx",
+          "signature": "i32,i32,i32->i32"
+        },
+        {
           "class": "variable-input-adapted",
           "function": "Shape",
           "module": "gfx",
@@ -43693,6 +44011,12 @@
           "function": "SlaveMiniMap",
           "module": "gfx",
           "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
+          "function": "StartShader",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -43967,6 +44291,12 @@
         {
           "class": "variable-output-caller-owned",
           "function": "GetReplayRecordingFilePath",
+          "module": "system_control",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-output-caller-owned",
+          "function": "GetStartScript",
           "module": "system_control",
           "signature": "i32,i32->i32"
         },
@@ -45214,6 +45544,18 @@
         },
         {
           "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "GameOutputClose",
           "module": "vfs",
           "signature": "i32->i64"
@@ -45503,7 +45845,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 649
+      "surface_count": 655
     },
     {
       "alias_callin_count": 19,
@@ -45779,7 +46121,7 @@
           "results": []
         }
       ],
-      "callout_count": 423,
+      "callout_count": 432,
       "callouts": [
         {
           "class": "fixed",
@@ -47672,6 +48014,12 @@
           "signature": "i32->i32"
         },
         {
+          "class": "fixed",
+          "function": "ShaderState",
+          "module": "gfx",
+          "signature": "i32,i32,i32->i32"
+        },
+        {
           "class": "variable-input-adapted",
           "function": "Shape",
           "module": "gfx",
@@ -47682,6 +48030,12 @@
           "function": "SlaveMiniMap",
           "module": "gfx",
           "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
+          "function": "StartShader",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -47942,6 +48296,12 @@
           "signature": "i32->i64"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetStartScript",
+          "module": "system_control",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "fixed",
           "function": "IsReplay",
           "module": "system_control",
@@ -48040,6 +48400,18 @@
         {
           "class": "variable-input-borrowed",
           "function": "GameDataWrite",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GameDataWriteDone",
+          "module": "vfs",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GameDataWriteStart",
           "module": "vfs",
           "signature": "i32->i64"
         },
@@ -48318,16 +48690,40 @@
           "function": "ZlibDecompress",
           "module": "vfs",
           "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetLoadStage",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "RequestWorldDraw",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "SetLoadStage",
+          "module": "loading",
+          "signature": "i32,i32,i32->i32"
         }
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 448
+      "surface_count": 457
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
-  "unique_executable_callin_spellings": 188,
-  "unique_executable_callins": 135,
-  "unique_executable_callouts": 1464,
+  "unique_executable_callin_spellings": 189,
+  "unique_executable_callins": 136,
+  "unique_executable_callouts": 1478,
   "version": 2
 }

@@ -71,6 +71,11 @@ struct GetUnitCommandCountResult { const Error* error; uint32_t count; };
 struct GetUnitCommandsQuery { int32_t unitID; uint32_t maxCommands; };
 struct GetUnitCommandsResult { const Error* error; CommandFFI* commands; uint32_t count; };
 
+// The tag the next command given to the unit gets: with the tags GetUnitCommands gives, what
+// SetUnitCommandTags needs to number a unit's orders as they were.
+struct GetUnitNextCommandTagQuery { int32_t unitID; };
+struct GetUnitNextCommandTagResult { const Error* error; int32_t tag; };
+
 struct GetUnitCurrentCommandQuery { int32_t unitID; int32_t cmdIndex; };
 struct GetUnitCurrentCommandResult { const Error* error; CommandFFI command; bool hasCommand; };
 
@@ -158,6 +163,7 @@ struct UnitsCommandsApi {
 	void (*GiveOrderArrayToUnit)(const GiveOrderArrayToUnitQuery* query, GiveOrderArrayToUnitResult* result);
 	void (*GiveOrderArrayToUnitMap)(const GiveOrderArrayToUnitMapQuery* query, GiveOrderArrayToUnitMapResult* result);
 	void (*GiveOrderArrayToUnitArray)(const GiveOrderArrayToUnitArrayQuery* query, GiveOrderArrayToUnitArrayResult* result);
+	void (*GetUnitNextCommandTag)(const GetUnitNextCommandTagQuery* query, GetUnitNextCommandTagResult* result);
 };
 
 extern const UnitsCommandsApi UNITS_COMMANDS_API;

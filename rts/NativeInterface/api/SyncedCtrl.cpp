@@ -3738,6 +3738,29 @@ static void NativeSetUnitPieceMatrix(const SetUnitPieceMatrixQuery* query, SetUn
 	result->blockScriptAnims = lmp->blockScriptAnims;
 }
 
+static void NativeSetUnitCommandTags(const SetUnitCommandTagsQuery* query, SetUnitCommandTagsResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	if (!IsReady()) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	CUnit* unit = unitHandler.GetUnit(query->unitID);
+	if (unit == nullptr) {
+		result->error = &INVALID_UNIT_ERROR;
+		return;
+	}
+	if (query->tags == nullptr && query->count > 0) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	result->success = unit->commandAI->commandQue.SetTags({query->tags, query->count}, query->nextTag);
+}
+
 static void NativeSetUnitNanoPieces(const SetUnitNanoPiecesQuery* query, SetUnitNanoPiecesResult* result)
 {
 	bufferPos = 0;
@@ -3886,7 +3909,8 @@ static const UnitControlApi UNIT_CONTROL_API = {
 	.SetUnitWeaponStateZeroBased = ProfiledHostCall<NativeSetUnitWeaponStateZeroBased>(),
 	.UnitWeaponFireZeroBased = ProfiledHostCall<NativeUnitWeaponFireZeroBased>(),
 	.UnitWeaponHoldFireZeroBased = ProfiledHostCall<NativeUnitWeaponHoldFireZeroBased>(),
-	.SetUnitWeaponDamagesZeroBased = NativeSetUnitWeaponDamagesZeroBased
+	.SetUnitWeaponDamagesZeroBased = NativeSetUnitWeaponDamagesZeroBased,
+	.SetUnitCommandTags = ProfiledHostCall<NativeSetUnitCommandTags>(),
 };
 
 // ============================================================================

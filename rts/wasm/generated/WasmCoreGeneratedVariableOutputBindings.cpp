@@ -4450,6 +4450,65 @@ wasm_trap_t* CoreVariableOutput_system_control_get_replay_recording_file_path(vo
     return nullptr;
 }
 
+wasm_trap_t* CoreVariableOutput_system_control_get_start_script(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->systemControl == nullptr ||
+        state->native->systemControl->GetStartScript == nullptr)
+        return Trap("GetStartScript generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 2)
+        return Trap("GetStartScript generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetStartScript");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t outputDescriptor = static_cast<std::uint32_t>(slots[1].i32);
+    std::span<std::uint8_t> outputWire;
+    if (!state->memory.MutableView(outputDescriptor, 16u, outputWire)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    WireReader startScriptControl(std::span<const std::uint8_t>(outputWire.data() + 0u, 12));
+    std::uint32_t startScriptPointer = 0;
+    std::uint32_t startScriptCapacity = 0;
+    std::uint32_t startScriptIgnoredLength = 0;
+    if (!startScriptControl.U32(startScriptPointer) || !startScriptControl.U32(startScriptCapacity) ||
+        !startScriptControl.U32(startScriptIgnoredLength) || !startScriptControl.Finish(4)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    if (!state->memory.Contains(startScriptPointer, startScriptCapacity)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+
+    GetStartScriptQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    GetStartScriptResult result{};
+    state->native->systemControl->GetStartScript(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    bool outputTooSmall = false;
+    const std::size_t startScriptRequiredSize = result.startScript == nullptr ? 0u : std::char_traits<char>::length(result.startScript);
+    if (startScriptRequiredSize > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    const std::uint32_t startScriptRequired = static_cast<std::uint32_t>(startScriptRequiredSize);
+    if (!WriteCoreU32(outputWire, 8u, startScriptRequired)) return Trap("generated Core output descriptor changed unexpectedly");
+    outputTooSmall = outputTooSmall || startScriptCapacity < startScriptRequired;
+    if (outputTooSmall) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    if (startScriptRequired != 0 && !state->memory.Write(startScriptPointer, result.startScript, startScriptRequired)) return Trap("generated Core variable output range changed unexpectedly");
+    std::span<std::uint8_t> fixedWire = outputWire.subspan(12u, 4u);
+    WireWriter writer(fixedWire);
+    if (!writer.Bool(result.available)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u)) return Trap("generated Core fixed output layout mismatch");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* CoreVariableOutput_system_control_get_window_display_mode(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -6499,6 +6558,13 @@ bool RegisterGeneratedVariableOutputImports(wasmtime_linker_t* linker, HostState
     {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGeneratedVariableOutput(linker, "spring:system-control", "get-start-script",
+                MakeFuncType(params, 2, results, 1), CoreVariableOutput_system_control_get_start_script, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGeneratedVariableOutput(linker, "spring:system-control", "get-window-display-mode",
                 MakeFuncType(params, 2, results, 1), CoreVariableOutput_system_control_get_window_display_mode, state, error))
             return false;
@@ -6682,6 +6748,6 @@ bool RegisterGeneratedVariableOutputImports(wasmtime_linker_t* linker, HostState
     return true;
 }
 
-static_assert(93 >= 0, "generated variable-output Core callback count");
+static_assert(94 >= 0, "generated variable-output Core callback count");
 
 } // namespace recoil::wasm::core::generated

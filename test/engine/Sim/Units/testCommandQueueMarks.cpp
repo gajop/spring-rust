@@ -135,6 +135,42 @@ TEST_CASE("CommandQueue edits mark when they end, after a callback that read the
 	CHECK(Changed(cursor).empty());
 }
 
+TEST_CASE("CommandQueue tags can be put back", "[command-queue]")
+{
+	unitChangeLog.Init();
+	CCommandAI owner(13);
+	CCommandQueue& queue = owner.commandQue;
+	for (int i = 0; i < 3; ++i)
+		queue.push_back(Command(10, 0, float3(1.0f, 0.0f, 0.0f)));
+	const auto tags = [&] {
+		std::vector<int> all;
+		for (const Command& command: queue)
+			all.push_back(command.GetTag());
+		return all;
+	};
+	const std::vector<int> saved{7, 40, 9};
+	REQUIRE(queue.SetTags(saved, 52));
+	CHECK(tags() == saved);
+	CHECK(queue.PeekNextTag() == 52);
+	queue.push_back(Command(10, 0, float3(1.0f, 0.0f, 0.0f)));
+	CHECK(queue.back().GetTag() == 52);
+
+	// refused whole: too few, twice the same, out of range
+	const std::vector<int> now = tags();
+	CHECK_FALSE(queue.SetTags(saved, 0));
+	CHECK_FALSE(queue.SetTags(std::vector<int>{1, 2, 2, 3}, 0));
+	CHECK_FALSE(queue.SetTags(std::vector<int>{0, 1, 2, 3}, 0));
+	CHECK_FALSE(queue.SetTags(std::vector<int>{1, 2, 3, CCommandQueue::maxTagValue}, 0));
+	CHECK(tags() == now);
+
+	// without a next tag the count follows the highest; an empty queue keeps its count
+	REQUIRE(queue.SetTags(std::vector<int>{4, 3, 2, 1}, 0));
+	CHECK(queue.PeekNextTag() == 5);
+	queue.clear();
+	REQUIRE(queue.SetTags({}, 0));
+	CHECK(queue.PeekNextTag() == 5);
+}
+
 TEST_CASE("CommandQueue reads on worker threads leave the log alone", "[unit-change-log][command-queue]")
 {
 	// as GroundMoveSystem's workers read their units' queues: concurrent readers of

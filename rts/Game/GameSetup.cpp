@@ -44,6 +44,7 @@ CR_REG_METADATA(CGameSetup, (
 	CR_IGNORED(dsModHash),
 	CR_IGNORED(fixedRNGSeed),
 	CR_IGNORED(fixedUnsyncedRNGSeed),
+	CR_IGNORED(startFrame),
 
 	CR_IGNORED(gameStartDelay),
 	CR_IGNORED(waitForReady),
@@ -201,6 +202,7 @@ void CGameSetup::ResetState()
 	std::memset(dsModHash, 0, sizeof(dsModHash));
 	fixedRNGSeed = 0;
 	fixedUnsyncedRNGSeed = 0;
+	startFrame = 0;
 
 	gameStartDelay = 0;
 	waitForReady = false;
@@ -631,6 +633,8 @@ bool CGameSetup::Init(const std::string& buf)
 
 	file.GetTDef(fixedRNGSeed, unsigned(0), "GAME\\FixedRNGSeed"); // 0 means use random seed
 	file.GetTDef(fixedUnsyncedRNGSeed, unsigned(0), "GAME\\FixedUnsyncedRNGSeed");
+	file.GetTDef(startFrame, 0, "GAME\\StartFrame");
+	startFrame = std::max(startFrame, 0);
 	gameID      = file.SGetValueDef("",  "GAME\\GameID");
 	modName     = file.SGetValueDef("",  "GAME\\Gametype");
 	mapName     = file.SGetValueDef("",  "GAME\\MapName");

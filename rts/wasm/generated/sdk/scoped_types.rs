@@ -2875,6 +2875,16 @@ pub mod shared {
     pub struct SetUnitCollisionVolumeDataResult {
         pub success: bool,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct SetUnitCommandTagsQuery {
+        pub unit_id: i32,
+        pub tags: Vec<i32>,
+        pub next_tag: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetUnitCommandTagsResult {
+        pub success: bool,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetUnitCostsQuery {
         pub unit_id: i32,
@@ -3952,6 +3962,7 @@ pub mod shared {
         pub unit_weapon_fire_zero_based: u32,
         pub unit_weapon_hold_fire_zero_based: u32,
         pub set_unit_weapon_damages_zero_based: u32,
+        pub set_unit_command_tags: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct UnitCostOverrides {
@@ -6191,6 +6202,14 @@ pub mod units_commands {
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetUnitCurrentCommandResult {
         pub command: Option<CommandFFI>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetUnitNextCommandTagQuery {
+        pub unit_id: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetUnitNextCommandTagResult {
+        pub tag: i32,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GiveOrderArrayToUnitMapQuery {
@@ -9846,10 +9865,11 @@ pub mod synced_ctrl {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -14101,6 +14121,15 @@ pub mod system_control {
         pub success: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetStartScriptQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetStartScriptResult {
+        pub start_script: String,
+        pub available: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetVideoCapturingModeQuery {
         pub unused: u8,
     }
@@ -14242,6 +14271,11 @@ pub mod system_control {
     pub struct GetReplayRecordingFilePathValue {
         pub path: String,
         pub success: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetStartScriptValue {
+        pub start_script: String,
+        pub available: bool,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetWindowDisplayModeValue {
@@ -15723,6 +15757,14 @@ pub mod vfs {
     pub struct GameDataReadResult {
         pub data: Vec<u8>,
     }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GameDataWriteDoneQuery {
+        pub write: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GameDataWriteDoneResult {
+        pub done: bool,
+    }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GameDataWriteQuery {
         pub path: Vec<u8>,
@@ -15731,6 +15773,15 @@ pub mod vfs {
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GameDataWriteResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GameDataWriteStartQuery {
+        pub path: Vec<u8>,
+        pub data: Vec<u8>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GameDataWriteStartResult {
+        pub write: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GameOutputCloseQuery {
@@ -16427,10 +16478,11 @@ pub mod team_control {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -16586,10 +16638,11 @@ pub mod unit_control {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -16745,10 +16798,11 @@ pub mod feature_control {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -16904,10 +16958,11 @@ pub mod terrain_control {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -17063,10 +17118,11 @@ pub mod projectile_control {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -17222,10 +17278,11 @@ pub mod effects_control {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -17386,10 +17443,11 @@ pub mod game_config {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -17546,10 +17604,11 @@ pub mod cob_script {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -17711,10 +17770,11 @@ pub mod unit_script {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,
@@ -17876,10 +17936,11 @@ pub mod synced_random {
         SetUnitBuildSpeedQuery, SetUnitBuildSpeedResult, SetUnitBuildeeRadiusQuery,
         SetUnitBuildeeRadiusResult, SetUnitCloakQuery, SetUnitCloakResult,
         SetUnitCollisionVolumeDataQuery, SetUnitCollisionVolumeDataResult,
-        SetUnitCostsQuery, SetUnitCostsResult, SetUnitCrashingQuery,
-        SetUnitCrashingResult, SetUnitDirectionQuery, SetUnitDirectionResult,
-        SetUnitExperienceQuery, SetUnitExperienceResult, SetUnitFlankingQuery,
-        SetUnitFlankingResult, SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
+        SetUnitCommandTagsQuery, SetUnitCommandTagsResult, SetUnitCostsQuery,
+        SetUnitCostsResult, SetUnitCrashingQuery, SetUnitCrashingResult,
+        SetUnitDirectionQuery, SetUnitDirectionResult, SetUnitExperienceQuery,
+        SetUnitExperienceResult, SetUnitFlankingQuery, SetUnitFlankingResult,
+        SetUnitHarvestStorageQuery, SetUnitHarvestStorageResult,
         SetUnitHeadingAndUpDirQuery, SetUnitHeadingAndUpDirResult, SetUnitHeadingQuery,
         SetUnitHeadingResult, SetUnitHealthQuery, SetUnitHealthResult,
         SetUnitLandGoalQuery, SetUnitLandGoalResult, SetUnitLeavesGhostOptions,

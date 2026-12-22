@@ -2393,8 +2393,13 @@ bool CGame::StartPlaying()
 
 	teamHandler.SetDefaultStartPositions(gameSetup);
 
-	if (saveFileHandler == nullptr)
+	if (saveFileHandler == nullptr) {
+		// CGameServer::StartGame does the same; the next frame is the setup's first
+		if (gameSetup->startFrame > 0)
+			gs->frameNum = gameSetup->startFrame - 1;
+
 		eventHandler.GameStart();
+	}
 
 	return ShouldStartOverlap();
 }

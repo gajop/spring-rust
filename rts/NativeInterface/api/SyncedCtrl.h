@@ -684,6 +684,19 @@ struct SetUnitNanoPiecesQuery {
 };
 struct SetUnitNanoPiecesResult { const Error* error; bool success; };
 
+// The tags of the commands in a unit's queue, first to last, as GetUnitCommands gives them.
+// A game that rebuilds a match from its own saved state gives the orders again and then their
+// tags, so what it keeps about an order by its tag still holds. Refused, and nothing changed,
+// unless there is one tag a command, each from 1 to 16777215 and no two the same. `nextTag` is
+// the tag of the next command given (GetUnitNextCommandTag), 0 for the one after the highest.
+struct SetUnitCommandTagsQuery {
+	int32_t unitID;
+	const int32_t* tags;
+	uint32_t count;
+	int32_t nextTag;
+};
+struct SetUnitCommandTagsResult { const Error* error; bool success; };
+
 struct UnitControlApi {
 	void (*CreateUnit)(const CreateUnitQuery* query, CreateUnitResult* result);
 	void (*DestroyUnit)(const DestroyUnitQuery* query, DestroyUnitResult* result);
@@ -778,6 +791,7 @@ struct UnitControlApi {
 	void (*UnitWeaponFireZeroBased)(const UnitWeaponFireZeroBasedQuery* query, UnitWeaponFireZeroBasedResult* result);
 	void (*UnitWeaponHoldFireZeroBased)(const UnitWeaponHoldFireZeroBasedQuery* query, UnitWeaponHoldFireZeroBasedResult* result);
 	void (*SetUnitWeaponDamagesZeroBased)(const SetUnitWeaponDamagesZeroBasedQuery* query, SetUnitWeaponDamagesZeroBasedResult* result);
+	void (*SetUnitCommandTags)(const SetUnitCommandTagsQuery* query, SetUnitCommandTagsResult* result);
 };
 
 // ============================================================================

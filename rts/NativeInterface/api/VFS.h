@@ -236,6 +236,20 @@ struct LoadFileRangeResult { const Error* error; RECOIL_WASM_BYTES const uint8_t
 struct GameDataWriteQuery { RECOIL_WASM_BYTES const char* path; uint32_t pathSize; RECOIL_WASM_BYTES const uint8_t* data; uint32_t size; };
 struct GameDataWriteResult { const Error* error; bool success; };
 
+// GameDataWrite without waiting for the disk: the bytes are copied, and written
+// on a thread of the engine's under the same rules, in the order started. `write`
+// names it for GameDataWriteDone. What is refused here (the path, the size, too
+// much still to be written) is not started. The other GameData calls wait for
+// writes still going, so they see them; so does the engine before it exits.
+struct GameDataWriteStartQuery { RECOIL_WASM_BYTES const char* path; uint32_t pathSize; RECOIL_WASM_BYTES const uint8_t* data; uint32_t size; };
+struct GameDataWriteStartResult { const Error* error; uint32_t write; };
+
+// Whether a started write is over. Its outcome is given once, as GameDataWrite
+// gives it: an error, or none when the file is on the disk. Asked again, or of a
+// write never started, NotFound.
+struct GameDataWriteDoneQuery { uint32_t write; };
+struct GameDataWriteDoneResult { const Error* error; bool done; };
+
 // A missing file is the NotFound error.
 struct GameDataReadQuery { RECOIL_WASM_BYTES const char* path; uint32_t pathSize; };
 struct GameDataReadResult { const Error* error; RECOIL_WASM_BYTES const uint8_t* data; uint32_t size; };
@@ -341,6 +355,8 @@ struct VFSApi {
 	void (*GameOutputClose)(const GameOutputCloseQuery* query, GameOutputCloseResult* result);
 	// NEW (no Lua equivalent; unitsync's lpOpenFile/lpRootTable read the same) — see ReadLuaTableQuery above.
 	void (*ReadLuaTable)(const ReadLuaTableQuery* query, ReadLuaTableResult* result);
+	void (*GameDataWriteStart)(const GameDataWriteStartQuery* query, GameDataWriteStartResult* result);
+	void (*GameDataWriteDone)(const GameDataWriteDoneQuery* query, GameDataWriteDoneResult* result);
 };
 
 extern const VFSApi VFS_API;
