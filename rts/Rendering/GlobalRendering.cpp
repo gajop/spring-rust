@@ -468,6 +468,7 @@ SDL_Window* CGlobalRendering::CreateSDLWindow(const char* title) const
 
 	if (newWindow == nullptr) {
 		auto buf = fmt::sprintf("[GR::%s] could not create SDL-window\n", __func__);
+		BootScreen::Kill(); // or it would cover the message
 		handleerror(nullptr, buf.c_str(), "ERROR", MBF_OK | MBF_EXCL);
 		return nullptr;
 	}
@@ -641,6 +642,7 @@ void CGlobalRendering::MakeCurrentContext(bool clear) const {
 
 
 void CGlobalRendering::DestroyWindowAndContext() {
+	BootScreen::Kill();
 	if (!sdlWindow)
 		return;
 
@@ -657,7 +659,6 @@ void CGlobalRendering::DestroyWindowAndContext() {
 	#endif
 	swapFenceNext = 0;
 	offscreenSurface = -1;
-	BootScreen::Kill();
 	SDL_GL_MakeCurrent(sdlWindow, nullptr);
 	SDL_DestroyWindow(sdlWindow);
 

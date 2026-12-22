@@ -241,8 +241,10 @@ bool CPreGame::Draw()
 	}
 
 	// A local game connects at once: the boot screen stays until its loading screen is drawn.
-	if (BootScreen::Active() && clientSetup->isHost)
+	if (BootScreen::Active() && clientSetup->isHost) {
+		spring_sleep(spring_msecs(2)); // no frame, so no vsync holds the main loop back
 		return false;
+	}
 
 	ClearScreen();
 

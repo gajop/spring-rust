@@ -86,6 +86,7 @@ namespace {
 		void (*glXSwapBuffers)(Display*, unsigned long) = nullptr;
 		void (*glXDestroyContext)(Display*, void*) = nullptr;
 		const char* (*glXGetClientString)(Display*, int) = nullptr;
+		void (*glXSwapInterval)(Display*, unsigned long, int) = nullptr; // optional
 
 		bool LoadWindowSystem()
 		{
@@ -102,6 +103,7 @@ namespace {
 				!find(glXGetClientString, "glXGetClientString"))
 				return false;
 			glXCreateContextAttribs = reinterpret_cast<decltype(glXCreateContextAttribs)>(glXGetProcAddress("glXCreateContextAttribsARB"));
+			glXSwapInterval = reinterpret_cast<decltype(glXSwapInterval)>(glXGetProcAddress("glXSwapIntervalEXT"));
 			return glXCreateContextAttribs != nullptr;
 		}
 
@@ -167,6 +169,7 @@ void main() {
 		std::atomic<bool> drawn{false}; // a frame of this showing is on screen
 		std::atomic<bool> fade{false}; // to the frame in `cover`
 		std::atomic<bool> faded{false}; // and it is all that shows
+		std::atomic<bool> failed{false}; // nothing to show, now or later
 		bool usable = false, active = false, ending = false; // main thread only
 
 		// A frame of the engine's window, bottom row first; empty for darkness. The thread reads
@@ -180,7 +183,8 @@ void main() {
 
 		// The thread's own, kept from one showing to the next: nothing here is shared with SDL
 		// or the engine's context.
-		Display* display = nullptr;
+		std::atomic<Display*> display{nullptr}; // read by OnXError on any thread
+		std::atomic<bool> xError{false};
 		void* config = nullptr;
 		XVisualInfo* visual = nullptr;
 		Colormap colours = 0;
@@ -193,8 +197,34 @@ void main() {
 		int pictureX = 0, pictureY = 0;
 
 		// where the time to the first picture went, for the log
-		spring_time asked, mapped, ready, uploaded;
+		spring_time mapped, ready, uploaded;
+
+		// An exit that skips Kill: a running thread left in it would abort the process.
+		~Screen()
+		{
+			stop = true;
+			if (thread.joinable())
+				thread.join();
+		}
 	} screen;
+
+	XErrorHandler otherErrors = nullptr;
+
+	// Xlib's own handler ends the process. An error here only costs the picture.
+	int OnXError(Display* display, XErrorEvent* event)
+	{
+		if (display != screen.display)
+			return (otherErrors != nullptr) ? otherErrors(display, event) : 0;
+		screen.xError = true;
+		return 0;
+	}
+
+	// Whether everything asked of the display so far went well.
+	bool Sound()
+	{
+		XSync(screen.display, False);
+		return !screen.xError;
+	}
 
 	std::string ReadFile(const std::string& name)
 	{
@@ -283,7 +313,7 @@ void main() {
 			return false;
 		constexpr int WANTED[] = {0x8012 /*X_RENDERABLE*/, 1, 5 /*DOUBLEBUFFER*/, 1, 8, 8, 9, 8, 10, 8, 0};
 		int count = 0;
-		void** configs = screen.gl.glXChooseFBConfig(screen.display, DefaultScreen(screen.display), WANTED, &count);
+		void** configs = screen.gl.glXChooseFBConfig(screen.display, DefaultScreen(screen.display.load()), WANTED, &count);
 		if (configs == nullptr || count == 0)
 			return false;
 		// one without alpha: a compositor would show the desktop through it
@@ -299,15 +329,15 @@ void main() {
 		XFree(configs);
 		if (screen.visual == nullptr)
 			return false;
-		screen.colours = XCreateColormap(screen.display, DefaultRootWindow(screen.display), screen.visual->visual, AllocNone);
+		screen.colours = XCreateColormap(screen.display, DefaultRootWindow(screen.display.load()), screen.visual->visual, AllocNone);
 		return true;
 	}
 
 	// The monitor a full-screen game opens on: the one its window position is on, else the first.
 	void FillMonitor()
 	{
-		screen.width = DisplayWidth(screen.display, DefaultScreen(screen.display));
-		screen.height = DisplayHeight(screen.display, DefaultScreen(screen.display));
+		screen.width = DisplayWidth(screen.display.load(), DefaultScreen(screen.display.load()));
+		screen.height = DisplayHeight(screen.display.load(), DefaultScreen(screen.display.load()));
 
 		// XRRMonitorInfo; the library comes with SDL, the engine does not link it
 		struct Monitor {
@@ -324,7 +354,7 @@ void main() {
 		if (get == nullptr || release == nullptr)
 			return;
 		int count = 0;
-		Monitor* monitors = get(screen.display, DefaultRootWindow(screen.display), True, &count);
+		Monitor* monitors = get(screen.display, DefaultRootWindow(screen.display.load()), True, &count);
 		int best = 0;
 		for (int i = 0; i < count; i++) {
 			const auto& m = monitors[i];
@@ -372,7 +402,7 @@ void main() {
 		attributes.background_pixel = NIGHT;
 		attributes.border_pixel = 0;
 		attributes.colormap = screen.colours;
-		screen.window = XCreateWindow(screen.display, (parent != 0) ? parent : DefaultRootWindow(screen.display),
+		screen.window = XCreateWindow(screen.display, (parent != 0) ? parent : DefaultRootWindow(screen.display.load()),
 			(parent != 0) ? 0 : screen.x, (parent != 0) ? 0 : screen.y, screen.width, screen.height, 0,
 			screen.visual->depth, InputOutput, screen.visual->visual,
 			CWOverrideRedirect | ((parent != 0) ? CWBackPixmap : CWBackPixel) | CWBorderPixel | CWColormap, &attributes);
@@ -380,11 +410,11 @@ void main() {
 		XSync(screen.display, False);
 	}
 
-	void UploadCover()
+	// Darkness without a cover; also to let go of the last one's video memory.
+	void UploadCover(bool dark)
 	{
 		constexpr std::uint32_t DARK = 0xff0a0402; // NIGHT, as RGBA bytes
 		const Api& gl = screen.gl;
-		const bool dark = screen.cover.empty();
 		gl.glActiveTexture_(GL_TEXTURE1);
 		gl.glTexImage2D_(GL_TEXTURE_2D, 0, GL_RGBA8, dark ? 1 : screen.coverX, dark ? 1 : screen.coverY, 0,
 			GL_RGBA, GL_UNSIGNED_BYTE, dark ? &DARK : screen.cover.data());
@@ -463,8 +493,11 @@ void main() {
 			return screen.program != 0 && screen.gl.glXMakeCurrent(screen.display, screen.window, screen.context) != 0;
 		constexpr int VERSION[] = {0x2091, 3, 0x2092, 3, 0x9126 /*profile*/, 1 /*core*/, 0};
 		screen.context = screen.gl.glXCreateContextAttribs(screen.display, screen.config, nullptr, True, VERSION);
-		if (screen.context == nullptr || screen.gl.glXMakeCurrent(screen.display, screen.window, screen.context) == 0)
+		if (!Sound() || screen.context == nullptr || screen.gl.glXMakeCurrent(screen.display, screen.window, screen.context) == 0)
 			return false;
+		// The loop paces itself, and the main thread must never wait here for a hidden window's vsync.
+		if (screen.gl.glXSwapInterval != nullptr)
+			screen.gl.glXSwapInterval(screen.display, screen.window, 0);
 		screen.ready = spring_gettime();
 		return screen.gl.Load() && MakeProgram();
 	}
@@ -488,16 +521,17 @@ void main() {
 		if (drawing) {
 			OpenWindow(parent);
 			screen.mapped = spring_gettime();
-			drawing = MakeCurrent();
+			drawing = Sound() && MakeCurrent() && Sound();
 		}
 		if (!drawing) {
 			LOG("[BootScreen] none: no GLX window of its own here");
+			screen.failed = true;
 			Settle();
 		}
 
 		const Api& gl = screen.gl;
 		if (drawing)
-			UploadCover();
+			UploadCover(screen.cover.empty());
 		const spring_time shown = spring_gettime();
 		spring_time fading;
 		bool leaving = false;
@@ -505,6 +539,12 @@ void main() {
 		float longest = 0.0f;
 		unsigned frames = 0;
 		while (drawing && !screen.stop.load(std::memory_order_relaxed)) {
+			if (screen.xError) {
+				LOG_L(L_WARNING, "[BootScreen] ended by an error from the display");
+				screen.failed = true;
+				Settle();
+				break;
+			}
 			if (const Window now = screen.parent; now != parent) {
 				parent = now;
 				XReparentWindow(screen.display, screen.window, parent, 0, 0);
@@ -517,7 +557,7 @@ void main() {
 			float covered = 1.0f - std::min((at - shown).toSecsf() / FADE_IN, 1.0f);
 			if (covered <= 0.0f && !leaving && screen.fade.load(std::memory_order_acquire)) {
 				leaving = true;
-				UploadCover();
+				UploadCover(screen.cover.empty());
 				fading = spring_gettime();
 			}
 			if (leaving)
@@ -548,6 +588,9 @@ void main() {
 			std::this_thread::sleep_for(FRAME_INTERVAL);
 		}
 
+		if (drawing && screen.coverTexture != 0) {
+			UploadCover(true);
+		}
 		if (screen.context != nullptr)
 			gl.glXMakeCurrent(screen.display, 0, nullptr);
 		if (screen.window != 0) {
@@ -562,16 +605,18 @@ void main() {
 	}
 
 	// Main thread: at once, whatever it shows.
-	void Close()
+	void Close(std::vector<std::uint32_t>* keep = nullptr)
 	{
 		if (!screen.thread.joinable())
 			return;
 		screen.stop = true;
 		screen.thread.join();
 		screen.active = screen.ending = false;
+		if (keep != nullptr)
+			*keep = std::move(screen.cover);
 		screen.cover = {};
-		// Nothing to draw with here: do not try again at every match.
-		screen.usable = (screen.program != 0);
+		// do not try again at every match
+		screen.usable = !screen.failed;
 	}
 }
 
@@ -588,6 +633,10 @@ namespace BootScreen {
 		const char* driver = std::getenv("SDL_VIDEODRIVER");
 		if (std::getenv("DISPLAY") == nullptr || (driver != nullptr && driver[0] != 0 && std::strcmp(driver, "x11") != 0))
 			return;
+		// Before the first Xlib call of any thread; libX11 before 1.8 needs it.
+		if (XInitThreads() == 0)
+			return;
+		otherErrors = XSetErrorHandler(OnXError);
 		screen.x = configHandler->GetInt("WindowPosX");
 		screen.y = configHandler->GetInt("WindowPosY");
 		if (!configHandler->GetBool("Fullscreen")) {
@@ -626,18 +675,22 @@ namespace BootScreen {
 	{
 		if (!screen.usable || screen.active)
 			return;
-		// From what the window shows, unless that is the end of the last showing.
-		screen.cover.clear();
-		if (screen.ending)
-			Close();
-		else if (screen.engineWindow != nullptr)
+		// From what the window shows: at the end of the last showing, the frame it fades to.
+		if (screen.ending) {
+			std::vector<std::uint32_t> last;
+			Close(&last);
+			if (!screen.usable)
+				return;
+			screen.cover = std::move(last);
+		} else if (screen.engineWindow != nullptr) {
 			Capture(GL_FRONT);
+		}
 		screen.active = true;
 		screen.stop = screen.drawn = screen.fade = screen.faded = false;
 		screen.thread = std::thread(Run);
 	}
 
-	bool Active() { return screen.active; }
+	bool Active() { return screen.active && !screen.failed; }
 
 	void Finish()
 	{
@@ -656,7 +709,7 @@ namespace BootScreen {
 
 	void Retire()
 	{
-		if (screen.ending && screen.faded)
+		if (screen.failed || (screen.ending && screen.faded))
 			Close();
 	}
 

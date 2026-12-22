@@ -28,6 +28,8 @@ void ShowSplashScreen(
 			Watchdog::ClearTimer(WDT_MAIN);
 			spring_sleep(spring_msecs(2));
 		}
+		// what was pressed at the picture is not meant for what comes after it
+		SDL_FlushEvents(SDL_KEYDOWN, SDL_MOUSEWHEEL);
 		return;
 	}
 

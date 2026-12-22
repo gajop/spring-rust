@@ -264,8 +264,10 @@ bool SpringApp::Init()
 	CGlobalRendering::InitStatic();
 	globalRendering->SetFullScreen(FLAGS_window, FLAGS_fullscreen);
 
-	if (!InitPlatformLibs())
+	if (!InitPlatformLibs()) {
+		BootScreen::Kill();
 		return false;
+	}
 
 	good_fpu_control_registers(__func__);
 
@@ -805,7 +807,9 @@ void SpringApp::Reload(const std::string script)
 		ClientSetup next;
 		try {
 			next.LoadFromStartScript(script);
-			if (next.isHost && !next.behindMenu)
+			// a demo or a save is hosted here too, whatever its script says
+			const bool hosted = next.isHost || !next.demoFile.empty() || !next.saveFile.empty();
+			if (hosted && !next.behindMenu)
 				BootScreen::Show();
 		} catch (const content_error&) {
 			// RunScript reports it
