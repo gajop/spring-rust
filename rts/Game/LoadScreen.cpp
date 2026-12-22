@@ -4,7 +4,6 @@
 #include <functional>
 #include <utility>
 
-#include "Rendering/BootScreen.h"
 #include "Rendering/GL/myGL.h"
 #include "LoadScreen.h"
 #include "Game.h"
@@ -502,7 +501,6 @@ bool CLoadScreen::Draw()
 		lastDrawTime = now;
 	}
 	drawing = true;
-	const bool booting = BootScreen::Active();
 	if (draws++ == 0)
 		firstDrawTime = spring_gettime();
 
@@ -531,9 +529,6 @@ bool CLoadScreen::Draw()
 		globalRendering->SwapBuffers(true, false);
 
 	drawing = false;
-	// The first frame ended the boot screen unseen: the next must not wait for a loading step.
-	if (booting && !BootScreen::Active())
-		return Draw();
 	return true;
 }
 

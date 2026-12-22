@@ -26,12 +26,17 @@ namespace BootScreen {
 	void Attach(SDL_Window* window);
 	/// Whether Show has something to show.
 	bool Available();
-	/// Shows it again, over whatever the window shows.
+	/// Shows it again, faded in over whatever the window shows. Main thread, with the GL context.
 	void Show();
+	/// Shown, and nothing else is ready yet.
 	bool Active();
-	/// Ends it. What it covered was not kept by the display: the next frame is the first shown.
+	/// The window's back buffer holds the first frame to show instead: fades to that. The engine
+	/// draws on underneath meanwhile.
 	void Finish();
-	/// Before the window goes.
+	/// Right before each swap: takes the window away once the fade is over. Not earlier: what it
+	/// covered was not kept by the display, so only a new frame can take its place.
+	void Retire();
+	/// Before the engine's window goes.
 	void Kill();
 }
 

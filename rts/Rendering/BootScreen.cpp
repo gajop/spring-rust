@@ -16,6 +16,7 @@ namespace BootScreen {
 	void Show() {}
 	bool Active() { return false; }
 	void Finish() {}
+	void Retire() {}
 	void Kill() {}
 }
 
@@ -53,6 +54,7 @@ namespace {
 	constexpr auto FIRST_PICTURE_LIMIT = std::chrono::milliseconds(300);
 	constexpr unsigned long NIGHT = 0x02040a; // the window before its first picture
 	constexpr auto FRAME_INTERVAL = std::chrono::milliseconds(12);
+	constexpr float FADE_IN = 0.35f, FADE_OUT = 0.45f; // seconds
 
 	// The engine's GL entry points are loaded with its own context, after this one draws.
 	#define BOOT_GL(X) \
@@ -67,7 +69,8 @@ namespace {
 		X(PFNGLGENTEXTURESPROC, glGenTextures) X(PFNGLBINDTEXTUREPROC, glBindTexture) \
 		X(PFNGLTEXPARAMETERIPROC, glTexParameteri) X(PFNGLCOMPRESSEDTEXIMAGE2DPROC, glCompressedTexImage2D) \
 		X(PFNGLVIEWPORTPROC, glViewport) X(PFNGLDRAWARRAYSPROC, glDrawArrays) \
-		X(PFNGLGETERRORPROC, glGetError) X(PFNGLFINISHPROC, glFinish)
+		X(PFNGLACTIVETEXTUREPROC, glActiveTexture) X(PFNGLTEXIMAGE2DPROC, glTexImage2D) \
+		X(PFNGLUNIFORM1IPROC, glUniform1i) X(PFNGLGETERRORPROC, glGetError) X(PFNGLFINISHPROC, glFinish)
 
 	struct Api {
 		#define DECLARE(type, name) type name##_ = nullptr;
@@ -121,7 +124,7 @@ void main() {
 	// What a game's boot.glsl can use. `picture` fills the window and keeps its shape; the point
 	// is in the window, 0..1 from its top left.
 	const char* const HEADER = R"(#version 330
-uniform float u_time;          // seconds since the engine started
+uniform float u_time;          // seconds since this showing began
 uniform vec2 u_size;           // the window, pixels
 uniform vec2 u_picture_size;   // 0 without a picture
 uniform sampler2D u_picture;
@@ -133,7 +136,18 @@ vec4 picture(vec2 at) {
 	vec2 fill = (window > image) ? vec2(1.0, image / window) : vec2(window / image, 1.0);
 	return texture(u_picture, (at - 0.5) * fill + 0.5);
 }
+#define main game_main
 #line 1
+)";
+	// The fades: what was on the window before, or what comes after, over the game's picture.
+	const char* const FOOTER = R"(
+#undef main
+uniform sampler2D u_cover;
+uniform float u_covered;
+void main() {
+	game_main();
+	finalColor = vec4(mix(finalColor.rgb, texture(u_cover, gl_FragCoord.xy / u_size).rgb, u_covered), 1.0);
+}
 )";
 	const char* const PLAIN = R"(
 void main() {
@@ -148,8 +162,17 @@ void main() {
 
 		std::thread thread;
 		std::atomic<Window> parent{0}; // the engine's window, once it exists
+		SDL_Window* engineWindow = nullptr; // the same, for the main thread
 		std::atomic<bool> stop{false};
-		bool usable = false, active = false; // main thread only
+		std::atomic<bool> drawn{false}; // a frame of this showing is on screen
+		std::atomic<bool> fade{false}; // to the frame in `cover`
+		std::atomic<bool> faded{false}; // and it is all that shows
+		bool usable = false, active = false, ending = false; // main thread only
+
+		// A frame of the engine's window, bottom row first; empty for darkness. The thread reads
+		// it as it starts and once `fade` is set, the main thread writes it before either.
+		std::vector<std::uint32_t> cover;
+		int coverX = 0, coverY = 0;
 
 		std::mutex mutex;
 		std::condition_variable changed;
@@ -165,7 +188,8 @@ void main() {
 		void* context = nullptr;
 		Api gl;
 		GLuint program = 0;
-		GLint time = -1, size = -1, pictureSize = -1;
+		GLuint coverTexture = 0;
+		GLint time = -1, size = -1, pictureSize = -1, covered = -1;
 		int pictureX = 0, pictureY = 0;
 
 		// where the time to the first picture went, for the log
@@ -224,7 +248,7 @@ void main() {
 	GLuint Program(const std::string& body)
 	{
 		const Api& gl = screen.gl;
-		const std::string fragment = HEADER + body;
+		const std::string fragment = HEADER + body + FOOTER;
 		const GLuint program = gl.glCreateProgram_();
 		GLuint last = 0;
 		for (const auto& [kind, text]: {std::pair{GL_VERTEX_SHADER, VERTEX}, std::pair{GL_FRAGMENT_SHADER, fragment.c_str()}}) {
@@ -343,15 +367,61 @@ void main() {
 			FillMonitor();
 		XSetWindowAttributes attributes = {};
 		attributes.override_redirect = True;
+		// Inside the engine's window it opens showing what is there, until its first frame.
+		attributes.background_pixmap = None;
 		attributes.background_pixel = NIGHT;
 		attributes.border_pixel = 0;
 		attributes.colormap = screen.colours;
 		screen.window = XCreateWindow(screen.display, (parent != 0) ? parent : DefaultRootWindow(screen.display),
 			(parent != 0) ? 0 : screen.x, (parent != 0) ? 0 : screen.y, screen.width, screen.height, 0,
 			screen.visual->depth, InputOutput, screen.visual->visual,
-			CWOverrideRedirect | CWBackPixel | CWBorderPixel | CWColormap, &attributes);
+			CWOverrideRedirect | ((parent != 0) ? CWBackPixmap : CWBackPixel) | CWBorderPixel | CWColormap, &attributes);
 		XMapRaised(screen.display, screen.window);
 		XSync(screen.display, False);
+	}
+
+	void UploadCover()
+	{
+		constexpr std::uint32_t DARK = 0xff0a0402; // NIGHT, as RGBA bytes
+		const Api& gl = screen.gl;
+		const bool dark = screen.cover.empty();
+		gl.glActiveTexture_(GL_TEXTURE1);
+		gl.glTexImage2D_(GL_TEXTURE_2D, 0, GL_RGBA8, dark ? 1 : screen.coverX, dark ? 1 : screen.coverY, 0,
+			GL_RGBA, GL_UNSIGNED_BYTE, dark ? &DARK : screen.cover.data());
+		gl.glActiveTexture_(GL_TEXTURE0);
+	}
+
+	// Main thread, the engine's context: what is in the window's front or back buffer.
+	void Capture(GLenum buffer)
+	{
+		GLint framebuffer = 0, packBuffer = 0, readBuffer = 0, alignment = 4, rowLength = 0;
+		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &framebuffer);
+		glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &packBuffer);
+		glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+		glGetIntegerv(GL_PACK_ROW_LENGTH, &rowLength);
+
+		screen.cover.clear();
+		int x = 0, y = 0;
+		SDL_GL_GetDrawableSize(screen.engineWindow, &x, &y);
+		if (x <= 0 || y <= 0)
+			return;
+		screen.cover.resize(size_t(x) * y);
+		screen.coverX = x;
+		screen.coverY = y;
+
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+		glGetIntegerv(GL_READ_BUFFER, &readBuffer);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+		glPixelStorei(GL_PACK_ALIGNMENT, 4);
+		glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+		glReadBuffer(buffer);
+		glReadPixels(0, 0, x, y, GL_RGBA, GL_UNSIGNED_BYTE, screen.cover.data());
+
+		glReadBuffer(readBuffer);
+		glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+		glPixelStorei(GL_PACK_ROW_LENGTH, rowLength);
+		glBindBuffer(GL_PIXEL_PACK_BUFFER, packBuffer);
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, framebuffer);
 	}
 
 	bool MakeProgram()
@@ -372,7 +442,18 @@ void main() {
 		screen.time = gl.glGetUniformLocation_(screen.program, "u_time");
 		screen.size = gl.glGetUniformLocation_(screen.program, "u_size");
 		screen.pictureSize = gl.glGetUniformLocation_(screen.program, "u_picture_size");
+		screen.covered = gl.glGetUniformLocation_(screen.program, "u_covered");
 		gl.glUseProgram_(screen.program);
+		gl.glUniform1i_(gl.glGetUniformLocation_(screen.program, "u_cover"), 1);
+		gl.glActiveTexture_(GL_TEXTURE1);
+		gl.glGenTextures_(1, &screen.coverTexture);
+		gl.glBindTexture_(GL_TEXTURE_2D, screen.coverTexture);
+		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		gl.glActiveTexture_(GL_TEXTURE0);
 		return true;
 	}
 
@@ -415,6 +496,11 @@ void main() {
 		}
 
 		const Api& gl = screen.gl;
+		if (drawing)
+			UploadCover();
+		const spring_time shown = spring_gettime();
+		spring_time fading;
+		bool leaving = false;
 		spring_time last = begun;
 		float longest = 0.0f;
 		unsigned frames = 0;
@@ -426,8 +512,19 @@ void main() {
 			}
 			if (parent != 0)
 				FollowParent(parent);
+			const spring_time at = spring_gettime();
+			// In to the end first: the fade out starts from the whole picture.
+			float covered = 1.0f - std::min((at - shown).toSecsf() / FADE_IN, 1.0f);
+			if (covered <= 0.0f && !leaving && screen.fade.load(std::memory_order_acquire)) {
+				leaving = true;
+				UploadCover();
+				fading = spring_gettime();
+			}
+			if (leaving)
+				covered = std::clamp((at - fading).toSecsf() / FADE_OUT, 0.0f, 1.0f);
 			gl.glViewport_(0, 0, screen.width, screen.height);
-			gl.glUniform1f_(screen.time, spring_gettime().toSecsf());
+			gl.glUniform1f_(screen.time, (at - shown).toSecsf());
+			gl.glUniform1f_(screen.covered, covered * covered * (3.0f - 2.0f * covered));
 			gl.glUniform2f_(screen.size, screen.width, screen.height);
 			gl.glUniform2f_(screen.pictureSize, screen.pictureX, screen.pictureY);
 			gl.glDrawArrays_(GL_TRIANGLES, 0, 3);
@@ -444,6 +541,9 @@ void main() {
 			} else {
 				LOG("[BootScreen] shown %.0f ms after it was asked for", (now - begun).toMilliSecsf());
 			}
+			screen.drawn = true;
+			if (leaving && covered >= 1.0f)
+				screen.faded = true;
 			last = now;
 			std::this_thread::sleep_for(FRAME_INTERVAL);
 		}
@@ -459,6 +559,19 @@ void main() {
 			LOG("[BootScreen] shown for %.0f ms: %u frames, longest gap %.0f ms",
 				(spring_gettime() - begun).toMilliSecsf(), frames, longest);
 		}
+	}
+
+	// Main thread: at once, whatever it shows.
+	void Close()
+	{
+		if (!screen.thread.joinable())
+			return;
+		screen.stop = true;
+		screen.thread.join();
+		screen.active = screen.ending = false;
+		screen.cover = {};
+		// Nothing to draw with here: do not try again at every match.
+		screen.usable = (screen.program != 0);
 	}
 }
 
@@ -499,10 +612,12 @@ namespace BootScreen {
 			return;
 		SDL_SysWMinfo info;
 		SDL_VERSION(&info.version);
-		if (SDL_GetWindowWMInfo(window, &info) == SDL_TRUE && info.subsystem == SDL_SYSWM_X11)
+		if (SDL_GetWindowWMInfo(window, &info) == SDL_TRUE && info.subsystem == SDL_SYSWM_X11) {
+			screen.engineWindow = window;
 			screen.parent = info.info.x11.window;
-		else
+		} else {
 			Kill();
+		}
 	}
 
 	bool Available() { return screen.usable; }
@@ -511,8 +626,14 @@ namespace BootScreen {
 	{
 		if (!screen.usable || screen.active)
 			return;
+		// From what the window shows, unless that is the end of the last showing.
+		screen.cover.clear();
+		if (screen.ending)
+			Close();
+		else if (screen.engineWindow != nullptr)
+			Capture(GL_FRONT);
 		screen.active = true;
-		screen.stop = false;
+		screen.stop = screen.drawn = screen.fade = screen.faded = false;
 		screen.thread = std::thread(Run);
 	}
 
@@ -522,16 +643,26 @@ namespace BootScreen {
 	{
 		if (!screen.active)
 			return;
-		screen.stop = true;
-		screen.thread.join();
 		screen.active = false;
-		// Nothing to draw with here: do not try again at every match.
-		screen.usable = (screen.program != 0);
+		screen.ending = true;
+		if (!screen.drawn) {
+			Close();
+			return;
+		}
+		// Only the thread's start reads the cover otherwise, and it has drawn since.
+		Capture(GL_BACK);
+		screen.fade.store(true, std::memory_order_release);
+	}
+
+	void Retire()
+	{
+		if (screen.ending && screen.faded)
+			Close();
 	}
 
 	void Kill()
 	{
-		Finish();
+		Close();
 		if (screen.context != nullptr)
 			screen.gl.glXDestroyContext(screen.display, screen.context);
 		if (screen.display != nullptr)
@@ -541,6 +672,7 @@ namespace BootScreen {
 		screen.program = 0;
 		screen.usable = false;
 		screen.parent = 0;
+		screen.engineWindow = nullptr;
 	}
 }
 

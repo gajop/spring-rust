@@ -760,11 +760,10 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 			glClearErrors("GR", __func__, glDebugErrors);
 
 		if (BootScreen::Active()) {
-			// The first frame worth showing ends the boot screen. What was drawn under its window is
-			// lost: the next frame is the first one shown.
-			if (allowSwapBuffers)
-				BootScreen::Finish();
-			return;
+			if (!allowSwapBuffers)
+				return;
+			// the first frame worth showing
+			BootScreen::Finish();
 		}
 
 		if (!allowSwapBuffers && !forceSwapBuffers)
@@ -790,6 +789,7 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 		if (DrawClockTrace::Stamp())
 			StampDrawFrame(sdlWindow, drawFrame);
 
+		BootScreen::Retire();
 		SDL_GL_SwapWindow(sdlWindow);
 		#if !defined(HEADLESS)
 		if (offscreenSurface < 0) {
