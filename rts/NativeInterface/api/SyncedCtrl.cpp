@@ -3909,7 +3909,7 @@ static const UnitControlApi UNIT_CONTROL_API = {
 	.SetUnitWeaponStateZeroBased = ProfiledHostCall<NativeSetUnitWeaponStateZeroBased>(),
 	.UnitWeaponFireZeroBased = ProfiledHostCall<NativeUnitWeaponFireZeroBased>(),
 	.UnitWeaponHoldFireZeroBased = ProfiledHostCall<NativeUnitWeaponHoldFireZeroBased>(),
-	.SetUnitWeaponDamagesZeroBased = NativeSetUnitWeaponDamagesZeroBased
+	.SetUnitWeaponDamagesZeroBased = NativeSetUnitWeaponDamagesZeroBased,
 	.SetUnitCommandTags = ProfiledHostCall<NativeSetUnitCommandTags>(),
 };
 
