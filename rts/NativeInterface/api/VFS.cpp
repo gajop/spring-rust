@@ -918,12 +918,18 @@ static bool GameDataReadOnly() {
 	return !CLuaMenuController::GameBehindMenu() && gameSetup != nullptr && gameSetup->hostDemo;
 }
 
+CONFIG(int, GameDataMaxTotalMB).defaultValue(1024).minimumValue(1).description("Largest total of what a game keeps in its data directory (<write dir>/game-data/<gameDataId>/), saved matches among it, in MiB.");
+CONFIG(int, GameDataMaxFiles).defaultValue(4096).minimumValue(1).description("Most files a game's data directory (<write dir>/game-data/<gameDataId>/) may hold.");
+
 static GameData::Sandbox GameDataSandbox() {
+	GameData::TreeLimits limits;
+	limits.bytes = static_cast<std::uint64_t>(configHandler->GetInt("GameDataMaxTotalMB")) << 20;
+	limits.files = static_cast<std::size_t>(configHandler->GetInt("GameDataMaxFiles"));
 	// A launcher may keep game data where an update does not replace it. The environment is the
 	// launcher's: no module can set it.
 	const char* base = std::getenv("SPRING_GAME_DATA_BASE");
 	return GameData::Sandbox((base != nullptr && base[0] != '\0') ? std::string(base) : dataDirLocater.GetWriteDirPath(),
-		GameDataId(), GameDataReadOnly());
+		GameDataId(), GameDataReadOnly(), limits);
 }
 
 static GameData::BackgroundWrites& GameDataBackgroundWrites() {

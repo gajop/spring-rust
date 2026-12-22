@@ -34,12 +34,15 @@ namespace GameData {
 	/// Components of a path, the file included.
 	inline constexpr std::size_t MAX_DEPTH = 8;
 	inline constexpr std::size_t MAX_FILE_BYTES = 8 * 1024 * 1024;
-	/// The whole of one game's tree. Replacing a file counts only what it adds.
-	inline constexpr std::size_t MAX_FILES = 256;
-	inline constexpr std::size_t MAX_FOLDERS = 64;
-	inline constexpr std::uint64_t MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+	/// The whole of one game's tree. Replacing a file counts only what it adds. The host sets the
+	/// bounds from the player's settings (VFS.cpp); a module cannot change them.
+	struct TreeLimits {
+		std::size_t files = 4096;
+		std::size_t folders = 64;
+		std::uint64_t bytes = 1024ull * 1024 * 1024;
+	};
 	/// Names a listing returns at most.
-	inline constexpr std::size_t MAX_LIST = 256;
+	inline constexpr std::size_t MAX_LIST = 4096;
 	/// Changes (writes and deletes): a burst, then this many a second.
 	inline constexpr std::uint32_t CHANGE_BURST = 32;
 	inline constexpr std::uint32_t CHANGES_PER_SECOND = 2;
@@ -204,8 +207,8 @@ namespace GameData {
 	class Sandbox {
 	public:
 		/// `id` empty or invalid refuses everything. `readOnly` refuses writes and deletes.
-		Sandbox(std::string writeDir, std::string id, bool readOnly)
-			: writeDir(std::move(writeDir)), id(std::move(id)), readOnly(readOnly) {}
+		Sandbox(std::string writeDir, std::string id, bool readOnly, TreeLimits limits = {})
+			: writeDir(std::move(writeDir)), id(std::move(id)), readOnly(readOnly), limits(limits) {}
 
 		/// Creates the folders it needs; written to a temporary file, flushed and renamed over the
 		/// old file, so a reader or a crash sees the old file or the new one.
@@ -221,6 +224,7 @@ namespace GameData {
 		std::string writeDir;
 		std::string id;
 		bool readOnly;
+		TreeLimits limits;
 	};
 
 	/// Sandbox writes done on a thread of their own, one after another in the order given: a write

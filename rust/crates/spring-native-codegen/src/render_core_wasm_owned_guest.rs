@@ -2413,22 +2413,34 @@ fn render_dynamic_output_forward(
         .chain((0..blob_inputs.len()).map(|index| format!("&__blob{index}")))
         .collect::<Vec<_>>()
         .join(", ");
-    let return_type = if rules_param {
-        "RulesParamValue".to_owned()
+    let name = rust_ident(&function.name);
+    // The call's name, what it returns, how it takes that from the result, and its doc line.
+    let calls = if rules_param {
+        let found = |value: &str| {
+            format!(
+                "if !__result.exists {{ return Err(crate::ApiError::new(crate::ErrorCode::NotFound as i32)); }}\n                        return Ok(__result.{value});"
+            )
+        };
+        vec![
+            (
+                name.clone(),
+                "RulesParamValue".to_owned(),
+                found("value"),
+                "/// Read a rules param. Returns `ErrorCode::NotFound` if absent or hidden.\n        ",
+            ),
+            (
+                format!("{name}_los"),
+                "i32".to_owned(),
+                found("los"),
+                "/// Who may read a rules param: the mask it was set with. Returns `ErrorCode::NotFound` if absent or hidden.\n        ",
+            ),
+        ]
     } else if function.outputs.len() == 1 {
-        rust_type(&function.outputs[0].ty, context.records, context.enums)
+        let returned = rust_type(&function.outputs[0].ty, context.records, context.enums);
+        vec![(name, returned, "return Ok(__result);".to_owned(), "")]
     } else {
-        format!("{}Value", function.name)
-    };
-    let result_projection = if rules_param {
-        "if !__result.exists { return Err(crate::ApiError::new(crate::ErrorCode::NotFound as i32)); }\n                        return Ok(__result.value);"
-    } else {
-        "return Ok(__result);"
-    };
-    let documentation = if rules_param {
-        "/// Read a rules param. Returns `ErrorCode::NotFound` if absent or hidden.\n        "
-    } else {
-        ""
+        let returned = format!("{}Value", function.name);
+        vec![(name, returned, "return Ok(__result);".to_owned(), "")]
     };
     let decode = dynamic_decode_outputs(function, context.all_records, context.all_enums);
     let arity_lint = too_many_arguments_attribute(function.inputs.len(), 8);
@@ -2445,8 +2457,9 @@ fn render_dynamic_output_forward(
             rust_ident(&function.name)
         )
     };
-    output.push_str(&format!(
-        r#"        {documentation}#[inline]
+    for (name, return_type, result_projection, documentation) in calls {
+        output.push_str(&format!(
+            r#"        {documentation}#[inline]
         {arity_lint}pub fn {name}({params}) -> Result<{return_type}> {{
 {blob_setup}            // Last result size: repeated queries fit on the first call, so the
             // native getter does not run a second time just to size the buffer.
@@ -2472,9 +2485,8 @@ fn render_dynamic_output_forward(
         }}
 
 "#,
-        name = rust_ident(&function.name),
-        arity_lint = arity_lint,
-    ));
+        ));
+    }
     true
 }
 

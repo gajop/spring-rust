@@ -75,13 +75,6 @@ struct Usage {
 	std::uint64_t bytes = 0;
 };
 
-struct TreeLimits {
-	std::size_t files;
-	std::size_t folders;
-	std::uint64_t bytes;
-};
-constexpr TreeLimits GAME_DATA_LIMITS = {MAX_FILES, MAX_FOLDERS, MAX_TOTAL_BYTES};
-
 template <std::size_t N>
 bool IsValidFileNameIn(std::string_view name, const std::array<std::string_view, N>& extensions)
 {
@@ -534,7 +527,7 @@ void CloseOutputFile(int file) { close(file); }
 /// Everything in one game's tree, as it is on disk: links and names outside the rules count too and
 /// are never followed. Stops descending when a limit is passed, so a planted tree costs no more
 /// than the limits. Temporary files a crash left are removed on the way.
-Status Scan(const Dir& dir, std::size_t depth, Usage& usage, const TreeLimits& limits = GAME_DATA_LIMITS)
+Status Scan(const Dir& dir, std::size_t depth, Usage& usage, const TreeLimits& limits)
 {
 	std::vector<std::string> folders;
 	std::vector<std::string> stale;
@@ -695,7 +688,7 @@ Status Sandbox::Write(std::string_view path, const void* data, std::size_t size)
 		return status;
 
 	Usage usage;
-	if ((status = Scan(dir, 0, usage)) != Status::Ok)
+	if ((status = Scan(dir, 0, usage, limits)) != Status::Ok)
 		return status;
 
 	// What the path needs that is not there yet, without creating anything.
@@ -725,11 +718,11 @@ Status Sandbox::Write(std::string_view path, const void* data, std::size_t size)
 			}
 		}
 	}
-	if (usage.folders + newFolders > MAX_FOLDERS)
+	if (usage.folders + newFolders > limits.folders)
 		return Status::TooManyFolders;
-	if (!fileExists && usage.files + 1 > MAX_FILES)
+	if (!fileExists && usage.files + 1 > limits.files)
 		return Status::TooManyFiles;
-	if (usage.bytes - std::min(usage.bytes, replaced) + size > MAX_TOTAL_BYTES)
+	if (usage.bytes - std::min(usage.bytes, replaced) + size > limits.bytes)
 		return Status::TooManyBytes;
 
 	if ((status = Walk(dir, components, 1, true)) != Status::Ok)

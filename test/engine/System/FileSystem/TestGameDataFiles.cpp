@@ -27,7 +27,8 @@ struct Disk {
 	fs::path write;
 	fs::path game;
 	fs::path outside;
-	Disk() {
+	TreeLimits limits;
+	explicit Disk(TreeLimits limits = {}) : limits(limits) {
 		std::random_device random;
 		top = fs::temp_directory_path() / ("recoil-game-data-" + std::to_string(random()) + std::to_string(random()));
 		write = top / "write";
@@ -38,7 +39,7 @@ struct Disk {
 		std::ofstream(outside / "canary.txt") << "canary";
 	}
 	~Disk() { std::error_code ignored; fs::remove_all(top, ignored); }
-	Sandbox sandbox(bool readOnly = false) const { return Sandbox(write.string(), "testgame", readOnly); }
+	Sandbox sandbox(bool readOnly = false) const { return Sandbox(write.string(), "testgame", readOnly, limits); }
 	Status put(std::string_view path, std::string_view text = "x") const { return sandbox().Write(path, text.data(), text.size()); }
 	std::size_t writeDirEntries() const {
 		std::size_t n = 0;
@@ -291,7 +292,9 @@ TEST_CASE("GameDataListAndDelete")
 
 TEST_CASE("GameDataQuotas")
 {
-	const Disk disk;
+	// The host sets the bounds; small ones here, as they hold whatever they are.
+	constexpr TreeLimits LIMITS = {40, 8, 4 * MAX_FILE_BYTES};
+	const Disk disk(LIMITS);
 	const Sandbox sandbox = disk.sandbox();
 
 	SECTION("a file's size, keeping the old file") {
@@ -303,7 +306,7 @@ TEST_CASE("GameDataQuotas")
 		CHECK(ReadText(disk.game / "big.bin") == "old");
 	}
 	SECTION("the number of files, still replacing the ones there") {
-		for (std::size_t i = 0; i < MAX_FILES; ++i)
+		for (std::size_t i = 0; i < LIMITS.files; ++i)
 			REQUIRE(disk.put("f" + std::to_string(i) + ".txt") == Status::Ok);
 		CHECK(disk.put("onemore.txt") == Status::TooManyFiles);
 		CHECK_FALSE(fs::exists(disk.game / "onemore.txt"));
@@ -312,7 +315,7 @@ TEST_CASE("GameDataQuotas")
 		CHECK(disk.put("onemore.txt") == Status::Ok);
 	}
 	SECTION("the number of folders, none created when refused") {
-		for (std::size_t i = 0; i < MAX_FOLDERS - 1; ++i)
+		for (std::size_t i = 0; i < LIMITS.folders - 1; ++i)
 			REQUIRE(disk.put("d" + std::to_string(i) + "/x.txt") == Status::Ok);
 		CHECK(disk.put("n1/n2/x.txt") == Status::TooManyFolders);
 		CHECK_FALSE(fs::exists(disk.game / "n1"));
@@ -321,7 +324,7 @@ TEST_CASE("GameDataQuotas")
 	}
 	SECTION("the total bytes, counting what a replacement adds") {
 		const std::string block(MAX_FILE_BYTES, 'x');
-		const std::size_t blocks = static_cast<std::size_t>(MAX_TOTAL_BYTES / MAX_FILE_BYTES);
+		const std::size_t blocks = static_cast<std::size_t>(LIMITS.bytes / MAX_FILE_BYTES);
 		for (std::size_t i = 0; i < blocks; ++i)
 			REQUIRE(disk.put("b" + std::to_string(i) + ".bin", block) == Status::Ok);
 		CHECK(disk.put("over.bin", "x") == Status::TooManyBytes);

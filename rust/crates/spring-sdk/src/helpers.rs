@@ -78,6 +78,48 @@ fn numeric_param(value: crate::rules_params::RulesParamValue) -> Result<f32> {
     }
 }
 impl<E: Game> crate::rules_params::RulesParams<'_, E> {
+    /// Who may read a unit's rules param: the mask it was set with
+    /// ([`los`](crate::rules_params::los)). To set a param again as it was, take both this and
+    /// its value.
+    pub fn get_unit_rules_param_los(&self, unit: i32, name: &str) -> Result<i32> {
+        self._engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            self._engine.finish(
+                spring_sdk_internal::generated::owned::rules_params::get_unit_rules_param_los(
+                    unit, name,
+                ),
+            )
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let name = std::ffi::CString::new(name)
+                .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+            let query = crate::__sys::GetUnitRulesParamQuery {
+                unitID: unit,
+                paramName: name.as_ptr(),
+            };
+            // SAFETY: the table is static in the engine.
+            let table = unsafe { self._engine.owner.native_tables.rules_params.as_ref() };
+            let call = table
+                .and_then(|table| table.GetUnitRulesParam)
+                .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+            let mut result =
+                core::mem::MaybeUninit::<crate::__sys::GetUnitRulesParamResult>::zeroed();
+            // SAFETY: the engine fills the result; the name outlives the call.
+            let result = unsafe {
+                call(&query, result.as_mut_ptr());
+                result.assume_init()
+            };
+            // SAFETY: the error, when there is one, is the engine's own and still held.
+            let result = unsafe { crate::native::check_error(result.error) }.and_then(|()| {
+                (result.exists)
+                    .then_some(result.los)
+                    .ok_or(ApiError::new(ErrorCode::NotFound as i32))
+            });
+            self._engine.finish(result)
+        }
+    }
     pub fn get_unit_rules_param_f32(&self, unit: i32, name: &str) -> Result<f32> {
         #[cfg(target_arch = "wasm32")]
         {
