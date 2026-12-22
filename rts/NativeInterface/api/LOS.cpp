@@ -173,7 +173,8 @@ static void NativeIsUnitInAirLos(const IsUnitInAirLosQuery* query, IsUnitInAirLo
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
 		result->error = nullptr;
 		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
-		result->inAirLos = gLos || snap->airLosMap.InSight(u->pos, query->allyTeamID);
+		result->inAirLos = gLos || (snap->airLosMap.InSight(u->pos, query->allyTeamID)
+			&& std::ranges::find(snap->coveredInAir, int2(u->id, query->allyTeamID)) == snap->coveredInAir.end());
 		return;
 	}
 

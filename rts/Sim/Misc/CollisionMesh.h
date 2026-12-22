@@ -36,6 +36,9 @@ public:
 
 	/// The first triangle the segment p0 -> p1 crosses, in model space.
 	bool Intersect(const float3& p0, const float3& p1, Hit* hit) const;
+	/// Whether a point of model space lies within it. Only a closed surface has an inside: every
+	/// triangle's corners must run the same way round as seen from outside.
+	bool Contains(const float3& point) const;
 
 	size_t NumTriangles() const { return triangles.size(); }
 	size_t NumNodes() const { return nodes.size(); }

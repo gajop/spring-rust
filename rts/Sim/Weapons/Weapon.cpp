@@ -19,6 +19,7 @@
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/InterceptHandler.h"
 #include "Sim/Misc/ModInfo.h"
@@ -562,6 +563,19 @@ bool CWeapon::UpdateStockpile()
 }
 
 
+// A shot of the salvo is not fired; it may have been the last.
+void CWeapon::ShotCancelled()
+{
+	if (salvoLeft != 0)
+		return;
+
+	owner->script->EndBurst(weaponNum);
+
+	const bool searchForNewTarget = (currentTarget == owner->curTarget);
+	owner->commandAI->WeaponFired(this, searchForNewTarget, false);
+}
+
+
 void CWeapon::UpdateSalvo()
 {
 	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponSalvo, true);
@@ -588,14 +602,7 @@ void CWeapon::UpdateSalvo()
 				// Hold fire, but continue to aim towards the target.
 				UpdateWeaponPieces(false); // calls script->QueryWeapon()
 				UpdateWeaponVectors();
-
-				// Special case needed here if the last shot of the salvo has been cancelled.
-				if (salvoLeft == 0) {
-					owner->script->EndBurst(weaponNum);
-
-					const bool searchForNewTarget = (currentTarget == owner->curTarget);
-					owner->commandAI->WeaponFired(this, searchForNewTarget, false);
-				}
+				ShotCancelled();
 				return;
 			} else {
 				// Fire indiscriminately wherever the the weapon is pointing.
@@ -607,6 +614,16 @@ void CWeapon::UpdateSalvo()
 					NoteTarget();
 				}
 			}
+		}
+	}
+
+	// Some cover can have come in the way since the salvo started.
+	if (ChecksCover()) {
+		UpdateWeaponPieces(false);
+		UpdateWeaponVectors();
+		if (MeetsCover(weaponMuzzlePos, currentTargetPos)) {
+			ShotCancelled();
+			return;
 		}
 	}
 
@@ -1220,6 +1237,26 @@ bool CWeapon::ChecksCover() const
 		!featureHandler.GetLosOccluders().empty();
 }
 
+unsigned CWeapon::CoverBit() const
+{
+	return weaponDef->IsHitScanWeapon() ? CSolidObject::CSTATE_BIT_QUADMAPRAYS : CSolidObject::CSTATE_BIT_PROJECTILES;
+}
+
+void CWeapon::AddStep(std::vector<float3>& path, const float3& ahead, const float3& pos)
+{
+	if (ahead.SqDistance(pos) > 1.0f) {
+		const float3 from = path.back();
+		path.push_back(ahead);
+		path.push_back(from);
+	}
+	path.push_back(pos);
+}
+
+bool CWeapon::MeetsCover(const float3& srcPos, const float3& tgtPos) const
+{
+	return solidCover.Blocks(srcPos, tgtPos, CoverBit());
+}
+
 bool CWeapon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
 {
 	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponLineOfFire, true);
@@ -1227,7 +1264,7 @@ bool CWeapon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	// Match the pre-fire muzzle check before considering the ground-hit AoE exception.
 	if ((avoidFlags & Collision::NOGROUND) == 0 && srcPos.y < CGround::GetHeightReal(srcPos))
 		return false;
-	if (ChecksCover() && TraceRay::BlockedByCover(srcPos, tgtPos, true))
+	if (Covered(srcPos, tgtPos))
 		return false;
 
 	float3 tgtDir = tgtPos - srcPos;

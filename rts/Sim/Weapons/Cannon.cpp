@@ -8,6 +8,7 @@
 #include "Rendering/Env/Particles/Classes/HeatCloudProjectile.h"
 #include "Rendering/Env/Particles/Classes/SmokeProjectile.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
 #include "Sim/Units/Unit.h"
 #include "System/SpringMath.h"
@@ -77,7 +78,7 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	if (launchDir.SqLength() == 0.0f)
 		return false;
 	if (targetVec.SqLength2D() == 0.0f)
-		return !(ChecksCover() && TraceRay::BlockedByCover(srcPos, tgtPos, true));
+		return !Covered(srcPos, tgtPos);
 
 	const float xzTargetDist = targetVec.LengthNormalize();
 
@@ -104,21 +105,46 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	if (groundDist > 0.0f)
 		return false;
 
-	if (ChecksCover() && TraceRay::MayHaveCover(srcPos, xzTargetDist)) {
-		// One elmo or less between the parabola and each chord at ordinary ranges.
-		const int chords = int(std::clamp(std::ceil(xzTargetDist * std::sqrt(std::abs(qdrCoeff) * 0.25f)), 1.0f, 128.0f));
-		float3 from = srcPos;
-		for (int chord = 1; chord <= chords; ++chord) {
-			const float distance = xzTargetDist * (float(chord) / chords);
-			const float3 to = srcPos + targetVec * distance + UpVector * ((linCoeff + qdrCoeff * distance) * distance);
-			if (TraceRay::BlockedByCover(from, to, true))
-				return false;
-			from = to;
-		}
-	}
+	if (Covered(srcPos, tgtPos))
+		return false;
 
 	// TODO: add a forcedUserTarget mode (enabled with meta key e.g.) and skip this test accordingly
 	return (!TraceRay::TestTrajectoryCone(srcPos, targetVec, xzTargetDist, linCoeff, qdrCoeff, angleSpread, owner->allyteam, avoidFlags, owner));
+}
+
+bool CCannon::MeetsCover(const float3& srcPos, const float3& tgtPos) const
+{
+	// The shell's place after each frame, as CProjectile::Update moves it. A long flight is taken in
+	// larger steps, and one that would not come down is cut off.
+	constexpr int STEPS = 512;
+	constexpr float FRAMES = 16.0f * STEPS;
+	const float3 targetVec = tgtPos - srcPos;
+	const float3 speed = CalcWantedDir(targetVec) * projectileSpeed;
+	const float flat = speed.Length2D();
+	float frames = FRAMES;
+	if (targetVec.SqLength2D() != 0.0f && flat != 0.0f) {
+		frames = targetVec.Length2D() / flat;
+	} else {
+		// Straight up and down again: the later time at the target's height.
+		const float half = gravity * 0.5f;
+		const float up = speed.y + half;
+		const float root = up * up + 4.0f * half * targetVec.y;
+		if (half != 0.0f && root >= 0.0f)
+			frames = std::max((-up - math::sqrt(root)) / (2.0f * half), (-up + math::sqrt(root)) / (2.0f * half));
+		else if (up != 0.0f)
+			frames = std::abs(targetVec.y / up);
+	}
+	frames = std::clamp(frames, 1.0f, FRAMES);
+
+	thread_local std::vector<float3> path;
+	path.clear();
+	path.push_back(srcPos);
+	const float step = std::ceil(frames / STEPS);
+	for (float n = step; n < frames; n += step)
+		path.push_back(srcPos + speed * n + UpVector * (gravity * 0.5f * n * (n + 1.0f)));
+	if (frames < FRAMES)
+		path.push_back(tgtPos);
+	return solidCover.Blocks(path, CoverBit());
 }
 
 void CCannon::FireImpl(const bool scriptCall)

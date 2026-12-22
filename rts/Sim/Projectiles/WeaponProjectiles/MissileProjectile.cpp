@@ -43,22 +43,35 @@ CR_REG_METADATA(CMissileProjectile,(
 	CR_MEMBER(danceCenter),
 	CR_MEMBER(danceTime),
 	CR_MEMBER(isDancing),
-	CR_MEMBER(extraHeight),
-	CR_MEMBER(extraHeightDecay),
-	CR_MEMBER(extraHeightTime),
+	CR_MEMBER(climb),
 	CR_IGNORED(smokeTrail)
 ))
 
 
+CR_BIND(CMissileProjectile::Climb, )
+CR_REG_METADATA_SUB(CMissileProjectile, Climb, (
+	CR_MEMBER(height),
+	CR_MEMBER(decay),
+	CR_MEMBER(time)
+))
+
+CMissileProjectile::Climb::Climb(float dist, const WeaponDef& def)
+{
+	const float maxSpeed = def.projectilespeed;
+	assert(maxSpeed > 0.0f);
+	assert((std::max(dist, maxSpeed) / maxSpeed) >= 1.0f);
+
+	height = (dist * def.trajectoryHeight);
+	time = int(std::max(dist, maxSpeed) / maxSpeed);
+	decay = height / time;
+}
+
 CMissileProjectile::CMissileProjectile(const ProjectileParams& params): CWeaponProjectile(params)
 	, ignoreError(false)
 	, maxSpeed(0.0f)
-	, extraHeight(0.0f)
-	, extraHeightDecay(0.0f)
 
 	, age(0)
 	, numParts(0)
-	, extraHeightTime(0)
 
 	, isDancing(false)
 	, isWobbling(false)
@@ -83,16 +96,8 @@ CMissileProjectile::CMissileProjectile(const ProjectileParams& params): CWeaponP
 		isDancing = (weaponDef->dance > 0);
 		isWobbling = (weaponDef->wobble > 0);
 
-		if (weaponDef->trajectoryHeight > 0.0f) {
-			const float dist = pos.distance(targetPos);
-
-			assert(maxSpeed > 0.0f);
-			assert((std::max(dist, maxSpeed) / maxSpeed) >= 1.0f);
-
-			extraHeight = (dist * weaponDef->trajectoryHeight);
-			extraHeightTime = int(std::max(dist, maxSpeed) / maxSpeed);
-			extraHeightDecay = extraHeight / extraHeightTime;
-		}
+		if (weaponDef->trajectoryHeight > 0.0f)
+			climb = Climb(pos.distance(targetPos), *weaponDef);
 	}
 
 	drawRadius = radius + maxSpeed * 8.0f;
@@ -135,6 +140,70 @@ void CMissileProjectile::Collision(CFeature* feature)
 	oldSmoke = pos;
 }
 
+void CMissileProjectile::Steer(float3& dir, const float3& pos, float3 targetPos, const float3& targetVel, Climb& climb, const WeaponDef& def, float maxSpeed)
+{
+	const float3 targetDir = (targetPos - pos).SafeNormalize();
+	const float targetDist = pos.distance(targetPos) + 0.1f;
+
+	if (climb.time > 0) {
+		climb.height -= climb.decay;
+		--climb.time;
+
+		targetPos.y += climb.height;
+
+		if (dir.y <= 0.0f) {
+			// missile has reached apex, smoothly transition
+			// to targetDir (can still overshoot when target
+			// is too close or height difference too large)
+			const float horDiff = (targetPos - pos).Length2D() + 0.01f;
+			const float verDiff = (targetPos.y - pos.y) + 0.01f;
+			const float dirDiff = math::fabs(targetDir.y - dir.y);
+			const float ratio = math::fabs(verDiff / horDiff);
+
+			// tilt missile up if
+			// 1. missile is pointing below target
+			// 2. AND missile height is below target
+			// This compensates for high wobble zero turnrate missiles aiming at high elevations
+			// Prevents these missiles from quickly turing directly downwards if wobble
+			// causes them to undershoot their elevated target
+			if (((targetDir.y - dir.y) > 0.0f) && ((targetPos.y - climb.height - pos.y) > 0.0f)) {
+				dir.y += (dirDiff * ratio);
+			}
+			else {
+				dir.y -= (dirDiff * ratio);
+			}
+
+		} else {
+			// missile is still ascending
+
+			// tilt missile up if
+			// 1. missile is pointing below target
+			// 2. AND missile height is below target
+			// This compensates for high wobble zero turnrate missiles aiming at high elevations
+			// Lets these missiles continue ascending to an elevated target
+			// even if wobble causes them to temporarily undershoot their elevated target
+			if ( ((targetDir.y - dir.y) > 0.0f) && ((targetPos.y - climb.height - pos.y) > 0.0f) ) {
+				dir.y += (climb.decay / targetDist);
+			}
+			else {
+				dir.y -= (climb.decay / targetDist);
+			}
+		}
+	}
+
+	const float3 targetLeadVec = targetVel * (targetDist / maxSpeed) * 0.7f;
+	const float3 targetLeadDir = (targetPos + targetLeadVec - pos).Normalize();
+
+	float3 targetDirDif = targetLeadDir - dir;
+
+	if (targetDirDif.SqLength() < Square(def.turnrate)) {
+		dir = targetLeadDir;
+	} else {
+		targetDirDif = (targetDirDif - (dir * (targetDirDif.dot(dir)))).SafeNormalize();
+		dir = (dir + (targetDirDif * def.turnrate)).SafeNormalize();
+	}
+}
+
 void CMissileProjectile::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -153,69 +222,7 @@ void CMissileProjectile::Update()
 				UpdateWobble();
 				UpdateDance();
 
-				const float3 orgTargPos = targetPos;
-				const float3 targetDir = (targetPos - pos).SafeNormalize();
-				const float targetDist = pos.distance(targetPos) + 0.1f;
-
-				if (extraHeightTime > 0) {
-					extraHeight -= extraHeightDecay;
-					--extraHeightTime;
-
-					targetPos.y += extraHeight;
-
-					if (dir.y <= 0.0f) {
-						// missile has reached apex, smoothly transition
-						// to targetDir (can still overshoot when target
-						// is too close or height difference too large)
-						const float horDiff = (targetPos - pos).Length2D() + 0.01f;
-						const float verDiff = (targetPos.y - pos.y) + 0.01f;
-						const float dirDiff = math::fabs(targetDir.y - dir.y);
-						const float ratio = math::fabs(verDiff / horDiff);
-
-						// tilt missile up if
-						// 1. missile is pointing below target
-						// 2. AND missile height is below target
-						// This compensates for high wobble zero turnrate missiles aiming at high elevations
-						// Prevents these missiles from quickly turing directly downwards if wobble
-						// causes them to undershoot their elevated target
-						if (((targetDir.y - dir.y) > 0.0f) && ((targetPos.y - extraHeight - pos.y) > 0.0f)) {
-							dir.y += (dirDiff * ratio);
-						}
-						else {
-							dir.y -= (dirDiff * ratio);
-						}
-
-					} else {
-						// missile is still ascending
-
-						// tilt missile up if
-						// 1. missile is pointing below target
-						// 2. AND missile height is below target
-						// This compensates for high wobble zero turnrate missiles aiming at high elevations
-						// Lets these missiles continue ascending to an elevated target
-						// even if wobble causes them to temporarily undershoot their elevated target
-						if ( ((targetDir.y - dir.y) > 0.0f) && ((targetPos.y - extraHeight - pos.y) > 0.0f) ) {
-							dir.y += (extraHeightDecay / targetDist);
-						}
-						else {
-							dir.y -= (extraHeightDecay / targetDist);
-						}
-					}
-				}
-
-				const float3 targetLeadVec = targetVel * (targetDist / maxSpeed) * 0.7f;
-				const float3 targetLeadDir = (targetPos + targetLeadVec - pos).Normalize();
-
-				float3 targetDirDif = targetLeadDir - dir;
-
-				if (targetDirDif.SqLength() < Square(weaponDef->turnrate)) {
-					dir = targetLeadDir;
-				} else {
-					targetDirDif = (targetDirDif - (dir * (targetDirDif.dot(dir)))).SafeNormalize();
-					dir = (dir + (targetDirDif * weaponDef->turnrate)).SafeNormalize();
-				}
-
-				targetPos = orgTargPos;
+				Steer(dir, pos, targetPos, targetVel, climb, *weaponDef, maxSpeed);
 			}
 
 			// dir and speed.w have changed, keep speed-vector in sync

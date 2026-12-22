@@ -616,6 +616,7 @@ struct RenderSnapshot {
 
 	LosMapSnap losMap;
 	LosMapSnap airLosMap;
+	std::vector<int2> coveredInAir; // units (x) solid cover hides from an ally team's (y) air sight
 	LosMapSnap radarMap;
 	LosMapSnap jammerMap;
 	LosMapSnap sonarMap;

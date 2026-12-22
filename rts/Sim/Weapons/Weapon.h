@@ -98,6 +98,8 @@ public:
 	virtual bool TestRange(const float3& tgtPos, const SWeaponTarget& trg) const;
 	/// test if something is blocking our LineOfFire
 	virtual bool HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const;
+	/// test if solid cover would stop a shot on the way it flies; only asked if ChecksCover()
+	virtual bool MeetsCover(const float3& srcPos, const float3& tgtPos) const;
 
 	virtual bool CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ignoreRequestedDir) const;
 
@@ -133,6 +135,12 @@ public:
 	float MoveErrorExperience() const;
 	float AccuracyExperience() const { return (accuracyError * ExperienceErrorScale()); }
 	bool ChecksCover() const;
+	/// Whether solid cover stops a shot from here to there on the way it would fly.
+	bool Covered(const float3& srcPos, const float3& tgtPos) const { return ChecksCover() && MeetsCover(srcPos, tgtPos); }
+	/// The bit solid cover needs to stop its shots.
+	unsigned CoverBit() const;
+	/// Adds a frame of a foreseen flight. Collisions also look straight ahead for a step.
+	static void AddStep(std::vector<float3>& path, const float3& ahead, const float3& pos);
 	float SprayAngleExperience() const { return (sprayAngle * ExperienceErrorScale()); }
 	float3 SalvoErrorExperience() const { return (salvoError * ExperienceErrorScale()); }
 
@@ -169,6 +177,7 @@ private:
 	void UpdateFire();
 	bool UpdateStockpile();
 	void UpdateSalvo();
+	void ShotCancelled();
 
 	void UpdateInterceptTarget();
 	bool AllowWeaponAutoTarget() const;

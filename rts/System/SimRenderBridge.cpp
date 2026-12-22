@@ -1191,6 +1191,15 @@ void CaptureSnapshotImpl(CGame* gamePtr, RenderSnapshot& out CENSUS_PARAM)
 		CaptureLosType(losHandler->los, out.losMap);
 		CENSUS_NEXT(AirLos);
 		CaptureLosType(losHandler->airLos, out.airLosMap);
+		out.coveredInAir.clear();
+		if (!featureHandler.GetLosOccluders().empty()) {
+			for (const CUnit* unit: unitHandler.GetActiveUnits()) {
+				for (int at = 0; unit->useAirLos && at < teamHandler.ActiveAllyTeams(); ++at) {
+					if (losHandler->CoveredInAir(unit, at))
+						out.coveredInAir.emplace_back(unit->id, at);
+				}
+			}
+		}
 		CENSUS_NEXT(Radar);
 		CaptureLosType(losHandler->radar, out.radarMap);
 		CENSUS_NEXT(Jammer);

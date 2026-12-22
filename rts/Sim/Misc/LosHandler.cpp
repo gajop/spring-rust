@@ -6,9 +6,12 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <map>
+#include <mutex>
 #include <vector>
 
 #include "Game/GameSetup.h"
+#include "Sim/Misc/SightShade.h"
 #include "Sim/Misc/SolidCover.h"
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureHandler.h"
@@ -44,7 +47,7 @@ CR_REG_METADATA(CLosHandler,(
 
 	CR_MEMBER(globalLOS),
 	CR_IGNORED(audit),
-	CR_IGNORED(airLosInUse),
+	CR_MEMBER(airLosInUse),
 	CR_IGNORED(auditCover),
 	CR_IGNORED(los),
 	CR_IGNORED(airLos),
@@ -160,9 +163,8 @@ void ILosType::Kill()
 	losDeleted.clear();
 	losRecalc.clear();
 
-	shadeMaps.clear();
-	fans.clear();
-	shadeLayers = {};
+	shadowMaps.clear();
+	layers = {};
 	solidVersion = 0;
 
 	// mark as invalid
@@ -202,37 +204,72 @@ float ILosType::GetHeight(const CUnit* unit) const
 }
 
 
+static float EyeOf(const CUnit* unit)
+{
+	return unit->midPos.y + unit->unitDef->losHeight;
+}
+
 float ILosType::GetEyeHeight(const CUnit* unit) const
 {
-	return Shaded() ? shadeLayers.Middle(unit->midPos.y + unit->unitDef->losHeight) : 0.0f;
+	return Shaded() ? layers.Snap(EyeOf(unit)) : 0.0f;
 }
 
 
-bool ILosType::InClearSight(const float3& pos, float height, int allyTeam) const
+bool ILosType::InClearSight(const float3& pos, const float3& point, int allyTeam) const
 {
-	int2 square = PosToSquare(pos);
+	if (!InSight(pos, allyTeam))
+		return false;
+	if (!Shaded())
+		return true;
+	if (!layers.Reaches(point.y))
+		return SeenByLine(point, allyTeam);
+
+	int2 square = PosToSquare(point);
 	square.x = std::clamp(square.x, 0, size.x - 1);
 	square.y = std::clamp(square.y, 0, size.y - 1);
 	const int covering = losMaps[allyTeam].At(square);
-	if (covering == 0 || !Shaded())
-		return covering != 0;
+	// Where the sensors end just short of the point there is nobody to ask what hides it.
+	return covering == 0 || shadowMaps[allyTeam].Hiding(SightShadowMap::Cell(square.x, square.y, size.x), layers.Of(point.y)) < covering;
+}
 
-	const size_t index = size_t(square.y) * size.x + square.x;
-	return SightShade::Hiding(shadeMaps[allyTeam], index, shadeLayers.Of(height)) < covering;
+
+// The same by a line from every instance: so high or low that no layer is there.
+bool ILosType::SeenByLine(const float3& point, int allyTeam) const
+{
+	return std::any_of(instances.begin(), instances.end(), [&](const SLosInstance& li) {
+		if (!li.counted || li.allyteam != allyTeam || !InstanceCovers(li, point))
+			return false;
+		const float3 eye((li.basePos.x + 0.5f) * mipDiv, li.eyeHeight, (li.basePos.y + 0.5f) * mipDiv);
+		return !solidCover.Blocks(eye, point);
+	});
 }
 
 
 void ILosType::CountShades(const SLosInstance* li, int amount)
 {
-	SightShade::Count(li->shades, amount, shadeMaps[li->allyteam]);
+	shadowMaps[li->allyteam].Count(li->shadows, amount);
+}
+
+
+// The fans of all sight maps. A larger one serves a smaller radius as well, so there are only a few
+// sizes, however many radii units have.
+static const SightShade::Fan& FanFor(int radius)
+{
+	static std::mutex mutex;
+	static std::map<int, SightShade::Fan> fans;
+
+	const int step = std::max(1, int(std::bit_floor(unsigned(radius))) / 8);
+	const int rounded = (radius + step - 1) / step * step;
+	const std::lock_guard lock(mutex);
+	return fans.try_emplace(rounded, rounded).first->second;
 }
 
 
 void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	for (const SLosInstance* li: casters)
-		fans.try_emplace(li->radius, li->radius);
+	// farther than this there is no map
+	const int across = int(std::ceil(math::sqrt(float(size.x * size.x + size.y * size.y))));
 
 	for_mt(0, casters.size(), [&](const int idx) {
 		thread_local SightShade::Work work;
@@ -240,7 +277,7 @@ void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
 		thread_local std::vector<bool> covered;
 
 		SLosInstance* li = casters[idx];
-		li->shades.clear();
+		li->shadows.clear();
 
 		// from the middle of its square and layer, whichever units share it
 		const float3 eye((li->basePos.x + 0.5f) * mipDiv, li->eyeHeight, (li->basePos.y + 0.5f) * mipDiv);
@@ -255,22 +292,23 @@ void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
 		if (near.empty())
 			return;
 
-		const auto cast = [&](const auto& covers) {
-			SightShade::Cast(eye, li->basePos.x, li->basePos.y, size.x, size.y, mipDiv, shadeLayers, fans.at(li->radius), near, covers, work, li->shades);
-		};
-		if (algoType == LOS_ALGO_CIRCLE) {
-			cast([&](int square) {
-				return CLosMap::CircleContains(li->radius, int2(square % size.x, square / size.x) - li->basePos);
-			});
-			return;
-		}
 		covered.resize(size_t(size.x) * size.y, false);
+		const int radius = std::min(li->radius, across);
 		const auto mark = [&](bool on) {
-			for (const auto& run: li->squares)
-				std::fill_n(covered.begin() + run.start, run.length, on);
+			if (algoType == LOS_ALGO_RAYCAST) {
+				for (const auto& run: li->squares)
+					std::fill_n(covered.begin() + run.start, run.length, on);
+				return;
+			}
+			for (int z = std::max(li->basePos.y - radius, 0); z <= std::min(li->basePos.y + radius, size.y - 1); ++z) {
+				for (int x = std::max(li->basePos.x - radius, 0); x <= std::min(li->basePos.x + radius, size.x - 1); ++x) {
+					if (CLosMap::CircleContains(li->radius, int2(x, z) - li->basePos))
+						covered[size_t(z) * size.x + x] = on;
+				}
+			}
 		};
 		mark(true);
-		cast([&](int square) { return bool(covered[square]); });
+		SightShade::Cast(eye, {li->basePos.x, li->basePos.y, radius, size.x, size.y, float(mipDiv), &covered}, layers, FanFor(radius), near, work, li->shadows);
 		mark(false);
 	});
 }
@@ -300,43 +338,55 @@ void ILosType::UpdateSolids()
 		});
 	};
 
-	SightShade::Layers layers = shadeLayers;
-	if (!solids.empty()) {
-		float bottom = solids[0].low.y;
-		float top = solids[0].high.y;
-		for (const auto& solid: solids) {
-			bottom = std::min(bottom, solid.low.y);
-			top = std::max(top, solid.high.y);
-		}
-		layers = SightShade::Layers::Round(bottom, top);
-	}
-	const bool all = !Shaded() || layers != shadeLayers;
-
-	std::vector<SLosInstance*> again;
-	for (SLosInstance& li: instances) {
-		if (li.counted && (all || touched(li)))
-			again.push_back(&li);
-	}
-	if (Shaded()) {
-		for (const SLosInstance* li: again)
-			CountShades(li, -1);
-	}
-	shadeLayers = layers;
 	if (solids.empty()) {
-		for (SLosInstance* li: again)
-			li->shades.clear();
-		shadeMaps.clear();
-		fans.clear();
+		for (SLosInstance& li: instances)
+			std::vector<SightShadow>().swap(li.shadows);
+		shadowMaps.clear();
 		return;
 	}
-	if (!Shaded()) {
-		shadeMaps.resize(losMaps.size());
-		for (auto& map: shadeMaps)
-			recoil::ResizeZeroed(map, size_t(size.x) * size.y * SightShade::LAYERS, true);
+	float bottom = solids[0].low.y;
+	float top = solids[0].high.y;
+	for (const auto& solid: solids) {
+		bottom = std::min(bottom, solid.low.y);
+		top = std::max(top, solid.high.y);
+	}
+	const SightLayers cut = SightLayers::Round(bottom, top);
+	const bool all = !Shaded() || !(cut == layers);
+	const bool first = !Shaded();
+	layers = cut;
+
+	// One that has no eye height yet is about to be left by its units for one that has.
+	std::vector<SLosInstance*> again;
+	for (SLosInstance& li: instances) {
+		if (li.counted && li.eyeHeight != 0.0f && (all || touched(li)))
+			again.push_back(&li);
+	}
+	if (first) {
+		shadowMaps.resize(losMaps.size());
+		for (SightShadowMap& map: shadowMaps)
+			map.Init(size.x, size.y);
+	} else {
+		for (const SLosInstance* li: again)
+			CountShades(li, -1);
 	}
 	CastShades(again);
 	for (const SLosInstance* li: again)
 		CountShades(li, 1);
+	if (first)
+		RaiseDelayed();
+}
+
+
+// What lost units still see they see from where they were, also behind what comes to stand there now.
+void ILosType::RaiseDelayed()
+{
+	for (DelayedInstance& delayed: delayedDeleteQue) {
+		SLosInstance* old = delayed.instance;
+		if (old->eyeHeight != 0.0f)
+			continue;
+		delayed.instance = AcquireInstance(old->radius, old->allyteam, old->basePos, old->baseHeight, layers.Snap(delayed.eye), old->hashNum);
+		UnrefInstance(old);
+	}
 }
 
 
@@ -417,30 +467,34 @@ inline void ILosType::UpdateUnit(CUnit* unit, bool ignore)
 
 	const int hash = GetHashNum(unit->allyteam, baseLos, radius);
 
-	// Cache - search if there is already an instance with same properties
+	unit->los[type] = AcquireInstance(radius, allyteam, baseLos, height, eyeHeight, hash);
+}
+
+
+// Refers to an instance with these properties: one there is, or a new one.
+SLosInstance* ILosType::AcquireInstance(int radius, int allyteam, int2 basePos, float baseHeight, float eyeHeight, int hash)
+{
 	auto vit = instanceHashes.find(hash);
 
 	if (vit != instanceHashes.end()) {
 		for (SLosInstance* li: vit->second) {
-			if (CanRefInstance(li)) {
+			if (li->basePos == basePos && li->baseHeight == baseHeight && li->eyeHeight == eyeHeight && li->radius == radius && li->allyteam == allyteam) {
 				if (algoType == LOS_ALGO_RAYCAST)
 					cacheHits.fetch_add(1, std::memory_order_relaxed);
-				unit->los[type] = li;
 				RefInstance(li);
-				return;
+				return li;
 			}
 		}
 	}
 
-	// New - create a new one
 	if (algoType == LOS_ALGO_RAYCAST)
 		cacheFails.fetch_add(1, std::memory_order_relaxed);
 	SLosInstance* li = CreateInstance();
-	li->Init(radius, allyteam, baseLos, height, eyeHeight, hash);
+	li->Init(radius, allyteam, basePos, baseHeight, eyeHeight, hash);
 	li->refCount++;
-	unit->los[type] = li;
 	instanceHashes[hash].push_back(li);
 	UpdateInstanceStatus(li, SLosInstance::TLosStatus::NEW);
+	return li;
 }
 
 
@@ -451,7 +505,7 @@ inline void ILosType::RemoveUnit(CUnit* unit, bool delayed)
 		return;
 
 	if (delayed) {
-		DelayedUnrefInstance(unit->los[type]);
+		DelayedUnrefInstance(unit->los[type], EyeOf(unit));
 	} else {
 		UnrefInstance(unit->los[type]);
 	}
@@ -515,12 +569,13 @@ void ILosType::UnrefInstance(SLosInstance* li)
 }
 
 
-inline void ILosType::DelayedUnrefInstance(SLosInstance* li)
+inline void ILosType::DelayedUnrefInstance(SLosInstance* li, float eye)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	DelayedInstance di;
 	di.instance = li;
 	di.timeoutTime = (gs->frameNum + (GAME_SPEED + (GAME_SPEED >> 1)));
+	di.eye = eye;
 	delayedDeleteQue.push_back(di);
 }
 
@@ -598,6 +653,7 @@ inline void ILosType::UpdateInstanceStatus(SLosInstance* li, SLosInstance::TLosS
 			DelayedInstance di;
 			di.instance = li;
 			di.timeoutTime = (gs->frameNum + 2 * GAME_SPEED);
+			di.eye = 0.0f;
 			delayedTerraQue.push_back(di);
 		}
 	} else {
@@ -753,10 +809,11 @@ void ILosType::Update()
 	//FIXME multithread?
 	for (SLosInstance* li: losRemove) {
 		LosRemove(li);
-		if (Shaded())
+		if (Shaded()) {
 			CountShades(li, -1);
-		// it can wait in the cache for long, and solids can change meanwhile
-		std::vector<SightShade::Shade>().swap(li->shades);
+			// it can wait in the cache for long, and solids can change meanwhile
+			std::vector<SightShadow>().swap(li->shadows);
+		}
 		li->counted = false;
 	}
 
@@ -1041,7 +1098,8 @@ void CLosHandler::Update()
 	solidCover.Refresh();
 	solidCover.RefreshOutlines();
 	// Shading a map no unit is judged by would only cost time. Once in use it stays so.
-	airLosInUse = airLosInUse || std::any_of(activeUnits.begin(), activeUnits.end(), [](const CUnit* u) { return u->useAirLos; });
+	if (!airLosInUse && !solidCover.Solids().empty())
+		airLosInUse = std::any_of(activeUnits.begin(), activeUnits.end(), [](const CUnit* u) { return u->useAirLos; });
 	for_mt(0, losTypes.size(), [&](const int idx) {
 		ILosType* lt = losTypes[idx];
 		if (lt != &airLos || airLosInUse)
@@ -1076,11 +1134,9 @@ bool CLosHandler::OpticalSight(const CUnit* unit, int allyTeam, const ILosType& 
 	const float3 next = unit->pos + unit->speed;
 	if (unit->allyteam == allyTeam || featureHandler.GetLosOccluders().empty())
 		return sight.InSight(unit->pos, allyTeam) || (testNext && sight.InSight(next, allyTeam));
-	if (&sight == &airLos && !airLosInUse)
-		return SightByLines(unit, allyTeam, sight, testNext);
 
-	const bool seen = sight.InClearSight(unit->pos, unit->midPos.y, allyTeam)
-		|| (testNext && sight.InClearSight(next, unit->midPos.y + unit->speed.y, allyTeam));
+	const bool seen = sight.InClearSight(unit->pos, unit->midPos, allyTeam)
+		|| (testNext && sight.InClearSight(next, unit->midPos + unit->speed, allyTeam));
 	if (auditCover) {
 		const bool exact = SightByLines(unit, allyTeam, sight, testNext);
 		++audit.queries;
@@ -1091,13 +1147,14 @@ bool CLosHandler::OpticalSight(const CUnit* unit, int allyTeam, const ILosType& 
 	return seen;
 }
 
+// By a line from every observer, for the audit.
 bool CLosHandler::SightByLines(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const
 {
 	const auto sees = [&](const CUnit* observer, const float3& step) {
 		const SLosInstance* instance = observer->los[sight.type];
 		if (instance == nullptr || !sight.InstanceCovers(*instance, unit->pos + step))
 			return false;
-		return !solidCover.Blocks(observer->midPos + UpVector * observer->unitDef->losHeight, unit->midPos + step, false);
+		return !solidCover.Blocks(observer->midPos + UpVector * observer->unitDef->losHeight, unit->midPos + step);
 	};
 	const auto& units = unitHandler.GetActiveUnits();
 	return std::any_of(units.begin(), units.end(), [&](const CUnit* observer) {
@@ -1105,6 +1162,12 @@ bool CLosHandler::SightByLines(const CUnit* unit, int allyTeam, const ILosType& 
 			return false;
 		return sees(observer, ZeroVector) || (testNext && sees(observer, unit->speed));
 	});
+}
+
+// Cover hides from air sight only what is seen by it.
+bool CLosHandler::InAirSight(const CUnit* unit, int allyTeam) const
+{
+	return unit->useAirLos ? OpticalSight(unit, allyTeam, airLos, false) : airLos.InSight(unit->pos, allyTeam);
 }
 
 void CLosHandler::UpdateHeightMapSynced(SRectangle rect)
@@ -1187,7 +1250,7 @@ bool CLosHandler::InAirLos(const CUnit* unit, int allyTeam) const
 			return false;
 	}
 
-	return OpticalSight(unit, allyTeam, airLos, false);
+	return InAirSight(unit, allyTeam);
 }
 
 

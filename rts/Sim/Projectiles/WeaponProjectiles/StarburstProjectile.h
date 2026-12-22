@@ -31,6 +31,23 @@ public:
 	int ShieldRepulse(const float3& shieldPos, float shieldForce, float shieldMaxSpeed) override;
 
 	void SetIgnoreError(bool b) { ignoreError = b; }
+
+	/// What steers it. Launchers foresee its path by this.
+	struct Flight {
+		Flight() = default;
+		Flight(const float3& dir, float speed, int ttl, int uptime, float tracking, float maxRange, float range, const WeaponDef& def);
+		/// Turns and accelerates it for a frame; false once it is out of fuel.
+		bool Steer(const float3& pos, const float3& targetPos, const WeaponDef& def);
+
+		float3 dir;
+		float speed = 0.0f;
+		float distanceToTravel = 0.0f;
+		float tracking = 0.0f;
+		float maxGoodDif = 0.0f;
+		int uptime = 0; // frames left of going up
+		int ttl = 0;
+		bool turnToTarget = true;
+	};
 private:
 	void UpdateTargeting();
 	void UpdateTrajectory();

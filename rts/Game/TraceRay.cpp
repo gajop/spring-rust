@@ -7,6 +7,8 @@
 #include "Map/Ground.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Features/Feature.h"
+#include "Sim/Features/FeatureDef.h"
+#include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GeometricObjects.h"
@@ -192,16 +194,6 @@ inline static bool TestTrajectoryConeHelper(
 
 namespace TraceRay {
 
-bool BlockedByCover(const float3& from, const float3& to, bool weapon)
-{
-	return solidCover.Blocks(from, to, weapon);
-}
-
-bool MayHaveCover(const float3& pos, float distance)
-{
-	return solidCover.Near(pos, distance);
-}
-
 // called by {CRifle, CBeamLaser, CLightningCannon}::Fire(), CWeapon::HaveFreeLineOfFire(), and Skirmish AIs
 float TraceRay(const float3& p, const float3& d, float l, int f, const CUnit* o, CUnit*& hu, CFeature*& hf, CollisionQuery* cq)
 {
@@ -263,6 +255,8 @@ float TraceRay(
 					//   for collisions with projectiles so we can skip it here
 					if (!f->HasCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS))
 						continue;
+					if (f->def->occludesLos)
+						continue;
 
 					if (CCollisionHandler::DetectHit(f, f->GetTransformMatrix(true), pos, pos + dir * traceLength, &cq, true)) {
 						const float len = cq.GetHitPosDist(pos, dir);
@@ -276,6 +270,18 @@ float TraceRay(
 						hitFeature = f;
 						*hitColQuery = cq;
 					}
+				}
+			}
+
+			// These are solid, and can reach outside the quads that hold them.
+			if (!featureHandler.GetLosOccluders().empty()) {
+				const float3 end = pos + dir * traceLength;
+				const CSolidCover::Hit hit = solidCover.FirstHit(pos, end, CSolidObject::CSTATE_BIT_QUADMAPRAYS);
+				const float len = (hit.feature == nullptr || hit.inside) ? 0.0f : std::max(0.0f, dir.dot(hit.pos - pos));
+				if (hit.feature != nullptr && len < traceLength) {
+					CCollisionHandler::DetectHit(hit.feature, hit.feature->GetTransformMatrix(true), pos, end, hitColQuery, true);
+					traceLength = len;
+					hitFeature = hit.feature;
 				}
 			}
 		}

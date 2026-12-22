@@ -6,6 +6,8 @@
 #include "Game/TraceRay.h"
 #include "Map/Ground.h"
 #include "Sim/Misc/GlobalSynced.h"
+#include "Sim/Misc/SolidCover.h"
+#include "Sim/Projectiles/WeaponProjectiles/MissileProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -35,28 +37,36 @@ void CMissileLauncher::UpdateWantedDir()
 	}
 }
 
+float3 CMissileLauncher::LaunchVelocity(const float3& targetDir, const float3& error) const
+{
+	float3 launchDir = targetDir;
+
+	if (onlyForward) {
+		launchDir = owner->frontdir;
+	} else if (weaponDef->fixedLauncher) {
+		launchDir = weaponDir;
+	} else if (weaponDef->trajectoryHeight > 0.0f) {
+		launchDir = (targetDir + UpVector * weaponDef->trajectoryHeight).Normalize();
+	}
+
+	launchDir += error;
+	launchDir.Normalize();
+
+	float3 startSpeed = launchDir * weaponDef->startvelocity;
+
+	// NOTE: why only for SAMT units?
+	if (onlyForward && owner->unitDef->IsStrafingAirUnit())
+		startSpeed += owner->speed;
+
+	return startSpeed;
+}
+
 void CMissileLauncher::FireImpl(const bool scriptCall)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	float3 targetVec = currentTargetPos - weaponMuzzlePos;
 	const float targetDist = targetVec.LengthNormalize();
-
-	if (onlyForward) {
-		targetVec = owner->frontdir;
-	} else if (weaponDef->fixedLauncher) {
-		targetVec = weaponDir;
-	} else if (weaponDef->trajectoryHeight > 0.0f) {
-		targetVec = (targetVec + UpVector * weaponDef->trajectoryHeight).Normalize();
-	}
-
-	targetVec += (gsRNG.NextVector() * SprayAngleExperience() + SalvoErrorExperience());
-	targetVec.Normalize();
-
-	float3 startSpeed = targetVec * weaponDef->startvelocity;
-
-	// NOTE: why only for SAMT units?
-	if (onlyForward && owner->unitDef->IsStrafingAirUnit())
-		startSpeed += owner->speed;
+	const float3 startSpeed = LaunchVelocity(targetVec, gsRNG.NextVector() * SprayAngleExperience() + SalvoErrorExperience());
 
 	ProjectileParams params = GetProjectileParams();
 	params.pos = weaponMuzzlePos;
@@ -66,6 +76,46 @@ void CMissileLauncher::FireImpl(const bool scriptCall)
 	params.gravity = -weaponDef->myGravity;
 
 	WeaponProjectileFactory::LoadProjectile(params);
+}
+
+bool CMissileLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) const
+{
+	// The others fly straight at the target.
+	if (!onlyForward && !weaponDef->fixedLauncher && weaponDef->trajectoryHeight <= 0.0f)
+		return CWeapon::MeetsCover(srcPos, tgtPos);
+
+	// As CMissileProjectile::Update flies it, to a target that stays there.
+	constexpr float FRAMES = 4096.0f;
+	const float dist = srcPos.distance(tgtPos);
+	const float life = ttl > 0 ? float(ttl) : std::ceil(std::max(dist, range) / projectileSpeed + 25 * weaponDef->selfExplode);
+	const float maxSpeed = weaponDef->projectilespeed;
+	float3 velocity = LaunchVelocity((tgtPos - srcPos).SafeNormalize());
+	float speed = velocity.Length();
+	float3 dir = speed > 0.0f ? velocity / speed : UpVector;
+	if (!solidCover.Near(srcPos, std::max(speed, maxSpeed) * std::min(life, FRAMES)))
+		return false;
+
+	float3 pos = srcPos;
+	CMissileProjectile::Climb climb;
+	if (weaponDef->trajectoryHeight > 0.0f)
+		climb = CMissileProjectile::Climb(dist, *weaponDef);
+
+	thread_local std::vector<float3> path;
+	path.clear();
+	path.push_back(srcPos);
+	for (int frame = 1, frames = int(std::min(life, FRAMES)); frame < frames; ++frame) {
+		const float3 ahead = pos + velocity;
+		speed += weaponDef->weaponacceleration * (speed < maxSpeed);
+		CMissileProjectile::Steer(dir, pos, tgtPos, ZeroVector, climb, *weaponDef, maxSpeed);
+		velocity = dir * speed;
+		pos += velocity;
+		AddStep(path, ahead, pos);
+		if (pos.SqDistance(tgtPos) <= speed * speed) {
+			path.push_back(tgtPos);
+			break;
+		}
+	}
+	return solidCover.Blocks(path, CoverBit());
 }
 
 bool CMissileLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
@@ -81,7 +131,7 @@ bool CMissileLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tg
 	const float xzTargetDist = targetVec.LengthNormalize();
 
 	if (xzTargetDist == 0.0f)
-		return !(ChecksCover() && TraceRay::BlockedByCover(srcPos, tgtPos, true));
+		return !Covered(srcPos, tgtPos);
 
 	// trajectoryHeight missiles follow a pursuit curve
 	// https://en.wikipedia.org/wiki/Pursuit_curve
@@ -198,14 +248,8 @@ bool CMissileLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tg
 		}
 	}
 
-	if (ChecksCover() && TraceRay::MayHaveCover(srcPos, xzTargetDist)) {
-		for (std::size_t i = 1; i < mdist.size(); ++i) {
-			const float3 from = srcPos + targetVec * mdist[i - 1] + UpVector * mheight[i - 1];
-			const float3 to = srcPos + targetVec * mdist[i] + UpVector * mheight[i];
-			if (TraceRay::BlockedByCover(from, to, true))
-				return false;
-		}
-	}
+	if (Covered(srcPos, tgtPos))
+		return false;
 
 	// check for object collision
 	// might be better to spin this off into TraceRay.cpp 

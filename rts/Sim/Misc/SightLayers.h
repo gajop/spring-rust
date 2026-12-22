@@ -1,0 +1,81 @@
+/* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <memory>
+#include <vector>
+
+/// How a sight map cuts the height: evenly from the lowest solid to the highest, and in ever
+/// thicker layers far over and under them.
+class SightLayers {
+public:
+	static constexpr int COUNT = 64;
+
+	SightLayers() { Cut(0.0f, 64.0f); }
+	/// `low`: where the even layers begin. `height`: of each of those.
+	SightLayers(float low, float height) { Cut(low, height); }
+	/// The thinnest even layers from `bottom` to `top`.
+	static SightLayers Round(float bottom, float top);
+
+	/// Whether `y` lies in a layer at all.
+	bool Reaches(float y) const { return y >= bottoms[0] && y < bottoms[COUNT]; }
+	/// The layer round `y`.
+	int Of(float y) const;
+	/// The first layer whose middle is over `y`; COUNT if none is.
+	int From(float y) const {
+		const float even = (y - low) * perHeight;
+		// Counted up from the lowest even one: cutting off the fraction rounds up.
+		if (even >= 0.0f && even < EVEN)
+			return OUTER + int(even + 0.5f);
+		return FromOuter(y);
+	}
+	float Middle(int layer) const { return middles[layer]; }
+	/// `y` to the middle of an even layer, wherever the lowest begins and however far it goes on.
+	float Snap(float y) const;
+	float Height() const { return height; }
+
+	bool operator==(const SightLayers& o) const { return low == o.low && height == o.height; }
+
+private:
+	static constexpr int OUTER = 10; // on either side
+	static constexpr int EVEN = COUNT - 2 * OUTER;
+	void Cut(float low, float height);
+	int FromOuter(float y) const;
+
+	float low, height, perHeight;
+	std::array<float, COUNT + 1> bottoms;
+	std::array<float, COUNT> middles;
+};
+
+/// Layers of one square, one on top of the other, that are hidden from an observer.
+struct SightShadow {
+	int cell; // SightShadowMap::Cell
+	uint8_t first, past;
+};
+
+/// How many observers have each layer of each square hidden. Takes memory only round shadows.
+class SightShadowMap {
+public:
+	void Init(int sizeX, int sizeZ);
+	static int Cell(int x, int z, int sizeX) {
+		const int across = (sizeX + SIDE - 1) / SIDE;
+		return ((z / SIDE) * across + x / SIDE) * SIDE * SIDE + (z % SIDE) * SIDE + x % SIDE;
+	}
+	void Count(const std::vector<SightShadow>& shadows, int amount);
+	int Hiding(int cell, int layer) const;
+	/// Blocks of squares that hold a shadow.
+	size_t Used() const { return used; }
+
+private:
+	static constexpr int SIDE = 16;
+	struct Tile {
+		// Held as the step from the layer under it, so a tall shadow costs no more than a flat one.
+		std::array<uint16_t, SIDE * SIDE * SightLayers::COUNT> steps = {};
+		int shadows = 0;
+	};
+	std::vector<std::unique_ptr<Tile>> tiles;
+	std::vector<std::unique_ptr<Tile>> spare; // all zero
+	size_t used = 0;
+};

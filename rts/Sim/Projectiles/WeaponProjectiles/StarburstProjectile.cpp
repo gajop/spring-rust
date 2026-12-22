@@ -75,14 +75,9 @@ CStarburstProjectile::CStarburstProjectile(const ProjectileParams& params): CWea
 
 	if (weaponDef != nullptr) {
 		maxSpeed = weaponDef->projectilespeed;
-		ttl = params.ttl;
-
-		// Default uptime is -1. Positive values override the projectile params.
-		if (uptime < 0)
-			uptime = weaponDef->uptime * GAME_SPEED;
-
-		if (ttl == 0)
-			ttl = std::min(3000.0f, uptime + myrange / maxSpeed + 100);
+		const Flight flight(dir, speed.w, params.ttl, params.upTime, params.tracking, params.maxRange, myrange, *weaponDef);
+		uptime = flight.uptime;
+		ttl = flight.ttl;
 	}
 
 	oldSmokeDir = dir;
@@ -191,15 +186,30 @@ void CStarburstProjectile::UpdateTargeting()
 	targetPos += aimError;
 }
 
-void CStarburstProjectile::UpdateTrajectory()
+CStarburstProjectile::Flight::Flight(const float3& dir_, float speed_, int ttl_, int uptime_, float tracking_, float maxRange, float range, const WeaponDef& def)
+	: dir(dir_)
+	, speed(speed_)
+	, distanceToTravel(maxRange)
+	, tracking(tracking_)
+	, maxGoodDif(math::cos(tracking * 0.6f))
+	, uptime(uptime_)
+	, ttl(ttl_)
 {
-	RECOIL_DETAILED_TRACY_ZONE;
+	// Default uptime is -1. Positive values override the projectile params.
+	if (uptime < 0)
+		uptime = def.uptime * GAME_SPEED;
+
+	if (ttl == 0)
+		ttl = std::min(3000.0f, uptime + range / def.projectilespeed + 100);
+}
+
+bool CStarburstProjectile::Flight::Steer(const float3& pos, const float3& targetPos, const WeaponDef& def)
+{
 	if (uptime > 0) {
 		// stage 1: going upwards
-		speed.w += weaponDef->weaponacceleration;
-		speed.w = std::min(speed.w, maxSpeed);
-		CWorldObject::SetVelocity(dir * speed.w); // do not need to update dir or speed.w here
-		return;
+		speed += def.weaponacceleration;
+		speed = std::min(speed, def.projectilespeed);
+		return true;
 	}
 
 	if (turnToTarget && ttl > 0 && distanceToTravel > 0.0f) {
@@ -213,23 +223,13 @@ void CStarburstProjectile::UpdateTrajectory()
 			targetErrorVec = targetErrorVec - dir;
 			targetErrorVec = (targetErrorVec - (dir * (targetErrorVec.dot(dir)))).SafeNormalize();
 
-			if (weaponDef->turnrate != 0) {
-				dir = (dir + (targetErrorVec * weaponDef->turnrate)).Normalize();
+			if (def.turnrate != 0) {
+				dir = (dir + (targetErrorVec * def.turnrate)).Normalize();
 			} else {
 				dir = (dir + (targetErrorVec * 0.06f)).Normalize();
 			}
 		}
-
-		// do not need to update dir or speed.w here
-		CWorldObject::SetVelocity(dir * speed.w);
-
-		if (distanceToTravel != MAX_PROJECTILE_RANGE)
-			distanceToTravel -= speed.Length2D();
-
-		return;
-	}
-
-	if (ttl > 0 && distanceToTravel > 0.0f) {
+	} else if (ttl > 0 && distanceToTravel > 0.0f) {
 		// stage 3: hit target
 		float3 targetErrorVec = (targetPos - pos).Normalize();
 
@@ -242,13 +242,36 @@ void CStarburstProjectile::UpdateTrajectory()
 			dir = (dir + (targetErrorVec * tracking)).SafeNormalize();
 		}
 
-		speed.w += weaponDef->weaponacceleration;
-		speed.w = std::min(speed.w, maxSpeed);
-		CWorldObject::SetVelocity(dir * speed.w);
+		speed += def.weaponacceleration;
+		speed = std::min(speed, def.projectilespeed);
+	} else {
+		return false;
+	}
 
-		if (distanceToTravel != MAX_PROJECTILE_RANGE)
-			distanceToTravel -= speed.Length2D();
+	if (distanceToTravel != MAX_PROJECTILE_RANGE)
+		distanceToTravel -= (dir * speed).Length2D();
+	return true;
+}
 
+void CStarburstProjectile::UpdateTrajectory()
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	Flight flight;
+	flight.dir = dir;
+	flight.speed = speed.w;
+	flight.distanceToTravel = distanceToTravel;
+	flight.tracking = tracking;
+	flight.maxGoodDif = maxGoodDif;
+	flight.uptime = uptime;
+	flight.ttl = ttl;
+	flight.turnToTarget = turnToTarget;
+
+	if (flight.Steer(pos, targetPos, *weaponDef)) {
+		dir = flight.dir;
+		speed.w = flight.speed;
+		distanceToTravel = flight.distanceToTravel;
+		turnToTarget = flight.turnToTarget;
+		CWorldObject::SetVelocity(dir * speed.w); // do not need to update dir or speed.w here
 		return;
 	}
 

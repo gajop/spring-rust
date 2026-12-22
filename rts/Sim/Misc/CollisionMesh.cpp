@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <limits>
 
 static std::atomic<uint64_t> numTests{0};
 
@@ -183,10 +184,12 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 		return false;
 
 	const float3 dir = p1 - p0;
+	// Infinite, so that a segment along a box's face gives NaN there, which rejects nothing.
+	constexpr float NEVER = std::numeric_limits<float>::infinity();
 	const float3 inv(
-		(dir.x != 0.0f)? 1.0f / dir.x: 1e30f,
-		(dir.y != 0.0f)? 1.0f / dir.y: 1e30f,
-		(dir.z != 0.0f)? 1.0f / dir.z: 1e30f
+		(dir.x != 0.0f)? 1.0f / dir.x: NEVER,
+		(dir.y != 0.0f)? 1.0f / dir.y: NEVER,
+		(dir.z != 0.0f)? 1.0f / dir.z: NEVER
 	);
 
 	float best = 1.0f;
@@ -286,6 +289,68 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 	}
 
 	return true;
+}
+
+bool CollisionMesh::Contains(const float3& point) const
+{
+	if (nodes.empty())
+		return false;
+	for (int a = 0; a < 3; a++) {
+		if (point[a] < mins[a] || point[a] > maxs[a])
+			return false;
+	}
+
+	// Count the surface over the point, up through one side and down through the other. All of it
+	// over and under together comes to nothing, unless rounding lost a triangle along a seam: then
+	// a little to the side.
+	const float aside = (maxs - mins).Length() * 1e-5f;
+	float3 p = point;
+	for (int attempt = 0; attempt < 4; attempt++, p.x += aside, p.z += aside * 0.5f) {
+		int over = 0;
+		int all = 0;
+		uint32_t stack[64];
+		uint32_t depth = 0;
+		stack[depth++] = 0;
+		while (depth > 0) {
+			const uint32_t index = stack[--depth];
+			const Node& node = nodes[index];
+			if (p.x < node.mins.x || p.x > node.maxs.x || p.z < node.mins.z || p.z > node.maxs.z)
+				continue;
+			if (node.count == 0) {
+				if (depth + 2 > 64)
+					return false;
+				stack[depth++] = node.first;
+				stack[depth++] = index + 1;
+				continue;
+			}
+			for (uint32_t i = node.first; i < node.first + node.count; i++) {
+				const Triangle& tri = triangles[i];
+				const float3 b = tri.v0 + tri.e1;
+				const float3 c = tri.v0 + tri.e2;
+				// Whether a side runs past the point on its +x side, and which way. Taken from
+				// its lower end in both of its triangles, so they agree.
+				const auto passes = [&p](const float3& from, const float3& to) {
+					if ((from.z > p.z) == (to.z > p.z))
+						return 0;
+					const bool up = to.z > from.z;
+					const float3& low = up? from: to;
+					const float3& high = up? to: from;
+					const float x = low.x + (high.x - low.x) * ((p.z - low.z) / (high.z - low.z));
+					return (x > p.x)? (up? 1: -1): 0;
+				};
+				const int turn = passes(tri.v0, b) + passes(b, c) + passes(c, tri.v0);
+				if (turn == 0)
+					continue;
+				all += turn;
+				const float3 normal = tri.e1.cross(tri.e2);
+				if (normal.y != 0.0f && tri.v0.y - (normal.x * (p.x - tri.v0.x) + normal.z * (p.z - tri.v0.z)) / normal.y > p.y)
+					over += turn;
+			}
+		}
+		if (all == 0)
+			return over != 0;
+	}
+	return false;
 }
 
 uint64_t CollisionMesh::GetNumTests()

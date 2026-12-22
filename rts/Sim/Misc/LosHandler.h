@@ -11,7 +11,7 @@
 
 #include "Map/Ground.h"
 #include "Sim/Misc/LosMap.h"
-#include "Sim/Misc/SightShade.h"
+#include "Sim/Misc/SightLayers.h"
 #include "Sim/Objects/WorldObject.h"
 #include "Sim/Units/Unit.h"
 #include "System/type2.h"
@@ -37,7 +37,7 @@
  * An instance will be shared iff the other unit is in the same square
  * (basePos, baseSquare) on the LOS map, has the same radius, is in the
  * same ally-team and has the same height. Where solid cover stands, the height
- * of its eye must be in the same layer too (SightShade).
+ * of its eye must be in the same layer too (SightLayers).
  */
 struct SLosInstance
 {
@@ -71,7 +71,7 @@ public:
 	struct RLE { int start; unsigned length; };
 	static constexpr RLE EMPTY_RLE = RLE{0,0};
 	std::vector<RLE> squares;
-	std::vector<SightShade::Shade> shades; // what solid cover hides from it, while it counts
+	std::vector<SightShadow> shadows; // what solid cover hides from it, while it counts
 	bool counted = false;
 
 	// helpers
@@ -121,9 +121,9 @@ public:
 	}
 	bool InstanceCovers(const SLosInstance& instance, const float3& pos) const;
 
-	/// Whether an instance covers the place and no solid cover hides `height` there from it.
-	/// Answers for the middle of a square and of a layer, so within one square of the truth.
-	bool InClearSight(const float3& pos, float height, int allyTeam) const;
+	/// Whether an instance covers `pos` and no solid cover hides `point` from it. Answers for the
+	/// middle of the point's square and layer, so within one square of the truth.
+	bool InClearSight(const float3& pos, const float3& point, int allyTeam) const;
 
 public:
 	enum LosAlgoType { LOS_ALGO_RAYCAST, LOS_ALGO_CIRCLE };
@@ -156,7 +156,7 @@ private:
 
 	void RefInstance(SLosInstance* instance);
 	void UnrefInstance(SLosInstance* instance);
-	void DelayedUnrefInstance(SLosInstance* instance);
+	void DelayedUnrefInstance(SLosInstance* instance, float eye);
 	void AddInstanceToCache(SLosInstance* instance);
 
 	void UpdateInstanceStatus(SLosInstance* instance, SLosInstance::TLosStatus status);
@@ -171,10 +171,13 @@ private:
 	float GetRadius(const CUnit* unit) const;
 	float GetHeight(const CUnit* unit) const;
 
-	bool Shaded() const { return !shadeMaps.empty(); }
+	bool Shaded() const { return !shadowMaps.empty(); }
+	bool SeenByLine(const float3& point, int allyTeam) const;
 	float GetEyeHeight(const CUnit* unit) const;
 	void CastShades(const std::vector<SLosInstance*>& casters);
 	void CountShades(const SLosInstance* li, int amount);
+	void RaiseDelayed();
+	SLosInstance* AcquireInstance(int radius, int allyteam, int2 basePos, float baseHeight, float eyeHeight, int hash);
 
 public:
 	int   mipLevel = 0;
@@ -200,6 +203,7 @@ private:
 	struct DelayedInstance {
 		SLosInstance* instance;
 		int timeoutTime;
+		float eye; // the height the lost unit looked from
 	};
 
 	std::deque<DelayedInstance> delayedDeleteQue;
@@ -209,9 +213,8 @@ private:
 
 	// For each square and layer, how many of the instances over that square have it hidden.
 	// Seen is what fewer of them than cover the square have hidden. Empty without solid cover.
-	std::vector<std::vector<uint16_t, recoil::ZeroPageAllocator<uint16_t>>> shadeMaps;
-	std::map<int, SightShade::Fan> fans; // by radius
-	SightShade::Layers shadeLayers;
+	std::vector<SightShadowMap> shadowMaps;
+	SightLayers layers;
 	unsigned solidVersion = 0;
 
 	std::vector<SLosInstance*> losRemove;
@@ -265,6 +268,10 @@ public:
 
 
 	bool InAirLos(const CUnit* unit, int allyTeam) const;
+	/// Whether air sight covers a unit that solid cover hides from it. For the render snapshot.
+	bool CoveredInAir(const CUnit* unit, int allyTeam) const {
+		return unit->allyteam != allyTeam && airLos.InSight(unit->pos, allyTeam) && !airLos.InClearSight(unit->pos, unit->midPos, allyTeam);
+	}
 	bool InAirLos(const CWorldObject* obj, int allyTeam) const {
 		SimRenderBridge::CheckSimAccess();
 		if (obj->alwaysVisible || globalLOS[allyTeam])
@@ -354,6 +361,7 @@ private:
 	std::array<bool, MAX_TEAMS> globalLOS;
 private:
 	bool OpticalSight(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const;
+	bool InAirSight(const CUnit* unit, int allyTeam) const;
 	/// The same by a line from every observer. For maps without shades, and to check the shades.
 	bool SightByLines(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const;
 	bool airLosInUse = false; // some unit has been judged by airLos in this match

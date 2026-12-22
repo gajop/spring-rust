@@ -563,7 +563,7 @@ void CFeature::TransformChanged(bool synced, bool moved)
 void CFeature::UpdateTransform(const float3& p, bool synced)
 {
 	const CMatrix44f made = ComposeMatrix(p);
-	const bool moved = !std::equal(made.m, made.m + 16, transMatrix[synced].m);
+	const bool moved = synced && def != nullptr && def->occludesLos && !std::equal(made.m, made.m + 16, transMatrix[synced].m);
 	transMatrix[synced] = made;
 	TransformChanged(synced, moved);
 
