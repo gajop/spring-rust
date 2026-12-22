@@ -325,7 +325,9 @@ public:
 	void Finalize();
 	void Execute(const LuaMaterial& prev, bool deferredPass) const;
 
-	void ExecuteInstanceUniforms(int objId, int objType, bool deferredPass) const;
+	void ExecuteInstanceUniforms(int objId, int objType, bool deferredPass, int skipLoc = -1) const;
+	const std::array<LuaMatUniform, 32>* GetInstanceBatchUniforms(int objId, int objType, bool deferredPass, int dataLoc, float4& outData) const;
+	bool SameInstanceUniformArraysExcept(const std::array<LuaMatUniform, 32>* arrA, const std::array<LuaMatUniform, 32>* arrB, bool deferredPass, int skipLoc) const;
 	void ExecuteInstanceTeamColor(const float4& tc, bool deferredPass) const { uniforms[deferredPass].ExecuteInstanceTeamColor(tc); }
 
 	void Print(const std::string& indent) const;

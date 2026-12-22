@@ -12962,6 +12962,15 @@ pub mod gfx {
         pub base_instance: i32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxVAOMultiDrawElementsIndirectQuery {
+        pub vao_id: u32,
+        pub mode: u32,
+        pub command_vboid: u32,
+        pub byte_offset: u32,
+        pub draw_count: u32,
+        pub stride: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxVAORemoveSubmissionQuery {
         pub vao_id: u32,
         pub index: i32,

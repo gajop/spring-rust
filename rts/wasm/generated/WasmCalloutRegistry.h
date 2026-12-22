@@ -799,6 +799,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"gfx", "MemoryBarrier", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "ModelsVBO", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "MultMatrix", 122u, false, false, LoweringStatus::automatic},
+	{"gfx", "MultiDrawElementsIndirectVAO", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "MultiTexCoord", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "MultiTexEnv", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "MultiTexGen", 122u, false, false, LoweringStatus::automatic},

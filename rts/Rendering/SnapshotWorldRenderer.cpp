@@ -529,6 +529,94 @@ void DrawFeatureSnapshotItem(
 		glPopMatrix();
 }
 
+// Objects drawn through a custom LuaMaterial shader that opts into ModelPieceBatch
+// (`recoilModelPieceBatch` + vertex/instance attributes). Plain objects sharing the same
+// non-instance uniforms are submitted in one instanced glMultiDrawElementsIndirect call.
+template<typename Items>
+void DrawBatchedCustomItems(
+	const SimRenderBridge::RenderSnapshot& snap,
+	const Items& items,
+	const LuaMatBin* bin,
+	int modeLoc,
+	int dataLoc,
+	bool alphaPass,
+	bool deferredPass)
+{
+	using Item = typename Items::value_type;
+	constexpr bool isUnit = std::is_same_v<Item, UnitDrawItem>;
+	constexpr int objType = isUnit ? LUAOBJ_UNIT : LUAOBJ_FEATURE;
+
+	auto& batch = ModelPieceBatch::GetInstance();
+	const CMatrix44f viewMatrix = GetMatrix(GL_MODELVIEW_MATRIX);
+	bool hasAnchor = false;
+	const std::array<LuaMatUniform, 32>* anchorUniforms = nullptr;
+	int binTeam = -1;
+	bool batchActive = false;
+	PlainObjectScope scope;
+
+	const auto flushBatch = [&] {
+		if (!batch.Empty()) {
+			if (!batchActive) {
+				glUniform1f(modeLoc, 1.0f);
+				batchActive = true;
+			}
+			batch.Submit(!alphaPass, true);
+		}
+	};
+
+	for (const auto& item : items) {
+		const auto* object = [&] {
+			if constexpr (isUnit)
+				return item.unit;
+			else
+				return item.feature;
+		}();
+		const DrawTraits traits = GetDrawTraits(snap, *object, item.lodMat);
+		if (!traits.plain) {
+			flushBatch();
+			if (batchActive) {
+				glUniform1f(modeLoc, 0.0f);
+				batchActive = false;
+			}
+			hasAnchor = false;
+			anchorUniforms = nullptr;
+			binTeam = -1;
+			if constexpr (isUnit)
+				DrawUnitSnapshotItem(snap, *object, item.lodMat, bin, traits, &scope, binTeam, deferredPass);
+			else
+				DrawFeatureSnapshotItem(snap, *object, item.lodMat, bin, traits, &scope, binTeam, deferredPass);
+			continue;
+		}
+		scope.Leave();
+		float4 instData{0.0f, 0.0f, 0.0f, 0.0f};
+		const auto* objUniforms = bin->GetInstanceBatchUniforms(object->id, objType, deferredPass, dataLoc, instData);
+		if (!hasAnchor || !bin->SameInstanceUniformArraysExcept(anchorUniforms, objUniforms, deferredPass, dataLoc)) {
+			flushBatch();
+			bin->ExecuteInstanceUniforms(object->id, objType, deferredPass, dataLoc);
+			hasAnchor = true;
+			anchorUniforms = objUniforms;
+		}
+		const float alpha = [&] {
+			if constexpr (isUnit)
+				return object->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
+			else
+				return object->drawAlpha;
+		}();
+		const float4 teamColor = CModelDrawerHelper::GetTeamColor(object->team, alpha);
+		if constexpr (isUnit)
+			spring::game_perf::Count(spring::game_perf::Event::Drawn);
+		bool added = false;
+		ForPlainPieces(snap, *object, traits, viewMatrix, [&](const S3DModelPiece& piece, const CMatrix44f& matrix) {
+			added |= batch.AddCustom(piece, matrix, teamColor, instData);
+		});
+		if (added)
+			RenderProfile::AddModel(isUnit ? RenderProfile::ModelKind::Unit : RenderProfile::ModelKind::Feature, object->id, object->currentLod);
+	}
+	flushBatch();
+	if (batchActive)
+		glUniform1f(modeLoc, 0.0f);
+}
+
 // Objects casting through the engine's shadow program, which is bound. `items` are the draw items
 // of a material, or objects without one. From the first that is not plain on they are drawn one by
 // one, so scripts find what was drawn before them.
@@ -545,7 +633,7 @@ void DrawShadowItems(const SimRenderBridge::RenderSnapshot& snap, const Items& i
 			return;
 		program->Disable();
 		batchedProgram->Enable();
-		batch.Submit();
+		batch.Submit(true);
 		batchedProgram->Disable();
 		program->Enable();
 	};
@@ -599,6 +687,10 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 		if (!sh.IsCustomType() || sh.openglID == 0 || bin->HasDrawCall())
 			continue;
 
+		int batchModeLoc = -1;
+		int batchDataLoc = -1;
+		const bool colorMayBatch = ModelPieceBatch::AcceptsCustom(sh.openglID, batchModeLoc, batchDataLoc);
+
 		const GLint solidLoc = (bin->useCamera && bin->preList == 0 && bin->postList == 0)
 			? glGetUniformLocation(sh.openglID, "recoilDepthPrepassSolid")
 			: -1;
@@ -619,6 +711,11 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 				} else {
 					glDisable(GL_CULL_FACE);
 				}
+				// Match the batched shading pass's rounding margin even when an item falls back
+				// to one-by-one depth prepass draws.
+				const float fallbackOffsetUnits = colorMayBatch ? 4.0f : 1.0f;
+				if (colorMayBatch)
+					glPolygonOffset(1.0f, 4.0f);
 				int unusedTeam = -1;
 				PlainObjectScope scope;
 				std::optional<CMatrix44f> projection;
@@ -632,10 +729,10 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 					// the driver, which may round differently. Further back never hides anything from it.
 					glPolygonOffset(1.0f, 4.0f);
 					batchedProgram->Enable();
-					batch.Submit();
+					batch.Submit(true);
 					batchedProgram->Disable();
 					glUseProgram(zProg);
-					glPolygonOffset(1.0f, 1.0f);
+					glPolygonOffset(1.0f, fallbackOffsetUnits);
 				};
 				for (const auto& item : binMap.find(bin)->second) {
 					const auto* object = getObject(item);
@@ -657,6 +754,8 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 						DrawFeatureSnapshotItem(snap, *object, item.lodMat, nullptr, traits, &scope, unusedTeam);
 				}
 				submit();
+				if (colorMayBatch)
+					glPolygonOffset(1.0f, 1.0f);
 				continue;
 			}
 		}
@@ -669,6 +768,8 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 			glDisable(GL_CULL_FACE);
 			usingSolid = false;
 		}
+		if (colorMayBatch)
+			glPolygonOffset(1.0f, 4.0f);
 		bin->Execute(*prevMat, false);
 		prevMat = bin;
 		glUniform1f(loc, 1.0f);
@@ -683,6 +784,8 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 			}
 		}
 		glUniform1f(loc, 0.0f);
+		if (colorMayBatch)
+			glPolygonOffset(1.0f, 1.0f);
 	}
 	if (usingSolid) {
 		glUseProgram(0);
@@ -867,6 +970,13 @@ void DrawBinnedUnits(
 			DrawShadowItems(snap, binMap[bin], shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
 			continue;
 		}
+		int batchModeLoc = -1;
+		int batchDataLoc = -1;
+		if (!shadowPass && !deferredPass && bin->shaders[0].IsCustomType() &&
+		    ModelPieceBatch::AcceptsCustom(bin->shaders[0].openglID, batchModeLoc, batchDataLoc)) {
+			DrawBatchedCustomItems(snap, binMap[bin], bin, batchModeLoc, batchDataLoc, alphaPass, deferredPass);
+			continue;
+		}
 		int binTeam = -1;
 		PlainObjectScope scope;
 		for (const auto& item : binMap[bin]) {
@@ -1009,6 +1119,13 @@ void DrawBinnedFeatures(
 			continue;
 		if (shadowPass && bin->shaders[deferredPass].IsEngineType()) {
 			DrawShadowItems(snap, binMap[bin], shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
+			continue;
+		}
+		int batchModeLoc = -1;
+		int batchDataLoc = -1;
+		if (!shadowPass && !deferredPass && bin->shaders[0].IsCustomType() &&
+		    ModelPieceBatch::AcceptsCustom(bin->shaders[0].openglID, batchModeLoc, batchDataLoc)) {
+			DrawBatchedCustomItems(snap, binMap[bin], bin, batchModeLoc, batchDataLoc, alphaPass, deferredPass);
 			continue;
 		}
 		int binTeam = -1;
