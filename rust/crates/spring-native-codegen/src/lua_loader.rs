@@ -618,15 +618,15 @@ mod tests {
             config.contains(&Environment::Menu),
             "an in-game provider match must not erase an explicit LuaMenu registration"
         );
-        let game_frame = matrix.environments_for_function(
+        let game_seconds = matrix.environments_for_function(
             &root.join("rts/NativeInterface/api/Game.h"),
             "game",
-            "GetGameFrame",
+            "GetGameSeconds",
             false,
             false,
         );
         assert!(
-            !game_frame.contains(&Environment::Menu),
+            !game_seconds.contains(&Environment::Menu),
             "standalone registrations must stay function-specific"
         );
 
