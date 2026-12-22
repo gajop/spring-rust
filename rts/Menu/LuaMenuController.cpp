@@ -300,6 +300,16 @@ void CLuaMenuController::FrameWhileGameLoads()
 	m_wasmEnv->UpdateCallin();
 	RmlGui::Update();
 
+	DrawWithoutGame();
+
+	RmlGui::SetMenuOverLoadingGame(over);
+}
+
+void CLuaMenuController::DrawWithoutGame()
+{
+	if (m_wasmEnv == nullptr)
+		return;
+
 	ClearScreen();
 	DrawScreenInFrontOfGame();
 	RmlGui::RenderFrame();
@@ -307,8 +317,6 @@ void CLuaMenuController::FrameWhileGameLoads()
 	LuaOpenGL::EnableDrawScreenPost();
 	m_wasmEnv->DrawScreenPost();
 	LuaOpenGL::DisableDrawScreenPost();
-
-	RmlGui::SetMenuOverLoadingGame(over);
 }
 
 void CLuaMenuController::TextInputInFrontOfGame(const std::string& utf8Text)

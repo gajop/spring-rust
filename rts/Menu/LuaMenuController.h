@@ -75,6 +75,8 @@ public:
 	/// loop, the loading screen's event pumps). Starting another game is refused until this one
 	/// has loaded (CLoadScreen::GameLoadingBehindMenu).
 	void FrameWhileGameLoads();
+	/// The menu alone, for a frame in which the game behind it draws no world.
+	void DrawWithoutGame();
 
 private:
 	void InitWasmMenu();

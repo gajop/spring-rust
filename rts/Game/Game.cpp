@@ -2230,6 +2230,9 @@ bool CGame::Draw() {
 			RenderProfile::Scope renderProfile(RenderProfile::Pass::ScreenPost);
 			eventHandler.DrawScreenPost();
 		}
+	} else if (loadingScreen == nullptr) {
+		// Behind the menu: its documents are drawn with the world above, so without it here.
+		luaMenuController->DrawWithoutGame();
 	}
 
 	DrawLoadingScreen();
