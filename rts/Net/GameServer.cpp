@@ -802,7 +802,7 @@ void CGameServer::CheckSync()
 
 float CGameServer::GetDemoTime() const {
 	if (!gameHasStarted) return gameTime;
-	return (startTime + serverFrameNum * INV_GAME_SPEED);
+	return (startTime + (serverFrameNum - myGameSetup->startFrame) * INV_GAME_SPEED);
 }
 
 
@@ -2286,6 +2286,14 @@ void CGameServer::StartGame(bool forced)
 	assert(!gameHasStarted);
 	gameHasStarted = true;
 	startTime = gameTime;
+
+	// CGame::StartPlaying does the same on every client
+	if (myGameSetup->startFrame > 0) {
+		serverFrameNum = myGameSetup->startFrame - 1;
+
+		for (GameParticipant& p: players)
+			p.lastFrameResponse = serverFrameNum;
+	}
 
 	if (!canReconnect && !allowSpecJoin)
 		packetCache.clear(); // free memory
