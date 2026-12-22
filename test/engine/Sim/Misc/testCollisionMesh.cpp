@@ -2,8 +2,7 @@
 
 #include "Sim/Misc/CollisionMesh.h"
 #include "Sim/Misc/BoundsTree.h"
-#include "Sim/Misc/OpticalLayers.h"
-#include "Sim/Misc/OpticalSlices.h"
+#include "Sim/Misc/SightShade.h"
 #include "System/Misc/SpringTime.h"
 
 #include <algorithm>
@@ -136,106 +135,6 @@ TEST_CASE("CollisionMesh")
 	}
 }
 
-TEST_CASE("Optical layers preserve every eye and only skip fully shadowed boxes") {
-	OpticalLayers layers;
-	for (int y = -6; y <= 6; ++y) {
-		for (int x = -6; x <= 6; ++x)
-			layers.observers.push_back({int(layers.observers.size()), {x * 130.0f, y * 90.0f, 3000.0f}});
-	}
-	layers.Build();
-	REQUIRE(layers.groups.size() > 1);
-	REQUIRE(layers.groups.front().after == layers.groups.size());
-	std::vector<int> visited(layers.observers.size());
-	unsigned culled = 0;
-	for (unsigned i = 0; i < layers.groups.size(); ++i) {
-		const auto& group = layers.groups[i];
-		REQUIRE(group.after > i);
-		REQUIRE(group.after <= layers.groups.size());
-		if (group.after == i + 1) {
-			for (unsigned j = group.begin; j < group.end; ++j)
-				++visited.at(layers.observers[j].id);
-		}
-		for (int height = -10; height <= 10; ++height) {
-			const float3 target(120, height * 200.0f, -3000);
-			if (!group.InsideShadow(target, ZeroVector, 640.0f))
-				continue;
-			++culled;
-			for (unsigned j = group.begin; j < group.end; ++j) {
-				const float3 ray = layers.observers[j].eye - target;
-				const float t = std::clamp(-target.dot(ray) / ray.SqLength(), 0.0f, 1.0f);
-				REQUIRE((target + ray * t).SqLength() < 640.0f * 640.0f);
-			}
-		}
-	}
-	REQUIRE(culled > 0);
-	for (int count: visited)
-		REQUIRE(count == 1);
-	const auto& root = layers.groups.front();
-	REQUIRE_FALSE(root.InsideShadow({0, 0, -3000}, ZeroVector, 100.0f));
-	REQUIRE_FALSE(root.InsideShadow(root.center, ZeroVector, 640.0f));
-	layers.Reset();
-	layers.Build();
-	REQUIRE(layers.groups.empty());
-}
-
-TEST_CASE("Optical sections prove only complete shadows outside the inscribed sphere")
-{
-	const CollisionMesh cube = Cube(1000.0f);
-	const OpticalSlices slices(cube, {500, 500, 500}, 450);
-	const float3 half(40, 60, 100);
-	CHECK(slices.Blocks({100, 850, -1000}, {100, 850, 2000}, half));
-	CHECK_FALSE(slices.Blocks({100, 850, -1000}, {100, 850, -50}, half));
-	CHECK_FALSE(slices.Blocks({100, 850, -1000}, {100, 850, 2000}, {600, 600, 100}));
-	CHECK_FALSE(slices.Blocks({500, 500, 500}, {100, 850, 800}, half));
-	unsigned skipped = 0;
-	for (int axis = 0; axis < 3; ++axis) {
-		for (int i = -10; i <= 20; ++i) {
-			for (int j = -10; j <= 20; ++j) {
-				float3 target(500, 500, 500);
-				float3 center(500, 500, 500);
-				target[axis] = (i % 2 == 0) ? -1000 : 2000;
-				center[axis] = 1000 - target[axis];
-				target[(axis + 1) % 3] = i * 100;
-				center[(axis + 2) % 3] = j * 100;
-				if (!slices.Blocks(target, center, half))
-					continue;
-				++skipped;
-				for (int k = 0; k < 8; ++k) {
-					const float3 corner((k&1) ? 40 : -40, (k&2) ? 60 : -60, (k&4) ? 100 : -100);
-					REQUIRE(cube.Intersect(center + corner, target, nullptr));
-				}
-			}
-		}
-	}
-	REQUIRE(skipped > 1000);
-}
-
-TEST_CASE("A reentrant edge remains visible through an optical slice")
-{
-	// L-shaped extrusion, missing its upper-right quarter.
-	std::vector<float3> v;
-	for (float z: {0.0f, 1000.0f}) {
-		for (float3 p: {float3(0, 0, z), float3(1000, 0, z), float3(1000, 500, z),
-		                float3(500, 500, z), float3(500, 1000, z), float3(0, 1000, z)})
-			v.push_back(p);
-	}
-	std::vector<uint32_t> indices = {
-		0, 3, 1, 1, 3, 2, 0, 5, 3, 3, 5, 4,
-		6, 7, 9, 7, 8, 9, 6, 9, 11, 9, 10, 11,
-	};
-	for (unsigned i = 0; i < 6; ++i) {
-		const unsigned j = (i + 1) % 6;
-		indices.insert(indices.end(), {i, j, j + 6, i, j + 6, i + 6});
-	}
-	const auto shape = CollisionMesh::Build(v, indices);
-	const OpticalSlices slices(shape, {250, 250, 500}, 200);
-	const float3 half(60, 60, 60);
-	CHECK(slices.Blocks({250, 800, -1000}, {250, 800, 2000}, half));
-	CHECK(slices.Blocks({800, 250, -1000}, {800, 250, 2000}, half));
-	CHECK_FALSE(slices.Blocks({800, 800, -1000}, {800, 800, 2000}, half));
-	CHECK_FALSE(slices.Blocks({500, 800, -1000}, {500, 800, 2000}, half));
-}
-
 TEST_CASE("A sweep touches every box that one of its lines meets, near the origin and far from it")
 {
 	std::mt19937 rng(7);
@@ -304,6 +203,107 @@ TEST_CASE("The tree finds the boxes a plain walk over all of them finds")
 			std::sort(found.begin(), found.end());
 			REQUIRE(found == expected);
 			REQUIRE(tree.Find(touches, [](unsigned) { return true; }) == !expected.empty());
+		}
+	}
+}
+
+TEST_CASE("Shade on the sight map follows a solid's outline from beside, above and below")
+{
+	constexpr int SIZE = 96;
+	constexpr int RADIUS = 40;
+	constexpr float SQUARE = 128.0f;
+	const SightShade::Layers cut{-2048.0f, 64.0f};
+	const float3 half(2100.0f, 1000.0f, 950.0f);
+	const float3 middle(SIZE * SQUARE * 0.5f + 31.0f, 40.0f, SIZE * SQUARE * 0.5f - 57.0f);
+
+	std::vector<float3> corners;
+	const auto surface = [&](int i, int j) {
+		const float up = math::PI * i / 40;
+		const float round = math::PI * (j % 80) / 40;
+		return float3(std::sin(up) * std::cos(round), std::cos(up), std::sin(up) * std::sin(round)) * half;
+	};
+	for (int i = 0; i < 40; ++i) {
+		for (int j = 0; j < 80; ++j) {
+			for (const float3& p: {surface(i, j), surface(i, j + 1), surface(i + 1, j), surface(i + 1, j), surface(i, j + 1), surface(i + 1, j + 1)})
+				corners.push_back(p);
+		}
+	}
+	const ShadeOutline outline = ShadeOutline::Build(corners, 1.0f);
+	std::vector<uint8_t> facing;
+	std::vector<ShadeOutline::Edge> edges;
+	const size_t count = outline.From(float3(6000.0f, 700.0f, -2000.0f), facing, edges);
+	CHECK(count > 40);
+	CHECK(count < 400);
+	SightShade::Solid solid;
+	CMatrix44f toWorld;
+	toWorld.Translate(middle);
+	solid.Place(toWorld, &outline);
+
+	// Whether the line crosses the ellipsoid at `scale` times its size.
+	const auto crosses = [&](const float3& a, const float3& b, float scale) {
+		const float3 from = (a - middle) / (half * scale);
+		const float3 along = (b - a) / (half * scale);
+		const float t = std::clamp(-from.dot(along) / along.SqLength(), 0.0f, 1.0f);
+		return (from + along * t).SqLength() < 1.0f;
+	};
+
+	const SightShade::Fan fan(RADIUS);
+	REQUIRE(fan.all.size() > size_t(3.1f * RADIUS * RADIUS));
+	SightShade::Work work;
+	std::vector<SightShade::Shade> shades;
+	size_t hidden = 0, missed = 0, invented = 0, asked = 0;
+	const int places[][3] = {{20, 48, 32}, {48, 15, 40}, {75, 80, 20}, {30, 30, 55}, {48, 48, 60}, {52, 47, 2}, {40, 48, 58}};
+	for (const auto& place: places) {
+		const auto at = [&](int x, int z, int layer) {
+			return float3((x + 0.5f) * SQUARE, cut.low + (layer + 0.5f) * cut.height, (z + 0.5f) * SQUARE);
+		};
+		const float3 eye = at(place[0], place[1], place[2]);
+		REQUIRE_FALSE(crosses(eye, eye + float3(1.0f, 0.0f, 0.0f), 1.05f));
+		SightShade::Cast(eye, place[0], place[1], SIZE, SIZE, SQUARE, cut, fan, {&solid}, [](int) { return true; }, work, shades);
+		std::vector<uint16_t> grid(SIZE * SIZE * SightShade::LAYERS, 0);
+		SightShade::Count(shades, 1, grid);
+		size_t here = 0, lost = 0, wrong = 0;
+		for (const auto& step: fan.all) {
+			const int x = place[0] + step.x;
+			const int z = place[1] + step.z;
+			if (x < 0 || z < 0 || x >= SIZE || z >= SIZE)
+				continue;
+			for (int layer = 0; layer < SightShade::LAYERS; ++layer) {
+				const float3 target = at(x, z, layer);
+				const int count = SightShade::Hiding(grid, z * SIZE + x, layer);
+				const bool shaded = (count != 0);
+				wrong += (count > 1);
+				++asked;
+				here += shaded;
+				// Inside the solid nobody asks.
+				if (crosses(target, target + float3(1.0f, 0.0f, 0.0f), 1.0f))
+					continue;
+				hidden += crosses(eye, target, 1.0f);
+				lost += (!shaded && crosses(eye, target, 0.88f));
+				missed += (!shaded && crosses(eye, target, 0.88f));
+				invented += (shaded && !crosses(eye, target, 1.08f));
+			}
+		}
+		INFO("eye " << place[0] << " " << place[1] << " " << place[2] << " missed " << lost);
+		CHECK(here > 0);
+		CHECK(wrong == 0);
+		SightShade::Count(shades, -1, grid);
+		CHECK(std::all_of(grid.begin(), grid.end(), [](uint16_t n) { return n == 0; }));
+	}
+	INFO(asked << " asked, " << hidden << " hidden, " << missed << " missed, " << invented << " invented");
+	CHECK(missed * 50 < hidden);
+	CHECK(invented * 200 < hidden);
+}
+
+TEST_CASE("The layers of the sight map reach over and under everything solid")
+{
+	for (const float size: {10.0f, 900.0f, 4450.0f, 20000.0f}) {
+		for (float bottom = -9000.0f; bottom < 9000.0f; bottom += 137.0f) {
+			const auto layers = SightShade::Layers::Round(bottom, bottom + size);
+			CHECK(layers.low <= bottom - 400.0f);
+			CHECK(layers.low + layers.height * SightShade::LAYERS >= bottom + size + 400.0f);
+			CHECK(layers.height >= 64.0f);
+			CHECK(layers.Middle(layers.low + 1.0f) == layers.low + layers.height * 0.5f);
 		}
 	}
 }

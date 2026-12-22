@@ -165,7 +165,8 @@ public:
 	}
 	static bool RestSkips();
 	/// The synced transform changed (or a piece's, `synced` true): saved again next frame.
-	void TransformChanged(bool synced);
+	/// `moved`: false when it was only set again to what it was.
+	void TransformChanged(bool synced, bool moved = true);
 	static bool SameBits(const float3& a, const float3& b) {
 		return std::memcmp(&a.x, &b.x, sizeof(float) * 3) == 0;
 	}

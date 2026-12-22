@@ -5,12 +5,13 @@
 
 #include "System/SimRenderState.h"
 #include <atomic>
+#include <map>
 #include <vector>
 #include <deque>
 
 #include "Map/Ground.h"
 #include "Sim/Misc/LosMap.h"
-#include "Sim/Misc/OpticalLayers.h"
+#include "Sim/Misc/SightShade.h"
 #include "Sim/Objects/WorldObject.h"
 #include "Sim/Units/Unit.h"
 #include "System/type2.h"
@@ -35,7 +36,8 @@
  *
  * An instance will be shared iff the other unit is in the same square
  * (basePos, baseSquare) on the LOS map, has the same radius, is in the
- * same ally-team and has the same height.
+ * same ally-team and has the same height. Where solid cover stands, the height
+ * of its eye must be in the same layer too (SightShade).
  */
 struct SLosInstance
 {
@@ -45,6 +47,7 @@ struct SLosInstance
 		, radius(-1)
 		, basePos()
 		, baseHeight(-1)
+		, eyeHeight(0.0f)
 		, refCount(0)
 		, hashNum(-1)
 		, status(NONE)
@@ -52,7 +55,7 @@ struct SLosInstance
 		, isQueuedForUpdate(false)
 		, isQueuedForTerraform(false)
 	{}
-	void Init(int radius, int allyteam, int2 basePos, float baseHeight, int hashNum);
+	void Init(int radius, int allyteam, int2 basePos, float baseHeight, float eyeHeight, int hashNum);
 
 public:
 	// hash properties
@@ -61,12 +64,15 @@ public:
 	int radius;
 	int2 basePos;
 	float baseHeight;
+	float eyeHeight; // the middle of a layer; 0 where nothing is solid
 
 	// working data
 	int refCount;
 	struct RLE { int start; unsigned length; };
 	static constexpr RLE EMPTY_RLE = RLE{0,0};
 	std::vector<RLE> squares;
+	std::vector<SightShade::Shade> shades; // what solid cover hides from it, while it counts
+	bool counted = false;
 
 	// helpers
 	int hashNum;
@@ -115,6 +121,10 @@ public:
 	}
 	bool InstanceCovers(const SLosInstance& instance, const float3& pos) const;
 
+	/// Whether an instance covers the place and no solid cover hides `height` there from it.
+	/// Answers for the middle of a square and of a layer, so within one square of the truth.
+	bool InClearSight(const float3& pos, float height, int allyTeam) const;
+
 public:
 	enum LosAlgoType { LOS_ALGO_RAYCAST, LOS_ALGO_CIRCLE };
 	enum LosType {
@@ -134,6 +144,7 @@ public:
 public:
 	void Update();
 	void UpdateHeightMapSynced(SRectangle rect);
+	void UpdateSolids();
 	void RemoveUnit(CUnit* unit, bool delayed = false);
 	void UpdateUnit(CUnit* unit, bool ignore = false);
 
@@ -159,6 +170,11 @@ private:
 
 	float GetRadius(const CUnit* unit) const;
 	float GetHeight(const CUnit* unit) const;
+
+	bool Shaded() const { return !shadeMaps.empty(); }
+	float GetEyeHeight(const CUnit* unit) const;
+	void CastShades(const std::vector<SLosInstance*>& casters);
+	void CountShades(const SLosInstance* li, int amount);
 
 public:
 	int   mipLevel = 0;
@@ -190,6 +206,13 @@ private:
 	std::deque<DelayedInstance> delayedTerraQue;
 	std::deque<SLosInstance*> losUpdate;
 	std::deque<SLosInstance*> losCache;
+
+	// For each square and layer, how many of the instances over that square have it hidden.
+	// Seen is what fewer of them than cover the square have hidden. Empty without solid cover.
+	std::vector<std::vector<uint16_t, recoil::ZeroPageAllocator<uint16_t>>> shadeMaps;
+	std::map<int, SightShade::Fan> fans; // by radius
+	SightShade::Layers shadeLayers;
+	unsigned solidVersion = 0;
 
 	std::vector<SLosInstance*> losRemove;
 	std::vector<SLosInstance*> losAdd;
@@ -331,12 +354,15 @@ private:
 	std::array<bool, MAX_TEAMS> globalLOS;
 private:
 	bool OpticalSight(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const;
-	std::array<OpticalLayers, MAX_TEAMS> optical;
+	/// The same by a line from every observer. For maps without shades, and to check the shades.
+	bool SightByLines(const CUnit* unit, int allyTeam, const ILosType& sight, bool testNext) const;
+	bool airLosInUse = false; // some unit has been judged by airLos in this match
 	// Only enabled by the synced test option. Counts cannot affect visibility.
 	struct Audit {
-		unsigned queries = 0, groups = 0, skipped = 0, visited = 0, reference = 0, mismatches = 0;
+		unsigned queries = 0, air = 0;
+		unsigned lost = 0, extra = 0; // ships the sight map hides or shows against the lines
 	};
-	mutable Audit opticalAudit;
+	mutable Audit audit;
 	bool auditCover = false;
 
 	static constexpr float defBaseRadarErrorSize = 96.0f;

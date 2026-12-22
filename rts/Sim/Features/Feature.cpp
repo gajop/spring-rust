@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Feature.h"
+
+#include <algorithm>
 #include "FeatureDef.h"
 #include "FeatureDefHandler.h"
 #include "FeatureMemPool.h"
@@ -547,20 +549,23 @@ void CFeature::ShapeChanged()
 		solidCover.Changed();
 }
 
-void CFeature::TransformChanged(bool synced)
+void CFeature::TransformChanged(bool synced, bool moved)
 {
 	if (!synced)
 		return;
 
 	transformVersion += 1;
 	featureHandler.MarkRestless(this);
-	ShapeChanged();
+	if (moved)
+		ShapeChanged();
 }
 
 void CFeature::UpdateTransform(const float3& p, bool synced)
 {
-	transMatrix[synced] = std::move(ComposeMatrix(p));
-	TransformChanged(synced);
+	const CMatrix44f made = ComposeMatrix(p);
+	const bool moved = !std::equal(made.m, made.m + 16, transMatrix[synced].m);
+	transMatrix[synced] = made;
+	TransformChanged(synced, moved);
 
 	if (synced)
 		CondUpdatePrevTransform();

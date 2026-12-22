@@ -292,3 +292,16 @@ uint64_t CollisionMesh::GetNumTests()
 {
 	return numTests.load(std::memory_order_relaxed);
 }
+
+
+std::vector<float3> CollisionMesh::GetCorners() const
+{
+	std::vector<float3> corners;
+	corners.reserve(triangles.size() * 3);
+	for (const Triangle& tri: triangles) {
+		corners.push_back(tri.v0);
+		corners.push_back(tri.v0 + tri.e1);
+		corners.push_back(tri.v0 + tri.e2);
+	}
+	return corners;
+}

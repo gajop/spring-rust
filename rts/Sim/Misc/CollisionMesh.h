@@ -21,7 +21,6 @@
  * float32[3 * vertexCount] positions in model space, uint32[3 * triangleCount] indices.
  */
 class CollisionMesh {
-	friend class OpticalSlices;
 public:
 	struct Hit {
 		float t = 0.0f;   ///< fraction along the segment, 0 at its start and 1 at its end
@@ -43,6 +42,8 @@ public:
 	const float3& GetMins() const { return mins; }
 	const float3& GetMaxs() const { return maxs; }
 	const std::string& GetPath() const { return path; }
+	/// The corners of every triangle.
+	std::vector<float3> GetCorners() const;
 
 	/// Segment tests since start, for statistics.
 	static uint64_t GetNumTests();

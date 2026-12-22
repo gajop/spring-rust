@@ -5,7 +5,6 @@
 #include <algorithm>
 
 #include "Sim/Features/Feature.h"
-#include "Sim/Features/FeatureDef.h"
 #include "Sim/Features/FeatureHandler.h"
 #include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/CollisionMesh.h"
@@ -26,50 +25,76 @@ bool WithinReach(const CFeature* feature, const float3& pos, float distance)
 	const float reach = distance + volume.GetBoundingRadius();
 	return pos.SqDistance2D(volume.GetWorldSpacePos(feature)) <= reach * reach;
 }
+
+bool RockBlocks(const CFeature* feature, const float3& from, const float3& to, bool weapon)
+{
+	if (weapon && !feature->HasCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS))
+		return false;
+
+	const float3 segment = to - from;
+	const float lengthSquared = segment.SqLength();
+	const CollisionVolume& volume = feature->collisionVolume;
+	const CMatrix44f& transform = feature->GetTransformMatrixRef(true);
+	if (!volume.DefaultToPieceTree()) {
+		const float3 offset = volume.GetWorldSpacePos(feature) - from;
+		const float t = std::clamp(offset.dot(segment) / lengthSquared, 0.0f, 1.0f);
+		if ((offset - segment * t).SqLength() > volume.GetBoundingRadiusSq())
+			return false;
+	}
+	return CCollisionHandler::DetectHit(feature, transform, from, to, nullptr, true);
+}
+
+// Whether no point within `reach` of the origin went far enough to show on a sight map. A solid
+// that drifts is then outlined again now and then, not every frame.
+bool StaysPut(const CMatrix44f& before, const CMatrix44f& now, float reach)
+{
+	float way = (now.GetPos() - before.GetPos()).Length();
+	way += reach * ((now.GetX() - before.GetX()).Length() + (now.GetY() - before.GetY()).Length() + (now.GetZ() - before.GetZ()).Length());
+	return way < 16.0f;
+}
+
+// The triangles of a plain volume, in model space.
+std::vector<float3> SurfaceCorners(const CollisionVolume& volume)
+{
+	const float3& half = volume.GetHScales();
+	const int type = volume.GetVolumeType();
+	constexpr int STEPS = 12;
+	const auto point = [&](int i, int j) {
+		const float up = math::PI * i / STEPS;
+		const float round = math::PI * (j % (2 * STEPS)) / STEPS;
+		float3 p(math::sin(up) * math::cos(round), math::cos(up), math::sin(up) * math::sin(round));
+		if (type == CollisionVolume::COLVOL_TYPE_BOX) {
+			p /= std::max({std::abs(p.x), std::abs(p.y), std::abs(p.z)});
+		} else if (type == CollisionVolume::COLVOL_TYPE_CYLINDER) {
+			const int axis = volume.GetPrimaryAxis();
+			float3 across = p;
+			across[axis] = 0.0f;
+			p /= std::max(std::abs(p[axis]), across.Length());
+		}
+		return p * half + volume.GetOffsets();
+	};
+	std::vector<float3> corners;
+	for (int i = 0; i < STEPS; ++i) {
+		for (int j = 0; j < 2 * STEPS; ++j) {
+			for (const float3& p: {point(i, j), point(i, j + 1), point(i + 1, j), point(i + 1, j), point(i, j + 1), point(i + 1, j + 1)})
+				corners.push_back(p);
+		}
+	}
+	return corners;
+}
 }
 
 void CSolidCover::Clear()
 {
 	rocks.clear();
 	tree.Build({});
-	slices.clear();
+	solids.clear();
+	placed.clear();
+	moved.clear();
+	outlines.clear();
+	plain.clear();
+	++version;
 	++wanted;
-}
-
-size_t CSolidCover::SliceBytes() const
-{
-	size_t bytes = 0;
-	for (const auto& entry: slices)
-		bytes += entry.second.ReservedBytes();
-	return bytes;
-}
-
-CSolidCover::Rock CSolidCover::Describe(const CFeature* feature) const
-{
-	const CollisionVolume& volume = feature->collisionVolume;
-	const FeatureDef& def = *feature->def;
-	const CMatrix44f& transform = feature->GetTransformMatrixRef(true);
-
-	Rock rock;
-	rock.feature = feature;
-	rock.toModel = transform.InvertAffine();
-	// The volume's sphere holds every hit, except in a piece tree, which can reach anywhere.
-	rock.low = float3(-EVERYWHERE, -EVERYWHERE, -EVERYWHERE);
-	rock.high = -rock.low;
-	if (!volume.DefaultToPieceTree()) {
-		const float3 center = volume.GetWorldSpacePos(feature);
-		const float radius = volume.GetBoundingRadius();
-		rock.low = center - float3(radius, radius, radius);
-		rock.high = center + float3(radius, radius, radius);
-	}
-	rock.core = transform.Mul(def.opticalCoreCenter);
-	rock.coreRadius = def.opticalCoreRadius;
-	rock.mesh = volume.DefaultToPieceTree() ? nullptr : volume.GetMesh();
-	rock.slices = nullptr;
-	const auto it = slices.find(def.id);
-	if (it != slices.end() && it->second.source == rock.mesh)
-		rock.slices = &it->second;
-	return rock;
 }
 
 void CSolidCover::Refresh()
@@ -78,77 +103,91 @@ void CSolidCover::Refresh()
 		return;
 
 	RECOIL_DETAILED_TRACY_ZONE;
-	const auto& marked = featureHandler.GetLosOccluders();
 	std::vector<BoundsTree::Box> boxes;
-	boxes.reserve(marked.size());
 	rocks.clear();
-	for (const CFeature* feature: marked) {
-		const FeatureDef& def = *feature->def;
+	for (const CFeature* feature: featureHandler.GetLosOccluders()) {
+		// The volume's sphere holds every hit, except in a piece tree, which can reach anywhere.
+		float3 low(-EVERYWHERE, -EVERYWHERE, -EVERYWHERE);
+		float3 high = -low;
 		const CollisionVolume& volume = feature->collisionVolume;
-		if (def.opticalCoreRadius > 0.5f && volume.GetMesh() != nullptr)
-			slices.try_emplace(def.id, *volume.GetMesh(), def.opticalCoreCenter, def.opticalCoreRadius);
-
-		rocks.push_back(Describe(feature));
-		boxes.push_back({rocks.back().low, rocks.back().high, unsigned(rocks.size() - 1)});
+		if (!volume.DefaultToPieceTree()) {
+			const float3 center = volume.GetWorldSpacePos(feature);
+			const float radius = volume.GetBoundingRadius();
+			low = center - float3(radius, radius, radius);
+			high = center + float3(radius, radius, radius);
+		}
+		boxes.push_back({low, high, unsigned(rocks.size())});
+		rocks.push_back(feature);
 	}
 	tree.Build(std::move(boxes));
 	arranged = wanted;
 }
 
-bool CSolidCover::Rock::Meshed() const
+void CSolidCover::RefreshOutlines()
 {
-	return mesh != nullptr && !feature->collisionVolume.IgnoreHits() && !feature->IsInVoid();
-}
+	const auto hides = [](const CFeature* feature) {
+		return !feature->collisionVolume.IgnoreHits() && !feature->IsInVoid();
+	};
+	// Those two can change without a word.
+	const auto& marked = featureHandler.GetLosOccluders();
+	const size_t hiding = std::count_if(marked.begin(), marked.end(), hides);
+	if (outlined == wanted && hiding == placed.size())
+		return;
 
-bool CSolidCover::Rock::SurelyBlocks(const float3& worldTarget, const float3& eye) const
-{
-	if (!Meshed())
-		return false;
-	if (coreRadius > 0.0f) {
-		const float3 segment = eye - worldTarget;
-		const float3 offset = core - worldTarget;
-		const float t = std::clamp(offset.dot(segment) / segment.SqLength(), 0.0f, 1.0f);
-		if ((offset - segment * t).SqLength() < coreRadius * coreRadius)
-			return true;
-	}
-	return slices != nullptr && slices->Blocks(target, toModel.Mul(eye), ZeroVector);
-}
+	RECOIL_DETAILED_TRACY_ZONE;
+	outlined = wanted;
+	std::vector<SightShade::Solid> before = std::move(solids);
+	const std::vector<Placed> stood = std::move(placed);
+	std::vector<bool> stays(before.size(), false);
+	std::vector<BoundsTree::Box> changes;
+	solids.clear();
+	placed.clear();
+	size_t next = 0; // both lists keep their order, apart from what came or went
+	for (const CFeature* feature: marked) {
+		if (!hides(feature))
+			continue;
 
-bool CSolidCover::Rock::Blocks(const float3& worldTarget, const float3& eye) const
-{
-	if (Meshed()) {
-		const float3 end = toModel.Mul(eye);
-		if (!SightSweep(target, end, end).Touches(mesh->GetMins(), mesh->GetMaxs()))
-			return false;
-	}
-	return RockBlocks(feature, eye, worldTarget, false);
-}
+		const CollisionVolume& volume = feature->collisionVolume;
+		const CMatrix44f& transform = feature->GetTransformMatrixRef(true);
+		const CollisionMesh* mesh = volume.GetMesh();
+		const auto same = [&](const Placed& p) { return p.feature == feature->id; };
+		auto old = std::find_if(stood.begin() + next, stood.end(), same);
+		if (old == stood.end())
+			old = std::find_if(stood.begin(), stood.begin() + next, same);
+		if (old != stood.end())
+			next = old - stood.begin() + 1;
+		// A plain volume can change its size in place.
+		if (mesh != nullptr && old != stood.end() && old->mesh == mesh && StaysPut(old->transform, transform, volume.GetBoundingRadius() + volume.GetOffsets().Length())) {
+			stays[old - stood.begin()] = true;
+			solids.push_back(std::move(before[old - stood.begin()]));
+			placed.push_back(*old);
+			continue;
+		}
 
-bool CSolidCover::RockBlocks(const CFeature* feature, const float3& from, const float3& to, bool weapon)
-{
-	if (weapon && !feature->HasCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS))
-		return false;
-
-	const float3 segment = to - from;
-	const float lengthSquared = segment.SqLength();
-	const CollisionVolume& volume = feature->collisionVolume;
-	const FeatureDef& def = *feature->def;
-	const CMatrix44f& transform = feature->GetTransformMatrixRef(true);
-	if (!weapon && def.opticalCoreRadius > 0.0f && volume.GetMesh() != nullptr &&
-	    !volume.IgnoreHits() && !volume.DefaultToPieceTree() && !feature->IsInVoid()) {
-		// A hit inside a certified solid core is enough. The edges still use the mesh.
-		const float3 offset = transform.Mul(def.opticalCoreCenter) - from;
-		const float t = std::clamp(offset.dot(segment) / lengthSquared, 0.0f, 1.0f);
-		if ((offset - segment * t).SqLength() < def.opticalCoreRadius * def.opticalCoreRadius)
-			return true;
+		// Finer than this would not show on a sight map; small solids keep their shape.
+		const float detail = std::clamp(volume.GetBoundingRadius() / 16.0f, 1.0f, 128.0f);
+		const ShadeOutline* outline;
+		if (mesh == nullptr) {
+			outline = &(plain[feature->id] = ShadeOutline::Build(SurfaceCorners(volume), detail));
+		} else {
+			auto it = outlines.find(mesh);
+			if (it == outlines.end())
+				it = outlines.emplace(mesh, ShadeOutline::Build(mesh->GetCorners(), detail)).first;
+			outline = &it->second;
+		}
+		SightShade::Solid& solid = solids.emplace_back();
+		solid.Place(transform, outline);
+		placed.push_back({feature->id, mesh, transform});
+		changes.push_back({solid.low, solid.high, 0});
 	}
-	if (!volume.DefaultToPieceTree()) {
-		const float3 offset = volume.GetWorldSpacePos(feature) - from;
-		const float t = std::clamp(offset.dot(segment) / lengthSquared, 0.0f, 1.0f);
-		if ((offset - segment * t).SqLength() > volume.GetBoundingRadiusSq())
-			return false;
+	for (size_t i = 0; i < before.size(); ++i) {
+		if (!stays[i])
+			changes.push_back({before[i].low, before[i].high, 0});
 	}
-	return CCollisionHandler::DetectHit(feature, transform, from, to, nullptr, true);
+	if (changes.empty())
+		return;
+	moved = std::move(changes);
+	++version;
 }
 
 bool CSolidCover::Blocks(const float3& from, const float3& to, bool weapon) const
@@ -162,7 +201,7 @@ bool CSolidCover::Blocks(const float3& from, const float3& to, bool weapon) cons
 	}
 	const SightSweep line(from, to, to);
 	return tree.Find([&](const float3& low, const float3& high) { return line.Touches(low, high); },
-		[&](unsigned i) { return RockBlocks(rocks[i].feature, from, to, weapon); });
+		[&](unsigned i) { return RockBlocks(rocks[i], from, to, weapon); });
 }
 
 bool CSolidCover::Near(const float3& pos, float distance) const
@@ -174,23 +213,5 @@ bool CSolidCover::Near(const float3& pos, float distance) const
 	const float reach = distance + SightSweep::MARGIN;
 	return tree.Find([&](const float3& low, const float3& high) {
 			return low.x <= pos.x + reach && high.x >= pos.x - reach && low.z <= pos.z + reach && high.z >= pos.z - reach;
-		}, [&](unsigned i) { return WithinReach(rocks[i].feature, pos, distance); });
-}
-
-void CSolidCover::Gather(const float3& target, const float3& low, const float3& high, std::vector<Rock>& found) const
-{
-	if (!Arranged()) {
-		for (const CFeature* feature: featureHandler.GetLosOccluders()) {
-			found.push_back(Describe(feature));
-			found.back().target = found.back().toModel.Mul(target);
-		}
-		return;
-	}
-	const SightSweep sweep(target, low, high);
-	tree.Find([&](const float3& a, const float3& b) { return sweep.Touches(a, b); },
-		[&](unsigned i) {
-			found.push_back(rocks[i]);
-			found.back().target = rocks[i].toModel.Mul(target);
-			return false;
-		});
+		}, [&](unsigned i) { return WithinReach(rocks[i], pos, distance); });
 }
