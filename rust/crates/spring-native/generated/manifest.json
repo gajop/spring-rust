@@ -225,8 +225,8 @@
     },
     {
       "name": "unit_control_generated.rs",
-      "sha256": "48b03e2ba3e4c1fb10d63ce7edb1c42c09829dcb1942ad27a70ce87f0a982645",
-      "bytes": 72008
+      "sha256": "3b8bf183b67302f1bce47a5aef59dc43c42eb31f56ffe20756e8ff95b10e02f4",
+      "bytes": 72819
     },
     {
       "name": "unit_defs_generated.rs",

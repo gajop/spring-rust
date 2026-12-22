@@ -8868,6 +8868,11 @@ Err(unreachable!())
         mod raw {
             #[link(wasm_import_module = "spring:unit-control")]
 unsafe extern "C" {
+#[link_name = "add-unit-command"]
+pub safe fn add_unit_command(p0: i32, p1: i32, p2: i32, p3: i32, p4: i32) -> i64;
+}
+            #[link(wasm_import_module = "spring:unit-control")]
+unsafe extern "C" {
 #[link_name = "add-unit-resource"]
 pub safe fn add_unit_resource(p0: i32, p1: f32, p2: i32) -> i64;
 }
@@ -8972,6 +8977,31 @@ unsafe extern "C" {
 pub safe fn use_unit_resource(p0: i32, p1: f32, p2: i32) -> i64;
 }
         }
+
+        #[inline]
+pub fn add_unit_command(p0: i32, p1: i32, p2: i32, p3: i32, blob0: &[u8]) -> crate::Result<bool> {
+#[cfg(target_arch = "wasm32")]
+{
+let mut descriptor = [0u32; 2];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+let descriptor_ptr = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+crate::unpack_bool(raw::add_unit_command(p0, p1, p2, p3, descriptor_ptr))
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (p0, p1, p2, p3, blob0);
+Err(unreachable!())
+}
+}
 
         #[inline]
 pub fn add_unit_resource(p0: i32, p1: f32, blob0: &[u8]) -> crate::Result<bool> {
@@ -10137,5 +10167,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 297;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 298;
 }

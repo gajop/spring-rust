@@ -1257,6 +1257,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"team_control", "TransferTeamMaxUnits", 5u, true, false, LoweringStatus::automatic},
 	{"team_control", "UseTeamResource", 5u, true, false, LoweringStatus::automatic},
 	{"unit_control", "AddObjectDecal", 5u, true, false, LoweringStatus::automatic},
+	{"unit_control", "AddUnitCommand", 5u, true, false, LoweringStatus::annotated},
 	{"unit_control", "AddUnitDamage", 5u, true, false, LoweringStatus::automatic},
 	{"unit_control", "AddUnitExperience", 5u, true, false, LoweringStatus::automatic},
 	{"unit_control", "AddUnitImpulse", 5u, true, false, LoweringStatus::automatic},

@@ -1023,6 +1023,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:tracing", "trace-ray-in-direction", "i32,i32->i32", 31u, Strategy::manual},
 	{"spring:tracing", "trace-ray-units", "i32,i32->i32", 31u, Strategy::fixedInput},
 	{"spring:unit-control", "add-object-decal", "i32->i64", 5u, Strategy::direct},
+	{"spring:unit-control", "add-unit-command", "i32,i32,i32,i32,i32->i64", 5u, Strategy::manual},
 	{"spring:unit-control", "add-unit-damage", "i32,f32,f32,i32,i32,i32->i64", 5u, Strategy::fixedInput},
 	{"spring:unit-control", "add-unit-experience", "i32,f32->i64", 5u, Strategy::direct},
 	{"spring:unit-control", "add-unit-impulse", "i32,f32,i32->i64", 5u, Strategy::fixedInput},

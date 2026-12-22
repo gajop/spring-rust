@@ -2212,7 +2212,7 @@
           "results": []
         }
       ],
-      "callout_count": 799,
+      "callout_count": 800,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -5887,6 +5887,12 @@
           "signature": "i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AddUnitCommand",
+          "module": "unit_control",
+          "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "AddUnitDamage",
           "module": "unit_control",
@@ -7011,7 +7017,7 @@
       ],
       "canonical_callin_count": 122,
       "environment": "rules-synced",
-      "surface_count": 974
+      "surface_count": 975
     },
     {
       "alias_callin_count": 50,
@@ -18451,7 +18457,7 @@
           "results": []
         }
       ],
-      "callout_count": 799,
+      "callout_count": 800,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -22126,6 +22132,12 @@
           "signature": "i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AddUnitCommand",
+          "module": "unit_control",
+          "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "AddUnitDamage",
           "module": "unit_control",
@@ -23250,7 +23262,7 @@
       ],
       "canonical_callin_count": 121,
       "environment": "gaia-synced",
-      "surface_count": 973
+      "surface_count": 974
     },
     {
       "alias_callin_count": 50,
@@ -48724,6 +48736,6 @@
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1478,
+  "unique_executable_callouts": 1479,
   "version": 2
 }

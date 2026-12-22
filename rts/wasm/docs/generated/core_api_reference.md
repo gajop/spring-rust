@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1478
+- callouts: 1479
 
 ## Modules
 
@@ -52,7 +52,7 @@
 | `vfs` | 63 |
 | `unsynced_read` | 20 |
 | `team_control` | 15 |
-| `unit_control` | 93 |
+| `unit_control` | 94 |
 | `feature_control` | 32 |
 | `terrain_control` | 25 |
 | `projectile_control` | 18 |
@@ -1534,6 +1534,7 @@
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `AddObjectDecal` | i32->i64 | x |  | x |  |  | synced-visible | fixed |
+| `AddUnitCommand` | i32,i32,i32,i32,i32->i64 | x |  | x |  |  | synced-visible | variable-input-borrowed |
 | `AddUnitDamage` | i32,f32,f32,i32,i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `AddUnitExperience` | i32,f32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `AddUnitImpulse` | i32,f32,i32->i64 | x |  | x |  |  | synced-visible | fixed |

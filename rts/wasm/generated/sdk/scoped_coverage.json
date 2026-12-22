@@ -1012,6 +1012,7 @@
   "tracing.TraceRayInDirection": "generated",
   "tracing.TraceRayUnits": "generated",
   "unit_control.AddObjectDecal": "generated",
+  "unit_control.AddUnitCommand": "generated",
   "unit_control.AddUnitDamage": "generated",
   "unit_control.AddUnitExperience": "generated",
   "unit_control.AddUnitImpulse": "generated",

@@ -1741,4 +1741,24 @@ impl<'a> UnitControl<'a> {
         }
     }
 
+    pub fn add_unit_command(&self, unit_id: i32, cmd_id: i32, params: &[f32], options: u32, timeout: i32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::AddUnitCommandQuery {
+                unitID: unit_id,
+                cmdID: cmd_id,
+                params: params.as_ptr(),
+                paramCount: params.len() as u32,
+                options,
+                timeout,
+            };
+            let mut result = MaybeUninit::<sys::AddUnitCommandResult>::zeroed();
+            let func = self.api.AddUnitCommand.expect("AddUnitCommand function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
 }

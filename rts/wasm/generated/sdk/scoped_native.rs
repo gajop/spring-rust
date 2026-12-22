@@ -39185,6 +39185,52 @@ pub(crate) mod unit_control {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn add_unit_command(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::UnitControlApi>,
+        unit_id: i32,
+        cmd_id: i32,
+        params: &[f32],
+        options: u32,
+        timeout: i32,
+    ) -> Result<bool> {
+        let mut inputs = Inputs::default();
+        let native_unit_id = (unit_id) as _;
+        let native_cmd_id = (cmd_id) as _;
+        let native_params = {
+            let mut converted: Vec<f32> = Vec::with_capacity((params).len());
+            for item in (params).iter() {
+                converted.push(*(item) as _);
+            }
+            inputs.slice(converted) as _
+        };
+        let native_options = (options) as _;
+        let native_timeout = (timeout) as _;
+        let query = sys::AddUnitCommandQuery {
+            unitID: native_unit_id,
+            cmdID: native_cmd_id,
+            params: native_params,
+            paramCount: (params)
+                .len()
+                .try_into()
+                .map_err(|_| ApiError::new(ErrorCode::OutOfBounds as i32))?,
+            options: native_options,
+            timeout: native_timeout,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .AddUnitCommand
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::AddUnitCommandResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn add_unit_damage(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::UnitControlApi>,

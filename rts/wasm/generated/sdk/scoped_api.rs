@@ -33693,6 +33693,43 @@ pub mod unit_control {
         }
     }
     impl<E: crate::capabilities::Synced> UnitControl<'_, E> {
+        pub fn add_unit_command(
+            &self,
+            unit_id: i32,
+            cmd_id: i32,
+            params: &[f32],
+            options: u32,
+            timeout: i32,
+        ) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::unit_control::add_unit_command(
+                        unit_id,
+                        cmd_id,
+                        params,
+                        options,
+                        timeout,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::unit_control::add_unit_command(
+                        &self._engine,
+                        self._native_api,
+                        unit_id,
+                        cmd_id,
+                        params,
+                        options,
+                        timeout,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Synced> UnitControl<'_, E> {
         pub fn add_unit_damage(
             &self,
             unit_id: i32,

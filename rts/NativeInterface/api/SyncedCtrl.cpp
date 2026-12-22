@@ -18,6 +18,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/UnitTypes/ExtractorBuilding.h"
 #include "Sim/Units/UnitTypes/Factory.h"
 #include "Sim/Units/UnitTypes/Builder.h"
@@ -3761,6 +3762,46 @@ static void NativeSetUnitCommandTags(const SetUnitCommandTagsQuery* query, SetUn
 	result->success = unit->commandAI->commandQue.SetTags({query->tags, query->count}, query->nextTag);
 }
 
+static void NativeAddUnitCommand(const AddUnitCommandQuery* query, AddUnitCommandResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	if (!IsReady()) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	CUnit* unit = unitHandler.GetUnit(query->unitID);
+	if (unit == nullptr || unit->commandAI == nullptr) {
+		result->error = &INVALID_UNIT_ERROR;
+		return;
+	}
+	if (query->params == nullptr && query->paramCount > 0) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	CCommandAI* cai = unit->commandAI;
+	if (query->cmdID == CMD_INSERT || query->cmdID == CMD_REMOVE || cai->nonQueingCommands.contains(query->cmdID))
+		return;
+	if (dynamic_cast<const CFactoryCAI*>(cai) != nullptr)
+		return;
+
+	Command cmd(query->cmdID, query->options);
+	if (query->timeout > 0)
+		cmd.SetTimeOut(query->timeout);
+	for (uint32_t i = 0; i < query->paramCount; ++i) {
+		cmd.PushParam(query->params[i]);
+	}
+	if (!cai->AllowedCommand(cmd, true))
+		return;
+
+	cai->AddCommandDependency(cmd);
+	cai->commandQue.push_back(cmd);
+	result->success = true;
+}
+
 static void NativeSetUnitNanoPieces(const SetUnitNanoPiecesQuery* query, SetUnitNanoPiecesResult* result)
 {
 	bufferPos = 0;
@@ -3911,6 +3952,7 @@ static const UnitControlApi UNIT_CONTROL_API = {
 	.UnitWeaponHoldFireZeroBased = ProfiledHostCall<NativeUnitWeaponHoldFireZeroBased>(),
 	.SetUnitWeaponDamagesZeroBased = NativeSetUnitWeaponDamagesZeroBased,
 	.SetUnitCommandTags = ProfiledHostCall<NativeSetUnitCommandTags>(),
+	.AddUnitCommand = ProfiledHostCall<NativeAddUnitCommand>(),
 };
 
 // ============================================================================
