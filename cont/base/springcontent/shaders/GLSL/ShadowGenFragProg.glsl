@@ -9,6 +9,8 @@ precision mediump float;
 	layout(depth_unchanged) out float gl_FragDepth;
 #endif
 
+// With MODEL_PIECE_BATCH defined many pieces are drawn at once: no gl_ matrix holds their transform.
+
 uniform sampler2D alphaMaskTex;
 uniform vec2 alphaParams;
 

@@ -46,6 +46,8 @@ wasm_trap_t* Core_gfx_active_texture(void* environment, wasmtime_caller_t* calle
         return Trap("ActiveTexture generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ActiveTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_gfx_alpha_test(void* environment, wasmtime_caller_t* caller,
         return Trap("AlphaTest generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AlphaTest");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -100,6 +104,8 @@ wasm_trap_t* Core_gfx_alpha_to_coverage(void* environment, wasmtime_caller_t* ca
         return Trap("AlphaToCoverage generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AlphaToCoverage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -126,6 +132,8 @@ wasm_trap_t* Core_gfx_attach_index_buffer_vao(void* environment, wasmtime_caller
         return Trap("AttachIndexBufferVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AttachIndexBufferVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -153,6 +161,8 @@ wasm_trap_t* Core_gfx_attach_instance_buffer_vao(void* environment, wasmtime_cal
         return Trap("AttachInstanceBufferVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AttachInstanceBufferVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -180,6 +190,8 @@ wasm_trap_t* Core_gfx_attach_vertex_buffer_vao(void* environment, wasmtime_calle
         return Trap("AttachVertexBufferVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AttachVertexBufferVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -207,6 +219,8 @@ wasm_trap_t* Core_gfx_begin_text(void* environment, wasmtime_caller_t* caller,
         return Trap("BeginText generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BeginText");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -233,6 +247,8 @@ wasm_trap_t* Core_gfx_billboard(void* environment, wasmtime_caller_t* caller,
         return Trap("Billboard generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Billboard");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -259,6 +275,8 @@ wasm_trap_t* Core_gfx_bind_buffer_range_vbo(void* environment, wasmtime_caller_t
         return Trap("BindBufferRangeVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BindBufferRangeVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -290,6 +308,8 @@ wasm_trap_t* Core_gfx_blend_equation(void* environment, wasmtime_caller_t* calle
         return Trap("BlendEquation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BlendEquation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -316,6 +336,8 @@ wasm_trap_t* Core_gfx_blend_equation_separate(void* environment, wasmtime_caller
         return Trap("BlendEquationSeparate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BlendEquationSeparate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -343,6 +365,8 @@ wasm_trap_t* Core_gfx_blend_func(void* environment, wasmtime_caller_t* caller,
         return Trap("BlendFunc generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BlendFunc");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -370,6 +394,8 @@ wasm_trap_t* Core_gfx_blend_func_separate(void* environment, wasmtime_caller_t* 
         return Trap("BlendFuncSeparate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BlendFuncSeparate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -399,6 +425,8 @@ wasm_trap_t* Core_gfx_blending(void* environment, wasmtime_caller_t* caller,
         return Trap("Blending generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Blending");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -425,6 +453,8 @@ wasm_trap_t* Core_gfx_blit_fbo(void* environment, wasmtime_caller_t* caller,
         return Trap("BlitFBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("BlitFBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 13u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -462,6 +492,8 @@ wasm_trap_t* Core_gfx_call_list(void* environment, wasmtime_caller_t* caller,
         return Trap("CallList generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CallList");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -488,6 +520,8 @@ wasm_trap_t* Core_gfx_clear(void* environment, wasmtime_caller_t* caller,
         return Trap("Clear generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Clear");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -533,6 +567,8 @@ wasm_trap_t* Core_gfx_clear_attachment_fbo(void* environment, wasmtime_caller_t*
         return Trap("ClearAttachmentFBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearAttachmentFBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -579,6 +615,8 @@ wasm_trap_t* Core_gfx_clear_fallback_fonts(void* environment, wasmtime_caller_t*
         return Trap("ClearFallbackFonts generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearFallbackFonts");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -605,6 +643,8 @@ wasm_trap_t* Core_gfx_clear_submission_vao(void* environment, wasmtime_caller_t*
         return Trap("ClearSubmissionVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearSubmissionVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -631,6 +671,8 @@ wasm_trap_t* Core_gfx_clear_vbo(void* environment, wasmtime_caller_t* caller,
         return Trap("ClearVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -657,6 +699,8 @@ wasm_trap_t* Core_gfx_clip_distance(void* environment, wasmtime_caller_t* caller
         return Trap("ClipDistance generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClipDistance");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -684,6 +728,8 @@ wasm_trap_t* Core_gfx_clip_plane(void* environment, wasmtime_caller_t* caller,
         return Trap("ClipPlane generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClipPlane");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -728,6 +774,8 @@ wasm_trap_t* Core_gfx_color(void* environment, wasmtime_caller_t* caller,
         return Trap("Color generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Color");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -757,6 +805,8 @@ wasm_trap_t* Core_gfx_color_mask(void* environment, wasmtime_caller_t* caller,
         return Trap("ColorMask generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ColorMask");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -802,6 +852,8 @@ wasm_trap_t* Core_gfx_config_mini_map(void* environment, wasmtime_caller_t* call
         return Trap("ConfigMiniMap generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ConfigMiniMap");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -831,6 +883,8 @@ wasm_trap_t* Core_gfx_copy_to_vbo(void* environment, wasmtime_caller_t* caller,
         return Trap("CopyToVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CopyToVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -859,6 +913,8 @@ wasm_trap_t* Core_gfx_copy_vbo_to_readback(void* environment, wasmtime_caller_t*
         return Trap("CopyVBOToReadback generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CopyVBOToReadback");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -889,6 +945,8 @@ wasm_trap_t* Core_gfx_create_fence(void* environment, wasmtime_caller_t* caller,
         return Trap("CreateFence generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateFence");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -915,6 +973,8 @@ wasm_trap_t* Core_gfx_create_rbo(void* environment, wasmtime_caller_t* caller,
         return Trap("CreateRBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateRBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -945,6 +1005,8 @@ wasm_trap_t* Core_gfx_create_readback(void* environment, wasmtime_caller_t* call
         return Trap("CreateReadback generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateReadback");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -971,6 +1033,8 @@ wasm_trap_t* Core_gfx_cull_face(void* environment, wasmtime_caller_t* caller,
         return Trap("CullFace generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CullFace");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -997,6 +1061,8 @@ wasm_trap_t* Core_gfx_culling(void* environment, wasmtime_caller_t* caller,
         return Trap("Culling generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Culling");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1023,6 +1089,8 @@ wasm_trap_t* Core_gfx_delete_fbo(void* environment, wasmtime_caller_t* caller,
         return Trap("DeleteFBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteFBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1049,6 +1117,8 @@ wasm_trap_t* Core_gfx_delete_fence(void* environment, wasmtime_caller_t* caller,
         return Trap("DeleteFence generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteFence");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1075,6 +1145,8 @@ wasm_trap_t* Core_gfx_delete_font(void* environment, wasmtime_caller_t* caller,
         return Trap("DeleteFont generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteFont");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1101,6 +1173,8 @@ wasm_trap_t* Core_gfx_delete_list(void* environment, wasmtime_caller_t* caller,
         return Trap("DeleteList generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteList");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1127,6 +1201,8 @@ wasm_trap_t* Core_gfx_delete_query(void* environment, wasmtime_caller_t* caller,
         return Trap("DeleteQuery generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteQuery");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1153,6 +1229,8 @@ wasm_trap_t* Core_gfx_delete_rbo(void* environment, wasmtime_caller_t* caller,
         return Trap("DeleteRBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteRBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1179,6 +1257,8 @@ wasm_trap_t* Core_gfx_delete_readback(void* environment, wasmtime_caller_t* call
         return Trap("DeleteReadback generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteReadback");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1205,6 +1285,8 @@ wasm_trap_t* Core_gfx_delete_shader(void* environment, wasmtime_caller_t* caller
         return Trap("DeleteShader generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteShader");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1231,6 +1313,8 @@ wasm_trap_t* Core_gfx_delete_vao(void* environment, wasmtime_caller_t* caller,
         return Trap("DeleteVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1257,6 +1341,8 @@ wasm_trap_t* Core_gfx_delete_vbo(void* environment, wasmtime_caller_t* caller,
         return Trap("DeleteVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1283,6 +1369,8 @@ wasm_trap_t* Core_gfx_depth_clamp(void* environment, wasmtime_caller_t* caller,
         return Trap("DepthClamp generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DepthClamp");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1309,6 +1397,8 @@ wasm_trap_t* Core_gfx_depth_mask(void* environment, wasmtime_caller_t* caller,
         return Trap("DepthMask generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DepthMask");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1335,6 +1425,8 @@ wasm_trap_t* Core_gfx_depth_test(void* environment, wasmtime_caller_t* caller,
         return Trap("DepthTest generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DepthTest");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1379,6 +1471,8 @@ wasm_trap_t* Core_gfx_dispatch_compute(void* environment, wasmtime_caller_t* cal
         return Trap("DispatchCompute generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DispatchCompute");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1408,6 +1502,8 @@ wasm_trap_t* Core_gfx_draw_arrays_vao(void* environment, wasmtime_caller_t* call
         return Trap("DrawArraysVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawArraysVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1439,6 +1535,8 @@ wasm_trap_t* Core_gfx_draw_elements_indirect_vao(void* environment, wasmtime_cal
         return Trap("DrawElementsIndirectVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawElementsIndirectVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1468,6 +1566,8 @@ wasm_trap_t* Core_gfx_draw_elements_vao(void* environment, wasmtime_caller_t* ca
         return Trap("DrawElementsVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawElementsVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 8u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1500,6 +1600,8 @@ wasm_trap_t* Core_gfx_draw_ground_circle(void* environment, wasmtime_caller_t* c
         return Trap("DrawGroundCircle generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawGroundCircle");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 8u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1550,6 +1652,8 @@ wasm_trap_t* Core_gfx_draw_ground_quad(void* environment, wasmtime_caller_t* cal
         return Trap("DrawGroundQuad generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawGroundQuad");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 10u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1584,6 +1688,8 @@ wasm_trap_t* Core_gfx_draw_list_at_unit(void* environment, wasmtime_caller_t* ca
         return Trap("DrawListAtUnit generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawListAtUnit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1636,6 +1742,8 @@ wasm_trap_t* Core_gfx_draw_mini_map(void* environment, wasmtime_caller_t* caller
         return Trap("DrawMiniMap generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawMiniMap");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1662,6 +1770,8 @@ wasm_trap_t* Core_gfx_dump_definition_vbo(void* environment, wasmtime_caller_t* 
         return Trap("DumpDefinitionVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DumpDefinitionVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1688,6 +1798,8 @@ wasm_trap_t* Core_gfx_edge_flag(void* environment, wasmtime_caller_t* caller,
         return Trap("EdgeFlag generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EdgeFlag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1714,6 +1826,8 @@ wasm_trap_t* Core_gfx_end_text(void* environment, wasmtime_caller_t* caller,
         return Trap("EndText generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EndText");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1740,6 +1854,8 @@ wasm_trap_t* Core_gfx_feature(void* environment, wasmtime_caller_t* caller,
         return Trap("Feature generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Feature");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1787,6 +1903,8 @@ wasm_trap_t* Core_gfx_feature_mult_matrix(void* environment, wasmtime_caller_t* 
         return Trap("FeatureMultMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FeatureMultMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1813,6 +1931,8 @@ wasm_trap_t* Core_gfx_feature_piece(void* environment, wasmtime_caller_t* caller
         return Trap("FeaturePiece generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FeaturePiece");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1840,6 +1960,8 @@ wasm_trap_t* Core_gfx_feature_piece_matrix(void* environment, wasmtime_caller_t*
         return Trap("FeaturePieceMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FeaturePieceMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1867,6 +1989,8 @@ wasm_trap_t* Core_gfx_feature_piece_mult_matrix(void* environment, wasmtime_call
         return Trap("FeaturePieceMultMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FeaturePieceMultMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1894,6 +2018,8 @@ wasm_trap_t* Core_gfx_feature_raw(void* environment, wasmtime_caller_t* caller,
         return Trap("FeatureRaw generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FeatureRaw");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1941,6 +2067,8 @@ wasm_trap_t* Core_gfx_feature_shape(void* environment, wasmtime_caller_t* caller
         return Trap("FeatureShape generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FeatureShape");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1987,6 +2115,8 @@ wasm_trap_t* Core_gfx_feature_shape_textures(void* environment, wasmtime_caller_
         return Trap("FeatureShapeTextures generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FeatureShapeTextures");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2014,6 +2144,8 @@ wasm_trap_t* Core_gfx_feature_textures(void* environment, wasmtime_caller_t* cal
         return Trap("FeatureTextures generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FeatureTextures");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2041,6 +2173,8 @@ wasm_trap_t* Core_gfx_finish(void* environment, wasmtime_caller_t* caller,
         return Trap("Finish generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Finish");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2067,6 +2201,8 @@ wasm_trap_t* Core_gfx_flush(void* environment, wasmtime_caller_t* caller,
         return Trap("Flush generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Flush");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2093,6 +2229,8 @@ wasm_trap_t* Core_gfx_fog(void* environment, wasmtime_caller_t* caller,
         return Trap("Fog generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Fog");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2119,6 +2257,8 @@ wasm_trap_t* Core_gfx_fog_coord(void* environment, wasmtime_caller_t* caller,
         return Trap("FogCoord generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FogCoord");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2145,6 +2285,8 @@ wasm_trap_t* Core_gfx_font_begin(void* environment, wasmtime_caller_t* caller,
         return Trap("FontBegin generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontBegin");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2172,6 +2314,8 @@ wasm_trap_t* Core_gfx_font_bind_texture(void* environment, wasmtime_caller_t* ca
         return Trap("FontBindTexture generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontBindTexture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2198,6 +2342,8 @@ wasm_trap_t* Core_gfx_font_end(void* environment, wasmtime_caller_t* caller,
         return Trap("FontEnd generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontEnd");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2224,6 +2370,8 @@ wasm_trap_t* Core_gfx_font_set_auto_outline_color(void* environment, wasmtime_ca
         return Trap("FontSetAutoOutlineColor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontSetAutoOutlineColor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2251,6 +2399,8 @@ wasm_trap_t* Core_gfx_font_set_outline_color(void* environment, wasmtime_caller_
         return Trap("FontSetOutlineColor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontSetOutlineColor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2281,6 +2431,8 @@ wasm_trap_t* Core_gfx_font_set_text_color(void* environment, wasmtime_caller_t* 
         return Trap("FontSetTextColor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontSetTextColor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2311,6 +2463,8 @@ wasm_trap_t* Core_gfx_font_submit_buffered(void* environment, wasmtime_caller_t*
         return Trap("FontSubmitBuffered generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FontSubmitBuffered");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2355,6 +2509,8 @@ wasm_trap_t* Core_gfx_frustum(void* environment, wasmtime_caller_t* caller,
         return Trap("Frustum generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Frustum");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2386,6 +2542,8 @@ wasm_trap_t* Core_gfx_get_engine_model_uniform_data_size(void* environment, wasm
         return Trap("GetEngineModelUniformDataSize generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetEngineModelUniformDataSize");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2433,6 +2591,8 @@ wasm_trap_t* Core_gfx_get_idvbo(void* environment, wasmtime_caller_t* caller,
         return Trap("GetIDVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetIDVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2459,6 +2619,8 @@ wasm_trap_t* Core_gfx_get_matrix_data(void* environment, wasmtime_caller_t* call
         return Trap("GetMatrixData generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMatrixData");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2507,6 +2669,8 @@ wasm_trap_t* Core_gfx_get_number(void* environment, wasmtime_caller_t* caller,
         return Trap("GetNumber generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetNumber");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2557,6 +2721,8 @@ wasm_trap_t* Core_gfx_get_query(void* environment, wasmtime_caller_t* caller,
         return Trap("GetQuery generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetQuery");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2603,6 +2769,8 @@ wasm_trap_t* Core_gfx_get_rbo_info(void* environment, wasmtime_caller_t* caller,
         return Trap("GetRBOInfo generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetRBOInfo");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2654,6 +2822,8 @@ wasm_trap_t* Core_gfx_get_screen_view_trans(void* environment, wasmtime_caller_t
         return Trap("GetScreenViewTrans generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetScreenViewTrans");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2702,6 +2872,8 @@ wasm_trap_t* Core_gfx_get_shadow_map_params(void* environment, wasmtime_caller_t
         return Trap("GetShadowMapParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetShadowMapParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2752,6 +2924,8 @@ wasm_trap_t* Core_gfx_get_vao(void* environment, wasmtime_caller_t* caller,
         return Trap("GetVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2799,6 +2973,8 @@ wasm_trap_t* Core_gfx_get_vbo(void* environment, wasmtime_caller_t* caller,
         return Trap("GetVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2848,6 +3024,8 @@ wasm_trap_t* Core_gfx_get_vbo_info(void* environment, wasmtime_caller_t* caller,
         return Trap("GetVBOInfo generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetVBOInfo");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2899,6 +3077,8 @@ wasm_trap_t* Core_gfx_get_view_range(void* environment, wasmtime_caller_t* calle
         return Trap("GetViewRange generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetViewRange");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2948,6 +3128,8 @@ wasm_trap_t* Core_gfx_get_view_sizes(void* environment, wasmtime_caller_t* calle
         return Trap("GetViewSizes generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetViewSizes");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2995,6 +3177,8 @@ wasm_trap_t* Core_gfx_is_fence_signaled(void* environment, wasmtime_caller_t* ca
         return Trap("IsFenceSignaled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsFenceSignaled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3021,6 +3205,8 @@ wasm_trap_t* Core_gfx_is_query_available(void* environment, wasmtime_caller_t* c
         return Trap("IsQueryAvailable generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsQueryAvailable");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3047,6 +3233,8 @@ wasm_trap_t* Core_gfx_is_valid_fbo(void* environment, wasmtime_caller_t* caller,
         return Trap("IsValidFBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsValidFBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3095,6 +3283,8 @@ wasm_trap_t* Core_gfx_light(void* environment, wasmtime_caller_t* caller,
         return Trap("Light generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Light");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3144,6 +3334,8 @@ wasm_trap_t* Core_gfx_lighting(void* environment, wasmtime_caller_t* caller,
         return Trap("Lighting generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Lighting");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3170,6 +3362,8 @@ wasm_trap_t* Core_gfx_line_stipple(void* environment, wasmtime_caller_t* caller,
         return Trap("LineStipple generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LineStipple");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3197,6 +3391,8 @@ wasm_trap_t* Core_gfx_line_width(void* environment, wasmtime_caller_t* caller,
         return Trap("LineWidth generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LineWidth");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3223,6 +3419,8 @@ wasm_trap_t* Core_gfx_load_identity(void* environment, wasmtime_caller_t* caller
         return Trap("LoadIdentity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadIdentity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3249,6 +3447,8 @@ wasm_trap_t* Core_gfx_load_matrix(void* environment, wasmtime_caller_t* caller,
         return Trap("LoadMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LoadMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3292,6 +3492,8 @@ wasm_trap_t* Core_gfx_logic_op(void* environment, wasmtime_caller_t* caller,
         return Trap("LogicOp generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("LogicOp");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3319,6 +3521,8 @@ wasm_trap_t* Core_gfx_material(void* environment, wasmtime_caller_t* caller,
         return Trap("Material generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Material");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3364,6 +3568,8 @@ wasm_trap_t* Core_gfx_matrix_mode(void* environment, wasmtime_caller_t* caller,
         return Trap("MatrixMode generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MatrixMode");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3390,6 +3596,8 @@ wasm_trap_t* Core_gfx_memory_barrier(void* environment, wasmtime_caller_t* calle
         return Trap("MemoryBarrier generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MemoryBarrier");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3416,6 +3624,8 @@ wasm_trap_t* Core_gfx_models_vbo(void* environment, wasmtime_caller_t* caller,
         return Trap("ModelsVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ModelsVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3442,6 +3652,8 @@ wasm_trap_t* Core_gfx_mult_matrix(void* environment, wasmtime_caller_t* caller,
         return Trap("MultMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MultMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3485,6 +3697,8 @@ wasm_trap_t* Core_gfx_multi_tex_coord(void* environment, wasmtime_caller_t* call
         return Trap("MultiTexCoord generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MultiTexCoord");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3516,6 +3730,8 @@ wasm_trap_t* Core_gfx_multi_tex_env(void* environment, wasmtime_caller_t* caller
         return Trap("MultiTexEnv generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MultiTexEnv");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3563,6 +3779,8 @@ wasm_trap_t* Core_gfx_multi_tex_gen(void* environment, wasmtime_caller_t* caller
         return Trap("MultiTexGen generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MultiTexGen");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3613,6 +3831,8 @@ wasm_trap_t* Core_gfx_normal(void* environment, wasmtime_caller_t* caller,
         return Trap("Normal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Normal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3641,6 +3861,8 @@ wasm_trap_t* Core_gfx_ortho(void* environment, wasmtime_caller_t* caller,
         return Trap("Ortho generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Ortho");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3672,6 +3894,8 @@ wasm_trap_t* Core_gfx_point_parameter(void* environment, wasmtime_caller_t* call
         return Trap("PointParameter generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PointParameter");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3718,6 +3942,8 @@ wasm_trap_t* Core_gfx_point_size(void* environment, wasmtime_caller_t* caller,
         return Trap("PointSize generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PointSize");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3744,6 +3970,8 @@ wasm_trap_t* Core_gfx_point_sprite(void* environment, wasmtime_caller_t* caller,
         return Trap("PointSprite generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PointSprite");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3770,6 +3998,8 @@ wasm_trap_t* Core_gfx_polygon_mode(void* environment, wasmtime_caller_t* caller,
         return Trap("PolygonMode generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PolygonMode");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3797,6 +4027,8 @@ wasm_trap_t* Core_gfx_polygon_offset(void* environment, wasmtime_caller_t* calle
         return Trap("PolygonOffset generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PolygonOffset");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3824,6 +4056,8 @@ wasm_trap_t* Core_gfx_pop_attrib(void* environment, wasmtime_caller_t* caller,
         return Trap("PopAttrib generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PopAttrib");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3850,6 +4084,8 @@ wasm_trap_t* Core_gfx_pop_debug_group(void* environment, wasmtime_caller_t* call
         return Trap("PopDebugGroup generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PopDebugGroup");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3876,6 +4112,8 @@ wasm_trap_t* Core_gfx_pop_matrix(void* environment, wasmtime_caller_t* caller,
         return Trap("PopMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PopMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3902,6 +4140,8 @@ wasm_trap_t* Core_gfx_push_attrib(void* environment, wasmtime_caller_t* caller,
         return Trap("PushAttrib generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PushAttrib");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3928,6 +4168,8 @@ wasm_trap_t* Core_gfx_push_matrix(void* environment, wasmtime_caller_t* caller,
         return Trap("PushMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PushMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3954,6 +4196,8 @@ wasm_trap_t* Core_gfx_query_counter(void* environment, wasmtime_caller_t* caller
         return Trap("QueryCounter generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("QueryCounter");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3980,6 +4224,8 @@ wasm_trap_t* Core_gfx_raw_bind_fbo(void* environment, wasmtime_caller_t* caller,
         return Trap("RawBindFBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("RawBindFBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4030,6 +4276,8 @@ wasm_trap_t* Core_gfx_rect(void* environment, wasmtime_caller_t* caller,
         return Trap("Rect generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Rect");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4059,6 +4307,8 @@ wasm_trap_t* Core_gfx_remove_from_submission_vao(void* environment, wasmtime_cal
         return Trap("RemoveFromSubmissionVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("RemoveFromSubmissionVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4086,6 +4336,8 @@ wasm_trap_t* Core_gfx_reset_matrices(void* environment, wasmtime_caller_t* calle
         return Trap("ResetMatrices generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ResetMatrices");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4112,6 +4364,8 @@ wasm_trap_t* Core_gfx_reset_state(void* environment, wasmtime_caller_t* caller,
         return Trap("ResetState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ResetState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4138,6 +4392,8 @@ wasm_trap_t* Core_gfx_rotate(void* environment, wasmtime_caller_t* caller,
         return Trap("Rotate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Rotate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4167,6 +4423,8 @@ wasm_trap_t* Core_gfx_scale(void* environment, wasmtime_caller_t* caller,
         return Trap("Scale generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Scale");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4195,6 +4453,8 @@ wasm_trap_t* Core_gfx_scissor(void* environment, wasmtime_caller_t* caller,
         return Trap("Scissor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Scissor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4224,6 +4484,8 @@ wasm_trap_t* Core_gfx_secondary_color(void* environment, wasmtime_caller_t* call
         return Trap("SecondaryColor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SecondaryColor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4252,6 +4514,8 @@ wasm_trap_t* Core_gfx_set_fbo_read_buffer(void* environment, wasmtime_caller_t* 
         return Trap("SetFBOReadBuffer generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetFBOReadBuffer");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4279,6 +4543,8 @@ wasm_trap_t* Core_gfx_set_geometry_shader_parameter(void* environment, wasmtime_
         return Trap("SetGeometryShaderParameter generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGeometryShaderParameter");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4307,6 +4573,8 @@ wasm_trap_t* Core_gfx_set_tesselation_shader_parameter(void* environment, wasmti
         return Trap("SetTesselationShaderParameter generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTesselationShaderParameter");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4354,6 +4622,8 @@ wasm_trap_t* Core_gfx_shade_model(void* environment, wasmtime_caller_t* caller,
         return Trap("ShadeModel generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ShadeModel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4364,6 +4634,56 @@ wasm_trap_t* Core_gfx_shade_model(void* environment, wasmtime_caller_t* caller,
     state->native->gfx->ShadeModel(&query, &result);
     const std::int32_t errorCode = NativeErrorCode(result.error);
     slots[0].i32 = errorCode;
+    return nullptr;
+}
+
+wasm_trap_t* Core_gfx_shader_state(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->gfx == nullptr ||
+        state->native->gfx->ShaderState == nullptr)
+        return Trap("ShaderState generated Core binding is unavailable");
+    if (3 != 0 && (slots == nullptr || slotCount != 3))
+        return Trap("ShaderState generated Core ABI signature mismatch");
+    if (3 == 0 && slotCount != 0)
+        return Trap("ShaderState generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ShaderState");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 4u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[2].i32);
+    if (!state->memory.Contains(output, 8u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    GfxShaderStateQuery query{};
+    query.shaderID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.shaderID)>>>(slots[0].i32);
+    query.wait = slots[1].i32 != 0;
+    GfxShaderStateResult result{};
+    state->native->gfx->ShaderState(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) {
+        slots[0].i32 = errorCode;
+        return nullptr;
+    }
+    std::array<std::uint8_t, 8> wire{};
+    WireWriter writer(wire);
+    if (!writer.Bool(result.done)) return Trap("generated Core wire overflow");
+    if (!writer.Bool(result.linked)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u))
+        return Trap("generated Core wire layout mismatch for ShaderState");
+    if (!state->memory.Write(output, wire.data(), wire.size()))
+        return Trap("generated Core output range changed unexpectedly");
+    slots[0].i32 = 0;
     return nullptr;
 }
 
@@ -4380,6 +4700,8 @@ wasm_trap_t* Core_gfx_slave_mini_map(void* environment, wasmtime_caller_t* calle
         return Trap("SlaveMiniMap generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SlaveMiniMap");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4406,6 +4728,8 @@ wasm_trap_t* Core_gfx_stencil_func(void* environment, wasmtime_caller_t* caller,
         return Trap("StencilFunc generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StencilFunc");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4434,6 +4758,8 @@ wasm_trap_t* Core_gfx_stencil_func_separate(void* environment, wasmtime_caller_t
         return Trap("StencilFuncSeparate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StencilFuncSeparate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4463,6 +4789,8 @@ wasm_trap_t* Core_gfx_stencil_mask(void* environment, wasmtime_caller_t* caller,
         return Trap("StencilMask generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StencilMask");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4489,6 +4817,8 @@ wasm_trap_t* Core_gfx_stencil_mask_separate(void* environment, wasmtime_caller_t
         return Trap("StencilMaskSeparate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StencilMaskSeparate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4516,6 +4846,8 @@ wasm_trap_t* Core_gfx_stencil_op(void* environment, wasmtime_caller_t* caller,
         return Trap("StencilOp generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StencilOp");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4544,6 +4876,8 @@ wasm_trap_t* Core_gfx_stencil_op_separate(void* environment, wasmtime_caller_t* 
         return Trap("StencilOpSeparate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StencilOpSeparate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4573,6 +4907,8 @@ wasm_trap_t* Core_gfx_stencil_test(void* environment, wasmtime_caller_t* caller,
         return Trap("StencilTest generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StencilTest");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4599,6 +4935,8 @@ wasm_trap_t* Core_gfx_submit_vao(void* environment, wasmtime_caller_t* caller,
         return Trap("SubmitVAO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SubmitVAO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4625,6 +4963,8 @@ wasm_trap_t* Core_gfx_swap_buffers(void* environment, wasmtime_caller_t* caller,
         return Trap("SwapBuffers generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SwapBuffers");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4651,6 +4991,8 @@ wasm_trap_t* Core_gfx_tex_coord(void* environment, wasmtime_caller_t* caller,
         return Trap("TexCoord generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TexCoord");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4681,6 +5023,8 @@ wasm_trap_t* Core_gfx_tex_env(void* environment, wasmtime_caller_t* caller,
         return Trap("TexEnv generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TexEnv");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4727,6 +5071,8 @@ wasm_trap_t* Core_gfx_tex_gen(void* environment, wasmtime_caller_t* caller,
         return Trap("TexGen generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TexGen");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4776,6 +5122,8 @@ wasm_trap_t* Core_gfx_tex_rect(void* environment, wasmtime_caller_t* caller,
         return Trap("TexRect generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TexRect");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 9u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4809,6 +5157,8 @@ wasm_trap_t* Core_gfx_text_env(void* environment, wasmtime_caller_t* caller,
         return Trap("TextEnv generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TextEnv");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4855,6 +5205,8 @@ wasm_trap_t* Core_gfx_translate(void* environment, wasmtime_caller_t* caller,
         return Trap("Translate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Translate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4883,6 +5235,8 @@ wasm_trap_t* Core_gfx_unbind_buffer_range_vbo(void* environment, wasmtime_caller
         return Trap("UnbindBufferRangeVBO generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnbindBufferRangeVBO");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4914,6 +5268,8 @@ wasm_trap_t* Core_gfx_uniform(void* environment, wasmtime_caller_t* caller,
         return Trap("Uniform generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Uniform");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -4959,6 +5315,8 @@ wasm_trap_t* Core_gfx_uniform_int(void* environment, wasmtime_caller_t* caller,
         return Trap("UniformInt generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UniformInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5004,6 +5362,8 @@ wasm_trap_t* Core_gfx_uniform_subroutine(void* environment, wasmtime_caller_t* c
         return Trap("UniformSubroutine generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UniformSubroutine");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5031,6 +5391,8 @@ wasm_trap_t* Core_gfx_unit(void* environment, wasmtime_caller_t* caller,
         return Trap("Unit generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Unit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5079,6 +5441,8 @@ wasm_trap_t* Core_gfx_unit_mult_matrix(void* environment, wasmtime_caller_t* cal
         return Trap("UnitMultMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitMultMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5105,6 +5469,8 @@ wasm_trap_t* Core_gfx_unit_piece(void* environment, wasmtime_caller_t* caller,
         return Trap("UnitPiece generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitPiece");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5132,6 +5498,8 @@ wasm_trap_t* Core_gfx_unit_piece_matrix(void* environment, wasmtime_caller_t* ca
         return Trap("UnitPieceMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitPieceMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5159,6 +5527,8 @@ wasm_trap_t* Core_gfx_unit_piece_mult_matrix(void* environment, wasmtime_caller_
         return Trap("UnitPieceMultMatrix generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitPieceMultMatrix");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5186,6 +5556,8 @@ wasm_trap_t* Core_gfx_unit_raw(void* environment, wasmtime_caller_t* caller,
         return Trap("UnitRaw generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitRaw");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5234,6 +5606,8 @@ wasm_trap_t* Core_gfx_unit_shape(void* environment, wasmtime_caller_t* caller,
         return Trap("UnitShape generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitShape");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5280,6 +5654,8 @@ wasm_trap_t* Core_gfx_unit_shape_textures(void* environment, wasmtime_caller_t* 
         return Trap("UnitShapeTextures generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitShapeTextures");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5307,6 +5683,8 @@ wasm_trap_t* Core_gfx_unit_textures(void* environment, wasmtime_caller_t* caller
         return Trap("UnitTextures generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitTextures");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5334,6 +5712,8 @@ wasm_trap_t* Core_gfx_use_shader(void* environment, wasmtime_caller_t* caller,
         return Trap("UseShader generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UseShader");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5360,6 +5740,8 @@ wasm_trap_t* Core_gfx_vertex(void* environment, wasmtime_caller_t* caller,
         return Trap("Vertex generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Vertex");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -5390,6 +5772,8 @@ wasm_trap_t* Core_gfx_viewport(void* environment, wasmtime_caller_t* caller,
         return Trap("Viewport generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Viewport");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -6361,6 +6745,13 @@ bool RegisterGeneratedImports_gfx(wasmtime_linker_t* linker, HostState* state, s
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:gfx", "shader-state",
+                MakeFuncType(params, 3, results, 1), Core_gfx_shader_state, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGenerated(linker, "spring:gfx", "slave-mini-map",
@@ -6588,6 +6979,6 @@ bool RegisterGeneratedImports_gfx(wasmtime_linker_t* linker, HostState* state, s
     return true;
 }
 
-static_assert(167 >= 0, "generated Core Wasm callback count");
+static_assert(168 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

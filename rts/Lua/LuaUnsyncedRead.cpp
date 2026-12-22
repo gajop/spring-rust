@@ -504,8 +504,10 @@ int LuaUnsyncedRead::IsReplay(lua_State* L)
  */
 int LuaUnsyncedRead::GetReplayLength(lua_State* L)
 {
-	if (gameServer != nullptr && gameServer->GetDemoReader()) {
-		lua_pushnumber(L, gameServer->GetDemoReader()->GetFileHeader().gameTime);
+	if (gameServer == nullptr)
+		return 0;
+	if (const std::optional<int> seconds = gameServer->GetDemoGameTime()) {
+		lua_pushnumber(L, *seconds);
 		return 1;
 	}
 	return 0;
@@ -537,8 +539,8 @@ int LuaUnsyncedRead::GetGameName(lua_State* L)
 int LuaUnsyncedRead::GetReplayFilePath(lua_State* L)
 {
 	if (gameServer != nullptr) {
-		if (gameServer->GetDemoReader()) {
-			lua_pushsstring(L, gameServer->GetDemoReader()->GetName());
+		if (const std::optional<std::string> path = gameServer->GetDemoName()) {
+			lua_pushsstring(L, *path);
 			return 1;
 		}
 	}

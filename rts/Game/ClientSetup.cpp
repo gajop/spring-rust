@@ -52,6 +52,7 @@ void ClientSetup::LoadFromStartScript(const std::string& setup)
 	file.GetDef(showServerName, "", "GAME\\ShowServerName");
 	file.GetDef(myPlayerName,   "", "GAME\\MyPlayerName");
 	file.GetDef(myPasswd,       "", "GAME\\MyPasswd");
+	file.GetDef(behindMenu,     "0", "GAME\\BehindMenu");
 
 	if (!file.GetValue(isHost, "GAME\\IsHost"))
 		LOG_L(L_WARNING, "[ClientSetup::%s] IsHost-entry missing from setup-script; assuming this is a client", __func__);

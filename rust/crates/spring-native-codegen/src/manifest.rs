@@ -303,4 +303,9 @@ pub const API_DEFINITIONS: &[ApiDefinition] = &[
         header: "ObjectRendering.h",
         api_struct: "ObjectRenderingApi",
     },
+    ApiDefinition {
+        module: "loading",
+        header: "Loading.h",
+        api_struct: "LoadingApi",
+    },
 ];

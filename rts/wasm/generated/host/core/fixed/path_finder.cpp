@@ -46,6 +46,8 @@ wasm_trap_t* Core_path_finder_delete_path(void* environment, wasmtime_caller_t* 
         return Trap("DeletePath generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeletePath");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_path_finder_free_path_node_costs_array(void* environment, wasm
         return Trap("FreePathNodeCostsArray generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FreePathNodeCostsArray");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_path_finder_get_path_node_cost(void* environment, wasmtime_cal
         return Trap("GetPathNodeCost generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetPathNodeCost");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -125,6 +131,8 @@ wasm_trap_t* Core_path_finder_init_path_node_costs_array(void* environment, wasm
         return Trap("InitPathNodeCostsArray generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("InitPathNodeCostsArray");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -153,6 +161,8 @@ wasm_trap_t* Core_path_finder_set_path_node_cost(void* environment, wasmtime_cal
         return Trap("SetPathNodeCost generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetPathNodeCost");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -181,6 +191,8 @@ wasm_trap_t* Core_path_finder_set_path_node_costs(void* environment, wasmtime_ca
         return Trap("SetPathNodeCosts generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetPathNodeCosts");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

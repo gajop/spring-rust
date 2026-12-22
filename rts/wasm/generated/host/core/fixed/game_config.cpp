@@ -46,6 +46,8 @@ wasm_trap_t* Core_game_config_set_cheating_enabled(void* environment, wasmtime_c
         return Trap("SetCheatingEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetCheatingEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_game_config_set_experience_grade(void* environment, wasmtime_c
         return Trap("SetExperienceGrade generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetExperienceGrade");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -101,6 +105,8 @@ wasm_trap_t* Core_game_config_set_god_mode(void* environment, wasmtime_caller_t*
         return Trap("SetGodMode generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGodMode");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -144,6 +150,8 @@ wasm_trap_t* Core_game_config_set_no_pause(void* environment, wasmtime_caller_t*
         return Trap("SetNoPause generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetNoPause");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -170,6 +178,8 @@ wasm_trap_t* Core_game_config_set_radar_error_params(void* environment, wasmtime
         return Trap("SetRadarErrorParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetRadarErrorParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -199,6 +209,8 @@ wasm_trap_t* Core_game_config_set_square_building_mask(void* environment, wasmti
         return Trap("SetSquareBuildingMask generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetSquareBuildingMask");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

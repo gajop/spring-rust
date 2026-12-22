@@ -8,8 +8,10 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Game/Camera.h"
@@ -34,10 +36,12 @@
 #include "Rendering/Models/3DModelPiece.hpp"
 #include "Rendering/Models/3DModelVAO.hpp"
 #include "Rendering/Models/LocalModelPiece.hpp"
+#include "Rendering/Models/ModelPieceBatch.h"
 #include "Rendering/Models/ModelsMemStorage.h"
 #include "Rendering/ModelsDataUploader.h"
 #include "Rendering/RenderProfile.h"
 #include "Rendering/Shaders/Shader.h"
+#include "Rendering/Shaders/ShaderHandler.h"
 #include "Rendering/ShadowCasters.h"
 #include "Rendering/ShadowHandler.h"
 #include "Rendering/Units/UnitDrawer.h"
@@ -131,6 +135,33 @@ struct FeatureDrawItem {
 		g_cfgInit = true;
 	}
 
+const std::string BATCH_PROGRAM_CLASS = "[SnapshotWorldRenderer]";
+
+// Depth only, for a ModelPieceBatch holding whole model-view-projection matrices.
+Shader::IProgramObject* GetBatchedDepthProgram()
+{
+	static const std::string programName = "SolidDepthInstanced";
+	if (!ModelPieceBatch::Supported())
+		return nullptr;
+	if (auto* program = shaderHandler->GetProgramObject(BATCH_PROGRAM_CLASS, programName))
+		return program->IsValid() ? program : nullptr;
+
+	auto* program = shaderHandler->CreateProgramObject(BATCH_PROGRAM_CLASS, programName);
+	program->AttachShaderObject(shaderHandler->CreateShaderObject(
+		"#version 130\n"
+		"// MODEL_PIECE_BATCH\n"
+		"in vec3 vertexPos;\n"
+		"in mat4 instanceMatrix;\n"
+		"void main() { gl_Position = instanceMatrix * vec4(vertexPos, 1.0); }\n", "", GL_VERTEX_SHADER));
+	program->AttachShaderObject(shaderHandler->CreateShaderObject(
+		"#version 130\n"
+		"// MODEL_PIECE_BATCH\n"
+		"void main() {}\n", "", GL_FRAGMENT_SHADER));
+	ModelPieceBatch::BindAttribs(program);
+	program->Link();
+	return program->IsValid() ? program : nullptr;
+}
+
 GLuint GetSolidDepthPrepassProgram()
 {
 	static GLuint program = 0;
@@ -172,24 +203,126 @@ GLuint GetSolidDepthPrepassProgram()
 	return program;
 }
 
-void DrawSnapshotPieces(
-	const SimRenderBridge::RenderSnapshot& snap,
-	std::int32_t objId,
-	bool isFeature,
-	std::uint32_t pieceOffset,
-	std::uint32_t pieceCount,
-	std::uint32_t lod)
+CMatrix44f GetMatrix(GLenum name)
 {
-	const auto* lodLists = isFeature
-		? SimRenderBridge::GetRenderFeaturePieceLists(objId, lod)
-		: SimRenderBridge::GetRenderUnitPieceLists(objId, lod);
+	CMatrix44f matrix;
+	glGetFloatv(name, matrix);
+	return matrix;
+}
+
+const std::vector<std::uint32_t>* GetPieceLists(const SimRenderBridge::UnitSnap& u) { return SimRenderBridge::GetRenderUnitPieceLists(u.id, u.currentLod); }
+const std::vector<std::uint32_t>* GetPieceLists(const SimRenderBridge::FeatureSnap& f) { return SimRenderBridge::GetRenderFeaturePieceLists(f.id, f.currentLod); }
+bool IsScriptDrawn(const SimRenderBridge::UnitSnap& u) { return SimRenderBridge::GetRenderUnitLuaDraw(u.id, u.luaDraw); }
+bool IsScriptDrawn(const SimRenderBridge::FeatureSnap& f) { return SimRenderBridge::GetRenderFeatureLuaDraw(f.id, f.luaDraw); }
+
+// How an object is drawn. A plain one is nothing but its visible pieces: no script draws it, its
+// material has no display lists of its own, and no piece is a display list. Those may do anything to
+// the matrix stack and the client state, so objects with them are drawn on the stack, one by one.
+struct DrawTraits {
+	bool scripted;
+	bool plain;
+	const std::vector<std::uint32_t>* lists; // of its pieces, or null; look again once a script has run
+};
+
+template<typename Snapshot>
+DrawTraits GetDrawTraits(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& object, const LuaObjectLODMaterial* lodMat)
+{
+	if (IsScriptDrawn(object))
+		return {true, false, nullptr};
+	const auto* lists = GetPieceLists(object);
+	if (!ModelPieceBatch::PlacesAsDriver() || (lodMat != nullptr && (lodMat->preDisplayList != 0 || lodMat->postDisplayList != 0)))
+		return {false, false, lists};
+	if (lists != nullptr) {
+		const std::size_t count = std::min<std::size_t>(object.pieceCount, lists->size());
+		for (std::size_t i = 0; i < count; ++i) {
+			const std::uint32_t list = (*lists)[i];
+			if (list != 0u && list != LocalModelPiece::HIDE_LOD_GEOMETRY && snap.pieces[object.pieceOffset + i].scriptVisible)
+				return {false, false, lists};
+		}
+	}
+	return {false, true, lists};
+}
+
+// of an object drawn without a PlainObjectScope: whether it is plain makes no difference
+template<typename Snapshot>
+DrawTraits GetUnscopedDrawTraits(const Snapshot& object)
+{
+	if (IsScriptDrawn(object))
+		return {true, false, nullptr};
+	return {false, false, GetPieceLists(object)};
+}
+
+// The pieces of a plain object with their matrices, `base` being the top of the matrix stack
+template<typename Snapshot, typename Draw>
+void ForPlainPieces(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& object, const DrawTraits& traits, const CMatrix44f& base, const Draw& draw)
+{
+	const auto* lists = traits.lists;
+	const CMatrix44f transform = ModelPieceBatch::Place(base, object.drawTransform);
+	for (std::uint32_t i = 0; i < object.pieceCount; ++i) {
+		const auto& p = snap.pieces[object.pieceOffset + i];
+		if (!p.scriptVisible || p.original == nullptr || !p.original->HasGeometryData())
+			continue;
+		if (lists != nullptr && i < lists->size() && (*lists)[i] == LocalModelPiece::HIDE_LOD_GEOMETRY)
+			continue;
+		draw(*p.original, ModelPieceBatch::Place(transform, p.GetModelSpaceMatrix()));
+	}
+}
+
+// Plain objects drawn one by one in a row: each piece loads its whole matrix, and the model buffers
+// stay bound from one object to the next. Leave before anything else draws.
+class PlainObjectScope {
+public:
+	PlainObjectScope() = default;
+	~PlainObjectScope() { Leave(); }
+	PlainObjectScope(const PlainObjectScope&) = delete;
+	PlainObjectScope& operator=(const PlainObjectScope&) = delete;
+
+	// the top of the matrix stack, read again after anything else has drawn
+	const CMatrix44f& Base()
+	{
+		if (!std::exchange(current, true))
+			base = GetMatrix(GL_MODELVIEW_MATRIX);
+		return base;
+	}
+
+	template<typename Snapshot>
+	void Draw(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& object, const DrawTraits& traits)
+	{
+		const CMatrix44f& top = Base();
+		if (!std::exchange(entered, true)) {
+			glPushMatrix();
+			S3DModelHelpers::BindLegacyAttrVBOs();
+		}
+		ForPlainPieces(snap, object, traits, top, [](const S3DModelPiece& piece, const CMatrix44f& matrix) {
+			glLoadMatrixf(matrix);
+			piece.DrawElements();
+		});
+	}
+	void Leave()
+	{
+		if (std::exchange(entered, false)) {
+			S3DModelHelpers::UnbindLegacyAttrVBOs();
+			glPopMatrix();
+		}
+		current = false;
+	}
+
+private:
+	CMatrix44f base;
+	bool current = false;
+	bool entered = false;
+};
+
+template<typename Snapshot>
+void DrawSnapshotPieces(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& object, const std::vector<std::uint32_t>* lodLists)
+{
 	bool vboBound = false;
-	const std::uint32_t end = pieceOffset + pieceCount;
-	for (std::uint32_t i = pieceOffset; i < end; ++i) {
+	const std::uint32_t end = object.pieceOffset + object.pieceCount;
+	for (std::uint32_t i = object.pieceOffset; i < end; ++i) {
 		const auto& p = snap.pieces[i];
 		if (!p.scriptVisible || p.original == nullptr || !p.original->HasGeometryData())
 			continue;
-		const std::uint32_t localIdx = i - pieceOffset;
+		const std::uint32_t localIdx = i - object.pieceOffset;
 		const std::uint32_t list = (lodLists != nullptr && localIdx < lodLists->size()) ? (*lodLists)[localIdx] : 0u;
 		if (list == LocalModelPiece::HIDE_LOD_GEOMETRY)
 			continue;
@@ -213,6 +346,25 @@ void DrawSnapshotPieces(
 	}
 	if (vboBound)
 		S3DModelHelpers::UnbindLegacyAttrVBOs();
+}
+
+// Adds a plain object to the batch, placed by `base` (the top of the matrix stack) and, for programs
+// that take the whole transform per piece, `projection`.
+template<typename Snapshot>
+void AddToBatch(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& object, const DrawTraits& traits, const CMatrix44f& base,
+	const CMatrix44f* projection = nullptr)
+{
+	constexpr bool unit = std::is_same_v<Snapshot, SimRenderBridge::UnitSnap>;
+	if constexpr (unit)
+		spring::game_perf::Count(spring::game_perf::Event::Drawn);
+
+	auto& batch = ModelPieceBatch::GetInstance();
+	bool added = false;
+	ForPlainPieces(snap, object, traits, base, [&](const S3DModelPiece& piece, const CMatrix44f& matrix) {
+		added |= batch.Add(piece, (projection != nullptr) ? ModelPieceBatch::Place(*projection, matrix) : matrix);
+	});
+	if (added)
+		RenderProfile::AddModel(unit ? RenderProfile::ModelKind::Unit : RenderProfile::ModelKind::Feature, object.id, object.currentLod);
 }
 
 template<typename Snapshot>
@@ -268,9 +420,14 @@ void DrawUnitSnapshotItem(
 	const SimRenderBridge::UnitSnap& u,
 	const LuaObjectLODMaterial* lodMat,
 	const LuaMaterial* mat,
+	const DrawTraits& traits,
+	PlainObjectScope* scope,
 	int& binTeam, bool deferredPass = false)
 {
-	if (SimRenderBridge::GetRenderUnitLuaDraw(u.id, u.luaDraw) && eventHandler.DrawUnitByID(u.id))
+	const bool plain = scope != nullptr && traits.plain;
+	if (scope != nullptr && !plain)
+		scope->Leave();
+	if (traits.scripted && eventHandler.DrawUnitByID(u.id))
 		return;
 
 	const float unitAlpha = u.cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
@@ -292,22 +449,28 @@ void DrawUnitSnapshotItem(
 	const GLuint preList = (lodMat != nullptr) ? lodMat->preDisplayList : 0;
 	const GLuint postList = (lodMat != nullptr) ? lodMat->postDisplayList : 0;
 
-	glPushMatrix();
-	glMultMatrixf(u.drawTransform);
+	if (!plain) {
+		glPushMatrix();
+		glMultMatrixf(u.drawTransform);
+	}
 	if (preList != 0) {
 		RenderProfile::AddDisplayList(preList);
 		glCallList(preList);
 	}
 	spring::game_perf::Count(spring::game_perf::Event::Drawn);
 	const auto before = RenderProfile::ModelCommands();
-	DrawSnapshotPieces(snap, u.id, false, u.pieceOffset, u.pieceCount, u.currentLod);
+	if (plain)
+		scope->Draw(snap, u, traits);
+	else
+		DrawSnapshotPieces(snap, u, traits.scripted ? GetPieceLists(u) : traits.lists);
 	if (RenderProfile::ModelCommands() != before)
 		RenderProfile::AddModel(RenderProfile::ModelKind::Unit, u.id, u.currentLod);
 	if (postList != 0) {
 		RenderProfile::AddDisplayList(postList);
 		glCallList(postList);
 	}
-	glPopMatrix();
+	if (!plain)
+		glPopMatrix();
 }
 
 void DrawFeatureSnapshotItem(
@@ -315,9 +478,14 @@ void DrawFeatureSnapshotItem(
 	const SimRenderBridge::FeatureSnap& f,
 	const LuaObjectLODMaterial* lodMat,
 	const LuaMaterial* mat,
+	const DrawTraits& traits,
+	PlainObjectScope* scope,
 	int& binTeam, bool deferredPass = false)
 {
-	if (SimRenderBridge::GetRenderFeatureLuaDraw(f.id, f.luaDraw) && eventHandler.DrawFeatureByID(f.id))
+	const bool plain = scope != nullptr && traits.plain;
+	if (scope != nullptr && !plain)
+		scope->Leave();
+	if (traits.scripted && eventHandler.DrawFeatureByID(f.id))
 		return;
 
 	if (mat != nullptr) {
@@ -338,21 +506,73 @@ void DrawFeatureSnapshotItem(
 	const GLuint preList = (lodMat != nullptr) ? lodMat->preDisplayList : 0;
 	const GLuint postList = (lodMat != nullptr) ? lodMat->postDisplayList : 0;
 
-	glPushMatrix();
-	glMultMatrixf(f.drawTransform);
+	if (!plain) {
+		glPushMatrix();
+		glMultMatrixf(f.drawTransform);
+	}
 	if (preList != 0) {
 		RenderProfile::AddDisplayList(preList);
 		glCallList(preList);
 	}
 	const auto before = RenderProfile::ModelCommands();
-	DrawSnapshotPieces(snap, f.id, true, f.pieceOffset, f.pieceCount, f.currentLod);
+	if (plain)
+		scope->Draw(snap, f, traits);
+	else
+		DrawSnapshotPieces(snap, f, traits.scripted ? GetPieceLists(f) : traits.lists);
 	if (RenderProfile::ModelCommands() != before)
 		RenderProfile::AddModel(RenderProfile::ModelKind::Feature, f.id, f.currentLod);
 	if (postList != 0) {
 		RenderProfile::AddDisplayList(postList);
 		glCallList(postList);
 	}
-	glPopMatrix();
+	if (!plain)
+		glPopMatrix();
+}
+
+// Objects casting through the engine's shadow program, which is bound. `items` are the draw items
+// of a material, or objects without one. From the first that is not plain on they are drawn one by
+// one, so scripts find what was drawn before them.
+template<typename Items>
+void DrawShadowItems(const SimRenderBridge::RenderSnapshot& snap, const Items& items, Shader::IProgramObject* program)
+{
+	auto* batchedProgram = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL_INSTANCED);
+	bool batching = ModelPieceBatch::Accepts(batchedProgram) && ModelPieceBatch::IsCurrent(program->GetObjID());
+	PlainObjectScope scope;
+
+	const auto submit = [&] {
+		auto& batch = ModelPieceBatch::GetInstance();
+		if (batch.Empty())
+			return;
+		program->Disable();
+		batchedProgram->Enable();
+		batch.Submit();
+		batchedProgram->Disable();
+		program->Enable();
+	};
+	int binTeam = -1; // the program has no team color
+	const auto draw = [&](const auto& object, const LuaObjectLODMaterial* lodMat) {
+		const DrawTraits traits = GetDrawTraits(snap, object, lodMat);
+		if (batching && traits.plain) {
+			AddToBatch(snap, object, traits, scope.Base());
+			return;
+		}
+		if (std::exchange(batching, false))
+			submit();
+		if constexpr (std::is_same_v<std::remove_cvref_t<decltype(object)>, SimRenderBridge::UnitSnap>)
+			DrawUnitSnapshotItem(snap, object, lodMat, nullptr, traits, &scope, binTeam);
+		else
+			DrawFeatureSnapshotItem(snap, object, lodMat, nullptr, traits, &scope, binTeam);
+	};
+	for (const auto& item : items) {
+		using Item = std::remove_cvref_t<decltype(item)>;
+		if constexpr (std::is_same_v<Item, UnitDrawItem>)
+			draw(*item.unit, item.lodMat);
+		else if constexpr (std::is_same_v<Item, FeatureDrawItem>)
+			draw(*item.feature, item.lodMat);
+		else
+			draw(*item, nullptr);
+	}
+	submit();
 }
 
 template<typename BinMap>
@@ -400,22 +620,43 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 					glDisable(GL_CULL_FACE);
 				}
 				int unusedTeam = -1;
+				PlainObjectScope scope;
+				std::optional<CMatrix44f> projection;
+				auto* batchedProgram = GetBatchedDepthProgram();
+				bool batching = ModelPieceBatch::Accepts(batchedProgram) && ModelPieceBatch::IsCurrent(zProg);
+				const auto submit = [&] {
+					auto& batch = ModelPieceBatch::GetInstance();
+					if (batch.Empty())
+						return;
+					// A few units of room: these matrices are multiplied here and the shading pass's in
+					// the driver, which may round differently. Further back never hides anything from it.
+					glPolygonOffset(1.0f, 4.0f);
+					batchedProgram->Enable();
+					batch.Submit();
+					batchedProgram->Disable();
+					glUseProgram(zProg);
+					glPolygonOffset(1.0f, 1.0f);
+				};
 				for (const auto& item : binMap.find(bin)->second) {
-					const GLuint preList = (item.lodMat != nullptr) ? item.lodMat->preDisplayList : 0;
-					const GLuint postList = (item.lodMat != nullptr) ? item.lodMat->postDisplayList : 0;
 					const auto* object = getObject(item);
-					const bool scriptedDraw = [&] {
-						if constexpr (unit)
-							return SimRenderBridge::GetRenderUnitLuaDraw(object->id, object->luaDraw);
-						else
-							return SimRenderBridge::GetRenderFeatureLuaDraw(object->id, object->luaDraw);
-					}();
-					const ScopedDepthIndices depthIndices(!scriptedDraw && preList == 0 && postList == 0);
+					const DrawTraits traits = GetDrawTraits(snap, *object, item.lodMat);
+					const ScopedDepthIndices depthIndices(!traits.scripted &&
+						(item.lodMat == nullptr || (item.lodMat->preDisplayList == 0 && item.lodMat->postDisplayList == 0)));
+					if (batching && traits.plain) {
+						if (!projection)
+							projection = GetMatrix(GL_PROJECTION_MATRIX);
+						AddToBatch(snap, *object, traits, scope.Base(), &*projection);
+						continue;
+					}
+					// as for shadows: the rest one by one, after what came before
+					if (std::exchange(batching, false))
+						submit();
 					if constexpr (unit)
-						DrawUnitSnapshotItem(snap, *object, item.lodMat, nullptr, unusedTeam);
+						DrawUnitSnapshotItem(snap, *object, item.lodMat, nullptr, traits, &scope, unusedTeam);
 					else
-						DrawFeatureSnapshotItem(snap, *object, item.lodMat, nullptr, unusedTeam);
+						DrawFeatureSnapshotItem(snap, *object, item.lodMat, nullptr, traits, &scope, unusedTeam);
 				}
+				submit();
 				continue;
 			}
 		}
@@ -432,11 +673,14 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 		prevMat = bin;
 		glUniform1f(loc, 1.0f);
 		int binTeam = -1;
-		for (const auto& item : binMap.find(bin)->second) {
-			if constexpr (unit)
-				DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, binTeam);
-			else
-				DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, binTeam);
+		{
+			PlainObjectScope scope;
+			for (const auto& item : binMap.find(bin)->second) {
+				if constexpr (unit)
+					DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, GetDrawTraits(snap, *item.unit, item.lodMat), &scope, binTeam);
+				else
+					DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, GetDrawTraits(snap, *item.feature, item.lodMat), &scope, binTeam);
+			}
 		}
 		glUniform1f(loc, 0.0f);
 	}
@@ -572,10 +816,7 @@ void DrawBinnedUnits(
 				glPolygonOffset(1.0f, 1.0f);
 				glEnable(GL_POLYGON_OFFSET_FILL);
 				po->Enable();
-				int binTeam = -1;
-				for (const auto* u : unbinned) {
-					DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, binTeam);
-				}
+				DrawShadowItems(snap, unbinned, po);
 				po->Disable();
 				glDisable(GL_POLYGON_OFFSET_FILL);
 			}
@@ -595,7 +836,7 @@ void DrawBinnedUnits(
 					CModelDrawerHelper::PushModelRenderState(u->model);
 					const float alpha = u->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
 					CUnitDrawer::SetTeamColor(u->team, alpha);
-					DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, binTeam);
+					DrawUnitSnapshotItem(snap, *u, nullptr, nullptr, GetUnscopedDrawTraits(*u), nullptr, binTeam);
 					CModelDrawerHelper::PopModelRenderState(u->model);
 					CModelDrawerHelper::PopModelRenderState(u->model->type);
 				}
@@ -622,9 +863,14 @@ void DrawBinnedUnits(
 			continue;
 		if (bin->HasDrawCall() && eventHandler.DrawMaterial(bin))
 			continue;
+		if (shadowPass && bin->shaders[deferredPass].IsEngineType()) {
+			DrawShadowItems(snap, binMap[bin], shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
+			continue;
+		}
 		int binTeam = -1;
+		PlainObjectScope scope;
 		for (const auto& item : binMap[bin]) {
-			DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, binTeam, deferredPass);
+			DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, GetDrawTraits(snap, *item.unit, item.lodMat), &scope, binTeam, deferredPass);
 		}
 	}
 
@@ -715,10 +961,7 @@ void DrawBinnedFeatures(
 				glPolygonOffset(1.0f, 1.0f);
 				glEnable(GL_POLYGON_OFFSET_FILL);
 				po->Enable();
-				int binTeam = -1;
-				for (const auto* f : unbinned) {
-					DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, binTeam);
-				}
+				DrawShadowItems(snap, unbinned, po);
 				po->Disable();
 				glDisable(GL_POLYGON_OFFSET_FILL);
 			}
@@ -737,7 +980,7 @@ void DrawBinnedFeatures(
 					CModelDrawerHelper::PushModelRenderState(f->model->type);
 					CModelDrawerHelper::PushModelRenderState(f->model);
 					CUnitDrawer::SetTeamColor(f->team, f->drawAlpha);
-					DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, binTeam);
+					DrawFeatureSnapshotItem(snap, *f, nullptr, nullptr, GetUnscopedDrawTraits(*f), nullptr, binTeam);
 					CModelDrawerHelper::PopModelRenderState(f->model);
 					CModelDrawerHelper::PopModelRenderState(f->model->type);
 				}
@@ -764,9 +1007,14 @@ void DrawBinnedFeatures(
 			continue;
 		if (bin->HasDrawCall() && eventHandler.DrawMaterial(bin))
 			continue;
+		if (shadowPass && bin->shaders[deferredPass].IsEngineType()) {
+			DrawShadowItems(snap, binMap[bin], shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
+			continue;
+		}
 		int binTeam = -1;
+		PlainObjectScope scope;
 		for (const auto& item : binMap[bin]) {
-			DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, binTeam, deferredPass);
+			DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, GetDrawTraits(snap, *item.feature, item.lodMat), &scope, binTeam, deferredPass);
 		}
 	}
 
@@ -1074,6 +1322,7 @@ std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u, int allyTea
 
 void ClearCaches()
 {
+	shaderHandler->ReleaseProgramObjects(BATCH_PROGRAM_CLASS);
 #ifndef HEADLESS
 	g_unitUploads.clear();
 	g_featureUploads.clear();

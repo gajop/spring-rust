@@ -20,12 +20,13 @@ extern spring::recursive_mutex soundMutex;
 
 void AudioChannel::SetVolume(float newVolume)
 {
+	// the sound thread reads the volume and takes finished sources out of curSources
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+
 	volume = std::max(newVolume, 0.0f);
 
 	if (curSources.empty())
 		return;
-
-	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
 
 	for (CSoundSource* src: curSources) {
 		src->UpdateVolume();

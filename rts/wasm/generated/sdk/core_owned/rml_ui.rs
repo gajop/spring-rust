@@ -846,6 +846,14 @@
         }
 
         #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct RmlFontFaceOptions {
+            pub fallback: bool,
+            pub weight: Option<i32>,
+            pub face_index: i32,
+            pub distance_field: bool,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
         pub struct RmlGetContextQuery {
             pub name: String,
         }
@@ -896,6 +904,12 @@
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct RmlLoadFontFaceResult {
             pub success: bool,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct RmlLoadFontFaceWithOptionsQuery {
+            pub file_path: String,
+            pub options: RmlFontFaceOptions,
         }
 
         #[derive(Debug, Clone, PartialEq, Default)]
@@ -3358,6 +3372,22 @@
         #[inline]
         pub fn load_font_face(p0: i32, p1: i32) -> i64 {
             __core_owned_load_font_face::call(p0, p1)
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        mod __core_owned_load_font_face_with_options {
+            #[link(wasm_import_module = "spring:rml-ui")]
+            unsafe extern "C" {
+                #[link_name = "load-font-face-with-options"]
+                pub safe fn call(p0: i32) -> i64;
+            }
+        }
+
+        #[doc = "Exact Core ABI forwarding entry for spring:rml-ui.load-font-face-with-options."]
+        #[doc(hidden)]
+        #[inline]
+        pub fn load_font_face_with_options(p0: i32) -> i64 {
+            __core_owned_load_font_face_with_options::call(p0)
         }
 
         #[cfg(target_arch = "wasm32")]

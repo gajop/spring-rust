@@ -66,6 +66,10 @@ cargo_strict() {
 step "Check Rust formatting"
 cargo fmt --manifest-path rust/Cargo.toml --all --check
 
+step "Check native API tables only grow at their end"
+# Native modules index the tables by slot and older minor versions are accepted.
+python3 tools/ci/native_abi_order.py
+
 step "Check scoped SDK Wasm exports"
 cargo_strict clippy --manifest-path rust/Cargo.toml -p spring-sdk --target wasm32-unknown-unknown --all-targets -- --deny warnings
 

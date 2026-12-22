@@ -1685,7 +1685,7 @@
       ]
     }
   ],
-  "callout_count": 1220,
+  "callout_count": 1228,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -6962,6 +6962,12 @@
       "signature": "i32,i32,f32,f32,f32,f32->i64"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "AnswerWeaponTargets",
+      "module": "system_control",
+      "signature": "i32->i64"
+    },
+    {
       "class": "handwritten-reviewed",
       "function": "CallAsTeam",
       "module": "system_control",
@@ -6972,6 +6978,12 @@
       "function": "ClearWatchDogTimer",
       "module": "system_control",
       "signature": "i32,i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "DropCurrentCallin",
+      "module": "system_control",
+      "signature": "i32->i64"
     },
     {
       "class": "fixed",
@@ -7114,6 +7126,12 @@
     {
       "class": "handwritten-reviewed",
       "function": "GetLuaMemUsage",
+      "module": "profiling",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "GetProfilerRecordCalls",
       "module": "profiling",
       "signature": "i32,i32->i32"
     },
@@ -8211,6 +8229,12 @@
     },
     {
       "class": "variable-input-borrowed-mixed-fixed",
+      "function": "LoadFontFaceWithOptions",
+      "module": "rml_ui",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed-mixed-fixed",
       "function": "RegiserEventType",
       "module": "rml_ui",
       "signature": "i32->i64"
@@ -8548,6 +8572,12 @@
     {
       "class": "variable-io-borrowed-input-caller-owned-output",
       "function": "ReadFileAsString",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "ReadLuaTable",
       "module": "vfs",
       "signature": "i32,i32->i32"
     },
@@ -8948,6 +8978,18 @@
       "signature": "i32,i32,i32,i32,i32->i64"
     },
     {
+      "class": "variable-input-nested-adapted",
+      "function": "CreateMaterial",
+      "module": "object_rendering",
+      "signature": "i32,i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "DeleteMaterial",
+      "module": "object_rendering",
+      "signature": "i32->i64"
+    },
+    {
       "class": "fixed",
       "function": "GetLOD",
       "module": "object_rendering",
@@ -8997,6 +9039,12 @@
     },
     {
       "class": "fixed",
+      "function": "SetMaterialHandle",
+      "module": "object_rendering",
+      "signature": "i32,i32,i32,i32,i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "SetMaterialLastLOD",
       "module": "object_rendering",
       "signature": "i32,i32,i32,i32->i64"
@@ -9010,5 +9058,5 @@
   ],
   "canonical_callin_count": 92,
   "environment": "ui",
-  "surface_count": 1362
+  "surface_count": 1370
 }

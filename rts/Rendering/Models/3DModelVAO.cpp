@@ -11,6 +11,7 @@
 #include "3DModel.hpp"
 #include "3DModelPiece.hpp"
 #include "IModelParser.h"
+#include "ModelPieceBatch.h"
 #include "Rendering/ModelsDataUploader.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
@@ -275,6 +276,7 @@ void S3DModelVAO::CreateVAO()
 
 	indxVBO.Unbind();
 	instVBO.Unbind();
+	ModelPieceBatch::ModelBuffersChanged();
 }
 
 // Model buffers are sparse where the driver can (GL_ARB_sparse_buffer): the address space for every model
@@ -380,6 +382,7 @@ void S3DModelVAO::Init()
 void S3DModelVAO::Kill()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	ModelPieceBatch::Kill();
 	instance = nullptr;
 }
 

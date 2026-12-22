@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "NativeInterface/NativeInterface.h"
 #include "System/SimRenderState.h"
@@ -34,12 +36,28 @@ struct HostState {
 	bool callbackDispatchBound = false;
 	std::shared_ptr<bool> alive = std::make_shared<bool>(true);
 
+	/// Imports entered so far (ImportGuard): tells a guest's retry, the next import, from a later call.
+	std::uint64_t importCalls = 0;
+	/// The outputs of a call that runs once (RUNS_ONCE in WasmAnnotations.def) whose output buffer
+	/// was too small, kept for the guest's retry with a large enough one.
+	struct RetainedOutputs {
+		std::string key; ///< the import and its input
+		std::uint64_t call = 0; ///< importCalls of the call that kept them
+		std::vector<std::string> variable;
+		std::vector<std::uint8_t> fixed;
+	};
+	RetainedOutputs retainedOutputs;
+
 	~HostState() {
 		if (alive) {
 			*alive = false;
 		}
 	}
 };
+
+// Whether a module that is not synced may call the import while the simulation runs beside
+// drawing (SimRenderOverlap); a refused one traps there. Every import of the menu environment may.
+bool CanImportOnRenderThread(std::string_view module, std::string_view name);
 
 // All engine imports register here, including the generated transports.
 wasmtime_error_t* DefineCoreImport(wasmtime_linker_t* linker,

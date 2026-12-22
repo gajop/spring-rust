@@ -50,6 +50,8 @@ wasm_trap_t* GetLogSections(void* environment, wasmtime_caller_t* caller,
 	if (slots == nullptr || slotCount != 5)
 		return Trap("GetLogSections Core ABI signature mismatch");
 
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 8);
 	if (!guard.Ok())
 		return Trap(guard.Error());

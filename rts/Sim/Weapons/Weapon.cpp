@@ -3,6 +3,11 @@
 #include "System/FrameStageProfile.h"
 #include "System/GamePerformanceLog.h"
 #include "Weapon.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+
 #include "WeaponDefHandler.h"
 #include "WeaponMemPool.h"
 #include "Game/GameHelper.h"
@@ -26,6 +31,7 @@
 #include "Sim/Units/Scripts/NullUnitScript.h"
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Units/UnitChangeLog.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Weapons/Cannon.h"
 #include "Sim/Weapons/NoWeapon.h"
@@ -111,6 +117,7 @@ CR_REG_METADATA(CWeapon, (
 
 	CR_MEMBER(currentTarget),
 	CR_MEMBER(currentTargetPos),
+	CR_IGNORED(notedTarget),
 
 	CR_MEMBER(incomingProjectileIDs),
 
@@ -320,6 +327,7 @@ float CWeapon::GetPredictedImpactTime(const float3& p) const
 
 void CWeapon::Update()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponUpdate, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 
 	// nothing to aim at, fire or stockpile
@@ -349,6 +357,7 @@ void CWeapon::Update()
 		UpdateInterceptTarget();
 
 	currentTargetPos = GetLeadTargetPos(currentTarget);
+	NoteTarget();
 
 	if (!UpdateStockpile())
 		return;
@@ -388,7 +397,8 @@ bool CWeapon::CanCallAimingScript(bool validAngle) const {
 	RECOIL_DETAILED_TRACY_ZONE;
 	constexpr float maxAimOffset = 0.93969262078590838405410927732473; // math::cos(20.0f * math::DEG_TO_RAD);
 
-	bool ret = (gs->frameNum >= (lastAimedFrame + reaimTime));
+	// (in 64 bits: a reaim time an int holds still overflows the sum)
+	bool ret = WeaponFrames::ReaimDue(gs->frameNum, lastAimedFrame, reaimTime);
 
 	ret |= (wantedDir.dot(lastRequestedDir) <= weaponDef->maxFireAngle);
 	ret |= (wantedDir.dot(lastRequestedDir) <= maxAimOffset);
@@ -409,11 +419,13 @@ bool CWeapon::CallAimingScript(bool waitForAim)
 	// aim the weapon and defers setting angleGood to it) then this can
 	// lead to irregular/stuttering firing behavior, even in scenarios
 	// when the weapon does not have to re-aim
-	if (!CanCallAimingScript(angleGood &= CheckAimingAngle()))
+	const bool angleOk = CheckAimingAngle();
+	SetAngleGood(angleGood && angleOk);
+	if (!CanCallAimingScript(angleGood))
 		return false;
 
 	// if false, block further firing until AimWeapon has finished
-	angleGood &= !waitForAim;
+	SetAngleGood(angleGood && !waitForAim);
 
 	lastRequestedDir = wantedDir;
 	lastAimedFrame = gs->frameNum;
@@ -499,7 +511,7 @@ void CWeapon::UpdateFire()
 		CTeam* ownerTeam = teamHandler.Team(owner->team);
 		if (!owner->UseResources(weaponDef->cost)) {
 			// not enough resource, update pull (needs factor cause called each ::Update() and not at reloadtime!)
-			const int minPeriod = std::max(1, int(reloadTime / owner->reloadSpeed));
+			const int minPeriod = std::max(1, ReloadDelay());
 			const float averageFactor = 1.0f / minPeriod;
 			ownerTeam->resPull += weaponDef->cost * averageFactor;
 			return;
@@ -512,10 +524,10 @@ void CWeapon::UpdateFire()
 		eventHandler.StockpileChanged(owner, this, oldCount);
 	}
 
-	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	SetReloadStatus(ReloadDeadline());
 
 	salvoLeft = salvoSize;
-	nextSalvo = gs->frameNum + salvoWindup;
+	nextSalvo = WeaponFrames::FrameAfter(gs->frameNum, salvoWindup);
 	salvoError = gsRNG.NextVector() * (owner->IsMoving()? weaponDef->movingAccuracy: accuracyError);
 
 	owner->lastMuzzleFlameSize = muzzleFlareSize;
@@ -557,8 +569,8 @@ void CWeapon::UpdateSalvo()
 	if (!salvoLeft || nextSalvo > gs->frameNum)
 		return;
 
-	salvoLeft--;
-	nextSalvo = gs->frameNum + salvoDelay;
+	salvoLeft = WeaponFrames::SalvoLeftAfterShot(salvoLeft);
+	nextSalvo = WeaponFrames::FrameAfter(gs->frameNum, salvoDelay);
 
 	if (burstControlWhenOutOfArc) {
 		bool haveTarget = HaveTarget();
@@ -590,8 +602,10 @@ void CWeapon::UpdateSalvo()
 				// currentTargetPos gets restored every frame in Update(), so we can change it here without breaking aiming
 				// when the target is back in arc. If we don't have a target, then the currentTargetPos will be pointing at
 				// the last target point and so can be left.
-				if (haveTarget)
+				if (haveTarget) {
 					currentTargetPos = aimFromPos + (weaponDir * range);
+					NoteTarget();
+				}
 			}
 		}
 	}
@@ -662,6 +676,7 @@ void CWeapon::SetAttackTarget(const SWeaponTarget& newTarget)
 		AddDeathDependence(newTarget.unit, DEPENDENCE_TARGETUNIT);
 
 	currentTargetPos = GetLeadTargetPos(newTarget);
+	NoteTarget();
 	UpdateWantedDir();
 }
 
@@ -673,6 +688,64 @@ void CWeapon::DropCurrentTarget()
 		DeleteDeathDependence(currentTarget.unit, DEPENDENCE_TARGETUNIT);
 
 	currentTarget = SWeaponTarget();
+	NoteTarget();
+}
+
+
+void CWeapon::NoteTarget()
+{
+	const int type = currentTarget.type;
+	int id = -1;
+	if (type == Target_Unit && currentTarget.unit != nullptr)
+		id = currentTarget.unit->id;
+	if (type == Target_Intercept && currentTarget.intercept != nullptr)
+		id = currentTarget.intercept->id;
+	// a unit target's position follows the unit every frame: not part of the change;
+	// any other position is compared exactly (NotedTarget::Note)
+	const float3 pos = (type == Target_Unit) ? ZeroVector : currentTargetPos;
+	if (notedTarget.Note(type, id, pos))
+		unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponTargets);
+}
+
+
+void CWeapon::SetAngleGood(bool good)
+{
+	if (angleGood == good)
+		return;
+	angleGood = good;
+	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponStates);
+}
+
+int CWeapon::ReloadDelay() const
+{
+	const float delay = reloadTime / owner->reloadSpeed;
+	if (!(delay < 2147483648.0f))
+		return std::numeric_limits<int>::max(); // too long, infinite or NaN (no reload speed)
+	if (!(delay > -2147483904.0f))
+		return std::numeric_limits<int>::min();
+	return static_cast<int>(delay);
+}
+
+int CWeapon::ReloadDeadline() const
+{
+	const std::int64_t frame = std::int64_t(gs->frameNum) + ReloadDelay();
+	return static_cast<int>(std::clamp<std::int64_t>(frame, std::numeric_limits<int>::min(), std::numeric_limits<int>::max()));
+}
+
+bool CWeapon::HoldReloadUnmarked()
+{
+	if (reloadStatus == std::numeric_limits<int>::max())
+		return false;
+	reloadStatus += 1;
+	return true;
+}
+
+void CWeapon::SetReloadStatus(int frame)
+{
+	if (reloadStatus == frame)
+		return;
+	reloadStatus = frame;
+	unitChangeLog.Mark(owner->id, CUnitChangeLog::WeaponStates);
 }
 
 
@@ -684,6 +757,7 @@ bool CWeapon::HaveDeniedInterceptTarget() const
 
 bool CWeapon::AllowWeaponAutoTarget() const
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponAutoTargetCheck, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	const int checkAllowed = eventHandler.AllowWeaponTargetCheck(owner->id, weaponNum, weaponDef->id);
 	if (checkAllowed >= 0)
@@ -757,7 +831,9 @@ bool CWeapon::AutoTarget()
 	//   GenerateWeaponTargets sorts by INCREASING order of priority, so lower equals better
 	//   <targetPairs> is normally sorted such that all bad TargetCategory units live at the
 	//   end, but Lua can mess with the ordering arbitrarily
-	for (size_t i = 0, n = CGameHelper::GenerateWeaponTargets(this, avoidUnit, targetPairs); i < n; i++, assert(n == targetPairs.size())) {
+	const size_t numTargets = CGameHelper::GenerateWeaponTargets(this, avoidUnit, targetPairs);
+	spring::frame_stage::Measure tryTargets(spring::frame_stage::Stage::WeaponTargetTry);
+	for (size_t i = 0, n = numTargets; i < n; i++, assert(n == targetPairs.size())) {
 		CUnit* unit = targetPairs[i].second;
 
 		// save the "best" bad target in case we have no other
@@ -799,6 +875,7 @@ bool CWeapon::AutoTarget()
 
 void CWeapon::SlowUpdate()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponSlowUpdate, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	errorVectorAdd = (gsRNG.NextVector() - errorVector) * (1.0f / UNIT_SLOWUPDATE_RATE);
 	predictSpeedMod = 1.0f + (gsRNG.NextFloat() - 0.5f) * 2 * ExperienceErrorScale();
@@ -834,6 +911,7 @@ void CWeapon::SlowUpdate()
 
 void CWeapon::HoldIfTargetInvalid()
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponHoldCheck, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!HaveTarget())
 		return;
@@ -979,6 +1057,7 @@ float3 CWeapon::GetTargetBorderPos(
 
 bool CWeapon::TryTarget(const float3& tgtPos, const SWeaponTarget& trg, bool preFire) const
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponTryTarget, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(GetLeadTargetPos(trg).SqDistance(tgtPos) < Square(250.0f));
 
@@ -1143,6 +1222,7 @@ bool CWeapon::ChecksCover() const
 
 bool CWeapon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
 {
+	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponLineOfFire, true);
 	RECOIL_DETAILED_TRACY_ZONE;
 	// Match the pre-fire muzzle check before considering the ground-hit AoE exception.
 	if ((avoidFlags & Collision::NOGROUND) == 0 && srcPos.y < CGround::GetHeightReal(srcPos))
@@ -1306,7 +1386,7 @@ void CWeapon::Fire(bool scriptCall)
 	if (qfHasUnit)
 		quadField.RemoveUnitIf(currentTarget.unit, currentTargetPos);
 
-	if (salvoLeft == (salvoSize - 1) || !weaponDef->soundTrigger)
+	if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize) || !weaponDef->soundTrigger)
 		Channels::Battle->PlayRandomSample(weaponDef->fireSound, owner);
 }
 
@@ -1356,6 +1436,7 @@ void CWeapon::UpdateInterceptTarget()
 	if (newTarget) {
 		DropCurrentTarget();
 		currentTarget = SWeaponTarget(newTarget);
+		NoteTarget();
 	}
 }
 

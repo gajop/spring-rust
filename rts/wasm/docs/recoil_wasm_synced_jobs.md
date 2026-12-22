@@ -17,8 +17,8 @@ and delivery through `Module::job_result`.
 ## Getting started
 
 1. Choose the submitting module's world and package it in the usual Wasm
-   manifest. Job imports are available in all seven worlds; the engine
-   needs no extra job switch or separate thread pool.
+   manifest. Job imports are available in all seven worlds; there is no job
+   switch to turn on, and the engine provides the threads that run the jobs.
 2. Export the input scratch helpers and a pure work function using the ABI
    below. Serialize all needed state into input bytes. Prefer a small dedicated
    worker module when the game module has a large initial memory.
@@ -138,6 +138,17 @@ between those boundaries enter the next window, so they seal after the following
 Update and arrive before the Update after that. Intro uses DrawLoadScreen as a
 local boundary during loading. Each system pumps only its own modules, even if
 several standalone systems coexist.
+
+A local module on the render thread while the simulation runs on a thread of its own
+(`SimRenderOverlap=1`; a menu or interface in front of a live game) runs its windows and its
+same-frame batches on threads of its own (`WasmJobThreads.h`), never in the thread pool, and gets
+its results without the host registry's lock held. There are as many of these threads as the pool
+has workers; they start on first use and stop at reload and shutdown, so a changed
+`WorkerThreadCount` applies to them from the next match. While the modules run, the simulation waits
+on none of the module's work and on none of its result callbacks; the two compete only for cores.
+Loading, unloading and reloading a module (`/reloadwasmmodules ui`, say) are not covered: they hold
+the registry's lock, and unloading drains the module's jobs under it, so the simulation's next frame
+can wait for that module's jobs and set-up. Everything else uses the thread pool.
 
 A synced owner can target either synced world. A local owner can target another
 module in its own environment and NativeInterface system. Cross-category or

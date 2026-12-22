@@ -6,6 +6,7 @@
 #include <deque>
 #include <limits>
 
+#include "Game/LoadingState.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/TexBind.h"
 #include "Rendering/Textures/Bitmap.h"
@@ -17,6 +18,11 @@ CONFIG(float, TextureUploadRate)
 	.defaultValue(128.0f)
 	.minimumValue(0.0f)
 	.description("MiB a second of texture data uploaded for textures made over several frames (model maps of a model loaded while the game runs, named textures queued with PreloadTexture): each drawn frame uploads its share of a typical frame's time (the shorter of the last frame's and the recent average, at most a thirtieth of a second), so the uploads keep pace with the GPU at any frame rate and a long frame does not make the next one longer. A block-compressed map goes up coarsest level first, a larger level in rows over the next frames. 0 makes each queued texture whole in the next frame.");
+
+CONFIG(float, TextureUploadRateLoading)
+	.defaultValue(2048.0f)
+	.minimumValue(0.0f)
+	.description("TextureUploadRate while a game loads, until its match begins (the world built and the game preparing): no match frame to keep smooth, only the loading screen, so each frame may upload more (still its share of the frame's time, at most a thirtieth of a second). 0 makes each queued texture whole in the next frame.");
 
 namespace TextureUploads {
 namespace {
@@ -65,7 +71,8 @@ float frameSecs = 1.0f / 60.0f; // recent frames' average time
 // share, which made it long too.
 size_t FrameBudget(float lastSecs)
 {
-	const float mibPerSec = configHandler->GetFloat("TextureUploadRate");
+	const bool whileLoading = loading::GetPhase() != loading::Phase::Started;
+	const float mibPerSec = configHandler->GetFloat(whileLoading ? "TextureUploadRateLoading" : "TextureUploadRate");
 	if (mibPerSec <= 0.0f)
 		return std::numeric_limits<size_t>::max();
 

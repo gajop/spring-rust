@@ -109,6 +109,8 @@ wasm_trap_t* GetTeamUnitsByDefs(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetTeamUnitsByDefs Core binding is unavailable");
 	if (slots == nullptr || slotCount != 5)
 		return Trap("GetTeamUnitsByDefs Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 6);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -156,6 +158,8 @@ wasm_trap_t* Centroid(void* environment, wasmtime_caller_t* caller,
 		return Trap(unavailable);
 	if (slots == nullptr || slotCount != 3)
 		return Trap("unit centroid Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());

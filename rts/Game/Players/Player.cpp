@@ -10,6 +10,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Game/SelectedUnitsHandler.h"
 #include "Game/UI/MouseHandler.h"
+#include "Menu/LuaMenuController.h"
 #include "Game/UI/UnitTracker.h"
 #include "Lua/LuaUI.h"
 #include "Map/ReadMap.h"
@@ -228,7 +229,8 @@ void CPlayer::StartControllingUnit()
 					gu->fpsMode = true;
 					mouse->wasLocked = mouse->locked;
 
-					if (!mouse->locked) {
+					// behind the menu the pointer stays the menu's
+					if (!mouse->locked && !CLuaMenuController::GameBehindMenu()) {
 						mouse->locked = true;
 						mouse->HideMouse();
 					}

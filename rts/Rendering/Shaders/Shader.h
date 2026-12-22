@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "ShaderStates.h"
@@ -43,6 +44,8 @@ namespace Shader {
 		virtual void Release() {}
 
 		void SetLogReporting(bool b) { logReporting = b; }
+		/// srcFile is the source itself, not a file's name
+		void SetInlineSource() { inlineSource = true; }
 
 		bool ReloadFromDisk();
 		bool IsValid() const { return valid; }
@@ -54,6 +57,8 @@ namespace Shader {
 		unsigned int GetHash() const;
 
 		const std::string& GetLog() const { return log; }
+		/// the source as last read, without definitions
+		const std::string& GetText() const { return srcText; }
 
 		void SetDefinitions(const std::string& defs) { modDefStrs = defs; }
 		std::string GetShaderSource(const std::string& fileName);
@@ -64,6 +69,7 @@ namespace Shader {
 		bool logReporting;
 		bool valid;
 		bool reloadRequested;
+		bool inlineSource = false;
 
 		std::string srcFile;
 		std::string srcText;
@@ -135,6 +141,7 @@ namespace Shader {
 			// uniforms set by name (e.g. texSquare) target stale locations after a
 			// Spring.SetMapShader program swap
 			uniformStates.clear();
+			acceptsPieceBatch.reset();
 		}
 
 		/// create the whole shader from a lua file
@@ -207,6 +214,11 @@ namespace Shader {
 		template<typename TV> inline void SetUniform2v(const char* name, const GLsizei count, const TV* v) { SetUniform2v(GetUniformState(name), count, v); }
 		template<typename TV> inline void SetUniform3v(const char* name, const GLsizei count, const TV* v) { SetUniform3v(GetUniformState(name), count, v); }
 		template<typename TV> inline void SetUniform4v(const char* name, const GLsizei count, const TV* v) { SetUniform4v(GetUniformState(name), count, v); }
+
+		/// A whole array (its first element named, "array[0]"), uploaded at every call. The setters above
+		/// skip the upload when the first few numbers are those set last, whatever follows them.
+		virtual void UploadUniformArray1f(const char* name, GLsizei count, const float* v) {}
+		virtual void UploadUniformArray4f(const char* name, GLsizei count, const float* v) {}
 
 		template<typename TV> inline void SetUniformMatrix2x2(const char* name, bool transp, const TV* v) { SetUniformMatrix2x2(GetUniformState(name), transp, v); }
 		template<typename TV> inline void SetUniformMatrix3x3(const char* name, bool transp, const TV* v) { SetUniformMatrix3x3(GetUniformState(name), transp, v); }
@@ -327,6 +339,8 @@ namespace Shader {
 		spring::unsynced_map<int, LuaMatTexture> luaTextures;
 		spring::unsynced_map<std::string, int> attribLocations;
 		spring::unsynced_map<std::string, int> outputLocations;
+		/// ModelPieceBatch::Accepts for the current link, once asked
+		mutable std::optional<bool> acceptsPieceBatch;
 	};
 
 
@@ -460,6 +474,9 @@ namespace Shader {
 		void SetUniform2iv(int idx, GLsizei count, const int*   v) override;
 		void SetUniform3iv(int idx, GLsizei count, const int*   v) override;
 		void SetUniform4iv(int idx, GLsizei count, const int*   v) override;
+		void UploadUniformArray1f(const char* name, GLsizei count, const float* v) override;
+		void UploadUniformArray4f(const char* name, GLsizei count, const float* v) override;
+
 		void SetUniform1fv(int idx, GLsizei count, const float* v) override;
 		void SetUniform2fv(int idx, GLsizei count, const float* v) override;
 		void SetUniform3fv(int idx, GLsizei count, const float* v) override;

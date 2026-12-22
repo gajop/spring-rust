@@ -541,7 +541,8 @@ void CBuilderCAI::SlowUpdate()
 	if (owner->beingBuilt || owner->IsStunned())
 		return;
 
-	Command& c = commandQue.front();
+	const auto edit = commandQue.EditFront();
+	Command& c = *edit;
 
 	if (OutOfImmobileRange(c)) {
 		FinishCommand();
@@ -1399,7 +1400,7 @@ int CBuilderCAI::GetDefaultCmd(const CUnit* pointed, const CFeature* feature)
 			if (canRepairPointed)
 				return CMD_REPAIR;
 
-			if (pointed->CanTransport(owner))
+			if (pointed->CouldTransport(owner))
 				return CMD_LOAD_ONTO;
 			if (owner->unitDef->canGuard)
 				return CMD_GUARD;

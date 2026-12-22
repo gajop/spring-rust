@@ -8,7 +8,9 @@
 
 #include "System/Object.h"
 #include "Sim/Misc/DamageArray.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Projectiles/ProjectileParams.h"
+#include "Sim/Weapons/WeaponFrames.h"
 #include "Sim/Weapons/WeaponTarget.h"
 #include "System/float3.h"
 
@@ -42,7 +44,39 @@ public:
 	bool Attack(const SWeaponTarget& newTarget);
 	void SetAttackTarget(const SWeaponTarget& newTarget); //< does no validity checks!
 	void DropCurrentTarget();
-	void AimScriptFinished(bool retCode) { angleGood = retCode; }
+	void AimScriptFinished(bool retCode) { SetAngleGood(retCode); }
+	// Every write of angleGood and reloadStatus: a change marks the owner's WeaponStates
+	// change (CUnitChangeLog).
+	void SetAngleGood(bool good);
+	void SetReloadStatus(int frame);
+	// A stunned frame: the reload one frame later (held at the last frame), without the change
+	// log's mark, for a parallel pass whose caller marks; whether it changed.
+	bool HoldReloadUnmarked();
+	// The reload after a shot in frames, reloadTime / the owner's reloadSpeed truncated (as an
+	// int: a delay an int cannot hold, or none, is INT_MAX), and the frame a shot fired now comes
+	// off reload, held to an int's range.
+	int ReloadDelay() const;
+	int ReloadDeadline() const;
+	// Move the last aim `frames` into the past (forceAim), held to an int's range.
+	void ForceAim(int frames) { lastAimedFrame = WeaponFrames::ForcedAimFrame(lastAimedFrame, frames); }
+	// An API's reload frame, and reload time in seconds as frames (at least 1), as ints:
+	// false, `out` untouched, where the value is not finite or its int would be out of range.
+	// Inline: the range test is the conversion's clamp (WeaponFrames::TruncateToInt), and a
+	// caller holding the old value in `out` gets a select, no branch.
+	static bool ReloadFrameFrom(float frame, int& out) {
+		int value;
+		const bool ok = WeaponFrames::TruncateToInt(frame, value);
+		if (ok)
+			out = value;
+		return ok;
+	}
+	static bool ReloadTimeFrom(float seconds, int& frames) {
+		int value;
+		const bool ok = WeaponFrames::TruncateToInt(seconds * GAME_SPEED, value);
+		if (ok)
+			frames = std::max(1, value);
+		return ok;
+	}
 
 	bool HaveTarget() const { return (currentTarget.type != Target_None); }
 	bool HaveUnitTarget() const { return (currentTarget.type == Target_Unit); }
@@ -227,8 +261,18 @@ public:
 	unsigned int burstControlWhenOutOfArc;
 
 protected:
+	// Marks the owner's WeaponTargets change (CUnitChangeLog) where the target
+	// as get-unit-weapon-target reports it changed: its type, its unit or
+	// projectile, or, but for a unit target, its position. Called after every
+	// write of currentTarget or currentTargetPos.
+	void NoteTarget();
+
 	SWeaponTarget currentTarget;
 	float3 currentTargetPos;
+
+	// the target as NoteTarget last saw it; none on a new or restored weapon (not saved), so its
+	// first NoteTarget marks: a reader that read the restored target hears of its first change
+	WeaponFrames::NotedTarget notedTarget;
 
 	// projectiles that are on the way to our interception zone
 	// (eg. nuke toward a repulsor, or missile toward a shield)

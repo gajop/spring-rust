@@ -118,12 +118,7 @@
 #include "Game/SyncedGameCommands.h"
 #include "lib/luasocket/src/restrictions.h"
 
-#ifdef __linux__
-#include <malloc.h>
-#endif
-#if defined(USE_MIMALLOC) && USE_MIMALLOC
-#include <mimalloc.h>
-#endif
+#include "System/MemoryOverride.hpp"
 
 
 
@@ -800,6 +795,10 @@ void SpringApp::Reload(const std::string script)
 {
 	LOG("[SpringApp::%s][1]", __func__);
 
+	// a game still being set up uses the thread pool, the connection and the archives
+	if (pregame != nullptr)
+		pregame->FinishWorker();
+
 	// stop dedicated Sim thread before tearing down synced job workers and ThreadPool
 	SimRenderBridge::StopSimThread();
 
@@ -866,9 +865,10 @@ void SpringApp::Reload(const std::string script)
 	LuaOpenGL::Init();
 	// parsed engine texture names and the GL objects native and Wasm modules made
 	// belong to the match that just ended; its modules are unloaded by now, and the
-	// next match must neither resolve a name to them nor keep their video memory
+	// next match must neither resolve a name to them nor keep their video memory.
+	// The menu's module lives on, and so does what it made.
 	LuaOpenGLUtils::ResetState();
-	CleanupNativeGfxResources();
+	CleanupNativeGfxResources(true);
 	shaderHandler->GetShaderCache().Release();
 	CFontTexture::ClearTransientCaches();
 
@@ -921,12 +921,7 @@ void SpringApp::Reload(const std::string script)
 
 	LOG("[SpringApp::%s][12] #script=" _STPF_ "", __func__, script.size());
 
-#if defined(USE_MIMALLOC) && USE_MIMALLOC
-	mi_collect(true);
-#endif
-#ifdef __linux__
-	malloc_trim(0);
-#endif
+	recoil::return_freed();
 
 	if (script.empty()) {
 		// if no script, drop back to menu
@@ -1077,6 +1072,9 @@ void SpringApp::Kill(bool fromRun)
 	killedCount += 1;
 
 	LOG("[SpringApp::%s][1] fromRun=%d", __func__, fromRun);
+	// see ::Reload
+	if (pregame != nullptr)
+		pregame->FinishWorker();
 	SimRenderBridge::StopSimThread();
 	WasmCoreHost::ShutdownSyncedJobs();
 	ThreadPool::SetThreadCount(0);

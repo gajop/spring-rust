@@ -3,6 +3,7 @@
 #include <cmath>
 
 #include "ShadowHandler.h"
+#include "Rendering/Models/ModelPieceBatch.h"
 #include "Rendering/SnapshotWorldRenderer.h"
 #include "System/SimRenderBridge.h"
 
@@ -247,12 +248,16 @@ void CShadowHandler::LoadShadowGenShaders()
 		"ShadowGenShaderProgModelGL4",
 		"ShadowGenshaderProgMap",
 		"ShadowGenshaderProgProjectileOpaque",
+		"ShadowGenShaderProgModelInstanced",
+		"ShadowGenshaderProgProjectileOpaqueInstanced",
 	};
 	static const std::string shadowGenProgDefines[SHADOWGEN_PROGRAM_COUNT] = {
 		"#define SHADOWGEN_PROGRAM_MODEL\n",
 		"#define SHADOWGEN_PROGRAM_MODEL_GL4\n",
 		"#define SHADOWGEN_PROGRAM_MAP\n",
 		"#define SHADOWGEN_PROGRAM_PROJ_OPAQ\n",
+		"#define SHADOWGEN_PROGRAM_MODEL\n#define MODEL_PIECE_BATCH 1\n",
+		"#define SHADOWGEN_PROGRAM_PROJ_OPAQ\n#define MODEL_PIECE_BATCH 1\n",
 	};
 
 	// #version has to be added here because it is conditional
@@ -265,6 +270,11 @@ void CShadowHandler::LoadShadowGenShaders()
 		("#define SUPPORT_CLIP_CONTROL " + IntToString(globalRendering->supportClipSpaceControl) + "\n") +
 		("#define SUPPORT_DEPTH_LAYOUT " + IntToString(globalRendering->supportFragDepthLayout) + "\n");
 
+	// GLSL 1.30 has no depth layout
+	static const std::string retryDefs =
+		("#define SUPPORT_CLIP_CONTROL " + IntToString(globalRendering->supportClipSpaceControl) + "\n") +
+		"#define SUPPORT_DEPTH_LAYOUT 0\n";
+
 	for (int i = 0; i < SHADOWGEN_PROGRAM_COUNT; i++) {
 		if (i == SHADOWGEN_PROGRAM_MODEL_GL4)
 			continue; //special path
@@ -272,28 +282,42 @@ void CShadowHandler::LoadShadowGenShaders()
 		if (i == SHADOWGEN_PROGRAM_MAP)
 			continue; //special path
 
+		const bool instanced = (i == SHADOWGEN_PROGRAM_MODEL_INSTANCED || i == SHADOWGEN_PROGRAM_PROJECTILE_INSTANCED);
+		if (instanced && !ModelPieceBatch::Supported())
+			continue;
+
 		Shader::IProgramObject* po = sh->CreateProgramObject("[ShadowHandler]", shadowGenProgHandles[i] + "GLSL");
 
 		po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenVertProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_VERTEX_SHADER));
 		po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[1] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
+		// a batch program that does not work out is released, so that reloading all shaders does not
+		// try it again; its pass goes without
+		const auto discard = [&] { sh->ReleaseProgramObject("[ShadowHandler]", shadowGenProgHandles[i] + "GLSL"); };
+		if (instanced) {
+			if (!ModelPieceBatch::KnownTo(po)) {
+				discard();
+				continue;
+			}
+			ModelPieceBatch::BindAttribs(po);
+		}
 
 		po->Link();
+
+		if (!po->IsValid()) {
+			po->RemoveShaderObject(GL_FRAGMENT_SHADER);
+			po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + retryDefs, GL_FRAGMENT_SHADER));
+			po->Reload(true, false); // Link does nothing while the flags stay the same
+			if (instanced && !po->IsValid()) {
+				discard();
+				continue;
+			}
+		}
+
 		po->Enable();
 		po->SetUniform("alphaMaskTex", 0);
 		po->SetUniform("alphaParams", mapInfo->map.voidAlphaMin, 0.0f);
 		po->Disable();
 		po->Validate();
-
-		if (!po->IsValid()) {
-			po->RemoveShaderObject(GL_FRAGMENT_SHADER);
-			po->AttachShaderObject(sh->CreateShaderObject("GLSL/ShadowGenFragProg.glsl", versionDefs[0] + shadowGenProgDefines[i] + extraDefs, GL_FRAGMENT_SHADER));
-			po->Link();
-			po->Enable();
-			po->SetUniform("alphaMaskTex", 0);
-			po->SetUniform("alphaParams", mapInfo->map.voidAlphaMin, 0.0f);
-			po->Disable();
-			po->Validate();
-		}
 
 		shadowGenProgs[i] = po;
 	}

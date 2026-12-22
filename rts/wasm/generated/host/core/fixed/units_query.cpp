@@ -46,6 +46,8 @@ wasm_trap_t* Core_units_query_get_closest_enemy_unit(void* environment, wasmtime
         return Trap("GetClosestEnemyUnit generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetClosestEnemyUnit");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -96,6 +98,8 @@ wasm_trap_t* Core_units_query_get_team_unit_count(void* environment, wasmtime_ca
         return Trap("GetTeamUnitCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTeamUnitCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -122,6 +126,8 @@ wasm_trap_t* Core_units_query_get_team_unit_def_count(void* environment, wasmtim
         return Trap("GetTeamUnitDefCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTeamUnitDefCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -149,6 +155,8 @@ wasm_trap_t* Core_units_query_get_unit_nearest_ally(void* environment, wasmtime_
         return Trap("GetUnitNearestAlly generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitNearestAlly");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -176,6 +184,8 @@ wasm_trap_t* Core_units_query_get_unit_nearest_enemy(void* environment, wasmtime
         return Trap("GetUnitNearestEnemy generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitNearestEnemy");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -222,6 +232,8 @@ wasm_trap_t* Core_units_query_get_unit_separation(void* environment, wasmtime_ca
         return Trap("GetUnitSeparation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitSeparation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -267,6 +279,8 @@ wasm_trap_t* Core_units_query_valid_unit_id(void* environment, wasmtime_caller_t
         return Trap("ValidUnitID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ValidUnitID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

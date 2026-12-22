@@ -62,6 +62,8 @@ public:
 	// note: negative ID's are implicitly converted
 	CUnit* GetUnitUnsafe(unsigned int id) const { SimRenderBridge::CheckSimAccess(); return units[id]; }
 	CUnit* GetUnit(unsigned int id) const { SimRenderBridge::CheckSimAccess(); return ((id < MaxUnits())? units[id]: nullptr); }
+	// start loading GetUnit(id)'s entry (bulk lookups ask a few entries ahead)
+	void PrefetchUnit(unsigned int id) const { if (id < MaxUnits()) __builtin_prefetch(&units[id]); }
 
 	static CUnit* NewUnit(const UnitDef* ud);
 

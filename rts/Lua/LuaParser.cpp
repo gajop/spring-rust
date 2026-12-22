@@ -280,10 +280,12 @@ bool LuaParser::Execute()
 		}
 		#endif
 
-		if (lowerKeys)
-			LuaUtils::LowerKeys(L, 1);
+		if ((lowerKeys && !LuaUtils::LowerKeys(L, 1)) || !LuaUtils::CheckTableForNaNs(L, 1, fileName)) {
+			errorLog = "tables nested too deep in " + codeLabel;
 
-		LuaUtils::CheckTableForNaNs(L, 1, fileName);
+			LUA_CLOSE(&L);
+			return false;
+		}
 	}
 
 	rootRef = luaL_ref(L, LUA_REGISTRYINDEX);

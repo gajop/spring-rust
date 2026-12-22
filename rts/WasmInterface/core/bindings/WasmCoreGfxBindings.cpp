@@ -46,6 +46,8 @@ wasm_trap_t* Vertex(void* environment, wasmtime_caller_t*,
 		return Trap("Gfx Vertex Core binding is unavailable");
 	if (slots == nullptr || slotCount != 5)
 		return Trap("Gfx Vertex Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 6);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -71,6 +73,8 @@ wasm_trap_t* BeginEnd(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx BeginEnd Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("Gfx BeginEnd Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -99,6 +103,8 @@ wasm_trap_t* ActiveFBO(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx ActiveFBO Core binding is unavailable");
 	if (slots == nullptr || slotCount != 5)
 		return Trap("Gfx ActiveFBO Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 6);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -129,6 +135,8 @@ wasm_trap_t* ActiveShader(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx ActiveShader Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("Gfx ActiveShader Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -157,6 +165,8 @@ wasm_trap_t* CreateList(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx CreateList Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("Gfx CreateList Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -181,6 +191,8 @@ wasm_trap_t* DrawFuncAtUnit(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx DrawFuncAtUnit Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("Gfx DrawFuncAtUnit Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -210,6 +222,8 @@ wasm_trap_t* PushPopMatrix(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx PushPopMatrix Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("Gfx PushPopMatrix Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -234,6 +248,8 @@ wasm_trap_t* RenderToTexture(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx RenderToTexture Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("Gfx RenderToTexture Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -268,6 +284,8 @@ wasm_trap_t* RunQuery(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx RunQuery Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("Gfx RunQuery Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -296,6 +314,8 @@ wasm_trap_t* UnsafeState(void* environment, wasmtime_caller_t* caller,
 		return Trap("Gfx UnsafeState Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("Gfx UnsafeState Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());

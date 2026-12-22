@@ -2,11 +2,14 @@
 
 #include "System/FrameStageProfile.h"
 #include "WasmCoreHost.h"
+
+#include "NativeInterface/CallinInterest.h"
 #include "System/SimRenderBridge.h"
 #include "System/GamePerformanceLog.h"
 #include "System/TimeProfiler.h"
 #include "System/Log/ILog.h"
 
+#include <chrono>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -25,6 +28,7 @@
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "WasmCoreAbi.h"
 #include "WasmCoreState.h"
+#include "WasmInterface/runtime/WasmNanSinks.h"
 #include "WasmFloatEnvironment.h"
 #include "WasmCoreBindings.h"
 #include "WasmCoreCallinPolicy.h"
@@ -34,6 +38,7 @@
 #include "WasmInterface/jobs/WasmSyncedJobs.h"
 #include "System/Misc/TracyDefs.h"
 #include "WasmInterface/jobs/WasmJobProgram.h"
+#include "WasmInterface/jobs/WasmJobThreads.h"
 #include "System/LoadingPump.h"
 #include "System/LoadLock.h"
 #include "System/SpringHash.h"
@@ -52,6 +57,17 @@
 
 namespace {
 
+// How a synced module's NaN results are made deterministic, as compiled code kept for it names it.
+const char* NanTag(WasmNanCanonicalization mode)
+{
+	switch (mode) {
+		case WasmNanCanonicalization::Sinks: return recoil::wasm::NAN_SINKS_VERSION;
+		case WasmNanCanonicalization::All: return "all";
+		case WasmNanCanonicalization::None: return "none";
+	}
+	return "unknown";
+}
+
 // Bumped when a guest faults and cleared by the sweep that removes
 // it. Dispatch reads this instead of scanning the registry every call.
 std::atomic<std::size_t>& PendingFaultCount()
@@ -66,6 +82,14 @@ std::recursive_mutex& RegistryMutex()
 {
 	static std::recursive_mutex mutex;
 	return mutex;
+}
+
+// A module that is not synced, on the render thread while the simulation runs on a thread of its
+// own, runs its jobs on threads of its own: the simulation's pool never waits on them.
+WasmSyncedJobs::Workers LocalWorkers()
+{
+	return SimRenderBridge::IsRunning() && !SimRenderBridge::IsSimThread()
+		? WasmSyncedJobs::Workers::Own : WasmSyncedJobs::Workers::Pool;
 }
 
 WasmSyncedJobs& SyncedJobs()
@@ -318,7 +342,7 @@ std::uint64_t WasmCoreHost::SubmitJob(std::string exportName, std::span<const st
 		return PackU32(0, static_cast<std::int32_t>(Status::NotAvailable));
 	if (!jobs->Accepting())
 		return PackU32(0, static_cast<std::int32_t>(Status::InvalidState));
-	std::lock_guard registryLock(RegistryMutex());
+	std::unique_lock registryLock(RegistryMutex());
 	const auto* worker = (workerModule.empty() || workerModule == moduleName) ? this : Find(workerModule);
 	// A synced owner may target either synced world. A local owner targets its
 	// own world only: job execution never widens host visibility/capabilities.
@@ -331,7 +355,12 @@ std::uint64_t WasmCoreHost::SubmitJob(std::string exportName, std::span<const st
 	ZoneScopedN("Wasm::Jobs::SubmitImport");
 	if (ZoneIsActive)
 		ZoneTextF("owner=%s worker=%s environment=%s delay=%u", moduleName.c_str(), worker->moduleName.c_str(), WasmEnvironmentMatrix::Name(environment), delayTicks);
-	const auto id = jobs->Submit(this, worker->backend->jobProgram, std::move(exportName), input, mode, delayTicks
+	auto program = worker->backend->jobProgram;
+	// A local queue is this module's own, used on its thread only: copying the input there does
+	// not hold the registry, which the simulation takes every frame.
+	if (!synced)
+		registryLock.unlock();
+	const auto id = jobs->Submit(this, std::move(program), std::move(exportName), input, mode, delayTicks
 #if defined(TRACY_ENABLE)
 		, moduleName
 #endif
@@ -371,7 +400,7 @@ std::int32_t WasmCoreHost::RunJobBatch(std::string exportName,
 	// CUS or UI nesting flags while workers run. The caller's import stays active
 	// until this direct return; no result callback can re-enter its application.
 	switch (jobs->RunBatch(this, std::move(program), std::move(exportName), std::move(inputs),
-			results, mode, destination)) {
+			results, mode, destination, synced ? WasmSyncedJobs::Workers::Pool : LocalWorkers())) {
 		case WasmSyncedJobs::BatchStatus::Ok: return static_cast<std::int32_t>(Status::Ok);
 		case WasmSyncedJobs::BatchStatus::InvalidState: return static_cast<std::int32_t>(Status::InvalidState);
 		case WasmSyncedJobs::BatchStatus::InvalidArgument: return static_cast<std::int32_t>(Status::InvalidArgument);
@@ -419,7 +448,19 @@ bool WasmCoreHost::BeginUnsyncedJobsUpdate(WasmCoreHost* host, std::string& erro
 	try {
 		auto deliveries = host->backend->localJobs->BeginUpdate();
 		const int tick = deliveries.empty() ? 0 : deliveries.front().submittedFrame + 1;
-		DeliverJobResults(deliveries, tick);
+		// Every result in a local queue is this module's. The registry is locked only to see that
+		// a callback has not unloaded it, never across the guest's call: the simulation takes the
+		// registry at every frame and must not wait for a menu's callback.
+		for (const auto& delivery: deliveries) {
+			if (delivery.owner != host)
+				continue;
+			{
+				std::lock_guard registryLock(RegistryMutex());
+				if (std::none_of(Hosts().begin(), Hosts().end(), [host](const auto& h) { return h.get() == host; }))
+					break;
+			}
+			host->DeliverJobResult(delivery, tick);
+		}
 	} catch (const std::exception& failure) {
 		error = failure.what();
 		host->Fault("Unsynced Wasm job failure: " + error);
@@ -437,7 +478,7 @@ void WasmCoreHost::EndUnsyncedJobsUpdate(WasmCoreHost* host)
 		return;
 	}
 	try {
-		host->backend->localJobs->EndUpdate();
+		host->backend->localJobs->EndUpdate(LocalWorkers());
 	} catch (const std::exception& failure) {
 		host->Fault("Unsynced Wasm job dispatch failed: " + std::string(failure.what()));
 		host->backend->localJobs->CancelOwner(host);
@@ -447,64 +488,74 @@ void WasmCoreHost::EndUnsyncedJobsUpdate(WasmCoreHost* host)
 void WasmCoreHost::DeliverJobResults(std::span<const WasmSyncedJobs::Delivery> deliveries, int frame)
 {
 	std::lock_guard registryLock(RegistryMutex());
-#if defined(RECOIL_WASMTIME_AVAILABLE)
 	for (const auto& delivery: deliveries) {
 		auto* host = static_cast<WasmCoreHost*>(delivery.owner);
 		if (std::none_of(Hosts().begin(), Hosts().end(), [host](const auto& h) { return h.get() == host; }))
 			continue;
-		auto& b = *host->backend;
-		if (b.hot.faulted) continue;
-		ZoneScopedN("Wasm::Jobs::ResultCallback");
-		ZoneValue(delivery.id);
-		if (ZoneIsActive)
-			ZoneTextF("frame=%d submitted=%d job=%u owner=%s status=%u output=%zu", frame,
-			delivery.submittedFrame, delivery.id, host->moduleName.c_str(),
-			static_cast<unsigned>(delivery.result.status), delivery.result.bytes.size());
-		std::string error;
-		auto& budget = b.hot.budget;
-		if (!budget.ChargeHost(1 + delivery.result.bytes.size()) || !budget.EnterCallback(true)) {
-			host->Fault("Wasm job result delivery budget exhausted");
-			continue;
-		}
-		const bool touchRml = !SimRenderBridge::IsSimThread();
-		struct Scope {
-			WasmExecutionBudget& budget;
-			bool touchRml;
-			void* previousOwner;
-			bool previousMenuPhase;
-			bool active = true;
-			void Finish() { if (active) { budget.LeaveCallback(); active = false; } }
-			~Scope() { Finish(); if (touchRml) RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase); }
-		} scope{budget, touchRml, touchRml ? RmlGui::GetCurrentContextOwner() : nullptr, touchRml && RmlGui::IsCurrentContextMenuPhase()};
-		if (touchRml)
-			RmlGui::SetCurrentContextOwner(host, host->IsMenuEnvironment());
-		WasmUiVisibility::ConditionalScopedContext uiContext(host->environment == WasmEnvironment::UI);
-		std::array<wasmtime_val_raw_t, 4> slots{};
-		auto* context = wasmtime_store_context(b.store);
-		if (!b.jobResultBuffer.Call(context, slots.data(), 1, error)) {
-			host->Fault(error);
-			continue;
-		}
-		const auto pointer = static_cast<std::uint32_t>(slots[0].i32);
-		if (!b.jobResultCapacity.Call(context, slots.data(), 1, error)) {
-			host->Fault(error);
-			continue;
-		}
-		const auto capacity = static_cast<std::uint32_t>(slots[0].i32);
-		if (delivery.result.bytes.size() > capacity ||
-			!b.bindings.Host().memory.Write(pointer, delivery.result.bytes.data(), delivery.result.bytes.size())) {
-			host->Fault("Wasm job result scratch buffer is out of bounds or too small");
-			continue;
-		}
-		slots[0].i32 = delivery.id;
-		slots[1].i32 = static_cast<std::uint32_t>(delivery.result.status);
-		slots[2].i32 = pointer;
-		slots[3].i32 = delivery.result.bytes.size();
-		if (!b.jobResult.Call(context, slots.data(), slots.size(), error))
-			host->Fault(error);
-		scope.Finish();
-		host->FlushPendingCusCalls();
+		host->DeliverJobResult(delivery, frame);
 	}
+}
+
+void WasmCoreHost::DeliverJobResult(const WasmSyncedJobs::Delivery& delivery, int frame)
+{
+#if defined(RECOIL_WASMTIME_AVAILABLE)
+	auto* host = this;
+	auto& b = *host->backend;
+	if (b.hot.faulted)
+		return;
+	ZoneScopedN("Wasm::Jobs::ResultCallback");
+	ZoneValue(delivery.id);
+	if (ZoneIsActive)
+		ZoneTextF("frame=%d submitted=%d job=%u owner=%s status=%u output=%zu", frame,
+		delivery.submittedFrame, delivery.id, host->moduleName.c_str(),
+		static_cast<unsigned>(delivery.result.status), delivery.result.bytes.size());
+	std::string error;
+	auto& budget = b.hot.budget;
+	if (!budget.ChargeHost(1 + delivery.result.bytes.size()) || !budget.EnterCallback(true)) {
+		host->Fault("Wasm job result delivery budget exhausted");
+		return;
+	}
+	const bool touchRml = !SimRenderBridge::IsSimThread();
+	struct Scope {
+		WasmExecutionBudget& budget;
+		bool touchRml;
+		void* previousOwner;
+		bool previousMenuPhase;
+		bool active = true;
+		void Finish() { if (active) { budget.LeaveCallback(); active = false; } }
+		~Scope() { Finish(); if (touchRml) RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase); }
+	} scope{budget, touchRml, touchRml ? RmlGui::GetCurrentContextOwner() : nullptr, touchRml && RmlGui::IsCurrentContextMenuPhase()};
+	if (touchRml)
+		RmlGui::SetCurrentContextOwner(host, host->IsMenuEnvironment());
+	WasmUiVisibility::ConditionalScopedContext uiContext(host->environment == WasmEnvironment::UI);
+	std::array<wasmtime_val_raw_t, 4> slots{};
+	auto* context = wasmtime_store_context(b.store);
+	if (!b.jobResultBuffer.Call(context, slots.data(), 1, error)) {
+		host->Fault(error);
+		return;
+	}
+	const auto pointer = static_cast<std::uint32_t>(slots[0].i32);
+	if (!b.jobResultCapacity.Call(context, slots.data(), 1, error)) {
+		host->Fault(error);
+		return;
+	}
+	const auto capacity = static_cast<std::uint32_t>(slots[0].i32);
+	if (delivery.result.bytes.size() > capacity ||
+		!b.bindings.Host().memory.Write(pointer, delivery.result.bytes.data(), delivery.result.bytes.size())) {
+		host->Fault("Wasm job result scratch buffer is out of bounds or too small");
+		return;
+	}
+	slots[0].i32 = delivery.id;
+	slots[1].i32 = static_cast<std::uint32_t>(delivery.result.status);
+	slots[2].i32 = pointer;
+	slots[3].i32 = delivery.result.bytes.size();
+	if (!b.jobResult.Call(context, slots.data(), slots.size(), error))
+		host->Fault(error);
+	scope.Finish();
+	host->FlushPendingCusCalls();
+#else
+	(void)delivery;
+	(void)frame;
 #endif
 }
 
@@ -526,6 +577,9 @@ void WasmCoreHost::ShutdownSyncedJobs()
 		if (host->backend->localJobs)
 			host->backend->localJobs->Reset();
 	}
+	// Every queue has drained, so the job threads are idle. The next use after a reload starts as
+	// many as the pool then has workers.
+	WasmJobThreads::Stop();
 }
 
 std::vector<WasmCoreHost::SyncState> WasmCoreHost::SyncedStates(bool hashMemory)
@@ -634,15 +688,39 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 
 #if defined(RECOIL_WASMTIME_AVAILABLE)
 	const bool synced = WasmEnvironmentMatrix::Policy(environment).synced;
+	// Compiled code is kept by the module it was compiled from (WasmRuntime::CompileModule's
+	// `source`): its identity, and for a synced module the versions of the rewrites below. Kept
+	// from an earlier load (in this process or an earlier run), it is used without making the
+	// bytes again: the rewrites and their validation are deterministic in the module's bytes,
+	// done when the code was compiled; what they worked out comes back in its note.
+	const auto loadStart = std::chrono::steady_clock::now();
+	const std::string source = !synced ? identity.sha512 :
+		identity.sha512 + ";nan=" + NanTag(runtime.NanCanonicalization()) + ";" +
+			recoil::wasm::core::STATE_EXPORTS_VERSION;
+	WasmCompiledFrom from = WasmCompiledFrom::Compiled;
+	wasm_engine_t* engine = nullptr;
+	if (synced) {
+		std::string note;
+		void* kept = runtime.FindCompiled(runtime.BackendEngine(), source, note, from);
+		if (kept != nullptr && backend->stateExports.FromNote(note)) {
+			backend->module = static_cast<wasmtime_module_t*>(kept);
+			engine = static_cast<wasm_engine_t*>(runtime.BackendEngine());
+		} else if (kept != nullptr) {
+			wasmtime_module_delete(static_cast<wasmtime_module_t*>(kept));
+			from = WasmCompiledFrom::Compiled;
+		}
+	}
 	// A synced module compiles with NaN canonicalization where NaN bits become
 	// visible (rewritten bytes), or, for a module the rewrite does not model, on
 	// every float operation (the runtime's canonicalizing engine).
 	std::shared_ptr<const std::vector<std::uint8_t>> rewritten;
 	std::string nanNote;
 	bool nanFallback = false;
-	auto* engine = static_cast<wasm_engine_t*>(synced
-		? runtime.PrepareSyncedModule(moduleBytes, identity.sha512, rewritten, nanNote, nanFallback)
-		: runtime.BackendEngine());
+	if (engine == nullptr) {
+		engine = static_cast<wasm_engine_t*>(synced
+			? runtime.PrepareSyncedModule(moduleBytes, identity.sha512, rewritten, nanNote, nanFallback)
+			: runtime.BackendEngine());
+	}
 	if (engine == nullptr) {
 		error = "Core Wasm host has no engine";
 		return false;
@@ -671,34 +749,41 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 		}
 	}
 
-	std::vector<std::uint8_t> inspectedBytes;
-	const auto* compileBytes = &moduleBytes;
-	if (synced) {
-		// Validate ORIGINAL semantics first: adding exports must not accidentally
-		// make an invalid ref.func declaration valid. Identity is also original.
-		if (auto* failure = wasmtime_module_validate(engine, moduleBytes.data(), moduleBytes.size())) {
-			error = "Core Wasm validation failed: " + recoil::wasm::core::ErrorMessage(failure);
+	if (backend->module == nullptr) {
+		std::vector<std::uint8_t> inspectedBytes;
+		const auto* compileBytes = &moduleBytes;
+		if (synced) {
+			// Validate ORIGINAL semantics first: adding exports must not accidentally
+			// make an invalid ref.func declaration valid. Identity is also original.
+			if (auto* failure = wasmtime_module_validate(engine, moduleBytes.data(), moduleBytes.size())) {
+				error = "Core Wasm validation failed: " + recoil::wasm::core::ErrorMessage(failure);
+				return false;
+			}
+			const auto& prepared = rewritten != nullptr ? *rewritten : moduleBytes;
+			if (!recoil::wasm::core::StateExports::Prepare(prepared, inspectedBytes, backend->stateExports, error))
+				return false;
+			compileBytes = &inspectedBytes;
+		}
+		// Compiling a large module takes seconds on a slow machine: on the loading screen, the
+		// compile runs beside the thread that keeps it drawing. A module loaded before, in this
+		// process (the previous match) or by an earlier run, reuses its compiled code.
+		std::string compileError;
+		backend->module = static_cast<wasmtime_module_t*>(LoadingPump::RunPumped([&] {
+			// The canonicalizing engine's code is named by its bytes (a rare module).
+			return nanFallback
+				? runtime.CompileModule(engine, *compileBytes, compileError, from)
+				: runtime.CompileModule(engine, *compileBytes, source,
+					synced ? backend->stateExports.Note() : std::string(), compileError, from);
+		}));
+		if (backend->module == nullptr) {
+			error = "Core Wasm compilation failed: " + compileError;
 			return false;
 		}
-		const auto& prepared = rewritten != nullptr ? *rewritten : moduleBytes;
-		if (!recoil::wasm::core::StateExports::Prepare(prepared, inspectedBytes, backend->stateExports, error))
-			return false;
-		compileBytes = &inspectedBytes;
 	}
-	// Compiling a large module takes seconds on a slow machine: on the loading screen, the
-	// compile runs beside the thread that keeps it drawing. A module loaded before in this
-	// process (the previous match) reuses its compiled code.
-	std::string compileError;
-	bool reused = false;
-	backend->module = static_cast<wasmtime_module_t*>(LoadingPump::RunPumped([&] {
-		return runtime.CompileModule(engine, *compileBytes, compileError, reused);
-	}));
-	if (backend->module == nullptr) {
-		error = "Core Wasm compilation failed: " + compileError;
-		return false;
-	}
-	if (reused)
-		LOG("Core Wasm module %s: compiled code reused", host->moduleName.c_str());
+	LOG("Core Wasm module %s: %s in %.0f ms", host->moduleName.c_str(),
+		from == WasmCompiledFrom::Process ? "compiled code reused" :
+		from == WasmCompiledFrom::Disk ? "compiled code read from the disk cache" : "compiled",
+		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - loadStart).count());
 	backend->jobProgram = WasmJobProgram::FromCompiled(runtime, backend->module, identity.sha512, engine);
 	backend->linker = wasmtime_linker_new(engine);
 	if (backend->linker == nullptr) {
@@ -1986,11 +2071,39 @@ const recoil::wasm::core::WasmCoreDispatchPlan* WasmCoreHost::PlanFor(
 {
 	if (backend == nullptr)
 		return nullptr;
+	const auto ordinal = static_cast<std::size_t>(callin);
+	if (ordinal < droppedCallins.size() && droppedCallins[ordinal])
+		return nullptr;
 	for (const auto& plan : backend->plans) {
 		if (plan.callin == callin)
 			return &plan;
 	}
 	return nullptr;
+}
+
+namespace {
+	// [0] unsynced modules, [1] synced: each rebuilt by the thread that dispatches to them.
+	std::array<std::atomic<bool>, 2> droppedPending{};
+}
+
+bool WasmCoreHost::DropCallin(void* owner, std::uint32_t callin)
+{
+	auto* host = static_cast<WasmCoreHost*>(owner);
+	if (host == nullptr || callin == 0 || callin >= recoil::wasm::core::CORE_CALLIN_COUNT)
+		return false;
+	if (host->droppedCallins.size() <= callin)
+		host->droppedCallins.resize(recoil::wasm::core::CORE_CALLIN_COUNT, false);
+	host->droppedCallins[callin] = true;
+	const bool synced = WasmEnvironmentMatrix::Policy(host->environment).synced;
+	droppedPending[synced].store(true, std::memory_order_relaxed);
+	return true;
+}
+
+bool WasmCoreHost::TakeDroppedCallins(bool synced)
+{
+	auto& pending = droppedPending[synced];
+	return pending.load(std::memory_order_relaxed) &&
+		pending.exchange(false, std::memory_order_relaxed);
 }
 
 const recoil::wasm::core::WasmCoreDispatchPlan* WasmCoreHost::ModulePlan(
@@ -2060,12 +2173,13 @@ bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan
 {
 	spring::frame_stage::Boundary boundary(spring::frame_stage::Crossing::Callin);
 	spring::game_perf::Scope perfScope(spring::game_perf::Kind::Wasm);
-	static TimerNameRegistrar syncedTimer("Wasm::Callins::Synced");
-	static TimerNameRegistrar unsyncedTimer("Wasm::Callins::Unsynced");
-	static TimerNameRegistrar uiTimer("Wasm::Callins::UI");
+	// Counted and timed per callin by the frame stage clocks (Wasm::Callins::Synced and
+	// Callin::Wasm::*), only while the profiler runs; a scoped timer per dispatch cost more
+	// than many callins it measured.
 	const bool synced = plan != nullptr && plan->host != nullptr && WasmEnvironmentMatrix::Policy(plan->host->environment).synced;
-	ScopedTimer contextTimer(synced ? hashString("Wasm::Callins::Synced") :
-		(plan != nullptr && plan->uiEnvironment ? hashString("Wasm::Callins::UI") : hashString("Wasm::Callins::Unsynced")), false, true);
+	spring::frame_stage::CallinMeasure callinMeasure(
+		synced ? spring::frame_stage::CallinKind::WasmSynced : spring::frame_stage::CallinKind::WasmUnsynced,
+		plan != nullptr ? static_cast<unsigned>(plan->callin) : 0u);
 	ZoneScopedN("Wasm::Callin");
 #ifdef TRACY_ENABLE
 	if (plan != nullptr && plan->host != nullptr) {
@@ -2079,6 +2193,9 @@ bool WasmCoreHost::Dispatch(const recoil::wasm::core::WasmCoreDispatchPlan* plan
 	const bool previousMenuPhase = touchRml && RmlGui::IsCurrentContextMenuPhase();
 	if (touchRml && plan != nullptr && plan->host != nullptr)
 		RmlGui::SetCurrentContextOwner(plan->host, plan->host->IsMenuEnvironment());
+	const callin_interest::Scope interest(&WasmCoreHost::DropCallin,
+		plan != nullptr ? plan->host : nullptr,
+		plan != nullptr ? static_cast<std::uint32_t>(plan->callin) : 0u);
 	const bool success = recoil::wasm::core::DispatchPlan(plan, query, result, error);
 	if (touchRml)
 		RmlGui::SetCurrentContextOwner(previousOwner, previousMenuPhase);

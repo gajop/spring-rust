@@ -46,6 +46,8 @@ wasm_trap_t* Core_unit_defs_get_unit_def_classify(void* environment, wasmtime_ca
         return Trap("GetUnitDefClassify generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefClassify");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -106,6 +108,8 @@ wasm_trap_t* Core_unit_defs_get_unit_def_costs(void* environment, wasmtime_calle
         return Trap("GetUnitDefCosts generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefCosts");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -155,6 +159,8 @@ wasm_trap_t* Core_unit_defs_get_unit_def_count(void* environment, wasmtime_calle
         return Trap("GetUnitDefCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -181,6 +187,8 @@ wasm_trap_t* Core_unit_defs_get_unit_def_health(void* environment, wasmtime_call
         return Trap("GetUnitDefHealth generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefHealth");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -207,6 +215,8 @@ wasm_trap_t* Core_unit_defs_get_unit_def_speed(void* environment, wasmtime_calle
         return Trap("GetUnitDefSpeed generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefSpeed");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -233,6 +243,8 @@ wasm_trap_t* Core_unit_defs_preload_unit_def_collision_mesh(void* environment, w
         return Trap("PreloadUnitDefCollisionMesh generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PreloadUnitDefCollisionMesh");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -259,6 +271,8 @@ wasm_trap_t* Core_unit_defs_valid_unit_def_id(void* environment, wasmtime_caller
         return Trap("ValidUnitDefID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ValidUnitDefID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

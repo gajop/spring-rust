@@ -74,6 +74,8 @@ wasm_trap_t* GetUnitNanoPieces(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetUnitNanoPieces Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("GetUnitNanoPieces Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -105,6 +107,8 @@ wasm_trap_t* GetUnitIsTransporting(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetUnitIsTransporting Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("GetUnitIsTransporting Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());

@@ -20314,6 +20314,43 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "system_control.AnswerWeaponTargets": {
+      "level": "exempt",
+      "reason": "Lua's counterpart is the AllowWeaponTarget callin's own return values (allowed, priority); a game module answers a whole weapon search through this call from inside AllowWeaponTargets. It writes to the search that is asking, so there are no comparable return values outside that callin.",
+      "required_environments": [
+        "rules-synced",
+        "gaia-synced"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "system_control.DropCurrentCallin": {
+      "level": "exempt",
+      "reason": "Lua's counterpart is Script.UpdateCallIn, which re-reads a handle's callin table by name; a game module instead says, inside a callin, that it has no use for that callin. What the engine stops sending depends on which module asks, not on comparable return values.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "system_control.Start": {
       "level": "untested",
       "grandfathered": true,
@@ -20493,6 +20530,24 @@
       "tests": [
         "get_profiler_record_names_count"
       ],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "profiling.GetProfilerRecordCalls": {
+      "level": "exempt",
+      "reason": "No Lua counterpart: the call count of a profiler record (scoped timers, frame stage clocks) for engine-side profiling tools; counts depend on the local profiler state and are not comparable across separate Lua and Wasm processes.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
       "fields": {},
       "compared_environments": [],
       "killed_mutants": [],
@@ -23017,6 +23072,25 @@
     "rml_ui.ElementGetClientHeight": {
       "level": "exempt",
       "reason": "Read-only RmlUi layout value, Lua's element.client_height (Element::GetClientHeight), returned as RmlUi computes it. Reviewed exemption: no function can reach verified while the parity runs record no Wasm-compared environments. test/engine/Rml/TestNativeElementRect.cpp checks it against RmlUi on a scrolling element; the native parity fixture reads it on an overflowing element.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "rml_ui.LoadFontFaceWithOptions": {
+      "level": "exempt",
+      "reason": "Lua's RmlUi.LoadFontFace with its fifth argument (distance_field): loads a font face with the game's choice of fallback, weight, face index and rendering (bitmap or distance field). Reviewed exemption: no function can reach verified while the parity runs record no Wasm-compared environments. test/engine/Rml/TestFontEngineSelect.cpp checks per-face distance-field and bitmap faces, the player override and font effects on both.",
       "required_environments": [
         "rules-unsynced",
         "gaia-unsynced",
@@ -30738,6 +30812,114 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "object_rendering.CreateMaterial": {
+      "level": "exempt",
+      "reason": "Native/Wasm handle counterpart to Lua's Spring.UnitRendering.GetMaterial userdata: creates a reusable engine LuaMatRef handle so repeated per-object material assignments skip texture parsing and bin lookup. Handle IDs are session-local engine tokens and cannot be compared across separate Lua and Wasm processes.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.DeleteMaterial": {
+      "level": "exempt",
+      "reason": "Releases a native/Wasm material handle created by CreateMaterial (dropping its LuaMatRef while keeping objects already referencing the bin valid). Lua relies on userdata garbage collection instead of an explicit delete call.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.SetMaterialHandle": {
+      "level": "exempt",
+      "reason": "Assigns a handle returned by CreateMaterial to an object LOD slot (equivalent to passing a GetMaterial userdata to Lua's SetMaterial). Handle IDs are session-local engine tokens and cannot be compared across separate Lua and Wasm processes.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.CreateTemplate": {
+      "level": "exempt",
+      "reason": "Native/Wasm only: makes an empty rendering template for one kind of object, set up through the same ObjectRendering calls as an object (objectType TEMPLATE). Lua has no counterpart; template IDs are session-local engine tokens and cannot be compared across separate Lua and Wasm processes.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.ApplyTemplate": {
+      "level": "exempt",
+      "reason": "Copies a template made by CreateTemplate onto an object in one call: level count, lengths, last levels, piece lists, material references, display lists and per-object uniforms, as the individual SetLODCount/SetPieceList/SetMaterialHandle/uniform calls would. Lua sets each object up call by call and has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "object_rendering.DeleteTemplate": {
+      "level": "exempt",
+      "reason": "Releases a template made by CreateTemplate and its uniforms in the material bins it used; objects it was applied to keep their copies. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "object_rendering.SetMaterial": {
       "level": "untested",
       "grandfathered": true,
@@ -30862,11 +31044,149 @@
       "required_mutants": [],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "vfs.ReadLuaTable": {
+      "level": "exempt",
+      "reason": "No Lua equivalent (unitsync's lpOpenFile/lpRootTable read the same): a definition file run by LuaParser, its table as JSON text. The engine's LuaParser is the only implementation, shared by native and Wasm, so there is no Lua state to compare.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.GetLoadState": {
+      "level": "exempt",
+      "reason": "Where loading stands: its phase (world, preparing, waiting, started) and the engine's world steps, for the loading screen a game draws from its first loading frame to the start of the match. Lua's loading screen reads load messages only and has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.SetLoadStage": {
+      "level": "exempt",
+      "reason": "Reports a named count of a module's loading work for the loading screen to read. LuaIntro reads free-text load messages and has no structured counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.GetLoadStage": {
+      "level": "exempt",
+      "reason": "Reads a named loading count reported by the engine or a module. LuaIntro reads free-text load messages and has no structured counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.RequestWorldDraw": {
+      "level": "exempt",
+      "reason": "Asks for the world to be drawn hidden under the loading screen in this loading frame, for a module's warm-up draws. Lua games have no LoadFrame and no structured counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "gfx.StartShader": {
+      "level": "exempt",
+      "reason": "CreateShader compiled on the driver's threads (GL_KHR_parallel_shader_compile), for programs asked for ahead while loading. Lua's gl.CreateShader has no background form to compare with.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "gfx.ShaderState": {
+      "level": "exempt",
+      "reason": "Whether a program from StartShader is done, and linked. Lua's gl.CreateShader has no background form to compare with.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 24
+    "exempt": 47
   }
 }

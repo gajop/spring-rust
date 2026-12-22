@@ -4,6 +4,7 @@
 
 #include <functional>
 
+#include "Game/LoadScreen.h"
 #include "System/SimRenderState.h"
 
 #include "System/Config/ConfigHandler.h"
@@ -190,8 +191,10 @@ static void NativeGetConfigParams(const GetConfigParamsQuery* query, GetConfigPa
 	result->count = configParamBuffer.size();
 }
 
-// Config writes from a draw callback become visible after the sim step.
-static std::vector<std::function<void()>> worldConfigWrites;
+// Config writes from a draw callback become visible after the sim step, or when the simulation
+// thread stops, and those of a menu in front of a game being set up after the thread that does it,
+// which reads settings, is done.
+static std::vector<std::function<void()>> deferredConfigWrites;
 
 template<typename Value>
 static void ApplyConfigValue(const std::string& key, const Value& value, bool useOverlay)
@@ -204,8 +207,8 @@ static void ApplyConfigValue(const std::string& key, const Value& value, bool us
 template<typename Value>
 static void SetConfigValue(const char* key, Value value, bool useOverlay)
 {
-	if (SimRenderBridge::IsRenderThread()) {
-		worldConfigWrites.emplace_back([key = std::string(key), value = std::move(value), useOverlay] {
+	if (SimRenderBridge::IsRenderThread() || CLoadScreen::GameSetupThreadRunning()) {
+		deferredConfigWrites.emplace_back([key = std::string(key), value = std::move(value), useOverlay] {
 			ApplyConfigValue(key, value, useOverlay);
 		});
 		return;
@@ -307,11 +310,14 @@ static void NativeSetLogSectionFilterLevel(const SetLogSectionFilterLevelQuery* 
 
 } // namespace
 
-void ApplyWorldDrawConfigWrites()
+void ApplyDeferredConfigWrites()
 {
-	for (const auto& apply : worldConfigWrites)
+	// the set-up's own, while its thread reads settings
+	if (deferredConfigWrites.empty() || CLoadScreen::GameSetupThreadRunning())
+		return;
+	for (const auto& apply : deferredConfigWrites)
 		apply();
-	worldConfigWrites.clear();
+	deferredConfigWrites.clear();
 }
 
 const ConfigApi CONFIG_API = {

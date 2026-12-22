@@ -46,6 +46,8 @@ wasm_trap_t* Core_move_ctrl_get_tag(void* environment, wasmtime_caller_t* caller
         return Trap("GetTag generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetTag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_move_ctrl_is_move_ctrl_enabled(void* environment, wasmtime_cal
         return Trap("IsMoveCtrlEnabled generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsMoveCtrlEnabled");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_move_ctrl_move_ctrl(void* environment, wasmtime_caller_t* call
         return Trap("MoveCtrl generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MoveCtrl");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -125,6 +131,8 @@ wasm_trap_t* Core_move_ctrl_set_collide_stop(void* environment, wasmtime_caller_
         return Trap("SetCollideStop generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetCollideStop");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -152,6 +160,8 @@ wasm_trap_t* Core_move_ctrl_set_drag(void* environment, wasmtime_caller_t* calle
         return Trap("SetDrag generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetDrag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -179,6 +189,8 @@ wasm_trap_t* Core_move_ctrl_set_extrapolate(void* environment, wasmtime_caller_t
         return Trap("SetExtrapolate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetExtrapolate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -206,6 +218,8 @@ wasm_trap_t* Core_move_ctrl_set_gravity(void* environment, wasmtime_caller_t* ca
         return Trap("SetGravity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGravity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -233,6 +247,8 @@ wasm_trap_t* Core_move_ctrl_set_ground_move_type_max_speed(void* environment, wa
         return Trap("SetGroundMoveTypeMaxSpeed generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundMoveTypeMaxSpeed");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -260,6 +276,8 @@ wasm_trap_t* Core_move_ctrl_set_ground_offset(void* environment, wasmtime_caller
         return Trap("SetGroundOffset generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetGroundOffset");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -287,6 +305,8 @@ wasm_trap_t* Core_move_ctrl_set_heading(void* environment, wasmtime_caller_t* ca
         return Trap("SetHeading generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetHeading");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -314,6 +334,8 @@ wasm_trap_t* Core_move_ctrl_set_limits(void* environment, wasmtime_caller_t* cal
         return Trap("SetLimits generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLimits");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -363,6 +385,8 @@ wasm_trap_t* Core_move_ctrl_set_limits_stop(void* environment, wasmtime_caller_t
         return Trap("SetLimitsStop generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLimitsStop");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -390,6 +414,8 @@ wasm_trap_t* Core_move_ctrl_set_move_ctrl_gravity(void* environment, wasmtime_ca
         return Trap("SetMoveCtrlGravity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMoveCtrlGravity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -417,6 +443,8 @@ wasm_trap_t* Core_move_ctrl_set_move_type_boolean(void* environment, wasmtime_ca
         return Trap("SetMoveTypeBoolean generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMoveTypeBoolean");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -445,6 +473,8 @@ wasm_trap_t* Core_move_ctrl_set_move_type_numeric(void* environment, wasmtime_ca
         return Trap("SetMoveTypeNumeric generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMoveTypeNumeric");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -473,6 +503,8 @@ wasm_trap_t* Core_move_ctrl_set_no_blocking(void* environment, wasmtime_caller_t
         return Trap("SetNoBlocking generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetNoBlocking");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -500,6 +532,8 @@ wasm_trap_t* Core_move_ctrl_set_physics(void* environment, wasmtime_caller_t* ca
         return Trap("SetPhysics generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetPhysics");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -553,6 +587,8 @@ wasm_trap_t* Core_move_ctrl_set_position(void* environment, wasmtime_caller_t* c
         return Trap("SetPosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetPosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -598,6 +634,8 @@ wasm_trap_t* Core_move_ctrl_set_progress_state(void* environment, wasmtime_calle
         return Trap("SetProgressState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetProgressState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -625,6 +663,8 @@ wasm_trap_t* Core_move_ctrl_set_relative_velocity(void* environment, wasmtime_ca
         return Trap("SetRelativeVelocity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetRelativeVelocity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -670,6 +710,8 @@ wasm_trap_t* Core_move_ctrl_set_rotation(void* environment, wasmtime_caller_t* c
         return Trap("SetRotation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetRotation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -715,6 +757,8 @@ wasm_trap_t* Core_move_ctrl_set_rotation_velocity(void* environment, wasmtime_ca
         return Trap("SetRotationVelocity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetRotationVelocity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -760,6 +804,8 @@ wasm_trap_t* Core_move_ctrl_set_tag(void* environment, wasmtime_caller_t* caller
         return Trap("SetTag generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTag");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -787,6 +833,8 @@ wasm_trap_t* Core_move_ctrl_set_track_ground(void* environment, wasmtime_caller_
         return Trap("SetTrackGround generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTrackGround");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -814,6 +862,8 @@ wasm_trap_t* Core_move_ctrl_set_track_limits(void* environment, wasmtime_caller_
         return Trap("SetTrackLimits generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTrackLimits");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -841,6 +891,8 @@ wasm_trap_t* Core_move_ctrl_set_track_slope(void* environment, wasmtime_caller_t
         return Trap("SetTrackSlope generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetTrackSlope");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -868,6 +920,8 @@ wasm_trap_t* Core_move_ctrl_set_velocity(void* environment, wasmtime_caller_t* c
         return Trap("SetVelocity generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetVelocity");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -913,6 +967,8 @@ wasm_trap_t* Core_move_ctrl_set_wind_factor(void* environment, wasmtime_caller_t
         return Trap("SetWindFactor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetWindFactor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

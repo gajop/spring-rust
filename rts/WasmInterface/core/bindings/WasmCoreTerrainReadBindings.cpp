@@ -83,6 +83,8 @@ wasm_trap_t* IsPosInMap(void* environment, wasmtime_caller_t*,
 		return Trap("IsPosInMap Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("IsPosInMap Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -103,6 +105,8 @@ wasm_trap_t* GetGroundHeight(void* environment, wasmtime_caller_t*,
 		return Trap("GetGroundHeight Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetGroundHeight Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok()) return Trap(guard.Error());
 	GetGroundHeightQuery query{slots[0].f32, slots[1].f32};
@@ -121,6 +125,8 @@ wasm_trap_t* GetGroundOrigHeight(void* environment, wasmtime_caller_t*,
 		return Trap("GetGroundOrigHeight Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetGroundOrigHeight Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok()) return Trap(guard.Error());
 	GetGroundOrigHeightQuery query{slots[0].f32, slots[1].f32};
@@ -139,6 +145,8 @@ wasm_trap_t* GetSmoothMeshHeight(void* environment, wasmtime_caller_t*,
 		return Trap("GetSmoothMeshHeight Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetSmoothMeshHeight Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok()) return Trap(guard.Error());
 	GetSmoothMeshHeightQuery query{slots[0].f32, slots[1].f32};
@@ -157,6 +165,8 @@ wasm_trap_t* GetWaterPlaneLevel(void* environment, wasmtime_caller_t*,
 		return Trap("GetWaterPlaneLevel Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("GetWaterPlaneLevel Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 1);
 	if (!guard.Ok()) return Trap(guard.Error());
 	GetWaterPlaneLevelQuery query{};
@@ -175,6 +185,8 @@ wasm_trap_t* GetWaterLevel(void* environment, wasmtime_caller_t*,
 		return Trap("GetWaterLevel Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetWaterLevel Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok()) return Trap(guard.Error());
 	GetWaterLevelQuery query{slots[0].f32, slots[1].f32};
@@ -193,6 +205,8 @@ wasm_trap_t* GetHeightMapSize(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetHeightMapSize Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("GetHeightMapSize Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok()) return Trap(guard.Error());
 	const std::uint32_t output = static_cast<std::uint32_t>(slots[0].i32);
@@ -219,6 +233,8 @@ wasm_trap_t* GetGroundExtremes(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetGroundExtremes Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("GetGroundExtremes Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok()) return Trap(guard.Error());
 	const std::uint32_t output = static_cast<std::uint32_t>(slots[0].i32);
@@ -247,6 +263,8 @@ wasm_trap_t* GetGroundNormal(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetGroundNormal Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("GetGroundNormal Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok()) return Trap(guard.Error());
 	const std::uint32_t output = static_cast<std::uint32_t>(slots[3].i32);
@@ -274,6 +292,8 @@ wasm_trap_t* GetGroundBlocked(void* environment, wasmtime_caller_t*,
 		return Trap("GetGroundBlocked Core binding is unavailable");
 	if (slots == nullptr || slotCount != 4)
 		return Trap("GetGroundBlocked Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok()) return Trap(guard.Error());
 	GetGroundBlockedQuery query{slots[0].f32, slots[1].f32, slots[2].f32, slots[3].f32};
@@ -292,6 +312,8 @@ wasm_trap_t* GetGrass(void* environment, wasmtime_caller_t*,
 		return Trap("GetGrass Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap("GetGrass Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok()) return Trap(guard.Error());
 	GetGrassQuery query{slots[0].f32, slots[1].f32};

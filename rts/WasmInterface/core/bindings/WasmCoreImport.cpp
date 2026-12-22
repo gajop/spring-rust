@@ -7,29 +7,42 @@
 namespace recoil::wasm::core {
 
 #if defined(RECOIL_WASMTIME_AVAILABLE)
-namespace {
 
 bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 {
 	// Render resources, snapshot-backed queries, and immutable definitions.
 	// For mixed interfaces, explicitly admit the calls with safe draw paths.
+	// The definitions' instance calls answer "not available" themselves while the simulation
+	// overlaps: the simulation may load a definition's model then (Gfx.cpp).
 	if (module == "spring:gfx")
-		return name != "instance-data-from-unit-defs-vbo" && name != "instance-data-from-feature-defs-vbo" &&
-			name != "add-unit-defs-to-submission-vao" && name != "add-feature-defs-to-submission-vao";
+		return true;
 	if (module == "spring:columns")
-		return name == "get-units" || name == "get-units-rules-param";
+		// units-changed: a module that is not synced (as one drawing is) never reaches the log,
+		// it is told the history is lost (WasmCoreColumnsCore.cpp UnitsChanged)
+		return name == "get-units" || name == "get-units-rules-param" || name == "read-units" ||
+			name == "units-changed";
 	if (module == "spring:fault")
 		return true;
+	// A module that is not synced (as one drawing is) has a job queue of its own: submitted, sealed
+	// and delivered on this thread, at its Update (WasmCoreHost.cpp SubmitJob, RunJobBatch). Its
+	// workers run in the thread pool, which drawing already uses beside the simulation.
+	if (module == "spring:jobs")
+		return true;
+	// They only check that the module's memory holds what it passes.
+	if (module == "spring:benchmark")
+		return true;
+	// set-log-section-filter-level: the log filter has a lock of its own (DefaultFilter.cpp).
 	if (module == "spring:config")
-		return name != "set-log-section-filter-level";
+		return true;
 	if (module == "spring:camera")
 		return name.starts_with("get-") || name == "world-to-screen-coords" || name == "trace-screen-ray" ||
 			name == "set-camera-state" || name == "set-camera-target";
 	if (module == "spring:desync")
 		return name == "get-timer" || name == "get-timer-micros" ||
 			name == "try-get-timer" || name == "try-get-timer-micros" || name == "diff-timers";
+	// set-team-color answers "not available" itself while the simulation overlaps.
 	if (module == "spring:display")
-		return name != "set-team-color";
+		return true;
 	if (module == "spring:icons")
 		return name == "add-unit-icon" || name == "free-unit-icon" || name == "get-icon-data";
 	if (module == "spring:game")
@@ -47,13 +60,19 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		return name == "get-timer" || name == "get-timer-micros" || name == "diff-timers" ||
 			name == "get-frame-timer" || name == "get-draw-seconds" || name == "get-vid-mem-usage" ||
 			name == "get-profiler-record-names" || name == "get-profiler-time-record" ||
+			name == "get-profiler-record-calls" ||
 			name == "get-render-profile-frame" || name == "set-render-profile-enabled";
 	if (module == "spring:selection")
 		return name == "get-selected-units" || name == "get-group-units" || name == "select-unit" ||
 			name == "select-unit-array" || name == "set-unit-group";
+	// restart is reload's path; start answers "not available" itself where it would end the
+	// overlapping game's server. drop-current-callin marks the calling module's own plan; this
+	// thread rebuilds its subscriber lists once no callin runs on it (WasmCoreHost::DropCallin).
 	if (module == "spring:system-control")
 		return name == "is-replay" || name == "get-menu-name" || name == "get-game-state" || name == "quit" ||
-			name == "reload" || name == "get-replay-recording-file-path" || name == "request-start-position";
+			name == "reload" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
+			name == "restart" || name == "start" || name == "get-game-name" || name == "get-replay-file-path" ||
+			name == "drop-current-callin";
 	if (module == "spring:teams")
 		return name == "are-teams-allied" || name == "get-ally-team-list" || name == "get-player-list" ||
 			name == "get-player-info" || name == "get-team-info" || name == "get-team-list" ||
@@ -69,7 +88,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	if (module == "spring:unsynced-read")
 		return name == "get-game-seconds-interpolated" || name.starts_with("get-visible-") ||
 			name == "is-unit-visible" || name == "is-unit-in-view" || name == "is-unit-icon" ||
-			name == "is-unit-allied";
+			name == "is-unit-allied" || name == "get-clipboard";
 	if (module == "spring:units-info")
 		return name == "get-unit-def-id" || name == "get-unit-team" ||
 			name == "get-unit-position" || name == "get-unit-velocity" ||
@@ -90,9 +109,21 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	if (module == "spring:units-commands")
 		return name == "get-command-queue" || name == "get-unit-command-count" || name == "get-unit-current-command" ||
 			name == "give-order" || name == "give-order-to-unit-array" || name == "give-order-to-unit-map";
+	// Key bindings, key names and the keyboard state are the main thread's, where drawing is.
 	if (module == "spring:input")
 		return name == "get-active-command" || name == "get-key-state" || name == "get-mod-key-state" ||
-			name == "get-mouse-state" || name == "get-mouse-cursor" || name == "is-above-mini-map";
+			name == "get-mouse-state" || name == "get-mouse-cursor" || name == "is-above-mini-map" ||
+			name == "get-action-hot-keys" || name == "get-invert-queue-key" || name == "get-key-bindings" ||
+			name == "get-key-code" || name == "get-key-from-scan-symbol" || name == "get-key-symbol" ||
+			name == "get-pressed-keys" || name == "get-pressed-scans" || name == "get-scan-symbol";
+	// Emulated input takes the path the window's input takes on this thread.
+	if (module == "spring:debug-input")
+		return true;
+	// The sound system locks its own state (soundMutex); the simulation plays sounds through it too.
+	if (module == "spring:sound")
+		return name == "play-sound-file" || name == "load-sound-def" || name == "play-sound-stream" ||
+			name == "stop-sound-stream" || name == "pause-sound-stream" || name == "set-sound-stream-volume" ||
+			name == "get-sound-stream-time" || name == "get-sound-effect-params" || name == "set-sound-effect-params";
 	if (module == "spring:unsynced-ctrl")
 		return name == "set-auto-show-metal" || name == "load-cmd-colors-config" || name == "set-unit-def-icon" ||
 			name == "set-feature-fade" || name == "set-projectile-lua-draw" || name == "set-unit-no-draw" ||
@@ -104,7 +135,10 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name == "set-video-capturing-mode" || name == "set-video-capturing-time-offset" ||
 			name == "show-load-progress" || name == "stop-tracking-units" || name == "warp-mouse" ||
 			// The mouse handler picks, swaps and draws cursors on the render thread.
-			name == "set-mouse-cursor" || name == "assign-mouse-cursor" || name == "replace-mouse-cursor";
+			name == "set-mouse-cursor" || name == "assign-mouse-cursor" || name == "replace-mouse-cursor" ||
+			// SDL's text input, clipboard and window are the main thread's
+			name == "sdl-set-text-input-rect" || name == "sdl-start-text-input" || name == "sdl-stop-text-input" ||
+			name == "set-clipboard" || name == "set-wm-caption" || name == "set-wm-icon";
 	if (module == "spring:utils")
 		return name == "get-unit-def-dimensions" || name == "get-feature-def-dimensions" ||
 			name == "test-build-order" || name == "pos2-build-pos";
@@ -116,10 +150,11 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name == "get-unit-def-param-float" || name == "get-unit-def-costs" ||
 			name == "get-unit-def-health" || name == "get-unit-def-human-name" || name == "get-unit-def-count" ||
 			name == "get-unit-def-i-ds" || name == "get-unit-def-param-string";
+	// The VFS and the archive scanner lock their own state (vfsMutex, scannerMutex); game data,
+	// outputs and downloads are only ever used by modules that are not synced, on this thread;
+	// read-lua-table has a LuaParser of its own (no world state, as on the loading threads).
 	if (module == "spring:vfs")
-		return name == "file-exists" || name == "get-file-size" || name == "get-file-absolute-path" ||
-			name == "load-file" || name == "load-file-range" || name == "read-file-as-string" ||
-			name == "set-map-square-texture" || name == "create-dir";
+		return name != "get-map-square-texture";
 	// These queries read loaded definitions and use thread-local output buffers.
 	if (module == "spring:feature-defs" || module == "spring:weapon-defs")
 		return true;
@@ -129,6 +164,8 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		module == "spring:los" || module == "spring:object-rendering" ||
 		module == "spring:encoding" || module == "spring:math-extra";
 }
+
+namespace {
 
 struct RenderThreadImport {
 	HostState* host;

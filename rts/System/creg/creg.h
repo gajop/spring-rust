@@ -479,6 +479,23 @@ public: \
 #define CR_MEMBER(Member) \
 	class_->AddMember( #Member, creg::GetType(null->Member), offsetof_creg(Type, Member), alignof(decltype(Type::Member)), (creg::ClassMemberFlag) currentMemberFlags)
 
+/** @def CR_MEMBER_AS
+ * Registers a class/struct member variable, as CR_MEMBER does, under another
+ * name (a member that keeps the value of a field which is a reference)
+ */
+#define CR_MEMBER_AS(Name, Member) \
+	class_->AddMember( Name, creg::GetType(null->Member), offsetof_creg(Type, Member), alignof(decltype(Type::Member)), (creg::ClassMemberFlag) currentMemberFlags)
+
+/** @def CR_IGNORED_REFERENCES
+ * Registers `Count` reference members declared right after `Previous` as not
+ * saved/loaded (a reference has no offsetof); creg's member coverage test
+ * then accounts for their bytes
+ */
+#define CR_IGNORED_REFERENCES(Name, Previous, Count) \
+	class_->AddMember( Name, creg::IType::CreateIgnoredType((Count) * sizeof(void*)), \
+		(offsetof_creg(Type, Previous) + sizeof(Type::Previous) + alignof(void*) - 1) / alignof(void*) * alignof(void*), \
+		alignof(void*), (creg::ClassMemberFlag) currentMemberFlags)
+
 /** @def CR_IGNORED
  * Registers a member variable that isn't saved/loaded
  */

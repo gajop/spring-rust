@@ -6,11 +6,16 @@
 #include "Game/UI/InfoConsole.h"
 #include "Game/UI/MouseHandler.h"
 #include "Lua/LuaInputReceiver.h"
+#include "Game/Game.h"
+#include "Game/ClientSetup.h"
+#include "Game/LoadScreen.h"
 #include "Lua/LuaMenu.h"
+#include "Lua/LuaOpenGL.h"
 #include "NativeInterface/api/Callins.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
+#include "System/FileSystem/ArchiveScanner.h"
 #include "System/FileSystem/VFSHandler.h"
 #include "System/SafeUtil.h"
 #include "System/Log/ILog.h"
@@ -22,14 +27,18 @@
 
 #include "System/Misc/TracyDefs.h"
 
+#include <utility>
+
 CONFIG(std::string, DefaultLuaMenu).defaultValue("").description("Sets the default menu to be used when spring is started.");
 
 CONFIG(bool, RequireLuaMenu).defaultValue(false).description("When a menu archive is given (-menu or DefaultLuaMenu) and none of its menus load, stop with an error naming the cause instead of opening the engine's default menu.");
 
 CLuaMenuController* luaMenuController = nullptr;
 static std::string activeMenuArchive;
+static std::string activeMenuGameDataId;
 
 const std::string& CLuaMenuController::ActiveArchive() { return activeMenuArchive; }
+const std::string& CLuaMenuController::ActiveGameDataId() { return activeMenuGameDataId; }
 
 
 CLuaMenuController::CLuaMenuController(const std::string& menuName)
@@ -44,6 +53,7 @@ CLuaMenuController::CLuaMenuController(const std::string& menuName)
 		return;
 
 	activeMenuArchive = menuArchive;
+	activeMenuGameDataId = archiveScanner->GetArchiveData(menuArchive).GetGameDataId();
 	Reset();
 	CLuaMenu::LoadFreeHandler();
 }
@@ -57,6 +67,9 @@ CLuaMenuController::~CLuaMenuController()
 
 bool CLuaMenuController::Reset()
 {
+	// the game that ran is gone (SpringApp::Reload); the next one decides for itself
+	menuWasInFront |= std::exchange(gameBehindMenu, false);
+
 	if (!Valid()) {
 		// if no LuaMenu, cursor will not be updated (again) until game exists so force a reset
 		// calling ReloadCursors here is not possible since no archives are loaded at this point
@@ -95,9 +108,11 @@ bool CLuaMenuController::Activate(const std::string& msg)
 
 	assert(Valid());
 	activeController = luaMenuController;
+	gameBehindMenu = false;
+	menuWasInFront = false;
 	RmlGui::SetMenuActive(true);
 
-	mouse->ShowMouse();
+	mouse->Unlock();
 	if (luaMenu != nullptr)
 		luaMenu->ActivateMenu(msg);
 	DispatchWasmActivateMenu(msg);
@@ -205,6 +220,139 @@ int CLuaMenuController::TextEditing(const std::string& utf8Text, unsigned int st
 {
 	eventHandler.TextEditing(utf8Text, start, length);
 	return 0;
+}
+
+
+// --- A game behind the menu ---
+
+void CLuaMenuController::DecideGameBehindMenu(const ClientSetup& setup)
+{
+	const bool wasInFront = std::exchange(menuWasInFront, false);
+	gameBehindMenu = setup.HostsBehindMenu(
+		luaMenuController != nullptr && luaMenuController->Valid() && luaMenuController->HasWasmMenu());
+
+	// The menu is in front from here on, also after a match, which had hidden it; presses it holds
+	// from in front of the last game stay its own.
+	if (gameBehindMenu) {
+		mouse->TakeForMenu(!RmlGui::IsMenuActive());
+		RmlGui::SetMenuActive(true);
+	} else {
+		// a match takes over from the menu: what the menu holds is not a press in the match, and
+		// its documents' drags end now, while they are the ones that take input
+		if (wasInFront) {
+			mouse->AbandonPresses(true);
+			RmlGui::EndPointerGestures();
+		}
+		if (setup.behindMenu)
+			LOG_L(L_WARNING, "[LuaMenuController::%s] BehindMenu ignored: it needs a new game hosted here (no client, replay or saved game) and a menu with a module", __func__);
+	}
+}
+
+void CLuaMenuController::UpdateInFrontOfGame()
+{
+	// eventHandler.Update() (the game's) already delivers the menu module's Update callin;
+	// the menu's own Wasm system still needs its frame (jobs, deferred work).
+	if (m_wasmEnv)
+		m_wasmEnv->Update();
+}
+
+void CLuaMenuController::KeyPressedInFrontOfGame(int keyCode, int scanCode, bool isRepeat)
+{
+	if (RmlGui::ProcessKeyPressed(keyCode, scanCode, isRepeat))
+		return;
+	if (m_wasmEnv)
+		m_wasmEnv->KeyPress(keyCode, scanCode, isRepeat);
+}
+
+void CLuaMenuController::KeyReleasedInFrontOfGame(int keyCode, int scanCode)
+{
+	if (RmlGui::ProcessKeyReleased(keyCode, scanCode))
+		return;
+	if (m_wasmEnv)
+		m_wasmEnv->KeyRelease(keyCode, scanCode);
+}
+
+void CLuaMenuController::DrawScreenInFrontOfGame()
+{
+	if (m_wasmEnv == nullptr)
+		return;
+
+	// the state eventHandler.DrawScreen gives its clients
+	LuaOpenGL::EnableDrawScreen();
+	m_wasmEnv->DrawScreen();
+	LuaOpenGL::DisableDrawScreen();
+}
+
+void CLuaMenuController::FrameWhileGameLoads()
+{
+	if (m_wasmEnv == nullptr)
+		return;
+
+	// The menu's documents, not the loading game's: the game's contexts and assets keep the
+	// phase they are loaded in (RmlGui::SetMenuOverLoadingGame). Input reaches the menu through
+	// the usual handlers, from the loading screen's event pumps (spring::UnfreezeSpring).
+	const bool over = RmlGui::IsMenuOverLoadingGame();
+	RmlGui::SetMenuOverLoadingGame(true);
+
+	mouse->Update();
+	mouse->UpdateCursors();
+	m_wasmEnv->Update();
+	m_wasmEnv->UpdateCallin();
+	RmlGui::Update();
+
+	DrawWithoutGame();
+
+	RmlGui::SetMenuOverLoadingGame(over);
+}
+
+void CLuaMenuController::DrawWithoutGame()
+{
+	if (m_wasmEnv == nullptr)
+		return;
+
+	ClearScreen();
+	DrawScreenInFrontOfGame();
+	RmlGui::RenderFrame();
+	mouse->DrawCursor();
+	LuaOpenGL::EnableDrawScreenPost();
+	m_wasmEnv->DrawScreenPost();
+	LuaOpenGL::DisableDrawScreenPost();
+}
+
+void CLuaMenuController::TextInputInFrontOfGame(const std::string& utf8Text)
+{
+	if (RmlGui::ProcessTextInput(utf8Text))
+		return;
+	if (m_wasmEnv)
+		m_wasmEnv->TextInput(utf8Text);
+}
+
+void CLuaMenuController::TextEditingInFrontOfGame(const std::string& utf8Text, unsigned int start, unsigned int length)
+{
+	if (m_wasmEnv)
+		m_wasmEnv->TextEditing(utf8Text, start, length);
+}
+
+bool CLuaMenuController::MousePressInFrontOfGame(int x, int y, int button)
+{
+	return m_wasmEnv != nullptr && m_wasmEnv->MousePress(x, y, button);
+}
+
+void CLuaMenuController::MouseReleaseInFrontOfGame(int x, int y, int button)
+{
+	if (m_wasmEnv != nullptr)
+		m_wasmEnv->MouseRelease(x, y, button);
+}
+
+void CLuaMenuController::MouseMoveInFrontOfGame(int x, int y, int dx, int dy, int button)
+{
+	if (m_wasmEnv != nullptr)
+		m_wasmEnv->MouseMove(x, y, dx, dy, button);
+}
+
+bool CLuaMenuController::MouseWheelInFrontOfGame(float delta)
+{
+	return m_wasmEnv != nullptr && m_wasmEnv->MouseWheel(delta > 0.0f, delta);
 }
 
 

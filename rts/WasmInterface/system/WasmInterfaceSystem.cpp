@@ -6,6 +6,7 @@
 #include <limits>
 #include <utility>
 
+#include "Game/LoadingState.h"
 #include "NativeInterface/NativeInterface.h"
 #include "NativeInterface/api/Callins.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
@@ -182,6 +183,10 @@ bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& s
 	}
 
 	std::vector<std::string> loaded;
+	// The loading screen counts the modules compiled and initialized (`engine:modules`).
+	const auto enabled = static_cast<std::uint32_t>(std::count_if(declarations.begin(), declarations.end(),
+		[](const auto& declaration) { return WasmEnvironmentMatrix::IsRuntimeEnabled(declaration.environment); }));
+	loading::SetStage("engine:modules", 0, enabled);
 	for (const auto& declaration : declarations) {
 		// A world that is disabled in this build is skipped, not an error. The UI
 		// world is enabled by the runtime matrix even for headless builds; it can
@@ -213,6 +218,7 @@ bool WasmInterfaceSystem::LoadManifests(const std::vector<WasmManifestSource>& s
 			return false;
 		}
 		loaded.push_back(declaration.name);
+		loading::SetStage("engine:modules", static_cast<std::uint32_t>(loaded.size()), enabled);
 	}
 	return true;
 }

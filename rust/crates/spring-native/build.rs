@@ -92,6 +92,7 @@ fn main() {
         ("vfs", "VFS.h"),
         ("unsynced_read", "UnsyncedRead.h"),
         ("object_rendering", "ObjectRendering.h"),
+        ("loading", "Loading.h"),
     ];
 
     let mut headers = Vec::new();
@@ -159,6 +160,7 @@ fn main() {
             "vfs" => spring_native_codegen::generate_vfs,
             "unsynced_read" => spring_native_codegen::generate_unsynced_read,
             "object_rendering" => spring_native_codegen::generate_object_rendering,
+            "loading" => spring_native_codegen::generate_loading,
             _ => panic!("Unknown module: {}", module_name),
         };
 

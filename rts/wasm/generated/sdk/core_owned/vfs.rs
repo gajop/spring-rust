@@ -519,6 +519,18 @@
             pub data: Vec<u8>,
         }
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct ReadLuaTableQuery {
+            pub path: String,
+            pub mode: String,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct ReadLuaTableResult {
+            pub json: String,
+            pub json_length: u32,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct ScanAllDirsQuery {
             pub unused: u8,
@@ -688,6 +700,12 @@
             pub square_size: i32,
             pub num_squares_x: i32,
             pub num_squares_z: i32,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct ReadLuaTableValue {
+            pub json: String,
+            pub json_length: u32,
         }
 
         #[inline]
@@ -1639,6 +1657,22 @@
                     Err(error) => return Err(error.error),
                 }
             }
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        mod __core_owned_read_lua_table {
+            #[link(wasm_import_module = "spring:vfs")]
+            unsafe extern "C" {
+                #[link_name = "read-lua-table"]
+                pub safe fn call(p0: i32, p1: i32) -> i32;
+            }
+        }
+
+        #[doc = "Exact Core ABI forwarding entry for spring:vfs.read-lua-table."]
+        #[doc(hidden)]
+        #[inline]
+        pub fn read_lua_table(p0: i32, p1: i32) -> i32 {
+            __core_owned_read_lua_table::call(p0, p1)
         }
 
         #[inline]

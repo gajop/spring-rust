@@ -1931,6 +1931,10 @@ void StopSimThread()
 	g_simThread.join();
 
 	running.store(false, std::memory_order_release);
+	// What draw callbacks wrote takes effect before anything after the overlap writes or reads it:
+	// a reload goes on to the next menu or game, which would read the old value or, at its set-up's
+	// end, overwrite a newer one with it.
+	ApplyDeferredConfigWrites();
 	clientNet->FlushClientSends();
 	log_framePrefixer_clearConcurrentFrame();
 	g_simError = nullptr;
@@ -2657,6 +2661,16 @@ void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint
 	if (pieces.size() <= pieceIdx)
 		pieces.resize(pieceIdx + 1, 0);
 	pieces[pieceIdx] = glListId;
+}
+
+void ClearRenderUnitPieceLists(std::int32_t unitId)
+{
+	g_unitPieceLists.erase(unitId);
+}
+
+void ClearRenderFeaturePieceLists(std::int32_t featureId)
+{
+	g_featurePieceLists.erase(featureId);
 }
 
 const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, std::uint32_t lodIdx)

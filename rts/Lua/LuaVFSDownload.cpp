@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "LuaVFSDownload.h"
+#include "DownloadQueue.h"
 #include "System/SafeUtil.h"
 #include "System/EventHandler.h"
 #include "System/Platform/Threading.h" // Is{Main,GameLoad}Thread
@@ -12,6 +13,7 @@
 #include "LuaInclude.h"
 #include "LuaUtils.h"
 
+#include <atomic>
 #include <deque>
 #include <memory>
 
@@ -69,32 +71,10 @@ struct DownloadItem {
 };
 
 
-struct DownloadQueue {
-public:
-	DownloadQueue() = default;
-	~DownloadQueue() { Join(); }
-
-	void Pump();
-	void Push(const DownloadItem& downloadItem);
-	void Join();
-
-	bool Remove(int id);
-
-private:
-	std::deque<DownloadItem> queue;
-	spring::mutex mutex;
-	spring::thread thread;
-
-	bool breakLoop = false;
-};
-
-
-static DownloadQueue downloadQueue;
-
 static std::deque< std::shared_ptr<DLEvent> > dlEventQueue;
 static spring::mutex dlEventQueueMutex;
 
-static int queueIDCount = -1;
+static std::atomic<int> queueIDCount = -1;
 static int currentDownloadID = -1;
 
 
@@ -113,7 +93,9 @@ static void UpdateProgress(int done, int size) { QueueDownloadProgress(currentDo
 
 
 
-static int StartDownloadJob(int id, const std::string& filename, DownloadEnum::Category cat)
+// The pr-downloader search for `filename`; how many archives it found. Its count can be 0 when the
+// search failed or was aborted.
+static int SearchDownload(int id, const std::string& filename, DownloadEnum::Category cat)
 {
 	currentDownloadID = id;
 
@@ -136,123 +118,36 @@ static int StartDownloadJob(int id, const std::string& filename, DownloadEnum::C
 		LOG_L(L_DEBUG, "\tinfo=%d name=%s cat=%d", i, dl.filename, dl.cat);
 	}
 
-	// nothing to download
 	// TODO:
 	//   count will be 1 when an archive already exists; should
 	//   instead return a different result with DownloadFailed
 	//   or DownloadFinished?
-	if (count == 0) {
-		QueueDownloadFailed(id, 2);
-		return 2;
-	}
+	return count;
+}
 
-	QueueDownloadStarted(id);
+
+
+static void RunDownload(const DownloadItem& downloadItem)
+{
+	if (downloadItem.filename.empty())
+		return;
 
 	// FIXME:
 	//   many functions in ArchiveScanner do not lock, and are called at
 	//   various stages during loading (e.g. ArchiveFromName in PreGame)
 	//   a call to VFS.DownloadArchive (say from LuaMenu just prior to a
 	//   Spring.Reload) pushes an item into the queue which might at any
-	//   point be consumed by the dl-pump thread running StartDownloadJob
+	//   point be consumed by the dl-pump thread running this download
 	//   so this is problematic
 	//   does not even make sense to rescan until download is *finished*
 	// archiveScanner->ScanAllDirs();
-	return (DownloadStart());
+	RunDownloadJob(downloadItem.id,
+		[&] { return SearchDownload(downloadItem.id, downloadItem.filename, downloadItem.cat); },
+		[] { return DownloadStart(); },
+		QueueDownloadStarted, QueueDownloadFinished, QueueDownloadFailed);
 }
 
-
-
-void DownloadQueue::Join()
-{
-	breakLoop = true;
-
-	if (thread.joinable())
-		thread.join();
-
-	breakLoop = false;
-}
-
-__FORCE_ALIGN_STACK__
-void DownloadQueue::Pump()
-{
-	while (!breakLoop) {
-		DownloadItem downloadItem;
-		{
-			std::lock_guard<spring::mutex> lck(mutex);
-			assert(!queue.empty());
-			downloadItem = queue.front();
-		}
-
-		const std::string& filename = downloadItem.filename;
-
-		if (!filename.empty()) {
-			const int result = StartDownloadJob(downloadItem.id, filename, downloadItem.cat);
-
-			if (result == 0) {
-				QueueDownloadFinished(downloadItem.id);
-			} else {
-				QueueDownloadFailed(downloadItem.id, result);
-			}
-		}
-
-		{
-			std::lock_guard<spring::mutex> lck(mutex);
-			queue.pop_front();
-
-			if (queue.empty())
-				break;
-		}
-	}
-}
-
-void DownloadQueue::Push(const DownloadItem& downloadItem)
-{
-	std::unique_lock<spring::mutex> lck(mutex);
-
-	if (queue.empty()) {
-		// keep only one concurrent download-thread
-		if (thread.joinable()) {
-			lck.unlock();
-			thread.join();
-			lck.lock();
-		}
-
-		// mutex is still locked, thread will block if it gets
-		// to queue.front() before we get to queue.push_back()
-		thread = spring::thread(&DownloadQueue::Pump, this);
-	}
-
-	queue.push_back(downloadItem);
-}
-
-bool DownloadQueue::Remove(int id)
-{
-	std::unique_lock<spring::mutex> lck(mutex);
-
-	for (auto it = queue.begin(); it != queue.end(); ++it) {
-		if (it->id != id)
-			continue;
-
-		if (it == queue.begin()) {
-			SetAbortDownloads(true);
-			lck.unlock();
-			Join();
-			lck.lock();
-			SetAbortDownloads(false);
-
-			thread = spring::thread(&DownloadQueue::Pump, this);
-		} else {
-			queue.erase(it);
-		}
-
-		return true;
-	}
-
-	return false;
-}
-
-
-
+static DownloadQueue<DownloadItem> downloadQueue(RunDownload, [](bool abort) { SetAbortDownloads(abort); });
 
 
 
@@ -356,9 +251,9 @@ bool LuaVFSDownload::QueueArchiveDownload(const std::string& filename, const std
 	// a Lua UI has requested the downloader.
 	(void)luaVFSDownload;
 
-	queueIDCount++;
-	downloadQueue.Push(DownloadItem(queueIDCount, filename, cat));
-	eventHandler.DownloadQueued(queueIDCount, filename, categoryStr);
+	const int id = ++queueIDCount;
+	downloadQueue.Push(DownloadItem(id, filename, cat));
+	eventHandler.DownloadQueued(id, filename, categoryStr);
 	return true;
 }
 

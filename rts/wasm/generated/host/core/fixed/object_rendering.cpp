@@ -33,6 +33,120 @@ bool DefineGenerated(wasmtime_linker_t* linker, const char* moduleName,
     return false;
 }
 
+wasm_trap_t* Core_object_rendering_apply_template(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->objectRendering == nullptr ||
+        state->native->objectRendering->ApplyTemplate == nullptr)
+        return Trap("ApplyTemplate generated Core binding is unavailable");
+    if (3 != 0 && (slots == nullptr || slotCount != 3))
+        return Trap("ApplyTemplate generated Core ABI signature mismatch");
+    if (3 == 0 && slotCount != 0)
+        return Trap("ApplyTemplate generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ApplyTemplate");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 4u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    ApplyObjectTemplateQuery query{};
+    query.objectType = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.objectType)>>>(slots[0].i32);
+    query.objectID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.objectID)>>>(slots[1].i32);
+    query.templateID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.templateID)>>>(slots[2].i32);
+    ObjectRenderingResult result{};
+    state->native->objectRendering->ApplyTemplate(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
+wasm_trap_t* Core_object_rendering_create_template(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->objectRendering == nullptr ||
+        state->native->objectRendering->CreateTemplate == nullptr)
+        return Trap("CreateTemplate generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("CreateTemplate generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("CreateTemplate generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("CreateTemplate");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    CreateObjectTemplateQuery query{};
+    query.objectType = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.objectType)>>>(slots[0].i32);
+    CreateObjectTemplateResult result{};
+    state->native->objectRendering->CreateTemplate(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.templateID), errorCode));
+    return nullptr;
+}
+
+wasm_trap_t* Core_object_rendering_delete_material(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->objectRendering == nullptr ||
+        state->native->objectRendering->DeleteMaterial == nullptr)
+        return Trap("DeleteMaterial generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("DeleteMaterial generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("DeleteMaterial generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteMaterial");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    DeleteObjectMaterialQuery query{};
+    query.materialHandle = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.materialHandle)>>>(slots[0].i32);
+    ObjectRenderingResult result{};
+    state->native->objectRendering->DeleteMaterial(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
+wasm_trap_t* Core_object_rendering_delete_template(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->objectRendering == nullptr ||
+        state->native->objectRendering->DeleteTemplate == nullptr)
+        return Trap("DeleteTemplate generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("DeleteTemplate generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("DeleteTemplate generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DeleteTemplate");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    DeleteObjectTemplateQuery query{};
+    query.templateID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.templateID)>>>(slots[0].i32);
+    ObjectRenderingResult result{};
+    state->native->objectRendering->DeleteTemplate(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* Core_object_rendering_get_lod(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -46,6 +160,8 @@ wasm_trap_t* Core_object_rendering_get_lod(void* environment, wasmtime_caller_t*
         return Trap("GetLOD generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetLOD");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -94,6 +210,8 @@ wasm_trap_t* Core_object_rendering_set_lod_count(void* environment, wasmtime_cal
         return Trap("SetLODCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLODCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -122,6 +240,8 @@ wasm_trap_t* Core_object_rendering_set_lod_distance(void* environment, wasmtime_
         return Trap("SetLODDistance generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLODDistance");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -151,6 +271,8 @@ wasm_trap_t* Core_object_rendering_set_lod_length(void* environment, wasmtime_ca
         return Trap("SetLODLength generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetLODLength");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -180,6 +302,8 @@ wasm_trap_t* Core_object_rendering_set_material_display_lists(void* environment,
         return Trap("SetMaterialDisplayLists generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMaterialDisplayLists");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 7u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -198,6 +322,38 @@ wasm_trap_t* Core_object_rendering_set_material_display_lists(void* environment,
     return nullptr;
 }
 
+wasm_trap_t* Core_object_rendering_set_material_handle(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->objectRendering == nullptr ||
+        state->native->objectRendering->SetMaterialHandle == nullptr)
+        return Trap("SetMaterialHandle generated Core binding is unavailable");
+    if (5 != 0 && (slots == nullptr || slotCount != 5))
+        return Trap("SetMaterialHandle generated Core ABI signature mismatch");
+    if (5 == 0 && slotCount != 0)
+        return Trap("SetMaterialHandle generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMaterialHandle");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 6u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    SetObjectMaterialHandleQuery query{};
+    query.objectType = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.objectType)>>>(slots[0].i32);
+    query.objectID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.objectID)>>>(slots[1].i32);
+    query.lodLevel = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.lodLevel)>>>(slots[2].i32);
+    query.materialType = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.materialType)>>>(slots[3].i32);
+    query.materialHandle = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.materialHandle)>>>(slots[4].i32);
+    ObjectRenderingResult result{};
+    state->native->objectRendering->SetMaterialHandle(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* Core_object_rendering_set_material_last_lod(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -211,6 +367,8 @@ wasm_trap_t* Core_object_rendering_set_material_last_lod(void* environment, wasm
         return Trap("SetMaterialLastLOD generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetMaterialLastLOD");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -240,6 +398,8 @@ wasm_trap_t* Core_object_rendering_set_piece_list(void* environment, wasmtime_ca
         return Trap("SetPieceList generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetPieceList");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -265,6 +425,34 @@ bool RegisterGeneratedImports_object_rendering(wasmtime_linker_t* linker, HostSt
     if (linker == nullptr || state == nullptr || state->native == nullptr) {
         error = "cannot register generated Core Wasm imports without linker/host/native API";
         return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:object-rendering", "apply-template",
+                MakeFuncType(params, 3, results, 1), Core_object_rendering_apply_template, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:object-rendering", "create-template",
+                MakeFuncType(params, 1, results, 1), Core_object_rendering_create_template, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:object-rendering", "delete-material",
+                MakeFuncType(params, 1, results, 1), Core_object_rendering_delete_material, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:object-rendering", "delete-template",
+                MakeFuncType(params, 1, results, 1), Core_object_rendering_delete_template, state, error))
+            return false;
     }
     {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32};
@@ -302,6 +490,13 @@ bool RegisterGeneratedImports_object_rendering(wasmtime_linker_t* linker, HostSt
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:object-rendering", "set-material-handle",
+                MakeFuncType(params, 5, results, 1), Core_object_rendering_set_material_handle, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGenerated(linker, "spring:object-rendering", "set-material-last-lod",
@@ -319,6 +514,6 @@ bool RegisterGeneratedImports_object_rendering(wasmtime_linker_t* linker, HostSt
     return true;
 }
 
-static_assert(7 >= 0, "generated Core Wasm callback count");
+static_assert(12 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

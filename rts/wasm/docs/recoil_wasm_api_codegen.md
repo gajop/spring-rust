@@ -211,6 +211,17 @@ of one module with the same import name.
 `SpawnProjectile`'s `weaponNum` counted from 0 up to engine `2026.10.2401`. They are imported as
 `…-v2`; the `…ZeroBased` functions keep the old import names and renumber before forwarding.
 
+### A call with effects beyond its result
+
+A Wasm guest learns the size of a text or list result from a first call with too small a buffer,
+then calls again with one large enough. A call with effects beyond its result would run twice:
+`ReadLuaTable` runs a Lua file, its logging and includes. `RUNS_ONCE(module, function, reason)` in
+`rts/NativeInterface/api/WasmAnnotations.def` makes the generated binding keep the outputs of a
+run whose buffer was too small, in the module's `HostState`, and hand them to the retry: the next
+import call, with the same input. Only variable input and output imports with text inputs and
+text or byte outputs take it; the generator refuses it elsewhere. A native module's call runs once
+as it is.
+
 ## Generator validation
 
 Generation should produce a summary:

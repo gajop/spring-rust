@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include <array>
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -9,10 +11,12 @@
 #include <vector>
 
 #include "NativeInterface.h"
+#include "NativeCallAuthority.h"
 #include "NativeInterface/api/Callins.h"
 #include "Sim/Units/Scripts/NativeUnitScript.h"
 #include "System/EventClient.h"
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
+#include "WasmInterface/core/host/WasmCoreCallinPolicy.h"
 
 class CUnit;
 class CFeature;
@@ -200,6 +204,7 @@ namespace fptr {
 	using ArchiveCallinFuncPtr = void(*)(NativeInterface*, void*, const ArchiveCallinQuery*, ArchiveCallinResult*);
 	using DrawLoadScreenFuncPtr = SimpleCallinFuncPtr;
 	using LoadProgressFuncPtr = void(*)(NativeInterface*, void*, const LoadProgressQuery*, LoadProgressResult*);
+	using LoadFrameFuncPtr = void(*)(NativeInterface*, void*, const LoadFrameQuery*, BoolCallinResult*);
 	using RecvFromSyncedFuncPtr = void(*)(NativeInterface*, void*, const RecvFromSyncedQuery*, RecvFromSyncedResult*);
 	using LoadFuncPtr = ArchiveCallinFuncPtr;
 	using SaveFuncPtr = ArchiveCallinFuncPtr;
@@ -208,6 +213,7 @@ namespace fptr {
 	using ExplosionFuncPtr = void(*)(NativeInterface*, void*, const ExplosionQuery*, BoolCallinResult*);
 	using AllowWeaponTargetCheckFuncPtr = void(*)(NativeInterface*, void*, const AllowWeaponTargetCheckQuery*, IntCallinResult*);
 	using AllowWeaponTargetFuncPtr = void(*)(NativeInterface*, void*, const AllowWeaponTargetQuery*, AllowWeaponTargetResult*);
+	using AllowWeaponTargetsFuncPtr = void(*)(NativeInterface*, void*, const AllowWeaponTargetsQuery*, AllowWeaponTargetsResult*);
 	using AllowWeaponInterceptTargetFuncPtr = void(*)(NativeInterface*, void*, const AllowWeaponInterceptTargetQuery*, BoolCallinResult*);
 	using ShieldPreDamagedFuncPtr = void(*)(NativeInterface*, void*, const ShieldPreDamagedQuery*, BoolCallinResult*);
 	using ScreenTooltipFuncPtr = void(*)(NativeInterface*, void*, const ScreenPositionQuery*, StringCallinResult*);
@@ -248,6 +254,9 @@ public:
 	bool IsInitialized() const { return m_initialized; }
 	bool IsMenuModule() const { return m_menuModule; }
 	bool IsUiModule() const;
+	// this module and a callin, as NativeCallAuthority judges them (INVOKE_NATIVE_FOR)
+	NativeCallAuthority::Module AuthorityModule() const;
+	static NativeCallAuthority::Call AuthorityCall(bool syncedInvocation);
 	void ActivateMenu(const std::string& message);
 	void ActivateGame();
 	void* ContextOwner() const { return const_cast<NativeInterfaceEventClient*>(this); }
@@ -257,6 +266,8 @@ public:
 	void Shutdown();
 	void DrawLoadScreen();
 	void LoadProgress(const std::string& message, bool replaceLastLine);
+	// Whether the module is ready to play; it prepares, at its own pace, until it is.
+	bool LoadFrame(std::uint32_t frame);
 	void RecvFromSynced(std::string_view message);
 
 	// CEventClient interface
@@ -315,6 +326,7 @@ public:
 	bool MoveCtrlNotify(const CUnit* unit, int data) override;
 	int AllowWeaponTargetCheck(unsigned int attackerID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID) override;
 	bool AllowWeaponTarget(unsigned int attackerID, unsigned int targetID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID, float* targetPriority) override;
+	void AllowWeaponTargets(unsigned int attackerID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID, const int* targetIDs, float* targetPriorities, unsigned char* allowed, size_t count) override;
 	bool AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget) override;
 	bool UnitPreDamaged(const CUnit* unit, const CUnit* attacker, float damage, int weaponDefID, int projectileID, bool paralyzer, float* newDamage, float* impulseMult) override;
 	bool FeaturePreDamaged(const CFeature* feature, const CUnit* attacker, float damage, int weaponDefID, int projectileID, float* newDamage, float* impulseMult) override;
@@ -444,6 +456,7 @@ public:
 	void GameProgress(int gameFrame) override;
 	void StockpileChanged(const CUnit* unit, const CWeapon* weapon, int oldCount) override;
 	void CollectGarbage(bool forced) override;
+	void CollectSimulationGarbage() override;
 	void Pong(uint8_t pingTag, const spring_time pktSendTime, const spring_time pktRecvTime) override;
 
 	// Special events (not part of CEventClient)
@@ -478,13 +491,26 @@ private:
 
 	std::vector<PendingCusCreate> m_pendingCusCreates;
 	std::uint32_t m_nativeCallDepth = 0;
+	// Callins this module dropped (SystemControlApi::DropCurrentCallin), by ordinal, and the one a
+	// deferred replay is running (the replay hands the macro a function pointer, not a name).
+	// Atomic: an unsynced module drops on the render thread under SimRenderOverlap while the sim
+	// thread may read the flags (WantsEvent through RefreshDeferredNativeSubscriber).
+	std::array<std::atomic<bool>, recoil::wasm::core::CORE_CALLIN_COUNT> m_droppedCallins{};
+	std::atomic<bool> m_anyCallinDropped = false;
+	WasmCoreCallin m_replayCallin = WasmCoreCallin::Invalid;
+	bool CallinDropped(std::uint32_t callin) const
+	{
+		return callin < m_droppedCallins.size() && m_droppedCallins[callin].load(std::memory_order_relaxed);
+	}
+	static bool DropCallin(void* client, std::uint32_t callin);
 	bool m_flushingCusCreates = false;
 
 	// Dispatch a native query to the Core guest set. `nativeResult`, when
 	// supplied, points at the generated native result struct for result-bearing
 	// callins.
+	// `coveredBy` leaves out the modules that export that batched form of the callin.
 	bool DispatchWasmCallin(WasmCoreCallin callin, const void* query, bool synced,
-		void* nativeResult = nullptr);
+		void* nativeResult = nullptr, WasmCoreCallin coveredBy = WasmCoreCallin::Invalid);
 	bool DispatchWasmBoolCallin(WasmCoreCallin callin, const void* query, bool synced,
 		bool& result);
 	bool DispatchWasmStringCallin(WasmCoreCallin callin, const void* query, bool synced,
@@ -502,8 +528,13 @@ private:
 	bool m_loggedNativeError = false;
 	bool m_shuttingDown = false;
 	const char* m_nativeScope = nullptr;
+	bool m_allEnvironments = false;
 
 	void HandleNativeCallError(const char* callin, const Error& error);
+
+	// Outside a match, Update's delta is the wall time since the previous Update, so a menu can
+	// animate; zero (not yet known) on the first.
+	spring_time m_lastUpdate = spring_notime;
 
 	// Function pointers to native module
 	fptr::InitializeNativeModuleFuncPtr m_InitializeNativeModuleFuncPtr = nullptr;
@@ -511,6 +542,7 @@ private:
 	fptr::ActivateGameFuncPtr m_ActivateGameFuncPtr = nullptr;
 	fptr::DrawLoadScreenFuncPtr m_DrawLoadScreenFuncPtr = nullptr;
 	fptr::LoadProgressFuncPtr m_LoadProgressFuncPtr = nullptr;
+	fptr::LoadFrameFuncPtr m_LoadFrameFuncPtr = nullptr;
 	fptr::RecvFromSyncedFuncPtr m_RecvFromSyncedFuncPtr = nullptr;
 	fptr::DownloadFailedFuncPtr m_DownloadFailedFuncPtr = nullptr;
 	fptr::DownloadFinishedFuncPtr m_DownloadFinishedFuncPtr = nullptr;
@@ -567,6 +599,7 @@ private:
 	fptr::MoveCtrlNotifyFuncPtr m_MoveCtrlNotifyFuncPtr = nullptr;
 	fptr::AllowWeaponTargetCheckFuncPtr m_AllowWeaponTargetCheckFuncPtr = nullptr;
 	fptr::AllowWeaponTargetFuncPtr m_AllowWeaponTargetFuncPtr = nullptr;
+	fptr::AllowWeaponTargetsFuncPtr m_AllowWeaponTargetsFuncPtr = nullptr;
 	fptr::AllowWeaponInterceptTargetFuncPtr m_AllowWeaponInterceptTargetFuncPtr = nullptr;
 	fptr::UnitPreDamagedFuncPtr m_UnitPreDamagedFuncPtr = nullptr;
 	fptr::FeaturePreDamagedFuncPtr m_FeaturePreDamagedFuncPtr = nullptr;

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="(empty)"
+	tests="4"
+	failures="3"
+	disabled="0"
+	skipped="0"
+	hostname=""
+	time="2"
+	timestamp="2026-12-14T00:00:00"
+	>
+	<testcase name="testSeg" classname="testSeg" time="1.09117" status="fail">
+		<failure message="SEGFAULT"/>
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="testCreg" classname="testCreg" time="0.00136609" status="fail">
+		<failure message="Failed"/>
+		<properties/>
+		<system-out>  Missing member(s) in class CUnit, real size 10, creg size 8
+</system-out>
+	</testcase>
+	<testcase name="testOk" classname="testOk" time="0.000990612" status="run">
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+	<testcase name="testSlow" classname="testSlow" time="1.00539" status="fail">
+		<failure message="Timeout"/>
+		<properties/>
+		<system-out></system-out>
+	</testcase>
+</testsuite>

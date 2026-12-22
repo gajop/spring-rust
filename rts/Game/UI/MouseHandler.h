@@ -10,6 +10,7 @@
 #include "System/float3.h"
 #include "System/type2.h"
 #include "System/UnorderedMap.hpp"
+#include "HeldButtons.h"
 #include "MouseCursor.h"
 
 static const int NUM_BUTTONS = 10;
@@ -97,12 +98,27 @@ public:
 
 	bool GetSelectionBoxVertices(float3& bl, float3& br, float3& tl, float3& tr) const;
 
-	bool ButtonPressed();
+	/// Whether a receiver holds a press, so that the pointer is in a drag.
+	bool ButtonPressed() const { return heldButtons.AnyTaken(); }
+
+	/// While a thread loads the game (LoadingMT=1), only the loading screen gets pointer events:
+	/// every other receiver shares state with that thread. Set just before the thread starts and
+	/// cleared once it is gone; buttons held across either end are released to nobody.
+	void SetLoadingScreenOnly(bool only);
+	/// The menu in front of a game that starts now has the pointer. `fromMatch`: a match had it, and
+	/// buttons still held are the match's; else they are the menu's own.
+	void TakeForMenu(bool fromMatch);
+	/// Someone else has the pointer from here on: who takes part in a drag hears of its end, and
+	/// buttons still held are released to nobody. `menuInFront`: the drags are the menu module's.
+	void AbandonPresses(bool menuInFront);
+	/// Ends a camera lock (middle click scrolling, direct control) and shows the pointer.
+	void Unlock();
 	/// True while the last motion was consumed by an engine UI context.
 	/// Camera edge scrolling must not treat UI coordinates as map input.
 	bool IsMouseOverUI() const { return mouseOverUI; }
 
 private:
+	void DropPresses();
 	int2 GetViewMouseCenter() const;
 	void SetCursor(const std::string& cmdName, const bool forceRebind = false);
 
@@ -134,9 +150,13 @@ public:
 	bool offscreen = false;
 	bool mouseOverUI = false;
 	bool mmbScroll = false;
-	uint32_t pressedBitMask = 0;
 
 private:
+	/// the presses `buttons` holds, by owner
+	HeldButtons heldButtons;
+	/// SetLoadingScreenOnly
+	bool loadingScreenOnly = false;
+
 	bool hideCursor = true;
 	bool hwHideCursor = true;
 	bool hardwareCursor = false;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "System/Platform/Threading.h"
 #include "System/Platform/Watchdog.h"
 #include "System/Input/InputHandler.h"
 
@@ -15,7 +16,9 @@ namespace spring {
 
 		if (counter % everyN == 0) {
 			Watchdog::ClearTimer(num);
-			input.PushEvents();
+			// a loading thread has the main thread beside it, which reads them
+			if (Threading::IsMainThread())
+				input.PushEvents();
 		}
 		++counter;
 	}

@@ -432,6 +432,8 @@ fn render_callback(
              if (slots == nullptr || slotCount != {slot_count}u)\n\
                  return Trap(\"{function_name} dynamic-output Core ABI signature mismatch\");\n\n\
              std::string budgetError;\n\
+             static const unsigned hostId = spring::frame_stage::HostId(\"{function_name}\");\n\
+             spring::frame_stage::nextHost = hostId;\n\
              ImportGuard guard(state, {work}u, budgetError);\n\
              if (!guard.Ok()) return Trap(budgetError);\n\n\
              std::string memoryError;\n\

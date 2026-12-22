@@ -28,6 +28,13 @@ struct RmlSetDebugContextByNameResult { const Error* error; bool success; };
 struct RmlLoadFontFaceQuery { const char* filePath; bool fallback; int32_t weight; bool hasWeight; };
 struct RmlLoadFontFaceResult { const Error* error; bool success; };
 
+// NEW (Lua's RmlUi.LoadFontFace with face_index and distance_field): how a face is drawn is chosen
+// per face as it is loaded. distanceField: its text from distance fields (sharp at any size, scale
+// or transform; bevel and engrave effects); else a bitmap. The player's RmlDistanceFieldText
+// setting can choose one way for every face. faceIndex: the face within a font collection.
+struct RmlFontFaceOptions { bool fallback; int32_t weight; bool hasWeight; int32_t faceIndex; bool distanceField; };
+struct RmlLoadFontFaceWithOptionsQuery { const char* filePath; RmlFontFaceOptions options; };
+
 struct RmlRegisterEventTypeOptions { bool interruptible; bool bubbles; int32_t defaultPhase; bool hasDefaultPhase; };
 struct RmlRegisterEventTypeQuery { const char* eventType; RmlRegisterEventTypeOptions options; };
 struct RmlRegisterEventTypeResult { const Error* error; int32_t eventID; };
@@ -456,6 +463,8 @@ struct RmlUiApi {
 	void (*ElementGetScrollHeight)(const RmlElementHandleQuery* query, RmlElementGetFloatResult* result);
 	void (*ElementGetClientWidth)(const RmlElementHandleQuery* query, RmlElementGetFloatResult* result);
 	void (*ElementGetClientHeight)(const RmlElementHandleQuery* query, RmlElementGetFloatResult* result);
+	// NEW: see RmlFontFaceOptions above.
+	void (*LoadFontFaceWithOptions)(const RmlLoadFontFaceWithOptionsQuery* query, RmlLoadFontFaceResult* result);
 };
 
 extern const RmlUiApi RMLUI_API;

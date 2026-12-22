@@ -181,6 +181,17 @@ class CEventHandler
 			unsigned int attackerWeaponDefID,
 			float* targetPriority
 		);
+		// AllowWeaponTarget for every target of one weapon's search: each client in turn, given
+		// all of them (CEventClient::AllowWeaponTargets).
+		void AllowWeaponTargets(
+			unsigned int attackerID,
+			unsigned int attackerWeaponNum,
+			unsigned int attackerWeaponDefID,
+			const int* targetIDs,
+			float* targetPriorities,
+			unsigned char* allowed,
+			size_t count
+		);
 		bool AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget);
 
 		bool UnitPreDamaged(
@@ -332,6 +343,9 @@ class CEventHandler
 		void GameProgress(int gameFrame);
 
 		void CollectGarbage(bool forced);
+		/// every frame, at the same point on every peer, whatever the local GC cadence: the
+		/// collection of synced modules (the subscribers of CollectGarbage)
+		void CollectSimulationGarbage();
 		void DbgTimingInfo(DbgTimingInfoType type, const spring_time start, const spring_time end);
 		void Pong(uint8_t pingTag, const spring_time pktSendTime, const spring_time pktRecvTime);
 		void MetalMapChanged(const int x, const int z);

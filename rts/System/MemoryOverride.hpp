@@ -33,4 +33,12 @@ void aligned_free(void* ptr);
 // Get usable size of allocated memory
 size_t usable_size(void* ptr);
 
+// The allocator normally keeps freed memory resident for a second, in case it is wanted again.
+// Loading frees hundreds of MiB a second (texture, model and archive buffers), all of it resident
+// beside what comes next: while on, freed memory goes back to the system at once.
+void return_freed_at_once(bool on);
+// Gives the system back all free memory of this thread's heap, the shared arenas and, on glibc,
+// the C heap (drivers, the Wasm compiler). Milliseconds to tens of them: not for a drawn frame.
+void return_freed();
+
 } // namespace recoil

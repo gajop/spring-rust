@@ -280,6 +280,7 @@ fn native_boundary(id: u32, event: impl FnOnce(&Backend<'_>) -> Result<Event>) {
         Ok(Ok(())) => {}
         Ok(Err(error)) => {
             node.owner.error.set(Some(error));
+            node.owner.refuse_cus_batch();
             node.owner.callback_failed.store(true, Ordering::Relaxed);
         }
         Err(panic) => {

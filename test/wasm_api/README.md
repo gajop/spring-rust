@@ -56,7 +56,9 @@ environment's RmlUi import surface and provides shared RML/RCSS/SVG content
 for Core-WASM and native menu modules. Its `transition/` subfixture also runs
 two complete menu -> game -> menu cycles with an engine-generated map and no
 map archive. The fixture README contains the reproducible commands and archive
-layouts.
+layouts. [`data/menu_match_return`](data/menu_match_return) is a spring-sdk menu
+that stays through two ordinary matches with that game and checks what it changed
+while hidden: a data binding's template and its distance-field text choice.
 
 The typed rules-param regression builds its own guest and runs all five scopes against the
 headless engine. Rebuild the engine first after changing host bindings, then run:
@@ -68,4 +70,12 @@ python3 test/wasm_api/check_rules_params.py
 It covers bool/float/string round trips (including empty and long UTF-8 strings), missing and
 private values in synced code, size retries, and the allocation-free game float getter's
 value/type errors. This synced fixture does not test UI visibility filtering.
+
+The mixed weapon-target regression loads two rules-synced modules, one exporting the batched
+`AllowWeaponTargets` and one only `AllowWeaponTarget`, and checks that every target of every
+batch still reaches the second module:
+
+```bash
+python3 test/wasm_api/check_weapon_targets_mixed.py
+```
 Use `--spring /path/to/spring-headless` to select another engine build.

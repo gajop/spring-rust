@@ -222,6 +222,11 @@ pub struct FunctionModel {
     /// and the old name stays with a legacy function that keeps the old meaning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub import_name: Option<String>,
+    /// Set by a `RUNS_ONCE` annotation: the call has effects beyond its result, so a Wasm call
+    /// whose output buffer was too small keeps the outputs for the guest's retry instead of
+    /// running the call again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub runs_once: bool,
 }
 
 impl FunctionModel {
@@ -506,6 +511,7 @@ pub(crate) fn from_legacy_spec(
             status,
             notes,
             import_name: None,
+            runs_once: false,
         });
     }
 

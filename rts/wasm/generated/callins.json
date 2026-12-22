@@ -251,6 +251,16 @@
     "aggregation": "first"
   },
   {
+    "name": "AllowWeaponTargets",
+    "query": "AllowWeaponTargetsQuery",
+    "result": "AllowWeaponTargetsResult",
+    "environments": [
+      "rules-synced",
+      "gaia-synced"
+    ],
+    "aggregation": "ignore"
+  },
+  {
     "name": "ArchiveCallin",
     "query": "SimpleCallinQuery",
     "result": "ArchiveCallinResult",
@@ -877,6 +887,17 @@
     "flags": [
       "archive-notification"
     ]
+  },
+  {
+    "name": "LoadFrame",
+    "query": "LoadFrameQuery",
+    "result": "BoolCallinResult",
+    "environments": [
+      "rules-unsynced",
+      "gaia-unsynced",
+      "ui"
+    ],
+    "aggregation": "and-false"
   },
   {
     "name": "LoadProgress",

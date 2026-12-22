@@ -3,7 +3,7 @@
 use anyhow::{Context, Result, anyhow};
 use std::{collections::BTreeSet, path::Path};
 
-use crate::model::{ApiModel, LoweringStatus};
+use crate::model::{ApiModel, Environment, LoweringStatus};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -11,8 +11,25 @@ pub enum Kind {
     Exclude,
     SyncedOnly,
     UnsyncedOnly,
+    /// Not in the menu or the intro, which run without a world.
+    InGameOnly,
     /// Import the function under another Wasm name, given in place of the reason.
     ImportName,
+    /// The call has effects beyond its result: a Wasm guest's retry with a larger output buffer
+    /// gets the first run's outputs.
+    RunsOnce,
+}
+
+impl Kind {
+    /// Where a function is offered, how it is lowered or named, or how often it runs. A function
+    /// may have one annotation of each sort.
+    const fn sort(self) -> u8 {
+        match self {
+            Self::SyncedOnly | Self::UnsyncedOnly | Self::InGameOnly => 1,
+            Self::RunsOnce => 2,
+            Self::Manual | Self::Exclude | Self::ImportName => 0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,7 +55,7 @@ pub fn parse(path: &Path) -> Result<Vec<Annotation>> {
         }
         let (kind, body) = line.split_once('(').ok_or_else(|| {
             anyhow!(
-                "{}:{}: expected MANUAL(...), EXCLUDE(...), SYNCED_ONLY(...), UNSYNCED_ONLY(...) or IMPORT_NAME(...)",
+                "{}:{}: expected MANUAL(...), EXCLUDE(...), SYNCED_ONLY(...), UNSYNCED_ONLY(...), IN_GAME_ONLY(...), IMPORT_NAME(...) or RUNS_ONCE(...)",
                 path.display(),
                 line_number + 1
             )
@@ -61,7 +78,9 @@ pub fn parse(path: &Path) -> Result<Vec<Annotation>> {
             "EXCLUDE" => Kind::Exclude,
             "SYNCED_ONLY" => Kind::SyncedOnly,
             "UNSYNCED_ONLY" => Kind::UnsyncedOnly,
+            "IN_GAME_ONLY" => Kind::InGameOnly,
             "IMPORT_NAME" => Kind::ImportName,
+            "RUNS_ONCE" => Kind::RunsOnce,
             _ => {
                 return Err(anyhow!(
                     "{}:{}: unknown annotation {kind}",
@@ -89,7 +108,11 @@ pub fn apply(model: &mut ApiModel, annotations: &[Annotation]) -> Result<Vec<(St
     let mut excluded = Vec::new();
     let mut seen = BTreeSet::new();
     for annotation in annotations {
-        let identity = (annotation.module.as_str(), annotation.function.as_str());
+        let identity = (
+            annotation.kind.sort(),
+            annotation.module.as_str(),
+            annotation.function.as_str(),
+        );
         if !seen.insert(identity) {
             return Err(anyhow!(
                 "duplicate Wasm annotation for {}::{}",
@@ -138,6 +161,12 @@ pub fn apply(model: &mut ApiModel, annotations: &[Annotation]) -> Result<Vec<(St
                     .retain(|environment| !environment.is_synced());
                 function.notes.push(annotation.reason.clone());
             }
+            Kind::InGameOnly => {
+                function.environments.retain(|environment| {
+                    !matches!(environment, Environment::Menu | Environment::Intro)
+                });
+                function.notes.push(annotation.reason.clone());
+            }
             Kind::ImportName => {
                 let name = &annotation.reason;
                 if !name
@@ -151,6 +180,10 @@ pub fn apply(model: &mut ApiModel, annotations: &[Annotation]) -> Result<Vec<(St
                     ));
                 }
                 function.import_name = Some(name.clone());
+            }
+            Kind::RunsOnce => {
+                function.runs_once = true;
+                function.notes.push(annotation.reason.clone());
             }
         }
     }
@@ -212,6 +245,7 @@ mod tests {
                     status: LoweringStatus::Automatic,
                     notes: Vec::new(),
                     import_name: None,
+                    runs_once: false,
                 }],
                 records: Vec::new(),
                 enums: Vec::new(),
@@ -265,6 +299,56 @@ mod tests {
         }];
         let error = apply(&mut model, &annotations).unwrap_err();
         assert!(error.to_string().contains("unknown function"));
+    }
+
+    #[test]
+    fn in_game_only_joins_manual_and_drops_the_menu_and_intro() {
+        let mut model = model_with_function();
+        model.modules[0].functions[0].environments = Environment::ALL.into_iter().collect();
+        let annotation = |kind| Annotation {
+            kind,
+            module: "synthetic".to_string(),
+            function: "Call".to_string(),
+            reason: "test".to_string(),
+        };
+        apply(
+            &mut model,
+            &[annotation(Kind::Manual), annotation(Kind::InGameOnly)],
+        )
+        .unwrap();
+        let function = &model.modules[0].functions[0];
+        assert_eq!(function.status, LoweringStatus::Manual);
+        assert!(!function.environments.contains(&Environment::Menu));
+        assert!(!function.environments.contains(&Environment::Intro));
+        assert_eq!(function.environments.len(), Environment::ALL.len() - 2);
+
+        // two limits on one function would hide each other
+        let limits = [annotation(Kind::UnsyncedOnly), annotation(Kind::InGameOnly)];
+        assert!(apply(&mut model_with_function(), &limits).is_err());
+    }
+
+    #[test]
+    fn runs_once_joins_the_other_sorts() {
+        let annotation = |kind| Annotation {
+            kind,
+            module: "synthetic".to_string(),
+            function: "Call".to_string(),
+            reason: "test".to_string(),
+        };
+        let mut model = model_with_function();
+        apply(
+            &mut model,
+            &[
+                annotation(Kind::UnsyncedOnly),
+                annotation(Kind::RunsOnce),
+                annotation(Kind::Manual),
+            ],
+        )
+        .unwrap();
+        assert!(model.modules[0].functions[0].runs_once);
+        assert!(!model_with_function().modules[0].functions[0].runs_once);
+        let twice = [annotation(Kind::RunsOnce), annotation(Kind::RunsOnce)];
+        assert!(apply(&mut model_with_function(), &twice).is_err());
     }
 
     #[test]

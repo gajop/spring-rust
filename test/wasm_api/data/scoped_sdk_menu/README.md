@@ -26,6 +26,8 @@ callin, owned query results and shutdown. Its build declares fixed memory,
 as required for synced Core-Wasm guests. Menu reloads recreate the
 module; a config counter verifies three actual activations across those loads.
 The start script is read from menu VFS mode `e` and must be nonempty.
+Each module start reads `WasmMenu/definition.lua` through VFS `ReadLuaTable`; the runner
+requires the definition and its include to log once per read on both transports.
 
 `DrawScreenPost` saves `write/scoped-sdk-menu.png`. The runner rejects a missing
 or blank panel/title, compares native/Wasm pixel hashes, checks logs and saved

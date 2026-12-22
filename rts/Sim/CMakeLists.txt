@@ -132,6 +132,7 @@ add_library(engineSim STATIC
 		"${CMAKE_CURRENT_SOURCE_DIR}/Units/Scripts/UnitScriptEngine.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Units/Scripts/UnitScriptFactory.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Units/Unit.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/Units/UnitChangeLog.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Units/UnitDef.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Units/UnitDefHandler.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Units/UnitHandler.cpp"
@@ -167,6 +168,11 @@ target_link_libraries(engineSim SDL2::SDL2 Tracy::TracyClient nowide::nowide fmt
 
 if(ENABLE_STREFLOP)
 	target_link_libraries(engineSim streflop)
+endif()
+
+# the dense unit planes (Units/DenseUnitState.h), only with the option
+if(RECOIL_DENSE_UNIT_STATE)
+	target_sources(engineSim PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Units/DenseUnitState.cpp")
 endif()
 
 if( CMAKE_COMPILER_IS_GNUCXX)

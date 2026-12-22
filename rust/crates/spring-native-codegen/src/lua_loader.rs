@@ -252,6 +252,12 @@ impl LuaLoaderMatrix {
         visibility_sensitive: bool,
     ) -> BTreeSet<Environment> {
         let mut result = self.environments_for_module(header, module, function);
+        // The menu reads the game frame too: a menu that keeps a game behind it
+        // (`GAME\BehindMenu`) learns when that game runs and is drawn. Without a running game
+        // the call answers "not ready" (GameReady), so the menu may ask at any time.
+        if module == "game" && function == "GetGameFrame" {
+            result.insert(Environment::Menu);
+        }
 
         if mutating {
             result.retain(|environment| environment.is_synced());
@@ -293,6 +299,15 @@ impl LuaLoaderMatrix {
         // under object_rendering and has the same client-side scope.
         if module == "object_rendering" {
             return unsynced_and_ui();
+        }
+
+        // Loading state and stages: reported by the in-game unsynced modules and the
+        // UI, and read by the Intro that draws the loading screen. No Lua loader
+        // registers it; it has no LuaIntro counterpart.
+        if module == "loading" {
+            let mut environments = unsynced_and_ui();
+            environments.insert(Environment::Intro);
+            return environments;
         }
 
         // RmlUi is available to the in-game unsynced/UI path and to the

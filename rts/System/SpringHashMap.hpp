@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
+#include <type_traits>
 #include <utility>
 
 #define DCHECK_EQ_F(a, b)
@@ -333,6 +334,33 @@ public:
 		}
 	}
 
+	// The key's hash: the same in every map of this type, so a caller asking many maps for one
+	// key hashes it once and passes it to the *_hashed calls below.
+	using KeyHash = decltype(std::declval<const HashT&>()(std::declval<const KeyT&>()));
+	KeyHash key_hash(const KeyT& k) const { return _hasher(k); }
+	// key_hash without a map, for a stateless hasher
+	static KeyHash key_hash_of(const KeyT& k) requires std::is_empty_v<HashT> { return HashT{}(k); }
+
+	// try_get with the key's hash given (key_hash)
+	const ValueT* try_get_hashed(const KeyT& k, KeyHash hash_value) const
+	{
+		auto bucket = find_filled_bucket(k, hash_value);
+		if (bucket != (size_t)-1) {
+			return &_pairs[bucket].second;
+		} else {
+			return nullptr;
+		}
+	}
+
+	// Start loading the bucket a probe for this hash begins at.
+	void prefetch_hashed(KeyHash hash_value) const
+	{
+		if (_num_buckets == 0)
+			return;
+		__builtin_prefetch(&_states[hash_value & _mask]);
+		__builtin_prefetch(&_pairs[hash_value & _mask]);
+	}
+
 	// Convenience function.
 	const ValueT get_or_return_default(const KeyT& k) const
 	{
@@ -430,11 +458,14 @@ public:
 	}
 
 	// Like std::map<KeyT,ValueT>::operator[].
-	ValueT& operator[](const KeyT& key)
+	ValueT& operator[](const KeyT& key) { return subscript_hashed(key, _hasher(key)); }
+
+	// operator[] with the key's hash given (key_hash)
+	ValueT& subscript_hashed(const KeyT& key, KeyHash hash_value)
 	{
 		check_expand_need();
 
-		auto bucket = find_or_allocate(key);
+		auto bucket = find_or_allocate(key, hash_value);
 
 		/* Check if inserting a new value rather than overwriting an old entry */
 		if (_states[bucket] != State::FILLED) {
@@ -545,11 +576,12 @@ private:
 	}
 
 	// Find the bucket with this key, or return nullptr
-	size_t find_filled_bucket(const KeyT& key) const
+	size_t find_filled_bucket(const KeyT& key) const { return find_filled_bucket(key, _hasher(key)); }
+
+	size_t find_filled_bucket(const KeyT& key, KeyHash hash_value) const
 	{
 		if (empty()) { return (size_t)-1; } // Optimization
 
-		auto hash_value = _hasher(key);
 		for (int offset=0; offset<=_max_probe_length; ++offset) {
 			auto bucket = (hash_value + offset) & _mask;
 			if (_states[bucket] == State::FILLED && _comp(_pairs[bucket].first, key)) {
@@ -564,9 +596,10 @@ private:
 
 	// Find the bucket with this key, or return a good empty bucket to place the key in.
 	// In the latter case, the bucket is expected to be filled.
-	size_t find_or_allocate(const KeyT& key)
+	size_t find_or_allocate(const KeyT& key) { return find_or_allocate(key, _hasher(key)); }
+
+	size_t find_or_allocate(const KeyT& key, KeyHash hash_value)
 	{
-		auto hash_value = _hasher(key);
 		size_t hole = (size_t)-1;
 		int offset=0;
 		for (; offset<=_max_probe_length; ++offset) {

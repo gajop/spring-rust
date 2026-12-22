@@ -46,6 +46,8 @@ wasm_trap_t* Core_weapon_defs_get_weapon_def_count(void* environment, wasmtime_c
         return Trap("GetWeaponDefCount generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWeaponDefCount");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_weapon_defs_get_weapon_def_damage(void* environment, wasmtime_
         return Trap("GetWeaponDefDamage generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWeaponDefDamage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_weapon_defs_get_weapon_def_projectile_params(void* environment
         return Trap("GetWeaponDefProjectileParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWeaponDefProjectileParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -145,6 +151,8 @@ wasm_trap_t* Core_weapon_defs_get_weapon_def_range(void* environment, wasmtime_c
         return Trap("GetWeaponDefRange generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWeaponDefRange");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -171,6 +179,8 @@ wasm_trap_t* Core_weapon_defs_valid_weapon_def_id(void* environment, wasmtime_ca
         return Trap("ValidWeaponDefID generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ValidWeaponDefID");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

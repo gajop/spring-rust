@@ -209,7 +209,12 @@ const std::string& Get()
 
 const std::string& GetSync()
 {
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// dense unit state (Sim/Units/DenseUnitState.h): not proven to play in sync with other builds
+	static const std::string sync = std::string(SPRING_VERSION_ENGINE) + " dense-unit-state";
+#else
 	static const std::string sync = SPRING_VERSION_ENGINE;
+#endif
 	return sync;
 }
 

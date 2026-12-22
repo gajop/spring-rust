@@ -4,4 +4,7 @@
 
 // Engine-owned graphics handles can outlive their modules. Release them while
 // the GL context is current, rather than during static C++ destruction.
-void CleanupNativeGfxResources();
+// `keepMenuResources`: what the menu's module made stays, with the same names. It lives
+// on across SpringApp::Reload and goes on drawing with them.
+void CleanupNativeGfxResources(bool keepMenuResources);
+void CleanupNativeObjectMaterials();

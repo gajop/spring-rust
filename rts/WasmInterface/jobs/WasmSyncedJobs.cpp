@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "WasmSyncedJobs.h"
+#include "WasmJobThreads.h"
 
 #include <algorithm>
 #include <array>
@@ -115,6 +116,7 @@ struct WasmSyncedJobs::State {
 	};
 	struct ActiveBucket {
 		std::vector<std::shared_ptr<Batch>> batches;
+		std::vector<std::shared_ptr<WasmJobThreads::Group>> own;
 #if defined(THREADPOOL)
 		using Work = std::function<void(int)>;
 		std::vector<std::shared_ptr<ForBackgroundTaskGroup<Work>>> background;
@@ -141,6 +143,9 @@ struct WasmSyncedJobs::State {
 
 	static void WaitBucket(ActiveBucket& bucket)
 	{
+		for (auto& group: bucket.own)
+			group->Wait();
+		bucket.own.clear();
 #if defined(THREADPOOL)
 		for (auto& group: bucket.background)
 			wait_for_mt_background(group);
@@ -154,7 +159,8 @@ struct WasmSyncedJobs::State {
 		for (auto& [_, bucket]: activeByFrame)
 			WaitBucket(bucket);
 	}
-	void Seal();
+	void End(Workers workers);
+	void Seal(Workers workers = Workers::Pool);
 };
 
 WasmSyncedJobs::WasmSyncedJobs(Mode mode): state(std::make_unique<State>(mode))
@@ -277,7 +283,7 @@ void WasmSyncedJobs::FailBatch(std::exception_ptr failure)
 WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 	std::shared_ptr<const WasmJobProgram> program, std::string exportName,
 	std::vector<WasmJobBatchInput> inputs, std::vector<WasmJobResult>& results, WasmJobInstanceMode instanceMode,
-	std::optional<std::span<std::uint8_t>> destination) try
+	std::optional<std::span<std::uint8_t>> destination, Workers workers) try
 {
 	if (!Accepting() || state->frame < 0)
 		return BatchStatus::InvalidState;
@@ -332,7 +338,7 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 		ZoneTextF("frame=%d jobs=" _STPF_ " input=" _STPF_ " output-reserved=" _STPF_ " threads=%d export=%s",
 			state->frame, inputs.size(), inputBytes, outputBytes, ThreadPool::GetNumThreads(), exportName.c_str());
 	const auto batchStart = JobClock::Clock::now();
-	for_mt(0, inputs.size(), 1, [&](int index) {
+	const auto runJob = [&](int index) {
 		ZoneScopedN("Wasm::Jobs::BatchWorker");
 		ZoneValue(index);
 		try {
@@ -344,8 +350,13 @@ WasmSyncedJobs::BatchStatus WasmSyncedJobs::RunBatch(void* owner,
 		} catch (...) {
 			exceptions[index] = std::current_exception();
 		}
-	});
-	if (Timing().on) {
+	};
+	if (workers == Workers::Own)
+		WasmJobThreads::Start(int(inputs.size()), runJob)->Wait();
+	else
+		for_mt(0, inputs.size(), 1, [&](int index) { runJob(index); });
+	// the simulation thread's clock: a module that is not synced may run a batch beside it
+	if (Timing().on && state->mode == Mode::Synced) {
 		Timing().batchNs += JobClock::Ns(batchStart, JobClock::Clock::now());
 		Timing().batches++;
 	}
@@ -370,11 +381,11 @@ std::vector<WasmSyncedJobs::Delivery> WasmSyncedJobs::BeginUpdate()
 	return BeginFrame(state->frame);
 }
 
-void WasmSyncedJobs::EndUpdate()
+void WasmSyncedJobs::EndUpdate(Workers workers)
 {
 	if (state->mode != Mode::Update)
 		throw std::logic_error("A synced job queue cannot be sealed by an unsynced Update");
-	EndFrame();
+	state->End(workers);
 	if (state->frame == std::numeric_limits<int>::max())
 		throw std::overflow_error("Wasm job update sequence exhausted");
 	++state->frame;
@@ -386,13 +397,18 @@ void WasmSyncedJobs::EndUpdate()
 
 void WasmSyncedJobs::EndFrame()
 {
-	if (state->runningBatch)
+	state->End(Workers::Pool);
+}
+
+void WasmSyncedJobs::State::End(Workers workers)
+{
+	if (runningBatch)
 		throw std::logic_error("Cannot seal Wasm jobs during a synchronous batch");
-	if (state->batchFailure) std::rethrow_exception(state->batchFailure);
-	state->accepting = false;
-	if (!state->activeByFrame.empty() && state->activeByFrame.begin()->first <= state->frame)
+	if (batchFailure) std::rethrow_exception(batchFailure);
+	accepting = false;
+	if (!activeByFrame.empty() && activeByFrame.begin()->first <= frame)
 		throw std::logic_error("Prior Wasm job batch was not consumed");
-	state->Seal();
+	Seal(workers);
 }
 
 void WasmSyncedJobs::Flush()
@@ -405,7 +421,7 @@ void WasmSyncedJobs::Flush()
 // Dispatch what is pending as background batches grouped by fixed delivery frame.
 // Results wait only for their own delivery frame's BeginFrame and arrive in global
 // submission order, so when a batch is sealed only moves its work earlier in wall time.
-void WasmSyncedJobs::State::Seal()
+void WasmSyncedJobs::State::Seal(Workers workers)
 {
 	if (pending.empty())
 		return;
@@ -450,8 +466,22 @@ void WasmSyncedJobs::State::Seal()
 				ZoneTextF("status=%u output=" _STPF_ " exception=%d", static_cast<unsigned>(batch->results[index].status),
 					batch->results[index].bytes.size(), int(batch->exceptions[index] != nullptr));
 		};
+		if (workers == Workers::Own) {
+			// The handle's place first: once Start returns, the work is out and only the handle
+			// makes WaitBucket wait for it before the batch goes.
+			bucket.own.emplace_back();
+			try {
+				bucket.own.back() = WasmJobThreads::Start(int(batch->jobs.size()), std::move(work));
+			} catch (...) {
+				bucket.own.pop_back();
+				throw;
+			}
+			continue;
+		}
 #if defined(THREADPOOL)
-		bucket.background.push_back(for_mt_background(0, batch->jobs.size(), 1, std::move(work)));
+		// none when the work already ran here (no workers, or every pooled group held)
+		if (auto group = for_mt_background(0, batch->jobs.size(), 1, std::move(work)))
+			bucket.background.push_back(std::move(group));
 #else
 		for (int i = 0; i < batch->jobs.size(); ++i) work(i);
 #endif

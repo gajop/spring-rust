@@ -114,7 +114,7 @@ public:
 	 *
 	 * Whether the VFS should cache (BufferedArchive) files in memory
 	 */
-	bool vfsCacheArchiveFiles = true;
+	bool vfsCacheArchiveFiles = false;
 
 	/**
 	 * @brief dumpGameStateOnDesync

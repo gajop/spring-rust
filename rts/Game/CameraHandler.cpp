@@ -9,6 +9,7 @@
 #include <cstdarg> // va_start
 
 #include "CameraHandler.h"
+#include "Menu/LuaMenuController.h"
 #include "Game/WorldDrawBounds.h"
 
 #include "Action.h"
@@ -298,7 +299,8 @@ void CCameraHandler::UpdateController(int playerNum, bool fpsMode)
 		}
 	}
 
-	if (!fpsMode)
+	// a game behind the menu sets its own camera: no keys, wheel or screen edges move it
+	if (!fpsMode && !CLuaMenuController::GameBehindMenu())
 		UpdateController(camCon, true, true, fusEdgeMove || winEdgeMove);
 
 	camCon.Update();

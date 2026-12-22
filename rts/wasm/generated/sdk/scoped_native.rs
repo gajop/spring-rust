@@ -19615,7 +19615,7 @@ pub(crate) mod gfx {
         GfxMultiTexGenOptions, GfxObjectShapeOptions, GfxSaveImageOptions,
         GfxTexGenOptions, GfxTextureParams, GfxUnitDrawOptions, GfxVBOAttributeOptions,
         GfxVertexData, IsValidFBOValue, RawBindFBOValue, ReadPixelsValue,
-        TextureInfoValue, TexturePreloadStateValue,
+        ShaderStateValue, StartShaderValue, TextureInfoValue, TexturePreloadStateValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -25905,6 +25905,35 @@ pub(crate) mod gfx {
         }
         Ok(())
     }
+    pub(crate) fn shader_state(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        shader_id: u32,
+        wait: bool,
+    ) -> Result<ShaderStateValue> {
+        let native_shader_id = (shader_id) as _;
+        let native_wait = (wait) as _;
+        let query = sys::GfxShaderStateQuery {
+            shaderID: native_shader_id,
+            wait: native_wait,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .ShaderState
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxShaderStateResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(ShaderStateValue {
+            done: (result.done) as _,
+            linked: (result.linked) as _,
+        })
+    }
     pub(crate) fn shape(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::GfxApi>,
@@ -25964,6 +25993,68 @@ pub(crate) mod gfx {
             check_error(result.error)?;
         }
         Ok(())
+    }
+    pub(crate) fn start_shader(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        definitions: &str,
+        vertex: &str,
+        tcs: &str,
+        tes: &str,
+        geometry: &str,
+        fragment: &str,
+        compute: &str,
+        options: GfxCreateShaderOptions,
+    ) -> Result<StartShaderValue> {
+        let mut inputs = Inputs::default();
+        let storage_definitions = std::ffi::CString::new(definitions)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_definitions = storage_definitions.as_ptr() as _;
+        let storage_vertex = std::ffi::CString::new(vertex)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_vertex = storage_vertex.as_ptr() as _;
+        let storage_tcs = std::ffi::CString::new(tcs)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_tcs = storage_tcs.as_ptr() as _;
+        let storage_tes = std::ffi::CString::new(tes)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_tes = storage_tes.as_ptr() as _;
+        let storage_geometry = std::ffi::CString::new(geometry)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_geometry = storage_geometry.as_ptr() as _;
+        let storage_fragment = std::ffi::CString::new(fragment)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_fragment = storage_fragment.as_ptr() as _;
+        let storage_compute = std::ffi::CString::new(compute)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_compute = storage_compute.as_ptr() as _;
+        let native_options = to_gfx_create_shader_options(&(options), &mut inputs)?;
+        let query = sys::GfxCreateShaderQuery {
+            definitions: native_definitions,
+            vertex: native_vertex,
+            tcs: native_tcs,
+            tes: native_tes,
+            geometry: native_geometry,
+            fragment: native_fragment,
+            compute: native_compute,
+            options: native_options,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .StartShader
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxCreateShaderResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(StartShaderValue {
+            shader_id: (result.shaderID) as _,
+            gl_program_id: (result.glProgramID) as _,
+        })
     }
     pub(crate) fn stencil_func(
         _engine: &crate::Backend<'_>,
@@ -29379,10 +29470,60 @@ pub(crate) mod system_control {
         Float3, GetGameStateValue, GetReplayFilePathValue, GetReplayLengthValue,
         GetReplayRecordingFilePathValue, GetWindowDisplayModeValue,
     };
+    use alloc::vec::Vec;
     use alloc::string::String;
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
     use super::{Inputs, read_string, check_error};
+    pub(crate) fn answer_weapon_targets(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SystemControlApi>,
+        allowed: &[u8],
+        priorities: &[f32],
+    ) -> Result<bool> {
+        let mut inputs = Inputs::default();
+        let native_allowed = {
+            let mut converted: Vec<u8> = Vec::with_capacity((allowed).len());
+            for item in (allowed).iter() {
+                converted.push(*(item) as _);
+            }
+            inputs.slice(converted) as _
+        };
+        let native_priorities = {
+            let mut converted: Vec<f32> = Vec::with_capacity((priorities).len());
+            for item in (priorities).iter() {
+                converted.push(*(item) as _);
+            }
+            inputs.slice(converted) as _
+        };
+        let query = sys::AnswerWeaponTargetsQuery {
+            allowed: native_allowed,
+            allowedCount: (allowed)
+                .len()
+                .try_into()
+                .map_err(|_| ApiError::new(ErrorCode::OutOfBounds as i32))?,
+            priorities: native_priorities,
+            priorityCount: (priorities)
+                .len()
+                .try_into()
+                .map_err(|_| ApiError::new(ErrorCode::OutOfBounds as i32))?,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .AnswerWeaponTargets
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::AnswerWeaponTargetsResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.answered) as _)
+    }
     pub(crate) fn call_as_team<
         E: crate::Environment,
         F: for<'call> FnMut(&mut crate::Spring<'call, E>),
@@ -29453,6 +29594,30 @@ pub(crate) mod system_control {
             check_error(result.error)?;
         }
         Ok((result.success) as _)
+    }
+    pub(crate) fn drop_current_callin(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SystemControlApi>,
+    ) -> Result<bool> {
+        let native_unused = 0 as _;
+        let query = sys::DropCurrentCallinQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DropCurrentCallin
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::DropCurrentCallinResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.dropped) as _)
     }
     pub(crate) fn garbage_collect_ctrl(
         _engine: &crate::Backend<'_>,
@@ -30101,6 +30266,33 @@ pub(crate) mod profiling {
             synced_allocs_k: (result.syncedAllocsK) as _,
         })
     }
+    pub(crate) fn get_profiler_record_calls(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ProfilingApi>,
+        name: &str,
+    ) -> Result<u64> {
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let query = sys::GetProfilerRecordCallsQuery {
+            name: native_name,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetProfilerRecordCalls
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetProfilerRecordCallsResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.calls) as _)
+    }
     pub(crate) fn get_profiler_record_names(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::ProfilingApi>,
@@ -30345,8 +30537,8 @@ pub(crate) mod rml_ui {
         EventGetParameterTypeValue, EventGetPhaseValue, EventGetTargetElementValue,
         EventGetTypeValue, EventIsImmediatePropagatingValue, EventIsInterruptibleValue,
         EventIsPropagatingValue, GetContextValue, RmlDataFieldDef, RmlDataValue,
-        RmlDocumentShowOptions, RmlRegisterEventTypeOptions, Vector2fNewValue,
-        Vector2iNewValue,
+        RmlDocumentShowOptions, RmlFontFaceOptions, RmlRegisterEventTypeOptions,
+        Vector2fNewValue, Vector2iNewValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -35380,6 +35572,35 @@ pub(crate) mod rml_ui {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn load_font_face_with_options(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::RmlUiApi>,
+        file_path: &str,
+        options: RmlFontFaceOptions,
+    ) -> Result<bool> {
+        let mut inputs = Inputs::default();
+        let storage_file_path = std::ffi::CString::new(file_path)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_file_path = storage_file_path.as_ptr() as _;
+        let native_options = to_rml_font_face_options(&(options), &mut inputs)?;
+        let query = sys::RmlLoadFontFaceWithOptionsQuery {
+            filePath: native_file_path,
+            options: native_options,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .LoadFontFaceWithOptions
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::RmlLoadFontFaceResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn regiser_event_type(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::RmlUiApi>,
@@ -35723,6 +35944,25 @@ pub(crate) mod rml_ui {
             hasFocus: value.focus.is_some(),
         })
     }
+    fn to_rml_font_face_options(
+        value: &RmlFontFaceOptions,
+        _inputs: &mut Inputs,
+    ) -> Result<sys::RmlFontFaceOptions> {
+        let native_fallback = value.fallback as _;
+        let native_weight = match &value.weight {
+            Some(value) => *(value) as _,
+            None => unsafe { core::mem::zeroed() }
+        };
+        let native_face_index = value.face_index as _;
+        let native_distance_field = value.distance_field as _;
+        Ok(sys::RmlFontFaceOptions {
+            fallback: native_fallback,
+            weight: native_weight,
+            hasWeight: value.weight.is_some(),
+            faceIndex: native_face_index,
+            distanceField: native_distance_field,
+        })
+    }
     fn to_rml_register_event_type_options(
         value: &RmlRegisterEventTypeOptions,
         _inputs: &mut Inputs,
@@ -35744,7 +35984,7 @@ pub(crate) mod rml_ui {
 pub(crate) mod vfs {
     use crate::types::vfs::{
         AIInfoEntry, ArchiveInfoEntry, DirEntry, FileInfo, GetArchiveChecksumValue,
-        GetFileInfoValue, GetMapSquareTextureInfoValue,
+        GetFileInfoValue, GetMapSquareTextureInfoValue, ReadLuaTableValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -37181,6 +37421,39 @@ pub(crate) mod vfs {
             check_error(result.error)?;
         }
         Ok(unsafe { read_string(result.content, None)? })
+    }
+    pub(crate) fn read_lua_table(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::VFSApi>,
+        path: &str,
+        mode: &str,
+    ) -> Result<ReadLuaTableValue> {
+        let storage_path = std::ffi::CString::new(path)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_path = storage_path.as_ptr() as _;
+        let storage_mode = std::ffi::CString::new(mode)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_mode = storage_mode.as_ptr() as _;
+        let query = sys::ReadLuaTableQuery {
+            path: native_path,
+            mode: native_mode,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .ReadLuaTable
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ReadLuaTableResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(ReadLuaTableValue {
+            json: unsafe { read_string(result.json, None)? },
+            json_length: (result.jsonLength) as _,
+        })
     }
     pub(crate) fn scan_all_dirs(
         _engine: &crate::Backend<'_>,
@@ -45870,6 +46143,35 @@ pub(crate) mod object_rendering {
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
     use super::{Inputs, check_error};
+    pub(crate) fn apply_template(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        object_type: ObjectRenderingObjectType,
+        object_id: i32,
+        template_id: i32,
+    ) -> Result<bool> {
+        let native_object_type = (object_type) as _;
+        let native_object_id = (object_id) as _;
+        let native_template_id = (template_id) as _;
+        let query = sys::ApplyObjectTemplateQuery {
+            objectType: native_object_type,
+            objectID: native_object_id,
+            templateID: native_template_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .ApplyTemplate
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn clear_deferred_material_uniform(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::ObjectRenderingApi>,
@@ -45933,6 +46235,106 @@ pub(crate) mod object_rendering {
         let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let call = table
             .ClearForwardMaterialUniform
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
+    pub(crate) fn create_material(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        material_type: ObjectRenderingMaterialType,
+        material: &ObjectMaterialDescriptor,
+    ) -> Result<i32> {
+        let mut inputs = Inputs::default();
+        let native_material_type = (material_type) as _;
+        let native_material = to_object_material_descriptor(material, &mut inputs)?;
+        let query = sys::CreateObjectMaterialQuery {
+            materialType: native_material_type,
+            material: native_material,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .CreateMaterial
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::CreateObjectMaterialResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.materialHandle) as _)
+    }
+    pub(crate) fn create_template(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        object_type: ObjectRenderingObjectType,
+    ) -> Result<i32> {
+        let native_object_type = (object_type) as _;
+        let query = sys::CreateObjectTemplateQuery {
+            objectType: native_object_type,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .CreateTemplate
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::CreateObjectTemplateResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.templateID) as _)
+    }
+    pub(crate) fn delete_material(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        material_handle: u32,
+    ) -> Result<bool> {
+        let native_material_handle = (material_handle) as _;
+        let query = sys::DeleteObjectMaterialQuery {
+            materialHandle: native_material_handle,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DeleteMaterial
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
+    pub(crate) fn delete_template(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        template_id: i32,
+    ) -> Result<bool> {
+        let native_template_id = (template_id) as _;
+        let query = sys::DeleteObjectTemplateQuery {
+            templateID: native_template_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DeleteTemplate
             .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
         unsafe {
@@ -46210,6 +46612,41 @@ pub(crate) mod object_rendering {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn set_material_handle(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::ObjectRenderingApi>,
+        object_type: ObjectRenderingObjectType,
+        object_id: i32,
+        lod_level: u32,
+        material_type: ObjectRenderingMaterialType,
+        material_handle: u32,
+    ) -> Result<bool> {
+        let native_object_type = (object_type) as _;
+        let native_object_id = (object_id) as _;
+        let native_lod_level = (lod_level) as _;
+        let native_material_type = (material_type) as _;
+        let native_material_handle = (material_handle) as _;
+        let query = sys::SetObjectMaterialHandleQuery {
+            objectType: native_object_type,
+            objectID: native_object_id,
+            lodLevel: native_lod_level,
+            materialType: native_material_type,
+            materialHandle: native_material_handle,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetMaterialHandle
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ObjectRenderingResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn set_material_last_lod(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::ObjectRenderingApi>,
@@ -46357,6 +46794,121 @@ pub(crate) mod object_rendering {
         })
     }
 }
+pub(crate) mod loading {
+    use crate::types::loading::{GetLoadStageValue, GetLoadStateValue};
+    use crate::{Result, ApiError, ErrorCode};
+    use spring_native_sys as sys;
+    use super::check_error;
+    pub(crate) fn get_load_stage(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+        name: &str,
+    ) -> Result<GetLoadStageValue> {
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let query = sys::GetLoadStageQuery {
+            name: native_name,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetLoadStage
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetLoadStageResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetLoadStageValue {
+            known: (result.known) as _,
+            done: (result.done) as _,
+            total: (result.total) as _,
+        })
+    }
+    pub(crate) fn get_load_state(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<GetLoadStateValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetLoadStateQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetLoadState
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetLoadStateResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetLoadStateValue {
+            phase: (result.phase) as _,
+            world_done: (result.worldDone) as _,
+            world_total: (result.worldTotal) as _,
+            elapsed_micros: (result.elapsedMicros) as _,
+        })
+    }
+    pub(crate) fn request_world_draw(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<()> {
+        let native_unused = 0 as _;
+        let query = sys::RequestWorldDrawQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .RequestWorldDraw
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::RequestWorldDrawResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn set_load_stage(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+        name: &str,
+        done: u32,
+        total: u32,
+    ) -> Result<()> {
+        let storage_name = std::ffi::CString::new(name)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_name = storage_name.as_ptr() as _;
+        let native_done = (done) as _;
+        let native_total = (total) as _;
+        let query = sys::SetLoadStageQuery {
+            name: native_name,
+            done: native_done,
+            total: native_total,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetLoadStage
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::SetLoadStageResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
+}
 pub(crate) struct Tables {
     pub(crate) units_query: *const spring_native_sys::UnitsQueryApi,
     pub(crate) units_info: *const spring_native_sys::UnitsInfoApi,
@@ -46414,6 +46966,7 @@ pub(crate) struct Tables {
     pub(crate) unsynced_random: *const spring_native_sys::UnsyncedRandomApi,
     pub(crate) unit_rendering: *const spring_native_sys::UnitRenderingApi,
     pub(crate) object_rendering: *const spring_native_sys::ObjectRenderingApi,
+    pub(crate) loading: *const spring_native_sys::LoadingApi,
 }
 impl Tables {
     /// # Safety
@@ -46591,6 +47144,9 @@ impl Tables {
                 .map_or(core::ptr::null(), |table| table),
             object_rendering: ((Some(interface))
                 .and_then(|table| unsafe { table.objectRendering.as_ref() }))
+                .map_or(core::ptr::null(), |table| table),
+            loading: ((Some(interface))
+                .and_then(|table| unsafe { table.loading.as_ref() }))
                 .map_or(core::ptr::null(), |table| table),
         }
     }

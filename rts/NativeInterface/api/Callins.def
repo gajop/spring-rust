@@ -100,6 +100,7 @@ CALLIN(AllowUnitTransportPosition, AllowUnitTransportPositionQuery, BoolCallinRe
 CALLIN(AllowWeaponInterceptTarget, AllowWeaponInterceptTargetQuery, BoolCallinResult, rules-synced|gaia-synced, and-false, none)
 CALLIN(AllowWeaponTarget, AllowWeaponTargetQuery, AllowWeaponTargetResult, rules-synced|gaia-synced, first, none)
 CALLIN(AllowWeaponTargetCheck, AllowWeaponTargetCheckQuery, IntCallinResult, rules-synced|gaia-synced, first, none)
+CALLIN(AllowWeaponTargets, AllowWeaponTargetsQuery, AllowWeaponTargetsResult, rules-synced|gaia-synced, ignore, none)
 # The native archive pointer is an engine-owned transient object. Wasm gets
 # the lifecycle notification through the safe empty query; archive access must
 # use a future scoped VFS/handle ABI rather than exposing the raw pointer.
@@ -219,6 +220,9 @@ CALLIN(AllowDraw, SimpleCallinQuery, BoolCallinResult, menu, and-false, none)
 # Intro-specific callins, dispatched only to the intro wasm environment.
 CALLIN(DrawLoadScreen, SimpleCallinQuery, SimpleCallinResult, intro, ignore, none)
 CALLIN(LoadProgress, LoadProgressQuery, LoadProgressResult, intro, ignore, none)
+# Loading callin, dispatched every loading frame once the world is built, to each unsynced
+# module until all of them return true (ready).
+CALLIN(LoadFrame, LoadFrameQuery, BoolCallinResult, rules-unsynced|gaia-unsynced|ui, and-false, none)
 # Defs generation callin, dispatched to a standalone wasm environment during
 # game loading.  The module returns a Lua table literal string that replaces
 # gamedata/defs.lua execution.

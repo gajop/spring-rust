@@ -221,6 +221,10 @@ CR_REG_METADATA(CGlobalRendering, (
 	CR_IGNORED(underExternalDebug),
 	CR_IGNORED(forceDWMFlush),
 
+	CR_IGNORED(swapFences),
+	CR_IGNORED(swapFenceNext),
+	CR_IGNORED(offscreenSurface),
+
 	CR_IGNORED(sdlWindow),
 	CR_IGNORED(glContext),
 
@@ -400,7 +404,7 @@ CGlobalRendering::~CGlobalRendering()
 
 void CGlobalRendering::PreKill()
 {
-	CleanupNativeGfxResources();
+	CleanupNativeGfxResources(false);
 	UniformConstants::GetInstance().Kill(); //unsafe to kill in ~CGlobalRendering()
 	RenderBuffer::KillStatic();
 	GL::shapes.Kill();
@@ -640,6 +644,15 @@ void CGlobalRendering::DestroyWindowAndContext() {
 	SetWindowInputGrabbing(false);
 
 	RenderProfile::Reset();
+	#if !defined(HEADLESS)
+	for (auto& fence: swapFences) {
+		if (fence != nullptr)
+			glDeleteSync(static_cast<GLsync>(fence));
+		fence = nullptr;
+	}
+	#endif
+	swapFenceNext = 0;
+	offscreenSurface = -1;
 	SDL_GL_MakeCurrent(sdlWindow, nullptr);
 	SDL_DestroyWindow(sdlWindow);
 
@@ -765,6 +778,24 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 			StampDrawFrame(sdlWindow, drawFrame);
 
 		SDL_GL_SwapWindow(sdlWindow);
+		#if !defined(HEADLESS)
+		if (offscreenSurface < 0) {
+			const char* driver = SDL_GetCurrentVideoDriver();
+			const bool fences = GLAD_GL_ARB_sync || GLAD_GL_VERSION_3_2;
+			offscreenSurface = (fences && driver != nullptr && SDL_strcmp(driver, "offscreen") == 0) ? 1 : 0;
+		}
+		if (offscreenSurface == 1) {
+			// Nothing is presented, so the swap does not wait for the GPU: wait here for the frame
+			// before last, so that at most two are queued (a window's swap does the same).
+			auto& oldest = swapFences[swapFenceNext];
+			if (oldest != nullptr) {
+				glClientWaitSync(static_cast<GLsync>(oldest), GL_SYNC_FLUSH_COMMANDS_BIT, GL_TIMEOUT_IGNORED);
+				glDeleteSync(static_cast<GLsync>(oldest));
+			}
+			oldest = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+			swapFenceNext = (swapFenceNext + 1) % swapFences.size();
+		}
+		#endif
 		GL::CollectTracyGpuZones();
 
 		#ifdef _WIN32

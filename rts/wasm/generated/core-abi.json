@@ -3308,7 +3308,7 @@
       "function": "GetGameFrame",
       "import_module": "spring:game",
       "import_name": "get-game-frame",
-      "environment_mask": 31,
+      "environment_mask": 63,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -5724,7 +5724,7 @@
       "function": "DrawFuncAtUnit",
       "import_module": "spring:gfx",
       "import_name": "draw-func-at-unit",
-      "environment_mask": 122,
+      "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "manual",
@@ -5742,6 +5742,7 @@
       "notes": [
         "one or more fields require a manual lowering",
         "renderer callback requires a reviewed adapter",
+        "draws at a unit: the menu and the intro have none",
         "unsupported Core input field userData"
       ]
     },
@@ -8731,6 +8732,33 @@
     },
     {
       "module": "gfx",
+      "function": "ShaderState",
+      "import_module": "spring:gfx",
+      "import_name": "shader-state",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
       "function": "Shape",
       "import_module": "spring:gfx",
       "import_name": "shape",
@@ -8768,6 +8796,32 @@
         "i32"
       ],
       "signature": "i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
+      "function": "StartShader",
+      "import_module": "spring:gfx",
+      "import_name": "start-shader",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
       "notes": []
     },
     {
@@ -11152,6 +11206,100 @@
       "notes": []
     },
     {
+      "module": "loading",
+      "function": "GetLoadStage",
+      "import_module": "spring:loading",
+      "import_name": "get-load-stage",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 12,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "GetLoadState",
+      "import_module": "spring:loading",
+      "import_name": "get-load-state",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 24,
+          "alignment": 8
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "RequestWorldDraw",
+      "import_module": "spring:loading",
+      "import_name": "request-world-draw",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "SetLoadStage",
+      "import_module": "spring:loading",
+      "import_name": "set-load-stage",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32,i32->i32",
+      "notes": []
+    },
+    {
       "module": "los",
       "function": "GetPositionLosState",
       "import_module": "spring:los",
@@ -12954,6 +13102,28 @@
     },
     {
       "module": "object_rendering",
+      "function": "ApplyTemplate",
+      "import_module": "spring:object-rendering",
+      "import_name": "apply-template",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
       "function": "ClearDeferredMaterialUniform",
       "import_module": "spring:object-rendering",
       "import_name": "clear-deferred-material-uniform",
@@ -12998,6 +13168,89 @@
         "i64"
       ],
       "signature": "i32,i32,i32,i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
+      "function": "CreateMaterial",
+      "import_module": "spring:object-rendering",
+      "import_name": "create-material",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32->i64",
+      "notes": [
+        "list<string> requires adapted Core pointer-table lowering and cannot use the native borrowed-list fast path"
+      ]
+    },
+    {
+      "module": "object_rendering",
+      "function": "CreateTemplate",
+      "import_module": "spring:object-rendering",
+      "import_name": "create-template",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
+      "function": "DeleteMaterial",
+      "import_module": "spring:object-rendering",
+      "import_name": "delete-material",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
+      "function": "DeleteTemplate",
+      "import_module": "spring:object-rendering",
+      "import_name": "delete-template",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
       "notes": []
     },
     {
@@ -13192,6 +13445,30 @@
         "i64"
       ],
       "signature": "i32,i32,i32,i32,i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "object_rendering",
+      "function": "SetMaterialHandle",
+      "import_module": "spring:object-rendering",
+      "import_name": "set-material-handle",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32,i32,i32,i32->i64",
       "notes": []
     },
     {
@@ -13770,6 +14047,34 @@
       ],
       "signature": "i32,i32->i32",
       "notes": []
+    },
+    {
+      "module": "profiling",
+      "function": "GetProfilerRecordCalls",
+      "import_module": "spring:profiling",
+      "import_name": "get-profiler-record-calls",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 8
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "profiler counts are local to this client"
+      ]
     },
     {
       "module": "profiling",
@@ -18723,6 +19028,26 @@
     },
     {
       "module": "rml_ui",
+      "function": "LoadFontFaceWithOptions",
+      "import_module": "spring:rml-ui",
+      "import_name": "load-font-face-with-options",
+      "environment_mask": 58,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "rml_ui",
       "function": "RegiserEventType",
       "import_module": "spring:rml-ui",
       "import_name": "regiser-event-type",
@@ -19935,6 +20260,26 @@
     },
     {
       "module": "system_control",
+      "function": "AnswerWeaponTargets",
+      "import_module": "spring:system-control",
+      "import_name": "answer-weapon-targets",
+      "environment_mask": 127,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "annotated",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "system_control",
       "function": "CallAsTeam",
       "import_module": "spring:system-control",
       "import_name": "call-as-team",
@@ -19977,6 +20322,26 @@
         "i64"
       ],
       "signature": "i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "system_control",
+      "function": "DropCurrentCallin",
+      "import_module": "spring:system-control",
+      "import_name": "drop-current-callin",
+      "environment_mask": 127,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
       "notes": []
     },
     {
@@ -31871,6 +32236,30 @@
     },
     {
       "module": "vfs",
+      "function": "ReadLuaTable",
+      "import_module": "spring:vfs",
+      "import_name": "read-lua-table",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "reads a player's local files and the menu's archive: simulation code must not depend on what differs between machines",
+        "runs a Lua file: its logging and includes happen once a call"
+      ]
+    },
+    {
+      "module": "vfs",
       "function": "ScanAllDirs",
       "import_module": "spring:vfs",
       "import_name": "scan-all-dirs",
@@ -32397,7 +32786,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1229,
-  "manual_count": 210,
+  "automatic_count": 1245,
+  "manual_count": 211,
   "unsupported_count": 17
 }

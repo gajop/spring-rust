@@ -427,6 +427,26 @@ bool CEventHandler::AllowWeaponTarget(
 	return ControlIterateDefTrue(listAllowWeaponTarget, &CEventClient::AllowWeaponTarget, attackerID, targetID, attackerWeaponNum, attackerWeaponDefID, targetPriority);
 }
 
+void CEventHandler::AllowWeaponTargets(
+	unsigned int attackerID,
+	unsigned int attackerWeaponNum,
+	unsigned int attackerWeaponDefID,
+	const int* targetIDs,
+	float* targetPriorities,
+	unsigned char* allowed,
+	size_t count
+) {
+	ZoneScoped;
+	for (size_t i = 0; i < listAllowWeaponTarget.size(); ) {
+		CEventClient* ec = listAllowWeaponTarget[i];
+
+		ec->AllowWeaponTargets(attackerID, attackerWeaponNum, attackerWeaponDefID, targetIDs, targetPriorities, allowed, count);
+
+		// the call-in may remove itself from the list
+		i += (i < listAllowWeaponTarget.size() && ec == listAllowWeaponTarget[i]);
+	}
+}
+
 bool CEventHandler::AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget)
 {
 	ZoneScoped;
@@ -644,6 +664,12 @@ void CEventHandler::CollectGarbage(bool forced)
 {
 	ZoneScoped;
 	ITERATE_EVENTCLIENTLIST(CollectGarbage, forced);
+}
+
+void CEventHandler::CollectSimulationGarbage()
+{
+	ZoneScoped;
+	IterateEventClientList(listCollectGarbage, &CEventClient::CollectSimulationGarbage);
 }
 
 void CEventHandler::DbgTimingInfo(DbgTimingInfoType type, const spring_time start, const spring_time end)

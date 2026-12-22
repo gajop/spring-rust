@@ -46,6 +46,8 @@ wasm_trap_t* Core_vfs_abort_download(void* environment, wasmtime_caller_t* calle
         return Trap("AbortDownload generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AbortDownload");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_vfs_game_output_close(void* environment, wasmtime_caller_t* ca
         return Trap("GameOutputClose generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameOutputClose");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -98,6 +102,8 @@ wasm_trap_t* Core_vfs_get_map_square_texture_info(void* environment, wasmtime_ca
         return Trap("GetMapSquareTextureInfo generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMapSquareTextureInfo");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -146,6 +152,8 @@ wasm_trap_t* Core_vfs_scan_all_dirs(void* environment, wasmtime_caller_t* caller
         return Trap("ScanAllDirs generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ScanAllDirs");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

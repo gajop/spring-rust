@@ -47,12 +47,36 @@ namespace RmlGui
 
 	void Shutdown();
 	void Reload();
+	// A font face for RmlUi text, drawn from distance fields when `distance_field` unless the player's
+	// RmlDistanceFieldText chose one way for every face (FontEngineSelect).
+	bool LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field);
+	/// A match ended: frees what RmlUi read from the game's files, and from the menu's when none of
+	/// its contexts stays, and its geometry, textures and font resources.
 	void ReleaseMatchCaches();
 	void SetMenuActive(bool active);
+	/// SetMenuActive for a game that loads behind the menu, which stays in front: the documents keep
+	/// the presses and drags they have.
+	void SetMenuPhase(bool active);
+	/// Ends every press and drag of the documents that take input over no element (no click, no
+	/// drop), and a pointer capture: the pointer passes to a match while the menu's contexts are
+	/// still the active ones.
+	void EndPointerGestures();
+	/// While a game started behind the menu loads (single-threaded, from the loading screen's
+	/// start to its end, and for each menu frame of the pregame), the menu's documents are the
+	/// ones RmlUi updates, draws and gives input to, without switching the phase the loading
+	/// game's own contexts and assets belong to (SetMenuActive).
+	void SetMenuOverLoadingGame(bool over);
+	bool IsMenuActive();
+	bool IsMenuOverLoadingGame();
+	/// No window event reaches any document while a loading thread runs (CLoadScreen): the thread
+	/// makes the game's contexts and switches the phase. Pointer, keys and text stop before they
+	/// come here (the active controller, CMouseHandler). Called while there is no such thread.
+	void SetInputSuspended(bool suspended);
 	void SetCurrentContextOwner(void* owner, bool menuPhase);
 	void* GetCurrentContextOwner();
 	bool IsCurrentContextMenuPhase();
 	void* GetContextOwner(const Rml::Context* context);
+	/// The VFS modes RmlUi's files are read in now (VFSFileInterface).
 	const char* GetAssetVfsModes();
 
 	Rml::SystemInterface* GetSystemInterface();

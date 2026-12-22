@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1456
+- callouts: 1464
 
 ## Modules
 
@@ -46,10 +46,10 @@
 | `icons` | 6 |
 | `markers` | 6 |
 | `ground_decals` | 31 |
-| `system_control` | 22 |
-| `profiling` | 12 |
-| `rml_ui` | 184 |
-| `vfs` | 60 |
+| `system_control` | 24 |
+| `profiling` | 13 |
+| `rml_ui` | 185 |
+| `vfs` | 61 |
 | `unsynced_read` | 20 |
 | `team_control` | 15 |
 | `unit_control` | 92 |
@@ -63,7 +63,7 @@
 | `synced_random` | 4 |
 | `unsynced_random` | 4 |
 | `unit_rendering` | 25 |
-| `object_rendering` | 12 |
+| `object_rendering` | 15 |
 
 ## `units_query`
 
@@ -1178,8 +1178,10 @@
 
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `AnswerWeaponTargets` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `CallAsTeam` | i32,i32->i64 | x | x | x | x | x | synced-visible | handwritten-reviewed |
 | `ClearWatchDogTimer` | i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
+| `DropCurrentCallin` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GarbageCollectCtrl` | i32,i32,i32,i32,f32,f32,f32,f32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GetGameName` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetGameState` | f32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
@@ -1209,6 +1211,7 @@
 | `GetDrawSeconds` | i32->i64 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GetFrameTimer` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GetLuaMemUsage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
+| `GetProfilerRecordCalls` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GetProfilerRecordNames` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GetProfilerTimeRecord` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
 | `GetRenderProfileFrame` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
@@ -1396,6 +1399,7 @@
 | `GetVersion` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `IsReady` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `LoadFontFace` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
+| `LoadFontFaceWithOptions` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `RegiserEventType` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `RegisterEventType` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `RemoveContext` | i64->i64 |  | x |  | x | x | unsynced-only | fixed |
@@ -1458,6 +1462,7 @@
 | `PackU8` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
 | `ReadFile` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
 | `ReadFileAsString` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-io-borrowed-input-caller-owned-output |
+| `ReadLuaTable` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
 | `ScanAllDirs` | i32->i32 |  |  |  |  | x | unsynced-only | fixed |
 | `SetMapSquareTexture` | i32,i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `SubDirs` | i32,i32,i32->i32 | x | x | x | x | x | synced-visible | dynamic-output-caller-owned |
@@ -1790,6 +1795,8 @@
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `ClearDeferredMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `ClearForwardMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `CreateMaterial` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
+| `DeleteMaterial` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetLOD` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetDeferredMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
 | `SetForwardMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
@@ -1798,5 +1805,6 @@
 | `SetLODLength` | i32,i32,i32,f32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetMaterial` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
 | `SetMaterialDisplayLists` | i32,i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `SetMaterialHandle` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetMaterialLastLOD` | i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetPieceList` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |

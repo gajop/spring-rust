@@ -2,7 +2,12 @@
 
 #include "System/FrameStageProfile.h"
 #include "NativeInterfaceEventClient.h"
+#include "CallinInterest.h"
+#include "WeaponTargetsAnswer.h"
+#include "System/EventHandler.h"
+#include "NativeCallAuthority.h"
 #include "NativeInterfaceSystem.h"
+#include "WasmInterface/core/bindings/WasmCoreColumns.h"
 
 #include <tuple>
 
@@ -22,6 +27,7 @@
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/KeySet.h"
+#include "Game/UI/ModulePointer.h"
 #include "Game/UI/MiniMap.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/FBO.h"
@@ -136,10 +142,8 @@ namespace {
 		if (globalRendering == nullptr)
 			return {x, y};
 
-		return {
-			x - globalRendering->viewPosX,
-			globalRendering->viewSizeY - y - 1,
-		};
+		const auto position = ModulePointer::FromRenderer(x, y, globalRendering->viewPosX, globalRendering->viewSizeY);
+		return {position.x, position.y};
 	}
 
 
@@ -217,15 +221,27 @@ namespace {
 	}
 }
 
-#define INVOKE_NATIVE(Function, Interface, ...) \
+// A native callin, run and given synced authority as NativeCallAuthority says. `SyncedInvocation`:
+// the callin is part of the simulation (it reaches synced Wasm worlds too).
+#define INVOKE_NATIVE_SCOPED(Authority, Function, Interface, ...) \
 	do { \
-		if (SimRenderBridge::IsSimThread() && !GetSynced()) \
+		const NativeCallAuthority::Answer authority = (Authority); \
+		if (!authority.run) \
 			break; \
 		if (m_loggedNativeError && !m_shuttingDown) \
 			break; \
+		const auto nativeCallin = static_cast<std::uint32_t>(m_replayCallin != WasmCoreCallin::Invalid ? \
+			m_replayCallin : CoreCallinOf(spring::frame_stage::NativeCallinName(#Function))); \
+		if (CallinDropped(nativeCallin)) \
+			break; \
 		RECOIL_DETAILED_TRACY_ZONE; \
+		spring::frame_stage::CallinMeasure callinMeasure(authority.syncedAuthority ? \
+			spring::frame_stage::CallinKind::NativeSynced : spring::frame_stage::CallinKind::NativeUnsynced, \
+			nativeCallin); \
+		const callin_interest::Scope interest(&NativeInterfaceEventClient::DropCallin, this, nativeCallin); \
 		ScopedNativeContextOwner ownerScope(*this); \
 		WasmUiVisibility::ConditionalScopedContext uiScope(SimRenderBridge::IsRunning() && IsUiModule()); \
+		recoil::wasm::core::columns::NativeCallerScope columnsCaller(authority.syncedAuthority); \
 		++m_nativeCallDepth; \
 		if (const Error* error = InvokeNative(Function, Interface, __VA_ARGS__)) \
 			HandleNativeCallError(#Function, *error); \
@@ -233,6 +249,40 @@ namespace {
 		if (!m_pendingCusCreates.empty()) \
 			FlushCusCreates(); \
 	} while (false)
+#define INVOKE_NATIVE_FOR(SyncedInvocation, Function, Interface, ...) \
+	INVOKE_NATIVE_SCOPED(NativeCallAuthority::For(AuthorityModule(), AuthorityCall(SyncedInvocation)), \
+		Function, Interface, __VA_ARGS__)
+#define INVOKE_NATIVE_LIFECYCLE(Function, Interface, ...) \
+	INVOKE_NATIVE_SCOPED(NativeCallAuthority::ForLifecycle(AuthorityModule(), AuthorityCall(false)), \
+		Function, Interface, __VA_ARGS__)
+
+bool NativeInterfaceEventClient::DropCallin(void* owner, std::uint32_t callin)
+{
+	auto* client = static_cast<NativeInterfaceEventClient*>(owner);
+	if (client == nullptr || callin == 0 || callin >= recoil::wasm::core::CORE_CALLIN_COUNT)
+		return false;
+	client->m_droppedCallins[callin].store(true, std::memory_order_relaxed);
+	client->m_anyCallinDropped.store(true, std::memory_order_relaxed);
+	// Off the engine's event list where this thread walks it (the list tolerates a client leaving
+	// mid-dispatch); during sim/render overlap, an unsynced module's callin returns at once instead.
+	const auto name = std::string(recoil::wasm::core::CallinName(static_cast<WasmCoreCallin>(callin)));
+	if (!SimRenderBridge::IsRunning() || SimRenderBridge::IsSimThread())
+		eventHandler.RemoveEvent(client, name);
+	// Only unsynced modules are on the deferred (render-thread) subscriber list.
+	if (auto* system = NativeInterfaceSystem::s_instance; system != nullptr && !client->GetSynced())
+		system->RefreshDeferredNativeSubscriber(static_cast<WasmCoreCallin>(callin));
+	return true;
+}
+
+NativeCallAuthority::Module NativeInterfaceEventClient::AuthorityModule() const
+{
+	return {GetSynced(), m_allEnvironments};
+}
+
+NativeCallAuthority::Call NativeInterfaceEventClient::AuthorityCall(bool syncedInvocation)
+{
+	return {syncedInvocation, SimRenderBridge::IsRunning(), SimRenderBridge::IsSimThread()};
+}
 
 NativeInterfaceEventClient::NativeInterfaceEventClient(NativeInterface* nativeInterface,
 	SharedLib* sharedLib, WasmInterfaceSystem* wasmSystem, bool menuModule, bool syncedModule, int order,
@@ -243,6 +293,8 @@ NativeInterfaceEventClient::NativeInterfaceEventClient(NativeInterface* nativeIn
 	, m_wasmSystem(wasmSystem)
 	, m_menuModule(menuModule)
 	, m_nativeScope(nativeScope)
+	// a game module loaded without a scope: every environment's callins (All, or a legacy DLL)
+	, m_allEnvironments(sharedLib != nullptr && nativeScope == nullptr && !menuModule && !syncedModule)
 {
 }
 
@@ -250,10 +302,20 @@ bool NativeInterfaceEventClient::WantsEvent(const std::string& eventName)
 {
 	if (SkipRendererCallin(eventName))
 		return false;
+	if (m_anyCallinDropped.load(std::memory_order_relaxed)) {
+		const auto& callins = recoil::wasm::generated::kCallins;
+		for (std::size_t index = 0; index < std::size(callins); ++index) {
+			if (eventName == callins[index].name && CallinDropped(static_cast<std::uint32_t>(index + 1)))
+				return false;
+		}
+	}
 	// A scoped DLL only participates in the events it implements. Registering
 	// every event would make default answers from unrelated clients take effect.
+	// A module that takes weapon searches whole (AllowWeaponTargets) gets them through the
+	// AllowWeaponTarget event.
 	return m_wasmSystem != nullptr || m_sharedLib == nullptr ||
-		m_sharedLib->FindAddress(eventName.c_str()) != nullptr;
+		m_sharedLib->FindAddress(eventName.c_str()) != nullptr ||
+		(eventName == "AllowWeaponTarget" && m_sharedLib->FindAddress("AllowWeaponTargets") != nullptr);
 }
 
 bool NativeInterfaceEventClient::IsUiModule() const
@@ -266,7 +328,7 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 {
 	const auto invoke = [this, callin, query, ui]<typename Query, typename Result>(
 		void (*function)(NativeInterface*, void*, const Query*, Result*)) {
-		if (function == nullptr)
+		if (function == nullptr || CallinDropped(static_cast<std::uint32_t>(callin)))
 			return;
 		const void* selectedQuery = query;
 		recoil::wasm::core::UiCallinFilter filter;
@@ -281,8 +343,10 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 				return;
 		}
 		Result result{};
-		INVOKE_NATIVE(function, m_nativeInterface, m_moduleData,
+		const WasmCoreCallin replayed = std::exchange(m_replayCallin, callin);
+		INVOKE_NATIVE_FOR(false, function, m_nativeInterface, m_moduleData,
 			static_cast<const Query*>(selectedQuery), &result);
+		m_replayCallin = replayed;
 	};
 
 	// The overlap queue carries the native ABI queries for both transports.
@@ -352,7 +416,7 @@ void NativeInterfaceEventClient::ReplayDeferredCallin(WasmCoreCallin callin, con
 }
 
 bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
-	const void* query, bool synced, void* nativeResult)
+	const void* query, bool synced, void* nativeResult, WasmCoreCallin coveredBy)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 #ifdef HEADLESS
@@ -369,7 +433,7 @@ bool NativeInterfaceEventClient::DispatchWasmCallin(WasmCoreCallin callin,
 		bool coreHandled = false;
 		std::string coreError;
 		if (!m_wasmSystem->DispatchOwnCoreCallin(
-				callin, query, synced, nativeResult, coreHandled, coreError)) {
+				callin, query, synced, nativeResult, coreHandled, coreError, coveredBy)) {
 			if (!coreError.empty()) {
 				LOG_L(L_ERROR, "Core Wasm callin %s failed: %s",
 					std::string(recoil::wasm::core::CallinName(callin)).c_str(),
@@ -446,6 +510,7 @@ void NativeInterfaceEventClient::LoadSymbols() {
 	LOAD_OPTIONAL_SYMBOL(ActivateGame);
 	LOAD_OPTIONAL_SYMBOL(DrawLoadScreen);
 	LOAD_OPTIONAL_SYMBOL(LoadProgress);
+	LOAD_OPTIONAL_SYMBOL(LoadFrame);
 	LOAD_OPTIONAL_SYMBOL(RecvFromSynced);
 	LOAD_SYMBOL(Load);
 	LOAD_SYMBOL(DownloadFailed);
@@ -503,6 +568,7 @@ void NativeInterfaceEventClient::LoadSymbols() {
 	LOAD_SYMBOL(MoveCtrlNotify);
 	LOAD_SYMBOL(AllowWeaponTargetCheck);
 	LOAD_SYMBOL(AllowWeaponTarget);
+	LOAD_SYMBOL(AllowWeaponTargets);
 	LOAD_SYMBOL(AllowWeaponInterceptTarget);
 	LOAD_SYMBOL(UnitPreDamaged);
 	LOAD_SYMBOL(FeaturePreDamaged);
@@ -626,7 +692,7 @@ void NativeInterfaceEventClient::ActivateMenu(const std::string& message)
 		.messageLength = static_cast<uint32_t>(message.size()),
 	};
 	ActivateMenuResult result = {};
-	INVOKE_NATIVE(m_ActivateMenuFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_ActivateMenuFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	if (result.error != nullptr)
 		LOG_L(L_ERROR, "Native menu ActivateMenu failed: %s", result.error->message);
 }
@@ -638,7 +704,7 @@ void NativeInterfaceEventClient::ActivateGame()
 
 	const SimpleCallinQuery query = {};
 	SimpleCallinResult result = {};
-	INVOKE_NATIVE(m_ActivateGameFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_ActivateGameFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	if (result.error != nullptr)
 		LOG_L(L_ERROR, "Native menu ActivateGame failed: %s", result.error->message);
 }
@@ -649,7 +715,20 @@ void NativeInterfaceEventClient::DrawLoadScreen()
 		return;
 	const SimpleCallinQuery query = {};
 	SimpleCallinResult result = {};
-	INVOKE_NATIVE(m_DrawLoadScreenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_DrawLoadScreenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+}
+
+bool NativeInterfaceEventClient::LoadFrame(std::uint32_t frame)
+{
+	const LoadFrameQuery query = {.frame = frame};
+	// A module that does not implement LoadFrame, or has faulted, does not hold loading.
+	bool wasmReady = true;
+	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("LoadFrame"), &query, false, wasmReady);
+	if (m_LoadFrameFuncPtr == nullptr || !m_initialized)
+		return !hasWasmValue || wasmReady;
+	BoolCallinResult result = {.error = nullptr, .value = true};
+	INVOKE_NATIVE_FOR(false, m_LoadFrameFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	return result.value && (!hasWasmValue || wasmReady);
 }
 
 void NativeInterfaceEventClient::LoadProgress(const std::string& message, bool replaceLastLine)
@@ -662,7 +741,7 @@ void NativeInterfaceEventClient::LoadProgress(const std::string& message, bool r
 		.replaceLastLine = static_cast<uint8_t>(replaceLastLine),
 	};
 	LoadProgressResult result = {};
-	INVOKE_NATIVE(m_LoadProgressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_LoadProgressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 }
 
 void NativeInterfaceEventClient::RecvFromSynced(std::string_view message)
@@ -671,7 +750,7 @@ void NativeInterfaceEventClient::RecvFromSynced(std::string_view message)
 		return;
 	const RecvFromSyncedQuery query = {message.data(), static_cast<uint32_t>(message.size())};
 	RecvFromSyncedResult result = {};
-	INVOKE_NATIVE(m_RecvFromSyncedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_RecvFromSyncedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 }
 
 bool NativeInterfaceEventClient::Invoke(uint32_t instanceId, NativeUnitScriptCall call,
@@ -709,7 +788,7 @@ bool NativeInterfaceEventClient::Invoke(uint32_t instanceId, NativeUnitScriptCal
 		.returnCount = 0,
 		.functionFound = 0,
 	};
-	INVOKE_NATIVE(m_CusInvokeFuncPtr, m_nativeInterface, m_moduleData, &query, &nativeResult);
+	INVOKE_NATIVE_FOR(true, m_CusInvokeFuncPtr, m_nativeInterface, m_moduleData, &query, &nativeResult);
 	if (nativeResult.error != nullptr || nativeResult.handled == 0 ||
 		nativeResult.intCount > intValues.size())
 		return false;
@@ -739,7 +818,7 @@ bool NativeInterfaceEventClient::CallNamed(uint32_t instanceId, const char* func
 		.returnCapacity = static_cast<uint32_t>(retValues.size()),
 	};
 	CusNamedResult result = {};
-	INVOKE_NATIVE(m_CusCallNamedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_CusCallNamedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	if (result.error != nullptr || result.handled == 0 || result.returnCount > retValues.size())
 		return false;
 	retCount = result.returnCount;
@@ -753,7 +832,7 @@ void NativeInterfaceEventClient::Detach(uint32_t instanceId)
 		return;
 	const CusDetachQuery query = {.instanceID = instanceId};
 	CusDetachResult result = {};
-	INVOKE_NATIVE(m_CusDetachFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_CusDetachFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	if (result.error != nullptr)
 		LOG_L(L_ERROR, "CUS detach failed: %s", result.error->message);
 }
@@ -801,7 +880,7 @@ void NativeInterfaceEventClient::Tick(uint32_t frame)
 		return;
 	const CusTickQuery query = {.frame = frame};
 	CusTickResult result = {};
-	INVOKE_NATIVE(m_CusTickFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_CusTickFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	if (result.error != nullptr)
 		LOG_L(L_ERROR, "CUS tick failed: %s", result.error->message);
 }
@@ -832,7 +911,7 @@ void* NativeInterfaceEventClient::Initialize(int jobBudget) {
 
 	InitializeNativeModuleResult result = {};
 
-	INVOKE_NATIVE(m_InitializeNativeModuleFuncPtr, m_nativeInterface, &query, &result);
+	INVOKE_NATIVE_LIFECYCLE(m_InitializeNativeModuleFuncPtr, m_nativeInterface, &query, &result);
 
 	if (result.error != nullptr) {
 		LOG_L(L_ERROR, "Failed to initialize native module: %s", result.error->message);
@@ -858,7 +937,7 @@ void NativeInterfaceEventClient::Shutdown() {
 	if (m_ShutdownFuncPtr != nullptr) {
 		ShutdownQuery query = {};
 		ShutdownResult result = {};
-		INVOKE_NATIVE(m_ShutdownFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_LIFECYCLE(m_ShutdownFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		if (result.error != nullptr)
 			LOG_L(L_ERROR, "Native module shutdown failed: %s", result.error->message);
 	}
@@ -907,7 +986,7 @@ void NativeInterfaceEventClient::Load(IArchive* archive) {
 	DispatchWasmCallin(CoreCallinOf("Load"), &query, true);
 	if (m_LoadFuncPtr) {
 		ArchiveCallinResult result = {};
-		INVOKE_NATIVE(m_LoadFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_LoadFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -916,7 +995,7 @@ void NativeInterfaceEventClient::GamePreload() {
 	DispatchWasmCallin(CoreCallinOf("GamePreload"), &query, true);
 	if (m_GamePreloadFuncPtr) {
 		GamePreloadResult result = {};
-		INVOKE_NATIVE(m_GamePreloadFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_GamePreloadFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -925,7 +1004,7 @@ void NativeInterfaceEventClient::GameStart() {
 	DispatchWasmCallin(CoreCallinOf("GameStart"), &query, true);
 	if (m_GameStartFuncPtr) {
 		GameStartResult result = {};
-		INVOKE_NATIVE(m_GameStartFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_GameStartFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -937,7 +1016,7 @@ void NativeInterfaceEventClient::GameOver(const std::vector<unsigned char>& winn
 	DispatchWasmCallin(CoreCallinOf("GameOver"), &query, true);
 	if (m_GameOverFuncPtr) {
 		GameOverEventResult result = {};
-		INVOKE_NATIVE(m_GameOverFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_GameOverFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -956,7 +1035,7 @@ void NativeInterfaceEventClient::GameFrame(int gameFrame) {
 		const auto nativeToken = spring::benchmark_callins::Begin(
 			"native", spring::benchmark_callins::GameFrameTestName());
 		GameFrameResult result = {};
-		INVOKE_NATIVE(m_GameFrameFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_GameFrameFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		spring::benchmark_callins::End(nativeToken);
 	}
 	spring::benchmark_callins::End(nativeToken);
@@ -967,13 +1046,24 @@ void NativeInterfaceEventClient::GameFramePost(int gameFrame) {
 	DispatchWasmCallin(CoreCallinOf("GameFramePost"), &query, true);
 	if (m_GameFramePostFuncPtr) {
 		GameFramePostResult result = {};
-		INVOKE_NATIVE(m_GameFramePostFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_GameFramePostFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
 void NativeInterfaceEventClient::Update() {
+	float deltaSeconds = 0.0f;
+	// A loading game has no frame clock yet; the menu in front of it keeps its own.
+	if (game != nullptr && game->IsDoneLoading()) {
+		deltaSeconds = game->updateDeltaSeconds;
+		m_lastUpdate = spring_notime;
+	} else {
+		const spring_time now = spring_gettime();
+		if (m_lastUpdate.isTime())
+			deltaSeconds = (now - m_lastUpdate).toSecsf();
+		m_lastUpdate = now;
+	}
 	UpdateQuery query = {
-		.deltaSeconds = (game != nullptr) ? game->updateDeltaSeconds : 0.0f,
+		.deltaSeconds = deltaSeconds,
 	};
 	const auto wasmToken = spring::benchmark_callins::Begin("wasm", "callin_update");
 	DispatchWasmCallin(CoreCallinOf("Update"), &query, false);
@@ -981,7 +1071,7 @@ void NativeInterfaceEventClient::Update() {
 	if (m_UpdateFuncPtr) {
 		const auto nativeToken = spring::benchmark_callins::Begin("native", "callin_update");
 		UpdateResult result = {};
-		INVOKE_NATIVE(m_UpdateFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_UpdateFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		spring::benchmark_callins::End(nativeToken);
 	}
 }
@@ -994,7 +1084,7 @@ void NativeInterfaceEventClient::DrawScreen() {
 	DispatchWasmCallin(CoreCallinOf("DrawScreen"), &query, false);
 	if (m_DrawScreenFuncPtr) {
 		DrawScreenResult result = {};
-		INVOKE_NATIVE(m_DrawScreenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DrawScreenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1012,7 +1102,7 @@ void NativeInterfaceEventClient::DrawScreen() {
 			const auto nativeToken = spring::benchmark_callins::Begin(              \
 				"native", spring::benchmark_callins::EventTestName(#EventName));      \
 			SimpleCallinResult result = {};                                         \
-			INVOKE_NATIVE(m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
+			INVOKE_NATIVE_FOR(false, m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
 			spring::benchmark_callins::End(nativeToken);                            \
 		}                                                                          \
 	}
@@ -1039,7 +1129,7 @@ void NativeInterfaceEventClient::DrawGenesis() {
 		const auto nativeToken = spring::benchmark_callins::Begin(
 			"native", spring::benchmark_callins::EventTestName("DrawGenesis"));
 		SimpleCallinResult result = {};
-		INVOKE_NATIVE(m_DrawGenesisFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DrawGenesisFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		spring::benchmark_callins::End(nativeToken);
 		if (nativeMayBind) {
 			const GLint nativeFbo = FBO::GetCurrentBoundFBO();
@@ -1078,7 +1168,7 @@ DISPATCH_SIMPLE_CALLIN(DrawShadowFeaturesLua)
 		DispatchWasmCallin(CoreCallinOf(#EventName), &query, false);                              \
 		if (m_##EventName##FuncPtr) {                                               \
 			DrawScreenResult result = {};                                              \
-			INVOKE_NATIVE(m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result);  \
+			INVOKE_NATIVE_FOR(false, m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result);  \
 		}                                                                            \
 	}
 
@@ -1096,7 +1186,7 @@ DISPATCH_SCREEN_CALLIN(DrawScreenPost)
 		DispatchWasmCallin(CoreCallinOf(#EventName), &query, false);                              \
 		if (m_##EventName##FuncPtr) {                                               \
 			SimpleCallinResult result = {};                                            \
-			INVOKE_NATIVE(m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result);  \
+			INVOKE_NATIVE_FOR(false, m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result);  \
 		}                                                                            \
 	}
 
@@ -1120,7 +1210,7 @@ bool NativeInterfaceEventClient::DrawUnitByID(int id) {
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_DrawUnitFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_DrawUnitFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -1139,7 +1229,7 @@ bool NativeInterfaceEventClient::DrawFeatureByID(int id) {
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_DrawFeatureFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_DrawFeatureFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -1159,7 +1249,7 @@ bool NativeInterfaceEventClient::DrawShieldByID(int unitId, int weaponId) {
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_DrawShieldFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_DrawShieldFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -1178,7 +1268,7 @@ bool NativeInterfaceEventClient::DrawProjectileByID(int id) {
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_DrawProjectileFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_DrawProjectileFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -1193,7 +1283,7 @@ bool NativeInterfaceEventClient::DrawMaterial(const LuaMaterial* material) {
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_DrawMaterialFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_DrawMaterialFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -1207,7 +1297,7 @@ void NativeInterfaceEventClient::DrawWorldPreParticles(bool drawAboveWater, bool
 	DispatchWasmCallin(CoreCallinOf("DrawWorldPreParticles"), &query, false);
 	if (m_DrawWorldPreParticlesFuncPtr) {
 		DrawWorldPreParticlesResult result = {};
-		INVOKE_NATIVE(m_DrawWorldPreParticlesFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DrawWorldPreParticlesFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1224,7 +1314,7 @@ void NativeInterfaceEventClient::DrawBuildSquare(int unitDefID, int x, int z, in
 	DispatchWasmCallin(CoreCallinOf("DrawBuildSquare"), &query, false);
 	if (m_DrawBuildSquareFuncPtr) {
 		DrawBuildSquareResult result = {};
-		INVOKE_NATIVE(m_DrawBuildSquareFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DrawBuildSquareFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1238,7 +1328,7 @@ void NativeInterfaceEventClient::DrawBuildSquare(int unitDefID, int x, int z, in
 		DispatchWasmCallin(CoreCallinOf(#EventName), &query, false);                           \
 		if (m_##EventName##FuncPtr) {                                             \
 			DrawObjectsLuaResult result = {};                                        \
-			INVOKE_NATIVE(m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
+			INVOKE_NATIVE_FOR(false, m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
 		}                                                                          \
 	}
 
@@ -1256,7 +1346,7 @@ DISPATCH_DRAW_OBJECTS_LUA(DrawOpaqueFeaturesLua)
 		DispatchWasmCallin(CoreCallinOf(#EventName), &query, false);                           \
 		if (m_##EventName##FuncPtr) {                                             \
 			DrawAlphaObjectsLuaResult result = {};                                   \
-			INVOKE_NATIVE(m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
+			INVOKE_NATIVE_FOR(false, m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
 		}                                                                          \
 	}
 
@@ -1273,7 +1363,7 @@ void NativeInterfaceEventClient::GamePaused(int playerID, bool paused) {
 	DispatchWasmCallin(CoreCallinOf("GamePaused"), &query, true);
 	if (m_GamePausedFuncPtr) {
 		GamePausedResult result = {};
-		INVOKE_NATIVE(m_GamePausedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_GamePausedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1285,7 +1375,7 @@ void NativeInterfaceEventClient::GameID(const unsigned char* gameID, unsigned in
 	DispatchWasmCallin(CoreCallinOf("GameID"), &query, true);
 	if (m_GameIDFuncPtr) {
 		GameIDResult result = {};
-		INVOKE_NATIVE(m_GameIDFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_GameIDFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1294,7 +1384,7 @@ void NativeInterfaceEventClient::TeamDied(int teamID) {
 	DispatchWasmCallin(CoreCallinOf("TeamDied"), &query, true);
 	if (m_TeamDiedFuncPtr) {
 		TeamDiedResult result = {};
-		INVOKE_NATIVE(m_TeamDiedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_TeamDiedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1303,7 +1393,7 @@ void NativeInterfaceEventClient::TeamChanged(int teamID) {
 	DispatchWasmCallin(CoreCallinOf("TeamChanged"), &query, true);
 	if (m_TeamChangedFuncPtr) {
 		TeamChangedResult result = {};
-		INVOKE_NATIVE(m_TeamChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_TeamChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1312,7 +1402,7 @@ void NativeInterfaceEventClient::PlayerChanged(int playerID) {
 	DispatchWasmCallin(CoreCallinOf("PlayerChanged"), &query, false);
 	if (m_PlayerChangedFuncPtr) {
 		PlayerChangedResult result = {};
-		INVOKE_NATIVE(m_PlayerChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_PlayerChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1321,7 +1411,7 @@ void NativeInterfaceEventClient::PlayerAdded(int playerID) {
 	DispatchWasmCallin(CoreCallinOf("PlayerAdded"), &query, false);
 	if (m_PlayerAddedFuncPtr) {
 		PlayerAddedResult result = {};
-		INVOKE_NATIVE(m_PlayerAddedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_PlayerAddedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1333,7 +1423,7 @@ void NativeInterfaceEventClient::PlayerRemoved(int playerID, int reason) {
 	DispatchWasmCallin(CoreCallinOf("PlayerRemoved"), &query, false);
 	if (m_PlayerRemovedFuncPtr) {
 		PlayerRemovedResult result = {};
-		INVOKE_NATIVE(m_PlayerRemovedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_PlayerRemovedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1350,7 +1440,7 @@ void NativeInterfaceEventClient::UnitCreated(const CUnit* unit, const CUnit* bui
 	if (m_UnitCreatedFuncPtr) {
 		const auto nativeToken = spring::benchmark_callins::Begin("native", "callin_unitcreated");
 		UnitCreatedResult result = {};
-		INVOKE_NATIVE(m_UnitCreatedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitCreatedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		spring::benchmark_callins::End(nativeToken);
 	}
 }
@@ -1364,7 +1454,7 @@ void NativeInterfaceEventClient::UnitFinished(const CUnit* unit) {
 	DispatchWasmCallin(CoreCallinOf("UnitFinished"), &query, true);
 	if (m_UnitFinishedFuncPtr) {
 		UnitFinishedResult result = {};
-		INVOKE_NATIVE(m_UnitFinishedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitFinishedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1377,7 +1467,7 @@ void NativeInterfaceEventClient::UnitReverseBuilt(const CUnit* unit) {
 	DispatchWasmCallin(CoreCallinOf("UnitReverseBuilt"), &query, true);
 	if (m_UnitReverseBuiltFuncPtr) {
 		UnitReverseBuiltResult result = {};
-		INVOKE_NATIVE(m_UnitReverseBuiltFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitReverseBuiltFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1393,7 +1483,7 @@ void NativeInterfaceEventClient::UnitConstructionDecayed(const CUnit* unit, floa
 	DispatchWasmCallin(CoreCallinOf("UnitConstructionDecayed"), &query, true);
 	if (m_UnitConstructionDecayedFuncPtr) {
 		UnitConstructionDecayedResult result = {};
-		INVOKE_NATIVE(m_UnitConstructionDecayedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitConstructionDecayedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1409,7 +1499,7 @@ void NativeInterfaceEventClient::UnitFromFactory(const CUnit* unit, const CUnit*
 	DispatchWasmCallin(CoreCallinOf("UnitFromFactory"), &query, true);
 	if (m_UnitFromFactoryFuncPtr) {
 		UnitFromFactoryResult result = {};
-		INVOKE_NATIVE(m_UnitFromFactoryFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitFromFactoryFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1426,7 +1516,7 @@ void NativeInterfaceEventClient::UnitDestroyed(const CUnit* unit, const CUnit* a
 	DispatchWasmCallin(CoreCallinOf("UnitDestroyed"), &query, true);
 	if (m_UnitDestroyedFuncPtr) {
 		UnitDestroyedResult result = {};
-		INVOKE_NATIVE(m_UnitDestroyedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitDestroyedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1440,7 +1530,7 @@ void NativeInterfaceEventClient::UnitTaken(const CUnit* unit, int oldTeam, int n
 	DispatchWasmCallin(CoreCallinOf("UnitTaken"), &query, true);
 	if (m_UnitTakenFuncPtr) {
 		UnitTakenResult result = {};
-		INVOKE_NATIVE(m_UnitTakenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitTakenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1454,7 +1544,7 @@ void NativeInterfaceEventClient::UnitGiven(const CUnit* unit, int oldTeam, int n
 	DispatchWasmCallin(CoreCallinOf("UnitGiven"), &query, true);
 	if (m_UnitGivenFuncPtr) {
 		UnitGivenResult result = {};
-		INVOKE_NATIVE(m_UnitGivenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitGivenFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1467,7 +1557,7 @@ void NativeInterfaceEventClient::UnitIdle(const CUnit* unit) {
 	DispatchWasmCallin(CoreCallinOf("UnitIdle"), &query, true);
 	if (m_UnitIdleFuncPtr) {
 		UnitIdleResult result = {};
-		INVOKE_NATIVE(m_UnitIdleFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitIdleFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1487,7 +1577,7 @@ void NativeInterfaceEventClient::UnitCommand(const CUnit* unit, const Command& c
 	DispatchWasmCallin(CoreCallinOf("UnitCommand"), &query, true);
 	if (m_UnitCommandFuncPtr) {
 		UnitCommandResult result = {};
-		INVOKE_NATIVE(m_UnitCommandFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitCommandFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1506,7 +1596,7 @@ bool NativeInterfaceEventClient::CommandFallback(const CUnit* unit, const Comman
 		return !hasWasmValue || wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_CommandFallbackFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_CommandFallbackFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -1528,7 +1618,7 @@ bool NativeInterfaceEventClient::AllowCommand(const CUnit* unit, const Command& 
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowCommandFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowCommandFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1553,7 +1643,7 @@ std::pair<bool, bool> NativeInterfaceEventClient::AllowUnitCreation(const UnitDe
 
 	const auto nativeToken = spring::benchmark_callins::Begin("native", "callin_allowunitcreation");
 	AllowUnitCreationResult result = {.allow = true, .dropOrder = true};
-	INVOKE_NATIVE(m_AllowUnitCreationFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitCreationFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	spring::benchmark_callins::End(nativeToken);
 	return {result.allow, result.dropOrder};
 }
@@ -1572,7 +1662,7 @@ bool NativeInterfaceEventClient::AllowUnitTransfer(const CUnit* unit, int newTea
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowUnitTransferFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitTransferFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1590,7 +1680,7 @@ bool NativeInterfaceEventClient::AllowUnitBuildStep(const CUnit* builder, const 
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowUnitBuildStepFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitBuildStepFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1608,7 +1698,7 @@ bool NativeInterfaceEventClient::AllowUnitCaptureStep(const CUnit* builder, cons
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowUnitCaptureStepFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitCaptureStepFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1627,7 +1717,7 @@ bool NativeInterfaceEventClient::AllowUnitTransport(const CUnit* transporter, co
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowUnitTransportFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitTransportFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1650,7 +1740,7 @@ bool NativeInterfaceEventClient::AllowUnitTransportLoad(const CUnit* transporter
 		return hasWasmValue ? wasmValue : allowed;
 
 	BoolCallinResult result = {.value = allowed};
-	INVOKE_NATIVE(m_AllowUnitTransportLoadFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitTransportLoadFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1673,7 +1763,7 @@ bool NativeInterfaceEventClient::AllowUnitTransportUnload(const CUnit* transport
 		return hasWasmValue ? wasmValue : allowed;
 
 	BoolCallinResult result = {.value = allowed};
-	INVOKE_NATIVE(m_AllowUnitTransportUnloadFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitTransportUnloadFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1689,7 +1779,7 @@ bool NativeInterfaceEventClient::AllowUnitCloak(const CUnit* unit, const CUnit* 
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowUnitCloakFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitCloakFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1707,7 +1797,7 @@ bool NativeInterfaceEventClient::AllowUnitDecloak(const CUnit* unit, const CSoli
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowUnitDecloakFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitDecloakFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1723,7 +1813,7 @@ bool NativeInterfaceEventClient::AllowUnitKamikaze(const CUnit* unit, const CUni
 		return hasWasmValue ? wasmValue : allowed;
 
 	BoolCallinResult result = {.value = allowed};
-	INVOKE_NATIVE(m_AllowUnitKamikazeFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowUnitKamikazeFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -1737,7 +1827,7 @@ void NativeInterfaceEventClient::UnitCmdDone(const CUnit* unit, const Command& c
 	DispatchWasmCallin(CoreCallinOf("UnitCmdDone"), &query, true);
 	if (m_UnitCmdDoneFuncPtr) {
 		UnitCmdDoneResult result = {};
-		INVOKE_NATIVE(m_UnitCmdDoneFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitCmdDoneFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1757,7 +1847,7 @@ void NativeInterfaceEventClient::UnitDamaged(const CUnit* unit, const CUnit* att
 	DispatchWasmCallin(CoreCallinOf("UnitDamaged"), &query, true);
 	if (m_UnitDamagedFuncPtr) {
 		UnitDamagedResult result = {};
-		INVOKE_NATIVE(m_UnitDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1770,7 +1860,7 @@ void NativeInterfaceEventClient::UnitHarvestStorageFull(const CUnit* unit) {
 	DispatchWasmCallin(CoreCallinOf("UnitHarvestStorageFull"), &query, true);
 	if (m_UnitHarvestStorageFullFuncPtr) {
 		UnitHarvestStorageFullResult result = {};
-		INVOKE_NATIVE(m_UnitHarvestStorageFullFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitHarvestStorageFullFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1785,7 +1875,7 @@ void NativeInterfaceEventClient::UnitSeismicPing(const CUnit* unit, int allyTeam
 	DispatchWasmCallin(CoreCallinOf("UnitSeismicPing"), &query, true);
 	if (m_UnitSeismicPingFuncPtr) {
 		UnitSeismicPingResult result = {};
-		INVOKE_NATIVE(m_UnitSeismicPingFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitSeismicPingFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1800,7 +1890,7 @@ void NativeInterfaceEventClient::UnitSeismicPing(const CUnit* unit, int allyTeam
 		DispatchWasmCallin(CoreCallinOf(#EventName), &query, true);                              \
 		if (m_##EventName##FuncPtr) {                                             \
 			UnitLosEventResult result = {};                                        \
-			INVOKE_NATIVE(m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
+			INVOKE_NATIVE_FOR(true, m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
 		}                                                                          \
 	}
 
@@ -1821,7 +1911,7 @@ DISPATCH_UNIT_LOS_EVENT(UnitLeftLos)
 		DispatchWasmCallin(CoreCallinOf(#EventName), &query, true);                              \
 		if (m_##EventName##FuncPtr) {                                             \
 			UnitMovementClassEventResult result = {};                             \
-			INVOKE_NATIVE(m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
+			INVOKE_NATIVE_FOR(true, m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
 		}                                                                          \
 	}
 
@@ -1844,7 +1934,7 @@ void NativeInterfaceEventClient::UnitStunned(const CUnit* unit, bool stunned) {
 	DispatchWasmCallin(CoreCallinOf("UnitStunned"), &query, true);
 	if (m_UnitStunnedFuncPtr) {
 		UnitStunnedResult result = {};
-		INVOKE_NATIVE(m_UnitStunnedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitStunnedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1859,7 +1949,7 @@ void NativeInterfaceEventClient::UnitExperience(const CUnit* unit, float oldExpe
 	DispatchWasmCallin(CoreCallinOf("UnitExperience"), &query, true);
 	if (m_UnitExperienceFuncPtr) {
 		UnitExperienceResult result = {};
-		INVOKE_NATIVE(m_UnitExperienceFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitExperienceFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1874,7 +1964,7 @@ void NativeInterfaceEventClient::UnitLoaded(const CUnit* unit, const CUnit* tran
 	DispatchWasmCallin(CoreCallinOf("UnitLoaded"), &query, true);
 	if (m_UnitLoadedFuncPtr) {
 		UnitLoadedResult result = {};
-		INVOKE_NATIVE(m_UnitLoadedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitLoadedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1889,7 +1979,7 @@ void NativeInterfaceEventClient::UnitUnloaded(const CUnit* unit, const CUnit* tr
 	DispatchWasmCallin(CoreCallinOf("UnitUnloaded"), &query, true);
 	if (m_UnitUnloadedFuncPtr) {
 		UnitUnloadedResult result = {};
-		INVOKE_NATIVE(m_UnitUnloadedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitUnloadedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1902,7 +1992,7 @@ void NativeInterfaceEventClient::UnitCloaked(const CUnit* unit) {
 	DispatchWasmCallin(CoreCallinOf("UnitCloaked"), &query, true);
 	if (m_UnitCloakedFuncPtr) {
 		UnitCloakEventResult result = {};
-		INVOKE_NATIVE(m_UnitCloakedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitCloakedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1915,7 +2005,7 @@ void NativeInterfaceEventClient::UnitDecloaked(const CUnit* unit) {
 	DispatchWasmCallin(CoreCallinOf("UnitDecloaked"), &query, true);
 	if (m_UnitDecloakedFuncPtr) {
 		UnitCloakEventResult result = {};
-		INVOKE_NATIVE(m_UnitDecloakedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitDecloakedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1929,7 +2019,7 @@ void NativeInterfaceEventClient::UnitDecloaked(const CUnit* unit) {
 		DispatchWasmCallin(CoreCallinOf(#EventName), &query, true);                              \
 		if (m_##EventName##FuncPtr) {                                             \
 			UnitMoveEventResult result = {};                                      \
-			INVOKE_NATIVE(m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
+			INVOKE_NATIVE_FOR(true, m_##EventName##FuncPtr, m_nativeInterface, m_moduleData, &query, &result); \
 		}                                                                          \
 	}
 
@@ -1948,7 +2038,7 @@ bool NativeInterfaceEventClient::UnitUnitCollision(const CUnit* collider, const 
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("UnitUnitCollision"), &query, true, wasmValue);
 	if (m_UnitUnitCollisionFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_UnitUnitCollisionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitUnitCollisionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -1963,7 +2053,7 @@ bool NativeInterfaceEventClient::UnitFeatureCollision(const CUnit* collider, con
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("UnitFeatureCollision"), &query, true, wasmValue);
 	if (m_UnitFeatureCollisionFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_UnitFeatureCollisionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_UnitFeatureCollisionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -1978,7 +2068,7 @@ void NativeInterfaceEventClient::RenderUnitDestroyed(const CUnit* unit) {
 	DispatchWasmCallin(CoreCallinOf("RenderUnitDestroyed"), &query, false);
 	if (m_RenderUnitDestroyedFuncPtr) {
 		RenderUnitDestroyedResult result = {};
-		INVOKE_NATIVE(m_RenderUnitDestroyedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_RenderUnitDestroyedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -1990,7 +2080,7 @@ void NativeInterfaceEventClient::FeatureCreated(const CFeature* feature) {
 	DispatchWasmCallin(CoreCallinOf("FeatureCreated"), &query, true);
 	if (m_FeatureCreatedFuncPtr) {
 		FeatureCreatedResult result = {};
-		INVOKE_NATIVE(m_FeatureCreatedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_FeatureCreatedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2002,7 +2092,7 @@ void NativeInterfaceEventClient::FeatureDestroyed(const CFeature* feature) {
 	DispatchWasmCallin(CoreCallinOf("FeatureDestroyed"), &query, true);
 	if (m_FeatureDestroyedFuncPtr) {
 		FeatureDestroyedResult result = {};
-		INVOKE_NATIVE(m_FeatureDestroyedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_FeatureDestroyedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2021,7 +2111,7 @@ void NativeInterfaceEventClient::FeatureDamaged(const CFeature* feature, const C
 	DispatchWasmCallin(CoreCallinOf("FeatureDamaged"), &query, true);
 	if (m_FeatureDamagedFuncPtr) {
 		FeatureDamagedResult result = {};
-		INVOKE_NATIVE(m_FeatureDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_FeatureDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2037,7 +2127,7 @@ bool NativeInterfaceEventClient::AllowFeatureCreation(const FeatureDef* featureD
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowFeatureCreationFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowFeatureCreationFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2055,7 +2145,7 @@ bool NativeInterfaceEventClient::AllowFeatureBuildStep(const CUnit* builder, con
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowFeatureBuildStepFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowFeatureBuildStepFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2071,7 +2161,7 @@ bool NativeInterfaceEventClient::AllowResourceLevel(int teamID, const std::strin
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowResourceLevelFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowResourceLevelFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2088,7 +2178,7 @@ bool NativeInterfaceEventClient::AllowResourceTransfer(int oldTeam, int newTeam,
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowResourceTransferFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowResourceTransferFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2112,7 +2202,7 @@ bool NativeInterfaceEventClient::ResourceExcess(const std::map<int, SResourcePac
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_ResourceExcessFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_ResourceExcessFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2129,7 +2219,7 @@ bool NativeInterfaceEventClient::AllowDirectUnitControl(int playerID, const CUni
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowDirectUnitControlFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowDirectUnitControlFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2145,7 +2235,7 @@ bool NativeInterfaceEventClient::AllowBuilderHoldFire(const CUnit* unit, int act
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowBuilderHoldFireFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowBuilderHoldFireFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2163,7 +2253,7 @@ bool NativeInterfaceEventClient::AllowStartPosition(int playerID, int teamID, un
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowStartPositionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowStartPositionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value && (!hasWasmValue || wasmValue);
 }
 
@@ -2182,7 +2272,7 @@ bool NativeInterfaceEventClient::TerraformComplete(const CUnit* unit, const CUni
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_TerraformCompleteFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_TerraformCompleteFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2199,7 +2289,7 @@ bool NativeInterfaceEventClient::MoveCtrlNotify(const CUnit* unit, int data) {
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_MoveCtrlNotifyFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_MoveCtrlNotifyFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2211,7 +2301,7 @@ void NativeInterfaceEventClient::FeatureMoved(const CFeature* feature, const flo
 	DispatchWasmCallin(CoreCallinOf("FeatureMoved"), &query, true);
 	if (m_FeatureMovedFuncPtr) {
 		FeatureMovedResult result = {};
-		INVOKE_NATIVE(m_FeatureMovedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_FeatureMovedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2226,7 +2316,7 @@ void NativeInterfaceEventClient::ProjectileCreated(const CProjectile* proj) {
 	DispatchWasmCallin(CoreCallinOf("ProjectileCreated"), &query, true);
 	if (m_ProjectileCreatedFuncPtr) {
 		ProjectileEventResult result = {};
-		INVOKE_NATIVE(m_ProjectileCreatedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_ProjectileCreatedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2241,7 +2331,7 @@ void NativeInterfaceEventClient::ProjectileDestroyed(const CProjectile* proj) {
 	DispatchWasmCallin(CoreCallinOf("ProjectileDestroyed"), &query, true);
 	if (m_ProjectileDestroyedFuncPtr) {
 		ProjectileEventResult result = {};
-		INVOKE_NATIVE(m_ProjectileDestroyedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_ProjectileDestroyedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2261,7 +2351,7 @@ bool NativeInterfaceEventClient::Explosion(int weaponID, const WeaponDef* weapon
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("Explosion"), &query, true, wasmValue);
 	if (m_ExplosionFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_ExplosionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_ExplosionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2280,7 +2370,7 @@ int NativeInterfaceEventClient::AllowWeaponTargetCheck(unsigned int attackerID, 
 		return hasWasmValue ? wasmValue : -1;
 
 	IntCallinResult result = {.value = -1};
-	INVOKE_NATIVE(m_AllowWeaponTargetCheckFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowWeaponTargetCheckFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return hasWasmValue && wasmValue != -1 ? wasmValue : result.value;
 }
 
@@ -2311,10 +2401,91 @@ bool NativeInterfaceEventClient::AllowWeaponTarget(unsigned int attackerID, unsi
 		.allowed = true,
 		.targetPriority = query.targetPriority,
 	};
-	INVOKE_NATIVE(m_AllowWeaponTargetFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowWeaponTargetFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	if (targetPriority != nullptr)
 		*targetPriority = result.targetPriority;
 	return result.allowed;
+}
+
+void NativeInterfaceEventClient::AllowWeaponTargets(unsigned int attackerID, unsigned int attackerWeaponNum, unsigned int attackerWeaponDefID, const int* targetIDs, float* targetPriorities, unsigned char* allowed, size_t count) {
+	const int attackerWeaponNumber = static_cast<int>(attackerWeaponNum);
+	const AllowWeaponTargetsQuery query = {
+		.attackerID = static_cast<int32_t>(attackerID),
+		.attackerWeaponNum = attackerWeaponNumber + LUA_WEAPON_BASE_INDEX * (attackerWeaponNumber >= 0),
+		.attackerWeaponDefID = static_cast<int32_t>(attackerWeaponDefID),
+		.targetIDs = reinterpret_cast<const int32_t*>(targetIDs),
+		.targetCount = static_cast<uint32_t>(count),
+		.targetPriorities = targetPriorities,
+		.priorityCount = static_cast<uint32_t>(count),
+	};
+	// The Wasm module first, as for one target: its answers stand unless a native function
+	// answers too, which then answers from the engine's priorities (as AllowWeaponTarget does).
+	const bool native = m_AllowWeaponTargetsFuncPtr != nullptr || m_AllowWeaponTargetFuncPtr != nullptr;
+	if (m_wasmSystem != nullptr) {
+		thread_local std::vector<unsigned char> allowedSpare;
+		thread_local std::vector<float> prioritiesSpare;
+		unsigned char* wasmAllowed = allowed;
+		float* wasmPriorities = targetPriorities;
+		if (native) {
+			allowedSpare.assign(allowed, allowed + count);
+			prioritiesSpare.assign(targetPriorities, targetPriorities + count);
+			wasmAllowed = allowedSpare.data();
+			wasmPriorities = prioritiesSpare.data();
+		}
+		weapon_targets::Answer answer = {.allowed = wasmAllowed, .priorities = wasmPriorities, .count = count};
+		AllowWeaponTargetsResult wasmResult = {.error = nullptr};
+		bool whole = false;
+		{
+			const weapon_targets::Scope scope(&answer);
+			whole = DispatchWasmCallin(CoreCallinOf("AllowWeaponTargets"), &query, true, &wasmResult) &&
+				wasmResult.error == nullptr;
+		}
+		// A module without the batched callin is asked target by target, as before it existed;
+		// after a batch that failed, every module is.
+		const WasmCoreCallin batch = CoreCallinOf("AllowWeaponTargets");
+		const WasmCoreCallin coveredBy = whole ? batch : WasmCoreCallin::Invalid;
+		const bool perTarget = !whole ||
+			m_wasmSystem->HasSubscribersNotCoveredBy(CoreCallinOf("AllowWeaponTarget"), batch);
+		for (size_t i = 0; perTarget && i < count; ++i) {
+			const AllowWeaponTargetQuery one = {
+				.attackerID = query.attackerID,
+				.targetID = targetIDs[i],
+				.attackerWeaponNum = query.attackerWeaponNum,
+				.attackerWeaponDefID = query.attackerWeaponDefID,
+				.hasTargetPriority = true,
+				.targetPriority = wasmPriorities[i],
+			};
+			AllowWeaponTargetResult result = {.allowed = true, .targetPriority = one.targetPriority};
+			if (DispatchWasmCallin(CoreCallinOf("AllowWeaponTarget"), &one, true, &result, coveredBy) &&
+				result.error == nullptr) {
+				wasmAllowed[i] = wasmAllowed[i] && result.allowed;
+				wasmPriorities[i] = result.targetPriority;
+			}
+		}
+	}
+	weapon_targets::Answer answer = {.allowed = allowed, .priorities = targetPriorities, .count = count};
+	if (m_AllowWeaponTargetsFuncPtr != nullptr && !CallinDropped(static_cast<std::uint32_t>(CoreCallinOf("AllowWeaponTargets")))) {
+		const weapon_targets::Scope scope(&answer);
+		AllowWeaponTargetsResult result = {.error = nullptr};
+		INVOKE_NATIVE_FOR(true, m_AllowWeaponTargetsFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		return;
+	}
+	if (m_AllowWeaponTargetFuncPtr == nullptr)
+		return;
+	for (size_t i = 0; i < count; ++i) {
+		const AllowWeaponTargetQuery one = {
+			.attackerID = query.attackerID,
+			.targetID = targetIDs[i],
+			.attackerWeaponNum = query.attackerWeaponNum,
+			.attackerWeaponDefID = query.attackerWeaponDefID,
+			.hasTargetPriority = true,
+			.targetPriority = targetPriorities[i],
+		};
+		AllowWeaponTargetResult result = {.allowed = true, .targetPriority = one.targetPriority};
+		INVOKE_NATIVE_FOR(true, m_AllowWeaponTargetFuncPtr, m_nativeInterface, m_moduleData, &one, &result);
+		allowed[i] = allowed[i] && result.allowed;
+		targetPriorities[i] = result.targetPriority;
+	}
 }
 
 bool NativeInterfaceEventClient::AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget) {
@@ -2329,7 +2500,7 @@ bool NativeInterfaceEventClient::AllowWeaponInterceptTarget(const CUnit* interce
 		return hasWasmValue ? wasmValue : true;
 
 	BoolCallinResult result = {.value = true};
-	INVOKE_NATIVE(m_AllowWeaponInterceptTargetFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_AllowWeaponInterceptTargetFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2370,7 +2541,7 @@ bool NativeInterfaceEventClient::UnitPreDamaged(const CUnit* unit, const CUnit* 
 		.newDamage = (newDamage != nullptr) ? *newDamage : damage,
 		.impulseMult = (impulseMult != nullptr) ? *impulseMult : 1.0f,
 	};
-	INVOKE_NATIVE(m_UnitPreDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_UnitPreDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	spring::benchmark_callins::End(nativeToken);
 	if (newDamage != nullptr)
 		*newDamage = result.newDamage;
@@ -2412,7 +2583,7 @@ bool NativeInterfaceEventClient::FeaturePreDamaged(const CFeature* feature, cons
 		.newDamage = (newDamage != nullptr) ? *newDamage : damage,
 		.impulseMult = (impulseMult != nullptr) ? *impulseMult : 1.0f,
 	};
-	INVOKE_NATIVE(m_FeaturePreDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_FeaturePreDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	if (newDamage != nullptr)
 		*newDamage = result.newDamage;
 	if (impulseMult != nullptr)
@@ -2441,7 +2612,7 @@ bool NativeInterfaceEventClient::ShieldPreDamaged(const CProjectile* projectile,
 		return hasWasmValue && wasmValue;
 
 	BoolCallinResult result = {.value = false};
-	INVOKE_NATIVE(m_ShieldPreDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(true, m_ShieldPreDamagedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	return result.value || (hasWasmValue && wasmValue);
 }
 
@@ -2453,7 +2624,7 @@ void NativeInterfaceEventClient::DownloadFailed(int ID, int errorID) {
 	DispatchWasmCallin(CoreCallinOf("DownloadFailed"), &query, false);
 	if (m_DownloadFailedFuncPtr) {
 		DownloadFailedResult result = {};
-		INVOKE_NATIVE(m_DownloadFailedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DownloadFailedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2462,7 +2633,7 @@ void NativeInterfaceEventClient::DownloadFinished(int ID) {
 	DispatchWasmCallin(CoreCallinOf("DownloadFinished"), &query, false);
 	if (m_DownloadFinishedFuncPtr) {
 		DownloadFinishedResult result = {};
-		INVOKE_NATIVE(m_DownloadFinishedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DownloadFinishedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2475,7 +2646,7 @@ void NativeInterfaceEventClient::DownloadProgress(int ID, long downloaded, long 
 	DispatchWasmCallin(CoreCallinOf("DownloadProgress"), &query, false);
 	if (m_DownloadProgressFuncPtr) {
 		DownloadProgressResult result = {};
-		INVOKE_NATIVE(m_DownloadProgressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DownloadProgressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2488,7 +2659,7 @@ void NativeInterfaceEventClient::DownloadQueued(int ID, const std::string& archi
 	DispatchWasmCallin(CoreCallinOf("DownloadQueued"), &query, false);
 	if (m_DownloadQueuedFuncPtr) {
 		DownloadQueuedResult result = {};
-		INVOKE_NATIVE(m_DownloadQueuedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DownloadQueuedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2497,7 +2668,7 @@ void NativeInterfaceEventClient::DownloadStarted(int ID) {
 	DispatchWasmCallin(CoreCallinOf("DownloadStarted"), &query, false);
 	if (m_DownloadStartedFuncPtr) {
 		DownloadStartedResult result = {};
-		INVOKE_NATIVE(m_DownloadStartedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DownloadStartedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2506,7 +2677,7 @@ void NativeInterfaceEventClient::Save(zipFile archive) {
 	DispatchWasmCallin(CoreCallinOf("Save"), &query, false);
 	if (m_SaveFuncPtr) {
 		ArchiveCallinResult result = {};
-		INVOKE_NATIVE(m_SaveFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_SaveFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2517,7 +2688,7 @@ void NativeInterfaceEventClient::LastMessagePosition(const float3& pos) {
 	DispatchWasmCallin(CoreCallinOf("LastMessagePosition"), &query, false);
 	if (m_LastMessagePositionFuncPtr) {
 		LastMessagePositionResult result = {};
-		INVOKE_NATIVE(m_LastMessagePositionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_LastMessagePositionFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2531,7 +2702,7 @@ void NativeInterfaceEventClient::UnsyncedHeightMapUpdate(const SRectangle& rect)
 	DispatchWasmCallin(CoreCallinOf("UnsyncedHeightMapUpdate"), &query, false);
 	if (m_UnsyncedHeightMapUpdateFuncPtr) {
 		RectChangedResult result = {};
-		INVOKE_NATIVE(m_UnsyncedHeightMapUpdateFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_UnsyncedHeightMapUpdateFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2541,7 +2712,7 @@ bool NativeInterfaceEventClient::KeyMapChanged() {
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("KeyMapChanged"), &query, false, wasmValue);
 	if (m_KeyMapChangedFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_KeyMapChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_KeyMapChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2582,7 +2753,7 @@ bool NativeInterfaceEventClient::KeyPress(int keyCode, int scanCode, bool isRepe
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("KeyPress"), &query, false, wasmValue);
 	if (m_KeyPressFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_KeyPressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_KeyPressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2622,7 +2793,7 @@ bool NativeInterfaceEventClient::KeyRelease(int keyCode, int scanCode) {
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("KeyRelease"), &query, false, wasmValue);
 	if (m_KeyReleaseFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_KeyReleaseFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_KeyReleaseFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2634,7 +2805,7 @@ bool NativeInterfaceEventClient::TextInput(const std::string& utf8) {
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("TextInput"), &query, false, wasmValue);
 	if (m_TextInputFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_TextInputFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_TextInputFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2646,7 +2817,7 @@ bool NativeInterfaceEventClient::TextEditing(const std::string& utf8, unsigned i
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("TextEditing"), &query, false, wasmValue);
 	if (m_TextEditingFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_TextEditingFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_TextEditingFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2665,7 +2836,7 @@ bool NativeInterfaceEventClient::MouseMove(int x, int y, int dx, int dy, int but
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("MouseMove"), &query, false, wasmValue);
 	if (m_MouseMoveFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_MouseMoveFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_MouseMoveFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2678,7 +2849,7 @@ bool NativeInterfaceEventClient::MousePress(int x, int y, int button) {
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("MousePress"), &query, false, wasmValue);
 	if (m_MousePressFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_MousePressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_MousePressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2690,7 +2861,7 @@ void NativeInterfaceEventClient::MouseRelease(int x, int y, int button) {
 	DispatchWasmCallin(CoreCallinOf("MouseRelease"), &query, false);
 	if (m_MouseReleaseFuncPtr) {
 		MouseReleaseResult result = {};
-		INVOKE_NATIVE(m_MouseReleaseFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_MouseReleaseFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2700,7 +2871,7 @@ bool NativeInterfaceEventClient::MouseWheel(bool up, float value) {
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("MouseWheel"), &query, false, wasmValue);
 	if (m_MouseWheelFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_MouseWheelFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_MouseWheelFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2713,7 +2884,7 @@ bool NativeInterfaceEventClient::IsAbove(int x, int y) {
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("IsAbove"), &query, false, wasmValue);
 	if (m_IsAboveFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_IsAboveFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_IsAboveFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2726,7 +2897,7 @@ std::string NativeInterfaceEventClient::GetTooltip(int x, int y) {
 	const bool hasWasmValue = DispatchWasmStringCallin(CoreCallinOf("GetTooltip"), &query, false, wasmValue);
 	if (m_GetTooltipFuncPtr) {
 		StringCallinResult result = {};
-		INVOKE_NATIVE(m_GetTooltipFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_GetTooltipFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		if (result.value != nullptr && result.value[0] != '\0')
 			return result.value;
 	}
@@ -2749,7 +2920,7 @@ bool NativeInterfaceEventClient::DefaultCommandByID(int unitID, int featureID, i
 	const bool hasWasmFields = hasWasmResult && directResult.error == nullptr;
 	if (m_DefaultCommandFuncPtr) {
 		DefaultCommandResult result = {.value = false, .command = cmd};
-		INVOKE_NATIVE(m_DefaultCommandFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_DefaultCommandFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		if (result.value)
 			cmd = result.command;
 		return result.value;
@@ -2770,7 +2941,7 @@ void NativeInterfaceEventClient::ActiveCommandChanged(const SCommandDescription*
 	DispatchWasmCallin(CoreCallinOf("ActiveCommandChanged"), &query, false);
 	if (m_ActiveCommandChangedFuncPtr) {
 		ActiveCommandChangedResult result = {};
-		INVOKE_NATIVE(m_ActiveCommandChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_ActiveCommandChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2781,7 +2952,7 @@ void NativeInterfaceEventClient::CameraRotationChanged(const float3& rot) {
 	DispatchWasmCallin(CoreCallinOf("CameraRotationChanged"), &query, false);
 	if (m_CameraRotationChangedFuncPtr) {
 		Float3CallinResult result = {};
-		INVOKE_NATIVE(m_CameraRotationChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_CameraRotationChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2792,7 +2963,7 @@ void NativeInterfaceEventClient::CameraPositionChanged(const float3& pos) {
 	DispatchWasmCallin(CoreCallinOf("CameraPositionChanged"), &query, false);
 	if (m_CameraPositionChangedFuncPtr) {
 		Float3CallinResult result = {};
-		INVOKE_NATIVE(m_CameraPositionChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_CameraPositionChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2802,7 +2973,7 @@ bool NativeInterfaceEventClient::CommandNotify(const Command& cmd) {
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("CommandNotify"), &query, false, wasmValue);
 	if (m_CommandNotifyFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_CommandNotifyFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_CommandNotifyFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2814,7 +2985,7 @@ bool NativeInterfaceEventClient::AddConsoleLine(const std::string& msg, const st
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("AddConsoleLine"), &query, false, wasmValue);
 	if (m_AddConsoleLineFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_AddConsoleLineFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_AddConsoleLineFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2824,7 +2995,7 @@ void NativeInterfaceEventClient::ModuleFault(const ModuleFaultQuery& query) {
 	DispatchWasmCallin(CoreCallinOf("ModuleFault"), &query, false);
 	if (m_ModuleFaultFuncPtr && m_initialized) {
 		SimpleCallinResult result = {};
-		INVOKE_NATIVE(m_ModuleFaultFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_ModuleFaultFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2834,7 +3005,7 @@ bool NativeInterfaceEventClient::GotChatMsg(const std::string& msg, int playerID
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("GotChatMsg"), &query, false, wasmValue);
 	if (m_GotChatMsgFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_GotChatMsgFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_GotChatMsgFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2846,7 +3017,7 @@ bool NativeInterfaceEventClient::GroupChanged(int groupID) {
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("GroupChanged"), &query, false, wasmValue);
 	if (m_GroupChangedFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_GroupChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_GroupChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2859,7 +3030,7 @@ void NativeInterfaceEventClient::MiniMapRotationChanged(float newRot, float oldR
 		return;
 
 	SimpleCallinResult result = {};
-	INVOKE_NATIVE(m_MiniMapRotationChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_MiniMapRotationChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 }
 
 void NativeInterfaceEventClient::MiniMapStateChanged(bool isMinimized, bool isMaximized, bool isSlaved) {
@@ -2873,7 +3044,7 @@ void NativeInterfaceEventClient::MiniMapStateChanged(bool isMinimized, bool isMa
 		return;
 
 	SimpleCallinResult result = {};
-	INVOKE_NATIVE(m_MiniMapStateChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_MiniMapStateChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 }
 
 void NativeInterfaceEventClient::MiniMapGeometryChanged(int2 newPos, int2 newDim, int2 oldPos, int2 oldDim) {
@@ -2892,7 +3063,7 @@ void NativeInterfaceEventClient::MiniMapGeometryChanged(int2 newPos, int2 newDim
 		return;
 
 	SimpleCallinResult result = {};
-	INVOKE_NATIVE(m_MiniMapGeometryChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	INVOKE_NATIVE_FOR(false, m_MiniMapGeometryChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 }
 
 bool NativeInterfaceEventClient::GameSetup(const std::string& state, bool& ready, const std::vector<std::pair<int, std::string>>& playerStates) {
@@ -2913,7 +3084,7 @@ bool NativeInterfaceEventClient::GameSetup(const std::string& state, bool& ready
 	DispatchWasmCallin(CoreCallinOf("GameSetup"), &query, false);
 	if (m_GameSetupFuncPtr) {
 		GameSetupResult result = {.handled = false, .ready = ready};
-		INVOKE_NATIVE(m_GameSetupFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_GameSetupFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		if (result.handled)
 			ready = result.ready;
 		return result.handled;
@@ -2932,7 +3103,7 @@ std::string NativeInterfaceEventClient::WorldTooltip(const CUnit* unit, const CF
 	const bool hasWasmValue = DispatchWasmStringCallin(CoreCallinOf("WorldTooltip"), &query, false, wasmValue);
 	if (m_WorldTooltipFuncPtr) {
 		StringCallinResult result = {};
-		INVOKE_NATIVE(m_WorldTooltipFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_WorldTooltipFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		if (result.value != nullptr && result.value[0] != '\0')
 			return result.value;
 	}
@@ -2954,7 +3125,7 @@ bool NativeInterfaceEventClient::MapDrawCmd(int playerID, int type, const float3
 	const bool hasWasmValue = DispatchWasmBoolCallin(CoreCallinOf("MapDrawCmd"), &query, false, wasmValue);
 	if (m_MapDrawCmdFuncPtr) {
 		BoolCallinResult result = {.value = false};
-		INVOKE_NATIVE(m_MapDrawCmdFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_MapDrawCmdFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 		return result.value || (hasWasmValue && wasmValue);
 	}
 	return hasWasmValue && wasmValue;
@@ -2985,7 +3156,7 @@ void NativeInterfaceEventClient::ViewResize() {
 	DispatchWasmCallin(CoreCallinOf("ViewResize"), &query, false);
 	if (m_ViewResizeFuncPtr) {
 		ViewResizeResult result = {};
-		INVOKE_NATIVE(m_ViewResizeFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_ViewResizeFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -2994,7 +3165,7 @@ void NativeInterfaceEventClient::SunChanged() {
 	DispatchWasmCallin(CoreCallinOf("SunChanged"), &query, false);
 	if (m_SunChangedFuncPtr) {
 		SunChangedResult result = {};
-		INVOKE_NATIVE(m_SunChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_SunChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -3003,7 +3174,7 @@ void NativeInterfaceEventClient::FontsChanged() {
 	DispatchWasmCallin(CoreCallinOf("FontsChanged"), &query, false);
 	if (m_FontsChangedFuncPtr) {
 		SimpleCallinResult result = {};
-		INVOKE_NATIVE(m_FontsChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_FontsChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -3012,7 +3183,7 @@ void NativeInterfaceEventClient::GameProgress(int gameFrame) {
 	DispatchWasmCallin(CoreCallinOf("GameProgress"), &query, false);
 	if (m_GameProgressFuncPtr) {
 		GameProgressResult result = {};
-		INVOKE_NATIVE(m_GameProgressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_GameProgressFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -3028,16 +3199,29 @@ void NativeInterfaceEventClient::StockpileChanged(const CUnit* unit, const CWeap
 	DispatchWasmCallin(CoreCallinOf("StockpileChanged"), &query, true);
 	if (m_StockpileChangedFuncPtr) {
 		StockpileChangedResult result = {};
-		INVOKE_NATIVE(m_StockpileChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(true, m_StockpileChangedFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
+// A local collection reaches the unsynced worlds and modules alone, without synced authority: its
+// timing is this client's (idle time, the GC setting). Synced worlds collect at the simulation's
+// fixed point (CollectSimulationGarbage), so a change-log read there is the same on every peer.
 void NativeInterfaceEventClient::CollectGarbage(bool forced) {
 	CollectGarbageQuery query = {.forced = forced};
+	DispatchWasmCallin(CoreCallinOf("CollectGarbage"), &query, false);
+	if (m_CollectGarbageFuncPtr) {
+		CollectGarbageResult result = {};
+		INVOKE_NATIVE_FOR(false, m_CollectGarbageFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+	}
+}
+
+void NativeInterfaceEventClient::CollectSimulationGarbage() {
+	CollectGarbageQuery query = {.forced = false};
 	DispatchWasmCallin(CoreCallinOf("CollectGarbage"), &query, true);
 	if (m_CollectGarbageFuncPtr) {
 		CollectGarbageResult result = {};
-		INVOKE_NATIVE(m_CollectGarbageFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_SCOPED(NativeCallAuthority::ForSimulationGarbage(AuthorityModule(), AuthorityCall(true)),
+			m_CollectGarbageFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -3050,7 +3234,7 @@ void NativeInterfaceEventClient::Pong(uint8_t pingTag, const spring_time pktSend
 	DispatchWasmCallin(CoreCallinOf("Pong"), &query, false);
 	if (m_PongFuncPtr) {
 		PongResult result = {};
-		INVOKE_NATIVE(m_PongFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(false, m_PongFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -3071,7 +3255,7 @@ void NativeInterfaceEventClient::HandleLuaMsg(int playerID, int script, int mode
 	DispatchWasmCallin(CoreCallinOf("HandleLuaMsg"), &query, syncedMessage);
 	if (m_HandleLuaMsgFuncPtr) {
 		HandleLuaMsgResult result = {};
-		INVOKE_NATIVE(m_HandleLuaMsgFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(syncedMessage, m_HandleLuaMsgFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 
@@ -3084,7 +3268,7 @@ void NativeInterfaceEventClient::HandleLuaCall(const char* msg, size_t msgLength
 	if (m_HandleLuaCallFuncPtr) {
 		HandleLuaCallResult result = {};
 		ScopedNativeSyncedCode syncedCode(synced);
-		INVOKE_NATIVE(m_HandleLuaCallFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
+		INVOKE_NATIVE_FOR(synced, m_HandleLuaCallFuncPtr, m_nativeInterface, m_moduleData, &query, &result);
 	}
 }
 

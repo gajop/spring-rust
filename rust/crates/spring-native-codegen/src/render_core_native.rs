@@ -158,6 +158,7 @@ pub fn native_api_path(module: &str) -> Option<(&'static str, &'static str)> {
             "UnitRenderingApi",
         ),
         "object_rendering" => ("nativeInterface->objectRendering", "ObjectRenderingApi"),
+        "loading" => ("nativeInterface->loading", "LoadingApi"),
         _ => return None,
     })
 }

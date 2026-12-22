@@ -1,16 +1,16 @@
 {
-  "total": 134,
-  "executable_total": 134,
+  "total": 136,
+  "executable_total": 136,
   "verified_total": 0,
   "by_class": {
-    "generated-direct": 27,
+    "generated-direct": 28,
     "generated-direct-ignored-result": 59,
     "generated-first-non-empty-string": 3,
     "generated-fixed-flattened": 5,
     "generated-fixed-flattened-ignored-result": 4,
     "generated-packed-result": 3,
     "generated-shared-scratch": 11,
-    "generated-shared-scratch-ignored-result": 14,
+    "generated-shared-scratch-ignored-result": 15,
     "specialized": 8
   },
   "executable": [
@@ -327,6 +327,19 @@
         "gaia-synced"
       ],
       "class": "generated-direct",
+      "verified": false,
+      "reason": null
+    },
+    {
+      "name": "AllowWeaponTargets",
+      "query": "AllowWeaponTargetsQuery",
+      "result": "AllowWeaponTargetsResult",
+      "aggregation": "ignore",
+      "environments": [
+        "rules-synced",
+        "gaia-synced"
+      ],
+      "class": "generated-shared-scratch-ignored-result",
       "verified": false,
       "reason": null
     },
@@ -1076,6 +1089,20 @@
         "ui"
       ],
       "class": "generated-direct-ignored-result",
+      "verified": false,
+      "reason": null
+    },
+    {
+      "name": "LoadFrame",
+      "query": "LoadFrameQuery",
+      "result": "BoolCallinResult",
+      "aggregation": "and-false",
+      "environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "class": "generated-direct",
       "verified": false,
       "reason": null
     },

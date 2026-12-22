@@ -699,6 +699,7 @@ mod routing_tests {
             status: LoweringStatus::Automatic,
             notes: Vec::new(),
             import_name: None,
+            runs_once: false,
         }
     }
     #[test]

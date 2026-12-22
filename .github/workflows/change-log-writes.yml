@@ -1,0 +1,37 @@
+# Writes the unit change log would not see (tools/ci/change_log_writes.py), over every engine
+# source, whatever else a change touches; and the examples of that guard and of the dense
+# workflow's test judge (tools/ci/dense_check_results.py). No build: a few seconds.
+name: Change log writes
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'rts/**'
+      - 'tools/ci/change_log_writes.py'
+      - 'tools/ci/test_change_log_writes.py'
+      - 'tools/ci/dense_check_results.py'
+      - 'tools/ci/test_dense_check_results.py'
+      - 'tools/ci/testdata/**'
+      - '.github/workflows/change-log-writes.yml'
+  pull_request:
+    paths:
+      - 'rts/**'
+      - 'tools/ci/change_log_writes.py'
+      - 'tools/ci/test_change_log_writes.py'
+      - 'tools/ci/dense_check_results.py'
+      - 'tools/ci/test_dense_check_results.py'
+      - 'tools/ci/testdata/**'
+      - '.github/workflows/change-log-writes.yml'
+jobs:
+  guard:
+    name: Writes past their setters
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - name: The guard's examples
+        run: python3 tools/ci/test_change_log_writes.py
+      - name: The dense test judge's examples
+        run: python3 tools/ci/test_dense_check_results.py
+      - name: Writes the change log would miss
+        run: python3 tools/ci/change_log_writes.py

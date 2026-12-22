@@ -64,10 +64,16 @@ bool LuaDebugExtra::PushEntries(lua_State* L)
 	LuaPushNamedCFunc(L, "emulateMouseRelease", EmulateMouseRelease);
 	LuaPushNamedCFunc(L, "emulateMouseMove",    EmulateMouseMove);
 	LuaPushNamedCFunc(L, "emulateMouseWheel",   EmulateMouseWheel);
-	LuaPushNamedCFunc(L, "emulateUnitMoveFailed", EmulateUnitMoveFailed);
 	LuaPushNamedCFunc(L, "emulateNativeApiParityCallins", EmulateNativeApiParityCallins);
 	LuaPushNamedCFunc(L, "emulateNativeApiParityUnimplementedCallin", EmulateNativeApiParityUnimplementedCallin);
 	LuaPushNamedCFunc(L, "clearEmulatedInput",  ClearEmulatedInputLua);
+
+	return true;
+}
+
+bool LuaDebugExtra::PushSyncedEntries(lua_State* L)
+{
+	LuaPushNamedCFunc(L, "emulateUnitMoveFailed", EmulateUnitMoveFailed);
 
 	return true;
 }

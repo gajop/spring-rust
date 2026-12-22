@@ -326,6 +326,57 @@ TEST_CASE("Job imports validate both signatures in all environments")
 	}
 }
 
+TEST_CASE("Render-target and shader imports validate in the menu and intro, unit draws do not")
+{
+	WasmRuntimeConfig config;
+	const auto importing = [](std::string_view name, int params) {
+		auto module = CoreHeader();
+		AddCoreFunctionType(module, std::vector<std::uint8_t>(params, 0x7f), {0x7f});
+		AddCoreFunctionImport(module, "spring:gfx", name);
+		AddCoreMemory(module, true);
+		AddCoreMemoryExport(module);
+		return module;
+	};
+	for (const auto& [name, params]: std::vector<std::pair<std::string_view, int>>{
+			{"render-to-texture", 4}, {"active-fbo", 5}, {"active-shader", 3}, {"begin-end", 3}}) {
+		const auto module = importing(name, params);
+		for (const auto environment: {WasmEnvironment::RulesUnsynced, WasmEnvironment::GaiaUnsynced,
+			WasmEnvironment::UI, WasmEnvironment::Menu, WasmEnvironment::Intro}) {
+			INFO(name << ": " << WasmEnvironmentMatrix::Name(environment));
+			CHECK(recoil::wasm::core::ValidateModule(module, environment,
+				RECOIL_WASM_INTERFACE_VERSION_NUMBER, config).valid);
+		}
+		CHECK_FALSE(recoil::wasm::core::ValidateModule(module, WasmEnvironment::RulesSynced,
+			RECOIL_WASM_INTERFACE_VERSION_NUMBER, config).valid);
+	}
+	const auto unit = importing("draw-func-at-unit", 4);
+	CHECK(recoil::wasm::core::ValidateModule(unit, WasmEnvironment::UI,
+		RECOIL_WASM_INTERFACE_VERSION_NUMBER, config).valid);
+	CHECK_FALSE(recoil::wasm::core::ValidateModule(unit, WasmEnvironment::Menu,
+		RECOIL_WASM_INTERFACE_VERSION_NUMBER, config).valid);
+}
+
+TEST_CASE("Local files are not for synced modules")
+{
+	WasmRuntimeConfig config;
+	auto module = CoreHeader();
+	AddCoreFunctionType(module, {0x7f, 0x7f}, {0x7f});
+	AddCoreFunctionImport(module, "spring:vfs", "read-lua-table");
+	AddCoreMemory(module, true);
+	AddCoreMemoryExport(module);
+	const auto valid = [&](WasmEnvironment environment) {
+		return recoil::wasm::core::ValidateModule(module, environment,
+			RECOIL_WASM_INTERFACE_VERSION_NUMBER, config).valid;
+	};
+	for (const auto environment: {WasmEnvironment::RulesUnsynced, WasmEnvironment::GaiaUnsynced,
+		WasmEnvironment::UI, WasmEnvironment::Menu, WasmEnvironment::Intro}) {
+		INFO(WasmEnvironmentMatrix::Name(environment));
+		CHECK(valid(environment));
+	}
+	CHECK_FALSE(valid(WasmEnvironment::RulesSynced));
+	CHECK_FALSE(valid(WasmEnvironment::GaiaSynced));
+}
+
 TEST_CASE("Checked desync timers validate full-width output-pointer signatures")
 {
 	WasmRuntimeConfig config;

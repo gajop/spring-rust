@@ -124,6 +124,8 @@ wasm_trap_t* AddEventListener(HostState* state, wasmtime_caller_t* caller,
 {
 	if (slots == nullptr || slotCount != 8)
 		return Trap(std::string(name) + " Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 9);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -209,6 +211,8 @@ wasm_trap_t* DataModelBindEvent(void* environment, wasmtime_caller_t* caller,
 		return Trap("RmlUi DataModelBindEvent Core binding is unavailable");
 	if (slots == nullptr || slotCount != 9)
 		return Trap("RmlUi DataModelBindEvent Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 10);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -279,6 +283,8 @@ wasm_trap_t* DataModelUnbindEvent(void* environment, wasmtime_caller_t*,
 		return Trap("RmlUi DataModelUnbindEvent Core binding is unavailable");
 	if (slots == nullptr || slotCount != 1)
 		return Trap("RmlUi DataModelUnbindEvent Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -306,6 +312,8 @@ wasm_trap_t* DispatchEventListener(HostState* state, wasmtime_val_raw_t* slots,
 		return Trap(std::string("RmlUi ") + name + " Core binding is unavailable");
 	if (slots == nullptr || slotCount != 2)
 		return Trap(std::string("RmlUi ") + name + " Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 3);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -359,6 +367,8 @@ wasm_trap_t* DataModelCurrentEvent(void* environment, wasmtime_caller_t* caller,
 	auto* state = static_cast<HostState*>(environment);
 	if (state == nullptr || slots == nullptr || slotCount != 1)
 		return Trap("RmlUi DataModelCurrentEvent Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 2);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -389,6 +399,8 @@ wasm_trap_t* DataModelCurrentValue(void* environment, wasmtime_caller_t* caller,
 	auto* state = static_cast<HostState*>(environment);
 	if (state == nullptr || slots == nullptr || slotCount != 4)
 		return Trap("RmlUi DataModelCurrentValue Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 5);
 	if (!guard.Ok())
 		return Trap(guard.Error());

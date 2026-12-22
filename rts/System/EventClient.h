@@ -246,6 +246,23 @@ class CEventClient
 			unsigned int attackerWeaponDefID,
 			float* targetPriority
 		) { return true; }
+		// Every target one weapon's search found, at once: each target's `allowed` (nonzero going
+		// in) is cleared where this client refuses it and its priority set as AllowWeaponTarget
+		// sets it. By default, AllowWeaponTarget for each target in turn.
+		virtual void AllowWeaponTargets(
+			unsigned int attackerID,
+			unsigned int attackerWeaponNum,
+			unsigned int attackerWeaponDefID,
+			const int* targetIDs,
+			float* targetPriorities,
+			unsigned char* allowed,
+			size_t count
+		) {
+			for (size_t i = 0; i < count; ++i) {
+				const bool allow = AllowWeaponTarget(attackerID, targetIDs[i], attackerWeaponNum, attackerWeaponDefID, &targetPriorities[i]);
+				allowed[i] = allowed[i] && allow;
+			}
+		}
 		virtual bool AllowWeaponInterceptTarget(const CUnit* interceptorUnit, const CWeapon* interceptorWeapon, const CProjectile* interceptorTarget) { return true; }
 
 		virtual bool UnitPreDamaged(
@@ -396,7 +413,11 @@ class CEventClient
 		virtual void DrawLoadScreen();
 		virtual void LoadProgress(const std::string& msg, const bool replace_lastline);
 
+		// A local collection (the local cadence, idle time, a forced one): `forced` as asked.
 		virtual void CollectGarbage(bool forced) {}
+		// The simulation's collection, at the same point of every frame on every peer
+		// (CEventHandler::CollectSimulationGarbage): where synced modules collect, and only there.
+		virtual void CollectSimulationGarbage() {}
 		virtual void DbgTimingInfo(DbgTimingInfoType type, const spring_time start, const spring_time end) {}
 		virtual void Pong(uint8_t pingTag, const spring_time pktSendTime, const spring_time pktRecvTime) {}
 		virtual void MetalMapChanged(const int x, const int z) {}

@@ -46,6 +46,8 @@ wasm_trap_t* Core_debug_input_clear_emulated_input(void* environment, wasmtime_c
         return Trap("ClearEmulatedInput generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearEmulatedInput");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_debug_input_emulate_key(void* environment, wasmtime_caller_t* 
         return Trap("EmulateKey generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EmulateKey");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -99,6 +103,8 @@ wasm_trap_t* Core_debug_input_emulate_mouse_button(void* environment, wasmtime_c
         return Trap("EmulateMouseButton generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EmulateMouseButton");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -126,6 +132,8 @@ wasm_trap_t* Core_debug_input_emulate_mouse_move(void* environment, wasmtime_cal
         return Trap("EmulateMouseMove generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EmulateMouseMove");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -153,6 +161,8 @@ wasm_trap_t* Core_debug_input_emulate_mouse_wheel(void* environment, wasmtime_ca
         return Trap("EmulateMouseWheel generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EmulateMouseWheel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

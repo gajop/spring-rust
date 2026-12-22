@@ -6,6 +6,7 @@
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "Menu/LuaMenuController.h"
 
 #include "Rendering/RenderProfile.h"
 #include "System/GamePerformanceLog.h"
@@ -19,6 +20,11 @@
 #include "GameSetup.h"
 #include "GlobalUnsynced.h"
 #include "LoadScreen.h"
+#include "LoadingState.h"
+#if !defined(HEADLESS) && !defined(NO_SOUND)
+#include "System/Sound/OpenAL/EFX.h"
+#endif
+#include "WasmInterface/standalone/WasmStandaloneEnvironment.h"
 #include "SelectedUnitsHandler.h"
 #include "WaitCommandsAI.h"
 #include "WordCompletion.h"
@@ -157,6 +163,7 @@
 
 #include "NativeInterface/NativeInterfaceSystem.h"
 #include "System/MainDefines.h"
+#include "System/MemoryOverride.hpp"
 #include "NativeInterface/NativeModulePath.h"
 #include "WasmInterface/standalone/WasmDefsParser.h"
 #include "WasmSyncVerification.h"
@@ -172,6 +179,7 @@
 #undef CreateDirectory
 
 CONFIG(bool, GameEndOnConnectionLoss).defaultValue(true);
+CONFIG(int, VideoCapturingSubframes).defaultValue(1).minimumValue(1).maximumValue(16).description("While recording video (SetVideoCapturingMode) with SimRenderOverlap, draws this many frames per simulation frame, the k-th at time offset k/N, before advancing: captures what drawn frames between simulation frames show. Live games only (not demo playback); the AVI writer (/createvideo) still declares its usual rate.");
 // CONFIG(bool, LuaCollectGarbageOnSimFrame).defaultValue(true);
 
 CONFIG(bool, ShowFPS).defaultValue(false).description("Displays current framerate.");
@@ -190,6 +198,8 @@ CR_BIND(CGame, (std::string(""), std::string(""), nullptr))
 
 CR_REG_METADATA(CGame, (
 	CR_MEMBER(lastSimFrame),
+	CR_IGNORED(videoSubframe),
+	CR_IGNORED(videoSubframeFrame),
 	CR_IGNORED(lastNumQueuedSimFrames),
 	CR_IGNORED(numDrawFrames),
 
@@ -217,6 +227,11 @@ CR_REG_METADATA(CGame, (
 	CR_IGNORED(gameOver),
 	CR_IGNORED(nativeInterfaceSystem),
 	CR_IGNORED(nativeModuleSelection),
+	CR_IGNORED(loadingScreen),
+	CR_IGNORED(preparingSince),
+	CR_IGNORED(preparingLogged),
+	CR_IGNORED(readySince),
+	CR_IGNORED(preparingFrames),
 
 	CR_IGNORED(gameDrawMode),
 	CR_MEMBER(showFPS),
@@ -326,6 +341,11 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 
 CGame::~CGame()
 {
+	// Quit while loading: the Intro's screen goes before the rendering it draws with.
+	loadingScreen.reset();
+	loading::SetPhase(loading::Phase::Started);
+	recoil::return_freed_at_once(false);
+
 	ENTER_SYNCED_CODE();
 	LOG("[Game::%s][1]", __func__);
 
@@ -385,6 +405,11 @@ void CGame::AddTimedJobs()
 	}
 }
 
+// The engine's steps building the world, as the loading screen counts them (loading::SetWorldStep):
+// map, definitions, simulation, rendering, simulation's second half, rendering's second half,
+// interface, finalization, Lua, the game's modules, GamePreload, skirmish AIs, model upload.
+static constexpr uint32_t WORLD_STEPS = 13;
+
 void CGame::Load(const std::string& mapFileName)
 {
 	// NOTE:
@@ -414,9 +439,12 @@ void CGame::Load(const std::string& mapFileName)
 	try {
 		LOG("[Game::%s][1] globalQuit=%d threaded=%d", __func__, globalQuit.load(), !Threading::IsMainThread());
 
+		loading::SetWorldStep(0, WORLD_STEPS);
 		LoadMap(mapFileName);
+		loading::SetWorldStep(1, WORLD_STEPS);
 		Watchdog::ClearTimer(WDT_LOAD);
 		LoadDefs(defsParser);
+		loading::SetWorldStep(2, WORLD_STEPS);
 		Watchdog::ClearTimer(WDT_LOAD);
 	} catch (const content_error& e) {
 		contentErrors.emplace_back(e.what());
@@ -435,8 +463,10 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][2] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			PreLoadSimulation(defsParser);
+			loading::SetWorldStep(3, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 			PreLoadRendering();
+			loading::SetWorldStep(4, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -450,8 +480,10 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][3] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			PostLoadSimulation(defsParser);
+			loading::SetWorldStep(5, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 			PostLoadRendering();
+			loading::SetWorldStep(6, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -464,6 +496,7 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][4] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			LoadInterface();
+			loading::SetWorldStep(7, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -477,6 +510,7 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][5] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			LoadFinalize();
+			loading::SetWorldStep(8, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -490,6 +524,7 @@ void CGame::Load(const std::string& mapFileName)
 			LOG("[Game::%s][6] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			LoadLua(saveFileHandler != nullptr, false);
+			loading::SetWorldStep(9, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -515,6 +550,116 @@ void CGame::FinishLoadOnMainThread()
 	Threading::SetGameLoadThread();
 	Watchdog::RegisterThread(WDT_LOAD);
 	FinishLoad({}, false);
+}
+
+void CGame::KeepLoadingScreen(std::unique_ptr<WasmStandaloneEnvironment> intro)
+{
+	loadingScreen = std::move(intro);
+}
+
+void CGame::BeginPreparing()
+{
+	if (gu->globalQuit)
+		return;
+	loading::SetPhase(loading::Phase::Preparing);
+	preparingSince = spring_gettime();
+	preparingLogged = preparingSince;
+	preparingFrames = 0;
+	if (loadingScreen != nullptr)
+		CLoadScreen::SuspendGameInput(true);
+	LOG("[Game::%s] the world is built; the game prepares until it is ready to play", __func__);
+}
+
+void CGame::UpdateLoading()
+{
+	if (gameOver && loading::GetPhase() != loading::Phase::Started) {
+		// The match ended before it began (kicked, lost the server): no start comes, so the
+		// screen goes and the end of the game shows under the player's own input.
+		recoil::return_freed_at_once(false);
+		ReleaseLoadingScreen();
+		return;
+	}
+	switch (loading::GetPhase()) {
+		case loading::Phase::Preparing: {
+			preparingFrames += 1;
+			const bool ready = nativeInterfaceSystem == nullptr ||
+				nativeInterfaceSystem->LoadFrame(static_cast<std::uint32_t>(preparingFrames));
+			const spring_time now = spring_gettime();
+			if (!ready) {
+				if (now - preparingLogged >= spring_secs(5)) {
+					preparingLogged = now;
+					LOG("[Game::%s] still preparing: %d loading frames, %.1f s", __func__, preparingFrames,
+						(now - preparingSince).toSecsf());
+				}
+				return;
+			}
+			LOG("[Game::%s] ready to play after %d loading frames, %d ms", __func__, preparingFrames,
+				static_cast<int>((now - preparingSince).toMilliSecsi()));
+			// Loading is over: what it freed goes back to the system, still under the loading screen.
+			recoil::return_freed_at_once(false);
+			recoil::return_freed();
+			LOG("[Game::%s] freed memory returned to the system in %d ms", __func__,
+				static_cast<int>((spring_gettime() - now).toMilliSecsi()));
+			loading::SetPhase(loading::Phase::Waiting);
+			readySince = now;
+			FinishedLoading();
+			if (playing) {
+				// A running save: the server's match goes on, no NETMSG_STARTPLAYING comes.
+				loading::SetPhase(loading::Phase::Started);
+				ReleaseLoadingScreen();
+			} else if (!gu->spectating &&
+				(gameSetup->startPosType == CGameSetup::StartPos_ChooseInGame || gameSetup->waitForReady)) {
+				// The match waits for this player to act: choose a start position and ready up
+				// (GameSetupDrawer), or, with WaitForReady, a game that sends ready from its own
+				// draws. The screen goes now, the world and the game's draw callins run under it.
+				ReleaseLoadingScreen();
+			}
+		} break;
+		case loading::Phase::Started: {
+			// StartPlaying set it, inside the synced section: the screen goes here, outside.
+			ReleaseLoadingScreen();
+		} break;
+		default: {
+		} break;
+	}
+}
+
+void CGame::ReleaseLoadingScreen()
+{
+	if (loadingScreen == nullptr)
+		return;
+	loadingScreen.reset();
+	CLoadScreen::SuspendGameInput(false);
+}
+
+void CGame::DrawLoadingScreen()
+{
+	if (loadingScreen == nullptr || loading::GetPhase() == loading::Phase::Started)
+		return;
+	// The world, when a module asked for it this frame (its warm-up draws), is under the screen.
+	loadingScreen->Update();
+	ClearScreen();
+	CLoadScreen::DrawWasmIntro(*loadingScreen);
+}
+
+void CGame::FinishedLoading()
+{
+	// Tells the server this client has loaded: the match starts once every client has.
+	const CPlayer* p = playerHandler.Player(gu->myPlayerNum);
+
+	clientNet->Send(CBaseNetProtocol::Get().SendPlayerName(gu->myPlayerNum, p->name));
+	#ifdef SYNCCHECK
+	clientNet->Send(CBaseNetProtocol::Get().SendPathCheckSum(gu->myPlayerNum, pathManager->GetPathCheckSum()));
+	#endif
+	mouse->ShowMouse();
+
+	#if !defined(HEADLESS) && !defined(NO_SOUND)
+	// NB: sound is initialized at this point, but EFX support is *not* guaranteed
+	efx.CommitEffects(mapInfo->efxprops);
+	#endif
+
+	if (IsSavedGame())
+		StartOverlapAfterLoad();
 }
 
 void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
@@ -554,6 +699,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 			rejectedModuleAdmission = true;
 			forcedQuit = true;
 		}
+		loading::SetWorldStep(10, WORLD_STEPS);
 	}
 
 	if (!forcedQuit) {
@@ -580,6 +726,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 				}
 				LEAVE_SYNCED_CODE();
 			}
+			loading::SetWorldStep(11, WORLD_STEPS);
 			// Update height bounds and pathing after pregame or a saved game load.
 			{
 				ENTER_SYNCED_CODE();
@@ -609,6 +756,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 			LOG("[Game::%s][8] globalQuit=%d forcedQuit=%d", __func__, globalQuit.load(), forcedQuit);
 
 			LoadSkirmishAIs();
+			loading::SetWorldStep(12, WORLD_STEPS);
 			Watchdog::ClearTimer(WDT_LOAD);
 		} catch (const content_error& e) {
 			contentErrors.emplace_back(e.what());
@@ -632,6 +780,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 		}
 	}
 
+	loading::SetWorldStep(WORLD_STEPS, WORLD_STEPS);
 	Watchdog::DeregisterThread(WDT_LOAD);
 	AddTimedJobs();
 
@@ -988,7 +1137,15 @@ void CGame::LoadLua(bool dryRun, bool onlyUnsynced)
 	// Game-owned Lua/native contexts are created during loading, before the
 	// load screen hands control to the game controller. Switch ownership before
 	// those contexts are registered so they cannot be classified as menu UI.
-	RmlGui::SetMenuActive(false);
+	// With LoadingMT=1 this is the loading thread: the switch deletes RmlUi's textures, so it takes
+	// the GL context, and the main thread, which draws only while it holds the lock, waits.
+	{
+		auto lock = CLoadLock::GetUniqueLock();
+		if (CLuaMenuController::GameBehindMenu())
+			RmlGui::SetMenuPhase(false);
+		else
+			RmlGui::SetMenuActive(false);
+	}
 	// Lua components
 	ENTER_SYNCED_CODE();
 	CLuaHandle::SetDevMode(gameSetup->luaDevMode);
@@ -1275,12 +1432,25 @@ void CGame::ResizeEvent()
 
 int CGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 {
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->KeyPressedInFrontOfGame(keyCode, scanCode, isRepeat);
+		return 0;
+	}
+	// Under the loading screen keys reach no game binding or module, as while the world is built.
+	if (loadingScreen != nullptr)
+		return 0;
 	gameInputReceiver.KeyPressed(keyCode, scanCode, isRepeat);
 	return 0;
 }
 
 int CGame::KeyReleased(int keyCode, int scanCode)
 {
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->KeyReleasedInFrontOfGame(keyCode, scanCode);
+		return 0;
+	}
+	if (loadingScreen != nullptr)
+		return 0;
 	gameInputReceiver.KeyReleased(keyCode, scanCode);
 	return 0;
 }
@@ -1301,6 +1471,12 @@ int CGame::KeyMapChanged()
 int CGame::TextInput(const std::string& utf8Text)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->TextInputInFrontOfGame(utf8Text);
+		return 0;
+	}
+	if (loadingScreen != nullptr)
+		return 0;
 	if (RmlGui::ProcessTextInput(utf8Text))
 		return 0;
 
@@ -1313,6 +1489,12 @@ int CGame::TextInput(const std::string& utf8Text)
 int CGame::TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (CLuaMenuController::GameBehindMenu()) {
+		luaMenuController->TextEditingInFrontOfGame(utf8Text, start, length);
+		return 0;
+	}
+	if (loadingScreen != nullptr)
+		return 0;
 	if (eventHandler.TextEditing(utf8Text, start, length))
 		return 0;
 
@@ -1384,6 +1566,8 @@ bool CGame::Update()
 	good_fpu_control_registers("CGame::Update");
 
 	jobDispatcher.Update();
+	if (CLuaMenuController::GameBehindMenu())
+		luaMenuController->UpdateInFrontOfGame();
 	if (SimRenderBridge::IsRunning()) {
 		SimRenderBridge::CheckSimThreadError();
 		SendClientProcUsage();
@@ -1395,7 +1579,7 @@ bool CGame::Update()
 			ActionPressed(Action("pause 0"), false);
 			perfUnpauseRequested = true;
 		}
-		ApplyWorldDrawConfigWrites();
+		ApplyDeferredConfigWrites();
 	} else {
 		clientNet->Update();
 
@@ -1406,7 +1590,10 @@ bool CGame::Update()
 
 		ENTER_SYNCED_CODE();
 		SendClientProcUsage();
-		const bool startOverlap = ClientReadNet(); // issues new SimFrame()s
+		// While preparing, the server's messages wait as they did while the world was built: this
+		// client has not told it that it loaded (FinishedLoading), and a late joiner's queued
+		// NETMSG_STARTPLAYING or frames would start the match under the modules' preparation.
+		const bool startOverlap = loading::GetPhase() != loading::Phase::Preparing && ClientReadNet(); // issues new SimFrame()s
 		static const bool perfUnpaused = [] { const char* value = std::getenv("SPRING_PERF_UNPAUSED"); return value != nullptr && std::string_view(value)=="1"; }();
 		static bool perfUnpauseRequested = false;
 		if (!gs->paused) perfUnpauseRequested = false;
@@ -1428,6 +1615,8 @@ bool CGame::Update()
 		if (startOverlap)
 			SimRenderBridge::StartSimThread(this);
 	}
+
+	UpdateLoading();
 
 	if (nativeInterfaceSystem && nativeInterfaceSystem->HasPendingNativeFault()) {
 		nativeInterfaceSystem->StopAfterNativeFault();
@@ -1798,7 +1987,8 @@ void CGame::BeginOverlapRenderFrame()
 				gu->fpsMode = true;
 				if (mouse != nullptr) {
 					mouse->wasLocked = mouse->locked;
-					if (!mouse->locked) {
+					// behind the menu the pointer stays the menu's
+					if (!mouse->locked && !CLuaMenuController::GameBehindMenu()) {
 						mouse->locked = true;
 						mouse->HideMouse();
 					}
@@ -1858,10 +2048,34 @@ bool CGame::Draw() {
 
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
 	const int drawSimFrame = (activeSnap != nullptr) ? activeSnap->frameNum : gs->frameNum;
+	if (!videoCapturing->AllowRecord())
+		videoSubframeFrame = -1;
 	if (activeSnap != nullptr && playing && gameServer != nullptr && videoCapturing->AllowRecord() &&
-		!activeSnap->paused && lastSimFrame == drawSimFrame) {
-		gameServer->AdvanceVideoFrame(drawSimFrame);
-		return false;
+		!activeSnap->paused) {
+		// VideoCapturingSubframes: the same simulation frame is drawn N times, at time offsets
+		// 0, 1/N, ..., before the next one is asked for.
+		// Counted on its own sim frame, not lastSimFrame: recording that starts between two draws
+		// of a frame still draws all its offsets from 0.
+		// Read when a recording starts and kept for it: a count changed part way would skip or
+		// repeat offsets.
+		static int subframes = 1;
+		const bool starting = videoSubframeFrame == -1;
+		if (starting)
+			subframes = std::max(1, configHandler->GetInt("VideoCapturingSubframes"));
+		if (videoSubframeFrame != drawSimFrame) {
+			videoSubframeFrame = drawSimFrame;
+			videoSubframe = 0;
+			// From 0, and at the start of any recording: one sample a frame does not keep the
+			// offset an earlier recording stopped at.
+			if (subframes > 1 || starting)
+				videoCapturing->SetTimeOffset(0.0f);
+		} else if (videoSubframe + 1 < subframes) {
+			videoSubframe++;
+			videoCapturing->SetTimeOffset(float(videoSubframe) / float(subframes));
+		} else {
+			gameServer->AdvanceVideoFrame(drawSimFrame);
+			return false;
+		}
 	}
 	spring::game_perf::Frame perfFrame("draw", drawSimFrame);
 	const spring_time currentTimePreUpdate = spring_gettime();
@@ -1873,10 +2087,6 @@ bool CGame::Draw() {
 	const spring_time currentTimePreDraw = spring_gettime();
 
 
-#ifdef RECOIL_FRAME_STAGE_PROFILE
-	if (spring::frame_stage::OutputPath() != nullptr)
-		spring::frame_stage::Measure::phase = globalRendering->drawFrame;
-#endif
 	spring::frame_stage::Frame drawProfile(spring::frame_stage::Stage::Draw, globalRendering->drawFrame);
 	SCOPED_SPECIAL_TIMER("Draw");
 	SCOPED_GL_DEBUGGROUP("Draw");
@@ -1888,7 +2098,16 @@ bool CGame::Draw() {
 	// Bind per-drawFrame UBO
 	UniformConstants::GetInstance().Bind();
 
-	{
+	// While the game prepares, the world is drawn only when a module asks for it this frame (its
+	// warm-up draws, RequestWorldDraw): under the loading screen, which the other loading frames
+	// draw alone, and behind the menu, whose documents are all the screen shows until the game
+	// starts. A world drawn before the modules' warm-up would build their programs at that
+	// draw instead of the ones they asked for ahead.
+	const bool onRequest = loadingScreen != nullptr || CLuaMenuController::GameBehindMenu();
+	const bool drawWorld = !onRequest || loading::GetPhase() == loading::Phase::Started ||
+		loading::TakeWorldDrawRequest();
+
+	if (drawWorld) {
 		SCOPED_TIMER("Draw::DrawGenesis");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Genesis);
 		eventHandler.DrawGenesis();
@@ -1936,7 +2155,7 @@ bool CGame::Draw() {
 
 	//FIXME move both to UpdateUnsynced?
 	CTeamHighlight::Enable(spring_tomsecs(currentTimePreDraw));
-	{
+	if (drawWorld) {
 		minimap->Update();
 
 		// note: neither this call nor DrawWorld can be made conditional on minimap->GetMaximized()
@@ -1965,7 +2184,7 @@ bool CGame::Draw() {
 		worldDrawer.ResetMVPMatrices();
 	}
 
-	{
+	if (drawWorld) {
 		SCOPED_TIMER("Draw::Screen");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Screen);
 		SCOPED_GL_DEBUGGROUP("Draw::Screen");
@@ -2011,7 +2230,12 @@ bool CGame::Draw() {
 			RenderProfile::Scope renderProfile(RenderProfile::Pass::ScreenPost);
 			eventHandler.DrawScreenPost();
 		}
+	} else if (loadingScreen == nullptr) {
+		// Behind the menu: its documents are drawn with the world above, so without it here.
+		luaMenuController->DrawWithoutGame();
 	}
+
+	DrawLoadingScreen();
 
 	glEnable(GL_DEPTH_TEST);
 	glLoadIdentity();
@@ -2065,6 +2289,10 @@ void CGame::DrawInputReceivers()
 			// minimap is on its own screen, so always draw it
 			minimap->Draw();
 		}
+		// The menu in front of a game started behind it is not part of the game's interface:
+		// `/hideinterface` hides the game's widgets, not the menu module's DrawScreen.
+		if (CLuaMenuController::GameBehindMenu())
+			luaMenuController->DrawScreenInFrontOfGame();
 	}
 
 	glEnable(GL_TEXTURE_2D);
@@ -2147,6 +2375,10 @@ bool CGame::StartPlaying()
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(!playing);
 	playing = true;
+	if (loading::GetPhase() == loading::Phase::Waiting)
+		LOG("[Game::%s] the match begins %d ms after this client was ready", __func__,
+			static_cast<int>((spring_gettime() - readySince).toMilliSecsi()));
+	loading::SetPhase(loading::Phase::Started);
 
 	{
 		lastReadNetTime = spring_gettime();
@@ -2261,10 +2493,6 @@ void CGame::SimFrame() {
 		using spring::frame_stage::Frame;
 		using spring::frame_stage::Measure;
 		using spring::frame_stage::Stage;
-#ifdef RECOIL_FRAME_STAGE_PROFILE
-		if (spring::frame_stage::OutputPath() != nullptr)
-			Measure::phase = gs->frameNum;
-#endif
 		Frame simProfile(Stage::Sim, gs->frameNum);
 		SCOPED_SPECIAL_TIMER("Sim");
 
@@ -2279,6 +2507,8 @@ void CGame::SimFrame() {
 			SCOPED_TIMER("Sim::GameFrame");
 			spring::frame_stage::Measure measure(spring::frame_stage::Stage::GameFrame);
 
+			// synced modules collect here every frame, whatever the local GC setting
+			eventHandler.CollectSimulationGarbage();
 			// keep garbage-collection rate tied to sim-speed
 			// (fixed 30Hz gc is not enough while catching up)
 			if (luaGCControl == 0)

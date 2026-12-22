@@ -98,7 +98,10 @@ void CGlobalUnsynced::LoadFromSetup(const CGameSetup* setup)
 	// do not call here; AddPlayer can precede LoadFromSetup
 	// playerHandler.ResetState();
 	playerHandler.LoadFromSetup(setup);
+}
 
+void CGlobalUnsynced::SeedFromSetup(const CGameSetup* setup)
+{
 	// Reproducible unsynced effects for tests; only this client is affected.
 	if (setup->fixedUnsyncedRNGSeed != 0) {
 		guRNG.SetDeterministicSeed(setup->fixedUnsyncedRNGSeed);

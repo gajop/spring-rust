@@ -46,6 +46,8 @@ wasm_trap_t* Core_rml_ui_clear_translations(void* environment, wasmtime_caller_t
         return Trap("ClearTranslations generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClearTranslations");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_rml_ui_context_enable_mouse_cursor(void* environment, wasmtime
         return Trap("ContextEnableMouseCursor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextEnableMouseCursor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -99,6 +103,8 @@ wasm_trap_t* Core_rml_ui_context_get_density_independent_pixel_ratio(void* envir
         return Trap("ContextGetDensityIndependentPixelRatio generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextGetDensityIndependentPixelRatio");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -125,6 +131,8 @@ wasm_trap_t* Core_rml_ui_context_get_dimensions(void* environment, wasmtime_call
         return Trap("ContextGetDimensions generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextGetDimensions");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -172,6 +180,8 @@ wasm_trap_t* Core_rml_ui_context_get_element_at_point(void* environment, wasmtim
         return Trap("ContextGetElementAtPoint generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextGetElementAtPoint");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -222,6 +232,8 @@ wasm_trap_t* Core_rml_ui_context_get_focus_element(void* environment, wasmtime_c
         return Trap("ContextGetFocusElement generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextGetFocusElement");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -269,6 +281,8 @@ wasm_trap_t* Core_rml_ui_context_get_hover_element(void* environment, wasmtime_c
         return Trap("ContextGetHoverElement generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextGetHoverElement");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -316,6 +330,8 @@ wasm_trap_t* Core_rml_ui_context_get_root_element(void* environment, wasmtime_ca
         return Trap("ContextGetRootElement generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextGetRootElement");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -363,6 +379,8 @@ wasm_trap_t* Core_rml_ui_context_is_mouse_interacting(void* environment, wasmtim
         return Trap("ContextIsMouseInteracting generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextIsMouseInteracting");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -389,6 +407,8 @@ wasm_trap_t* Core_rml_ui_context_process_key_down(void* environment, wasmtime_ca
         return Trap("ContextProcessKeyDown generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextProcessKeyDown");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -417,6 +437,8 @@ wasm_trap_t* Core_rml_ui_context_process_key_up(void* environment, wasmtime_call
         return Trap("ContextProcessKeyUp generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextProcessKeyUp");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -445,6 +467,8 @@ wasm_trap_t* Core_rml_ui_context_process_mouse_button_down(void* environment, wa
         return Trap("ContextProcessMouseButtonDown generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextProcessMouseButtonDown");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -473,6 +497,8 @@ wasm_trap_t* Core_rml_ui_context_process_mouse_button_up(void* environment, wasm
         return Trap("ContextProcessMouseButtonUp generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextProcessMouseButtonUp");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -501,6 +527,8 @@ wasm_trap_t* Core_rml_ui_context_process_mouse_leave(void* environment, wasmtime
         return Trap("ContextProcessMouseLeave generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextProcessMouseLeave");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -527,6 +555,8 @@ wasm_trap_t* Core_rml_ui_context_process_mouse_move(void* environment, wasmtime_
         return Trap("ContextProcessMouseMove generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextProcessMouseMove");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -556,6 +586,8 @@ wasm_trap_t* Core_rml_ui_context_process_mouse_wheel(void* environment, wasmtime
         return Trap("ContextProcessMouseWheel generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextProcessMouseWheel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -585,6 +617,8 @@ wasm_trap_t* Core_rml_ui_context_pull_document_to_front(void* environment, wasmt
         return Trap("ContextPullDocumentToFront generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextPullDocumentToFront");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -612,6 +646,8 @@ wasm_trap_t* Core_rml_ui_context_pull_to_front(void* environment, wasmtime_calle
         return Trap("ContextPullToFront generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextPullToFront");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -638,6 +674,8 @@ wasm_trap_t* Core_rml_ui_context_push_document_to_back(void* environment, wasmti
         return Trap("ContextPushDocumentToBack generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextPushDocumentToBack");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -665,6 +703,8 @@ wasm_trap_t* Core_rml_ui_context_render(void* environment, wasmtime_caller_t* ca
         return Trap("ContextRender generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextRender");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -691,6 +731,8 @@ wasm_trap_t* Core_rml_ui_context_set_density_independent_pixel_ratio(void* envir
         return Trap("ContextSetDensityIndependentPixelRatio generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextSetDensityIndependentPixelRatio");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -718,6 +760,8 @@ wasm_trap_t* Core_rml_ui_context_set_dimensions(void* environment, wasmtime_call
         return Trap("ContextSetDimensions generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextSetDimensions");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -746,6 +790,8 @@ wasm_trap_t* Core_rml_ui_context_set_pointer_capture(void* environment, wasmtime
         return Trap("ContextSetPointerCapture generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextSetPointerCapture");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -775,6 +821,8 @@ wasm_trap_t* Core_rml_ui_context_take_pointer_capture_delta(void* environment, w
         return Trap("ContextTakePointerCaptureDelta generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextTakePointerCaptureDelta");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -823,6 +871,8 @@ wasm_trap_t* Core_rml_ui_context_unload_all_documents(void* environment, wasmtim
         return Trap("ContextUnloadAllDocuments generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextUnloadAllDocuments");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -849,6 +899,8 @@ wasm_trap_t* Core_rml_ui_context_unload_document(void* environment, wasmtime_cal
         return Trap("ContextUnloadDocument generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextUnloadDocument");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -876,6 +928,8 @@ wasm_trap_t* Core_rml_ui_context_update(void* environment, wasmtime_caller_t* ca
         return Trap("ContextUpdate generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ContextUpdate");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -902,6 +956,8 @@ wasm_trap_t* Core_rml_ui_data_model_get_bool(void* environment, wasmtime_caller_
         return Trap("DataModelGetBool generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelGetBool");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -949,6 +1005,8 @@ wasm_trap_t* Core_rml_ui_data_model_get_color(void* environment, wasmtime_caller
         return Trap("DataModelGetColor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelGetColor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -999,6 +1057,8 @@ wasm_trap_t* Core_rml_ui_data_model_get_float(void* environment, wasmtime_caller
         return Trap("DataModelGetFloat generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelGetFloat");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1046,6 +1106,8 @@ wasm_trap_t* Core_rml_ui_data_model_get_int(void* environment, wasmtime_caller_t
         return Trap("DataModelGetInt generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelGetInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1093,6 +1155,8 @@ wasm_trap_t* Core_rml_ui_data_model_get_percent(void* environment, wasmtime_call
         return Trap("DataModelGetPercent generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelGetPercent");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1140,6 +1204,8 @@ wasm_trap_t* Core_rml_ui_data_model_get_pixels(void* environment, wasmtime_calle
         return Trap("DataModelGetPixels generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelGetPixels");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1187,6 +1253,8 @@ wasm_trap_t* Core_rml_ui_data_model_set_bool(void* environment, wasmtime_caller_
         return Trap("DataModelSetBool generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelSetBool");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1214,6 +1282,8 @@ wasm_trap_t* Core_rml_ui_data_model_set_color(void* environment, wasmtime_caller
         return Trap("DataModelSetColor generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelSetColor");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 6u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1244,6 +1314,8 @@ wasm_trap_t* Core_rml_ui_data_model_set_float(void* environment, wasmtime_caller
         return Trap("DataModelSetFloat generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelSetFloat");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1271,6 +1343,8 @@ wasm_trap_t* Core_rml_ui_data_model_set_int(void* environment, wasmtime_caller_t
         return Trap("DataModelSetInt generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelSetInt");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1298,6 +1372,8 @@ wasm_trap_t* Core_rml_ui_data_model_set_percent(void* environment, wasmtime_call
         return Trap("DataModelSetPercent generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelSetPercent");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1325,6 +1401,8 @@ wasm_trap_t* Core_rml_ui_data_model_set_pixels(void* environment, wasmtime_calle
         return Trap("DataModelSetPixels generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DataModelSetPixels");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1352,6 +1430,8 @@ wasm_trap_t* Core_rml_ui_document_close(void* environment, wasmtime_caller_t* ca
         return Trap("DocumentClose generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentClose");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1378,6 +1458,8 @@ wasm_trap_t* Core_rml_ui_document_get_context(void* environment, wasmtime_caller
         return Trap("DocumentGetContext generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentGetContext");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1425,6 +1507,8 @@ wasm_trap_t* Core_rml_ui_document_hide(void* environment, wasmtime_caller_t* cal
         return Trap("DocumentHide generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentHide");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1451,6 +1535,8 @@ wasm_trap_t* Core_rml_ui_document_is_modal(void* environment, wasmtime_caller_t*
         return Trap("DocumentIsModal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentIsModal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1477,6 +1563,8 @@ wasm_trap_t* Core_rml_ui_document_pull_to_front(void* environment, wasmtime_call
         return Trap("DocumentPullToFront generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentPullToFront");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1503,6 +1591,8 @@ wasm_trap_t* Core_rml_ui_document_push_to_back(void* environment, wasmtime_calle
         return Trap("DocumentPushToBack generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentPushToBack");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1529,6 +1619,8 @@ wasm_trap_t* Core_rml_ui_document_reload_style_sheet(void* environment, wasmtime
         return Trap("DocumentReloadStyleSheet generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentReloadStyleSheet");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1555,6 +1647,8 @@ wasm_trap_t* Core_rml_ui_document_update_document(void* environment, wasmtime_ca
         return Trap("DocumentUpdateDocument generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DocumentUpdateDocument");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1581,6 +1675,8 @@ wasm_trap_t* Core_rml_ui_element_append_child(void* environment, wasmtime_caller
         return Trap("ElementAppendChild generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementAppendChild");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1629,6 +1725,8 @@ wasm_trap_t* Core_rml_ui_element_blur(void* environment, wasmtime_caller_t* call
         return Trap("ElementBlur generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementBlur");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1655,6 +1753,8 @@ wasm_trap_t* Core_rml_ui_element_click(void* environment, wasmtime_caller_t* cal
         return Trap("ElementClick generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementClick");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1681,6 +1781,8 @@ wasm_trap_t* Core_rml_ui_element_clone(void* environment, wasmtime_caller_t* cal
         return Trap("ElementClone generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementClone");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1728,6 +1830,8 @@ wasm_trap_t* Core_rml_ui_element_focus(void* environment, wasmtime_caller_t* cal
         return Trap("ElementFocus generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFocus");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1754,6 +1858,8 @@ wasm_trap_t* Core_rml_ui_element_form_control_input_select(void* environment, wa
         return Trap("ElementFormControlInputSelect generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFormControlInputSelect");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1780,6 +1886,8 @@ wasm_trap_t* Core_rml_ui_element_form_control_input_set_selection(void* environm
         return Trap("ElementFormControlInputSetSelection generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFormControlInputSetSelection");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1808,6 +1916,8 @@ wasm_trap_t* Core_rml_ui_element_form_control_select_add(void* environment, wasm
         return Trap("ElementFormControlSelectAdd generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFormControlSelectAdd");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1836,6 +1946,8 @@ wasm_trap_t* Core_rml_ui_element_form_control_select_remove(void* environment, w
         return Trap("ElementFormControlSelectRemove generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFormControlSelectRemove");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1863,6 +1975,8 @@ wasm_trap_t* Core_rml_ui_element_form_control_select_remove_all(void* environmen
         return Trap("ElementFormControlSelectRemoveAll generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFormControlSelectRemoveAll");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1889,6 +2003,8 @@ wasm_trap_t* Core_rml_ui_element_form_control_text_area_select(void* environment
         return Trap("ElementFormControlTextAreaSelect generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFormControlTextAreaSelect");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1915,6 +2031,8 @@ wasm_trap_t* Core_rml_ui_element_form_control_text_area_set_selection(void* envi
         return Trap("ElementFormControlTextAreaSetSelection generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementFormControlTextAreaSetSelection");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1943,6 +2061,8 @@ wasm_trap_t* Core_rml_ui_element_get_child(void* environment, wasmtime_caller_t*
         return Trap("ElementGetChild generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetChild");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -1991,6 +2111,8 @@ wasm_trap_t* Core_rml_ui_element_get_client_height(void* environment, wasmtime_c
         return Trap("ElementGetClientHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetClientHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2017,6 +2139,8 @@ wasm_trap_t* Core_rml_ui_element_get_client_width(void* environment, wasmtime_ca
         return Trap("ElementGetClientWidth generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetClientWidth");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2043,6 +2167,8 @@ wasm_trap_t* Core_rml_ui_element_get_rect(void* environment, wasmtime_caller_t* 
         return Trap("ElementGetRect generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetRect");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2092,6 +2218,8 @@ wasm_trap_t* Core_rml_ui_element_get_scroll_height(void* environment, wasmtime_c
         return Trap("ElementGetScrollHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetScrollHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2118,6 +2246,8 @@ wasm_trap_t* Core_rml_ui_element_get_scroll_left(void* environment, wasmtime_cal
         return Trap("ElementGetScrollLeft generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetScrollLeft");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2144,6 +2274,8 @@ wasm_trap_t* Core_rml_ui_element_get_scroll_top(void* environment, wasmtime_call
         return Trap("ElementGetScrollTop generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetScrollTop");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2170,6 +2302,8 @@ wasm_trap_t* Core_rml_ui_element_get_scroll_width(void* environment, wasmtime_ca
         return Trap("ElementGetScrollWidth generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementGetScrollWidth");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2196,6 +2330,8 @@ wasm_trap_t* Core_rml_ui_element_has_child_nodes(void* environment, wasmtime_cal
         return Trap("ElementHasChildNodes generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementHasChildNodes");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2222,6 +2358,8 @@ wasm_trap_t* Core_rml_ui_element_insert_before(void* environment, wasmtime_calle
         return Trap("ElementInsertBefore generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementInsertBefore");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2271,6 +2409,8 @@ wasm_trap_t* Core_rml_ui_element_is_point_within_element(void* environment, wasm
         return Trap("ElementIsPointWithinElement generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementIsPointWithinElement");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2299,6 +2439,8 @@ wasm_trap_t* Core_rml_ui_element_is_visible(void* environment, wasmtime_caller_t
         return Trap("ElementIsVisible generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementIsVisible");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2325,6 +2467,8 @@ wasm_trap_t* Core_rml_ui_element_process_default_action(void* environment, wasmt
         return Trap("ElementProcessDefaultAction generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementProcessDefaultAction");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2352,6 +2496,8 @@ wasm_trap_t* Core_rml_ui_element_remove_child(void* environment, wasmtime_caller
         return Trap("ElementRemoveChild generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementRemoveChild");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2400,6 +2546,8 @@ wasm_trap_t* Core_rml_ui_element_replace_child(void* environment, wasmtime_calle
         return Trap("ElementReplaceChild generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementReplaceChild");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2449,6 +2597,8 @@ wasm_trap_t* Core_rml_ui_element_scroll_into_view(void* environment, wasmtime_ca
         return Trap("ElementScrollIntoView generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementScrollIntoView");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2476,6 +2626,8 @@ wasm_trap_t* Core_rml_ui_element_set_scroll_left(void* environment, wasmtime_cal
         return Trap("ElementSetScrollLeft generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementSetScrollLeft");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2503,6 +2655,8 @@ wasm_trap_t* Core_rml_ui_element_set_scroll_top(void* environment, wasmtime_call
         return Trap("ElementSetScrollTop generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementSetScrollTop");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2530,6 +2684,8 @@ wasm_trap_t* Core_rml_ui_element_tab_set_remove_tab(void* environment, wasmtime_
         return Trap("ElementTabSetRemoveTab generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ElementTabSetRemoveTab");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2557,6 +2713,8 @@ wasm_trap_t* Core_rml_ui_event_get_current(void* environment, wasmtime_caller_t*
         return Trap("EventGetCurrent generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventGetCurrent");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2606,6 +2764,8 @@ wasm_trap_t* Core_rml_ui_event_get_current_element(void* environment, wasmtime_c
         return Trap("EventGetCurrentElement generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventGetCurrentElement");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2653,6 +2813,8 @@ wasm_trap_t* Core_rml_ui_event_get_phase(void* environment, wasmtime_caller_t* c
         return Trap("EventGetPhase generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventGetPhase");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2700,6 +2862,8 @@ wasm_trap_t* Core_rml_ui_event_get_target_element(void* environment, wasmtime_ca
         return Trap("EventGetTargetElement generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventGetTargetElement");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2747,6 +2911,8 @@ wasm_trap_t* Core_rml_ui_event_is_immediate_propagating(void* environment, wasmt
         return Trap("EventIsImmediatePropagating generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventIsImmediatePropagating");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2794,6 +2960,8 @@ wasm_trap_t* Core_rml_ui_event_is_interruptible(void* environment, wasmtime_call
         return Trap("EventIsInterruptible generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventIsInterruptible");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2841,6 +3009,8 @@ wasm_trap_t* Core_rml_ui_event_is_propagating(void* environment, wasmtime_caller
         return Trap("EventIsPropagating generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventIsPropagating");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2888,6 +3058,8 @@ wasm_trap_t* Core_rml_ui_event_stop_immediate_propagation(void* environment, was
         return Trap("EventStopImmediatePropagation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventStopImmediatePropagation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2914,6 +3086,8 @@ wasm_trap_t* Core_rml_ui_event_stop_propagation(void* environment, wasmtime_call
         return Trap("EventStopPropagation generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("EventStopPropagation");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2940,6 +3114,8 @@ wasm_trap_t* Core_rml_ui_is_ready(void* environment, wasmtime_caller_t* caller,
         return Trap("IsReady generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsReady");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2966,6 +3142,8 @@ wasm_trap_t* Core_rml_ui_remove_context(void* environment, wasmtime_caller_t* ca
         return Trap("RemoveContext generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("RemoveContext");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -2992,6 +3170,8 @@ wasm_trap_t* Core_rml_ui_set_debug_context(void* environment, wasmtime_caller_t*
         return Trap("SetDebugContext generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetDebugContext");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3018,6 +3198,8 @@ wasm_trap_t* Core_rml_ui_vector2f_new(void* environment, wasmtime_caller_t* call
         return Trap("Vector2fNew generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Vector2fNew");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -3066,6 +3248,8 @@ wasm_trap_t* Core_rml_ui_vector2i_new(void* environment, wasmtime_caller_t* call
         return Trap("Vector2iNew generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Vector2iNew");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

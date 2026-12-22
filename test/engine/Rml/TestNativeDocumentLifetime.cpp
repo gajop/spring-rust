@@ -37,7 +37,8 @@ uint64_t ToHandle(const void* pointer)
 
 namespace RmlGui
 {
-bool IsInitialized() { return true; }
+bool initialized = true;
+bool IsInitialized() { return initialized; }
 Rml::Context* GetContext(const std::string&) { return nullptr; }
 Rml::Context* GetOrCreateContext(const std::string&) { return nullptr; }
 void MarkContextForRemoval(Rml::Context*) {}
@@ -83,4 +84,24 @@ TEST_CASE("Native document handles reject documents destroyed with their context
 	CHECK_FALSE(closeResult.success);
 
 	Rml::Shutdown();
+}
+
+TEST_CASE("Loading a font face before RmlUi started is an error, not a crash")
+{
+	// RmlUi did not start (its renderer failed): there is no font engine to load into.
+	RmlGui::initialized = false;
+	RmlLoadFontFaceResult result = {};
+
+	const RmlLoadFontFaceQuery query = {.filePath = "fonts/FreeSansBold.otf", .fallback = false, .weight = 0, .hasWeight = false};
+	RMLUI_API.LoadFontFace(&query, &result);
+	CHECK(result.error != nullptr);
+	CHECK_FALSE(result.success);
+
+	result = {};
+	const RmlLoadFontFaceWithOptionsQuery options = {.filePath = "fonts/FreeSansBold.otf", .options = {.distanceField = true}};
+	RMLUI_API.LoadFontFaceWithOptions(&options, &result);
+	CHECK(result.error != nullptr);
+	CHECK_FALSE(result.success);
+
+	RmlGui::initialized = true;
 }

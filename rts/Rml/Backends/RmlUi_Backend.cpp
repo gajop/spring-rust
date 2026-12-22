@@ -33,9 +33,10 @@
 #include <RmlUi/Core/Profiling.h>
 #include <RmlUi/Debugger.h>
 #include <SDL.h>
+#include <algorithm>
 #include <cstdlib>
 #include <functional>
-#include <ranges>
+#include <optional>
 #include <tracy/Tracy.hpp>
 #include <unordered_map>
 #include <unordered_set>
@@ -46,12 +47,16 @@
 #include "System/Log/ILog.h"
 #include "Lua/LuaUI.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/GL/ActiveQueries.h"
 #include "Rendering/GL/myGL.h"
 #include "Rml/Components/ElementLuaTexture.h"
 #include "Rml/RmlInputReceiver.h"
 #include "Rml/SolLua/RmlSolLua.h"
 #include "RmlUi_Backend.h"
 #include "System/SimRenderBridge.h"
+
+#include "RmlUi_GameShaders.h"
+#include "RmlUi_PointerDispatch.h"
 
 #include <cstdlib>
 #include "Rml/SVG/SVGPlugin.h"
@@ -64,13 +69,28 @@
 
 #include "RmlUi_SystemInterface.h"
 #include "RmlUi_VFSFileInterface.h"
+#ifndef HEADLESS
+#include "Rml/Fonts/FontEngineSelect.h"
+#endif
+#include "System/Config/ConfigHandler.h"
 #include "System/Input/InputHandler.h"
 #include "System/Log/ILog.h"
 #include "System/FileSystem/VFSModes.h"
 
+CONFIG(int, RmlDistanceFieldText)
+	.defaultValue(0)
+	.minimumValue(0)
+	.maximumValue(2)
+	.description("How RmlUi text is drawn. 0: as the game chose for each font face (distance fields for faces it loads with "
+		"distance_field, bitmaps for the rest); 1: every face from distance fields (one atlas per face draws every size, sharp when "
+		"large, scaled or transformed; outline, glow, shadow, blur, bevel and engrave are passes over it); 2: every face a bitmap. "
+		"Read when RmlUi starts.");
+
 #define RML_DEBUG_HOST_CONTEXT_NAME "__debug_host_context__"
 
 struct lua_State;
+
+static void ForActiveContexts(RmlGui::ServeContext serve);
 
 /**
   Global state used by this backend.
@@ -128,13 +148,20 @@ public:
 	enum class PointerCaptureEnd { None, Released, Cancelled } pointer_capture_end = PointerCaptureEnd::None;
 	int pointer_capture_x = 0;
 	int pointer_capture_y = 0;
+	// Where RmlUi was pressed: the anchor seen through the context's filters when the capture began.
+	std::optional<Rml::Vector2i> pointer_capture_point;
 	int pointer_capture_delta_x = 0;
 	int pointer_capture_delta_y = 0;
+	RmlGui::PointerDispatch pointer{ForActiveContexts};
 
 	InputHandler::HandlerTokenT inputCon;
 	CRmlInputReceiver inputReceiver;
 
 	bool initialized = false;
+	// SetMenuOverLoadingGame
+	bool menu_over_loading_game = false;
+	// SetInputSuspended
+	bool input_suspended = false;
 	int winX = 0;
 	int winY = 0;
 
@@ -150,24 +177,31 @@ public:
 
 	// Deferred element deletion: elements removed during event processing are kept alive here
 	std::vector<Rml::ElementPtr> pending_deletes;
+
+#ifndef HEADLESS
+	// The font engine: each face to RmlUi's own bitmap engine or the distance-field engine.
+	Rml::UniquePtr<RmlGui::FontEngineSelect> fonts;
+#endif
 };
 
 static Rml::UniquePtr<BackendState> state;
 
 static void SetAssetVfsModes(bool menuPhase)
 {
-	state->file_interface.SetModes(menuPhase
-		? SPRING_VFS_RAW SPRING_VFS_MENU_BASE : SPRING_VFS_RAW_FIRST);
+	state->file_interface.SetDomain(menuPhase ? VFSFileInterface::MENU_DOMAIN : VFSFileInterface::GAME_DOMAIN);
 }
 
-static bool CurrentAssetMenuPhase()
+/// Whether what is made or loaded now (a context, an asset) is the menu's: who makes it decides,
+/// not what is on screen, for a game may run behind the menu.
+static bool CurrentMenuPhase()
 {
-	// An explicit owner scope takes precedence over the active engine phase.
-	// With no owner, legacy Lua contexts follow the active phase; a null owner
-	// with menuPhase=true is the explicit scope used while updating a menu UI.
-	return state->current_context_owner != nullptr
-		? state->current_context_menu_phase
-		: (state->current_context_menu_phase || state->menu_active);
+	// A module in its own scope is known. Outside one it is Lua, and RmlUi's Lua is the game's
+	// LuaUI alone (InitializeLua), whatever is in front. With neither, the engine's own use
+	// follows the active phase; a null owner with menuPhase=true is the explicit scope used
+	// while updating a menu UI.
+	if (state->current_context_owner != nullptr || state->ls != nullptr)
+		return state->current_context_menu_phase;
+	return state->current_context_menu_phase || state->menu_active;
 }
 
 bool RmlInitialized()
@@ -186,9 +220,12 @@ void AddPendingDelete(Rml::ElementPtr element)
 /// Native RmlUi contexts bypass widget `DrawScreen`, so they must observe the
 /// engine's global UI toggle directly.  Keep this at the backend boundary so
 /// every RmlUi user (Lua and native) follows `/hideinterface` consistently.
+/// `/hideinterface` hides a game's interface; the menu in front of a game
+/// started behind it (`GAME\BehindMenu`) is not part of it, nor is the menu drawn while such a
+/// game loads (whose interface may start hidden).
 static bool IsInterfaceHidden()
 {
-	return game != nullptr && game->hideInterface;
+	return game != nullptr && game->hideInterface && !state->menu_active && !state->menu_over_loading_game;
 }
 
 static bool IsContextActive(const Rml::Context* context)
@@ -198,7 +235,7 @@ static bool IsContextActive(const Rml::Context* context)
 
 	const auto owner = state->context_owners.find(const_cast<Rml::Context*>(context));
 	const bool isMenuContext = owner != state->context_owners.end() && owner->second.menuPhase;
-	return state->menu_active ? isMenuContext : !isMenuContext;
+	return (state->menu_active || state->menu_over_loading_game) ? isMenuContext : !isMenuContext;
 }
 
 class ScopedContextOwner
@@ -223,6 +260,7 @@ private:
 };
 
 static void CancelPointerCapture();
+static void SetWindowSize(int x, int y);
 
 static bool CanProcessInput()
 {
@@ -238,7 +276,34 @@ static bool CanProcessInput()
 	// A capture only has meaning while RmlUi is receiving the pointer. Do not
 	// retain one across /hideinterface and later redirect an unrelated move.
 	CancelPointerCapture();
+	state->pointer.Forget();
 	return false;
+}
+
+static void SetWindowSize(int x, int y)
+{
+	if (state->winX == x && state->winY == y)
+		return;
+
+	state->render_interface.SetViewport(x, y);
+	state->winX = x;
+	state->winY = y;
+	for (size_t i = 0; i < state->contexts.size(); ++i)
+		state->contexts[i]->SetDimensions({x, y});
+}
+
+// Calls `serve` for every active context in its owner's scope, front to back, until it returns
+// true. By index: what is served runs module code, which may create contexts or change their order.
+static void ForActiveContexts(RmlGui::ServeContext serve)
+{
+	for (size_t i = 0; i < state->contexts.size(); ++i) {
+		Rml::Context* context = state->contexts[i];
+		if (!IsContextActive(context))
+			continue;
+		ScopedContextOwner ownerScope(context);
+		if (serve(context))
+			return;
+	}
 }
 
 static void CancelPointerCapture()
@@ -256,7 +321,9 @@ static void CancelPointerCapture()
 	state->pointer_capture_delta_y = 0;
 	state->pointer_capture_end_context = context;
 	state->pointer_capture_end = BackendState::PointerCaptureEnd::Cancelled;
-	RmlSDLRecoil::EventMouseRelease(context, state->pointer_capture_x, state->pointer_capture_y, SDL_BUTTON_LEFT);
+	// Over nothing, so the release cannot click.
+	ScopedContextOwner ownerScope(context);
+	RmlGui::PointerDispatch::LetGoOverNothing(context, RmlSDLRecoil::GetKeyModifierState());
 }
 
 bool RmlGui::IsInitialized()
@@ -286,12 +353,32 @@ bool RmlGui::Initialize()
 	Rml::SetFileInterface(&state->file_interface);
 	Rml::SetSystemInterface(RmlGui::GetSystemInterface());
 	Rml::SetRenderInterface(RmlGui::GetRenderInterface());
+#ifndef HEADLESS
+	{
+		const auto rendering = static_cast<RmlGui::FontRendering>(std::clamp(configHandler->GetInt("RmlDistanceFieldText"), 0, 2));
+		RmlGui::DistanceFieldTextureMaker make_texture;
+		if (state->render_interface.CanDrawDistanceFields()) {
+			make_texture = [](Rml::Span<const Rml::byte> data, Rml::Vector2i dimensions, float spread) {
+				return state->render_interface.GenerateDistanceFieldTexture(data, dimensions, spread);
+			};
+		} else {
+			LOG_L(L_ERROR, "[RmlUi::%s] No distance-field text: its shader did not compile. Fonts load as bitmaps.", __func__);
+		}
+		state->fonts = Rml::MakeUnique<RmlGui::FontEngineSelect>(rendering, std::move(make_texture));
+		Rml::SetFontEngineInterface(state->fonts.get());
+		static constexpr const char* NAMES[] = {"as each face was loaded", "every face from distance fields", "every face a bitmap"};
+		LOG_L(L_INFO, "[RmlUi::%s] Text: %s (RmlDistanceFieldText=%d)", __func__, NAMES[int(rendering)], int(rendering));
+	}
+#endif
 
 	state->render_interface.SetViewport(winX, winY);
 	state->winX = winX;
 	state->winY = winY;
 
 	Rml::Initialise();
+#ifndef HEADLESS
+	state->fonts->RegisterEffects();
+#endif
 	state->default_document_element_instancer = Rml::Factory::GetElementInstancer("body");
 	state->default_event_listener_instancer = Rml::Factory::GetEventListenerInstancer();
 
@@ -305,6 +392,7 @@ bool RmlGui::Initialize()
 	state->svgPlugin = RmlGui::SVG::Initialise();
 	Rml::RegisterPlugin(state->svgPlugin);
 	Rml::RegisterPlugin(state.get());
+	RmlGui::RegisterGameShaders();
 
 	return true;
 }
@@ -327,6 +415,7 @@ bool RmlGui::InitializeLua(lua_State* lua_state)
 	state->lua_event_listener_instancer = Rml::Factory::GetEventListenerInstancer();
 	state->luaPlugin->systemInterface = &state->system_interface;
 	state->system_interface.SetTranslationTable(&state->luaPlugin->translationTable);
+	SetAssetVfsModes(CurrentMenuPhase());
 	return true;
 }
 
@@ -370,6 +459,7 @@ bool RmlGui::RemoveLua()
 	state->lua_document_element_instancer = nullptr;
 	state->lua_event_listener_instancer = nullptr;
 	state->ls = nullptr;
+	SetAssetVfsModes(CurrentMenuPhase());
 
 	return true;
 }
@@ -392,9 +482,21 @@ void RmlGui::Shutdown()
 
 	// removes all contexts, interfaces must be alive at this point
 	Rml::Shutdown();
+	RmlGui::ReleaseGameShaders();
 
 	// interfaces within can now be destroyed
 	state.reset();
+}
+
+bool RmlGui::LoadFontFace(const std::string& file_path, bool fallback, Rml::Style::FontWeight weight, int face_index, bool distance_field)
+{
+	if (!RmlInitialized())
+		return false;
+#ifndef HEADLESS
+	return state->fonts->LoadFace(file_path, face_index, fallback, weight, distance_field);
+#else
+	return Rml::LoadFontFace(file_path, fallback, weight, face_index);
+#endif
 }
 
 void RmlGui::Reload()
@@ -415,31 +517,101 @@ void RmlGui::ReleaseMatchCaches()
 	state->pending_deletes.clear();
 	state->pending_deletes.shrink_to_fit();
 
-	Rml::Factory::ClearStyleSheetCache();
-	Rml::Factory::ClearTemplateCache();
+	// The game's archives change with the match: what RmlUi read from them goes. The menu's goes too
+	// unless one of its contexts stays, whose documents may still insert its templates.
+	const bool menuStays = std::ranges::any_of(state->contexts, [](Rml::Context* context) {
+		return RmlGui::IsMenuContext(context) && !state->contexts_to_remove.contains(context);
+	});
+	for (const int domain: {VFSFileInterface::GAME_DOMAIN, VFSFileInterface::MENU_DOMAIN}) {
+		if (domain == VFSFileInterface::MENU_DOMAIN && menuStays)
+			continue;
+		Rml::Factory::ClearStyleSheetCache(domain);
+		Rml::Factory::ClearTemplateCache(domain);
+	}
+#ifndef HEADLESS
+	// Which faces are drawn from distance fields belongs to the environment that loaded them: the
+	// game's ends with its match, the menu's (made once, with its faces) stays.
+	state->fonts->ForgetDomain(VFSFileInterface::GAME_DOMAIN);
+#endif
 	Rml::ReleaseCompiledGeometry(&state->render_interface);
 	Rml::ReleaseTextures(&state->render_interface);
-	Rml::ReleaseFontResources();
+	// Every context is updated again, each in its owner's scope: what the update inserts (a data
+	// binding's markup, its templates and images) is read from that context's files.
+	Rml::ReleaseFontResources([](Rml::Context& context) {
+		ScopedContextOwner ownerScope(&context);
+		context.Update();
+	});
 }
 
-void RmlGui::SetMenuActive(bool active)
+static void SwitchMenuPhase(bool active, bool inputPasses)
 {
 	if (!RmlInitialized())
 		return;
 	if (state->menu_active == active)
 		return;
 
-	// RmlUi keys file textures by source string. Release them at a phase
-	// boundary so a same-named menu/game asset cannot reuse the other phase's
-	// GPU handle after the VFS precedence changes.
+	// File textures leave the GPU at a phase boundary; each loads again,
+	// from its own domain's files (VFSFileInterface), when next drawn.
 	Rml::ReleaseTextures(&state->render_interface);
 	state->menu_active = active;
-	SetAssetVfsModes(active);
-	state->inputReceiver.setActive(false);
+	SetAssetVfsModes(CurrentMenuPhase());
+	if (inputPasses) {
+		state->inputReceiver.setActive(false);
+		// what is held now is released to nobody (CMouseHandler::DropPresses)
+		state->pointer.Forget();
+	}
 	if (state->pointer_capture_context != nullptr &&
 		!IsContextActive(state->pointer_capture_context)) {
 		CancelPointerCapture();
 	}
+}
+
+void RmlGui::SetMenuActive(bool active) { SwitchMenuPhase(active, true); }
+void RmlGui::SetMenuPhase(bool active) { SwitchMenuPhase(active, false); }
+
+void RmlGui::EndPointerGestures()
+{
+	if (!RmlInitialized())
+		return;
+	CancelPointerCapture();
+	state->pointer.Cancel();
+	state->inputReceiver.setActive(false);
+}
+
+void RmlGui::SetMenuOverLoadingGame(bool over)
+{
+	if (!RmlInitialized())
+		return;
+	state->menu_over_loading_game = over;
+}
+
+void RmlGui::SetInputSuspended(bool suspended)
+{
+	if (!RmlInitialized() || state->input_suspended == suspended)
+		return;
+
+	if (suspended) {
+		CancelPointerCapture();
+		// a press or drag ends here, over no element: no click and no drop
+		state->pointer.Cancel();
+		state->inputReceiver.setActive(false);
+		state->input_suspended = true;
+		return;
+	}
+
+	state->input_suspended = false;
+	// the window may have changed meanwhile
+	SetWindowSize(globalRendering->winSizeX, globalRendering->winSizeY);
+}
+
+bool RmlGui::IsMenuActive()
+{
+	return RmlInitialized() && state->menu_active;
+}
+
+bool RmlGui::IsMenuOverLoadingGame()
+{
+	return RmlInitialized() && state->menu_over_loading_game;
 }
 
 void RmlGui::SetCurrentContextOwner(void* owner, bool menuPhase)
@@ -456,7 +628,7 @@ void RmlGui::SetCurrentContextOwner(void* owner, bool menuPhase)
 			? state->lua_event_listener_instancer
 			: state->default_event_listener_instancer);
 	}
-	SetAssetVfsModes(CurrentAssetMenuPhase());
+	SetAssetVfsModes(CurrentMenuPhase());
 }
 
 void* RmlGui::GetCurrentContextOwner()
@@ -481,8 +653,8 @@ const char* RmlGui::GetAssetVfsModes()
 {
 	if (!RmlInitialized())
 		return SPRING_VFS_RAW_FIRST;
-	return CurrentAssetMenuPhase()
-		? SPRING_VFS_RAW SPRING_VFS_MENU_BASE : SPRING_VFS_RAW_FIRST;
+	// The file interface's: RmlUi makes a texture's own domain current while it loads it.
+	return state->file_interface.Modes();
 }
 
 void RmlGui::SetDebugContext(Rml::Context* context)
@@ -501,6 +673,10 @@ void RmlGui::SetDebugContext(Rml::Context* context)
 		// TODO?: Make own Debugger UI that better suits our needs
 		Rml::Debugger::Initialise(state->debug_host_context);
 	}
+
+	// the debugger shows with what it looks at
+	if (context != nullptr)
+		state->context_owners[state->debug_host_context].menuPhase = IsMenuContext(context);
 
 	Rml::Debugger::SetContext(context);
 	Rml::Debugger::SetVisible(context != nullptr);
@@ -605,9 +781,9 @@ void RmlGui::OnContextCreate(Rml::Context* context)
 	// Lua-created contexts do not pass through RegisterNativeContext(), but
 	// they still need the same stable phase classification as native/Core
 	// contexts. Only the explicit native/Core registration may attach a module
-	// owner; otherwise the current backend phase identifies legacy Lua UI.
+	// owner.
 	state->context_owners.emplace(context, BackendState::ContextOwner{
-		nullptr, state->menu_active});
+		nullptr, CurrentMenuPhase()});
 	if likely(state->debug_host_context || context->GetName() != RML_DEBUG_HOST_CONTEXT_NAME) {
 		state->contexts.push_back(context);
 	} else {
@@ -618,6 +794,7 @@ void RmlGui::OnContextCreate(Rml::Context* context)
 void RmlGui::OnContextDestroy(Rml::Context* context)
 {
 	NativeRmlUi::ForgetContext(context);
+	state->pointer.Forget(context);
 	state->native_contexts.erase(context);
 	state->context_owners.erase(context);
 	state->contexts_to_remove.erase(context);
@@ -692,6 +869,7 @@ bool RmlGui::SetPointerCapture(Rml::Context* context, int anchor_x, int anchor_y
 	state->pointer_capture_end = BackendState::PointerCaptureEnd::None;
 	state->pointer_capture_x = anchor_x;
 	state->pointer_capture_y = anchor_y;
+	state->pointer_capture_point = RmlGui::MapPointerThroughFilters(context, {anchor_x, anchor_y});
 	state->pointer_capture_delta_x = 0;
 	state->pointer_capture_delta_y = 0;
 	return true;
@@ -809,12 +987,10 @@ void RmlGui::Update()
 	if (IsInterfaceHidden())
 		state->inputReceiver.setActive(false);
 
-	for (const auto& context : state->contexts) {
-		if (IsContextActive(context)) {
-			ScopedContextOwner ownerScope(context);
-			context->Update();
-		}
-	}
+	ForActiveContexts([](Rml::Context* context) {
+		context->Update();
+		return false;
+	});
 
 	// move clicked context to top
 	if (state->clicked_context) {
@@ -859,22 +1035,28 @@ void RmlGui::RenderFrame()
 	static GLuint queries[3] = {0, 0, 0};
 	static unsigned frame = 0;
 	static double sumMs = 0.0;
-	if (timed) {
+	const bool measured = timed && GL::activeQueries.Begin(GL_TIME_ELAPSED);
+	if (measured) {
 		if (queries[0] == 0)
 			glGenQueries(3, queries);
 		glBeginQuery(GL_TIME_ELAPSED, queries[frame % 3]);
 	}
+	// For game shaders that follow the pointer, wherever its events went: where the engine has it, as
+	// the contexts' input does.
+	if (mouse != nullptr)
+		state->render_interface.SetPointer(mouse->lastx, mouse->lasty);
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
-	for (auto& context: std::ranges::reverse_view(state->contexts)) {
-		if (IsContextActive(context)) {
-			ScopedContextOwner ownerScope(context);
-			context->Render();
+	for (size_t i = state->contexts.size(); i-- > 0; ) {
+		if (i < state->contexts.size() && IsContextActive(state->contexts[i])) {
+			ScopedContextOwner ownerScope(state->contexts[i]);
+			state->contexts[i]->Render();
 		}
 	}
 	RmlGui::PresentFrame();
-	if (timed) {
+	if (measured) {
 		glEndQuery(GL_TIME_ELAPSED);
+		GL::activeQueries.End(GL_TIME_ELAPSED);
 		if (++frame > 2) {
 			GLuint64 ns = 0;
 			glGetQueryObjectui64v(queries[frame % 3], GL_QUERY_RESULT, &ns);
@@ -920,14 +1102,7 @@ bool RmlGui::ProcessMouseMove(int x, int y, int dx, int dy, int button)
 		state->inputReceiver.setActive(true);
 		return true;
 	}
-	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
-		result |= !RmlSDLRecoil::EventMouseMove(context, x, y);
-		if (result) break;
-	}
+	const bool result = state->pointer.Move({x, y}, RmlSDLRecoil::GetKeyModifierState());
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -945,28 +1120,10 @@ bool RmlGui::ProcessMousePress(int x, int y, int button)
 	// new gesture so its application cannot remain in a dragging state.
 	CancelPointerCapture();
 
-	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
-		bool handled = false;
-
-		if (!result) {
-			handled = !RmlSDLRecoil::EventMousePress(context, x, y, button);
-			result |= handled;
-		}
-
-		if (!handled) {
-			Rml::Element* el = context->GetFocusElement();
-			if (el) {
-				el->Blur();
-			}
-		} else if (state->debug_host_context && state->debug_host_context != context) {
-			state->clicked_context = context;
-		}
-	}
-
+	Rml::Context* taken = state->pointer.Press({x, y}, RmlSDLRecoil::ConvertMouseButton(button), RmlSDLRecoil::GetKeyModifierState());
+	const bool result = taken != nullptr;
+	if (result && state->debug_host_context && state->debug_host_context != taken)
+		state->clicked_context = taken;
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -989,8 +1146,8 @@ bool RmlGui::ProcessPointerCaptureRelease(int x, int y, int button)
 	state->pointer_capture_context = nullptr;
 	state->pointer_capture_end_context = context;
 	state->pointer_capture_end = BackendState::PointerCaptureEnd::Released;
-	const bool result = !RmlSDLRecoil::EventMouseRelease(
-		context, state->pointer_capture_x, state->pointer_capture_y, button);
+	const bool result = RmlGui::PointerDispatch::LetGoAt(context, state->pointer_capture_point,
+		RmlSDLRecoil::ConvertMouseButton(button), RmlSDLRecoil::GetKeyModifierState());
 	state->inputReceiver.setActive(result);
 	// Pointer capture, not RmlUi's event return value, determines ownership.
 	return true;
@@ -1004,14 +1161,7 @@ bool RmlGui::ProcessMouseRelease(int x, int y, int button)
 	if (ProcessPointerCaptureRelease(x, y, button)) {
 		return true;
 	}
-	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
-		result |= !RmlSDLRecoil::EventMouseRelease(context, x, y, button);
-		if (result) break;
-	}
+	const bool result = state->pointer.Release({x, y}, RmlSDLRecoil::ConvertMouseButton(button), RmlSDLRecoil::GetKeyModifierState());
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1024,14 +1174,7 @@ bool RmlGui::ProcessMouseWheel(float delta)
 	if (!CanProcessInput()) {
 		return false;
 	}
-	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
-		result |= !RmlSDLRecoil::EventMouseWheel(context, delta);
-		if (result) break;
-	}
+	const bool result = state->pointer.Wheel(-delta, RmlSDLRecoil::GetKeyModifierState());
 	state->inputReceiver.setActive(result);
 	return result;
 }
@@ -1045,14 +1188,11 @@ bool RmlGui::ProcessKeyPressed(int keyCode, int scanCode, bool isRepeat)
 		return false;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		auto kc = RmlSDLRecoil::ConvertKey(keyCode);
 		result |= !RmlSDLRecoil::EventKeyDown(context, kc);
-		if (result) break;
-	}
+		return result;
+	});
 	return result;
 }
 
@@ -1062,13 +1202,10 @@ bool RmlGui::ProcessKeyReleased(int keyCode, int scanCode)
 		return false;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		result |= !RmlSDLRecoil::EventKeyUp(context, RmlSDLRecoil::ConvertKey(keyCode));
-		if (result) break;
-	}
+		return result;
+	});
 	return result;
 }
 
@@ -1078,13 +1215,10 @@ bool RmlGui::ProcessTextInput(const std::string& text)
 		return false;
 	}
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		result |= !RmlSDLRecoil::EventTextInput(context, text);
-		if (result) break;
-	}
+		return result;
+	});
 	return result;
 }
 
@@ -1114,33 +1248,23 @@ bool processContextEvent(Rml::Context* context, const SDL_Event& event)
 
 bool RmlGui::ProcessEvent(const SDL_Event& event)
 {
-	if (!RmlInitialized()) {
+	if (!RmlInitialized() || state->input_suspended) {
 		return false;
 	}
 	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
 		CancelPointerCapture();
+		// their releases may come to another window
+		state->pointer.Forget();
 	}
 	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
-		const int x = event.window.data1;
-		const int y = event.window.data2;
-		if (state->winX != x || state->winY != y) {
-			state->render_interface.SetViewport(x, y);
-			state->winX = x;
-			state->winY = y;
-			for (Rml::Context* context : state->contexts)
-				context->SetDimensions({x, y});
-		}
+		SetWindowSize(event.window.data1, event.window.data2);
 	}
 
 	bool result = false;
-	for (const auto& context : state->contexts) {
-		if (!IsContextActive(context))
-			continue;
-		ScopedContextOwner ownerScope(context);
+	ForActiveContexts([&](Rml::Context* context) {
 		result |= !processContextEvent(context, event);
-		if (result) break;
-	}
-
+		return result;
+	});
 	return result;
 }
 

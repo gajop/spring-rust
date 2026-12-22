@@ -72,6 +72,7 @@ make_global_var(sources_engine_System_common
 		"${CMAKE_CURRENT_SOURCE_DIR}/TdfParser.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Threading/ThreadPool.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/TimeProfiler.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/FrameStageProfile.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/TimeUtil.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Transform.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/UriParser.cpp"

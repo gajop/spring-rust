@@ -15,6 +15,10 @@
 #endif
 #endif
 
+#ifdef __GLIBC__
+#include <malloc.h>  // malloc_trim
+#endif
+
 #ifdef RECOIL_TRACY_PROFILE_MEMORY
 #include <tracy/Tracy.hpp>
 #endif
@@ -144,6 +148,25 @@ size_t usable_size(void* ptr)
 	#else
 		return malloc_usable_size(ptr);
 	#endif
+#endif
+}
+
+void return_freed_at_once([[maybe_unused]] bool on)
+{
+#ifdef USE_MIMALLOC
+	// the default, or what MIMALLOC_PURGE_DELAY asked for
+	static const long normalDelay = mi_option_get(mi_option_purge_delay);
+	mi_option_set(mi_option_purge_delay, (on && normalDelay > 0) ? 0 : normalDelay);
+#endif
+}
+
+void return_freed()
+{
+#ifdef USE_MIMALLOC
+	mi_collect(true);
+#endif
+#ifdef __GLIBC__
+	malloc_trim(0);
 #endif
 }
 

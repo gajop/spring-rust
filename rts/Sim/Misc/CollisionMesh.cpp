@@ -70,18 +70,67 @@ void CollisionMesh::BuildNode(uint32_t node, uint32_t first, uint32_t count, std
 		return;
 	}
 
-	// split the longest axis of the centres' box at its median
+	// split the longest axis of the centres' box where the surface-area heuristic says (the
+	// summed areas of the two halves' boxes, each weighed by its triangles, least over a few
+	// planes), at its median where no plane parts them
 	const float3 extent = chi - clo;
 	const int axis = (extent.x >= extent.y && extent.x >= extent.z)? 0: ((extent.y >= extent.z)? 1: 2);
-	const uint32_t half = count / 2;
-
 	std::vector<uint32_t> order(count);
 	for (uint32_t i = 0; i < count; i++)
 		order[i] = first + i;
 
-	std::nth_element(order.begin(), order.begin() + half, order.end(), [&](uint32_t a, uint32_t b) {
-		return (centres[a][axis] < centres[b][axis]);
-	});
+	uint32_t half = 0;
+	if (extent[axis] > 0.0f) {
+		constexpr int BINS = 12;
+		struct Bin { float3 lo = float3(1e30f, 1e30f, 1e30f); float3 hi = float3(-1e30f, -1e30f, -1e30f); uint32_t n = 0; };
+		Bin bins[BINS];
+		const float scale = BINS / extent[axis];
+		const auto binOf = [&](uint32_t i) { return std::min(BINS - 1, int((centres[i][axis] - clo[axis]) * scale)); };
+		const auto area = [](const float3& lo, const float3& hi) {
+			const float3 d = hi - lo;
+			return d.x * d.y + d.y * d.z + d.z * d.x;
+		};
+		for (uint32_t i = first; i < first + count; i++) {
+			const Triangle& tri = triangles[i];
+			Bin& bin = bins[binOf(i)];
+			bin.lo = float3::min(bin.lo, float3::min(tri.v0, float3::min(tri.v0 + tri.e1, tri.v0 + tri.e2)));
+			bin.hi = float3::max(bin.hi, float3::max(tri.v0, float3::max(tri.v0 + tri.e1, tri.v0 + tri.e2)));
+			bin.n++;
+		}
+		float leftCost[BINS - 1];
+		Bin acc;
+		for (int k = 0; k < BINS - 1; k++) {
+			acc.lo = float3::min(acc.lo, bins[k].lo);
+			acc.hi = float3::max(acc.hi, bins[k].hi);
+			acc.n += bins[k].n;
+			leftCost[k] = (acc.n > 0)? area(acc.lo, acc.hi) * acc.n: 0.0f;
+		}
+		acc = Bin();
+		float bestCost = 1e30f;
+		int bestPlane = -1;
+		for (int k = BINS - 1; k > 0; k--) {
+			acc.lo = float3::min(acc.lo, bins[k].lo);
+			acc.hi = float3::max(acc.hi, bins[k].hi);
+			acc.n += bins[k].n;
+			if (acc.n == 0 || acc.n == count)
+				continue;
+			const float cost = leftCost[k - 1] + area(acc.lo, acc.hi) * acc.n;
+			if (cost < bestCost) {
+				bestCost = cost;
+				bestPlane = k;
+			}
+		}
+		if (bestPlane > 0) {
+			const auto mid = std::stable_partition(order.begin(), order.end(), [&](uint32_t i) { return binOf(i) < bestPlane; });
+			half = uint32_t(mid - order.begin());
+		}
+	}
+	if (half == 0 || half == count) {
+		half = count / 2;
+		std::nth_element(order.begin(), order.begin() + half, order.end(), [&](uint32_t a, uint32_t b) {
+			return (centres[a][axis] < centres[b][axis]);
+		});
+	}
 
 	std::vector<Triangle> tris(count);
 	std::vector<float3> cents(count);
@@ -143,34 +192,48 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 	float best = 1.0f;
 	int bestTri = -1;
 
-	struct Entry { uint32_t node; float near; };
+	// Nearer child first, and a box entered past the nearest hit so far is skipped: the
+	// nearest hit is the same as a walk in stored order finds, with far fewer boxes and
+	// triangles tested.
+	struct Entry { uint32_t node; float tnear; };
 	Entry stack[64];
 	uint32_t depth = 0;
-	float near;
-	if (!SegmentHitsBox(p0, inv, best, nodes.front().mins, nodes.front().maxs, &near))
+
+	float rootNear = 0.0f;
+	if (!SegmentHitsBox(p0, inv, best, nodes[0].mins, nodes[0].maxs, &rootNear))
 		return false;
-	stack[depth++] = {0, near};
+	stack[depth++] = {0, rootNear};
 
 	while (depth > 0) {
 		const Entry entry = stack[--depth];
-		if (entry.near > best)
+		if (entry.tnear > best)
 			continue;
 		const Node& node = nodes[entry.node];
 
 		if (node.count == 0) {
+			// left child is the next node, the right is stored
+			const uint32_t left = entry.node + 1;
+			const uint32_t right = node.first;
+			float tl = 0.0f;
+			float tr = 0.0f;
+			const bool hitLeft = SegmentHitsBox(p0, inv, best, nodes[left].mins, nodes[left].maxs, &tl);
+			const bool hitRight = SegmentHitsBox(p0, inv, best, nodes[right].mins, nodes[right].maxs, &tr);
 			if (depth + 2 > 64)
 				continue;
-			Entry right{node.first, 0.0f};
-			Entry left{entry.node + 1, 0.0f};
-			const bool hasRight = SegmentHitsBox(p0, inv, best, nodes[right.node].mins, nodes[right.node].maxs, &right.near);
-			const bool hasLeft = SegmentHitsBox(p0, inv, best, nodes[left.node].mins, nodes[left.node].maxs, &left.near);
-			if (hasRight)
-				stack[depth++] = right;
-			if (hasLeft)
-				stack[depth++] = left;
-			// Visibility only needs one triangle. Visit the nearer child first when both intersect.
-			if (hit == nullptr && hasLeft && hasRight && left.near > right.near)
-				std::swap(stack[depth - 1], stack[depth - 2]);
+			if (hitLeft && hitRight) {
+				// the nearer is pushed last, to be taken first
+				if (tl <= tr) {
+					stack[depth++] = {right, tr};
+					stack[depth++] = {left, tl};
+				} else {
+					stack[depth++] = {left, tl};
+					stack[depth++] = {right, tr};
+				}
+			} else if (hitLeft) {
+				stack[depth++] = {left, tl};
+			} else if (hitRight) {
+				stack[depth++] = {right, tr};
+			}
 			continue;
 		}
 

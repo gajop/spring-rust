@@ -1,0 +1,11 @@
+<rml>
+<head>
+	<title>Menu match return</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/template" href="dialog.rml"/>
+</head>
+<body data-model="dialog">
+	<p id="title" class="raised">Match return</p>
+	<div id="slot" data-rml="markup"/>
+</body>
+</rml>

@@ -74,8 +74,19 @@ Nested native Update calls run immediately; only the outer call advances jobs.
 `get_units_f32(UnitColumn::Velocity, &ids, ColumnArg::None, &mut out, Some(&mut found))`
 fills every unit's x, then every y, then every z. Each entry reads as the per-unit call reads
 it; refused entries are 0 and marked in `found`. `set_units_f32` (synced) writes MoveCtrl
-velocity or direction; `get_units_rules_param_f32` reads a float rules parameter. See
-[the property list and ABI](../../../rts/wasm/docs/columns_2026-10-31.md).
+velocity or direction; `get_units_rules_param_f32` reads a float rules parameter.
+`read_units(UnitFields, ...)` reads several properties of every unit in one pass;
+`fly_units` (synced) writes heading and MoveCtrl velocity in one pass, a velocity the unit
+already has kept; `units_changed(&mut cursor, change::ALL, ...)` lists the units whose team,
+states, command queue, rules parameters, weapon targets, weapon states, cloak
+or life changed since the cursor
+(`Changed::Lost`: read everything). `nearest_enemies` (synced) answers many units'
+`get_unit_nearest_enemy` in one call, the same answers, walked on the engine's worker
+threads; `set_units_rules_param` (synced) writes one float rules parameter of many units;
+`set_units_f32_with` writes a property with a per-entry arg, such as a weapon's reload
+(`UnitColumn::WeaponReloadFrame`). Unit-script animation operations (turn, move, spin,
+show, ...) are queued and sent in one `cus-operations` call before the next engine call or
+at the end of the callback, in order; a failed one panics there. See [the property list and ABI](../../../rts/wasm/docs/columns_2026-10-31.md).
 
 The SDK depends on private `spring-sdk-internal` transport code and native FFI
 bindings. It no longer depends on the legacy public `spring` or `spring-native`

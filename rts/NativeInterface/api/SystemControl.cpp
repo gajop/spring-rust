@@ -1,6 +1,8 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "SystemControl.h"
+#include "NativeInterface/CallinInterest.h"
+#include "NativeInterface/WeaponTargetsAnswer.h"
 
 #include <array>
 #include <cstring>
@@ -10,6 +12,7 @@
 #include <algorithm>
 
 #include "Game/Game.h"
+#include "Game/LoadScreen.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/IVideoCapturing.h"
@@ -57,6 +60,15 @@ static const Error NOT_AVAILABLE_ERROR = {
 	.message = "Function not available"
 };
 
+static const Error OVERLAP_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "Not available while the simulation runs beside drawing",
+};
+
+static const Error GAME_LOADING_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "A game is still loading behind the menu",
+};
 static const Error INVALID_ARGUMENT_ERROR = {
 	.code = native_error::InvalidArgument,
 	.message = "Invalid argument"
@@ -65,6 +77,11 @@ static const Error INVALID_ARGUMENT_ERROR = {
 static const Error OPERATION_FAILED_ERROR = {
 	.code = native_error::OperationFailed,
 	.message = "Operation failed"
+};
+
+static const Error SETTING_UP_ERROR = {
+	.code = native_error::NotAvailable,
+	.message = "Not available while a thread sets up the game"
 };
 
 static const Error NOT_READY_ERROR = {
@@ -88,6 +105,11 @@ static void NativeCallAsTeam(const CallAsTeamQuery* query, CallAsTeamResult* res
 
 	if (query->callback == nullptr) {
 		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
 		return;
 	}
 
@@ -125,6 +147,17 @@ static void NativeQuit(const QuitQuery*, QuitResult* result)
 	result->success = true;
 }
 
+// One game at a time: a menu that stays live while a game loads behind it must not start another
+// before that one has loaded, nor a process of its own.
+static bool RefusedWhileGameLoads(const Error*& error)
+{
+	if (!CLoadScreen::GameLoadingBehindMenu())
+		return false;
+	LOG("[SystemControl] start, restart or reload refused: a game is still loading; the caller can try again once it has");
+	error = &GAME_LOADING_ERROR;
+	return true;
+}
+
 static int ReloadOrRestart(const std::string& springArgs, const std::string& scriptText, bool newProcess)
 {
 	const std::string springFullName = Platform::GetProcessExecutableFile();
@@ -157,11 +190,17 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 		processArgs[2] = scriptFullName;
 	}
 
-	#ifdef _WIN32
-	ISound::Shutdown(false);
-	#endif
-
-	spring::SafeDelete(gameServer);
+	// A game behind the menu goes on beside a new process, with its sound: its server has no socket
+	// the new process could want. Any other game ends here, as does every game when this process is
+	// replaced.
+	if (!newProcess || !CLuaMenuController::GameBehindMenu()) {
+		#ifdef _WIN32
+		// else OpenAL crashes when using execvp
+		ISound::Shutdown(false);
+		#endif
+		// close local socket to avoid "bind: Address already in use"
+		spring::SafeDelete(gameServer);
+	}
 
 	LOG("[%s] Spring \"%s\" should be restarting", __func__, springFullName.c_str());
 	Platform::ExecuteProcess(processArgs, newProcess);
@@ -172,6 +211,9 @@ static void NativeReload(const ReloadQuery* query, ReloadResult* result)
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (RefusedWhileGameLoads(result->error))
+		return;
 
 	const char* script = (query != nullptr && query->startScript != nullptr) ? query->startScript : "";
 	if (ReloadOrRestart("", script, false) == 0) {
@@ -186,6 +228,8 @@ static void NativeRestart(const RestartQuery* query, RestartResult* result)
 {
 	result->error = nullptr;
 	result->success = false;
+	if (RefusedWhileGameLoads(result->error))
+		return;
 
 	const char* args = (query != nullptr && query->cmdArgs != nullptr) ? query->cmdArgs : "";
 	const char* script = (query != nullptr && query->startScript != nullptr) ? query->startScript : "";
@@ -202,6 +246,14 @@ static void NativeStart(const StartQuery* query, StartResult* result)
 {
 	result->error = nullptr;
 	result->success = false;
+	if (RefusedWhileGameLoads(result->error))
+		return;
+	// The new process would end a game that is not behind the menu, its server first, which the
+	// simulation thread's connection still uses.
+	if (SimRenderBridge::IsRenderThread() && !CLuaMenuController::GameBehindMenu()) {
+		result->error = &OVERLAP_ERROR;
+		return;
+	}
 
 	const char* args = (query != nullptr && query->cmdArgs != nullptr) ? query->cmdArgs : "";
 	const char* script = (query != nullptr && query->startScript != nullptr) ? query->startScript : "";
@@ -303,10 +355,16 @@ static void NativeGetReplayLength(const GetReplayLengthQuery*, GetReplayLengthRe
 	result->success = false;
 	result->seconds = 0.0f;
 
-	if (gameServer != nullptr && gameServer->GetDemoReader()) {
-		result->seconds = gameServer->GetDemoReader()->GetFileHeader().gameTime;
-		result->success = true;
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
 		return;
+	}
+
+	if (gameServer == nullptr)
+		return;
+	if (const std::optional<int> seconds = gameServer->GetDemoGameTime()) {
+		result->seconds = static_cast<float>(*seconds);
+		result->success = true;
 	}
 }
 
@@ -316,14 +374,19 @@ static void NativeGetReplayFilePath(const GetReplayFilePathQuery*, GetReplayFile
 	result->path = nullptr;
 	result->success = false;
 
-	if (gameServer != nullptr && gameServer->GetDemoReader()) {
-		if (CopyString(gameServer->GetDemoReader()->GetName(), &result->path))
-			result->success = true;
-		else
-			result->error = &INVALID_ARGUMENT_ERROR;
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
 		return;
 	}
 
+	if (gameServer == nullptr)
+		return;
+	if (const std::optional<std::string> path = gameServer->GetDemoName()) {
+		if (CopyString(*path, &result->path))
+			result->success = true;
+		else
+			result->error = &INVALID_ARGUMENT_ERROR;
+	}
 }
 
 static void NativeGetReplayRecordingFilePath(const GetReplayRecordingFilePathQuery*, GetReplayRecordingFilePathResult* result)
@@ -331,6 +394,11 @@ static void NativeGetReplayRecordingFilePath(const GetReplayRecordingFilePathQue
 	result->error = nullptr;
 	result->path = nullptr;
 	result->success = false;
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
 
 	CDemoRecorder* demoRecorder = (clientNet != nullptr) ? clientNet->GetDemoRecorder() : nullptr;
 	if (demoRecorder == nullptr && gameServer != nullptr && gameServer->GetDemoRecorder() != nullptr)
@@ -349,6 +417,13 @@ static void NativeGetReplayRecordingFilePath(const GetReplayRecordingFilePathQue
 static void NativeIsReplay(const IsReplayQuery*, IsReplayResult* result)
 {
 	result->error = nullptr;
+	result->isReplay = false;
+
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
+		return;
+	}
+
 	result->isReplay = gameSetup != nullptr && gameSetup->hostDemo;
 }
 
@@ -488,6 +563,29 @@ static void NativeShareResources(const ShareResourcesQuery* query, ShareResource
 
 } // namespace
 
+static void NativeDropCurrentCallin(const DropCurrentCallinQuery*, DropCurrentCallinResult* result)
+{
+	result->error = nullptr;
+	const callin_interest::Current& current = callin_interest::current;
+	result->dropped = current.drop != nullptr && current.drop(current.owner, current.callin);
+}
+
+static void NativeAnswerWeaponTargets(const AnswerWeaponTargetsQuery* query, AnswerWeaponTargetsResult* result)
+{
+	result->error = nullptr;
+	result->answered = false;
+	weapon_targets::Answer* answer = weapon_targets::current;
+	if (answer == nullptr || query == nullptr || query->allowedCount != answer->count ||
+		query->priorityCount != answer->count || (answer->count != 0 && (query->allowed == nullptr || query->priorities == nullptr)))
+		return;
+	for (std::size_t i = 0; i < answer->count; ++i) {
+		answer->allowed[i] = answer->allowed[i] && query->allowed[i] != 0;
+		answer->priorities[i] = query->priorities[i];
+	}
+	answer->answered = true;
+	result->answered = true;
+}
+
 const SystemControlApi SYSTEM_CONTROL_API = {
 	.CallAsTeam = NativeCallAsTeam,
 	.GarbageCollectCtrl = NativeGarbageCollectCtrl,
@@ -511,4 +609,6 @@ const SystemControlApi SYSTEM_CONTROL_API = {
 	.GetGatherMode = NativeGetGatherMode,
 	.SetShareLevel = NativeSetShareLevel,
 	.ShareResources = NativeShareResources,
+	.DropCurrentCallin = NativeDropCurrentCallin,
+	.AnswerWeaponTargets = NativeAnswerWeaponTargets,
 };

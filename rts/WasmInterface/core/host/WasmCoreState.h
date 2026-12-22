@@ -12,6 +12,10 @@ namespace recoil::wasm::core {
 // Export aliases give the embedder access to otherwise hidden state, without
 // injecting guest instructions or changing original indices/exports. Validate
 // the original module first; its content hash remains the module identity.
+// The version of the export aliases StateExports::Prepare adds: compiled code kept for a
+// module names it (WasmRuntime::CompileModule's `source`).
+inline constexpr const char* STATE_EXPORTS_VERSION = "state-exports-v1";
+
 struct StateExports {
 	std::string prefix;
 	std::uint32_t functions = 0;
@@ -20,6 +24,10 @@ struct StateExports {
 	static bool Prepare(const std::vector<std::uint8_t>& original,
 		std::vector<std::uint8_t>& compiled, StateExports& exports, std::string& error);
 	std::string Name(char kind, std::uint32_t index) const;
+	// What Prepare worked out, as text kept with the compiled code, and read back (false for
+	// text it did not write).
+	std::string Note() const;
+	bool FromNote(const std::string& note);
 };
 
 #if defined(RECOIL_WASMTIME_AVAILABLE)

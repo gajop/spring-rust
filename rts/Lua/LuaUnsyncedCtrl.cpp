@@ -16,6 +16,7 @@
 #include "ExternalAI/EngineOutHandler.h"
 #include "ExternalAI/SkirmishAIHandler.h"
 #include "Game/Game.h"
+#include "Game/LoadScreen.h"
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/Camera/CameraController.h"
@@ -40,6 +41,7 @@
 #include "Game/UI/MouseHandler.h"
 #include "Game/UI/Groups/Group.h"
 #include "Game/UI/Groups/GroupHandler.h"
+#include "Menu/LuaMenuController.h"
 #include "Map/MapInfo.h"
 #include "Map/ReadMap.h"
 #include "Map/BaseGroundDrawer.h"
@@ -99,6 +101,9 @@
 #if !defined(HEADLESS) && !defined(NO_SOUND)
 #include "System/Sound/OpenAL/EFX.h"
 #include "System/Sound/OpenAL/EFXPresets.h"
+#include "System/Threading/SpringThreading.h"
+// The sound system's lock (OpenAL/Sound.cpp): its thread reads the effect as the listener moves.
+extern spring::recursive_mutex soundMutex;
 #endif
 
 #include <cctype>
@@ -964,6 +969,7 @@ int LuaUnsyncedCtrl::SetSoundStreamVolume(lua_State* L)
 int LuaUnsyncedCtrl::SetSoundEffectParams(lua_State* L)
 {
 #if !defined(HEADLESS) && !defined(NO_SOUND)
+	std::lock_guard<spring::recursive_mutex> lock(soundMutex);
 	if (!efx.Supported())
 		return 0;
 
@@ -3391,6 +3397,17 @@ int LuaUnsyncedCtrl::SetConfigString(lua_State* L)
 
 /******************************************************************************/
 
+// One game at a time: no start, restart or reload while one still loads behind the menu
+// (CLoadScreen::GameLoadingBehindMenu); pushes false and the reason.
+static bool RefusedWhileGameLoads(lua_State* L) {
+	if (!CLoadScreen::GameLoadingBehindMenu())
+		return false;
+	LOG("[LuaUnsyncedCtrl] start, restart or reload refused: a game is still loading; the caller can try again once it has");
+	lua_pushboolean(L, false);
+	lua_pushliteral(L, "a game is still loading behind the menu");
+	return true;
+}
+
 static int ReloadOrRestart(const std::string& springArgs, const std::string& scriptText, bool newProcess) {
 	const std::string springFullName = Platform::GetProcessExecutableFile();
 	const std::string scriptFullName = dataDirLocater.GetWriteDirPath() + "script.txt";
@@ -3425,17 +3442,22 @@ static int ReloadOrRestart(const std::string& springArgs, const std::string& scr
 		processArgs[2] = scriptFullName;
 	}
 
-	#ifdef _WIN32
-	// else OpenAL crashes when using execvp
-	ISound::Shutdown(false);
-	#endif
-	// close local socket to avoid "bind: Address already in use"
-	spring::SafeDelete(gameServer);
+	// A game behind the menu goes on beside a new process, with its sound: its server has no socket
+	// the new process could want. Any other game ends here, as does every game when this process is
+	// replaced.
+	if (!newProcess || !CLuaMenuController::GameBehindMenu()) {
+		#ifdef _WIN32
+		// else OpenAL crashes when using execvp
+		ISound::Shutdown(false);
+		#endif
+		// close local socket to avoid "bind: Address already in use"
+		spring::SafeDelete(gameServer);
+	}
 
 	LOG("[%s] Spring \"%s\" should be restarting", __func__, springFullName.c_str());
 	Platform::ExecuteProcess(processArgs, newProcess);
 
-	// only reached on execvp failure
+	// with `newProcess` the parent comes here whether or not the launch worked
 	return 1;
 }
 
@@ -5469,11 +5491,15 @@ int LuaUnsyncedCtrl::SetWindowMaximized(lua_State* L)
 
 /*** @function Spring.Reload
  * @param startScript string the CONTENT of the script.txt spring should use to start.
- * @return nil
+ * @return boolean? refused `false` when a game is still loading behind the menu (`BehindMenu=1`); try again once it has loaded. Otherwise nothing.
+ * @return string? reason
  */
 int LuaUnsyncedCtrl::Reload(lua_State* L)
 {
-	return (ReloadOrRestart("", luaL_checkstring(L, 1), false));
+	const char* script = luaL_checkstring(L, 1);
+	if (RefusedWhileGameLoads(L))
+		return 2;
+	return (ReloadOrRestart("", script, false));
 }
 
 
@@ -5483,12 +5509,17 @@ int LuaUnsyncedCtrl::Reload(lua_State* L)
  *
  * @param commandline_args string commandline arguments passed to spring executable.
  * @param startScript string
- * @return nil
+ * @return boolean? refused `false` when a game is still loading behind the menu (`BehindMenu=1`); try again once it has loaded. Otherwise nothing.
+ * @return string? reason
  */
 int LuaUnsyncedCtrl::Restart(lua_State* L)
 {
 	// same as Reload now, cl-args are always ignored
-	return (ReloadOrRestart(luaL_checkstring(L, 1), luaL_checkstring(L, 2), false));
+	const char* args = luaL_checkstring(L, 1);
+	const char* script = luaL_checkstring(L, 2);
+	if (RefusedWhileGameLoads(L))
+		return 2;
+	return (ReloadOrRestart(args, script, false));
 }
 
 
@@ -5496,15 +5527,24 @@ int LuaUnsyncedCtrl::Restart(lua_State* L)
  *
  * @function Spring.Start
  *
- * If this call returns, something went wrong
+ * Returns `false` in every case, also after the new process was launched: a failed launch is only
+ * in the log. The second value tells a refusal, where nothing was tried.
+ *
+ * A game behind the menu (`BehindMenu=1`) goes on beside the new process; any other game hosted here
+ * loses its server.
  *
  * @param commandline_args string commandline arguments passed to spring executable.
  * @param startScript string the CONTENT of the script.txt spring should use to start (if empty, no start-script is added, you can still point spring to your custom script.txt when you add the file-path to commandline_args.
- * @return nil
+ * @return boolean started always `false`
+ * @return string? reason only when the call was refused because a game is still loading behind the menu (`BehindMenu=1`); try again once it has loaded
  */
 int LuaUnsyncedCtrl::Start(lua_State* L)
 {
-	if (ReloadOrRestart(luaL_checkstring(L, 1), luaL_checkstring(L, 2), true) != 0) {
+	const char* args = luaL_checkstring(L, 1);
+	const char* script = luaL_checkstring(L, 2);
+	if (RefusedWhileGameLoads(L))
+		return 2;
+	if (ReloadOrRestart(args, script, true) != 0) {
 		lua_pushboolean(L, false);
 		return 1;
 	}

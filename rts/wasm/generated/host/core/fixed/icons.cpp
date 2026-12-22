@@ -46,6 +46,8 @@ wasm_trap_t* Core_icons_unit_icon_get_draw(void* environment, wasmtime_caller_t*
         return Trap("UnitIconGetDraw generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitIconGetDraw");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -72,6 +74,8 @@ wasm_trap_t* Core_icons_unit_icon_set_draw(void* environment, wasmtime_caller_t*
         return Trap("UnitIconSetDraw generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("UnitIconSetDraw");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

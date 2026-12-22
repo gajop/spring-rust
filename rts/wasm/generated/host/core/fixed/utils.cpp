@@ -46,6 +46,8 @@ wasm_trap_t* Core_utils_closest_build_pos(void* environment, wasmtime_caller_t* 
         return Trap("ClosestBuildPos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ClosestBuildPos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 8u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -114,6 +116,8 @@ wasm_trap_t* Core_utils_get_feature_def_dimensions(void* environment, wasmtime_c
         return Trap("GetFeatureDefDimensions generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFeatureDefDimensions");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -171,6 +175,8 @@ wasm_trap_t* Core_utils_get_unit_def_dimensions(void* environment, wasmtime_call
         return Trap("GetUnitDefDimensions generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitDefDimensions");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -228,6 +234,8 @@ wasm_trap_t* Core_utils_pos2_build_pos(void* environment, wasmtime_caller_t* cal
         return Trap("Pos2BuildPos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("Pos2BuildPos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -293,6 +301,8 @@ wasm_trap_t* Core_utils_test_build_order(void* environment, wasmtime_caller_t* c
         return Trap("TestBuildOrder generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TestBuildOrder");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -357,6 +367,8 @@ wasm_trap_t* Core_utils_test_move_order(void* environment, wasmtime_caller_t* ca
         return Trap("TestMoveOrder generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TestMoveOrder");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

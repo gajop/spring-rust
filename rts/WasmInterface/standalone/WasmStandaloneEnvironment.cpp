@@ -42,6 +42,7 @@ extern const MessagesApi MESSAGES_API;
 extern const ProfilingApi PROFILING_API;
 extern const TracingApi TRACING_API;
 extern const RmlUiApi RMLUI_API;
+extern const LoadingApi LOADING_API;
 
 namespace {
 
@@ -113,6 +114,7 @@ std::unique_ptr<WasmStandaloneEnvironment> WasmStandaloneEnvironment::Create()
 	env->m_nativeInterface->player = &PLAYER_API;
 	env->m_nativeInterface->messages = &MESSAGES_API;
 	env->m_nativeInterface->profiling = &PROFILING_API;
+	env->m_nativeInterface->loading = &LOADING_API;
 	env->m_nativeInterface->tracing = &TRACING_API;
 	env->m_nativeInterface->rmlUi = &RMLUI_API;
 
@@ -316,6 +318,65 @@ void WasmStandaloneEnvironment::Update()
 {
 	if (m_wasmSystem)
 		m_wasmSystem->Update();
+}
+
+bool WasmStandaloneEnvironment::KeyPress(int keyCode, int scanCode, bool isRepeat)
+{
+	return m_eventClient && m_eventClient->KeyPress(keyCode, scanCode, isRepeat);
+}
+
+bool WasmStandaloneEnvironment::KeyRelease(int keyCode, int scanCode)
+{
+	return m_eventClient && m_eventClient->KeyRelease(keyCode, scanCode);
+}
+
+bool WasmStandaloneEnvironment::TextInput(const std::string& utf8Text)
+{
+	return m_eventClient && m_eventClient->TextInput(utf8Text);
+}
+
+bool WasmStandaloneEnvironment::TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length)
+{
+	return m_eventClient && m_eventClient->TextEditing(utf8Text, start, length);
+}
+
+bool WasmStandaloneEnvironment::MousePress(int x, int y, int button)
+{
+	return m_eventClient && m_eventClient->MousePress(x, y, button);
+}
+
+void WasmStandaloneEnvironment::MouseRelease(int x, int y, int button)
+{
+	if (m_eventClient)
+		m_eventClient->MouseRelease(x, y, button);
+}
+
+bool WasmStandaloneEnvironment::MouseMove(int x, int y, int dx, int dy, int button)
+{
+	return m_eventClient && m_eventClient->MouseMove(x, y, dx, dy, button);
+}
+
+bool WasmStandaloneEnvironment::MouseWheel(bool up, float value)
+{
+	return m_eventClient && m_eventClient->MouseWheel(up, value);
+}
+
+void WasmStandaloneEnvironment::DrawScreen()
+{
+	if (m_eventClient)
+		m_eventClient->DrawScreen();
+}
+
+void WasmStandaloneEnvironment::UpdateCallin()
+{
+	if (m_eventClient)
+		m_eventClient->Update();
+}
+
+void WasmStandaloneEnvironment::DrawScreenPost()
+{
+	if (m_eventClient)
+		m_eventClient->DrawScreenPost();
 }
 
 bool WasmStandaloneEnvironment::HasModules(WasmEnvironment environment) const

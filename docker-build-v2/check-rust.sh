@@ -9,6 +9,17 @@ set -e -u -o pipefail
 
 cd "$(dirname "$(readlink -f "$0")")/.."
 
+# bindgen looks for libclang beside the `clang` on PATH; where that LLVM has no libclang (a newer
+# clang installed without its library), use the newest LLVM on the host that has one.
+if [[ -z "${LIBCLANG_PATH:-}" ]]; then
+  for dir in $(ls -d /usr/lib/llvm-*/lib 2>/dev/null | sort -t- -k2 -n -r); do
+    if compgen -G "$dir/libclang.so*" >/dev/null || compgen -G "$dir/libclang-*.so*" >/dev/null; then
+      export LIBCLANG_PATH="$dir"
+      break
+    fi
+  done
+fi
+
 WASM_TARGET=wasm32-unknown-unknown
 HAS_WASM_TARGET=false
 if rustup target list --installed 2>/dev/null | grep -qx "$WASM_TARGET"; then

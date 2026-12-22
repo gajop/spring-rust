@@ -3,10 +3,13 @@
 #include "ObjectRendering.h"
 
 #include <algorithm>
+#include <array>
 #include <cstring>
+#include <vector>
 
 #include "Lua/LuaMaterial.h"
 #include "Lua/LuaOpenGLUtils.h"
+#include "NativeInterface/GfxLifecycle.h"
 #include "NativeInterface/api/Gfx.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/LuaObjectDrawer.h"
@@ -16,9 +19,37 @@
 #include "Sim/Objects/SolidObject.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
+#include "System/UnorderedMap.hpp"
 
 namespace {
+
+struct NativeMaterialEntry {
+	LuaMatRef matref;
+	LuaMatType materialType = LUAMAT_OPAQUE;
+	GLuint preDisplayList = 0;
+	GLuint postDisplayList = 0;
+};
+
+static spring::unordered_map<uint32_t, NativeMaterialEntry> nativeMaterials;
+static uint32_t nextMaterialHandle = 1;
+
+// One kind of object's rendering setup, made once and copied onto each object of that kind.
+struct ObjectTemplate {
+	struct PieceList {
+		uint32_t lod;    // 0-based
+		uint32_t piece;  // 0-based
+		uint32_t glList; // GL display list, 0, or LocalModelPiece::HIDE_LOD_GEOMETRY
+	};
+
+	ObjectRenderingObjectType objectType = OBJECT_RENDERING_UNIT;
+	LuaObjectMaterialData matData;
+	std::vector<PieceList> pieceLists;
+};
+
+static spring::unordered_map<int32_t, ObjectTemplate> objectTemplates;
+static int32_t nextTemplateID = 1;
 
 static const Error INVALID_OBJECT_ERROR = {
 	.code = native_error::InvalidArgument,
@@ -38,6 +69,32 @@ static const Error NOT_FOUND_ERROR = {
 static LuaObjType ToLuaObjectType(ObjectRenderingObjectType objectType)
 {
 	return (objectType == OBJECT_RENDERING_FEATURE) ? LUAOBJ_FEATURE : LUAOBJ_UNIT;
+}
+
+static ObjectTemplate* FindTemplate(int32_t templateID)
+{
+	const auto it = objectTemplates.find(templateID);
+	return (it != objectTemplates.end()) ? &it->second : nullptr;
+}
+
+// Who owns per-object uniforms in a material bin: objects by their own ID, a template by its
+// negated ID (IDs start at 1, so no object shares one), both under the kind of object they are.
+struct UniformOwner {
+	int id;
+	LuaObjType objType;
+};
+
+static bool GetUniformOwner(ObjectRenderingObjectType objectType, int objectID, UniformOwner* owner)
+{
+	if (objectType != OBJECT_RENDERING_TEMPLATE) {
+		*owner = {objectID, ToLuaObjectType(objectType)};
+		return true;
+	}
+	const ObjectTemplate* objectTemplate = FindTemplate(objectID);
+	if (objectTemplate == nullptr)
+		return false;
+	*owner = {-objectID, ToLuaObjectType(objectTemplate->objectType)};
+	return true;
 }
 
 static CSolidObject* GetObject(ObjectRenderingObjectType objectType, int objectID)
@@ -63,6 +120,10 @@ static LuaMatType ToLuaMaterialType(ObjectRenderingMaterialType materialType)
 
 static LuaObjectMaterialData* GetObjectMaterialData(ObjectRenderingObjectType objectType, int objectID, bool createIfMissing)
 {
+	if (objectType == OBJECT_RENDERING_TEMPLATE) {
+		ObjectTemplate* objectTemplate = FindTemplate(objectID);
+		return (objectTemplate != nullptr) ? &objectTemplate->matData : nullptr;
+	}
 	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		if (objectType == OBJECT_RENDERING_FEATURE) {
 			return createIfMissing
@@ -174,7 +235,7 @@ static void NativeSetLODCount(const SetObjectLODCountQuery* query, ObjectRenderi
 	result->error = nullptr;
 	result->success = false;
 
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (query->objectType == OBJECT_RENDERING_TEMPLATE || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		if (query->lodCount > 1024) {
 			SetFailure(result, &INVALID_ARGUMENT_ERROR);
 			return;
@@ -236,10 +297,54 @@ static void NativeSetLODLength(const SetObjectLODLengthQuery* query, ObjectRende
 	result->success = true;
 }
 
+// A piece list as stored per object: a GL display list, 0 for the mesh, or the hide marker.
+static bool ResolvePieceList(uint32_t displayList, uint32_t* storedList)
+{
+	*storedList = 0;
+	if (displayList == LocalModelPiece::HIDE_LOD_GEOMETRY) {
+		*storedList = LocalModelPiece::HIDE_LOD_GEOMETRY;
+		return true;
+	}
+	if (displayList == 0)
+		return true;
+	uint32_t glID = 0;
+	if (!GetNativeGfxDisplayList(displayList, &glID))
+		return false;
+	*storedList = glID;
+	return true;
+}
+
 static void NativeSetPieceList(const SetObjectPieceListQuery* query, ObjectRenderingResult* result)
 {
 	result->error = nullptr;
 	result->success = false;
+
+	if (query->objectType == OBJECT_RENDERING_TEMPLATE) {
+		ObjectTemplate* objectTemplate = FindTemplate(query->objectID);
+		if (objectTemplate == nullptr) {
+			SetFailure(result, &INVALID_OBJECT_ERROR);
+			return;
+		}
+		if (query->lodLevel == 0 || query->piece == 0) {
+			SetFailure(result, &INVALID_ARGUMENT_ERROR);
+			return;
+		}
+		uint32_t storedList = 0;
+		if (!ResolvePieceList(query->displayList, &storedList)) {
+			SetFailure(result, &NOT_FOUND_ERROR);
+			return;
+		}
+		const ObjectTemplate::PieceList entry = {query->lodLevel - 1, query->piece - 1, storedList};
+		auto& lists = objectTemplate->pieceLists;
+		const auto same = [&](const ObjectTemplate::PieceList& e) { return e.lod == entry.lod && e.piece == entry.piece; };
+		const auto it = std::find_if(lists.begin(), lists.end(), same);
+		if (it != lists.end())
+			*it = entry;
+		else
+			lists.push_back(entry);
+		result->success = true;
+		return;
+	}
 
 	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
 		if (query->lodLevel == 0 || query->piece == 0) {
@@ -321,6 +426,92 @@ static void NativeSetMaterial(const SetObjectMaterialQuery* query, ObjectRenderi
 	lodMaterial->matref = luaMatHandler.GetRef(material);
 	lodMaterial->preDisplayList = material.preList;
 	lodMaterial->postDisplayList = material.postList;
+	result->success = true;
+}
+
+static void NativeCreateMaterial(const CreateObjectMaterialQuery* query, CreateObjectMaterialResult* result)
+{
+	result->error = nullptr;
+	result->materialHandle = 0;
+
+	const LuaMatType luaMaterialType = ToLuaMaterialType(query->materialType);
+	if (luaMaterialType < 0 || luaMaterialType >= LUAMAT_TYPE_COUNT) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	LuaMaterial material;
+	if (!BuildMaterial(query->material, luaMaterialType, material)) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	LuaMatRef matref = luaMatHandler.GetRef(material);
+	if (!matref.IsActive()) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	uint32_t handle = nextMaterialHandle++;
+	if (handle == 0)
+		handle = nextMaterialHandle++;
+	while (nativeMaterials.contains(handle)) {
+		handle = nextMaterialHandle++;
+		if (handle == 0)
+			handle = nextMaterialHandle++;
+	}
+
+	nativeMaterials.emplace(handle, NativeMaterialEntry {
+		.matref = std::move(matref),
+		.materialType = luaMaterialType,
+		.preDisplayList = material.preList,
+		.postDisplayList = material.postList,
+	});
+	result->materialHandle = handle;
+}
+
+static void NativeSetMaterialHandle(const SetObjectMaterialHandleQuery* query, ObjectRenderingResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	const LuaMatType luaMaterialType = ToLuaMaterialType(query->materialType);
+	LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+	LuaObjectLODMaterial* lodMaterial = GetObjectLODMaterialFromData(matData, query->materialType, query->lodLevel);
+	if (matData == nullptr) {
+		SetFailure(result, &INVALID_OBJECT_ERROR);
+		return;
+	}
+	if (lodMaterial == nullptr || luaMaterialType < 0 || luaMaterialType >= LUAMAT_TYPE_COUNT) {
+		SetFailure(result, &INVALID_ARGUMENT_ERROR);
+		return;
+	}
+
+	const auto it = nativeMaterials.find(query->materialHandle);
+	if (it == nativeMaterials.end()) {
+		SetFailure(result, &NOT_FOUND_ERROR);
+		return;
+	}
+	if (it->second.materialType != luaMaterialType) {
+		SetFailure(result, &INVALID_ARGUMENT_ERROR);
+		return;
+	}
+
+	lodMaterial->matref = it->second.matref;
+	lodMaterial->preDisplayList = it->second.preDisplayList;
+	lodMaterial->postDisplayList = it->second.postDisplayList;
+	result->success = true;
+}
+
+static void NativeDeleteMaterial(const DeleteObjectMaterialQuery* query, ObjectRenderingResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	if (nativeMaterials.erase(query->materialHandle) == 0) {
+		SetFailure(result, &NOT_FOUND_ERROR);
+		return;
+	}
 	result->success = true;
 }
 
@@ -435,15 +626,15 @@ static void NativeSetMaterialUniform(
 	}
 
 	LuaMatUniform uniform;
-	if (!MakeUniform(query->uniform, uniform)) {
+	UniformOwner owner;
+	if (!MakeUniform(query->uniform, uniform) || !GetUniformOwner(query->objectType, query->objectID, &owner)) {
 		SetFailure(result, &INVALID_ARGUMENT_ERROR);
 		return;
 	}
 
 	LuaMatUniforms& uniforms = lodMaterial->matref.GetBin()->uniforms[pass];
-	uniforms.ClearObjectUniform(query->objectID, ToLuaObjectType(query->objectType), query->uniform.name);
-	result->success = uniforms.AddObjectUniform(
-		query->objectID, ToLuaObjectType(query->objectType), uniform);
+	uniforms.ClearObjectUniform(owner.id, owner.objType, query->uniform.name);
+	result->success = uniforms.AddObjectUniform(owner.id, owner.objType, uniform);
 }
 
 static void NativeSetForwardMaterialUniform(const SetObjectMaterialUniformQuery* query, ObjectRenderingResult* result)
@@ -470,13 +661,15 @@ static void NativeClearMaterialUniform(
 		SetFailure(result, &INVALID_OBJECT_ERROR);
 		return;
 	}
-	if (lodMaterial == nullptr || lodMaterial->matref.GetBin() == nullptr || query->name == nullptr) {
+	UniformOwner owner;
+	if (lodMaterial == nullptr || lodMaterial->matref.GetBin() == nullptr || query->name == nullptr ||
+		!GetUniformOwner(query->objectType, query->objectID, &owner)) {
 		SetFailure(result, &INVALID_ARGUMENT_ERROR);
 		return;
 	}
 
 	result->success = lodMaterial->matref.GetBin()->uniforms[pass].ClearObjectUniform(
-		query->objectID, ToLuaObjectType(query->objectType), query->name);
+		owner.id, owner.objType, query->name);
 }
 
 static void NativeClearForwardMaterialUniform(const ClearObjectMaterialUniformQuery* query, ObjectRenderingResult* result)
@@ -489,7 +682,168 @@ static void NativeClearDeferredMaterialUniform(const ClearObjectMaterialUniformQ
 	NativeClearMaterialUniform(query, LuaMatShader::LUASHADER_PASS_DFR, result);
 }
 
+// Every material bin a template's levels use, each once.
+static std::vector<LuaMatBin*> TemplateBins(LuaObjectMaterialData& matData)
+{
+	std::vector<LuaMatBin*> bins;
+	for (int type = 0; type < LUAMAT_TYPE_COUNT; ++type) {
+		LuaObjectMaterial* material = matData.GetLuaMaterial(static_cast<LuaMatType>(type));
+		for (unsigned int lod = 0; lod < material->GetLODCount(); ++lod) {
+			LuaMatBin* bin = material->GetMaterial(lod)->matref.GetBin();
+			if (bin != nullptr && std::find(bins.begin(), bins.end(), bin) == bins.end())
+				bins.push_back(bin);
+		}
+	}
+	return bins;
+}
+
+// Look up a template's uniforms in the bin's shader once, so every object it is copied onto
+// starts with them found instead of each looking them up by name when first drawn.
+static void ResolveUniformLocations(const LuaMatBin& bin, std::ptrdiff_t pass, std::array<LuaMatUniform, 32>& uniforms)
+{
+	const GLuint program = bin.shaders[pass].openglID;
+	if (program == 0)
+		return;
+	for (const LuaMatUniform& uniform: uniforms) {
+		if (uniform.loc == -3)
+			return;
+		if (uniform.loc != -2)
+			continue;
+		if ((uniform.loc = glGetUniformLocation(program, uniform.name)) == -1)
+			LOG_L(L_WARNING, "[ObjectRendering::ApplyTemplate] uniform \"%s\" not present in the %s shader", uniform.name, (pass == LuaMatShader::LUASHADER_PASS_DFR) ? "deferred" : "forward");
+	}
+}
+
+static void NativeCreateTemplate(const CreateObjectTemplateQuery* query, CreateObjectTemplateResult* result)
+{
+	result->error = nullptr;
+	result->templateID = 0;
+
+	if (query->objectType != OBJECT_RENDERING_UNIT && query->objectType != OBJECT_RENDERING_FEATURE) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	if (nextTemplateID <= 0)
+		nextTemplateID = 1;
+	int32_t templateID = nextTemplateID++;
+	while (objectTemplates.contains(templateID)) {
+		templateID = nextTemplateID++;
+		if (templateID <= 0)
+			templateID = nextTemplateID = 1;
+	}
+	objectTemplates[templateID].objectType = query->objectType;
+	result->templateID = templateID;
+}
+
+static void NativeApplyTemplate(const ApplyObjectTemplateQuery* query, ObjectRenderingResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	ObjectTemplate* objectTemplate = FindTemplate(query->templateID);
+	if (objectTemplate == nullptr) {
+		SetFailure(result, &NOT_FOUND_ERROR);
+		return;
+	}
+	if (query->objectType != objectTemplate->objectType) {
+		SetFailure(result, &INVALID_ARGUMENT_ERROR);
+		return;
+	}
+
+	const LuaObjType objType = ToLuaObjectType(query->objectType);
+	const bool feature = (query->objectType == OBJECT_RENDERING_FEATURE);
+	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		LuaObjectMaterialData* matData = GetObjectMaterialData(query->objectType, query->objectID, true);
+		if (matData == nullptr) {
+			SetFailure(result, &INVALID_OBJECT_ERROR);
+			return;
+		}
+		*matData = objectTemplate->matData;
+		// The template's piece lists replace the object's: pieces it does not list draw as the model's.
+		if (feature)
+			SimRenderBridge::ClearRenderFeaturePieceLists(query->objectID);
+		else
+			SimRenderBridge::ClearRenderUnitPieceLists(query->objectID);
+		for (const ObjectTemplate::PieceList& list: objectTemplate->pieceLists) {
+			if (feature)
+				SimRenderBridge::SetRenderFeaturePieceList(query->objectID, list.lod, list.piece, list.glList);
+			else
+				SimRenderBridge::SetRenderUnitPieceList(query->objectID, list.lod, list.piece, list.glList);
+		}
+	} else {
+		CSolidObject* object = GetObject(query->objectType, query->objectID);
+		if (object == nullptr || !object->localModel.Initialized()) {
+			SetFailure(result, &INVALID_OBJECT_ERROR);
+			return;
+		}
+		LuaObjectDrawer::SetObjectLOD(object, objType, objectTemplate->matData.GetLODCount());
+		*object->GetLuaMaterialData() = objectTemplate->matData;
+		// The template's piece lists replace the object's: pieces it does not list draw as the model's.
+		for (LocalModelPiece& piece: object->localModel.pieces)
+			std::fill(piece.lodDispLists.begin(), piece.lodDispLists.end(), 0u);
+		for (const ObjectTemplate::PieceList& list: objectTemplate->pieceLists) {
+			// Pieces the object's model lacks are skipped, as SetPieceList refuses them.
+			if (!object->localModel.HasPiece(list.piece))
+				continue;
+			LocalModelPiece* piece = object->localModel.GetPiece(list.piece);
+			if (piece->lodDispLists.size() <= list.lod)
+				piece->SetLODCount(list.lod + 1);
+			piece->lodDispLists[list.lod] = list.glList;
+		}
+	}
+
+	// The object's uniforms in each of the template's bins become the template's.
+	const int templateKey = -query->templateID;
+	for (LuaMatBin* bin: TemplateBins(objectTemplate->matData)) {
+		for (LuaMatUniforms& passUniforms: bin->uniforms) {
+			auto& uniforms = passUniforms.objectUniforms[objType];
+			const auto source = uniforms.find(templateKey);
+			if (source == uniforms.end()) {
+				uniforms.erase(query->objectID);
+				continue;
+			}
+			ResolveUniformLocations(*bin, &passUniforms - bin->uniforms, source->second);
+			// Copied out first: inserting the object's entry may rehash the map.
+			const std::array<LuaMatUniform, 32> values = source->second;
+			uniforms[query->objectID] = values;
+		}
+	}
+	result->success = true;
+}
+
+static void NativeDeleteTemplate(const DeleteObjectTemplateQuery* query, ObjectRenderingResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	ObjectTemplate* objectTemplate = FindTemplate(query->templateID);
+	if (objectTemplate == nullptr) {
+		SetFailure(result, &NOT_FOUND_ERROR);
+		return;
+	}
+	const LuaObjType objType = ToLuaObjectType(objectTemplate->objectType);
+	for (LuaMatBin* bin: TemplateBins(objectTemplate->matData)) {
+		for (LuaMatUniforms& passUniforms: bin->uniforms)
+			passUniforms.ClearObjectUniforms(-query->templateID, objType);
+	}
+	objectTemplates.erase(query->templateID);
+	result->success = true;
+}
+
 } // namespace
+
+void CleanupNativeObjectMaterials()
+{
+	for (auto& [templateID, objectTemplate]: objectTemplates) {
+		const LuaObjType objType = ToLuaObjectType(objectTemplate.objectType);
+		for (LuaMatBin* bin: TemplateBins(objectTemplate.matData)) {
+			for (LuaMatUniforms& passUniforms: bin->uniforms)
+				passUniforms.ClearObjectUniforms(-templateID, objType);
+		}
+	}
+	objectTemplates.clear();
+	nativeMaterials.clear();
+}
 
 const ObjectRenderingApi OBJECT_RENDERING_API = {
 	.GetLOD = NativeGetLOD,
@@ -504,4 +858,10 @@ const ObjectRenderingApi OBJECT_RENDERING_API = {
 	.SetDeferredMaterialUniform = NativeSetDeferredMaterialUniform,
 	.ClearForwardMaterialUniform = NativeClearForwardMaterialUniform,
 	.ClearDeferredMaterialUniform = NativeClearDeferredMaterialUniform,
+	.CreateMaterial = NativeCreateMaterial,
+	.SetMaterialHandle = NativeSetMaterialHandle,
+	.DeleteMaterial = NativeDeleteMaterial,
+	.CreateTemplate = NativeCreateTemplate,
+	.ApplyTemplate = NativeApplyTemplate,
+	.DeleteTemplate = NativeDeleteTemplate,
 };

@@ -72,6 +72,8 @@ wasm_trap_t* GetUnitDefName(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetUnitDefName Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("GetUnitDefName Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());
@@ -101,6 +103,8 @@ wasm_trap_t* GetUnitDefHumanName(void* environment, wasmtime_caller_t* caller,
 		return Trap("GetUnitDefHumanName Core binding is unavailable");
 	if (slots == nullptr || slotCount != 3)
 		return Trap("GetUnitDefHumanName Core ABI signature mismatch");
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
 	ImportGuard guard(state, 4);
 	if (!guard.Ok())
 		return Trap(guard.Error());

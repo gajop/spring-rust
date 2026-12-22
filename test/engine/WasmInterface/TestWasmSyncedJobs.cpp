@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <future>
 #include <iostream>
 #include <mutex>
 #include <chrono>
@@ -12,13 +14,26 @@
 #if defined(__SSE__) || defined(_M_X64)
 #include <xmmintrin.h>
 #endif
+
+namespace {
+// The C library's rounding modes, taken before the engine headers: on ARM64 streflop's
+// FPUSettings.h replaces the FE_ macros with names in its own namespace.
+constexpr int ROUND_NEAREST = FE_TONEAREST;
+constexpr int ROUND_UP = FE_UPWARD;
+constexpr int ROUND_DOWN = FE_DOWNWARD;
+constexpr int ROUND_ZERO = FE_TOWARDZERO;
+} // namespace
 #include <fstream>
+#include <new>
+#include <set>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "WasmInterface/jobs/WasmJobProgram.h"
 #include "WasmInterface/jobs/WasmSyncedJobs.h"
+#include "WasmInterface/jobs/WasmJobThreads.h"
 #include "WasmCoreAbi.h"
 #include "WasmCoreState.h"
 #include "WasmRuntime.h"
@@ -53,6 +68,25 @@ extern "C" void __wrap_wasmtime_store_delete(wasmtime_store_t* store)
 	std::lock_guard lock(tsanVmLifecycle);
 	__real_wasmtime_store_delete(store);
 }
+#endif
+
+#if !defined(RECOIL_WASM_TSAN_TEST) && !defined(__SANITIZE_ADDRESS__) && !defined(__SANITIZE_THREAD__)
+// The n-th allocation on the arming thread fails, so a test can fail each allocation of a call in
+// turn. The sanitizers have allocators of their own.
+#define FAILING_ALLOCATIONS 1
+namespace {
+thread_local int allocationsUntilFailure = 0;
+}
+void* operator new(std::size_t size)
+{
+	if (allocationsUntilFailure > 0 && --allocationsUntilFailure == 0)
+		throw std::bad_alloc();
+	if (void* memory = std::malloc(size == 0 ? 1 : size))
+		return memory;
+	throw std::bad_alloc();
+}
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, std::size_t) noexcept { std::free(memory); }
 #endif
 
 namespace {
@@ -116,7 +150,32 @@ struct StopThreads {
 	bool priorMtSection = ThreadPool::IsInMultiThreadedSection();
 	~StopThreads() {
 		ThreadPool::SetInMultiThreadedSection(priorMtSection);
+		// as SpringApp: the job threads stop once the queues have drained, then the pool changes
+		WasmJobThreads::Stop();
 		ThreadPool::SetThreadCount(1);
+	}
+};
+
+// Holds every job thread inside a call of its own, so what is published to them stays queued.
+struct HoldJobThreads {
+	std::atomic<int> holding{0};
+	std::atomic<bool> release{false};
+	std::shared_ptr<WasmJobThreads::Group> group;
+	explicit HoldJobThreads(int threads)
+	{
+		group = WasmJobThreads::Start(threads, [this](int) {
+			holding.fetch_add(1);
+			holding.notify_all();
+			release.wait(false);
+		});
+		for (int held; (held = holding.load()) < threads;)
+			holding.wait(held);
+	}
+	~HoldJobThreads()
+	{
+		release.store(true);
+		release.notify_all();
+		group->Wait();
 	}
 };
 }
@@ -753,7 +812,10 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 	WasmRuntime runtime(config);
 	auto program = Program(runtime);
 	StopThreads stop;
+	using Workers = WasmSyncedJobs::Workers;
+	for (const auto workers: {Workers::Pool, Workers::Own})
 	for (const int threads: {1, 4}) {
+		INFO("own threads " << (workers == Workers::Own) << ", pool threads " << threads);
 		ThreadPool::SetThreadCount(threads);
 		WasmSyncedJobs synced;
 		synced.BeginFrame(0);
@@ -762,7 +824,7 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 		int owner = 0;
 		REQUIRE(local.Submit(&owner, program, "work", Input(1, 100)) == 1); // initialization
 		REQUIRE(local.BeginUpdate().empty());
-		local.EndUpdate();
+		local.EndUpdate(workers);
 		REQUIRE(local.Submit(&owner, program, "work", Input(2, 100)) == 2); // input/draw between updates
 		auto results = local.BeginUpdate();
 		REQUIRE(results.size() == 1);
@@ -770,7 +832,16 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 		CHECK(Word(results.front().result.bytes, 0) == Work(1, 100));
 		REQUIRE(local.Submit(&owner, program, "work", Input(3, 100)) == 3); // result callback
 		REQUIRE(local.Submit(&owner, program, "work", Input(4, 100)) == 4); // Update callback
-		local.EndUpdate();
+		std::vector<WasmJobBatchInput> batch;
+		for (std::uint32_t i = 0; i < 16; ++i)
+			batch.push_back({Input(10 + i, 1000), 12});
+		std::vector<WasmJobResult> now;
+		REQUIRE(local.RunBatch(&owner, program, "work", batch, now, WasmJobInstanceMode::Reuse, std::nullopt, workers) ==
+			WasmSyncedJobs::BatchStatus::Ok);
+		REQUIRE(now.size() == batch.size());
+		for (std::uint32_t i = 0; i < now.size(); ++i)
+			CHECK(Word(now[i].bytes, 0) == Work(10 + i, 1000));
+		local.EndUpdate(workers);
 		results = local.BeginUpdate();
 		REQUIRE(results.size() == 3);
 		for (std::size_t i = 0; i < results.size(); ++i) {
@@ -778,7 +849,7 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 			CHECK(results[i].submittedFrame == 1);
 			CHECK(Word(results[i].result.bytes, 0) == Work(i + 2, 100));
 		}
-		local.EndUpdate();
+		local.EndUpdate(workers);
 		CHECK(synced.StateHash(nullptr) == syncHash);
 		for (unsigned i = 0; i < WasmSyncedJobs::MAX_JOBS_PER_FRAME; ++i)
 			REQUIRE(local.Submit(&owner, program, "work", Input(i, 0)) != 0);
@@ -786,13 +857,206 @@ TEST_CASE("Local job queues progress without simulation and isolate IDs and quot
 		CHECK(synced.Submit(&owner, program, "work", Input(0, 0)) == 1);
 		local.Reset();
 		CHECK(local.Submit(&owner, program, "work", Input(1, 0)) == 1);
-		local.EndUpdate();
+		local.EndUpdate(workers);
 		local.CancelOwner(&owner);
 		CHECK(local.BeginUpdate().empty());
 		CHECK_THROWS_AS(synced.BeginUpdate(), std::logic_error);
 		CHECK_THROWS_AS(synced.EndUpdate(), std::logic_error);
 	}
 }
+
+TEST_CASE("A module's jobs held open on threads of their own leave the simulation's next frame alone")
+{
+	WasmRuntime runtime(FixtureConfig());
+	auto program = Program(runtime);
+	StopThreads stop;
+	if (ThreadPool::GetMaxThreads() < 2) return;
+	ThreadPool::SetThreadCount(2);
+	int owner = 0;
+	std::atomic<bool> holding{false}, release{false};
+	const auto hold = [&](int) {
+		holding.store(true);
+		holding.notify_all();
+		release.wait(false);
+	};
+	const auto letGo = [&] {
+		release.store(true);
+		release.notify_all();
+	};
+	// The simulation: a next-frame job, then the barrier at the next frame, on a thread of its own.
+	WasmSyncedJobs synced;
+	int frame = 0;
+	const auto simulate = [&] {
+		synced.BeginFrame(frame);
+		REQUIRE(synced.Submit(&owner, program, "work", Input(frame, 100)) != 0);
+		synced.EndFrame();
+		++frame;
+		return std::async(std::launch::async, [&] { return synced.BeginFrame(frame); });
+	};
+	const auto check = [&](std::vector<WasmSyncedJobs::Delivery> results) {
+		REQUIRE(results.size() == 1);
+		CHECK(Word(results.front().result.bytes, 0) == Work(frame - 1, 100));
+		synced.EndFrame();
+	};
+
+	SECTION("in the thread pool, a worker running a module's job holds the barrier until the job ends") {
+		auto menu = for_mt_background(0, 1, hold);
+		REQUIRE(menu);
+		holding.wait(false);
+		auto barrier = simulate();
+		CHECK(barrier.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+		letGo();
+		check(barrier.get());
+		wait_for_mt_background(menu);
+	}
+	SECTION("on threads of their own, the barrier does not wait for the module's job") {
+		REQUIRE(ThreadPool::GetNumThreads() == 2);
+		auto menu = WasmJobThreads::Start(1, hold);
+		holding.wait(false);
+		// the one job thread is held: no other may serve the module's queue below
+		REQUIRE(WasmJobThreads::Threads() == 1);
+		auto barrier = simulate();
+		REQUIRE(barrier.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
+		check(barrier.get());
+		// The module's own queue goes on as well: its thread is held, and the module's Update runs the
+		// job itself.
+		WasmSyncedJobs local(WasmSyncedJobs::Mode::Update);
+		REQUIRE(local.Submit(&owner, program, "work", Input(7, 100)) == 1);
+		local.EndUpdate(WasmSyncedJobs::Workers::Own);
+		auto results = local.BeginUpdate();
+		REQUIRE(results.size() == 1);
+		CHECK(Word(results.front().result.bytes, 0) == Work(7, 100));
+		CHECK_FALSE(menu->Finished());
+		letGo();
+		menu->Wait();
+		CHECK(menu->Finished());
+	}
+}
+
+TEST_CASE("The job threads follow the worker count from one reload to the next")
+{
+	StopThreads stop;
+	if (ThreadPool::GetMaxThreads() < 4) return;
+	WasmRuntime runtime(FixtureConfig());
+	auto program = Program(runtime);
+	int owner = 0;
+	// One window of a module's queue on the job threads.
+	const auto window = [&](std::uint32_t seed) {
+		WasmSyncedJobs local(WasmSyncedJobs::Mode::Update);
+		for (std::uint32_t i = 0; i < 8; ++i)
+			REQUIRE(local.Submit(&owner, program, "work", Input(seed + i, 1000)) == i + 1);
+		local.EndUpdate(WasmSyncedJobs::Workers::Own);
+		const auto results = local.BeginUpdate();
+		REQUIRE(results.size() == 8);
+		for (std::uint32_t i = 0; i < 8; ++i)
+			CHECK(Word(results[i].result.bytes, 0) == Work(seed + i, 1000));
+	};
+	// The threads that run a group's calls: with none of their own, the waiter alone.
+	const auto runners = [] {
+		std::mutex mutex;
+		std::set<std::thread::id> ran;
+		WasmJobThreads::Start(64, [&](int) {
+			std::this_thread::sleep_for(std::chrono::microseconds(200));
+			std::lock_guard lock(mutex);
+			ran.insert(std::this_thread::get_id());
+		})->Wait();
+		return ran;
+	};
+	// SpringApp::Reload: the queues drain, the job threads stop, the pool takes the new count.
+	const auto reload = [](int threads) {
+		WasmJobThreads::Stop();
+		CHECK(WasmJobThreads::Threads() == 0);
+		ThreadPool::SetThreadCount(threads);
+	};
+
+	reload(4);
+	window(0);
+	CHECK(WasmJobThreads::Threads() == 3);
+	reload(1);
+	window(100);
+	CHECK(WasmJobThreads::Threads() == 0);
+	CHECK(runners() == std::set{std::this_thread::get_id()});
+	reload(2);
+	window(200);
+	CHECK(WasmJobThreads::Threads() == 1);
+	CHECK(runners().size() <= 2);
+}
+
+#if defined(FAILING_ALLOCATIONS)
+TEST_CASE("Calls that cannot all be published to the job threads are not published at all")
+{
+	StopThreads stop;
+	if (ThreadPool::GetMaxThreads() < 4) return;
+	ThreadPool::SetThreadCount(4);
+	HoldJobThreads held(3);
+	int failed = 0;
+	// Each round leaves three entries of a finished group queued, so the rounds put the entries
+	// at every place in the queue's blocks, its growth among them.
+	for (int round = 0; round < 80; ++round) {
+		INFO("round " << round);
+		std::atomic<int> ran{0};
+		for (int failAt = 1;; ++failAt) {
+			INFO("allocation " << failAt);
+			std::shared_ptr<WasmJobThreads::Group> group;
+			allocationsUntilFailure = failAt;
+			try {
+				group = WasmJobThreads::Start(5, [&ran](int) { ran.fetch_add(1); });
+			} catch (const std::bad_alloc&) {
+			}
+			allocationsUntilFailure = 0;
+			if (group == nullptr) {
+				++failed;
+				REQUIRE(WasmJobThreads::QueuedUntaken() == 0);
+				REQUIRE(ran.load() == 0);
+				continue;
+			}
+			REQUIRE(WasmJobThreads::QueuedUntaken() == 3); // one per thread
+			group->Wait();
+			REQUIRE(ran.load() == 5);
+			break;
+		}
+	}
+	CHECK(failed >= 80);
+}
+
+TEST_CASE("A window whose handle cannot be kept is not sent to the job threads")
+{
+	StopThreads stop;
+	if (ThreadPool::GetMaxThreads() < 4) return;
+	ThreadPool::SetThreadCount(4);
+	WasmRuntime runtime(FixtureConfig());
+	auto program = Program(runtime);
+	HoldJobThreads held(3);
+	int owner = 0;
+	for (int failAt = 1;; ++failAt) {
+		INFO("allocation " << failAt);
+		WasmSyncedJobs local(WasmSyncedJobs::Mode::Update);
+		for (std::uint32_t i = 0; i < 4; ++i)
+			REQUIRE(local.Submit(&owner, program, "work", Input(i, 100)) == i + 1);
+		bool sealed = true;
+		allocationsUntilFailure = failAt;
+		try {
+			local.EndUpdate(WasmSyncedJobs::Workers::Own);
+		} catch (const std::bad_alloc&) {
+			sealed = false;
+		}
+		allocationsUntilFailure = 0;
+		if (sealed) {
+			// the threads are held: the module's next Update runs its window itself
+			const auto results = local.BeginUpdate();
+			REQUIRE(results.size() == 4);
+			for (std::uint32_t i = 0; i < 4; ++i)
+				CHECK(Word(results[i].result.bytes, 0) == Work(i, 100));
+			CHECK(failAt > 2);
+			break;
+		}
+		// As WasmCoreHost::EndUnsyncedJobsUpdate: the module is cancelled. Whatever reached the
+		// threads has a handle the cancel waits on, so nothing is left for a thread to run later.
+		local.CancelOwner(&owner);
+		REQUIRE(WasmJobThreads::QueuedUntaken() == 0);
+	}
+}
+#endif
 
 // Test-only access for the benchmark and unprotected negative control. The guest
 // never sees it. Both inline and isolated work use exactly this engine/config.
@@ -973,7 +1237,7 @@ TEST_CASE("Wasm arithmetic cannot inherit caller rounding or denormal flushing",
 	WasmJobResult vectorBaseline;
 	{
 		RestoreFloatEnvironment restore;
-		REQUIRE(std::fesetround(FE_TONEAREST) == 0);
+		REQUIRE(std::fesetround(ROUND_NEAREST) == 0);
 #if defined(__SSE__) || defined(_M_X64)
 		_mm_setcsr(_mm_getcsr() & ~((1u << 15) | (1u << 6)));
 #endif
@@ -994,7 +1258,7 @@ TEST_CASE("Wasm arithmetic cannot inherit caller rounding or denormal flushing",
 	CHECK(Word(vectorBaseline.bytes, 12) == 0x3e800000u);
 	CHECK(Word(vectorBaseline.bytes, 16) == 0x3f800000u);
 	CHECK(Word(vectorBaseline.bytes, 20) == 0x4b800000u);
-	for (int rounding: {FE_TONEAREST, FE_UPWARD, FE_DOWNWARD, FE_TOWARDZERO}) {
+	for (int rounding: {ROUND_NEAREST, ROUND_UP, ROUND_DOWN, ROUND_ZERO}) {
 		for (bool flush: {false, true}) {
 			INFO("rounding=" << rounding << " flush=" << flush);
 			WasmJobResult actual;
@@ -1063,7 +1327,7 @@ TEST_CASE("Unprotected Wasmtime calls expose the adversarial floating-point inpu
 	wasmtime_error_t* failure = nullptr;
 	{
 		RestoreFloatEnvironment restore;
-		REQUIRE(std::fesetround(FE_UPWARD) == 0);
+		REQUIRE(std::fesetround(ROUND_UP) == 0);
 #if defined(__SSE__) || defined(_M_X64)
 		_mm_setcsr(_mm_getcsr() | (1u << 15) | (1u << 6));
 #endif

@@ -106,6 +106,9 @@ their existing flip behaviour, including the `unitpics` exception.
 everywhere the engine uses it, including `Game.gravity`. Unset (nil) keeps the map value.
  * Barbarian AI shipped with the engine updated to v1.6.29, contains a fix for island maps.
  * added the unsynced `AllowQuit` callin; returning false keeps the game running when the window close button or Alt+F4 is used (`Spring.Quit` and `/quitforce` still quit unconditionally)
+ * Wasm modules' compiled code is kept on disk, in `<write dir>/cache/wasm/` (512 MiB at most, least recently used first out): a later run that loads the same bytes with the same engine configuration and Wasmtime reads it there instead of compiling. `SPRING_WASM_DISK_CACHE=0` turns it off.
+ * a directory archive (`.sdd`) leaves out what its optional `springunlisted.txt` lists (`springignore.txt`'s rule syntax): those paths are not walked when it is opened, not readable through the VFS and not in its checksum. A development checkout's docs and build trees (tens of thousands of files) made opening it take most of a second. `springignore.txt` alone still only leaves files out of the checksum.
+ * added `TextureUploadRateLoading` (MiB a second, default 2048): `TextureUploadRate` while a game loads, until its match begins. Textures queued with `PreloadTexture` while loading went up at the match's rate, so a few hundred MiB of maps kept the loading screen up for seconds.
  * glTF models now load the `COLOR_0` vertex attribute. Model shaders can read it as `layout (location = 15) in vec4 color`, and Lua as the `color` attribute of `VBO:ModelsVBO()`. Models without it (including all S3O, 3DO and assimp models) read opaque white. `Engine.FeatureSupport.modelVertexColor` is `true` on engines that have it.
 
 ### Fixes

@@ -40,6 +40,12 @@ struct ReloadResult { const Error* error; bool success; };
 struct RestartQuery { const char* cmdArgs; const char* startScript; };
 struct RestartResult { const Error* error; bool success; };
 
+/// Launches another engine process. An error is returned in every case, also after the process was
+/// launched (a failed launch is only in the log): NotAvailable when the call was refused, where
+/// nothing was tried: a game is still loading behind the menu, or the call came from drawing or
+/// input while a game that is not behind the menu simulates beside drawing (SimRenderOverlap),
+/// whose server keeps running; "Operation failed" otherwise.
+/// A game behind the menu goes on beside the new process; any other game hosted here loses its server.
 struct StartQuery { const char* cmdArgs; const char* startScript; };
 struct StartResult { const Error* error; bool success; };
 
@@ -88,6 +94,24 @@ struct SetShareLevelResult { const Error* error; bool success; };
 struct ShareResourcesQuery { int32_t teamID; const char* resource; float amount; };
 struct ShareResourcesResult { const Error* error; bool success; };
 
+// Called from inside a callin: the engine stops sending this module that callin, as a Lua handle
+// drops one no widget or gadget handles (Script.UpdateCallIn). For handlers that find none of
+// their parts implement an event. `dropped` is false outside a callin.
+struct DropCurrentCallinQuery { uint8_t _unused; };
+struct DropCurrentCallinResult { const Error* error; bool dropped; };
+
+// Called from inside the AllowWeaponTargets callin, once, after reading its lists: the module's
+// answer for each target listed, in order, as AllowWeaponTarget answers one (`allowed` nonzero:
+// the weapon may pick it; `priorities`: its priority). `answered` is false outside that callin or
+// when a list's length is not the callin's target count; the targets then keep what they had.
+struct AnswerWeaponTargetsQuery {
+	const uint8_t* allowed;
+	uint32_t allowedCount;
+	const float* priorities;
+	uint32_t priorityCount;
+};
+struct AnswerWeaponTargetsResult { const Error* error; bool answered; };
+
 struct SystemControlApi {
 	void (*CallAsTeam)(const CallAsTeamQuery* query, CallAsTeamResult* result);
 	void (*GarbageCollectCtrl)(const GarbageCollectCtrlQuery* query, GarbageCollectCtrlResult* result);
@@ -111,6 +135,8 @@ struct SystemControlApi {
 	void (*GetGatherMode)(const GetGatherModeQuery* query, GetGatherModeResult* result);
 	void (*SetShareLevel)(const SetShareLevelQuery* query, SetShareLevelResult* result);
 	void (*ShareResources)(const ShareResourcesQuery* query, ShareResourcesResult* result);
+	void (*DropCurrentCallin)(const DropCurrentCallinQuery* query, DropCurrentCallinResult* result);
+	void (*AnswerWeaponTargets)(const AnswerWeaponTargetsQuery* query, AnswerWeaponTargetsResult* result);
 };
 
 extern const SystemControlApi SYSTEM_CONTROL_API;

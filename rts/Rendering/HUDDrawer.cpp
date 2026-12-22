@@ -15,6 +15,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Weapons/Weapon.h"
 #include "Sim/Weapons/WeaponDef.h"
+#include "Sim/Weapons/WeaponFrames.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "System/SpringMath.h"
 #include "System/SimRenderBridge.h"
@@ -176,7 +177,7 @@ void HUDDrawer::DrawWeaponStates(const CUnit* unit)
 					}
 				} else if (w->reloadStatus > gs->frameNum) {
 					glColor4f(0.8f, 0.2f, 0.2f, 0.8f);
-					font->glFormat(-0.9f, yPos, fontSize, FONT_SCALE | FONT_NORM, "%s: Reloading (%i%%)", wd->description.c_str(), 100 - int(100.0f * (w->reloadStatus - gs->frameNum) / int(w->reloadTime / unit->reloadSpeed) + 0.5f));
+					font->glFormat(-0.9f, yPos, fontSize, FONT_SCALE | FONT_NORM, "%s: Reloading (%i%%)", wd->description.c_str(), WeaponFrames::ReloadPercent(w->reloadStatus, gs->frameNum, w->reloadTime / unit->reloadSpeed));
 				} else if (!w->angleGood) {
 					glColor4f(0.6f, 0.6f, 0.2f, 0.8f);
 					font->glFormat(-0.9f, yPos, fontSize, FONT_SCALE | FONT_NORM, "%s: Aiming", wd->description.c_str());
@@ -372,7 +373,7 @@ void HUDDrawer::Draw(const SimRenderBridge::RenderSnapshot& snapshot, const SimR
 					font->glFormat(-0.9f, y, fontSize, FONT_SCALE | FONT_NORM, "%s: No ammo", name);
 			} else if (weapon.reloadStatus > snapshot.frameNum) {
 				glColor4f(0.8f, 0.2f, 0.2f, 0.8f);
-				const int percent = 100 - int(100.0f * (weapon.reloadStatus - snapshot.frameNum) / std::max(1, int(weapon.reloadTime)) + 0.5f);
+				const int percent = WeaponFrames::ReloadPercent(weapon.reloadStatus, snapshot.frameNum, weapon.reloadTime);
 				font->glFormat(-0.9f, y, fontSize, FONT_SCALE | FONT_NORM, "%s: Reloading (%i%%)", name, percent);
 			} else {
 				if (weapon.angleGood)

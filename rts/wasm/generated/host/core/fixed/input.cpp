@@ -46,6 +46,8 @@ wasm_trap_t* Core_input_get_active_page(void* environment, wasmtime_caller_t* ca
         return Trap("GetActivePage generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetActivePage");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -93,6 +95,8 @@ wasm_trap_t* Core_input_get_invert_queue_key(void* environment, wasmtime_caller_
         return Trap("GetInvertQueueKey generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetInvertQueueKey");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -119,6 +123,8 @@ wasm_trap_t* Core_input_get_key_state(void* environment, wasmtime_caller_t* call
         return Trap("GetKeyState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetKeyState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 2u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -145,6 +151,8 @@ wasm_trap_t* Core_input_get_mod_key_state(void* environment, wasmtime_caller_t* 
         return Trap("GetModKeyState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetModKeyState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -194,6 +202,8 @@ wasm_trap_t* Core_input_get_mouse_start_position(void* environment, wasmtime_cal
         return Trap("GetMouseStartPosition generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMouseStartPosition");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -250,6 +260,8 @@ wasm_trap_t* Core_input_get_mouse_state(void* environment, wasmtime_caller_t* ca
         return Trap("GetMouseState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetMouseState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -304,6 +316,8 @@ wasm_trap_t* Core_input_get_selection_box(void* environment, wasmtime_caller_t* 
         return Trap("GetSelectionBox generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetSelectionBox");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -355,6 +369,8 @@ wasm_trap_t* Core_input_is_above_mini_map(void* environment, wasmtime_caller_t* 
         return Trap("IsAboveMiniMap generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsAboveMiniMap");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

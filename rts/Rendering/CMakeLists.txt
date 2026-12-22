@@ -105,6 +105,7 @@ set(sources_engine_Rendering
 		"${CMAKE_CURRENT_SOURCE_DIR}/Models/IModelParser.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Models/LocalModel.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Models/LocalModelPiece.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/Models/ModelPieceBatch.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Models/S3OParser.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Models/ModelsMemStorageDefs.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Models/ModelsMemStorage.cpp"

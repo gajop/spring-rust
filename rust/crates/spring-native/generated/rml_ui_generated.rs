@@ -16,6 +16,26 @@ impl From<RmlDocumentShowOptions> for sys::RmlDocumentShowOptions {
 }
 
 #[derive(Debug, Clone, Copy, Default)]
+pub struct RmlFontFaceOptions {
+    pub fallback: bool,
+    pub weight: Option<i32>,
+    pub face_index: i32,
+    pub distance_field: bool,
+}
+
+impl From<RmlFontFaceOptions> for sys::RmlFontFaceOptions {
+    fn from(options: RmlFontFaceOptions) -> Self {
+        sys::RmlFontFaceOptions {
+            fallback: options.fallback,
+            weight: options.weight.unwrap_or(0),
+            hasWeight: options.weight.is_some(),
+            faceIndex: options.face_index,
+            distanceField: options.distance_field,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default)]
 pub struct RmlRegisterEventTypeOptions {
     pub interruptible: bool,
     pub bubbles: bool,
@@ -3306,6 +3326,23 @@ impl<'a> RmlUi<'a> {
             let result = result.assume_init();
             Error::result_or(result.error, {
                 result.value
+            })
+        }
+    }
+
+    pub fn load_font_face_with_options(&self, file_path: &str, options: RmlFontFaceOptions) -> Result<bool, Error> {
+        unsafe {
+            let file_path_cstr = std::ffi::CString::new(file_path).map_err(|_| Error::invalid_argument("file_path"))?;
+            let query = sys::RmlLoadFontFaceWithOptionsQuery {
+                filePath: file_path_cstr.as_ptr(),
+                options: options.into(),
+            };
+            let mut result = MaybeUninit::<sys::RmlLoadFontFaceResult>::zeroed();
+            let func = self.api.LoadFontFaceWithOptions.expect("LoadFontFaceWithOptions function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
             })
         }
     }

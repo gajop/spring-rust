@@ -85,7 +85,8 @@ set(test_common_libraries
 if(NOT TARGET tests)
 	add_custom_target(tests)
 endif()
-add_custom_target(check ${CMAKE_CTEST_COMMAND} --output-on-failure -V
+# the JUnit report is each test's status (passed, failed, a crash, a timeout) for CI to judge
+add_custom_target(check ${CMAKE_CTEST_COMMAND} --output-on-failure -V --output-junit "${CMAKE_CURRENT_BINARY_DIR}/ctest-junit.xml"
 	DEPENDS engine-headless)
 add_custom_target(install-tests)
 
@@ -102,6 +103,13 @@ macro (add_spring_test target sources libraries flags)
 	endif()
 	target_link_libraries(test_${target} ${libraries} ${test_libraries})
 	set_target_properties(test_${target} PROPERTIES COMPILE_FLAGS "${flags}")
+	# The engine links with mold when docker-build-v2/build.sh finds one (SPRING_BUILD_MOLD).
+	# mold takes more members out of static libraries than gold, and several tests only link
+	# because gold leaves them out (UDPConnection.o next to the test's own copy, PoolArchive.o
+	# without FileSystem), so the tests stay on gold.
+	if(CMAKE_EXE_LINKER_FLAGS MATCHES "-fuse-ld=mold")
+		target_link_options(test_${target} PRIVATE -fuse-ld=gold)
+	endif()
 	#install(TARGETS test_${target} DESTINATION ${BINDIR})
 endmacro()
 
@@ -136,6 +144,7 @@ endmacro()
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/WasmInterface/TestWasmSyncedJobs.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/jobs/WasmJobProgram.cpp"
+		"${ENGINE_SOURCE_DIR}/WasmInterface/jobs/WasmJobThreads.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/jobs/WasmSyncedJobs.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/runtime/WasmRuntime.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/runtime/WasmNanSinks.cpp"
@@ -183,11 +192,26 @@ endmacro()
 		"-DNOT_USING_CREG -DNOT_USING_STREFLOP" Catch2Wasm)
 
 ################################################################################
+### Which units changed what since a reader last asked (CUnitChangeLog).
+	set(test_name UnitChangeLog)
+	set(test_src
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testUnitChangeLog.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testCommandQueueMarks.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/Sim/Units/testWeaponFrames.cpp"
+		"${ENGINE_SOURCE_DIR}/Sim/Units/UnitChangeLog.cpp"
+		"${ENGINE_SOURCE_DIR}/Sim/Units/CommandAI/Command.cpp"
+		"${ENGINE_SOURCE_DIR}/System/float3.cpp"
+		${test_Common_sources}
+	)
+	add_spring_test(${test_name} "${test_src}" "Threads::Threads" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+
+################################################################################
 ### Column bulk reads (mass and current command) through spring:columns.
 	set(test_name WasmColumns)
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/WasmInterface/TestWasmColumns.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreColumnsBindings.cpp"
+		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreColumnsCore.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreImport.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/host/WasmCoreAbi.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/host/WasmCoreState.cpp"
@@ -215,6 +239,7 @@ endmacro()
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/NativeInterface/TestNativeErrorsPlatformFirst.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/NativeInterface/TestNativeErrorsApiFirst.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/NativeInterface/TestNativeCallAuthority.cpp"
 		${test_Common_sources}
 	)
 	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
@@ -503,6 +528,15 @@ endif()
 	add_spring_test(${test_name} "${test_src}" "${test_libs}" "")
 	add_dependencies(test_${test_name} generateVersionFiles)
 	include_directories("${ENGINE_SOURCE_DIR}/lib")
+################################################################################
+### FileFilter
+	set(test_name FileFilter)
+	set(test_src
+			"${ENGINE_SOURCE_DIR}/System/FileSystem/FileFilter.cpp"
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/FileSystem/TestFileFilter.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
 ################################################################################
 ### GameDataFiles
 	set(test_name GameDataFiles)
@@ -879,6 +913,55 @@ if (PNG_FOUND AND ZLIB_FOUND)
 	target_link_libraries(test_${test_name} ${FREETYPE_LIBRARY_RELEASE} PNG::PNG ZLIB::ZLIB)
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/)
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/lua/include)
+
+################################################################################
+### RmlGameShaders
+	set(test_name RmlGameShaders)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rml/TestGameShaders.cpp"
+			"${ENGINE_SOURCE_DIR}/Rml/Backends/RmlUi_GameShaders.cpp"
+			"${ENGINE_SOURCE_DIR}/Rml/Backends/RmlUi_PointerDispatch.cpp"
+			${test_Common_sources}
+		)
+	set(test_libs
+			rmlui_core
+		)
+	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+	target_link_libraries(test_${test_name} ${FREETYPE_LIBRARY_RELEASE} PNG::PNG ZLIB::ZLIB)
+	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/)
+
+################################################################################
+### RmlAssetCaches
+	set(test_name RmlAssetCaches)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rml/TestAssetCaches.cpp"
+			${test_Common_sources}
+		)
+	set(test_libs
+			rmlui_core
+		)
+	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+	target_link_libraries(test_${test_name} ${FREETYPE_LIBRARY_RELEASE} PNG::PNG ZLIB::ZLIB)
+	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/)
+
+################################################################################
+### RmlFontEngineSelect
+	set(test_name RmlFontEngineSelect)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rml/TestFontEngineSelect.cpp"
+			"${ENGINE_SOURCE_DIR}/Rml/Fonts/FontEngineSelect.cpp"
+			"${ENGINE_SOURCE_DIR}/Rml/Fonts/FontEngineDistanceField.cpp"
+			${test_Common_sources}
+		)
+	set(test_libs
+			rmlui_core
+		)
+	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+	# The distance-field engine calls FreeType itself; resolved as rts/builds/legacy does.
+	find_freetype_hack()
+	find_package_static(Freetype 2.8.1 REQUIRED)
+	target_link_libraries(test_${test_name} Freetype::Freetype PNG::PNG ZLIB::ZLIB)
+	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/)
 endif (PNG_FOUND AND ZLIB_FOUND)
 
 ################################################################################
@@ -903,6 +986,54 @@ endif (PNG_FOUND AND ZLIB_FOUND)
 	add_spring_test(${test_name} "${test_src}" "${test_libs}" "")
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/)
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/lib/lua/include)
+
+################################################################################
+### DefinitionTables, ClientSetup: with the engine's parsers as unitsync builds them
+	# for the static minizip, so after it; found later than tools/unitsync is configured
+	target_link_libraries(unitsyncEngine PUBLIC ${LZMA_LIBRARY})
+
+	set(test_name DefinitionTables)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Lua/testDefinitionTables.cpp"
+			"${ENGINE_SOURCE_DIR}/Lua/LuaTableJson.cpp"
+			"${ENGINE_SOURCE_DIR}/System/GlobalConfig.cpp"
+			${test_Catch_main}
+		)
+	set(test_flags "-DUNITSYNC -DNOT_USING_CREG -DHEADLESS -DNO_SOUND")
+	add_spring_test(${test_name} "${test_src}" "unitsyncEngine" "${test_flags}")
+
+	set(test_name ClientSetup)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Game/testClientSetup.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/ClientSetup.cpp"
+			"${ENGINE_SOURCE_DIR}/System/GlobalConfig.cpp"
+			${test_Catch_main}
+		)
+	add_spring_test(${test_name} "${test_src}" "unitsyncEngine" "${test_flags}")
+	target_include_directories(test_${test_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+################################################################################
+### HeldButtons, DownloadQueue, ActiveQueries: headers alone
+	set(test_name HeldButtons)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Game/testHeldButtons.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "")
+
+	set(test_name DownloadQueue)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Lua/testDownloadQueue.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "")
+
+	set(test_name ActiveQueries)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rendering/testActiveQueries.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "")
 
 ################################################################################
 ### MemPoolTypes

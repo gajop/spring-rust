@@ -4,7 +4,7 @@
   "environments": [
     {
       "alias_callin_count": 53,
-      "callin_count": 174,
+      "callin_count": 175,
       "callins": [
         {
           "alias": false,
@@ -380,6 +380,16 @@
           "results": [
             "i32"
           ]
+        },
+        {
+          "alias": false,
+          "canonical": "AllowWeaponTargets",
+          "class": "generated-shared-scratch-ignored-result",
+          "name": "AllowWeaponTargets",
+          "params": [
+            "i32"
+          ],
+          "results": []
         },
         {
           "alias": false,
@@ -2202,7 +2212,7 @@
           "results": []
         }
       ],
-      "callout_count": 794,
+      "callout_count": 796,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -5469,6 +5479,12 @@
           "signature": "i32,i32,f32,f32,f32,f32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AnswerWeaponTargets",
+          "module": "system_control",
+          "signature": "i32->i64"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "CallAsTeam",
           "module": "system_control",
@@ -5479,6 +5495,12 @@
           "function": "ClearWatchDogTimer",
           "module": "system_control",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DropCurrentCallin",
+          "module": "system_control",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -6969,9 +6991,9 @@
           "signature": "i32->i64"
         }
       ],
-      "canonical_callin_count": 121,
+      "canonical_callin_count": 122,
       "environment": "rules-synced",
-      "surface_count": 968
+      "surface_count": 971
     },
     {
       "alias_callin_count": 50,
@@ -8766,7 +8788,7 @@
           ]
         }
       ],
-      "callout_count": 1217,
+      "callout_count": 1225,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -14043,6 +14065,12 @@
           "signature": "i32,i32,f32,f32,f32,f32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AnswerWeaponTargets",
+          "module": "system_control",
+          "signature": "i32->i64"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "CallAsTeam",
           "module": "system_control",
@@ -14053,6 +14081,12 @@
           "function": "ClearWatchDogTimer",
           "module": "system_control",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DropCurrentCallin",
+          "module": "system_control",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -14195,6 +14229,12 @@
         {
           "class": "handwritten-reviewed",
           "function": "GetLuaMemUsage",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
           "module": "profiling",
           "signature": "i32,i32->i32"
         },
@@ -15292,6 +15332,12 @@
         },
         {
           "class": "variable-input-borrowed-mixed-fixed",
+          "function": "LoadFontFaceWithOptions",
+          "module": "rml_ui",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
           "function": "RegiserEventType",
           "module": "rml_ui",
           "signature": "i32->i64"
@@ -15617,6 +15663,12 @@
         {
           "class": "variable-io-borrowed-input-caller-owned-output",
           "function": "ReadFileAsString",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "ReadLuaTable",
           "module": "vfs",
           "signature": "i32,i32->i32"
         },
@@ -16011,6 +16063,18 @@
           "signature": "i32,i32,i32,i32,i32->i64"
         },
         {
+          "class": "variable-input-nested-adapted",
+          "function": "CreateMaterial",
+          "module": "object_rendering",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DeleteMaterial",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "GetLOD",
           "module": "object_rendering",
@@ -16060,6 +16124,12 @@
         },
         {
           "class": "fixed",
+          "function": "SetMaterialHandle",
+          "module": "object_rendering",
+          "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "SetMaterialLastLOD",
           "module": "object_rendering",
           "signature": "i32,i32,i32,i32->i64"
@@ -16073,11 +16143,11 @@
       ],
       "canonical_callin_count": 101,
       "environment": "rules-unsynced",
-      "surface_count": 1368
+      "surface_count": 1376
     },
     {
       "alias_callin_count": 53,
-      "callin_count": 173,
+      "callin_count": 174,
       "callins": [
         {
           "alias": false,
@@ -16453,6 +16523,16 @@
           "results": [
             "i32"
           ]
+        },
+        {
+          "alias": false,
+          "canonical": "AllowWeaponTargets",
+          "class": "generated-shared-scratch-ignored-result",
+          "name": "AllowWeaponTargets",
+          "params": [
+            "i32"
+          ],
+          "results": []
         },
         {
           "alias": false,
@@ -18263,7 +18343,7 @@
           "results": []
         }
       ],
-      "callout_count": 794,
+      "callout_count": 796,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -21530,6 +21610,12 @@
           "signature": "i32,i32,f32,f32,f32,f32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AnswerWeaponTargets",
+          "module": "system_control",
+          "signature": "i32->i64"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "CallAsTeam",
           "module": "system_control",
@@ -21540,6 +21626,12 @@
           "function": "ClearWatchDogTimer",
           "module": "system_control",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DropCurrentCallin",
+          "module": "system_control",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -23030,9 +23122,9 @@
           "signature": "i32->i64"
         }
       ],
-      "canonical_callin_count": 120,
+      "canonical_callin_count": 121,
       "environment": "gaia-synced",
-      "surface_count": 967
+      "surface_count": 970
     },
     {
       "alias_callin_count": 50,
@@ -24827,7 +24919,7 @@
           ]
         }
       ],
-      "callout_count": 1217,
+      "callout_count": 1225,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -30104,6 +30196,12 @@
           "signature": "i32,i32,f32,f32,f32,f32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AnswerWeaponTargets",
+          "module": "system_control",
+          "signature": "i32->i64"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "CallAsTeam",
           "module": "system_control",
@@ -30114,6 +30212,12 @@
           "function": "ClearWatchDogTimer",
           "module": "system_control",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DropCurrentCallin",
+          "module": "system_control",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -30256,6 +30360,12 @@
         {
           "class": "handwritten-reviewed",
           "function": "GetLuaMemUsage",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
           "module": "profiling",
           "signature": "i32,i32->i32"
         },
@@ -31353,6 +31463,12 @@
         },
         {
           "class": "variable-input-borrowed-mixed-fixed",
+          "function": "LoadFontFaceWithOptions",
+          "module": "rml_ui",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
           "function": "RegiserEventType",
           "module": "rml_ui",
           "signature": "i32->i64"
@@ -31678,6 +31794,12 @@
         {
           "class": "variable-io-borrowed-input-caller-owned-output",
           "function": "ReadFileAsString",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "ReadLuaTable",
           "module": "vfs",
           "signature": "i32,i32->i32"
         },
@@ -32072,6 +32194,18 @@
           "signature": "i32,i32,i32,i32,i32->i64"
         },
         {
+          "class": "variable-input-nested-adapted",
+          "function": "CreateMaterial",
+          "module": "object_rendering",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DeleteMaterial",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "GetLOD",
           "module": "object_rendering",
@@ -32121,6 +32255,12 @@
         },
         {
           "class": "fixed",
+          "function": "SetMaterialHandle",
+          "module": "object_rendering",
+          "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "SetMaterialLastLOD",
           "module": "object_rendering",
           "signature": "i32,i32,i32,i32->i64"
@@ -32134,7 +32274,7 @@
       ],
       "canonical_callin_count": 101,
       "environment": "gaia-unsynced",
-      "surface_count": 1368
+      "surface_count": 1376
     },
     {
       "alias_callin_count": 50,
@@ -33823,7 +33963,7 @@
           ]
         }
       ],
-      "callout_count": 1220,
+      "callout_count": 1228,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -39100,6 +39240,12 @@
           "signature": "i32,i32,f32,f32,f32,f32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AnswerWeaponTargets",
+          "module": "system_control",
+          "signature": "i32->i64"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "CallAsTeam",
           "module": "system_control",
@@ -39110,6 +39256,12 @@
           "function": "ClearWatchDogTimer",
           "module": "system_control",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DropCurrentCallin",
+          "module": "system_control",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -39252,6 +39404,12 @@
         {
           "class": "handwritten-reviewed",
           "function": "GetLuaMemUsage",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
           "module": "profiling",
           "signature": "i32,i32->i32"
         },
@@ -40349,6 +40507,12 @@
         },
         {
           "class": "variable-input-borrowed-mixed-fixed",
+          "function": "LoadFontFaceWithOptions",
+          "module": "rml_ui",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
           "function": "RegiserEventType",
           "module": "rml_ui",
           "signature": "i32->i64"
@@ -40686,6 +40850,12 @@
         {
           "class": "variable-io-borrowed-input-caller-owned-output",
           "function": "ReadFileAsString",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "ReadLuaTable",
           "module": "vfs",
           "signature": "i32,i32->i32"
         },
@@ -41086,6 +41256,18 @@
           "signature": "i32,i32,i32,i32,i32->i64"
         },
         {
+          "class": "variable-input-nested-adapted",
+          "function": "CreateMaterial",
+          "module": "object_rendering",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DeleteMaterial",
+          "module": "object_rendering",
+          "signature": "i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "GetLOD",
           "module": "object_rendering",
@@ -41135,6 +41317,12 @@
         },
         {
           "class": "fixed",
+          "function": "SetMaterialHandle",
+          "module": "object_rendering",
+          "signature": "i32,i32,i32,i32,i32->i64"
+        },
+        {
+          "class": "fixed",
           "function": "SetMaterialLastLOD",
           "module": "object_rendering",
           "signature": "i32,i32,i32,i32->i64"
@@ -41148,7 +41336,7 @@
       ],
       "canonical_callin_count": 92,
       "environment": "ui",
-      "surface_count": 1362
+      "surface_count": 1370
     },
     {
       "alias_callin_count": 24,
@@ -41716,7 +41904,7 @@
           "results": []
         }
       ],
-      "callout_count": 595,
+      "callout_count": 599,
       "callouts": [
         {
           "class": "fixed",
@@ -42695,12 +42883,6 @@
           "function": "DrawElementsVAO",
           "module": "gfx",
           "signature": "i32,i32,i32,i32,i32,i32,i32->i32"
-        },
-        {
-          "class": "handwritten-reviewed",
-          "function": "DrawFuncAtUnit",
-          "module": "gfx",
-          "signature": "i32,i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -43753,10 +43935,22 @@
           "signature": "i32,i32,i32,i32->i32"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AnswerWeaponTargets",
+          "module": "system_control",
+          "signature": "i32->i64"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "CallAsTeam",
           "module": "system_control",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DropCurrentCallin",
+          "module": "system_control",
+          "signature": "i32->i64"
         },
         {
           "class": "variable-output-caller-owned",
@@ -43809,6 +44003,12 @@
         {
           "class": "handwritten-reviewed",
           "function": "GetLuaMemUsage",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
           "module": "profiling",
           "signature": "i32,i32->i32"
         },
@@ -44876,6 +45076,12 @@
         },
         {
           "class": "variable-input-borrowed-mixed-fixed",
+          "function": "LoadFontFaceWithOptions",
+          "module": "rml_ui",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed-mixed-fixed",
           "function": "RegiserEventType",
           "module": "rml_ui",
           "signature": "i32->i64"
@@ -45211,6 +45417,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "ReadLuaTable",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "fixed",
           "function": "ScanAllDirs",
           "module": "vfs",
@@ -45291,7 +45503,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 645
+      "surface_count": 649
     },
     {
       "alias_callin_count": 19,
@@ -45567,7 +45779,7 @@
           "results": []
         }
       ],
-      "callout_count": 420,
+      "callout_count": 423,
       "callouts": [
         {
           "class": "fixed",
@@ -46662,12 +46874,6 @@
           "signature": "i32,i32,i32,i32,i32,i32,i32->i32"
         },
         {
-          "class": "handwritten-reviewed",
-          "function": "DrawFuncAtUnit",
-          "module": "gfx",
-          "signature": "i32,i32,i32->i32"
-        },
-        {
           "class": "fixed",
           "function": "DrawGroundCircle",
           "module": "gfx",
@@ -47718,10 +47924,22 @@
           "signature": "i32,i32,i32,i32->i32"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "AnswerWeaponTargets",
+          "module": "system_control",
+          "signature": "i32->i64"
+        },
+        {
           "class": "handwritten-reviewed",
           "function": "CallAsTeam",
           "module": "system_control",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "DropCurrentCallin",
+          "module": "system_control",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -47740,6 +47958,12 @@
           "function": "DiffTimers",
           "module": "profiling",
           "signature": "i64,i64,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "GetProfilerRecordCalls",
+          "module": "profiling",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "variable-output-caller-owned",
@@ -48024,6 +48248,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "ReadLuaTable",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "dynamic-output-caller-owned",
           "function": "SubDirs",
           "module": "vfs",
@@ -48092,12 +48322,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 445
+      "surface_count": 448
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
-  "unique_executable_callin_spellings": 187,
-  "unique_executable_callins": 134,
-  "unique_executable_callouts": 1456,
+  "unique_executable_callin_spellings": 188,
+  "unique_executable_callins": 135,
+  "unique_executable_callouts": 1464,
   "version": 2
 }

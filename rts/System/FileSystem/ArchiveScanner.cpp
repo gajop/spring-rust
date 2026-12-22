@@ -1675,6 +1675,8 @@ std::vector<std::string> CArchiveScanner::GetAllArchivesUsedBy(const std::string
 
 std::vector<std::string> CArchiveScanner::GetMaps() const
 {
+	std::lock_guard<decltype(scannerMutex)> lck(scannerMutex);
+
 	std::vector<std::string> ret;
 
 	for (const ArchiveInfo& ai: archiveInfos) {
@@ -1689,6 +1691,8 @@ std::vector<std::string> CArchiveScanner::GetMaps() const
 
 std::string CArchiveScanner::MapNameToMapFile(const std::string& versionedMapName) const
 {
+	std::lock_guard<decltype(scannerMutex)> lck(scannerMutex);
+
 	// Convert map name to map archive
 	const auto pred = [&](const decltype(archiveInfos)::value_type& p) { return (p.archiveData.GetNameVersioned() == versionedMapName); };
 	const auto iter = std::find_if(archiveInfos.cbegin(), archiveInfos.cend(), pred);

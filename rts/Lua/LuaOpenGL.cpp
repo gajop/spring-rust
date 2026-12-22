@@ -8,6 +8,7 @@
 //    requires the ARB_imaging extension)
 // - use materials instead of raw calls (again, handle dlists)
 
+#include "Rendering/GL/ActiveQueries.h"
 #include "Rendering/GL/myGL.h"
 
 #include <array>
@@ -2181,6 +2182,9 @@ int LuaOpenGL::DrawGroundCircle(lua_State* L)
 {
 	CheckDrawingEnabled(L, __func__);
 
+	if (readMap == nullptr)
+		luaL_error(L, "gl.DrawGroundCircle(): there is no map");
+
 	const float3 pos(luaL_checkfloat(L, 1),
 	                 luaL_checkfloat(L, 2),
 	                 luaL_checkfloat(L, 3));
@@ -2242,6 +2246,9 @@ int LuaOpenGL::DrawGroundQuad(lua_State* L)
 {
 	// FIXME: incomplete (esp. texcoord clamping)
 	CheckDrawingEnabled(L, __func__);
+
+	if (readMap == nullptr)
+		luaL_error(L, "gl.DrawGroundQuad(): there is no map");
 	const float x0 = luaL_checknumber(L, 1);
 	const float z0 = luaL_checknumber(L, 2);
 	const float x1 = luaL_checknumber(L, 3);
@@ -6830,10 +6837,18 @@ int LuaOpenGL::RunQuery(lua_State* L)
 
 	const int args = lua_gettop(L); // number of arguments
 
+	// inside another measurement of the same kind only that one counts
+	const GLenum target = qry->target;
+	const bool measured = GL::activeQueries.Begin(target);
+
 	running = true;
-	glBeginQuery(qry->target, qry->id);
+	if (measured)
+		glBeginQuery(target, qry->id);
 	const int error = lua_pcall(L, (args - 2), 0, 0);
-	glEndQuery(qry->target);
+	if (measured) {
+		glEndQuery(target);
+		GL::activeQueries.End(target);
+	}
 	running = false;
 
 	if (error != 0) {

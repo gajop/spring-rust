@@ -4298,6 +4298,16 @@ pub mod callins {
         pub allowed: bool,
         pub target_priority: f32,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct AllowWeaponTargetsQuery {
+        pub attacker_id: i32,
+        pub attacker_weapon_num: i32,
+        pub attacker_weapon_def_id: i32,
+        pub target_i_ds: Vec<i32>,
+        pub target_priorities: Vec<f32>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct AllowWeaponTargetsResult {}
     #[derive(Debug, Clone, PartialEq)]
     pub struct ArchiveCallinQuery {
         pub archive: u32,
@@ -4630,6 +4640,10 @@ pub mod callins {
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct LastMessagePositionResult {}
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct LoadFrameQuery {
+        pub frame: u32,
+    }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct LoadProgressQuery {
         pub message: String,
@@ -12617,6 +12631,16 @@ pub mod gfx {
         pub shader_id: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxShaderStateQuery {
+        pub shader_id: u32,
+        pub wait: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxShaderStateResult {
+        pub done: bool,
+        pub linked: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxShadowMapParamsResult {
         pub params: Float4,
     }
@@ -13258,6 +13282,16 @@ pub mod gfx {
     pub struct ReadPixelsValue {
         pub values: Vec<f32>,
         pub components: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct ShaderStateValue {
+        pub done: bool,
+        pub linked: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct StartShaderValue {
+        pub shader_id: u32,
+        pub gl_program_id: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct TextureInfoValue {
@@ -13952,6 +13986,16 @@ pub mod ground_decals {
 }
 pub mod system_control {
     use alloc::string::String;
+    use alloc::vec::Vec;
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct AnswerWeaponTargetsQuery {
+        pub allowed: Vec<u8>,
+        pub priorities: Vec<f32>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct AnswerWeaponTargetsResult {
+        pub answered: bool,
+    }
     #[derive(Debug, Clone, PartialEq)]
     pub struct CallAsTeamQuery {
         pub team_id: i32,
@@ -13970,6 +14014,14 @@ pub mod system_control {
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct ClearWatchDogTimerResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DropCurrentCallinQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DropCurrentCallinResult {
+        pub dropped: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GarbageCollectCtrlQuery {
@@ -14249,6 +14301,14 @@ pub mod profiling {
         pub unsynced_allocs_k: f32,
         pub synced_alloced_kb: f32,
         pub synced_allocs_k: f32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetProfilerRecordCallsQuery {
+        pub name: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetProfilerRecordCallsResult {
+        pub calls: u64,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetProfilerRecordNamesQuery {
@@ -15077,6 +15137,13 @@ pub mod rml_ui {
         pub name: String,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct RmlFontFaceOptions {
+        pub fallback: bool,
+        pub weight: Option<i32>,
+        pub face_index: i32,
+        pub distance_field: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
     pub struct RmlGetContextQuery {
         pub name: String,
     }
@@ -15118,6 +15185,11 @@ pub mod rml_ui {
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct RmlLoadFontFaceResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct RmlLoadFontFaceWithOptionsQuery {
+        pub file_path: String,
+        pub options: RmlFontFaceOptions,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct RmlRegisterEventTypeOptions {
@@ -15961,6 +16033,16 @@ pub mod vfs {
     pub struct ReadFileResult {
         pub data: Vec<u8>,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct ReadLuaTableQuery {
+        pub path: String,
+        pub mode: String,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct ReadLuaTableResult {
+        pub json: String,
+        pub json_length: u32,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct ScanAllDirsQuery {
         pub unused: u8,
@@ -16113,6 +16195,11 @@ pub mod vfs {
         pub square_size: i32,
         pub num_squares_x: i32,
         pub num_squares_z: i32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct ReadLuaTableValue {
+        pub json: String,
+        pub json_length: u32,
     }
 }
 pub mod unsynced_read {
@@ -18155,6 +18242,7 @@ pub mod object_rendering {
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum ObjectRenderingObjectType {
         ObjectRenderingFeature = 1,
+        ObjectRenderingTemplate = 2,
         ObjectRenderingUnit = 0,
     }
     #[repr(i32)]
@@ -18171,6 +18259,12 @@ pub mod object_rendering {
         ObjectRenderingUniformInt3 = 8,
         ObjectRenderingUniformInt4 = 9,
     }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct ApplyObjectTemplateQuery {
+        pub object_type: ObjectRenderingObjectType,
+        pub object_id: i32,
+        pub template_id: i32,
+    }
     #[derive(Debug, Clone, PartialEq)]
     pub struct ClearObjectMaterialUniformQuery {
         pub object_type: ObjectRenderingObjectType,
@@ -18178,6 +18272,31 @@ pub mod object_rendering {
         pub material_type: ObjectRenderingMaterialType,
         pub lod_level: u32,
         pub name: String,
+    }
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct CreateObjectMaterialQuery {
+        pub material_type: ObjectRenderingMaterialType,
+        pub material: ObjectMaterialDescriptor,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct CreateObjectMaterialResult {
+        pub material_handle: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct CreateObjectTemplateQuery {
+        pub object_type: ObjectRenderingObjectType,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct CreateObjectTemplateResult {
+        pub template_id: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DeleteObjectMaterialQuery {
+        pub material_handle: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DeleteObjectTemplateQuery {
+        pub template_id: i32,
     }
     #[derive(Debug, Clone, Copy, PartialEq)]
     pub struct GetObjectLODQuery {
@@ -18243,6 +18362,14 @@ pub mod object_rendering {
         pub post_list: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct SetObjectMaterialHandleQuery {
+        pub object_type: ObjectRenderingObjectType,
+        pub object_id: i32,
+        pub lod_level: u32,
+        pub material_type: ObjectRenderingMaterialType,
+        pub material_handle: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq)]
     pub struct SetObjectMaterialLastLODQuery {
         pub object_type: ObjectRenderingObjectType,
         pub object_id: i32,
@@ -18291,5 +18418,78 @@ pub mod object_rendering {
     pub struct GetLODValue {
         pub lod_count: u32,
         pub current_lod: u32,
+    }
+}
+pub mod loading {
+    use alloc::string::String;
+    #[repr(i32)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum LoadingPhase {
+        LoadingPhasePreparing = 1,
+        LoadingPhaseStarted = 3,
+        LoadingPhaseWaiting = 2,
+        LoadingPhaseWorld = 0,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetLoadStageQuery {
+        pub name: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStageResult {
+        pub known: bool,
+        pub done: u32,
+        pub total: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStateQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStateResult {
+        pub phase: u32,
+        pub world_done: u32,
+        pub world_total: u32,
+        pub elapsed_micros: u64,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct RequestWorldDrawQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct RequestWorldDrawResult {}
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct SetLoadStageQuery {
+        pub name: String,
+        pub done: u32,
+        pub total: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetLoadStageResult {}
+    pub use super::shared::{
+        AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,
+        Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
+        Float4Result, FloatArray, FloatResult, GiveOrderArrayToUnitArrayQuery,
+        GiveOrderArrayToUnitArrayResult, GiveOrderArrayToUnitQuery,
+        GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,
+        GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2,
+        Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand,
+        NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult,
+        NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool,
+        ProjectileTargetRef, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult,
+        SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array,
+        UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
+    };
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStageValue {
+        pub known: bool,
+        pub done: u32,
+        pub total: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadStateValue {
+        pub phase: u32,
+        pub world_done: u32,
+        pub world_total: u32,
+        pub elapsed_micros: u64,
     }
 }

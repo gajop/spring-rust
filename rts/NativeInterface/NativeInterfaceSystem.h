@@ -33,6 +33,8 @@ public:
 	void ShutdownModules();
 	bool SupportsOverlap() const;
 	void PrepareDeferredNativeCallins();
+	// One callin's entry again, after a module dropped it (DropCurrentCallin).
+	void RefreshDeferredNativeSubscriber(WasmCoreCallin callin);
 	bool HasDeferredNativeSubscriber(WasmCoreCallin callin) const;
 	void ReplayDeferredNativeCallin(WasmCoreCallin callin, const void* query);
 
@@ -50,6 +52,8 @@ public:
 	// Called by CGame after eventHandler.Update(), when native callbacks have
 	// returned and it is safe to unload a module.
 	void Update();
+	// Loading: each unsynced module's LoadFrame; whether all of them are ready to play.
+	bool LoadFrame(std::uint32_t frame);
 	// Advance native and Core-Wasm CUS schedulers once per deterministic
 	// simulation frame.
 	void Tick(std::uint32_t frame);

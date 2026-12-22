@@ -38,6 +38,22 @@ public:
 	// singleton can potentially be null, but only when
 	// accessed from Game::KillLua where we do not care
 	static CLoadScreen* GetInstance() { return singleton; }
+	/// The game behind the menu (CLuaMenuController::GameBehindMenu) is being set up or loaded,
+	/// while the menu stays live: another start or reload is refused until it has loaded.
+	static bool GameLoadingBehindMenu();
+
+	/// Whether a thread sets up a game right now (CPreGame): it writes gameServer, gameSetup,
+	/// clientNet's demo recorder, the player and team handlers, gs, the random generators and the
+	/// VFS's archives, and reads the settings. A menu in front of the game runs meanwhile; an API it
+	/// may call that touches any of these asks this first and is not available until the thread is
+	/// done. Never true once the game loads.
+	static bool GameSetupThreadRunning();
+
+	/// Draws a Wasm Intro's loading screen: by this screen while the world loads, then by the game
+	/// while it prepares and waits for the match to begin (CGame::DrawLoadingScreen).
+	static void DrawWasmIntro(WasmStandaloneEnvironment& env);
+	/// While a loading screen is up, the game's interface takes no input.
+	static void SuspendGameInput(bool suspend);
 
 	static void CreateDeleteInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
 	static bool CreateInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile);
@@ -50,7 +66,20 @@ public:
 
 	int KeyReleased(int keyCode, int scanCode) override;
 	int KeyPressed(int keyCode, int scanCode, bool isRepeat) override;
+	int TextInput(const std::string& utf8Text) override;
+	int TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length) override;
 
+	/// The pointer while a thread loads the game, from CMouseHandler (as window coordinates): LuaIntro
+	/// gets it as it would from the event handler. IntroMousePress tells whether the intro took the
+	/// press; CMouseHandler keeps track and sends only the moves and the releases of presses it took.
+	bool IntroMousePress(int x, int y, int button);
+	void IntroMouseRelease(int x, int y, int button);
+	void IntroMouseMove(int x, int y, int dx, int dy, int button);
+	void IntroMouseWheel(float delta);
+
+	/// The menu draws and takes the input instead of this screen: single-threaded loading of a
+	/// game started behind it.
+	bool MenuInFront() const { return menuInFront; }
 
 private:
 	static CLoadScreen* singleton;
@@ -77,6 +106,10 @@ private:
 	std::string longestGapMessage;
 	spring_time pumpTime;
 	int pumpDraws = 0;
+	bool menuInFront = false;
+	// every draw and the first one's time, for the load's draw rate (logged by Kill)
+	int draws = 0;
+	spring_time firstDrawTime;
 	spring_time slowestPump;
 	std::string slowestPumpMessage;
 	int swapInterval = 0;

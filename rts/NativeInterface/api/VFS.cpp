@@ -11,6 +11,8 @@
 #include "System/FileSystem/FileSystem.h"
 #include "System/Info.h"
 #include "Game/GameSetup.h"
+#include "Game/LoadScreen.h"
+#include "NativeInterface/ModuleCaller.h"
 #include "Menu/LuaMenuController.h"
 #include "Map/ReadMap.h"
 #include "Map/BaseGroundDrawer.h"
@@ -18,6 +20,8 @@
 #include "Map/SMF/SMFReadMap.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Rendering/GL/myGL.h"
+#include "Lua/LuaParser.h"
+#include "Lua/LuaTableJson.h"
 #include "Lua/LuaZip.h"
 #include "Lua/LuaVFSDownload.h"
 #include "System/Log/ILog.h"
@@ -49,6 +53,7 @@ static thread_local std::string dynamicErrorMessage;
 
 // Static errors
 static const Error NOT_READY_ERROR = { .code = native_error::NotAvailable, .message = "VFS system not ready" };
+static const Error SETTING_UP_ERROR = { .code = native_error::NotAvailable, .message = "Not available while a thread sets up the game" };
 static const Error FILE_NOT_FOUND_ERROR = { .code = native_error::InvalidArgument, .message = "File not found" };
 static const Error READ_ERROR = { .code = native_error::Internal, .message = "Failed to read file" };
 static const Error INVALID_ARGUMENT_ERROR = { .code = native_error::InvalidArgument, .message = "Invalid argument" };
@@ -425,6 +430,43 @@ static void NativeReadFileAsString(const ReadFileAsStringQuery* query, ReadFileA
 	result->contentLength = static_cast<uint32_t>(content.size());
 }
 
+static void NativeReadLuaTable(const ReadLuaTableQuery* query, ReadLuaTableResult* result) {
+	bufferPos = 0;
+	result->json = nullptr;
+	result->jsonLength = 0;
+	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (query->path == nullptr || query->path[0] == '\0') { result->error = &INVALID_ARGUMENT_ERROR; return; }
+
+	const std::string mode = (query->mode != nullptr && query->mode[0] != '\0') ? query->mode : SPRING_VFS_ZIP;
+	if (!CFileHandler::FileExists(query->path, mode)) {
+		result->error = &FILE_NOT_FOUND_ERROR;
+		return;
+	}
+	LuaParser parser(query->path, mode, mode);
+	if (!parser.Execute()) {
+		LOG_L(L_WARNING, "[NativeVFS::ReadLuaTable] %s: %s", query->path, parser.GetErrorLog().c_str());
+		result->error = &READ_ERROR;
+		return;
+	}
+	// the parser gives an empty table then and leaves it to its callers
+	if (parser.NoTable()) {
+		LOG_L(L_WARNING, "[NativeVFS::ReadLuaTable] %s: the file returns no table", query->path);
+		result->error = &READ_ERROR;
+		return;
+	}
+
+	static thread_local std::string json;
+	if (!LuaTableToJson(parser.GetRoot(), json)) {
+		LOG_L(L_WARNING, "[NativeVFS::ReadLuaTable] %s: no JSON for this table: it contains itself, has two keys of one name or a key that is not a string or a number, or is nested too deep or too large", query->path);
+		json = {};
+		result->error = &READ_ERROR;
+		return;
+	}
+	result->error = nullptr;
+	result->json = json.c_str();
+	result->jsonLength = static_cast<uint32_t>(json.size());
+}
+
 static void NativeGetArchives(const GetArchivesQuery* query, GetArchivesResult* result) {
 	bufferPos = 0;
 	if (!IsArchiveScannerReady()) { result->error = &NOT_READY_ERROR; return; }
@@ -722,6 +764,8 @@ static void NativeGetNameFromRapidTag(const GetNameFromRapidTagQuery* query, Get
 static void NativeGetAvailableAIs(const GetAvailableAIsQuery* query, GetAvailableAIsResult* result) {
 	bufferPos = 0;
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	// the archives mapped are the thread's to choose
+	if (CLoadScreen::GameSetupThreadRunning()) { result->error = &SETTING_UP_ERROR; return; }
 
 	static thread_local std::vector<AIInfoEntry> ais;
 	static thread_local std::vector<std::string> shortNames;
@@ -735,6 +779,9 @@ static void NativeGetAvailableAIs(const GetAvailableAIsQuery* query, GetAvailabl
 
 	vfsHandler->GrabLock();
 	vfsHandler->SetName("NativeArchiveVFS");
+	// Only what this call adds is taken away again: in a match the game is mapped already.
+	const bool addGame = !gameArchiveName.empty() && !vfsHandler->HasArchive(gameArchiveName);
+	const bool addMap = !mapArchiveName.empty() && !vfsHandler->HasArchive(mapArchiveName);
 	vfsHandler->UnMapArchives(false);
 
 	if (!gameArchiveName.empty())
@@ -761,6 +808,12 @@ static void NativeGetAvailableAIs(const GetAvailableAIsQuery* query, GetAvailabl
 		versions.push_back(aiKey.GetVersion());
 	}
 
+	// The archives were added for this look only, as UseArchive's are: left mapped, a menu saw
+	// the game's files from then on and could not map the game itself.
+	if (addMap)
+		vfsHandler->RemoveArchive(mapArchiveName);
+	if (addGame)
+		vfsHandler->RemoveArchive(gameArchiveName);
 	vfsHandler->ReMapArchives(false);
 	vfsHandler->SetName("SpringVFS");
 	vfsHandler->FreeLock();
@@ -790,6 +843,12 @@ static void NativeUseArchive(const UseArchiveQuery* query, UseArchiveResult* res
 
 	if (query->archiveName == nullptr || query->callback == nullptr) {
 		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	// the archives mapped are the thread's to choose
+	if (CLoadScreen::GameSetupThreadRunning()) {
+		result->error = &SETTING_UP_ERROR;
 		return;
 	}
 
@@ -839,9 +898,12 @@ static void NativeCreateDir(const CreateDirQuery* query, CreateDirResult* result
 	result->error = nullptr;
 }
 
-/// The running game's id, from its archive: the game's in a match, the menu's in the menu. Nothing a
-/// module passes has a part in it.
+/// The caller's id, from its archive: the menu's for the menu's module, the running game's for any
+/// other. Nothing a module passes has a part in it. The menu may call while a thread sets up the
+/// game behind it, so its answer must not read `gameSetup`.
 static std::string GameDataId() {
+	if (CalledByMenuModule())
+		return CLuaMenuController::ActiveGameDataId();
 	if (archiveScanner == nullptr)
 		return "";
 	const std::string archive = (gameSetup != nullptr && !gameSetup->modName.empty()) ? gameSetup->modName : CLuaMenuController::ActiveArchive();
@@ -850,12 +912,18 @@ static std::string GameDataId() {
 	return archiveScanner->GetArchiveData(archive).GetGameDataId();
 }
 
+/// A replay changes nothing a game keeps. A game behind the menu is never one, and its set-up may be
+/// in another thread's hands (see GameDataId).
+static bool GameDataReadOnly() {
+	return !CLuaMenuController::GameBehindMenu() && gameSetup != nullptr && gameSetup->hostDemo;
+}
+
 static GameData::Sandbox GameDataSandbox() {
 	// A launcher may keep game data where an update does not replace it. The environment is the
 	// launcher's: no module can set it.
 	const char* base = std::getenv("SPRING_GAME_DATA_BASE");
 	return GameData::Sandbox((base != nullptr && base[0] != '\0') ? std::string(base) : dataDirLocater.GetWriteDirPath(),
-		GameDataId(), gameSetup != nullptr && gameSetup->hostDemo);
+		GameDataId(), GameDataReadOnly());
 }
 
 /// The refusal for the caller: a code and words with no paths. The log's line has neither the
@@ -1432,4 +1500,5 @@ const VFSApi VFS_API = {
 	.GameOutputOpen = NativeGameOutputOpen,
 	.GameOutputWrite = NativeGameOutputWrite,
 	.GameOutputClose = NativeGameOutputClose,
+	.ReadLuaTable = NativeReadLuaTable,
 };

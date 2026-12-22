@@ -193,7 +193,7 @@ void CBeamLaser::UpdateSweep()
 	// FIXME:
 	//   reloadStatus is normally only set in UpdateFire and only if CanFire
 	//   (which is not true during sweeping, the integration should be better)
-	reloadStatus = gs->frameNum + int(reloadTime / owner->reloadSpeed);
+	SetReloadStatus(ReloadDeadline());
 }
 
 void CBeamLaser::Update()
@@ -217,7 +217,7 @@ float3 CBeamLaser::GetFireDir(bool sweepFire, bool scriptCall)
 				// [?] StrafeAirMovetype cannot align itself properly, change back when that is fixed
 				dir = owner->frontdir;
 			} else {
-				if (salvoLeft == salvoSize - 1) {
+				if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize)) {
 					oldDir = (dir = dir.SafeNormalize());
 				} else if (weaponDef->beamburst) {
 					dir = dir.SafeNormalize();

@@ -46,6 +46,8 @@ wasm_trap_t* Core_terrain_get_grass(void* environment, wasmtime_caller_t* caller
         return Trap("GetGrass generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGrass");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -73,6 +75,8 @@ wasm_trap_t* Core_terrain_get_ground_blocked(void* environment, wasmtime_caller_
         return Trap("GetGroundBlocked generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundBlocked");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -102,6 +106,8 @@ wasm_trap_t* Core_terrain_get_ground_height(void* environment, wasmtime_caller_t
         return Trap("GetGroundHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -129,6 +135,8 @@ wasm_trap_t* Core_terrain_get_ground_normal(void* environment, wasmtime_caller_t
         return Trap("GetGroundNormal generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundNormal");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 5u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -181,6 +189,8 @@ wasm_trap_t* Core_terrain_get_ground_orig_height(void* environment, wasmtime_cal
         return Trap("GetGroundOrigHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetGroundOrigHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -208,6 +218,8 @@ wasm_trap_t* Core_terrain_get_smooth_mesh_height(void* environment, wasmtime_cal
         return Trap("GetSmoothMeshHeight generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetSmoothMeshHeight");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -235,6 +247,8 @@ wasm_trap_t* Core_terrain_get_water_level(void* environment, wasmtime_caller_t* 
         return Trap("GetWaterLevel generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetWaterLevel");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

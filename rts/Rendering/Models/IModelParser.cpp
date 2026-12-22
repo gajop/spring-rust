@@ -6,6 +6,7 @@
 #include <fmt/printf.h>
 
 #include "IModelParser.h"
+#include "Game/LoadingState.h"
 #include "System/SimRenderBridge.h"
 #include "3DOParser.h"
 #include "S3OParser.h"
@@ -421,9 +422,11 @@ void CModelLoader::DrainPreloadFutures(uint32_t numAllowed)
 	while (preloadFutures.size() > numAllowed) {
 		//drain queue until there are <= numAllowed items there
 		std::erase_if(preloadFutures, erasePredicate);
-		if (const size_t done = total - preloadFutures.size(); done != shown && LoadingPump::Active()) {
+		if (const size_t done = total - preloadFutures.size(); done != shown) {
 			shown = done;
-			LoadingPump::Progress(fmt::format("Loading models {}/{}", done, total).c_str());
+			loading::SetStage("engine:models", static_cast<std::uint32_t>(done), static_cast<std::uint32_t>(total));
+			if (LoadingPump::Active())
+				LoadingPump::Progress(fmt::format("Loading models {}/{}", done, total).c_str());
 		}
 		LoadingPump::Pump();
 		spring_sleep(spring_msecs(LoadingPump::Active() ? 10 : 100));

@@ -65,7 +65,9 @@ CONFIG(int, TeamHighlight)
 CONFIG(bool, UseNetMessageSmoothingBuffer).defaultValue(true).description("Buffer network packets for a few frames in an attempt to reduce lag from packet time variance. Introduces a fixed lag.");
 
 CONFIG(bool, LuaWritableConfigFile).defaultValue(true);
-CONFIG(bool, VFSCacheArchiveFiles).defaultValue(true);
+CONFIG(bool, VFSCacheArchiveFiles)
+	.defaultValue(false)
+	.description("Keep decompressed files in memory after the second read. This can speed up repeated loads but retains data across matches.");
 
 CONFIG(bool, DumpGameStateOnDesync).defaultValue(true).description("Enable writing clientgamestate and servergamestate dumps when a desync is detected");
 

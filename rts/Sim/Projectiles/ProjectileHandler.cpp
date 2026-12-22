@@ -180,27 +180,30 @@ void CProjectileHandler::UpdateProjectilesImpl()
 	//   we can't use iterators here because ProjectileCreated
 	//   and ProjectileDestroyed events may add new projectiles
 	//   to the container!
-	for (size_t i = 0; i < pc.size(); /*no-op*/) {
-		CProjectile* p = pc[i];
+	{
+		spring::frame_stage::Measure createDestroy(spring::frame_stage::Stage::ProjectileCreateDestroy);
+		for (size_t i = 0; i < pc.size(); /*no-op*/) {
+			CProjectile* p = pc[i];
 
-		assert(p != nullptr);
-		assert(p->synced == synced);
+			assert(p != nullptr);
+			assert(p->synced == synced);
 #ifdef USING_CREG
-		assert(p->synced == !!(p->GetClass()->flags & creg::CF_Synced));
+			assert(p->synced == !!(p->GetClass()->flags & creg::CF_Synced));
 #endif
 
-		// (delayed) creation for projectiles added after CheckCollisions()
-		if (p->createMe)
-			CreateProjectile(p);
+			// (delayed) creation for projectiles added after CheckCollisions()
+			if (p->createMe)
+				CreateProjectile(p);
 
-		// deletion (FIXME: move outside of loop)
-		if (p->deleteMe) {
-			DestroyProjectile(p);
-			continue;
+			// deletion (FIXME: move outside of loop)
+			if (p->deleteMe) {
+				DestroyProjectile(p);
+				continue;
+			}
+
+			// neither
+			++i;
 		}
-
-		// neither
-		++i;
 	}
 
 	// WARNING: same as above but for p->Update()
@@ -213,15 +216,22 @@ void CProjectileHandler::UpdateProjectilesImpl()
 			assert(p != nullptr);
 
 			MAPPOS_SANITY_CHECK(p->pos);
-			p->PreUpdate();
-			p->Update();
-			quadField.MovedProjectile(p);
+			{
+				spring::frame_stage::Measure move(spring::frame_stage::Stage::ProjectileMove, true);
+				p->PreUpdate();
+				p->Update();
+			}
+			{
+				spring::frame_stage::Measure quad(spring::frame_stage::Stage::ProjectileQuadField, true);
+				quadField.MovedProjectile(p);
+			}
 
 			MAPPOS_SANITY_CHECK(p->pos);
 		}
 	}
 	else {
 		SCOPED_TIMER("Sim::Projectiles::UpdateUnsyncedMT");
+		spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileUnsyncedUpdate);
 		for_mt_chunk(0, pc.size(), [&pc](int i) {
 			CProjectile* p = pc[i];
 			assert(p != nullptr);

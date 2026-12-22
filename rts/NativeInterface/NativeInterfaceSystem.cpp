@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <charconv>
 #include <cctype>
@@ -27,11 +28,16 @@
 #include "Lua/LuaRules.h"
 #include "Menu/LuaMenuController.h"
 #include "Sim/Misc/ModInfo.h"
+#include "Game/GameVersion.h"
+#include "System/FileSystem/DataDirsAccess.h"
+#include "System/FileSystem/FileQueryFlags.h"
+#include "System/FileSystem/FileSystem.h"
 #include "Sim/Units/Scripts/UnitScriptFactory.h"
 #include "Sim/Units/Scripts/NativeUnitScript.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
+#include "WasmInterface/core/bindings/WasmCoreColumns.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
 
@@ -88,6 +94,10 @@ namespace {
 		LOG("[Wasm] fixed-width SIMD: %s (modrules system.WasmSimd)", config.allowSimd ? "allowed" : "off");
 		config.instructionFuel = ReadWasmLimitOption("wasm_instruction_fuel", config.instructionFuel);
 		config.hostWorkLimit = ReadWasmLimitOption("wasm_host_work_limit", config.hostWorkLimit);
+		// Compiled modules kept between runs (WasmRuntimeConfig::compiledCacheDir).
+		config.compiledCacheDir = dataDirsAccess.LocateDir(FileSystem::GetCacheDir() + "/wasm",
+			FileQueryFlags::WRITE | FileQueryFlags::CREATE_DIRS);
+		config.compiledCacheBuild = SpringVersion::GetFull();
 		return config;
 	}
 
@@ -143,7 +153,9 @@ public:
 	std::vector<std::unique_ptr<NativeInterfaceEventClient>> benchmarkEventClients;
 	std::unique_ptr<WasmInterfaceSystem> wasmSystem;
 	std::vector<ScopedModule> scopedModules;
-	std::array<bool, recoil::wasm::core::CORE_CALLIN_COUNT> deferredNativeSubscribers{};
+	// Read on the sim thread (whether to queue an event for replay), rewritten on the render
+	// thread when a module drops a callin (RefreshDeferredNativeSubscriber).
+	std::array<std::atomic<bool>, recoil::wasm::core::CORE_CALLIN_COUNT> deferredNativeSubscribers{};
 	NativeInterfaceEventClient* initializingSyncedClient = nullptr;
 	std::uint32_t replacedEnvironments = 0;
 	bool nativeSynced = false;
@@ -192,6 +204,7 @@ public:
 		nativeInterface.input = &INPUT_API;
 		nativeInterface.debugInput = &DEBUG_INPUT_API;
 		nativeInterface.cus = &CUS_API;
+		nativeInterface.columns = &COLUMNS_API;
 		nativeInterface.display = &DISPLAY_API;
 		nativeInterface.selection = &SELECTION_API;
 		nativeInterface.vfs = &VFS_API;
@@ -205,6 +218,7 @@ public:
 		nativeInterface.profiling = &PROFILING_API;
 		nativeInterface.gfx = &GFX_API;
 		nativeInterface.objectRendering = &OBJECT_RENDERING_API;
+		nativeInterface.loading = &LOADING_API;
 		nativeInterface.soundApi = &SOUND_API;
 		nativeInterface.messages = &MESSAGES_API;
 		nativeInterface.config = &CONFIG_API;
@@ -231,6 +245,8 @@ public:
 			LOG("[NativeApiMutant] %s", selection);
 		}
 #endif
+		// the per-unit calls of a native module's ColumnsApi
+		recoil::wasm::core::columns::SetNativeHost(&nativeInterface);
 		wasmSystem = std::make_unique<WasmInterfaceSystem>(&nativeInterface,
 			WasmRuntimeConfigForGame(), owner);
 	}
@@ -239,6 +255,7 @@ public:
 		// Stop callbacks, then let the module release resources while its shared
 		// object (and therefore its shutdown function) is still loaded.
 		UnloadEventClients();
+		recoil::wasm::core::columns::SetNativeHost(nullptr);
 	}
 
 	void UnloadEventClients() {
@@ -587,19 +604,26 @@ bool NativeInterfaceSystem::SupportsOverlap() const
 
 bool NativeInterfaceSystem::HasDeferredNativeSubscriber(WasmCoreCallin callin) const
 {
-	return pImpl->deferredNativeSubscribers[static_cast<std::size_t>(callin)];
+	return pImpl->deferredNativeSubscribers[static_cast<std::size_t>(callin)].load(std::memory_order_relaxed);
+}
+
+void NativeInterfaceSystem::RefreshDeferredNativeSubscriber(WasmCoreCallin callin)
+{
+	const auto i = static_cast<std::size_t>(callin);
+	if (i == 0 || i >= pImpl->deferredNativeSubscribers.size())
+		return;
+	const auto name = std::string(recoil::wasm::core::CallinName(callin));
+	pImpl->deferredNativeSubscribers[i].store(std::any_of(
+		pImpl->scopedModules.begin(), pImpl->scopedModules.end(), [&name](const auto& module) {
+			return module.environment != WasmEnvironment::RulesSynced &&
+				module.client->WantsEvent(name);
+		}), std::memory_order_relaxed);
 }
 
 void NativeInterfaceSystem::PrepareDeferredNativeCallins()
 {
-	for (std::size_t i = 1; i < pImpl->deferredNativeSubscribers.size(); ++i) {
-		const auto name = recoil::wasm::core::CallinName(static_cast<WasmCoreCallin>(i));
-		pImpl->deferredNativeSubscribers[i] = std::any_of(
-			pImpl->scopedModules.begin(), pImpl->scopedModules.end(), [name](const auto& module) {
-				return module.environment != WasmEnvironment::RulesSynced &&
-					module.client->WantsEvent(std::string(name));
-			});
-	}
+	for (std::size_t i = 1; i < pImpl->deferredNativeSubscribers.size(); ++i)
+		RefreshDeferredNativeSubscriber(static_cast<WasmCoreCallin>(i));
 }
 
 void NativeInterfaceSystem::ReplayDeferredNativeCallin(WasmCoreCallin callin, const void* query)
@@ -714,6 +738,22 @@ void NativeInterfaceSystem::Update() {
 		return;
 	pImpl->Update();
 	StopAfterSyncedWasmFault();
+}
+
+bool NativeInterfaceSystem::LoadFrame(std::uint32_t frame)
+{
+	if (StopAfterNativeFault())
+		return true;
+	// The Wasm modules are all dispatched through the main client; native scoped modules each
+	// have their own.
+	bool ready = true;
+	if (pImpl->eventClient)
+		ready = pImpl->eventClient->LoadFrame(frame) && ready;
+	for (auto& module : pImpl->scopedModules) {
+		if (module.environment != WasmEnvironment::RulesSynced && module.environment != WasmEnvironment::GaiaSynced)
+			ready = module.client->LoadFrame(frame) && ready;
+	}
+	return ready;
 }
 
 // SPRING_EXIT_ON_SYNCED_FAULT=1: a run nobody watches (a test, a tool, an

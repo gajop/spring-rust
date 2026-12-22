@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "WasmInterfaceSystem.h"
+#include "NativeInterface/CallinInterest.h"
 
 #include "NativeInterface/NativeInterfaceSystem.h"
 
@@ -15,9 +16,11 @@
 #include "WasmCoreUiCallinFilter.h"
 #include "WasmCoreHost.h"
 #include "NativeInterface/api/RmlUi.h"
+#include "Game/LoadingState.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
 #include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
+#include "System/Misc/SpringTime.h"
 #include "wasm/generated/WasmCallinRegistry.h"
 
 namespace {
@@ -43,7 +46,19 @@ bool DispatchCoreModule(const recoil::wasm::core::WasmCoreDispatchPlan* plan,
 {
 	const auto dispatchStage = spring::benchmark_callins::BeginStage(
 		spring::benchmark_callins::Stage::ModuleDispatch);
-	if (WasmCoreHost::Dispatch(plan, query, result, error)) {
+	// While the game prepares the match, a long call is a stall of its loading screen: name it.
+	const bool preparing = loading::GetPhase() == loading::Phase::Preparing;
+	const spring_time began = preparing ? spring_gettime() : spring_notime;
+	const bool dispatched = WasmCoreHost::Dispatch(plan, query, result, error);
+	if (preparing) {
+		constexpr int SLOW_MS = 50;
+		const int took = static_cast<int>((spring_gettime() - began).toMilliSecsi());
+		if (took >= SLOW_MS)
+			LOG("[loading] %s in %s took %d ms: the loading screen was not drawn meanwhile",
+				std::string(CallinName(callin)).c_str(),
+				std::string(WasmCoreHost::ModuleName(recoil::wasm::core::PlanHost(plan))).c_str(), took);
+	}
+	if (dispatched) {
 		spring::benchmark_callins::End(dispatchStage);
 		if (recoil::wasm::core::IsCoreInputRejectedError(error)) {
 			LOG_L(L_WARNING, "Core Wasm callin %s skipped in module %s: %s",
@@ -136,9 +151,19 @@ WasmInterfaceSystem::CoreSubscriberIndex::Plans(
 
 const WasmInterfaceSystem::CoreSubscriberIndex& WasmInterfaceSystem::Subscribers()
 {
-	if (SimRenderBridge::IsSimThread())
+	// A module that dropped a callin (DropCurrentCallin) leaves the lists once no callin runs on
+	// this thread, so that no dispatch is walking them.
+	const bool idle = callin_interest::Idle();
+	if (SimRenderBridge::IsSimThread()) {
+		if (idle && WasmCoreHost::TakeDroppedCallins(true))
+			simSubscribers.Rebuild(simModules);
 		return simSubscribers;
+	}
 	const bool renderOnly = SimRenderBridge::IsRunning();
+	if (idle && WasmCoreHost::TakeDroppedCallins(false))
+		coreSubscribersDirty = true;
+	if (idle && !renderOnly && WasmCoreHost::TakeDroppedCallins(true))
+		coreSubscribersDirty = true;
 	if (coreSubscribersDirty || renderOnlySubscribers != renderOnly) {
 		coreSubscribers.Rebuild(coreModules, renderOnly);
 		renderOnlySubscribers = renderOnly;
@@ -196,9 +221,37 @@ void WasmInterfaceSystem::InvalidateSubscribers()
 		(void)Subscribers();
 }
 
+bool WasmInterfaceSystem::CoreSubscriberIndex::Covered(
+	const recoil::wasm::core::WasmCoreDispatchPlan* plan, WasmEnvironment environment,
+	WasmCoreCallin coveredBy) const
+{
+	if (coveredBy == WasmCoreCallin::Invalid)
+		return false;
+	for (const auto* other : Plans(Route(coveredBy), environment)) {
+		if (other->host == plan->host)
+			return true;
+	}
+	return false;
+}
+
+bool WasmInterfaceSystem::HasSubscribersNotCoveredBy(WasmCoreCallin callin, WasmCoreCallin coveredBy)
+{
+	const CoreSubscriberIndex& subscribers = Subscribers();
+	const CoreSubscriberIndex::CallinRoute& route = subscribers.Route(callin);
+	for (const WasmEnvironment environment : WasmEnvironmentMatrix::All()) {
+		if ((route.environmentMask & (1u << static_cast<std::uint32_t>(environment))) == 0)
+			continue;
+		for (const auto* plan : subscribers.Plans(route, environment)) {
+			if (!subscribers.Covered(plan, environment, coveredBy))
+				return true;
+		}
+	}
+	return false;
+}
+
 bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	const void* query, bool synced, void* nativeResult, bool& handled,
-	std::string& error)
+	std::string& error, WasmCoreCallin coveredBy)
 {
 	handled = false;
 	WasmInterfaceSystem* system = this;
@@ -271,9 +324,13 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	// Lua message bridges use the same boolean to select one side, so keep
 	// those targeted. The generated environment mask still decides whether a
 	// particular callin exists in either world.
+	// CollectGarbage is targeted too: `synced` is the simulation's collection, for the synced
+	// worlds alone; the local one (idle time, the GC setting) reaches the others.
+	const bool syncedGarbage = synced && callin == CoreCallinOf("CollectGarbage");
 	const bool broadcastSyncedEvent = synced &&
 		callin != CoreCallinOf("HandleLuaCall") &&
-		callin != CoreCallinOf("HandleLuaMsg");
+		callin != CoreCallinOf("HandleLuaMsg") &&
+		!syncedGarbage;
 
 	const auto hasRenderSubscriber = [this](WasmCoreCallin id) {
 		return renderSubscribers[static_cast<std::size_t>(id)].load(std::memory_order_relaxed) ||
@@ -304,7 +361,9 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 	}
 
 	const auto deferBroadcast = [&] {
-		if (!onSimThread || !broadcastSyncedEvent)
+		// (the simulation's collection, on the simulation thread, is the overlapping render
+		// thread's collection too: replayed there for the other worlds, as before)
+		if (!onSimThread || !(broadcastSyncedEvent || syncedGarbage))
 			return;
 
 		if (hasRenderSubscriber(callin) ||
@@ -418,7 +477,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 
 	const CoreSubscriberIndex& subscribers = system->Subscribers();
 	const CoreSubscriberIndex::CallinRoute& route = subscribers.Route(callin);
-	const std::uint32_t allowedStandalone = onSimThread ? 0u : standaloneBits;
+	const std::uint32_t allowedStandalone = (onSimThread || syncedGarbage) ? 0u : standaloneBits;
 	const std::uint32_t reachable =
 		route.environmentMask & (eventBits | allowedStandalone);
 	if (reachable == 0) {
@@ -448,7 +507,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		const auto aggregationStage = spring::benchmark_callins::BeginStage(
 			spring::benchmark_callins::Stage::CoreAggregation);
 		bool success = system->DispatchIgnoredCallin(callin, route, query, reachable,
-			primary, handled, error);
+			primary, handled, error, coveredBy);
 		deferBroadcast();
 		spring::benchmark_callins::End(aggregationStage);
 		if (WasmCoreHost::PendingFaults() != 0) {
@@ -499,7 +558,7 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 		spring::benchmark_callins::Stage::CoreAggregation);
 	const bool success = system->DispatchCoreCallin(callin,
 		std::span<const CoreCallinInvocation>(invocations.data(), invocationCount),
-		nativeResult, handled, error);
+		nativeResult, handled, error, coveredBy);
 	deferBroadcast();
 	spring::benchmark_callins::End(aggregationStage);
 
@@ -516,11 +575,13 @@ bool WasmInterfaceSystem::DispatchOwnCoreCallin(WasmCoreCallin callin,
 bool WasmInterfaceSystem::DispatchIgnoredCallin(WasmCoreCallin callin,
 	const CoreSubscriberIndex::CallinRoute& route, const void* query,
 	std::uint32_t reachable, std::span<const WasmEnvironment> primary,
-	bool& handled, std::string& error)
+	bool& handled, std::string& error, WasmCoreCallin coveredBy)
 {
 	const CoreSubscriberIndex& subscribers = Subscribers();
 	const auto run = [&](WasmEnvironment environment, const void* environmentQuery) {
 		for (const auto* plan : subscribers.Plans(route, environment)) {
+			if (subscribers.Covered(plan, environment, coveredBy))
+				continue;
 			handled = true;
 			if (!DispatchCoreModule(plan, callin, environmentQuery, nullptr, error))
 				return false;
@@ -675,7 +736,7 @@ bool WasmInterfaceSystem::HasCoreModules(WasmEnvironment environment) const
 bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 	std::span<const CoreCallinInvocation> invocations,
 	void* nativeResult, bool& handled,
-	std::string& error)
+	std::string& error, WasmCoreCallin coveredBy)
 {
 	handled = false;
 	const CoreCallinPolicy& policy = CallinPolicy(callin);
@@ -702,6 +763,8 @@ bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 	if (aggregation == CoreAggregation::Ignore) {
 		for (const CoreCallinInvocation& invocation : invocations) {
 			for (const auto* plan : subscribers.Plans(route, invocation.environment)) {
+				if (subscribers.Covered(plan, invocation.environment, coveredBy))
+					continue;
 				handled = true;
 				if (!DispatchCoreModule(plan, callin, invocation.query, nullptr, error))
 					return false;
@@ -759,6 +822,8 @@ bool WasmInterfaceSystem::DispatchCoreCallin(WasmCoreCallin callin,
 		// not reach and modules that do not export it, so every entry here is a
 		// guest that will actually run.
 		for (const auto* plan : subscribers.Plans(route, invocation.environment)) {
+			if (subscribers.Covered(plan, invocation.environment, coveredBy))
+				continue;
 			handled = true;
 			if (resultKind == CoreResultKind::Bool &&
 				(aggregation == CoreAggregation::OrTrue || aggregation == CoreAggregation::AndFalse)) {

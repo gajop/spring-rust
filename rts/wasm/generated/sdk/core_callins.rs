@@ -1048,6 +1048,20 @@ macro_rules! export_load {
     };
 }
 
+/// Export `LoadFrame` through the allocation-free numeric Core ABI.
+#[macro_export]
+macro_rules! export_load_frame {
+    ($handler:path) => {
+        #[cfg(target_arch = "wasm32")]
+        #[unsafe(export_name = "spring:callin/load-frame")]
+        pub extern "C" fn __spring_wasm_core_callin_load_frame(
+            frame: i32
+        ) -> i32 {
+            if $handler(frame as u32) { 1 } else { 0 }
+        }
+    };
+}
+
 /// Export `MiniMapDraw` through the allocation-free numeric Core ABI.
 #[macro_export]
 macro_rules! export_mini_map_draw {
@@ -2554,6 +2568,6 @@ macro_rules! export_world_tooltip {
 }
 
 #[doc(hidden)]
-pub const __GENERATED_CALLIN_COUNT: usize = 153;
+pub const __GENERATED_CALLIN_COUNT: usize = 154;
 #[doc(hidden)]
 pub const __GENERATED_NUMERIC_CALLIN_COUNT: usize = __GENERATED_CALLIN_COUNT;

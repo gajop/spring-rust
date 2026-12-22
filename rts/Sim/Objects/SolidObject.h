@@ -125,6 +125,7 @@ public:
 	};
 
 	CSolidObject();
+	DENSE_UNIT_STATE_ONLY(explicit CSolidObject(recoil::dense::Slot slot);)
 	virtual ~CSolidObject() {}
 
 	void PostLoad();
@@ -142,6 +143,10 @@ public:
 	virtual void ForcedMove(const float3& newPos) = 0;
 	virtual void ForcedSpin(const float3& newDir);
 	virtual void ForcedSpin(const float3& newFrontDir, const float3& newRightDir);
+	// CSolidObject::ForcedSpin(front, right) where right x front, the up axis, has a length
+	// Normalize scales; otherwise (parallel or antiparallel axes, NaN) nothing changes and it
+	// returns false. Not virtual: for objects without a ForcedSpin of their own (units).
+	bool ForcedSpinIfUsable(const float3& newFrontDir, const float3& newRightDir);
 
 	virtual void UpdatePhysicalState(float eps);
 
@@ -362,8 +367,19 @@ public:
 	///< unrotated x-/z-size of this object, according to its footprint
 	int2 footprint = {1, 1};
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// the storage of the dense fields of an object that is not a unit (DenseSlot.h)
+	recoil::dense::Own<SyncedSshort> ownHeading;
+	recoil::dense::Own<SyncedFloat3> ownFrontdir, ownRightdir, ownUpdir, ownRelMidPos, ownRelAimPos, ownMidPos, ownAimPos;
+	void SerializeDense(creg::ISerializer* s);
+#endif
+
 	///< contains the same information as frontdir, but in a short signed integer
+#ifdef RECOIL_DENSE_UNIT_STATE
+	SyncedSshort& heading = recoil::dense::Bind(denseSlot, recoil::dense::Field::Heading, ownHeading, 0);
+#else
 	SyncedSshort heading = 0;
+#endif
 	///< orientation of footprint, 4 different states
 	SyncedSshort buildFacing = 0;
 
@@ -403,10 +419,22 @@ public:
 	const LocalModelPiece* hitModelPieces[2];
 
 	///< object-local {z,x,y}-axes (in WS)
+#ifdef RECOIL_DENSE_UNIT_STATE
+	SyncedFloat3& frontdir = recoil::dense::Bind(denseSlot, recoil::dense::Field::Front, ownFrontdir, FwdVector);
+	SyncedFloat3& rightdir = recoil::dense::Bind(denseSlot, recoil::dense::Field::Right, ownRightdir, -RgtVector);
+	SyncedFloat3&    updir = recoil::dense::Bind(denseSlot, recoil::dense::Field::Up, ownUpdir, UpVector);
+#else
 	SyncedFloat3 frontdir =  FwdVector;
 	SyncedFloat3 rightdir = -RgtVector;
 	SyncedFloat3    updir =   UpVector;
+#endif
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	SyncedFloat3& relMidPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::RelMid, ownRelMidPos);
+	SyncedFloat3& relAimPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::RelAim, ownRelAimPos);
+	SyncedFloat3& midPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::Mid, ownMidPos);
+	SyncedFloat3& aimPos = recoil::dense::Bind(denseSlot, recoil::dense::Field::Aim, ownAimPos);
+#else
 	///< local-space vector from pos to midPos (read from model, used to initialize midPos)
 	SyncedFloat3 relMidPos;
 	///< local-space vector from pos to aimPos (read from model, used to initialize aimPos)
@@ -415,6 +443,7 @@ public:
 	SyncedFloat3 midPos;
 	///< aim-position of model in WS, used by weapons
 	SyncedFloat3 aimPos;
+#endif
 
 	///< current position on GroundBlockingObjectMap
 	int2 mapPos;

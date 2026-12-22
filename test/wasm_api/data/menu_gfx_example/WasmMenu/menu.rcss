@@ -1,0 +1,49 @@
+/* Everything here is plain RCSS: the engine's glsl decorator and filter take shader files from the
+   archive by their path from its root (doc/site/content/docs/guides/rendering/rmlui-game-shaders/_index.md). */
+body {
+	width: 100%; height: 100%; margin: 0;
+	font-family: FreeSans; font-size: 22px; color: #eef3fa; background-color: #10161c;
+	/* A curved screen over the whole menu: the picture bent by barrel 0.15 0.15, and clicks with it. */
+	filter: glsl("WasmMenu/shaders/screen.glsl" #ffd9a0 0.35 barrel 0.15 0.15);
+}
+/* What no element takes goes to the module's own callins (MousePress, ...): the page takes nothing,
+   its buttons do. */
+body { pointer-events: none; }
+button { display: block; cursor: pointer; pointer-events: auto; }
+/* Near a corner, where the bend is largest. */
+#corner {
+	position: absolute; left: 40px; top: 40px; width: 160px; height: 56px;
+	line-height: 56px; text-align: center; background-color: #2a6f86;
+}
+#corner:hover { background-color: #56c6e8; }
+#live {
+	position: absolute; left: 40%; top: 15%; width: 25%; height: 56px;
+	line-height: 56px; text-align: center; background-color: #2a6f86;
+}
+/* Over a live game the page lets it show through. */
+body.live { background-color: transparent; }
+/* A panel drawn by a shader: two colours and two numbers in, time and pointer from the engine. */
+#panel {
+	position: absolute; left: 40%; top: 30%; width: 25%; height: 40%;
+	decorator: glsl("WasmMenu/shaders/panel.glsl" #1e3a5c #7fd0ff 6 1.5);
+}
+/* A list cut off at its box, drawn right before the bent panel: that one is not cut off with it. */
+#news {
+	position: absolute; left: 8%; top: 74%; width: 25%; height: 60px; line-height: 26px;
+	overflow: hidden; background-color: #1a2530;
+}
+/* The same shader in other colours, its picture bent by a filter of its own inside the body's. */
+#light {
+	position: absolute; left: 8%; top: 30%; width: 25%; height: 40%;
+	decorator: glsl("WasmMenu/shaders/panel.glsl" #1e3a5c #ffb060 6 1.5);
+	filter: glsl("WasmMenu/shaders/screen.glsl" #ffffff 0 barrel 0.3 0.3);
+}
+/* The face is loaded for distance-field text (src/lib.rs): sharp at any size and scale. */
+#title {
+	position: absolute; left: 40%; top: 24px; width: 50%; font-size: 44px; line-height: 50px;
+	font-effect: glow(3px #2a6f86), bevel(2px #ffffff #203040);
+}
+/* The module draws into a render target; <texture flip="y"> shows it. */
+#view { position: absolute; right: 6%; top: 30%; width: 20%; height: 40%; }
+#view texture { display: block; width: 100%; height: 100%; }
+#status { position: absolute; left: 40px; bottom: 40px; }

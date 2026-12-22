@@ -163,7 +163,11 @@ impl<G, E: spring::capabilities::Common> AddonRuntime<G, E> {
             let ctx = self.context(global, spring);
             f(&ctx)
         };
-        if self.depth.get() == 0 && !self.flushing.get() {
+        // Most callins leave nothing delayed or queued: then there is nothing to flush.
+        if self.depth.get() == 0
+            && !self.flushing.get()
+            && !(self.delayed.borrow().is_empty() && self.commands.is_empty())
+        {
             let _entry = callin_stack::Entry::push("delayed");
             let _log = crate::log::enter(spring);
             self.flush(global, spring);

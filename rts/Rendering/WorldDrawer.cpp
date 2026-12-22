@@ -2,6 +2,7 @@
 
 #include <cstdlib>
 
+#include "Rendering/GL/ActiveQueries.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/FBO.h"
 
@@ -451,7 +452,8 @@ void CWorldDrawer::DrawOpaqueObjects() const
 		}();
 		static GLuint queries[2] = {0, 0};
 		static unsigned frame = 0;
-		if (overdraw) {
+		const bool measured = overdraw && GL::activeQueries.Begin(GL_SAMPLES_PASSED);
+		if (measured) {
 			if (queries[0] == 0)
 				glGenQueries(2, queries);
 			glBeginQuery(GL_SAMPLES_PASSED, queries[frame & 1]);
@@ -475,8 +477,9 @@ void CWorldDrawer::DrawOpaqueObjects() const
 				featureDrawer->Draw(false);
 			}
 		}
-		if (overdraw) {
+		if (measured) {
 			glEndQuery(GL_SAMPLES_PASSED);
+			GL::activeQueries.End(GL_SAMPLES_PASSED);
 			// Last frame's count, read a frame late so the GPU is not waited on.
 			if (++frame > 1 && frame % 120 == 0) {
 				GLuint64 samples = 0;

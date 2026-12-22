@@ -26,7 +26,9 @@
 #include "Rendering/GL/FBO.h"
 #include "Rendering/GL/SubState.h"
 #include "Rendering/GL/RenderBuffers.h"
+#include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/ModelPieceBatch.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/ColorMap.h"
 #include "Rendering/Textures/TextureAtlas.h"
@@ -90,6 +92,7 @@ private:
 
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
+CONFIG(float, ProjectileModelMinPixels).defaultValue(0.0f).minimumValue(0.0f).description("Projectiles drawn as 3D models (missiles, thrown pieces) whose model radius covers fewer pixels on screen than this are not drawn as models in any pass, nor into the shadow map; 0 draws all of them. Projectiles a script draws (DrawProjectile) are left to it. A model a pixel or two across costs a draw's vertex work and reads as nothing; a game whose shots carry other visuals (trails, sprites, tracers) can let those stand in at that size. Read every frame.");
 CONFIG(bool, ProjectileDrawThreadedFill).defaultValue(true).safemodeValue(false).description("Generate alpha-particle geometry on the ThreadPool workers instead of the render thread. Draw order is preserved; the few particle types whose Draw is not thread-safe stay on the render thread.");
 CONFIG(bool, ProjectileDrawReuseWaterPasses).defaultValue(true).safemodeValue(false).description("When water is visible, reuse the below-water pass' alpha particle geometry for the above-water pass instead of regenerating and re-uploading it. The two passes contain identical geometry by construction; disable to force a full refill per pass.");
 
@@ -657,24 +660,35 @@ struct ProjectileCulling {
 	const CCamera* camPlayer;
 	const CCamera* camUWRefl;
 	const CCamera* camShadow;
+	// ProjectileModelMinPixels as a draw radius at one elmo of depth: a model projectile whose
+	// radius over its depth from the player camera is below it is too small to draw (0: off).
+	float modelMinRadiusPerDepth;
 
+	// `model`: the projectile's 3D model, if it has one; `luaDraw`: drawn by a script's callback.
 	template<typename SetSortDist>
-	uint8_t Flags(const float3& drawPos, float drawRadius, bool hasModel, bool piece, bool castShadow, SetSortDist&& setSortDist) const
+	uint8_t Flags(const float3& drawPos, float drawRadius, const S3DModel* model, bool luaDraw, bool piece, bool castShadow, SetSortDist&& setSortDist) const
 	{
+		const bool hasModel = model != nullptr;
 		uint8_t flags = DrawFlags::SO_DRICON_FLAG; //reuse as a minimap draw indication
 
 		if (!worldDrawBounds::Contains(drawPos))
 			return flags;
 
+		// Its model too small on screen to draw (by the model's own radius, not the effect's draw
+		// radius): no model in any pass, nor its shadow. A piece keeps its fire; a script-drawn
+		// projectile is the script's to draw.
+		const bool tinyModel = hasModel && !luaDraw && modelMinRadiusPerDepth > 0.0f &&
+			model->radius < modelMinRadiusPerDepth * std::max(camPlayer->ProjectedDistance(drawPos), 0.0f);
+
 		if (camPlayer->InView(drawPos, drawRadius)) {
 			setSortDist(CCamera::CAMTYPE_PLAYER, camPlayer->ProjectedDistance(drawPos));
 
-			if (hasModel)
-				flags |= DrawFlags::SO_OPAQUE_FLAG;
-			else
+			if (!hasModel)
 				flags |= DrawFlags::SO_ALPHAF_FLAG;
+			else if (!tinyModel)
+				flags |= DrawFlags::SO_OPAQUE_FLAG;
 
-			if (drawPos.y - drawRadius < 0.0f)
+			if (drawPos.y - drawRadius < 0.0f && (!tinyModel || piece))
 				flags |= DrawFlags::SO_REFRAC_FLAG;
 
 			// Special case of piece projectile, since it has a model and fire particle
@@ -682,20 +696,22 @@ struct ProjectileCulling {
 				flags |= DrawFlags::SO_ALPHAF_FLAG;
 		}
 
-		if (drawReflPass && (hasModel || drawRadius >= reflMinRadius) && camUWRefl->InView(drawPos, drawRadius)) {
+		if (drawReflPass && (hasModel || drawRadius >= reflMinRadius) && (!tinyModel || piece) && camUWRefl->InView(drawPos, drawRadius)) {
 			setSortDist(CCamera::CAMTYPE_UWREFL, camUWRefl->ProjectedDistance(drawPos));
 
 			if (CModelDrawerHelper::ObjectVisibleReflection(drawPos, camUWRefl->GetPos(), drawRadius))
 				flags |= DrawFlags::SO_REFLEC_FLAG;
 		}
 
-		if (drawShadowPass && castShadow && camShadow->InView(drawPos, drawRadius)) {
+		if (drawShadowPass && castShadow && (!tinyModel || piece) && camShadow->InView(drawPos, drawRadius)) {
 			setSortDist(CCamera::CAMTYPE_SHADOW, camShadow->ProjectedDistance(drawPos));
 
-			if unlikely(hasModel)
-				flags |= DrawFlags::SO_SHOPAQ_FLAG;
-			else
+			if unlikely(hasModel) {
+				if (!tinyModel)
+					flags |= DrawFlags::SO_SHOPAQ_FLAG;
+			} else {
 				flags |= DrawFlags::SO_SHTRAN_FLAG;
+			}
 
 			// Special case of piece projectile, since it has a model and fire particle
 			if (piece)
@@ -708,6 +724,10 @@ struct ProjectileCulling {
 
 ProjectileCulling FrameCulling()
 {
+	const CCamera* camPlayer = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	const float minPixels = configHandler->GetFloat("ProjectileModelMinPixels");
+	// Pixels a radius of one elmo covers at one elmo of depth: half the view's height over tan(fov/2).
+	const float pixelsPerRadius = globalRendering->viewSizeY * 0.5f / std::max(camPlayer->GetTanHalfFov(), 1e-4f);
 	return {
 		// water reflections are distorted enough that small particles contribute
 		// next to nothing visually; skipping them avoids most of the reflection
@@ -718,9 +738,10 @@ ProjectileCulling FrameCulling()
 		// previously made once per particle)
 		IWater::GetWater()->CanDrawReflectionPass(),
 		(shadowHandler.shadowGenBits & CShadowHandler::SHADOWGEN_BIT_PROJ) != 0,
-		CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER),
+		camPlayer,
 		CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL),
 		CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW),
+		minPixels > 0.0f ? minPixels / pixelsPerRadius : 0.0f,
 	};
 }
 }
@@ -757,7 +778,7 @@ void CProjectileDrawer::UpdateDrawFlags()
 		if (!CanDrawProjectile(p, p->GetAllyteamID()))
 			return;
 
-		p->drawFlag = culling.Flags(p->drawPos, p->GetDrawRadius(), p->model != nullptr, p->piece, p->castShadow,
+		p->drawFlag = culling.Flags(p->drawPos, p->GetDrawRadius(), p->model, p->luaDraw, p->piece, p->castShadow,
 			[p](uint32_t camType, float dist) { p->SetSortDist(camType, dist); });
 	});
 
@@ -828,7 +849,7 @@ void CProjectileDrawer::UpdateRecordDrawFlags(const SimRenderBridge::RenderSnaps
 		auto& sortDist = recordSortDist[i];
 		const float sortDistOffset = record.sortDistOffset;
 		const float drawRadius = (copy != nullptr) ? copy->GetDrawRadius() : record.drawRadius;
-		drawFlag = culling.Flags(drawPos, drawRadius, record.model != nullptr, record.Has(Flag::Piece), record.Has(Flag::CastShadow),
+		drawFlag = culling.Flags(drawPos, drawRadius, record.model, record.Has(Flag::LuaDraw), record.Has(Flag::Piece), record.Has(Flag::CastShadow),
 			[&sortDist, sortDistOffset](uint32_t camType, float dist) { sortDist[camType] = dist + sortDistOffset; });
 	}, 256);
 
@@ -1158,43 +1179,162 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 	FlyingPiece::EndDraw();
 }
 
+static bool IsScriptDrawn(const ProjectileDrawRecord& record)
+{
+	using Flag = ProjectileDrawRecord::Flag;
+	return record.Has(Flag::Synced)
+		? SimRenderBridge::GetRenderProjectileLuaDraw(record.id, record.Has(Flag::LuaDraw))
+		: record.Has(Flag::LuaDraw);
+}
+
+// Weapon projectiles collected while their texture stays bound: they differ only in matrix and team
+// color, so they go out in one draw per texture. From the first projectile of a texture that needs
+// more (a script, a piece, the color left by the one before it) on, the rest are drawn one by one.
+class WeaponModelBatch {
+public:
+	WeaponModelBatch()
+		: shadowPass(shadowHandler.InShadowPass())
+		, shadowProgram(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE_INSTANCED))
+	{}
+
+	void BeginTexture()
+	{
+		if (std::exchange(othersDrew, false))
+			usable = CanDraw();
+		open = usable;
+		team = -1; // a script may have changed its color
+	}
+
+	// `plain`: a weapon projectile no script draws
+	bool Takes(bool plain, int projectileTeam)
+	{
+		// without a team SetTeamColor keeps the previous color
+		if (open && !(plain && (shadowPass || teamHandler.IsValidTeam(projectileTeam)))) {
+			Submit();
+			open = false;
+			placed = false;
+		}
+		othersDrew |= !open;
+		return open;
+	}
+
+	void Add(const S3DModel& model, const CMatrix44f& transform, int projectileTeam)
+	{
+		if (!std::exchange(placed, true))
+			glGetFloatv(GL_MODELVIEW_MATRIX, base);
+		if (!shadowPass && projectileTeam != team) {
+			team = projectileTeam;
+			color = CModelDrawerHelper::GetTeamColor(team, 1.0f);
+		}
+		ModelPieceBatch::GetInstance().AddStatic(model, ModelPieceBatch::Place(base, transform), color);
+	}
+
+	void Submit() const
+	{
+		auto& batch = ModelPieceBatch::GetInstance();
+		if (!shadowPass) {
+			if (!batch.Empty())
+				CUnitDrawer::GetModelDrawerState()->DrawPieceBatch(batch);
+			// what drawing them one by one leaves behind, also when none had geometry
+			if (open)
+				CUnitDrawer::SetTeamColor(team);
+			return;
+		}
+		if (batch.Empty())
+			return;
+		auto* program = shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE);
+		program->Disable();
+		shadowProgram->Enable();
+		batch.Submit();
+		shadowProgram->Disable();
+		program->Enable();
+	}
+
+private:
+	bool CanDraw() const
+	{
+		if (shadowPass)
+			return ModelPieceBatch::Accepts(shadowProgram) &&
+				ModelPieceBatch::IsCurrent(shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_PROJECTILE)->GetObjID());
+		const auto* state = CUnitDrawer::GetModelDrawerState();
+		return state != nullptr && state->CanDrawPieceBatch();
+	}
+
+	CMatrix44f base; // the top of the matrix stack
+	bool placed = false; // `base` is current: nothing else has drawn since
+	float4 color = {0.0f, 0.0f, 0.0f, 0.0f};
+	int team = -1;
+	bool shadowPass;
+	bool othersDrew = true; // since `usable` was found out: a script may have changed the program
+	bool usable = false;
+	bool open = false; // the texture's projectiles so far were all batched
+	Shader::IProgramObject* shadowProgram;
+};
+
 void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 {
 	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto& draw = *snapshot->projectileDraw;
+		if (draw.modelBins[modelType].empty())
+			return;
+		using Flag = ProjectileDrawRecord::Flag;
+		WeaponModelBatch batch;
 		int boundTexture = -1;
+		const auto finishTexture = [&] {
+			if (boundTexture == -1)
+				return;
+			batch.Submit();
+			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+		};
 		for (const uint32_t index : draw.modelBins[modelType]) {
 			if (!ShouldDrawRecord(index, passMask))
 				continue;
-			const int texture = draw.records[index].model->textureType;
+			const auto& record = draw.records[index];
+			const int texture = record.model->textureType;
 			if (texture != boundTexture) {
-				if (boundTexture != -1)
-					CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+				finishTexture();
 				CModelDrawerHelper::BindModelTypeTexture(modelType, texture);
 				boundTexture = texture;
+				batch.BeginTexture();
 			}
-			DrawRecordModel(draw, index);
+			// piece projectiles look for their script themselves
+			const bool scripted = record.ops != nullptr && IsScriptDrawn(record);
+			if (batch.Takes(record.ops != nullptr && !scripted, record.team)) {
+				batch.Add(*record.model, CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius,
+					record.Has(Flag::OffsetModel)), record.team);
+			} else {
+				DrawRecordModel(draw, index, scripted);
+			}
 		}
-		if (boundTexture != -1)
-			CModelDrawerHelper::UnbindModelTypeTexture(modelType);
+		finishTexture();
 		return;
 	}
 
 	const auto& mdlRenderer = modelRenderers[modelType];
+	if (mdlRenderer.GetNumObjectBins() == 0)
+		return;
+	WeaponModelBatch batch;
 
 	for (uint32_t i = 0, n = mdlRenderer.GetNumObjectBins(); i < n; i++) {
 		if (mdlRenderer.GetObjectBin(i).empty())
 			continue;
 
 		CModelDrawerHelper::BindModelTypeTexture(modelType, mdlRenderer.GetObjectBinKey(i));
+		batch.BeginTexture();
 
 		for (CProjectile* p : mdlRenderer.GetObjectBin(i)) {
 			if (!ShouldDrawProjectile(p, passMask))
 				continue;
 
-			DrawProjectileModel(p);
+			if (batch.Takes(p->weapon && !p->piece && !p->luaDraw, p->GetTeamID())) {
+				const auto* wp = static_cast<const CWeaponProjectile*>(p);
+				batch.Add(*wp->model, wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE), wp->GetTeamID());
+			} else {
+				DrawProjectileModel(p);
+			}
 		}
 
+		batch.Submit();
 		CModelDrawerHelper::UnbindModelTypeTexture(modelType);
 	}
 }
@@ -1640,7 +1780,7 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 	}
 }
 
-void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index) const
+void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint32_t index, bool scripted) const
 {
 	using Flag = ProjectileDrawRecord::Flag;
 	const ProjectileDrawRecord& record = draw.records[index];
@@ -1651,16 +1791,12 @@ void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint
 
 	// Projectile classes with a payload are weapon projectiles; pieces draw from their copy.
 	assert(record.model != nullptr && record.Has(Flag::Weapon) && !record.Has(Flag::Piece));
-	const bool scriptedDraw = record.Has(Flag::Synced)
-		? SimRenderBridge::GetRenderProjectileLuaDraw(record.id, record.Has(Flag::LuaDraw))
-		: record.Has(Flag::LuaDraw);
-
 	CUnitDrawer::SetTeamColor(record.team);
 
 	glPushMatrix();
 		glMultMatrixf(CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius, record.Has(Flag::OffsetModel)));
 
-		if (!(scriptedDraw && eventHandler.DrawProjectileByID(record.id)))
+		if (!(scripted && eventHandler.DrawProjectileByID(record.id)))
 			record.model->DrawStatic();
 
 	glPopMatrix();

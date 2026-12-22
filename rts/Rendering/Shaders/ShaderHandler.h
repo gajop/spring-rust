@@ -41,7 +41,11 @@ public:
 	 *               In case of an GLSL shader it can be GL_VERTEX_SHADER, GL_FRAGMENT_SHADER, ...
 	 */
 	Shader::IShaderObject* CreateShaderObject(const std::string& soName, const std::string& soDefs, int soType);
-
+	/**
+	 * @param source The shader's source itself. CreateShaderObject takes a source for one only where it holds
+	 *               "void main()" to the letter; use this for a source written elsewhere (by a game).
+	 */
+	Shader::IShaderObject* CreateShaderObjectFromSource(const std::string& source, int soType);
 
 	struct ShaderCache {
 	public:

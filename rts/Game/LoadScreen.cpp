@@ -2,11 +2,13 @@
 
 #include <SDL.h>
 #include <functional>
+#include <utility>
 
 #include "Rendering/GL/myGL.h"
 #include "LoadScreen.h"
 #include "Game.h"
 #include "GlobalUnsynced.h"
+#include "LoadingState.h"
 #include "Game/Players/Player.h"
 #include "Game/Players/PlayerHandler.h"
 #include "Game/UI/MouseHandler.h"
@@ -15,6 +17,7 @@
 #include "Lua/LuaMenu.h"
 #include "Lua/LuaOpenGL.h"
 #include "Menu/LuaMenuController.h"
+#include "Game/PreGame.h"
 #include "NativeInterface/api/Callins.h"
 #include "NativeInterface/NativeModulePath.h"
 #include "Rml/Backends/RmlUi_Backend.h"
@@ -44,6 +47,7 @@
 #include "System/Sound/ISoundChannels.h"
 #include "System/LoadLock.h"
 #include "System/LoadingPump.h"
+#include "System/MemoryOverride.hpp"
 
 #if !defined(HEADLESS) && !defined(NO_SOUND)
 #include "System/Sound/OpenAL/EFX.h"
@@ -95,6 +99,15 @@ CLoadScreen::CLoadScreen(std::string&& _mapFileName, std::string&& _modFileName,
 {
 }
 
+// While a thread loads the game, the window's input is this screen's alone. Keys and text come here
+// as to any active controller.
+void CLoadScreen::SuspendGameInput(bool suspend)
+{
+	RmlGui::SetInputSuspended(suspend);
+	if (mouse != nullptr)
+		mouse->SetLoadingScreenOnly(suspend);
+}
+
 CLoadScreen::~CLoadScreen()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -107,14 +120,23 @@ CLoadScreen::~CLoadScreen()
 	if (netHeartbeatThread.joinable())
 		netHeartbeatThread.join();
 
+	// the loading thread is gone (Kill)
+	SuspendGameInput(false);
+
 	if (!gu->globalQuit) {
 		activeController = game;
-		RmlGui::SetMenuActive(false);
+		if (CLuaMenuController::GameBehindMenu()) {
+			// The menu stays in front of a game started behind it, and is not told a game
+			// began: its documents keep drawing over the world and keep the input.
+			RmlGui::SetMenuPhase(true);
+		} else {
+			RmlGui::SetMenuActive(false);
 
-		if (luaMenu != nullptr)
-			luaMenu->ActivateGame();
-		if (luaMenuController != nullptr)
-			luaMenuController->DispatchWasmActivateGame();
+			if (luaMenu != nullptr)
+				luaMenu->ActivateGame();
+			if (luaMenuController != nullptr)
+				luaMenuController->DispatchWasmActivateGame();
+		}
 	}
 
 	if (activeController == this)
@@ -126,6 +148,7 @@ bool CLoadScreen::Init()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	activeController = this;
+	loading::Begin();
 
 	// When calling this function, mod archives have to be loaded
 	// and gu->myPlayerNum has to be set.
@@ -157,6 +180,7 @@ bool CLoadScreen::Init()
 	CglFont::sync.SetThreadSafety(mtLoading);
 	CLoadLock::SetThreadSafety(mtLoading);
 	if (mtLoading) {
+		SuspendGameInput(true);
 		try {
 			// create the game-loading thread; rebinds primary context to hidden window
 			gameLoadThread = CGameLoadThread(std::bind(&CGame::Load, game, mapFileName));
@@ -166,6 +190,7 @@ bool CLoadScreen::Init()
 			LOG_L(L_WARNING, "[LoadScreen::%s] offscreen GL context creation failed (error: \"%s\")", __func__, gle.what());
 
 			mtLoading = false;
+			SuspendGameInput(false);
 			CglFont::sync.SetThreadSafety(false);
 			CLoadLock::SetThreadSafety(false);
 		}
@@ -203,6 +228,11 @@ bool CLoadScreen::Init()
 	if (mtLoading)
 		return true;
 
+	// The menu's module and RmlUi are not safe beside a loading thread, so only here.
+	menuInFront = CLuaMenuController::GameBehindMenu();
+	if (menuInFront)
+		RmlGui::SetMenuOverLoadingGame(true);
+
 	LOG("[LoadScreen::%s] single-threaded", __func__);
 	game->Load(mapFileName);
 	return false;
@@ -226,12 +256,28 @@ void CLoadScreen::Kill()
 			static_cast<int>(spring_tomsecs(pumpTime)), static_cast<int>(spring_tomsecs(slowestPump)),
 			slowestPumpMessage.c_str());
 	}
+	if (draws > 1) {
+		const int span = static_cast<int>(spring_tomsecs(spring_gettime() - firstDrawTime));
+		LOG("[LoadScreen::%s] %d draws in %dms (%s)", __func__, draws, span,
+			menuInFront ? "the menu in front" : "the loading screen");
+	}
+	if (menuInFront)
+		RmlGui::SetMenuOverLoadingGame(false);
 
-	if (luaIntro != nullptr)
-		luaIntro->Shutdown();
+	{
+		// with the GL context, for what the intros delete
+		auto lock = CLoadLock::GetUniqueLock();
+		if (luaIntro != nullptr)
+			luaIntro->Shutdown();
 
-	CLuaIntro::FreeHandler();
-	m_wasmEnv.reset();
+		CLuaIntro::FreeHandler();
+		// The world is built, but loading goes on: the game prepares (LoadFrame) and then waits
+		// for the other clients under the same screen, which the game draws on until the match
+		// begins (CGame::DrawLoadingScreen).
+		if (game != nullptr && !gu->globalQuit && !menuInFront && !CLuaMenuController::GameBehindMenu() && HasWasmIntro())
+			game->KeepLoadingScreen(std::move(m_wasmEnv));
+		m_wasmEnv.reset();
+	}
 
 	// at this point, gameLoadThread running CGame::Load
 	// has finished and deregistered itself from WatchDog
@@ -250,31 +296,6 @@ void CLoadScreen::Kill()
 
 /******************************************************************************/
 
-static void FinishedLoading()
-{
-	RECOIL_DETAILED_TRACY_ZONE;
-	if (gu->globalQuit)
-		return;
-
-	// send our playername to the server to indicate we finished loading
-	const CPlayer* p = playerHandler.Player(gu->myPlayerNum);
-
-	clientNet->Send(CBaseNetProtocol::Get().SendPlayerName(gu->myPlayerNum, p->name));
-	#ifdef SYNCCHECK
-	clientNet->Send(CBaseNetProtocol::Get().SendPathCheckSum(gu->myPlayerNum, pathManager->GetPathCheckSum()));
-	#endif
-	mouse->ShowMouse();
-
-	#if !defined(HEADLESS) && !defined(NO_SOUND)
-	// NB: sound is initialized at this point, but EFX support is *not* guaranteed
-	efx.CommitEffects(mapInfo->efxprops);
-	#endif
-
-	if (game->IsSavedGame())
-		game->StartOverlapAfterLoad();
-}
-
-
 void CLoadScreen::CreateDeleteInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -283,13 +304,15 @@ void CLoadScreen::CreateDeleteInstance(std::string&& mapFileName, std::string&& 
 
 	// not mtLoading, Game::Load has completed and we can go
 	DeleteInstance();
-	FinishedLoading();
+	game->BeginPreparing();
 }
 
 bool CLoadScreen::CreateInstance(std::string&& mapFileName, std::string&& modFileName, ILoadSaveHandler* saveFile)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(singleton == nullptr);
+	// until the game is ready to play (CGame::UpdateLoading), before the loading thread starts
+	recoil::return_freed_at_once(true);
 	singleton = new CLoadScreen(std::move(mapFileName), std::move(modFileName), saveFile);
 
 	// returns true when mtLoading, false otherwise
@@ -320,7 +343,10 @@ void CLoadScreen::ResizeEvent()
 int CLoadScreen::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	//FIXME add mouse events
+	if (menuInFront) {
+		luaMenuController->KeyPressedInFrontOfGame(keyCode, scanCode, isRepeat);
+		return 0;
+	}
 	if (luaIntro != nullptr)
 		luaIntro->KeyPress(keyCode, scanCode, isRepeat);
 
@@ -330,10 +356,52 @@ int CLoadScreen::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 int CLoadScreen::KeyReleased(int keyCode, int scanCode)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (menuInFront) {
+		luaMenuController->KeyReleasedInFrontOfGame(keyCode, scanCode);
+		return 0;
+	}
 	if (luaIntro != nullptr)
 		luaIntro->KeyRelease(keyCode, scanCode);
 
 	return 0;
+}
+
+int CLoadScreen::TextInput(const std::string& utf8Text)
+{
+	if (menuInFront)
+		luaMenuController->TextInputInFrontOfGame(utf8Text);
+	return 0;
+}
+
+int CLoadScreen::TextEditing(const std::string& utf8Text, unsigned int start, unsigned int length)
+{
+	if (menuInFront)
+		luaMenuController->TextEditingInFrontOfGame(utf8Text, start, length);
+	return 0;
+}
+
+
+bool CLoadScreen::IntroMousePress(int x, int y, int button)
+{
+	return luaIntro != nullptr && luaIntro->MousePress(x, y, button);
+}
+
+void CLoadScreen::IntroMouseRelease(int x, int y, int button)
+{
+	if (luaIntro != nullptr)
+		luaIntro->MouseRelease(x, y, button);
+}
+
+void CLoadScreen::IntroMouseMove(int x, int y, int dx, int dy, int button)
+{
+	if (luaIntro != nullptr)
+		luaIntro->MouseMove(x, y, dx, dy, button);
+}
+
+void CLoadScreen::IntroMouseWheel(float delta)
+{
+	if (luaIntro != nullptr)
+		luaIntro->MouseWheel(delta > 0.0f, delta);
 }
 
 
@@ -347,6 +415,12 @@ void CLoadScreen::DeliverMessages()
 		std::lock_guard<spring::recursive_mutex> lck(mutex);
 		messages.swap(loadMessages);
 	}
+	if (messages.empty())
+		return;
+
+	// An intro may make GL calls here as in its draw: with LoadingMT=1 the lock brings the context.
+	// Not under the queue's mutex, which the loading thread takes while it holds the lock.
+	auto lock = CLoadLock::GetUniqueLock();
 
 	for (const auto& pair: messages) {
 		good_fpu_control_registers(pair.first.c_str());
@@ -373,7 +447,7 @@ bool CLoadScreen::Update()
 
 	if (game->IsDoneLoading()) {
 		CLoadScreen::DeleteInstance();
-		FinishedLoading();
+		game->BeginPreparing();
 		return true;
 	}
 
@@ -397,6 +471,16 @@ bool CLoadScreen::Update()
 }
 
 
+bool CLoadScreen::GameLoadingBehindMenu()
+{
+	return CLuaMenuController::GameBehindMenu() && (singleton != nullptr || pregame != nullptr);
+}
+
+bool CLoadScreen::GameSetupThreadRunning()
+{
+	return CPreGame::WorkerRunning();
+}
+
 bool CLoadScreen::Draw()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -417,22 +501,28 @@ bool CLoadScreen::Draw()
 		lastDrawTime = now;
 	}
 	drawing = true;
+	if (draws++ == 0)
+		firstDrawTime = spring_gettime();
 
 	globalRendering->drawFrame = std::max(1U, globalRendering->drawFrame + 1);
 	// let LuaMenu keep the lobby connection alive
 	if (luaMenu != nullptr)
 		luaMenu->Update();
 
-	if (luaIntro != nullptr) {
-		luaIntro->Update();
-		luaIntro->DrawGenesis();
-		ClearScreen();
-		luaIntro->DrawLoadScreen();
-	}
-	if (HasWasmIntro()) {
-		m_wasmEnv->Update();
-		ClearScreen();
-		DispatchWasmDrawLoadScreen();
+	if (menuInFront) {
+		luaMenuController->FrameWhileGameLoads();
+	} else {
+		if (luaIntro != nullptr) {
+			luaIntro->Update();
+			luaIntro->DrawGenesis();
+			ClearScreen();
+			luaIntro->DrawLoadScreen();
+		}
+		if (HasWasmIntro()) {
+			m_wasmEnv->Update();
+			ClearScreen();
+			DispatchWasmDrawLoadScreen();
+		}
 	}
 
 	if (!mtLoading)
@@ -546,14 +636,19 @@ void CLoadScreen::DispatchWasmDrawLoadScreen()
 {
 	if (!HasWasmIntro())
 		return;
+	DrawWasmIntro(*m_wasmEnv);
+}
+
+void CLoadScreen::DrawWasmIntro(WasmStandaloneEnvironment& env)
+{
 	// Establish the same screen state as LuaIntro, even when no Lua loader ran.
 	LuaOpenGL::EnableDrawScreenCommon();
-	m_wasmEnv->DrawNativeLoadScreen();
-	m_wasmEnv->RestoreWasmAfterNativeFault("WasmIntro/manifest.json");
+	env.DrawNativeLoadScreen();
+	env.RestoreWasmAfterNativeFault("WasmIntro/manifest.json");
 	SimpleCallinQuery query = {};
 	bool handled = false;
 	std::string error;
-	if (!m_wasmEnv->GetWasmSystem()->DispatchOwnCoreCallin(
+	if (!env.GetWasmSystem()->DispatchOwnCoreCallin(
 			CoreCallinOf("DrawLoadScreen"), &query, false, nullptr, handled, error)) {
 		if (!error.empty())
 			LOG_L(L_ERROR, "WasmIntro DrawLoadScreen failed: %s", error.c_str());

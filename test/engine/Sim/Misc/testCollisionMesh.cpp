@@ -5,6 +5,7 @@
 #include "Sim/Misc/OpticalSlices.h"
 #include "System/Misc/SpringTime.h"
 
+#include <cstdint>
 #include <vector>
 
 #include <catch_amalgamated.hpp>
@@ -67,6 +68,67 @@ TEST_CASE("CollisionMesh")
 		CHECK(hit.pos.z == Catch::Approx(10.0f).margin(1e-3f));
 		CHECK(planes.Intersect({0.0f, 0.0f, 500.0f}, {0.0f, 0.0f, 0.0f}, nullptr));
 		CHECK_FALSE(planes.Intersect({0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 9.0f}, nullptr));
+	}
+
+	SECTION("a random soup: the nearest hit of every triangle tested one by one") {
+		std::uint32_t seed = 0x9e3779b9u;
+		const auto next = [&seed]() {
+			seed ^= seed << 13;
+			seed ^= seed >> 17;
+			seed ^= seed << 5;
+			return float(seed % 100000u) / 100000.0f;
+		};
+		std::vector<float3> v;
+		std::vector<uint32_t> i;
+		for (int k = 0; k < 600; k++) {
+			const float3 c(next() * 40.0f - 20.0f, next() * 10.0f - 5.0f, next() * 80.0f - 40.0f);
+			const uint32_t b = uint32_t(v.size());
+			for (int corner = 0; corner < 3; corner++)
+				v.push_back(c + float3(next() * 6.0f - 3.0f, next() * 6.0f - 3.0f, next() * 6.0f - 3.0f));
+			i.insert(i.end(), {b, b + 1, b + 2});
+		}
+		const CollisionMesh soup = CollisionMesh::Build(v, i);
+		int hits = 0;
+		for (int q = 0; q < 2000; q++) {
+			const float3 p0(next() * 60.0f - 30.0f, next() * 20.0f - 10.0f, next() * 120.0f - 60.0f);
+			const float3 p1(next() * 60.0f - 30.0f, next() * 20.0f - 10.0f, next() * 120.0f - 60.0f);
+			// every triangle, as Intersect tests one
+			const float3 dir = p1 - p0;
+			float best = 1.0f;
+			bool any = false;
+			for (size_t t = 0; t + 2 < i.size(); t += 3) {
+				const float3 a = v[i[t]];
+				const float3 e1 = v[i[t + 1]] - a;
+				const float3 e2 = v[i[t + 2]] - a;
+				if (e1.cross(e2).SqLength() <= 0.0f)
+					continue;
+				const float3 pv = dir.cross(e2);
+				const float det = e1.dot(pv);
+				if (det > -1e-12f && det < 1e-12f)
+					continue;
+				const float invDet = 1.0f / det;
+				const float3 tv = p0 - a;
+				const float u = tv.dot(pv) * invDet;
+				if (u < 0.0f || u > 1.0f)
+					continue;
+				const float3 qv = tv.cross(e1);
+				const float w = dir.dot(qv) * invDet;
+				if (w < 0.0f || (u + w) > 1.0f)
+					continue;
+				const float d = e2.dot(qv) * invDet;
+				if (d < 0.0f || d > best)
+					continue;
+				best = d;
+				any = true;
+			}
+			const bool found = soup.Intersect(p0, p1, &hit);
+			REQUIRE(found == any);
+			if (found) {
+				CHECK(hit.t == best);
+				hits++;
+			}
+		}
+		CHECK(hits > 200);
 	}
 }
 

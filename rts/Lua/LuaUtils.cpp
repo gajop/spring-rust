@@ -22,6 +22,7 @@
 #include "Sim/Misc/LosHandler.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/Log/ILog.h"
+#include "System/Log/LogUtil.h"
 #include "System/UnorderedMap.hpp"
 #include "System/UnorderedSet.hpp"
 #include "System/StringUtil.h"
@@ -364,8 +365,16 @@ void LuaUtils::PushCurrentFuncEnv(lua_State* L, const char* caller)
 /******************************************************************************/
 /******************************************************************************/
 
-static void LowerKeysReal(lua_State* L, spring::unsynced_set<const void*>& checkedSet)
+// Both walks below recurse and keep up to four stack slots per level: past LUAI_MAXCSTACK
+// (8000) lua_checkstack raises an error nothing catches, which ends the process. Lua's own
+// parser refuses table constructors nested deeper than 200, so only code gets this deep.
+static constexpr int MAX_NESTED_TABLES = 1000;
+
+static bool LowerKeysReal(lua_State* L, spring::unsynced_set<const void*>& checkedSet, int depth)
 {
+	if (depth > MAX_NESTED_TABLES)
+		return false;
+
 	luaL_checkstack(L, 8, __func__);
 
 	const int  sourceTableIdx = lua_gettop(L);
@@ -374,7 +383,7 @@ static void LowerKeysReal(lua_State* L, spring::unsynced_set<const void*>& check
 	{
 		const void* p = lua_topointer(L, sourceTableIdx);
 		if (checkedSet.find(p) != checkedSet.end())
-			return;
+			return true;
 
 		checkedSet.insert(p);
 	}
@@ -383,8 +392,8 @@ static void LowerKeysReal(lua_State* L, spring::unsynced_set<const void*>& check
 	lua_newtable(L);
 
 	for (lua_pushnil(L); lua_next(L, sourceTableIdx) != 0; lua_pop(L, 1)) {
-		if (lua_istable(L, -1))
-			LowerKeysReal(L, checkedSet);
+		if (lua_istable(L, -1) && !LowerKeysReal(L, checkedSet, depth + 1))
+			return false;
 
 		if (!lua_israwstring(L, -2))
 			continue;
@@ -421,6 +430,7 @@ static void LowerKeysReal(lua_State* L, spring::unsynced_set<const void*>& check
 	}
 
 	lua_pop(L, 1); // pop the changed table
+	return true;
 }
 
 
@@ -433,30 +443,55 @@ bool LuaUtils::LowerKeys(lua_State* L, int table)
 	spring::unsynced_set<const void*> checkedSet;
 	luaL_checkstack(L, 1, __func__);
 
+	const int top = lua_gettop(L);
 	lua_pushvalue(L, table); // push the table onto the top of the stack
-	LowerKeysReal(L, checkedSet);
+	const bool walked = LowerKeysReal(L, checkedSet, 1);
 
-	lua_pop(L, 1); // the lowered table, and the check table
-	return true;
+	lua_settop(L, top);
+	return walked;
 }
 
 
-static bool CheckForNaNsReal(lua_State* L, const std::string& path)
+// The text of the entry whose key is at `keyIdx`, for a warning. The keys on the way to it are on
+// the stack already, each below the table it leads to: first at `rootIdx + 1`, then every second
+// slot. Only as much as a log record holds is put together, so long keys cost nothing.
+static std::string EntryPath(lua_State* L, const std::string& name, int rootIdx, int keyIdx)
 {
+	constexpr size_t MAX_LENGTH = sizeof(log_record_t::msg);
+
+	std::string path = name.substr(0, MAX_LENGTH);
+	path += ": ";
+	for (int idx = rootIdx + 1; idx <= keyIdx && path.size() < MAX_LENGTH; idx += 2) {
+		// A copy of the key: lua_tostring converts in place, which would confuse lua_next, and
+		// gives null for keys that are neither a string nor a number.
+		lua_pushvalue(L, idx);
+		const char* key = lua_tostring(L, -1);
+		if (key == nullptr)
+			key = luaL_typename(L, -1);
+		path.append(key, strnlen(key, MAX_LENGTH));
+		if (idx != keyIdx)
+			path += '.';
+		lua_pop(L, 1);
+	}
+	return path;
+}
+
+static bool CheckForNaNsReal(lua_State* L, const std::string& name, int rootIdx, spring::unsynced_set<const void*>& checkedSet, int depth)
+{
+	if (depth > MAX_NESTED_TABLES)
+		return false;
+
 	luaL_checkstack(L, 3, __func__);
 	const int table = lua_gettop(L);
-	bool foundNaNs = false;
+
+	// a table reached twice (shared, or a cycle) was looked at the first time
+	if (!checkedSet.insert(lua_topointer(L, table)).second)
+		return true;
 
 	for (lua_pushnil(L); lua_next(L, table) != 0; lua_pop(L, 1)) {
 		if (lua_istable(L, -1)) {
-			// We can't work on -2 directly cause lua_tostring would replace the value in -2,
-			// so we need to make a copy and convert that to a string.
-			lua_pushvalue(L, -2);
-			const char* key = lua_tostring(L, -1);
-			const std::string subpath = path + key + ".";
-			lua_pop(L, 1);
-
-			foundNaNs |= CheckForNaNsReal(L, subpath);
+			if (!CheckForNaNsReal(L, name, rootIdx, checkedSet, depth + 1))
+				return false;
 			continue;
 		}
 
@@ -468,17 +503,10 @@ static bool CheckForNaNsReal(lua_State* L, const std::string& path)
 		if (!math::isinf(value) && !math::isnan(value))
 			continue;
 
-		// can't work on -2 directly (lua_tostring would replace the value)
-		// so we need to make a copy and convert that to a string
-		lua_pushvalue(L, -2);
-		const char* key = lua_tostring(L, -1);
-		LOG_L(L_WARNING, "%s%s: Got Invalid NaN/Inf!", path.c_str(), key);
-		lua_pop(L, 1);
-
-		foundNaNs = true;
+		LOG_L(L_WARNING, "%s: Got Invalid NaN/Inf!", EntryPath(L, name, rootIdx, table + 1).c_str());
 	}
 
-	return foundNaNs;
+	return true;
 }
 
 
@@ -487,18 +515,15 @@ bool LuaUtils::CheckTableForNaNs(lua_State* L, int table, const std::string& nam
 	if (!lua_istable(L, table))
 		return false;
 
-	luaL_checkstack(L, 2, __func__);
+	luaL_checkstack(L, 1, __func__);
 
-	// table of processed tables
-	lua_newtable(L);
-	// push the table onto the top of the stack
-	lua_pushvalue(L, table);
+	spring::unsynced_set<const void*> checkedSet;
+	const int top = lua_gettop(L);
+	lua_pushvalue(L, table); // push the table onto the top of the stack
+	const bool walked = CheckForNaNsReal(L, name, top + 1, checkedSet, 1);
 
-	const bool foundNaNs = CheckForNaNsReal(L, name + ": ");
-
-	lua_pop(L, 2); // the lowered table, and the check table
-
-	return foundNaNs;
+	lua_settop(L, top);
+	return walked;
 }
 
 

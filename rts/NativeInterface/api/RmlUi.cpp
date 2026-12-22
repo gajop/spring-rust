@@ -604,6 +604,8 @@ static const Rml::Variant* GetEventParameter(Rml::Event* event, const char* name
 	return &it->second;
 }
 
+// The module that registers a listener is its owner when it is called and destroyed (as for data-model
+// events): a context's root element has no document, so no context to ask at that time.
 class NativeRmlEventListener : public Rml::EventListener
 {
 public:
@@ -612,6 +614,8 @@ public:
 		, userData(userData)
 		, destroyCallback(destroyCallback)
 		, element(element)
+		, owner(RmlGui::GetCurrentContextOwner())
+		, menuPhase(RmlGui::IsCurrentContextMenuPhase())
 	{}
 
 	void OnAttach(Rml::Element* attachedElement) override
@@ -623,9 +627,7 @@ public:
 	{
 		liveEventListeners.erase(ToHandle(this));
 		if (destroyCallback != nullptr) {
-			Rml::Context* context = element != nullptr ? element->GetContext() : nullptr;
-			ScopedRmlOwner ownerScope(
-				RmlGui::GetContextOwner(context), RmlGui::IsMenuContext(context));
+			ScopedRmlOwner ownerScope(owner, menuPhase);
 			destroyCallback(userData);
 		}
 		delete this;
@@ -640,9 +642,7 @@ public:
 		currentEvent = &event;
 		currentEventElement = element;
 		currentEventDocument = element != nullptr ? element->GetOwnerDocument() : nullptr;
-		Rml::Context* context = element != nullptr ? element->GetContext() : nullptr;
-		ScopedRmlOwner ownerScope(
-			RmlGui::GetContextOwner(context), RmlGui::IsMenuContext(context));
+		ScopedRmlOwner ownerScope(owner, menuPhase);
 		if (callback != nullptr) {
 			callback(userData);
 		}
@@ -657,6 +657,8 @@ private:
 	void* userData = nullptr;
 	NativeCallback destroyCallback = nullptr;
 	Rml::Element* element = nullptr;
+	void* owner = nullptr;
+	bool menuPhase = false;
 };
 
 static Rml::StringList SplitStringList(const char* values)
@@ -844,12 +846,34 @@ static void NativeLoadFontFace(const RmlLoadFontFaceQuery* query, RmlLoadFontFac
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
+	if (!IsReady()) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
 
 	if (query->hasWeight) {
 		result->success = Rml::LoadFontFace(query->filePath, query->fallback, static_cast<Rml::Style::FontWeight>(query->weight));
 	} else {
 		result->success = Rml::LoadFontFace(query->filePath, query->fallback);
 	}
+}
+
+static void NativeLoadFontFaceWithOptions(const RmlLoadFontFaceWithOptionsQuery* query, RmlLoadFontFaceResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	if (query->filePath == nullptr || query->options.faceIndex < 0) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	if (!IsReady()) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	const auto weight = query->options.hasWeight ? static_cast<Rml::Style::FontWeight>(query->options.weight) : Rml::Style::FontWeight::Auto;
+	result->success = RmlGui::LoadFontFace(query->filePath, query->options.fallback, weight, query->options.faceIndex, query->options.distanceField);
 }
 
 static void NativeRegisterEventType(const RmlRegisterEventTypeQuery* query, RmlRegisterEventTypeResult* result)
@@ -4027,4 +4051,5 @@ const RmlUiApi RMLUI_API = {
 	.ElementGetScrollHeight = NativeElementGetScrollHeight,
 	.ElementGetClientWidth = NativeElementGetClientWidth,
 	.ElementGetClientHeight = NativeElementGetClientHeight,
+	.LoadFontFaceWithOptions = NativeLoadFontFaceWithOptions,
 };

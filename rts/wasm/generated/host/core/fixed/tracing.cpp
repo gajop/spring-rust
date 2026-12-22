@@ -46,6 +46,8 @@ wasm_trap_t* Core_tracing_trace_ray(void* environment, wasmtime_caller_t* caller
         return Trap("TraceRay generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TraceRay");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -124,6 +126,8 @@ wasm_trap_t* Core_tracing_trace_ray_features(void* environment, wasmtime_caller_
         return Trap("TraceRayFeatures generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TraceRayFeatures");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -202,6 +206,8 @@ wasm_trap_t* Core_tracing_trace_ray_units(void* environment, wasmtime_caller_t* 
         return Trap("TraceRayUnits generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("TraceRayUnits");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

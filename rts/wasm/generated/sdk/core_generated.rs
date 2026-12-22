@@ -13255,6 +13255,11 @@ pub mod gfx {
         }
         #[link(wasm_import_module = "spring:gfx")]
         unsafe extern "C" {
+            #[link_name = "shader-state"]
+            pub safe fn core_shader_state(p0: i32, p1: i32, p2: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:gfx")]
+        unsafe extern "C" {
             #[link_name = "slave-mini-map"]
             pub safe fn core_slave_mini_map(p0: i32) -> i32;
         }
@@ -15765,6 +15770,30 @@ pub mod gfx {
     }
 
     #[inline]
+    pub fn shader_state(shader_id: u32, wait: bool) -> Result<(bool, bool)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 8];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_shader_state(shader_id as i32, if wait { 1 } else { 0 }, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
+            if !super::__core_wire::finish(&wire, &mut cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (shader_id, wait);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
     pub fn slave_mini_map(value: bool) -> Result<()> {
         #[cfg(target_arch = "wasm32")]
         {
@@ -17718,6 +17747,11 @@ pub mod system_control {
     pub mod raw {
         #[link(wasm_import_module = "spring:system-control")]
         unsafe extern "C" {
+            #[link_name = "drop-current-callin"]
+            pub safe fn core_drop_current_callin(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:system-control")]
+        unsafe extern "C" {
             #[link_name = "garbage-collect-ctrl"]
             pub safe fn core_garbage_collect_ctrl(p0: i32, p1: i32, p2: i32, p3: i32, p4: f32, p5: f32, p6: f32, p7: f32) -> i64;
         }
@@ -17790,6 +17824,28 @@ pub mod system_control {
         unsafe extern "C" {
             #[link_name = "yield"]
             pub safe fn core_yield_(p0: i32) -> i64;
+        }
+    }
+
+    #[inline]
+    pub fn drop_current_callin(unused: u8) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_drop_current_callin(unused as i32) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
         }
     }
 
@@ -21069,6 +21125,11 @@ pub mod vfs {
         unsafe extern "C" {
             #[link_name = "read-file-as-string"]
             pub safe fn core_read_file_as_string(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:vfs")]
+        unsafe extern "C" {
+            #[link_name = "read-lua-table"]
+            pub safe fn core_read_lua_table(p0: i32, p1: i32) -> i32;
         }
         #[link(wasm_import_module = "spring:vfs")]
         unsafe extern "C" {
@@ -27291,6 +27352,26 @@ pub mod object_rendering {
     pub mod raw {
         #[link(wasm_import_module = "spring:object-rendering")]
         unsafe extern "C" {
+            #[link_name = "apply-template"]
+            pub safe fn core_apply_template(p0: i32, p1: i32, p2: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
+            #[link_name = "create-template"]
+            pub safe fn core_create_template(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
+            #[link_name = "delete-material"]
+            pub safe fn core_delete_material(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
+            #[link_name = "delete-template"]
+            pub safe fn core_delete_template(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
             #[link_name = "get-lod"]
             pub safe fn core_get_lod(p0: i32, p1: i32, p2: i32) -> i32;
         }
@@ -27316,6 +27397,11 @@ pub mod object_rendering {
         }
         #[link(wasm_import_module = "spring:object-rendering")]
         unsafe extern "C" {
+            #[link_name = "set-material-handle"]
+            pub safe fn core_set_material_handle(p0: i32, p1: i32, p2: i32, p3: i32, p4: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:object-rendering")]
+        unsafe extern "C" {
             #[link_name = "set-material-last-lod"]
             pub safe fn core_set_material_last_lod(p0: i32, p1: i32, p2: i32, p3: i32) -> i64;
         }
@@ -27323,6 +27409,90 @@ pub mod object_rendering {
         unsafe extern "C" {
             #[link_name = "set-piece-list"]
             pub safe fn core_set_piece_list(p0: i32, p1: i32, p2: i32, p3: i32, p4: i32) -> i64;
+        }
+    }
+
+    #[inline]
+    pub fn apply_template(object_type: i32, object_id: i32, template_id: i32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_apply_template(object_type, object_id, template_id) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (object_type, object_id, template_id);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn create_template(object_type: i32) -> Result<i32> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_create_template(object_type) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            Ok(packed as u32 as i32)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (object_type,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn delete_material(material_handle: u32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_delete_material(material_handle as i32) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (material_handle,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn delete_template(template_id: i32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_delete_template(template_id) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (template_id,);
+            Err(unreachable!())
         }
     }
 
@@ -27439,6 +27609,28 @@ pub mod object_rendering {
     }
 
     #[inline]
+    pub fn set_material_handle(object_type: i32, object_id: i32, lod_level: u32, material_type: i32, material_handle: u32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_set_material_handle(object_type, object_id, lod_level as i32, material_type, material_handle as i32) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (object_type, object_id, lod_level, material_type, material_handle);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
     pub fn set_material_last_lod(object_type: i32, object_id: i32, material_type: i32, lod_level: u32) -> Result<bool> {
         #[cfg(target_arch = "wasm32")]
         {
@@ -27478,6 +27670,63 @@ pub mod object_rendering {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (object_type, object_id, lod_level, piece, display_list);
+            Err(unreachable!())
+        }
+    }
+
+}
+
+pub mod loading {
+    use crate::{ApiError, ErrorCode, Result};
+
+    #[cfg(target_arch = "wasm32")]
+    pub mod raw {
+        #[link(wasm_import_module = "spring:loading")]
+        unsafe extern "C" {
+            #[link_name = "get-load-state"]
+            pub safe fn core_get_load_state(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:loading")]
+        unsafe extern "C" {
+            #[link_name = "request-world-draw"]
+            pub safe fn core_request_world_draw(p0: i32) -> i32;
+        }
+    }
+
+    #[inline]
+    pub fn get_load_state(unused: u8) -> Result<(u32, u32, u32, u64)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 24];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_get_load_state(unused as i32, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::u32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::u32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::u32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::u64(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
+            if !super::__core_wire::finish(&wire, &mut cursor, 8) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn request_world_draw(unused: u8) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_request_world_draw(unused as i32);
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
             Err(unreachable!())
         }
     }

@@ -6,9 +6,15 @@
 #include "UnitDef.h"
 #include "Unit.h"
 #include "UnitHandler.h"
+#include "IndexFlags.h"
+#include "UnitChangeLog.h"
+#include <limits>
 #include "UnitDefHandler.h"
 #include "UnitLoader.h"
 #include "UnitMemPool.h"
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "DenseUnitState.h"
+#endif
 #include "UnitToolTipMap.hpp"
 #include "UnitTypes/Building.h"
 #include "UnitTypes/ExtractorBuilding.h"
@@ -72,6 +78,9 @@
 #include "System/SpringMath.h"
 #include "System/creg/DefTypes.h"
 #include "System/creg/STL_List.h"
+#ifdef RECOIL_DENSE_UNIT_STATE
+#include "System/creg/ISerializer.h"
+#endif
 #include "System/Sound/ISoundChannels.h"
 #include "System/Sync/SyncedPrimitive.h"
 
@@ -86,7 +95,12 @@ GlobalUnitParams globalUnitParams;
 // Construction/Destruction
 //////////////////////////////////////////////////////////////////////
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+// its dense fields in the slot of the unitMemPool page it is built in (DenseUnitState.h)
+CUnit::CUnit(): CSolidObject(recoil::dense::UnitSlot(this))
+#else
 CUnit::CUnit(): CSolidObject()
+#endif
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(unitMemPool.alloced(this));
@@ -334,6 +348,9 @@ void CUnit::PostInit(const CUnit* builder)
 	ZoneScoped;
 	CWeaponLoader::LoadWeapons(this);
 	CWeaponLoader::InitWeapons(this);
+	// made after the creation mark (UnitHandler::AddUnit) and after callbacks a reader may
+	// have collected in (the script's creation): what they hold is a change
+	unitChangeLog.Mark(id, CUnitChangeLog::WeaponStates | CUnitChangeLog::WeaponTargets);
 
 	// does nothing for LUS, calls Create+SetMaxReloadTime for COB
 	script->Create();
@@ -360,11 +377,11 @@ void CUnit::PostInit(const CUnit* builder)
 			// always inherit our builder's movestate
 			// if none, set CUnit's default (maneuver)
 			if (builder != nullptr)
-				moveState = builder->moveState;
+				SetMoveState(builder->moveState);
 
 		} else {
 			// use our predefined movestate
-			moveState = unitDef->moveState;
+			SetMoveState(unitDef->moveState);
 		}
 
 		commandAI->GiveCommand(Command(CMD_MOVE_STATE, 0, moveState));
@@ -375,16 +392,16 @@ void CUnit::PostInit(const CUnit* builder)
 			// inherit our builder's firestate (if it is a factory)
 			// if no builder, CUnit's default (fire-at-will) is set
 			if (builder != nullptr && dynamic_cast<CFactoryCAI*>(builder->commandAI) != nullptr)
-				fireState = builder->fireState;
+				SetFireState(builder->fireState);
 
 		} else {
 			// use our predefined firestate
-			fireState = unitDef->fireState;
+			SetFireState(unitDef->fireState);
 		}
 
 		commandAI->GiveCommand(Command(CMD_FIRE_STATE, 0, fireState));
 	} else if (unitDef->fireState > FIRESTATE_NONE) {
-		fireState = unitDef->fireState;
+		SetFireState(unitDef->fireState);
 
 		/* In theory giving the unit a command (like above) could be nice
 		 * for consistency, but that would introduce a special case since
@@ -494,6 +511,7 @@ void CUnit::ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, i
 		return;
 
 	isDead = true;
+	unitChangeLog.Mark(id, CUnitChangeLog::Lifecycle);
 
 	// release attached units
 	ReleaseTransportees(attacker, selfDestruct, reclaimed);
@@ -687,7 +705,7 @@ void CUnit::Update()
 	ASSERT_SYNCED(pos);
 }
 
-unsigned int CUnit::UpdateState()
+unsigned int CUnit::UpdateState(CIndexFlags<MAX_UNITS>& heldReloads, std::size_t activeIndex)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const unsigned int prevState = physicalState;
@@ -707,10 +725,13 @@ unsigned int CUnit::UpdateState()
 	flankingBonusMobility += flankingBonusMobilityAdd;
 
 	if (IsStunned()) {
-		// paralyzed weapons shouldn't reload
-		for (CWeapon* w: weapons) {
-			++(w->reloadStatus);
-		}
+		// paralyzed weapons shouldn't reload; held at the last frame. A change of the reload
+		// frame as any, but marked by CUnitHandler::UpdateUnits after the parallel pass
+		bool held = false;
+		for (CWeapon* w: weapons)
+			held |= w->HoldReloadUnmarked();
+		if (held)
+			heldReloads.Set(activeIndex);
 
 		return eventBits;
 	}
@@ -1605,6 +1626,7 @@ bool CUnit::ChangeTeam(int newteam, ChangeType type)
 		paletteIndex = static_cast<uint16_t>(newteam);
 	allyteam = teamHandler.AllyTeam(newteam);
 	neutral = false;
+	unitChangeLog.Mark(id, CUnitChangeLog::Team);
 
 	unitHandler.ChangeUnitTeam(this, oldteam, newteam);
 
@@ -2486,6 +2508,23 @@ bool CUnit::GetNewCloakState(bool stunCheck) {
 }
 
 
+void CUnit::SetFireState(int state)
+{
+	if (fireState == state)
+		return;
+	fireState = state;
+	unitChangeLog.Mark(id, CUnitChangeLog::States);
+}
+
+void CUnit::SetMoveState(int state)
+{
+	if (moveState == state)
+		return;
+	moveState = state;
+	unitChangeLog.Mark(id, CUnitChangeLog::States);
+}
+
+
 void CUnit::SlowUpdateCloak(bool stunCheck)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -2501,6 +2540,8 @@ void CUnit::SlowUpdateCloak(bool stunCheck)
 	}
 
 	isCloaked = newCloak;
+	if (oldCloak != newCloak)
+		unitChangeLog.Mark(id, CUnitChangeLog::Cloak);
 }
 
 
@@ -2537,6 +2578,7 @@ bool CUnit::ScriptDecloak(const CSolidObject* object, const CWeapon* weapon)
 
 	// wantCloak = false;
 	isCloaked = false;
+	unitChangeLog.Mark(id, CUnitChangeLog::Cloak);
 
 	eventHandler.UnitDecloaked(this);
 	return true;
@@ -2546,7 +2588,7 @@ bool CUnit::ScriptDecloak(const CSolidObject* object, const CWeapon* weapon)
 /******************************************************************************/
 /******************************************************************************/
 
-bool CUnit::CanTransport(const CUnit* unit) const
+bool CUnit::TransportChecks(const CUnit* unit, bool askScripts) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (!unitDef->IsTransportUnit())
@@ -2554,7 +2596,7 @@ bool CUnit::CanTransport(const CUnit* unit) const
 	if (unit->GetTransporter() != nullptr)
 		return false;
 
-	if (!eventHandler.AllowUnitTransport(this, unit))
+	if (askScripts && !eventHandler.AllowUnitTransport(this, unit))
 		return false;
 
 	if (!unit->unitDef->transportByEnemy && !teamHandler.AlliedTeams(unit->team, team))
@@ -2988,7 +3030,12 @@ CR_REG_METADATA(CUnit, (
 
 	CR_MEMBER(activated),
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	CR_MEMBER_AS("isDead", ownIsDead.value),
+	CR_IGNORED_REFERENCES("isDead&", ownIsDead, 1),
+#else
 	CR_MEMBER(isDead),
+#endif
 	CR_MEMBER(fallSpeed),
 
 	CR_MEMBER(flankingBonusMode),
@@ -3044,8 +3091,20 @@ CR_REG_METADATA(CUnit, (
 
 //	CR_MEMBER(empDecline),
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	CR_SERIALIZER(SerializeDense),
+#endif
 	CR_POSTLOAD(PostLoad)
 ))
+
+#ifdef RECOIL_DENSE_UNIT_STATE
+void CUnit::SerializeDense(creg::ISerializer* s)
+{
+	// in its slot (the one it was built in again on load)
+	if (denseSlot >= 0)
+		s->Serialize(&isDead, sizeof(bool));
+}
+#endif
 
 CR_BIND(CUnit::TransportedUnit,)
 

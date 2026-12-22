@@ -11,6 +11,7 @@
 #include "Game/Game.h"
 #include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
+#include "Game/LoadScreen.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/LosHandler.h"
 #include "Sim/Misc/ModInfo.h"
@@ -116,7 +117,8 @@ IMPL_SIMPLE_QUERY(GetTidal, GameReady(), result->strength = (SimRenderBridge::Re
 
 static void NativeGetGameSetupInfo(const GetGameSetupInfoQuery* /*query*/, GetGameSetupInfoResult* result) {
 	bufferPos = 0;
-	if (gameSetup == nullptr) { result->error = &GAME_NOT_READY_ERROR; return; }
+	// the worker first: it replaces the pointer itself (CGameSetup::LoadReceivedScript)
+	if (CLoadScreen::GameSetupThreadRunning() || gameSetup == nullptr) { result->error = &GAME_NOT_READY_ERROR; return; }
 
 	result->error = nullptr;
 	result->info.startPosType = gameSetup->startPosType;
@@ -277,7 +279,7 @@ static void NativeGetMapOptions(const GetMapOptionsQuery* query, GetMapOptionsRe
 static void NativeGetModOption(const GetModOptionQuery* query, GetModOptionResult* result) {
 	bufferPos = 0;
 	// The start script is available to Intro before the game world exists.
-	if (!gameSetup) { result->error = &GAME_NOT_READY_ERROR; return; }
+	if (CLoadScreen::GameSetupThreadRunning() || !gameSetup) { result->error = &GAME_NOT_READY_ERROR; return; }
 	const auto& options = gameSetup->GetModOptions();
 	auto it = options.find(query->key);
 	result->error = nullptr;
@@ -291,7 +293,7 @@ static void NativeGetModOption(const GetModOptionQuery* query, GetModOptionResul
 
 static void NativeGetModOptions(const GetModOptionsQuery* query, GetModOptionsResult* result) {
 	bufferPos = 0;
-	if (!gameSetup) { result->error = &GAME_NOT_READY_ERROR; return; }
+	if (CLoadScreen::GameSetupThreadRunning() || !gameSetup) { result->error = &GAME_NOT_READY_ERROR; return; }
 	const auto& options = gameSetup->GetModOptions();
 
 	modOptionKeys.clear();

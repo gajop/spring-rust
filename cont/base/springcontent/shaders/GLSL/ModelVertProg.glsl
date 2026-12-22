@@ -8,6 +8,38 @@ varying vec3 cameraDir;
 varying float fogFactor;
 varying vec3 normalv;
 
+#ifdef MODEL_PIECE_BATCH
+	// ModelPieceBatch: the matrix and team color of each piece are attributes
+	attribute vec3 vertexPos;
+	attribute vec3 vertexNormal;
+	attribute vec4 vertexTexCoords;
+	attribute mat4 instanceMatrix;
+	attribute vec4 instanceColor;
+	varying vec4 teamColor;
+
+	#define MODEL_MATRIX  instanceMatrix
+	#define NORMAL_MATRIX GetNormalMatrix()
+	#define VERTEX_POS    vec4(vertexPos, 1.0)
+	#define VERTEX_NORMAL vertexNormal
+	#define VERTEX_UV     vertexTexCoords.st
+
+	// the inverse transpose, as gl_NormalMatrix: a projectile's axes need not be orthogonal
+	mat3 GetNormalMatrix()
+	{
+		vec3 x = instanceMatrix[0].xyz;
+		vec3 y = instanceMatrix[1].xyz;
+		vec3 z = instanceMatrix[2].xyz;
+		vec3 yz = cross(y, z);
+		return mat3(yz, cross(z, x), cross(x, y)) / dot(x, yz);
+	}
+#else
+	#define MODEL_MATRIX  gl_ModelViewMatrix
+	#define NORMAL_MATRIX gl_NormalMatrix
+	#define VERTEX_POS    gl_Vertex
+	#define VERTEX_NORMAL gl_Normal
+	#define VERTEX_UV     gl_MultiTexCoord0.st
+#endif
+
 #if (USE_SHADOWS == 1)
 	uniform mat4 shadowMatrix;
 	varying vec4 shadowVertexPos;
@@ -15,9 +47,9 @@ varying vec3 normalv;
 
 void main(void)
 {
-	normalv = gl_NormalMatrix * gl_Normal;
+	normalv = NORMAL_MATRIX * VERTEX_NORMAL;
 
-	gl_ClipVertex  = gl_ModelViewMatrix * gl_Vertex; // M (!)
+	gl_ClipVertex  = MODEL_MATRIX * VERTEX_POS; // M (!)
 	gl_Position    = gl_ProjectionMatrix * gl_ClipVertex;
 
 	vertexWorldPos = gl_ClipVertex;
@@ -31,7 +63,10 @@ void main(void)
 	shadowVertexPos.xy += vec2(0.5);
 #endif
 
-	gl_TexCoord[0].st = gl_MultiTexCoord0.st;
+	gl_TexCoord[0].st = VERTEX_UV;
+#ifdef MODEL_PIECE_BATCH
+	teamColor = instanceColor;
+#endif
 
 #if (DEFERRED_MODE == 0)
 	float fogCoord = length(cameraDir.xyz);

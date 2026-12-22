@@ -44,7 +44,13 @@ CR_REG_METADATA(CSolidObject,
 	CR_MEMBER(xsize),
 	CR_MEMBER(zsize),
  	CR_MEMBER(footprint),
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// the dense fields: an object's own storage under their names, a unit's slot by SerializeDense
+	CR_MEMBER_AS("heading", ownHeading.value),
+	CR_IGNORED_REFERENCES("heading&", ownAimPos, 1),
+#else
 	CR_MEMBER(heading),
+#endif
 
 	CR_MEMBER(physicalState),
 	CR_MEMBER(collidableState),
@@ -64,6 +70,16 @@ CR_REG_METADATA(CSolidObject,
 	CR_MEMBER(selectionVolume), // unsynced, could also be ignored
 	CR_MEMBER(hitModelPieces),
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	CR_MEMBER_AS("frontdir", ownFrontdir.value),
+	CR_MEMBER_AS("rightdir", ownRightdir.value),
+	CR_MEMBER_AS("updir", ownUpdir.value),
+	CR_MEMBER_AS("relMidPos", ownRelMidPos.value),
+	CR_MEMBER_AS("relAimPos", ownRelAimPos.value),
+	CR_MEMBER_AS("midPos", ownMidPos.value),
+	CR_MEMBER_AS("aimPos", ownAimPos.value),
+	CR_IGNORED_REFERENCES("frontdir&, rightdir&, updir&, relMidPos&, relAimPos&, midPos&, aimPos&", hitModelPieces, 7),
+#else
 	CR_MEMBER(frontdir),
 	CR_MEMBER(rightdir),
 	CR_MEMBER(updir),
@@ -72,6 +88,7 @@ CR_REG_METADATA(CSolidObject,
  	CR_MEMBER(relAimPos),
 	CR_MEMBER(midPos),
 	CR_MEMBER(aimPos),
+#endif
 	CR_MEMBER(mapPos),
 	CR_MEMBER(groundBlockPos),
 
@@ -83,6 +100,12 @@ CR_REG_METADATA(CSolidObject,
 	CR_MEMBER(buildFacing),
 	CR_MEMBER(modParams),
 
+#ifdef RECOIL_DENSE_UNIT_STATE
+	// not saved, as without the option; named so that creg's coverage test, which takes a
+	// gap smaller than the next member's alignment for padding, reports the same gaps
+	CR_IGNORED(objectUsable),
+	CR_SERIALIZER(SerializeDense),
+#endif
 	CR_POSTLOAD(PostLoad)
 ))
 
@@ -90,6 +113,28 @@ CR_REG_METADATA(CSolidObject,
 CSolidObject::CSolidObject()
 	: creationFrame { gs->frameNum }
 {}
+
+#ifdef RECOIL_DENSE_UNIT_STATE
+CSolidObject::CSolidObject(recoil::dense::Slot slot)
+	: CWorldObject(slot)
+	, creationFrame { gs->frameNum }
+{}
+
+void CSolidObject::SerializeDense(creg::ISerializer* s)
+{
+	// a unit's fields are in its slot (the one it was built in again on load)
+	if (denseSlot < 0)
+		return;
+	s->Serialize(&heading, sizeof(SyncedSshort));
+	s->Serialize(&frontdir, sizeof(SyncedFloat3));
+	s->Serialize(&rightdir, sizeof(SyncedFloat3));
+	s->Serialize(&updir, sizeof(SyncedFloat3));
+	s->Serialize(&relMidPos, sizeof(SyncedFloat3));
+	s->Serialize(&relAimPos, sizeof(SyncedFloat3));
+	s->Serialize(&midPos, sizeof(SyncedFloat3));
+	s->Serialize(&aimPos, sizeof(SyncedFloat3));
+}
+#endif
 
 void CSolidObject::PostLoad()
 {
@@ -516,6 +561,23 @@ void CSolidObject::ForcedSpin(const float3& newFrontDir, const float3& newRightD
 
 	SetHeadingFromDirection();
 	UpdateMidAndAimPos();
+}
+
+bool CSolidObject::ForcedSpinIfUsable(const float3& newFrontDir, const float3& newRightDir)
+{
+	// ForcedSpin's up axis, its length tested before anything is written (Normalize leaves
+	// a vector this short unscaled: a collapsed orientation)
+	float3 up = newRightDir.cross(newFrontDir);
+	if (!(up.SqLength() > float3::nrm_eps()))
+		return false;
+
+	frontdir = newFrontDir;
+	rightdir = newRightDir;
+	   updir = up.Normalize();
+
+	SetHeadingFromDirection();
+	UpdateMidAndAimPos();
+	return true;
 }
 
 

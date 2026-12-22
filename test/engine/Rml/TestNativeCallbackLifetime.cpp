@@ -85,6 +85,8 @@ std::unordered_set<Rml::Context*> pendingContexts;
 
 void SetMenuActive(bool);
 void SetCurrentContextOwner(void* owner, bool menuPhase);
+void* GetCurrentContextOwner();
+bool IsCurrentContextMenuPhase();
 void* GetContextOwner(const Rml::Context* context);
 bool IsMenuContext(const Rml::Context* context);
 void ResetTestContextState();
@@ -352,5 +354,113 @@ TEST_CASE("Native RmlUi pending contexts cannot be reclaimed by another owner")
 
 	Rml::Shutdown();
 	RmlGui::ResetPendingContextState();
+	RmlGui::ResetTestContextState();
+}
+
+namespace {
+
+struct OwnerSeen {
+	void* owner = nullptr;
+	bool menuPhase = false;
+	int calls = 0;
+};
+
+void RecordOwner(void* userData)
+{
+	auto* seen = static_cast<OwnerSeen*>(userData);
+	seen->owner = RmlGui::GetCurrentContextOwner();
+	seen->menuPhase = RmlGui::IsCurrentContextMenuPhase();
+	++seen->calls;
+}
+
+} // namespace
+
+TEST_CASE("Native RmlUi listeners run and are destroyed as the module that registered them")
+{
+	NullRenderInterface renderInterface;
+	Rml::SetSystemInterface(&silentSystemInterface);
+	Rml::SetRenderInterface(&renderInterface);
+	REQUIRE(Rml::Initialise());
+	RmlGui::ResetTestContextState();
+
+	int menuModule = 0;
+	RmlGui::SetCurrentContextOwner(&menuModule, true);
+	RmlCreateContextQuery createQuery{.name = "native-listener-owner"};
+	RmlCreateContextResult createResult{};
+	RMLUI_API.CreateContext(&createQuery, &createResult);
+	REQUIRE(createResult.success);
+	auto* context = reinterpret_cast<Rml::Context*>(static_cast<uintptr_t>(createResult.contextHandle));
+	auto* document = context->CreateDocument();
+	REQUIRE(document != nullptr);
+	document->SetInnerRML("<button id=owner-target>owner</button>");
+	document->Show();
+	context->Update();
+	Rml::Element* target = document->GetElementById("owner-target");
+	REQUIRE(target != nullptr);
+	RmlContextHandleQuery rootQuery{.contextHandle = createResult.contextHandle};
+	RmlContextGetElementResult rootResult{};
+	RMLUI_API.ContextGetRootElement(&rootQuery, &rootResult);
+	REQUIRE(rootResult.exists);
+	RmlElementGetByStringQuery targetQuery{.elementHandle = rootResult.elementHandle, .value = "owner-target"};
+	RmlElementGetElementResult targetResult{};
+	RMLUI_API.ElementGetElementById(&targetQuery, &targetResult);
+	REQUIRE(targetResult.exists);
+
+	// on the context (its root, which has no document) and on an element of a document
+	OwnerSeen onContext, onElement, contextDestroyed, elementDestroyed;
+	RmlContextEventListenerCallbackQuery contextQuery{
+		.contextHandle = createResult.contextHandle,
+		.event = "click",
+		.inCapturePhase = false,
+		.callback = RecordOwner,
+		.userData = &onContext,
+		.destroyCallback = nullptr,
+	};
+	RmlEventListenerCallbackResult contextResult{};
+	RMLUI_API.ContextAddEventListener(&contextQuery, &contextResult);
+	REQUIRE(contextResult.success);
+	RmlEventListenerCallbackQuery elementQuery{
+		.elementHandle = targetResult.elementHandle,
+		.event = "click",
+		.inCapturePhase = false,
+		.callback = RecordOwner,
+		.userData = &onElement,
+		.destroyCallback = nullptr,
+	};
+	RmlEventListenerCallbackResult elementResult{};
+	RMLUI_API.ElementAddEventListener(&elementQuery, &elementResult);
+	REQUIRE(elementResult.success);
+	// a second pair whose destruction is recorded
+	contextQuery.callback = NativeEventCallback;
+	contextQuery.userData = &contextDestroyed;
+	contextQuery.destroyCallback = RecordOwner;
+	RMLUI_API.ContextAddEventListener(&contextQuery, &contextResult);
+	REQUIRE(contextResult.success);
+	elementQuery.callback = NativeEventCallback;
+	elementQuery.userData = &elementDestroyed;
+	elementQuery.destroyCallback = RecordOwner;
+	RMLUI_API.ElementAddEventListener(&elementQuery, &elementResult);
+	REQUIRE(elementResult.success);
+
+	// the event comes from outside any module (the engine's input), and the cleanup too
+	RmlGui::SetCurrentContextOwner(nullptr, false);
+	target->DispatchEvent("click", Rml::Dictionary());
+	CHECK(onElement.calls == 1);
+	CHECK(onElement.owner == &menuModule);
+	CHECK(onElement.menuPhase);
+	CHECK(onContext.calls == 1);
+	CHECK(onContext.owner == &menuModule);
+	CHECK(onContext.menuPhase);
+	CHECK(RmlGui::GetCurrentContextOwner() == nullptr);
+
+	NativeRmlUi::ClearAllContexts(RemoveContextImmediately);
+	CHECK(contextDestroyed.calls == 1);
+	CHECK(contextDestroyed.owner == &menuModule);
+	CHECK(contextDestroyed.menuPhase);
+	CHECK(elementDestroyed.calls == 1);
+	CHECK(elementDestroyed.owner == &menuModule);
+	CHECK(elementDestroyed.menuPhase);
+
+	Rml::Shutdown();
 	RmlGui::ResetTestContextState();
 }

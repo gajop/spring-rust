@@ -37,6 +37,8 @@
 #include <RmlUi/Core/Types.h>
 #include <bitset>
 #include <cstdint>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 enum class ProgramId;
@@ -61,6 +63,9 @@ public:
 
 	// Returns true if the renderer was successfully constructed.
 	explicit operator bool() const;
+
+	// Whether distance-field text can be drawn; everything else works without its shader.
+	bool CanDrawDistanceFields() const;
 
 	// The viewport should be updated whenever the window size changes.
 	void SetViewport(int viewport_width, int viewport_height, int viewport_offset_x = 0, int viewport_offset_y = 0);
@@ -107,10 +112,18 @@ public:
 					  Rml::TextureHandle texture) override;
 	void ReleaseShader(Rml::CompiledShaderHandle effect_handle) override;
 
+	// The pointer in window pixels, for game shaders (`glsl` decorators and filters).
+	void SetPointer(int x, int y) { pointer = Rml::Vector2f(float(x), float(y)); }
+
 	// Can be passed to RenderGeometry() to enable texture rendering without changing the bound texture.
 	static constexpr Rml::TextureHandle TextureEnableWithoutBinding = Rml::TextureHandle(-1);
 	// Can be passed to RenderGeometry() to leave the bound texture and used program unchanged.
 	static constexpr Rml::TextureHandle TexturePostprocess = Rml::TextureHandle(-2);
+
+	// A single-channel signed distance field (128 at the edge, `spread` texels of distance on
+	// each side of it), filtered and mipmapped. Geometry drawn with it goes through the
+	// distance-field text program instead of the plain texture one (FontEngineDistanceField).
+	Rml::TextureHandle GenerateDistanceFieldTexture(Rml::Span<const Rml::byte> source_data, Rml::Vector2i source_dimensions, float spread);
 
 private:
 	Shader::IProgramObject* UseProgram(ProgramId program_id);
@@ -118,12 +131,21 @@ private:
 	void SubmitTransformUniform(Rml::Vector2f translation);
 
 	void BlitLayerToPostprocessPrimary(Rml::LayerHandle layer_handle);
+	void BlitLayerToPostprocessPrimary(Rml::LayerHandle layer_handle, Rml::Rectanglei region);
 	void RenderFilters(Rml::Span<const Rml::CompiledFilterHandle> filter_handles);
 
 	void SetScissor(Rml::Rectanglei region, bool vertically_flip = false);
 
 	void DrawFullscreenQuad();
 	void DrawFullscreenQuad(Rml::Vector2f uv_offset, Rml::Vector2f uv_scaling = Rml::Vector2f(1.f));
+
+	// A game's GLSL (`RmlUi_GameShaders.h`), compiled once per source text; null when it failed.
+	Shader::IProgramObject* GameProgram(const Rml::String& path, const Rml::String& source, bool filter);
+	std::unordered_map<std::string, Shader::IProgramObject*> game_programs;
+	int game_program_count = 0;
+	Rml::Vector2f pointer = {-1e6f, -1e6f};
+	// What the engine had bound to the second texture unit, from a frame's first game filter to its end.
+	int texture1_backup = -1;
 
 	void RenderBlur(float sigma, const Gfx::FramebufferData& source_destination, const Gfx::FramebufferData& temp, Rml::Rectanglei window_flipped);
 
@@ -142,6 +164,9 @@ private:
 	std::vector<Rml::Rectanglei> DamageRects() const;
 	static constexpr int DamageTile = 64;
 	std::vector<std::uint8_t> damage_tiles;
+
+	// Distance-field textures and their spread in texels (GenerateDistanceFieldTexture).
+	std::unordered_map<Rml::TextureHandle, float> distance_field_textures;
 	int damage_cols = 0, damage_rows = 0;
 	int damage_width = 0, damage_height = 0;
 	bool damage_enabled = true;
@@ -197,6 +222,8 @@ private:
 		const Gfx::FramebufferData& GetPostprocessSecondary() { return EnsureFramebufferPostprocess(1); }
 		const Gfx::FramebufferData& GetPostprocessTertiary() { return EnsureFramebufferPostprocess(2); }
 		const Gfx::FramebufferData& GetBlendMask() { return EnsureFramebufferPostprocess(3); }
+		// Made on first use: a game filter's blurred input uses it with the tertiary one.
+		const Gfx::FramebufferData& GetPostprocessScratch() { return EnsureFramebufferPostprocess(4); }
 
 		void SwapPostprocessPrimarySecondary();
 

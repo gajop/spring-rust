@@ -4,9 +4,12 @@ recoil_wasm_configure_wasmtime(RECOIL_WASMTIME_TARGET)
 set(sources_engine_WasmInterface
 	${CMAKE_CURRENT_SOURCE_DIR}/runtime/WasmEnvironment.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/jobs/WasmJobProgram.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/jobs/WasmJobThreads.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/jobs/WasmSyncedJobs.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreJobsBindings.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreColumnsBindings.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreColumnsCore.cpp
+	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreColumnsDirect.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/host/WasmCoreState.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/host/WasmCoreAbi.cpp
 	${CMAKE_CURRENT_SOURCE_DIR}/core/bindings/WasmCoreBindings.cpp

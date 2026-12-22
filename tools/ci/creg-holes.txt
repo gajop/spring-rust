@@ -1,0 +1,10 @@
+# testCreg's known missing-member lines (sizes normalised by dense_check_results.normalise),
+# from spring-headless --test-creg on x86-64 with RECOIL_DENSE_UNIT_STATE ON (the run in
+# testdata/creg-runtime-output.txt). Every run, OFF and ARM64 included, must report exactly
+# these: a new hole fails the job. Neither OFF nor ARM64 has a run on record against this file
+# yet; if a first run differs, review the difference before changing it.
+Missing member(s) in class CReadMap, before heightMapSyncedPtr, ~N byte(s)
+Missing member(s) in class CRepulseGfx, after color, ~N byte(s)
+Missing member(s) in class CRepulseGfx, real size N, creg size N
+Missing member(s) in class ShieldSegmentProjectile, after texCoors, ~N byte(s)
+Missing member(s) in class ShieldSegmentProjectile, real size N, creg size N

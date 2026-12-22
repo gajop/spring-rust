@@ -65,8 +65,8 @@
     },
     {
       "name": "gfx_generated.rs",
-      "sha256": "9e79e45f1190025e35afc7b57ee9ffc183709712b70196f5d217f647f549cedf",
-      "bytes": 179576
+      "sha256": "e4fcb9b7e3b89190ec1cba0566ae1f403dfc3f5978185863afaed222d7e6fe1a",
+      "bytes": 182148
     },
     {
       "name": "ground_decals_generated.rs",
@@ -87,6 +87,11 @@
       "name": "lights_generated.rs",
       "sha256": "39247b08bd826e7be48e35d6d38a71a8dfc959531d96c94cfaa260d308633dd1",
       "bytes": 4983
+    },
+    {
+      "name": "loading_generated.rs",
+      "sha256": "a8585b83158080af259bc88b39361d7a5005f5a046441509e84b239596da4911",
+      "bytes": 2862
     },
     {
       "name": "los_generated.rs",
@@ -125,8 +130,8 @@
     },
     {
       "name": "object_rendering_generated.rs",
-      "sha256": "b70f937454824d0b4cc266df57dbd0e76c084552256edcfb614cb8bfe7f51bb6",
-      "bytes": 10465
+      "sha256": "0c89ff402d6aa7064ba026f7c8486876c82a5bcff77188f45a3ad318bf7f9e3f",
+      "bytes": 14676
     },
     {
       "name": "path_finder_generated.rs",
@@ -145,8 +150,8 @@
     },
     {
       "name": "profiling_generated.rs",
-      "sha256": "29986d94c663c0b7f64198426c19d99048202134e558e5f098178c83284a7432",
-      "bytes": 9824
+      "sha256": "83576559c01995d69980a7898c3c7dd2af69e3a3c7e5ef704c3b9d5912062593",
+      "bytes": 10556
     },
     {
       "name": "projectile_control_generated.rs",
@@ -160,8 +165,8 @@
     },
     {
       "name": "rml_ui_generated.rs",
-      "sha256": "6a64222fdaf78b7e0036fddc3fe6e86fb62fb408736ca25fc8c9d7c0ea04b950",
-      "bytes": 145863
+      "sha256": "ffbb9ebfcea9973719048d53a320decef726db2b4a14193b0922ef63b8855b7f",
+      "bytes": 147276
     },
     {
       "name": "rules_params_generated.rs",
@@ -190,8 +195,8 @@
     },
     {
       "name": "system_control_generated.rs",
-      "sha256": "f466eacf9688e67b141ddc46c20b40303a9b553ed0536f649652622fc72c780e",
-      "bytes": 16880
+      "sha256": "20091b77b65b763aca308dd42ad0ad08284e96de0ed80d2777c59c7eb4e9f309",
+      "bytes": 18257
     },
     {
       "name": "team_control_generated.rs",
@@ -280,8 +285,8 @@
     },
     {
       "name": "vfs_generated.rs",
-      "sha256": "4d3eb1c9c63b6e2cc0aa2a159cb08154abb26b415d335c479e43bff95b666052",
-      "bytes": 58680
+      "sha256": "c60b53d31355a4ae9966b44462851f42c337119dd3e0c60a5dd155ce29c90916",
+      "bytes": 59998
     },
     {
       "name": "weapon_defs_generated.rs",

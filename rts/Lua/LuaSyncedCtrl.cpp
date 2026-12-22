@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <optional>
 #include <vector>
 #include <cctype>
 
@@ -60,6 +61,7 @@
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitDef.h"
 #include "Sim/Units/UnitHandler.h"
+#include "Sim/Units/UnitChangeLog.h"
 #include "Sim/Units/UnitDefHandler.h"
 #include "Sim/Units/UnitLoader.h"
 #include "Sim/Units/UnitToolTipMap.hpp"
@@ -1556,27 +1558,18 @@ void SetRulesParam(lua_State* L, const char* caller, int offset,
 	const int valIndex = offset + 2;
 	const int losIndex = offset + 3; // table
 
+	// every argument is read, and any Lua error raised, before `params` changes: a caller
+	// that marks the change after this returns (SetUnitRulesParam) has nothing to mark on an
+	// error, which skips it
 	const std::string& key = luaL_checkstring(L, index);
 
-	LuaRulesParams::Param& param = params[key];
-
-	// set the value of the parameter
-	if (lua_israwnumber(L, valIndex)) {
-		param.value.emplace <float> (lua_tofloat(L, valIndex));
-	} else if (lua_israwboolean(L, valIndex)) {
-		param.value.emplace <bool> (lua_toboolean(L, valIndex));
-	} else if (lua_isstring(L, valIndex)) {
-		param.value.emplace <std::string> (lua_tostring(L, valIndex));
-	} else if (lua_isnoneornil(L, valIndex)) {
-		params.erase(key);
-		return; //no need to set los if param was erased
-	} else {
-		params.erase(key);
+	const bool erase = lua_isnoneornil(L, valIndex);
+	if (!erase && !lua_israwnumber(L, valIndex) && !lua_israwboolean(L, valIndex) && !lua_isstring(L, valIndex))
 		luaL_error(L, "Incorrect arguments to %s()", caller);
-	}
 
-	// set the los checking of the parameter
-	if (lua_istable(L, losIndex)) {
+	// the los checking of the parameter: a mask from a table, a number, or (none) kept
+	std::optional<int> los;
+	if (!erase && lua_istable(L, losIndex)) {
 		int losMask = LuaRulesParams::RULESPARAMLOS_PRIVATE;
 
 		for (lua_pushnil(L); lua_next(L, losIndex) != 0; lua_pop(L, 1)) {
@@ -1599,10 +1592,29 @@ void SetRulesParam(lua_State* L, const char* caller, int offset,
 			}
 		}
 
-		param.los = losMask;
-	} else {
-		param.los = luaL_optint(L, losIndex, param.los);
+		los = losMask;
+	} else if (!erase && !lua_isnoneornil(L, losIndex)) {
+		los = luaL_checkint(L, losIndex);
 	}
+
+	if (erase) {
+		params.erase(key);
+		return; //no need to set los if param was erased
+	}
+
+	LuaRulesParams::Param& param = params[key];
+
+	// set the value of the parameter
+	if (lua_israwnumber(L, valIndex)) {
+		param.value.emplace <float> (lua_tofloat(L, valIndex));
+	} else if (lua_israwboolean(L, valIndex)) {
+		param.value.emplace <bool> (lua_toboolean(L, valIndex));
+	} else {
+		param.value.emplace <std::string> (lua_tostring(L, valIndex));
+	}
+
+	if (los.has_value())
+		param.los = *los;
 }
 
 
@@ -1678,6 +1690,7 @@ int LuaSyncedCtrl::SetUnitRulesParam(lua_State* L)
 		return 0;
 
 	SetRulesParam(L, __func__, 1, unit->modParams);
+	unitChangeLog.Mark(unit->id, CUnitChangeLog::RulesParams);
 	return 0;
 }
 
@@ -2481,14 +2494,20 @@ static bool SetSingleUnitWeaponState(lua_State* L, CWeapon* weapon, int index)
 	switch (hashString(lua_tolstring(L, index, nullptr))) {
 		case hashString("reloadState"):
 		case hashString("reloadFrame"): {
-			weapon->reloadStatus = lua_toint(L, index + 1);
+			weapon->SetReloadStatus(lua_toint(L, index + 1));
 		} break;
 
 		case hashString("reloadTime"): {
-			weapon->reloadTime = std::max(1, (int) (lua_tofloat(L, index + 1) * GAME_SPEED));
+			// seconds as frames; a time an int of frames cannot hold is ignored
+			int frames;
+			if (CWeapon::ReloadTimeFrom(lua_tofloat(L, index + 1), frames))
+				weapon->reloadTime = frames;
 		} break;
 		case hashString("reaimTime"): {
-			weapon->reaimTime = std::max(1, lua_toint(L, index + 1));
+			// frames; a number an int cannot hold is ignored (the native setter's helper)
+			int frames;
+			if (CWeapon::ReloadFrameFrom(lua_tofloat(L, index + 1), frames))
+				weapon->reaimTime = std::max(1, frames);
 		} break;
 
 		case hashString("accuracy"): {
@@ -2531,12 +2550,15 @@ static bool SetSingleUnitWeaponState(lua_State* L, CWeapon* weapon, int index)
 		} break;
 
 		case hashString("aimReady"): {
-			weapon->angleGood = (lua_tofloat(L, index + 1) != 0.0f);
+			weapon->SetAngleGood(lua_tofloat(L, index + 1) != 0.0f);
 		} break;
 
 		case hashString("forceAim"): {
-			// move into the past by default s.t. Weapon::CallAimingScript runs the callin next Update
-			weapon->lastAimedFrame -= luaL_optint(L, index + 1, weapon->reaimTime);
+			// move into the past by default s.t. Weapon::CallAimingScript runs the callin next Update;
+			// a number an int cannot hold is ignored
+			int frames = weapon->reaimTime;
+			if (lua_isnoneornil(L, index + 1) || CWeapon::ReloadFrameFrom(lua_tofloat(L, index + 1), frames))
+				weapon->ForceAim(frames);
 		} break;
 
 		case hashString("avoidFlags"): {

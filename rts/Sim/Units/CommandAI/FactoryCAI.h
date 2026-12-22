@@ -26,8 +26,8 @@ public:
 
 	void GiveCommandReal(const Command& c, bool fromSynced = true);
 
-	void InsertBuildCommand(CCommandQueue::iterator& it, const Command& c);
-	bool RemoveBuildCommand(CCommandQueue::iterator& it);
+	void InsertBuildCommand(CCommandQueue::const_iterator& it, const Command& c);
+	bool RemoveBuildCommand(CCommandQueue::const_iterator& it);
 
 	void DecreaseQueueCount(const Command& c, int& buildOption);
 	void FactoryFinishBuild(const Command& command);

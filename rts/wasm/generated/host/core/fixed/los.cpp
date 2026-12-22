@@ -46,6 +46,8 @@ wasm_trap_t* Core_los_get_position_los_state(void* environment, wasmtime_caller_
         return Trap("GetPositionLosState generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetPositionLosState");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 4u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -111,6 +113,8 @@ wasm_trap_t* Core_los_get_radar_error_params(void* environment, wasmtime_caller_
         return Trap("GetRadarErrorParams generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetRadarErrorParams");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -160,6 +164,8 @@ wasm_trap_t* Core_los_is_pos_in_air_los(void* environment, wasmtime_caller_t* ca
         return Trap("IsPosInAirLos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsPosInAirLos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -205,6 +211,8 @@ wasm_trap_t* Core_los_is_pos_in_los(void* environment, wasmtime_caller_t* caller
         return Trap("IsPosInLos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsPosInLos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -250,6 +258,8 @@ wasm_trap_t* Core_los_is_pos_in_radar(void* environment, wasmtime_caller_t* call
         return Trap("IsPosInRadar generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsPosInRadar");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -295,6 +305,8 @@ wasm_trap_t* Core_los_is_unit_in_air_los(void* environment, wasmtime_caller_t* c
         return Trap("IsUnitInAirLos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsUnitInAirLos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -322,6 +334,8 @@ wasm_trap_t* Core_los_is_unit_in_jammer(void* environment, wasmtime_caller_t* ca
         return Trap("IsUnitInJammer generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsUnitInJammer");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -349,6 +363,8 @@ wasm_trap_t* Core_los_is_unit_in_los(void* environment, wasmtime_caller_t* calle
         return Trap("IsUnitInLos generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsUnitInLos");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);
@@ -376,6 +392,8 @@ wasm_trap_t* Core_los_is_unit_in_radar(void* environment, wasmtime_caller_t* cal
         return Trap("IsUnitInRadar generated Core ABI signature mismatch");
 
     std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("IsUnitInRadar");
+    spring::frame_stage::nextHost = hostId;
     ImportGuard guard(state, 3u, budgetError);
     if (!guard.Ok())
         return Trap(budgetError);

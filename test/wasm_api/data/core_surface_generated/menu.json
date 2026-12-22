@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 595,
+  "callout_count": 599,
   "callouts": [
     {
       "class": "fixed",
@@ -1543,12 +1543,6 @@
       "function": "DrawElementsVAO",
       "module": "gfx",
       "signature": "i32,i32,i32,i32,i32,i32,i32->i32"
-    },
-    {
-      "class": "handwritten-reviewed",
-      "function": "DrawFuncAtUnit",
-      "module": "gfx",
-      "signature": "i32,i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -2601,10 +2595,22 @@
       "signature": "i32,i32,i32,i32->i32"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "AnswerWeaponTargets",
+      "module": "system_control",
+      "signature": "i32->i64"
+    },
+    {
       "class": "handwritten-reviewed",
       "function": "CallAsTeam",
       "module": "system_control",
       "signature": "i32,i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "DropCurrentCallin",
+      "module": "system_control",
+      "signature": "i32->i64"
     },
     {
       "class": "variable-output-caller-owned",
@@ -2657,6 +2663,12 @@
     {
       "class": "handwritten-reviewed",
       "function": "GetLuaMemUsage",
+      "module": "profiling",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "GetProfilerRecordCalls",
       "module": "profiling",
       "signature": "i32,i32->i32"
     },
@@ -3724,6 +3736,12 @@
     },
     {
       "class": "variable-input-borrowed-mixed-fixed",
+      "function": "LoadFontFaceWithOptions",
+      "module": "rml_ui",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed-mixed-fixed",
       "function": "RegiserEventType",
       "module": "rml_ui",
       "signature": "i32->i64"
@@ -4059,6 +4077,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "ReadLuaTable",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "fixed",
       "function": "ScanAllDirs",
       "module": "vfs",
@@ -4139,5 +4163,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 645
+  "surface_count": 649
 }
