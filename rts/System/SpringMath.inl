@@ -88,6 +88,8 @@ inline short int GetHeadingFromVector(const float dx, const float dz)
 	// below would cause it to wrap around from -32768
 	// to 0 (which means due-south), so add 1
 	ih += (ih == -SPRING_MAX_HEADING);
+	// due-north from the other side: +32768 would become due-south just the same
+	ih -= (ih ==  SPRING_MAX_HEADING);
 	ih %= SPRING_MAX_HEADING;
 	return (short int) ih;
 }
