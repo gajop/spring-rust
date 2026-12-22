@@ -48,6 +48,9 @@ public:
 		return std::exchange(updated, false);
 	}
 	void SetUpdated() { updated = true; }
+
+	/// takes over everything of \p other that can be set at runtime, except its texture
+	void CopySettings(const ISky& other);
 public:
 	static void SetSky();
 	static void SetSkyLuaTexture(const MapTextureData& td);

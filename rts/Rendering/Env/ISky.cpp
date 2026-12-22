@@ -98,19 +98,39 @@ void ISky::SetSkyLuaTexture(const MapTextureData& td)
 	 * sky to one of the other classes (CModernSky, etc) via Lua. */
 
 	if (td.id != 0u && dynamic_cast<CSkyBox*>(sky.get()) == nullptr) {
+		const bool drawFog = globalRendering->drawFog;
 		auto luaSky = std::make_unique<CSkyBox>(td.id, td.size.x, td.size.y);
 
 		if (luaSky->IsValid()) {
+			// a new sky starts from the map's settings; keep what has been set since
+			luaSky->CopySettings(*sky);
+			globalRendering->drawFog = (luaSky->fogStart <= 0.99f);
 			sky = std::move(luaSky);
 			return;
 		}
 
+		globalRendering->drawFog = drawFog;
 		LOG_L(L_WARNING, "[ISky::%s] failed to create SkyBox from Lua texture (%u), keeping current sky", __func__, td.id);
 		return;
 	}
 
 	/* FIXME: td.id == 0 reaches here. Untested in recent times */
 	sky->SetLuaTexture(td);
+}
+
+void ISky::CopySettings(const ISky& other)
+{
+	skyColor = other.skyColor;
+	sunColor = other.sunColor;
+	cloudColor = other.cloudColor;
+	fogColor = other.fogColor;
+	fogStart = other.fogStart;
+	fogEnd = other.fogEnd;
+	cloudDensity = other.cloudDensity;
+	skyAxisAngle = other.skyAxisAngle;
+	wireFrameMode = other.wireFrameMode;
+	*skyLight = *other.skyLight;
+	updated = true;
 }
 
 void ISky::SetSkyAxisAngle(const float4& skyAxisAngleRaw)

@@ -131,25 +131,36 @@ void CInfoConsole::Draw()
 void CInfoConsole::Update()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	std::lock_guard<decltype(infoConsoleMutex)> scoped_lock(infoConsoleMutex);
 
-	// pop old messages after timeout
-	while (infoLines.size() > 0 && infoLines.front().timeout <= spring_gettime())
-		infoLines.pop_front();
+	{
+		std::lock_guard<decltype(infoConsoleMutex)> scoped_lock(infoConsoleMutex);
 
-	if (smallFont == nullptr)
-		return;
+		// pop old messages after timeout
+		while (infoLines.size() > 0 && infoLines.front().timeout <= spring_gettime())
+			infoLines.pop_front();
 
-	for (const auto& til : tmpInfoLines) {
+		if (smallFont == nullptr)
+			return;
+
+		wrapInfoLines.clear();
+		std::swap(wrapInfoLines, tmpInfoLines);
+	}
+
+	// Wrap without the mutex: a glyph the font has not loaded yet allocates a bitmap, which takes
+	// the bitmap pool's mutex, and CBitmap::Save logs (and so takes ours) while it holds that one.
+	std::vector<InfoLine> wrapped;
+	for (const auto& til : wrapInfoLines) {
 		if (til.timeout <= spring_gettime())
 			continue;
 
 		const std::string wrappedText = smallFont->Wrap(til.text, fontSize, (width * globalRendering->viewSizeX) - (2 * IC_BORDER));
 		const auto& newLines = smallFont->SplitIntoLines(toustring(wrappedText));
 		for (const auto& nl : newLines)
-			infoLines.emplace_back(nl, til.timeout);
+			wrapped.emplace_back(nl, til.timeout);
 	}
-	tmpInfoLines.clear();
+
+	std::lock_guard<decltype(infoConsoleMutex)> scoped_lock(infoConsoleMutex);
+	infoLines.insert(infoLines.end(), wrapped.begin(), wrapped.end());
 
 	if (infoLines.empty())
 		return;
