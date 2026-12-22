@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1474
+- callouts: 1476
 
 ## Modules
 
@@ -11,7 +11,7 @@
 | `units_query` | 21 |
 | `units_info` | 57 |
 | `units_weapons` | 11 |
-| `units_commands` | 20 |
+| `units_commands` | 21 |
 | `units_pieces` | 21 |
 | `teams` | 19 |
 | `features` | 38 |
@@ -52,7 +52,7 @@
 | `vfs` | 61 |
 | `unsynced_read` | 20 |
 | `team_control` | 15 |
-| `unit_control` | 92 |
+| `unit_control` | 93 |
 | `feature_control` | 32 |
 | `terrain_control` | 25 |
 | `projectile_control` | 18 |
@@ -187,6 +187,7 @@
 | `GetUnitCommandCount` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GetUnitCommands` | i32,i32,i32->i32 | x | x | x | x | x | synced-visible | handwritten-reviewed |
 | `GetUnitCurrentCommand` | i32,i32,i32->i32 | x | x | x | x | x | synced-visible | dynamic-output-caller-owned |
+| `GetUnitNextCommandTag` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `GiveOrder` | i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | handwritten-reviewed |
 | `GiveOrderArrayToUnit` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
 | `GiveOrderArrayToUnitArray` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
@@ -1561,6 +1562,7 @@
 | `SetUnitBuildeeRadius` | i32,f32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetUnitCloak` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetUnitCollisionVolumeData` | i32,i32,i32,i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
+| `SetUnitCommandTags` | i32,i32,i32->i64 | x |  | x |  |  | synced-visible | variable-input-borrowed |
 | `SetUnitCosts` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetUnitCrashing` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `SetUnitDirection` | i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
