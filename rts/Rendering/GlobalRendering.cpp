@@ -7,6 +7,7 @@
 #include <SDL.h>
 
 #include "GlobalRendering.h"
+#include "BootScreen.h"
 
 #include "Rendering/RenderProfile.h"
 #include "NativeInterface/GfxLifecycle.h"
@@ -467,11 +468,10 @@ SDL_Window* CGlobalRendering::CreateSDLWindow(const char* title) const
 
 	if (newWindow == nullptr) {
 		auto buf = fmt::sprintf("[GR::%s] could not create SDL-window\n", __func__);
+		BootScreen::Kill(); // or it would cover the message
 		handleerror(nullptr, buf.c_str(), "ERROR", MBF_OK | MBF_EXCL);
 		return nullptr;
 	}
-
-	UpdateWindowBorders(newWindow);
 
 	return newWindow;
 }
@@ -534,13 +534,10 @@ SDL_GLContext CGlobalRendering::CreateGLContext(const int2& minCtx)
 
 bool CGlobalRendering::CreateWindowAndContext(const char* title)
 {
+	// SDL asks the display server so much as it starts that the picture would wait behind it.
+	BootScreen::WaitForPicture();
 	if (SDL_Init(SDL_INIT_VIDEO) == -1) {
 		LOG_L(L_FATAL, "[GR::%s] error \"%s\" initializing SDL", __func__, SDL_GetError());
-		return false;
-	}
-
-	if (!CheckAvailableVideoModes()) {
-		handleerror(nullptr, "desktop color-depth should be at least 24 bits per pixel, aborting", "ERROR", MBF_OK | MBF_EXCL);
 		return false;
 	}
 
@@ -587,9 +584,17 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 	if ((sdlWindow = CreateSDLWindow(title)) == nullptr)
 		return false;
 
+	BootScreen::Attach(sdlWindow);
+
+	if (!CheckAvailableVideoModes()) {
+		handleerror(nullptr, "desktop color-depth should be at least 24 bits per pixel, aborting", "ERROR", MBF_OK | MBF_EXCL);
+		return false;
+	}
+
 	if (configHandler->GetInt("MinimizeOnFocusLoss") == 0)
 		SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
+	UpdateWindowBorders(sdlWindow);
 	SetWindowAttributes(sdlWindow);
 
 #if !defined(HEADLESS)
@@ -637,6 +642,7 @@ void CGlobalRendering::MakeCurrentContext(bool clear) const {
 
 
 void CGlobalRendering::DestroyWindowAndContext() {
+	BootScreen::Kill();
 	if (!sdlWindow)
 		return;
 
@@ -754,6 +760,13 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 		if (clearErrors || glDebugErrors)
 			glClearErrors("GR", __func__, glDebugErrors);
 
+		if (BootScreen::Active()) {
+			if (!allowSwapBuffers)
+				return;
+			// the first frame worth showing
+			BootScreen::Finish();
+		}
+
 		if (!allowSwapBuffers && !forceSwapBuffers)
 			return;
 
@@ -777,6 +790,7 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 		if (DrawClockTrace::Stamp())
 			StampDrawFrame(sdlWindow, drawFrame);
 
+		BootScreen::Retire();
 		SDL_GL_SwapWindow(sdlWindow);
 		#if !defined(HEADLESS)
 		if (offscreenSurface < 0) {

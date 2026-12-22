@@ -31,6 +31,7 @@
 
 #include "aGui/Gui.h"
 
+#include "Rendering/BootScreen.h"
 #include "Rendering/Fonts/glFont.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -237,6 +238,12 @@ bool CPreGame::Draw()
 		globalRendering->drawFrame = std::max(1U, globalRendering->drawFrame + 1);
 		luaMenuController->FrameWhileGameLoads();
 		return true;
+	}
+
+	// A local game connects at once: the boot screen stays until its loading screen is drawn.
+	if (BootScreen::Active() && clientSetup->isHost) {
+		spring_sleep(spring_msecs(2)); // no frame, so no vsync holds the main loop back
+		return false;
 	}
 
 	ClearScreen();
