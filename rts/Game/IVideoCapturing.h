@@ -20,7 +20,13 @@ public:
 
 	virtual void RenderFrame() = 0;
 
-	void SetAllowRecord(bool enable) { allowRecord.store(enable, std::memory_order_relaxed); }
+	void SetAllowRecord(bool enable)
+	{
+		if (!allowRecord.exchange(enable, std::memory_order_relaxed) && enable)
+			recordStarts++;
+	}
+	/// Times recording was allowed anew: tells a recording stopped and started between two draws.
+	unsigned int RecordStarts() const { return recordStarts; }
 
 	void SetLastFrameTime(float time) { lastFrameTime = time; }
 	void SetTimeOffset(float offset) { timeOffset = offset; }
@@ -51,6 +57,7 @@ protected:
 	// (can also be) set by Lua; regulates framerate and timing interpolation
 	std::atomic<bool> allowRecord{false};
 	// internal state
+	unsigned int recordStarts = 0;
 	bool capturing = false;
 
 	float lastFrameTime = 0.0f;

@@ -651,6 +651,15 @@ endif()
 	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 
 ################################################################################
+### Recording's draws of one simulation frame
+	set(test_name VideoSubframes)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Game/testVideoSubframes.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
 ### ThreadPool
 	set(test_name ThreadPool)
 	set(test_src
