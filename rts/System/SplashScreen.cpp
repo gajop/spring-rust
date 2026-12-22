@@ -5,6 +5,7 @@
 #include <SDL.h>
 
 #include "SplashScreen.hpp"
+#include "Rendering/BootScreen.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GL/RenderBuffers.h"
@@ -21,6 +22,15 @@ void ShowSplashScreen(
 	const std::string& springVersionStr,
 	const std::function<bool()>& testDoneFunc
 ) {
+	if (BootScreen::Active()) {
+		while (!testDoneFunc()) {
+			SDL_PumpEvents();
+			Watchdog::ClearTimer(WDT_MAIN);
+			spring_sleep(spring_msecs(2));
+		}
+		return;
+	}
+
 	CBitmap bmp;
 
 	VA_TYPE_2DT quadElems[] = {

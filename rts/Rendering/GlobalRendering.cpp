@@ -7,6 +7,7 @@
 #include <SDL.h>
 
 #include "GlobalRendering.h"
+#include "BootScreen.h"
 
 #include "Rendering/RenderProfile.h"
 #include "NativeInterface/GfxLifecycle.h"
@@ -471,8 +472,6 @@ SDL_Window* CGlobalRendering::CreateSDLWindow(const char* title) const
 		return nullptr;
 	}
 
-	UpdateWindowBorders(newWindow);
-
 	return newWindow;
 }
 
@@ -534,13 +533,10 @@ SDL_GLContext CGlobalRendering::CreateGLContext(const int2& minCtx)
 
 bool CGlobalRendering::CreateWindowAndContext(const char* title)
 {
+	// SDL asks the display server so much as it starts that the picture would wait behind it.
+	BootScreen::WaitForPicture();
 	if (SDL_Init(SDL_INIT_VIDEO) == -1) {
 		LOG_L(L_FATAL, "[GR::%s] error \"%s\" initializing SDL", __func__, SDL_GetError());
-		return false;
-	}
-
-	if (!CheckAvailableVideoModes()) {
-		handleerror(nullptr, "desktop color-depth should be at least 24 bits per pixel, aborting", "ERROR", MBF_OK | MBF_EXCL);
 		return false;
 	}
 
@@ -587,9 +583,17 @@ bool CGlobalRendering::CreateWindowAndContext(const char* title)
 	if ((sdlWindow = CreateSDLWindow(title)) == nullptr)
 		return false;
 
+	BootScreen::Attach(sdlWindow);
+
+	if (!CheckAvailableVideoModes()) {
+		handleerror(nullptr, "desktop color-depth should be at least 24 bits per pixel, aborting", "ERROR", MBF_OK | MBF_EXCL);
+		return false;
+	}
+
 	if (configHandler->GetInt("MinimizeOnFocusLoss") == 0)
 		SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");
 
+	UpdateWindowBorders(sdlWindow);
 	SetWindowAttributes(sdlWindow);
 
 #if !defined(HEADLESS)
@@ -653,6 +657,7 @@ void CGlobalRendering::DestroyWindowAndContext() {
 	#endif
 	swapFenceNext = 0;
 	offscreenSurface = -1;
+	BootScreen::Kill();
 	SDL_GL_MakeCurrent(sdlWindow, nullptr);
 	SDL_DestroyWindow(sdlWindow);
 
@@ -753,6 +758,14 @@ void CGlobalRendering::SwapBuffers(bool allowSwapBuffers, bool clearErrors)
 		// silently or verbosely clear queue at the end of every frame
 		if (clearErrors || glDebugErrors)
 			glClearErrors("GR", __func__, glDebugErrors);
+
+		if (BootScreen::Active()) {
+			// The first frame worth showing ends the boot screen. What was drawn under its window is
+			// lost: the next frame is the first one shown.
+			if (allowSwapBuffers)
+				BootScreen::Finish();
+			return;
+		}
 
 		if (!allowSwapBuffers && !forceSwapBuffers)
 			return;

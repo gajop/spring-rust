@@ -31,6 +31,7 @@
 
 #include "aGui/Gui.h"
 
+#include "Rendering/BootScreen.h"
 #include "Rendering/Fonts/glFont.h"
 #include "Rendering/GlobalRendering.h"
 #include "Sim/Misc/GlobalSynced.h"
@@ -238,6 +239,10 @@ bool CPreGame::Draw()
 		luaMenuController->FrameWhileGameLoads();
 		return true;
 	}
+
+	// A local game connects at once: the boot screen stays until its loading screen is drawn.
+	if (BootScreen::Active() && clientSetup->isHost)
+		return false;
 
 	ClearScreen();
 

@@ -25,6 +25,7 @@
 #endif
 
 
+#include "Rendering/BootScreen.h"
 #include "Rendering/GL/myGL.h"
 #include "System/SpringApp.h"
 #include "System/SimRenderBridge.h"
@@ -230,6 +231,8 @@ SpringApp::SpringApp(int argc, char** argv)
 	// as our clock anymore)
 	spring_time::setstarttime(spring_time::gettime(true));
 
+	BootScreen::Start();
+
 	// gu does not exist yet, pre-seed for ShowSplashScreen
 	guRNG.Seed(CGlobalUnsyncedRNG::rng_val_type(&argc));
 	// ditto for unsynced Lua states (which do not use guRNG)
@@ -276,6 +279,7 @@ bool SpringApp::Init()
 
 	// Create Window
 	if (!InitWindow(("Recoil " + SpringVersion::GetFull()).c_str())) {
+		BootScreen::Kill();
 		SDL_Quit();
 		return false;
 	}
@@ -794,6 +798,19 @@ static void EndClientDemo()
 void SpringApp::Reload(const std::string script)
 {
 	LOG("[SpringApp::%s][1]", __func__);
+
+	// Into a match hosted here: a moving picture until its loading screen is drawn. Behind the
+	// menu, the menu stays in front instead.
+	if (!script.empty() && BootScreen::Available()) {
+		ClientSetup next;
+		try {
+			next.LoadFromStartScript(script);
+			if (next.isHost && !next.behindMenu)
+				BootScreen::Show();
+		} catch (const content_error&) {
+			// RunScript reports it
+		}
+	}
 
 	// a game still being set up uses the thread pool, the connection and the archives
 	if (pregame != nullptr)
