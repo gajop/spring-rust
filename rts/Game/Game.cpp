@@ -2098,9 +2098,13 @@ bool CGame::Draw() {
 	// Bind per-drawFrame UBO
 	UniformConstants::GetInstance().Bind();
 
-	// Under the loading screen the world is drawn only when a module asks for it this frame (its
-	// warm-up draws, RequestWorldDraw); the other loading frames draw the loading screen alone.
-	const bool drawWorld = loadingScreen == nullptr || loading::GetPhase() == loading::Phase::Started ||
+	// While the game prepares, the world is drawn only when a module asks for it this frame (its
+	// warm-up draws, RequestWorldDraw): under the loading screen, which the other loading frames
+	// draw alone, and behind the menu, whose documents are all the screen shows until the game
+	// starts. A world drawn before the modules' warm-up would build their programs at that
+	// draw instead of the ones they asked for ahead.
+	const bool onRequest = loadingScreen != nullptr || CLuaMenuController::GameBehindMenu();
+	const bool drawWorld = !onRequest || loading::GetPhase() == loading::Phase::Started ||
 		loading::TakeWorldDrawRequest();
 
 	if (drawWorld) {
