@@ -98,9 +98,25 @@ void ISky::SetSkyLuaTexture(const MapTextureData& td)
 	 * sky to one of the other classes (CModernSky, etc) via Lua. */
 
 	if (td.id != 0u && dynamic_cast<CSkyBox*>(sky.get()) == nullptr) {
+		const bool drawFog = globalRendering->drawFog; // a new sky sets it from the map's fog
 		auto luaSky = std::make_unique<CSkyBox>(td.id, td.size.x, td.size.y);
 
 		if (luaSky->IsValid()) {
+			// Only the texture changes: the atmosphere and the sun set since the map loaded
+			// stay as they are, not back at the map's own.
+			ISky& next = *luaSky;
+			next.skyColor = sky->skyColor;
+			next.sunColor = sky->sunColor;
+			next.cloudColor = sky->cloudColor;
+			next.fogColor = sky->fogColor;
+			next.fogStart = sky->fogStart;
+			next.fogEnd = sky->fogEnd;
+			next.cloudDensity = sky->cloudDensity;
+			next.skyAxisAngle = sky->skyAxisAngle;
+			next.wireFrameMode = sky->wireFrameMode;
+			next.skyLight->SetLightDir(sky->skyLight->GetLightDir());
+			globalRendering->drawFog = drawFog;
+
 			sky = std::move(luaSky);
 			return;
 		}
