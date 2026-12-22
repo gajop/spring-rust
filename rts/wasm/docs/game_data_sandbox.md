@@ -42,7 +42,7 @@ Tests: `test/engine/System/FileSystem/TestGameDataFiles.cpp` (`GameData*` cases,
 | Lowercase only, so a case-insensitive disk sees the same rules and `CON` is not a second spelling | the table's case rows |
 | A component is at most 64 bytes, a path at most 200, at most 8 components | `GameDataBoundsThePath` |
 | A valid id or nothing | `GameDataNeedsAValidId`, guest archives `Game Data No Id` and `Bad Id` |
-| No links: the root, the id directory, every folder and the file are opened one step at a time without following (`openat` with `O_NOFOLLOW`; on Windows a handle without delete sharing is held on each component, and a reparse point is refused), so there is no check-then-open to race | `GameDataRefusesLinks`, guest's planted link |
+| No links: the root, the id directory, every folder and the file are opened one step at a time without following (`openat` with `O_NOFOLLOW`; on Windows a handle without delete sharing is held on each component, and a reparse point is refused), so there is no check-then-open to race | `GameDataRefusesLinks`, `GameDataRefusesJunctions` (Windows), guest's planted link |
 | A file where a folder is needed, or the reverse, is refused | `GameDataWrongTypes` |
 | One game's tree: file size, files, folders and total bytes are bounded, the files and the total by the player's settings (`GameDataMaxFiles`, `GameDataMaxTotalMB`), which no module can change; replacing a file counts what it adds; refused writes create nothing. Links and foreign files count and are never followed | `GameDataQuotas` |
 | Changes are rate limited (a burst, then a few a second), since each flushes the disk. A path refused by its text costs nothing | `GameDataChangeBudget` |
@@ -87,7 +87,9 @@ Tests: `test/engine/System/FileSystem/TestGameDataFiles.cpp` (`GameData*` cases,
   because watching must not change anything.
 - **Native modules** run in the engine's process. They pass through the same checks, which keep an
   honest module inside the sandbox, but no check binds native code.
-- **Windows.** The same rules and tests; the path rules, quotas, atomic replacement and errors run
-  under Wine. Links do not: Wine shows a Unix symlink as a plain folder or file, with no reparse
-  attribute, so `GameDataRefusesLinks` skips there and the reparse handling needs a run on real Windows
-  (`test_GameDataFiles`, in a session allowed to make symlinks).
+- **Windows.** The same rules and tests, run on real Windows 11: symlinks to folders and files and
+  directory junctions are refused at the root, the id directory, every folder and the file
+  (`GameDataRefusesLinks`, `GameOutputRefusesLinks`, `GameDataRefusesJunctions`). Wine makes no
+  reparse points, so those three skip there; run `test_GameDataFiles` on Windows after changing the
+  link handling, in a session allowed to make symlinks (an administrator's, or Developer Mode).
+  Junctions need no right.
