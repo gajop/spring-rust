@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1464
+- callouts: 1474
 
 ## Modules
 
@@ -41,12 +41,12 @@
 | `tracing` | 7 |
 | `utils` | 7 |
 | `unsynced_ctrl` | 90 |
-| `gfx` | 251 |
+| `gfx` | 253 |
 | `lights` | 7 |
 | `icons` | 6 |
 | `markers` | 6 |
 | `ground_decals` | 31 |
-| `system_control` | 24 |
+| `system_control` | 25 |
 | `profiling` | 13 |
 | `rml_ui` | 185 |
 | `vfs` | 61 |
@@ -63,7 +63,8 @@
 | `synced_random` | 4 |
 | `unsynced_random` | 4 |
 | `unit_rendering` | 25 |
-| `object_rendering` | 15 |
+| `object_rendering` | 18 |
+| `loading` | 4 |
 
 ## `units_query`
 
@@ -1061,8 +1062,10 @@
 | `SetTesselationShaderParameter` | i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetUnitBufferUniforms` | i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `ShadeModel` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `ShaderState` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `Shape` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-adapted |
 | `SlaveMiniMap` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `StartShader` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `StencilFunc` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `StencilFuncSeparate` | i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `StencilMask` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
@@ -1190,6 +1193,7 @@
 | `GetReplayFilePath` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetReplayLength` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetReplayRecordingFilePath` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
+| `GetStartScript` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-output-caller-owned |
 | `GetVideoCapturingMode` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetWindowDisplayMode` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `IsReplay` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
@@ -1793,10 +1797,13 @@
 
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `ApplyTemplate` | i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `ClearDeferredMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `ClearForwardMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `CreateMaterial` | i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
+| `CreateTemplate` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `DeleteMaterial` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `DeleteTemplate` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetLOD` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetDeferredMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
 | `SetForwardMaterialUniform` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
@@ -1808,3 +1815,12 @@
 | `SetMaterialHandle` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetMaterialLastLOD` | i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetPieceList` | i32,i32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+
+## `loading`
+
+| callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `GetLoadStage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `GetLoadState` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `RequestWorldDraw` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `SetLoadStage` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |

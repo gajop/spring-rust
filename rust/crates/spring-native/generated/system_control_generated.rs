@@ -442,4 +442,27 @@ impl<'a> SystemControl<'a> {
         }
     }
 
+    pub fn get_start_script(&self) -> Result<(Option<String>, bool), Error> {
+        unsafe {
+            let query = sys::GetStartScriptQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::GetStartScriptResult>::zeroed();
+            let func = self.api.GetStartScript.expect("GetStartScript function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                {
+                    if result.startScript.is_null() {
+                        None
+                    } else {
+                        Some(CStr::from_ptr(result.startScript).to_string_lossy().into_owned())
+                    }
+                },
+                result.available,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
 }

@@ -918,6 +918,7 @@
   "system_control.GetReplayFilePath": "generated",
   "system_control.GetReplayLength": "generated",
   "system_control.GetReplayRecordingFilePath": "generated",
+  "system_control.GetStartScript": "generated",
   "system_control.GetVideoCapturingMode": "generated",
   "system_control.GetWindowDisplayMode": "generated",
   "system_control.IsReplay": "generated",

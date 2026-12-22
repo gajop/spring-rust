@@ -564,8 +564,14 @@
       "results": []
     }
   ],
-  "callout_count": 599,
+  "callout_count": 603,
   "callouts": [
+    {
+      "class": "fixed",
+      "function": "GetGameFrame",
+      "module": "game",
+      "signature": "i32,i32->i32"
+    },
     {
       "class": "fixed",
       "function": "GetLocalAllyTeamID",
@@ -2343,6 +2349,12 @@
       "signature": "i32->i32"
     },
     {
+      "class": "fixed",
+      "function": "ShaderState",
+      "module": "gfx",
+      "signature": "i32,i32,i32->i32"
+    },
+    {
       "class": "variable-input-adapted",
       "function": "Shape",
       "module": "gfx",
@@ -2353,6 +2365,12 @@
       "function": "SlaveMiniMap",
       "module": "gfx",
       "signature": "i32->i32"
+    },
+    {
+      "class": "variable-input-borrowed-mixed-fixed",
+      "function": "StartShader",
+      "module": "gfx",
+      "signature": "i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -2627,6 +2645,12 @@
     {
       "class": "variable-output-caller-owned",
       "function": "GetReplayRecordingFilePath",
+      "module": "system_control",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-output-caller-owned",
+      "function": "GetStartScript",
       "module": "system_control",
       "signature": "i32,i32->i32"
     },
@@ -4163,5 +4187,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 649
+  "surface_count": 653
 }

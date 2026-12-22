@@ -14101,6 +14101,15 @@ pub mod system_control {
         pub success: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetStartScriptQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetStartScriptResult {
+        pub start_script: String,
+        pub available: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetVideoCapturingModeQuery {
         pub unused: u8,
     }
@@ -14242,6 +14251,11 @@ pub mod system_control {
     pub struct GetReplayRecordingFilePathValue {
         pub path: String,
         pub success: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetStartScriptValue {
+        pub start_script: String,
+        pub available: bool,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetWindowDisplayModeValue {

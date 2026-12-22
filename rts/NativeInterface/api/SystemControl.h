@@ -112,6 +112,12 @@ struct AnswerWeaponTargetsQuery {
 };
 struct AnswerWeaponTargetsResult { const Error* error; bool answered; };
 
+// The start script this game was started from, as every player received it: what Reload or a
+// lobby gave, with the options it set. `available` is false in the menu and before the game's
+// setup has arrived.
+struct GetStartScriptQuery { uint8_t _unused; };
+struct GetStartScriptResult { const Error* error; const char* startScript; bool available; };
+
 struct SystemControlApi {
 	void (*CallAsTeam)(const CallAsTeamQuery* query, CallAsTeamResult* result);
 	void (*GarbageCollectCtrl)(const GarbageCollectCtrlQuery* query, GarbageCollectCtrlResult* result);
@@ -137,6 +143,7 @@ struct SystemControlApi {
 	void (*ShareResources)(const ShareResourcesQuery* query, ShareResourcesResult* result);
 	void (*DropCurrentCallin)(const DropCurrentCallinQuery* query, DropCurrentCallinResult* result);
 	void (*AnswerWeaponTargets)(const AnswerWeaponTargetsQuery* query, AnswerWeaponTargetsResult* result);
+	void (*GetStartScript)(const GetStartScriptQuery* query, GetStartScriptResult* result);
 };
 
 extern const SystemControlApi SYSTEM_CONTROL_API;

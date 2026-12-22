@@ -1,6 +1,6 @@
 {
-  "total": 1473,
-  "executable_total": 1473,
+  "total": 1474,
+  "executable_total": 1474,
   "verified_total": 0,
   "production_import_total": 1161,
   "by_class": {
@@ -13,7 +13,7 @@
     "variable-input-borrowed-mixed-fixed": 19,
     "variable-input-nested-adapted": 29,
     "variable-io-borrowed-input-caller-owned-output": 57,
-    "variable-output-caller-owned": 93
+    "variable-output-caller-owned": 94
   },
   "executable": [
     {
@@ -14942,6 +14942,22 @@
       "production_sync_environment_mask": 58,
       "production_visibility_environment_mask": 58,
       "production_environment_mask": 58,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "system_control",
+      "function": "GetStartScript",
+      "import_module": "spring:system-control",
+      "import_name": "get-start-script",
+      "class": "variable-output-caller-owned",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 127,
+      "production_visibility_environment_mask": 127,
+      "production_environment_mask": 127,
       "reason": "withheld from production Core import registry by capability policy"
     },
     {

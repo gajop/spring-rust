@@ -25108,6 +25108,23 @@ pub mod system_control {
             self._engine.finish(result)
         }
     }
+    impl<E: crate::capabilities::Common> SystemControl<'_, E> {
+        pub fn get_start_script(&self) -> Result<GetStartScriptValue> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                { crate::wasm::system_control::get_start_script(0) }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::system_control::get_start_script(
+                        &self._engine,
+                        self._native_api,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
     impl<E: crate::capabilities::Local> SystemControl<'_, E> {
         pub fn get_video_capturing_mode(&self) -> Result<bool> {
             self._engine.check()?;

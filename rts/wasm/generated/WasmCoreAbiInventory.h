@@ -929,6 +929,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:system-control", "get-replay-file-path", "i32,i32->i32", 58u, Strategy::variableOutput},
 	{"spring:system-control", "get-replay-length", "i32,i32->i32", 26u, Strategy::fixedOutput},
 	{"spring:system-control", "get-replay-recording-file-path", "i32,i32->i32", 58u, Strategy::variableOutput},
+	{"spring:system-control", "get-start-script", "i32,i32->i32", 127u, Strategy::variableOutput},
 	{"spring:system-control", "get-video-capturing-mode", "i32->i64", 26u, Strategy::direct},
 	{"spring:system-control", "get-window-display-mode", "i32,i32->i32", 26u, Strategy::variableOutput},
 	{"spring:system-control", "is-replay", "i32->i64", 90u, Strategy::direct},

@@ -17792,6 +17792,11 @@ pub mod system_control {
         }
         #[link(wasm_import_module = "spring:system-control")]
         unsafe extern "C" {
+            #[link_name = "get-start-script"]
+            pub safe fn core_get_start_script(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:system-control")]
+        unsafe extern "C" {
             #[link_name = "get-video-capturing-mode"]
             pub safe fn core_get_video_capturing_mode(p0: i32) -> i64;
         }

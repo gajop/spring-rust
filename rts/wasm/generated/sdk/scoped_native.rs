@@ -29468,7 +29468,7 @@ pub(crate) mod ground_decals {
 pub(crate) mod system_control {
     use crate::types::system_control::{
         Float3, GetGameStateValue, GetReplayFilePathValue, GetReplayLengthValue,
-        GetReplayRecordingFilePathValue, GetWindowDisplayModeValue,
+        GetReplayRecordingFilePathValue, GetStartScriptValue, GetWindowDisplayModeValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -29836,6 +29836,31 @@ pub(crate) mod system_control {
         Ok(GetReplayRecordingFilePathValue {
             path: unsafe { read_string(result.path, None)? },
             success: (result.success) as _,
+        })
+    }
+    pub(crate) fn get_start_script(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SystemControlApi>,
+    ) -> Result<GetStartScriptValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetStartScriptQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetStartScript
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetStartScriptResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetStartScriptValue {
+            start_script: unsafe { read_string(result.startScript, None)? },
+            available: (result.available) as _,
         })
     }
     pub(crate) fn get_video_capturing_mode(

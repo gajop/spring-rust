@@ -946,6 +946,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"system_control", "GetReplayFilePath", 58u, false, false, LoweringStatus::automatic},
 	{"system_control", "GetReplayLength", 26u, false, false, LoweringStatus::automatic},
 	{"system_control", "GetReplayRecordingFilePath", 58u, false, false, LoweringStatus::automatic},
+	{"system_control", "GetStartScript", 127u, false, false, LoweringStatus::automatic},
 	{"system_control", "GetVideoCapturingMode", 26u, false, false, LoweringStatus::automatic},
 	{"system_control", "GetWindowDisplayMode", 26u, false, false, LoweringStatus::automatic},
 	{"system_control", "IsReplay", 90u, false, false, LoweringStatus::automatic},

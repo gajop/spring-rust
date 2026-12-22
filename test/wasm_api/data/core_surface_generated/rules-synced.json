@@ -2208,7 +2208,7 @@
       "results": []
     }
   ],
-  "callout_count": 796,
+  "callout_count": 797,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -5505,6 +5505,12 @@
       "signature": "i32,i32,i32,i32,f32,f32,f32,f32->i64"
     },
     {
+      "class": "variable-output-caller-owned",
+      "function": "GetStartScript",
+      "module": "system_control",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "fixed",
       "function": "Ping",
       "module": "system_control",
@@ -6989,5 +6995,5 @@
   ],
   "canonical_callin_count": 122,
   "environment": "rules-synced",
-  "surface_count": 971
+  "surface_count": 972
 }

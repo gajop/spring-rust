@@ -20331,6 +20331,26 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "system_control.GetStartScript": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua reads single options (Spring.GetModOptions) but not the start script itself. It returns the text the game was set up from (CGameSetup::setupText), which a game keeps with a save to start that match again through Reload, so there is no Lua value to compare it with.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "system_control.DropCurrentCallin": {
       "level": "exempt",
       "reason": "Lua's counterpart is Script.UpdateCallIn, which re-reads a handle's callin table by name; a game module instead says, inside a callin, that it has no use for that callin. What the engine stops sending depends on which module asks, not on comparable return values.",
@@ -31187,6 +31207,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 47
+    "exempt": 48
   }
 }
