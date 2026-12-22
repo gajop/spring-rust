@@ -2329,6 +2329,11 @@ pub mod units_commands {
             #[link_name = "get-unit-command-count"]
             pub safe fn core_get_unit_command_count(p0: i32) -> i64;
         }
+        #[link(wasm_import_module = "spring:units-commands")]
+        unsafe extern "C" {
+            #[link_name = "get-unit-next-command-tag"]
+            pub safe fn core_get_unit_next_command_tag(p0: i32) -> i64;
+        }
     }
 
     #[inline]
@@ -2407,6 +2412,24 @@ pub mod units_commands {
                 return Err(ApiError::new(status));
             }
             Ok(packed as u32)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unit_id,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn get_unit_next_command_tag(unit_id: i32) -> Result<i32> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_get_unit_next_command_tag(unit_id) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            Ok(packed as u32 as i32)
         }
         #[cfg(not(target_arch = "wasm32"))]
         {

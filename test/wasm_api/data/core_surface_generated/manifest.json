@@ -2212,7 +2212,7 @@
           "results": []
         }
       ],
-      "callout_count": 797,
+      "callout_count": 799,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -2807,6 +2807,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -6061,6 +6067,12 @@
           "signature": "i32,i32,i32,i32,i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "SetUnitCommandTags",
+          "module": "unit_control",
+          "signature": "i32,i32,i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "SetUnitCosts",
           "module": "unit_control",
@@ -6999,7 +7011,7 @@
       ],
       "canonical_callin_count": 122,
       "environment": "rules-synced",
-      "surface_count": 972
+      "surface_count": 974
     },
     {
       "alias_callin_count": 50,
@@ -8806,7 +8818,7 @@
           ]
         }
       ],
-      "callout_count": 1235,
+      "callout_count": 1236,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -9419,6 +9431,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "handwritten-reviewed",
@@ -16221,7 +16239,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1387
+      "surface_count": 1388
     },
     {
       "alias_callin_count": 53,
@@ -18421,7 +18439,7 @@
           "results": []
         }
       ],
-      "callout_count": 797,
+      "callout_count": 799,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -19016,6 +19034,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -22270,6 +22294,12 @@
           "signature": "i32,i32,i32,i32,i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "SetUnitCommandTags",
+          "module": "unit_control",
+          "signature": "i32,i32,i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "SetUnitCosts",
           "module": "unit_control",
@@ -23208,7 +23238,7 @@
       ],
       "canonical_callin_count": 121,
       "environment": "gaia-synced",
-      "surface_count": 971
+      "surface_count": 973
     },
     {
       "alias_callin_count": 50,
@@ -25015,7 +25045,7 @@
           ]
         }
       ],
-      "callout_count": 1235,
+      "callout_count": 1236,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -25628,6 +25658,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "handwritten-reviewed",
@@ -32430,7 +32466,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1387
+      "surface_count": 1388
     },
     {
       "alias_callin_count": 50,
@@ -34131,7 +34167,7 @@
           ]
         }
       ],
-      "callout_count": 1238,
+      "callout_count": 1239,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -34744,6 +34780,12 @@
           "function": "GetUnitCurrentCommand",
           "module": "units_commands",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetUnitNextCommandTag",
+          "module": "units_commands",
+          "signature": "i32->i64"
         },
         {
           "class": "handwritten-reviewed",
@@ -41564,7 +41606,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1381
+      "surface_count": 1382
     },
     {
       "alias_callin_count": 24,
@@ -48622,6 +48664,6 @@
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1474,
+  "unique_executable_callouts": 1476,
   "version": 2
 }

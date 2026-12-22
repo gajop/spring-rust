@@ -1697,7 +1697,7 @@
       ]
     }
   ],
-  "callout_count": 1238,
+  "callout_count": 1239,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -2310,6 +2310,12 @@
       "function": "GetUnitCurrentCommand",
       "module": "units_commands",
       "signature": "i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetUnitNextCommandTag",
+      "module": "units_commands",
+      "signature": "i32->i64"
     },
     {
       "class": "handwritten-reviewed",
@@ -9130,5 +9136,5 @@
   ],
   "canonical_callin_count": 93,
   "environment": "ui",
-  "surface_count": 1381
+  "surface_count": 1382
 }

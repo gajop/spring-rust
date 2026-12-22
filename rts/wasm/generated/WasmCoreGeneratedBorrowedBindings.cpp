@@ -14402,6 +14402,76 @@ wasm_trap_t* CoreBorrowed_unit_control_set_unit_build_params(void* environment, 
     return nullptr;
 }
 
+wasm_trap_t* CoreBorrowed_unit_control_set_unit_command_tags(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->syncedCtrl == nullptr || state->native->syncedCtrl->unit == nullptr ||
+        state->native->syncedCtrl->unit->SetUnitCommandTags == nullptr)
+        return Trap("SetUnitCommandTags borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 3u)
+        return Trap("SetUnitCommandTags borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitCommandTags");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 4u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[2].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 8u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    SetUnitCommandTagsQuery query{};
+    query.unitID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.unitID)>>>(slots[0].i32);
+    std::uint32_t tagsPointer = 0;
+    std::uint32_t tagsCount = 0;
+    if (!reader.U32(tagsPointer) || !reader.U32(tagsCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (tagsCount == 0) {
+        query.tags = nullptr;
+    } else {
+        if constexpr (std::endian::native != std::endian::little) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::NotAvailable)));
+            return nullptr;
+        }
+        const std::uint64_t tagsBytes64 = static_cast<std::uint64_t>(tagsCount) * 4u;
+        if (tagsBytes64 > std::numeric_limits<std::size_t>::max() || (tagsPointer % 4u) != 0u) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+            return nullptr;
+        }
+        std::span<const std::uint8_t> tagsBytes;
+        if (!state->memory.View(tagsPointer, static_cast<std::size_t>(tagsBytes64), tagsBytes)) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+            return nullptr;
+        }
+        static_assert(sizeof(std::int32_t) == 4u, "borrowed Core/native element width mismatch");
+        query.tags = reinterpret_cast<std::remove_reference_t<decltype(query.tags)>>(tagsBytes.data());
+    }
+    if (!AssignCoreBorrowedCount(tagsCount, query.count)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.nextTag = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.nextTag)>>>(slots[1].i32);
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    SetUnitCommandTagsResult result{};
+    state->native->syncedCtrl->unit->SetUnitCommandTags(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreBorrowed_unit_control_set_unit_flanking(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -16735,6 +16805,13 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGeneratedBorrowed(linker, "spring:unit-control", "set-unit-command-tags",
+                MakeFuncType(params, 3, results, 1), CoreBorrowed_unit_control_set_unit_command_tags, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedBorrowed(linker, "spring:unit-control", "set-unit-nano-pieces",
@@ -16857,6 +16934,6 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(229u >= 0u, "generated borrowed Core callback count");
+static_assert(230u >= 0u, "generated borrowed Core callback count");
 
 } // namespace recoil::wasm::core::generated

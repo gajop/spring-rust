@@ -3428,6 +3428,18 @@
             pub success: bool,
         }
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct SetUnitCommandTagsQuery {
+            pub unit_id: i32,
+            pub tags: Vec<i32>,
+            pub next_tag: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetUnitCommandTagsResult {
+            pub success: bool,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct SetUnitCostsQuery {
             pub unit_id: i32,
@@ -4695,6 +4707,7 @@
             pub unit_weapon_fire_zero_based: u32,
             pub unit_weapon_hold_fire_zero_based: u32,
             pub set_unit_weapon_damages_zero_based: u32,
+            pub set_unit_command_tags: u32,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]

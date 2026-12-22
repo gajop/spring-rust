@@ -13198,6 +13198,81 @@ wasm_trap_t* CoreVariable_unit_control_set_unit_build_params(void* environment, 
     return nullptr;
 }
 
+wasm_trap_t* CoreVariable_unit_control_set_unit_command_tags(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->syncedCtrl == nullptr || state->native->syncedCtrl->unit == nullptr ||
+        state->native->syncedCtrl->unit->SetUnitCommandTags == nullptr)
+        return Trap("SetUnitCommandTags generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 3)
+        return Trap("SetUnitCommandTags generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitCommandTags");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 4u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[2].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 8u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    SetUnitCommandTagsQuery query{};
+    query.unitID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.unitID)>>>(slots[0].i32);
+    std::uint32_t tagsPointer = 0;
+    std::uint32_t tagsCount = 0;
+    if (!reader.U32(tagsPointer) || !reader.U32(tagsCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    const std::uint64_t tagsBytes64 = static_cast<std::uint64_t>(tagsCount) * 4u;
+    if (tagsBytes64 > std::numeric_limits<std::size_t>::max()) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::span<const std::uint8_t> tagsWire;
+    if (!state->memory.View(tagsPointer, static_cast<std::size_t>(tagsBytes64), tagsWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader tagsReader(tagsWire);
+    std::vector<std::int32_t> tagsStorage;
+    tagsStorage.reserve(tagsCount);
+    for (std::uint32_t coreIndex = 0; coreIndex < tagsCount; ++coreIndex) {
+        std::int32_t item{};
+        { std::int32_t coreRaw = 0; if (!tagsReader.I32(coreRaw)) return Trap("generated Core wire underflow"); item = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(item)>>>(coreRaw); }
+        tagsStorage.push_back(item);
+    }
+    if (!tagsReader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.tags = tagsStorage.data();
+    if (!AssignCoreCount(tagsCount, query.count)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.nextTag = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.nextTag)>>>(slots[1].i32);
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    SetUnitCommandTagsResult result{};
+    state->native->syncedCtrl->unit->SetUnitCommandTags(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreVariable_unit_control_set_unit_flanking(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -14300,6 +14375,6 @@ bool RegisterGeneratedVariableImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(224 >= 0, "generated variable Core callback count");
+static_assert(225 >= 0, "generated variable Core callback count");
 
 } // namespace recoil::wasm::core::generated

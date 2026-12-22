@@ -185,6 +185,16 @@
             pub command: Option<CommandFFI>,
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetUnitNextCommandTagQuery {
+            pub unit_id: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetUnitNextCommandTagResult {
+            pub tag: i32,
+        }
+
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GiveOrderArrayToUnitMapQuery {
             pub unit_i_ds: Vec<i32>,
@@ -502,6 +512,12 @@
                     Err(error) => return Err(error.error),
                 }
             }
+        }
+
+        #[inline]
+        pub fn get_unit_next_command_tag(unit_id: i32) -> Result<i32> {
+            let value = crate::generated::units_commands::get_unit_next_command_tag(unit_id)?;
+            Ok(value)
         }
 
         #[cfg(target_arch = "wasm32")]

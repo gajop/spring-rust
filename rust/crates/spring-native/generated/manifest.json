@@ -225,8 +225,8 @@
     },
     {
       "name": "unit_control_generated.rs",
-      "sha256": "0332bd6f3303ecf42becdff2182de9a8b9f14fa4f117b20daa41837dade5fb0b",
-      "bytes": 71261
+      "sha256": "48b03e2ba3e4c1fb10d63ce7edb1c42c09829dcb1942ad27a70ce87f0a982645",
+      "bytes": 72008
     },
     {
       "name": "unit_defs_generated.rs",
@@ -240,8 +240,8 @@
     },
     {
       "name": "units_commands_generated.rs",
-      "sha256": "2e0efe208567b7ca0a27069ac10dfd5089c1d55a3870d729c4e7f23bc553b7bf",
-      "bytes": 16862
+      "sha256": "0bb5bfc283c46f42374cd8f4aa50dd201c3eef2dd5d07b93c10bbca4bd0973ae",
+      "bytes": 17477
     },
     {
       "name": "units_info_generated.rs",

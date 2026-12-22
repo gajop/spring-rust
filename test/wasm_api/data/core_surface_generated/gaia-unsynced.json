@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1235,
+  "callout_count": 1236,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -2416,6 +2416,12 @@
       "function": "GetUnitCurrentCommand",
       "module": "units_commands",
       "signature": "i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetUnitNextCommandTag",
+      "module": "units_commands",
+      "signature": "i32->i64"
     },
     {
       "class": "handwritten-reviewed",
@@ -9218,5 +9224,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "gaia-unsynced",
-  "surface_count": 1387
+  "surface_count": 1388
 }

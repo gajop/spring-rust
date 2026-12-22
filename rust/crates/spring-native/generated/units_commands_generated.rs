@@ -398,4 +398,19 @@ impl<'a> UnitsCommands<'a> {
         }
     }
 
+    pub fn get_unit_next_command_tag(&self, unit_id: i32) -> Result<i32, Error> {
+        unsafe {
+            let query = sys::GetUnitNextCommandTagQuery {
+                unitID: unit_id,
+            };
+            let mut result = MaybeUninit::<sys::GetUnitNextCommandTagResult>::zeroed();
+            let func = self.api.GetUnitNextCommandTag.expect("GetUnitNextCommandTag function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.tag
+            })
+        }
+    }
+
 }

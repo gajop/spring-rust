@@ -6005,6 +6005,11 @@ pub mod borrowed {
             }
             #[link(wasm_import_module = "spring:unit-control")]
             unsafe extern "C" {
+                #[link_name = "set-unit-command-tags"]
+                pub safe fn set_unit_command_tags(arg0: i32, arg1: i32, arg2: i32) -> i64;
+            }
+            #[link(wasm_import_module = "spring:unit-control")]
+            unsafe extern "C" {
                 #[link_name = "set-unit-flanking"]
                 pub safe fn set_unit_flanking(arg0: i32, arg1: i32) -> i64;
             }
@@ -6152,6 +6157,28 @@ pub mod borrowed {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let _ = (unit_id, param_name, value);
+                Err(unreachable!())
+            }
+        }
+
+        #[inline]
+        pub fn set_unit_command_tags(unit_id: i32, tags: &[i32], next_tag: i32) -> Result<bool> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut descriptor = [0u8; 8];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(tags)?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let packed = raw::set_unit_command_tags(unit_id, next_tag, descriptor_ptr) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 { return Err(ApiError::new(status)); }
+            Ok((packed as u32) != 0)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (unit_id, tags, next_tag);
                 Err(unreachable!())
             }
         }
@@ -6662,5 +6689,5 @@ pub mod borrowed {
     }
 
 #[doc(hidden)]
-    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 229;
+    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 230;
 }

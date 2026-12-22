@@ -8876,6 +8876,11 @@ pub safe fn set_unit_build_params(p0: i32, p1: i32) -> i64;
 }
             #[link(wasm_import_module = "spring:unit-control")]
 unsafe extern "C" {
+#[link_name = "set-unit-command-tags"]
+pub safe fn set_unit_command_tags(p0: i32, p1: i32, p2: i32) -> i64;
+}
+            #[link(wasm_import_module = "spring:unit-control")]
+unsafe extern "C" {
 #[link_name = "set-unit-flanking"]
 pub safe fn set_unit_flanking(p0: i32, p1: i32) -> i64;
 }
@@ -9201,6 +9206,31 @@ crate::unpack_bool(raw::set_unit_build_params(p0, descriptor_ptr))
 #[cfg(not(target_arch = "wasm32"))]
 {
 let _ = (p0, blob0, blob1);
+Err(unreachable!())
+}
+}
+
+        #[inline]
+pub fn set_unit_command_tags(p0: i32, p1: i32, blob0: &[u8]) -> crate::Result<bool> {
+#[cfg(target_arch = "wasm32")]
+{
+let mut descriptor = [0u32; 2];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+let descriptor_ptr = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+crate::unpack_bool(raw::set_unit_command_tags(p0, p1, descriptor_ptr))
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (p0, p1, blob0);
 Err(unreachable!())
 }
 }
@@ -10070,5 +10100,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 295;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 296;
 }

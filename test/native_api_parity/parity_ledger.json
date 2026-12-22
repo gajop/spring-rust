@@ -2045,6 +2045,26 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "units_commands.GetUnitNextCommandTag": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua does not expose the count a unit's command queue numbers its next command from. It is what SetUnitCommandTags takes to carry that count on.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "units_commands.FindUnitCmdDesc": {
       "level": "untested",
       "grandfathered": true,
@@ -27513,6 +27533,24 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "unit_control.SetUnitCommandTags": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua reads command tags (Spring.GetUnitCommands) but cannot set them. A game that rebuilds a match from its own saved state gives the orders again and then their tags, so there is no Lua write to compare it with.",
+      "required_environments": [
+        "rules-synced",
+        "gaia-synced"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "unit_control.SetUnitNanoPieces": {
       "level": "untested",
       "grandfathered": true,
@@ -31207,6 +31245,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 48
+    "exempt": 50
   }
 }

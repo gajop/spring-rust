@@ -1723,4 +1723,22 @@ impl<'a> UnitControl<'a> {
         }
     }
 
+    pub fn set_unit_command_tags(&self, unit_id: i32, tags: &[i32], next_tag: i32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::SetUnitCommandTagsQuery {
+                unitID: unit_id,
+                tags: tags.as_ptr(),
+                count: tags.len() as u32,
+                nextTag: next_tag,
+            };
+            let mut result = MaybeUninit::<sys::SetUnitCommandTagsResult>::zeroed();
+            let func = self.api.SetUnitCommandTags.expect("SetUnitCommandTags function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
 }

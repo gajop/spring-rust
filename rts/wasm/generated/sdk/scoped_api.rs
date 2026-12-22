@@ -2670,6 +2670,28 @@ pub mod units_commands {
             self._engine.finish(result)
         }
     }
+    impl<E: crate::capabilities::Game> UnitsCommands<'_, E> {
+        pub fn get_unit_next_command_tag(&self, unit_id: i32) -> Result<i32> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::units_commands::get_unit_next_command_tag(
+                        unit_id,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::units_commands::get_unit_next_command_tag(
+                        &self._engine,
+                        self._native_api,
+                        unit_id,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
     impl<E: crate::capabilities::Local> UnitsCommands<'_, E> {
         pub fn give_order(
             &self,
@@ -34611,6 +34633,37 @@ pub mod unit_control {
                         volume_type,
                         test_type,
                         primary_axis,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Synced> UnitControl<'_, E> {
+        pub fn set_unit_command_tags(
+            &self,
+            unit_id: i32,
+            tags: &[i32],
+            next_tag: i32,
+        ) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::unit_control::set_unit_command_tags(
+                        unit_id,
+                        tags,
+                        next_tag,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::unit_control::set_unit_command_tags(
+                        &self._engine,
+                        self._native_api,
+                        unit_id,
+                        tags,
+                        next_tag,
                     )
                 }
             };
