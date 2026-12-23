@@ -1,6 +1,26 @@
 {
   "schema": 1,
   "functions": {
+    "gfx.MultiDrawElementsIndirectVAO": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: submits a range of indexed indirect commands from a shader storage buffer in one glMultiDrawElementsIndirect call. Lua's VAO submission builds commands on the CPU and does not consume a buffer produced by a shader.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "gfx.BindDepthTexture": {
       "level": "exempt",
       "reason": "No Lua equivalent: BindTexture for a depth texture read with hardware comparison (a sampler2DShadow), by a sampler object on the unit. It sets sampler state a Lua run has no call for, so a native and a Wasm run have nothing to compare.",
@@ -27591,6 +27611,24 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "unit_control.AddUnitCommand": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua gives orders (Spring.GiveOrderToUnit), which the queue takes as a player's, and cannot put a command into a queue as it is.",
+      "required_environments": [
+        "rules-synced",
+        "gaia-synced"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "unit_control.SetUnitNanoPieces": {
       "level": "untested",
       "grandfathered": true,
@@ -31285,6 +31323,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 52
+    "exempt": 54
   }
 }

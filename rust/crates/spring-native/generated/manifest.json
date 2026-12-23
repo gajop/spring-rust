@@ -65,8 +65,8 @@
     },
     {
       "name": "gfx_generated.rs",
-      "sha256": "e4fcb9b7e3b89190ec1cba0566ae1f403dfc3f5978185863afaed222d7e6fe1a",
-      "bytes": 182148
+      "sha256": "439569b180a4838a1145cb8e4d047a82c12f4e8c3bb00db4fd747dbbf6cf1e7e",
+      "bytes": 182987
     },
     {
       "name": "ground_decals_generated.rs",
@@ -225,8 +225,8 @@
     },
     {
       "name": "unit_control_generated.rs",
-      "sha256": "48b03e2ba3e4c1fb10d63ce7edb1c42c09829dcb1942ad27a70ce87f0a982645",
-      "bytes": 72008
+      "sha256": "3b8bf183b67302f1bce47a5aef59dc43c42eb31f56ffe20756e8ff95b10e02f4",
+      "bytes": 72819
     },
     {
       "name": "unit_defs_generated.rs",

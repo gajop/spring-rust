@@ -7796,6 +7796,31 @@
     },
     {
       "module": "gfx",
+      "function": "MultiDrawElementsIndirectVAO",
+      "import_module": "spring:gfx",
+      "import_name": "multi-draw-elements-indirect-vao",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32,i32,i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
       "function": "MultiTexCoord",
       "import_module": "spring:gfx",
       "import_name": "multi-tex-coord",
@@ -22633,6 +22658,30 @@
     },
     {
       "module": "unit_control",
+      "function": "AddUnitCommand",
+      "import_module": "spring:unit-control",
+      "import_name": "add-unit-command",
+      "environment_mask": 5,
+      "mutating": true,
+      "visibility_sensitive": false,
+      "source_status": "annotated",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32,i32,i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "unit_control",
       "function": "AddUnitDamage",
       "import_module": "spring:unit-control",
       "import_name": "add-unit-damage",
@@ -32893,7 +32942,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1248,
-  "manual_count": 213,
+  "automatic_count": 1249,
+  "manual_count": 214,
   "unsupported_count": 17
 }

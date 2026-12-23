@@ -3684,6 +3684,39 @@ wasm_trap_t* Core_gfx_mult_matrix(void* environment, wasmtime_caller_t* caller,
     return nullptr;
 }
 
+wasm_trap_t* Core_gfx_multi_draw_elements_indirect_vao(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->gfx == nullptr ||
+        state->native->gfx->MultiDrawElementsIndirectVAO == nullptr)
+        return Trap("MultiDrawElementsIndirectVAO generated Core binding is unavailable");
+    if (6 != 0 && (slots == nullptr || slotCount != 6))
+        return Trap("MultiDrawElementsIndirectVAO generated Core ABI signature mismatch");
+    if (6 == 0 && slotCount != 0)
+        return Trap("MultiDrawElementsIndirectVAO generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("MultiDrawElementsIndirectVAO");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 7u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    GfxVAOMultiDrawElementsIndirectQuery query{};
+    query.vaoID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.vaoID)>>>(slots[0].i32);
+    query.mode = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.mode)>>>(slots[1].i32);
+    query.commandVBOID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.commandVBOID)>>>(slots[2].i32);
+    query.byteOffset = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.byteOffset)>>>(slots[3].i32);
+    query.drawCount = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.drawCount)>>>(slots[4].i32);
+    query.stride = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.stride)>>>(slots[5].i32);
+    GfxEmptyResult result{};
+    state->native->gfx->MultiDrawElementsIndirectVAO(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i32 = errorCode;
+    return nullptr;
+}
+
 wasm_trap_t* Core_gfx_multi_tex_coord(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -6542,6 +6575,13 @@ bool RegisterGeneratedImports_gfx(wasmtime_linker_t* linker, HostState* state, s
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:gfx", "multi-draw-elements-indirect-vao",
+                MakeFuncType(params, 6, results, 1), Core_gfx_multi_draw_elements_indirect_vao, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_F32, WASM_F32, WASM_F32, WASM_F32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGenerated(linker, "spring:gfx", "multi-tex-coord",
@@ -6979,6 +7019,6 @@ bool RegisterGeneratedImports_gfx(wasmtime_linker_t* linker, HostState* state, s
     return true;
 }
 
-static_assert(168 >= 0, "generated Core Wasm callback count");
+static_assert(169 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated
