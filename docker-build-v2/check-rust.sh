@@ -5,6 +5,10 @@
 # headers can leave the Rust bindings uncompilable and still finish green. The
 # crate list is discovered rather than hardcoded, so a new crate is covered the
 # moment it is added.
+#
+# A check that passed is not repeated: its inputs' content (the crates, the headers they read, the
+# toolchain) is remembered in ~/.cache/spring-rust-check, for every worktree. RUST_CHECK_FORCE=1
+# checks anyway; SKIP_RUST_CHECK=1 makes build.sh leave the check out.
 set -e -u -o pipefail
 
 cd "$(dirname "$(readlink -f "$0")")/.."
@@ -25,6 +29,39 @@ HAS_WASM_TARGET=false
 if rustup target list --installed 2>/dev/null | grep -qx "$WASM_TARGET"; then
   HAS_WASM_TARGET=true
 fi
+
+MANIFESTS="$(find rust test -name Cargo.toml -not -path '*/target/*' | sort)"
+
+# Everything a crate's check reads: the crates' folders, the native API and generated SDK, and the
+# engine headers those include (bindgen's `clang -MM` closure lies in rts/System and streflop).
+inputs() {
+  { git ls-files -z -c -o --exclude-standard -- rust rts/NativeInterface rts/wasm rts/System \
+      rts/lib/streflop rts/Sim/Units/CommandAI/Command.h docker-build-v2/check-rust.sh \
+      'test/*.rs' 'test/*.wit' 'test/*.toml' 'test/*.lock'
+    while IFS= read -r manifest; do
+      git ls-files -z -c -o --exclude-standard -- "$(dirname "$manifest")"
+    done <<<"$MANIFESTS"
+  } | sort -zu | while IFS= read -r -d '' file; do
+    case "$file" in rts/System/*.cpp | rts/lib/*.cpp | rts/lib/*.c) continue ;; esac
+    if [[ -f "$file" ]]; then printf '%s\0' "$file"; fi
+  done | xargs -0 sha256sum
+  rustc -vV
+  echo "$HAS_WASM_TARGET ${LIBCLANG_PATH:-}"
+}
+PASSED_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/spring-rust-check"
+KEY="$(inputs | sha256sum | cut -d' ' -f1)"
+if [[ -z "${RUST_CHECK_FORCE:-}" && -f "$PASSED_DIR/$KEY" ]]; then
+  echo "Rust crates: unchanged since they last passed ($(date -r "$PASSED_DIR/$KEY" '+%F %H:%M'))"
+  exit 0
+fi
+
+# One build folder for all of them: each standalone crate is a workspace of its own and would
+# compile the SDK and its dependencies again. The crates' own rustflags are linker arguments,
+# which a check has no use for and which would keep the folder's artifacts apart. It lies in the
+# user's cache, one per checkout, where stale build output is cleaned up.
+CACHE="${XDG_CACHE_HOME:-$HOME/.cache}"
+export CARGO_BUILD_BUILD_DIR="$CACHE/cargo-build/spring-rust-check/$(sha256sum <<<"$PWD" | cut -c1-16)"
+export RUSTFLAGS=
 
 # Crates in the rust/ workspace are checked together below; everything else is
 # a standalone manifest that cargo only sees when named explicitly.
@@ -68,4 +105,11 @@ while IFS= read -r manifest; do
     continue
   fi
   check_manifest "$manifest"
-done < <(find rust test -name Cargo.toml -not -path '*/target/*' -not -path 'rust/Cargo.toml' | sort)
+done < <(grep -vxF rust/Cargo.toml <<<"$MANIFESTS")
+
+# Remembered only when nothing changed under the check.
+if [[ "$(inputs | sha256sum | cut -d' ' -f1)" == "$KEY" ]]; then
+  mkdir -p "$PASSED_DIR"
+  touch "$PASSED_DIR/$KEY"
+  find "$PASSED_DIR" -type f -mtime +60 -delete
+fi
