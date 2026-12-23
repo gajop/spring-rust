@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1479
+- callouts: 1480
 
 ## Modules
 
@@ -41,7 +41,7 @@
 | `tracing` | 7 |
 | `utils` | 7 |
 | `unsynced_ctrl` | 90 |
-| `gfx` | 253 |
+| `gfx` | 254 |
 | `lights` | 7 |
 | `icons` | 6 |
 | `markers` | 6 |
@@ -1021,6 +1021,7 @@
 | `MemoryBarrier` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `ModelsVBO` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `MultMatrix` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `MultiDrawElementsIndirectVAO` | i32,i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `MultiTexCoord` | i32,f32,f32,f32,f32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `MultiTexEnv` | i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `MultiTexGen` | i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |

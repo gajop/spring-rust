@@ -8824,7 +8824,7 @@
           ]
         }
       ],
-      "callout_count": 1238,
+      "callout_count": 1239,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -13304,6 +13304,12 @@
         },
         {
           "class": "fixed",
+          "function": "MultiDrawElementsIndirectVAO",
+          "module": "gfx",
+          "signature": "i32,i32,i32,i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "MultiTexCoord",
           "module": "gfx",
           "signature": "i32,f32,f32,f32,f32,i32->i32"
@@ -16257,7 +16263,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1390
+      "surface_count": 1391
     },
     {
       "alias_callin_count": 53,
@@ -25069,7 +25075,7 @@
           ]
         }
       ],
-      "callout_count": 1238,
+      "callout_count": 1239,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -29546,6 +29552,12 @@
           "function": "MultMatrix",
           "module": "gfx",
           "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "MultiDrawElementsIndirectVAO",
+          "module": "gfx",
+          "signature": "i32,i32,i32,i32,i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -32502,7 +32514,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1390
+      "surface_count": 1391
     },
     {
       "alias_callin_count": 50,
@@ -34203,7 +34215,7 @@
           ]
         }
       ],
-      "callout_count": 1241,
+      "callout_count": 1242,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -38680,6 +38692,12 @@
           "function": "MultMatrix",
           "module": "gfx",
           "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "MultiDrawElementsIndirectVAO",
+          "module": "gfx",
+          "signature": "i32,i32,i32,i32,i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -41654,7 +41672,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1384
+      "surface_count": 1385
     },
     {
       "alias_callin_count": 24,
@@ -42222,7 +42240,7 @@
           "results": []
         }
       ],
-      "callout_count": 605,
+      "callout_count": 606,
       "callouts": [
         {
           "class": "fixed",
@@ -43753,6 +43771,12 @@
           "function": "MultMatrix",
           "module": "gfx",
           "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "MultiDrawElementsIndirectVAO",
+          "module": "gfx",
+          "signature": "i32,i32,i32,i32,i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -45857,7 +45881,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 655
+      "surface_count": 656
     },
     {
       "alias_callin_count": 19,
@@ -46133,7 +46157,7 @@
           "results": []
         }
       ],
-      "callout_count": 432,
+      "callout_count": 433,
       "callouts": [
         {
           "class": "fixed",
@@ -47775,6 +47799,12 @@
         },
         {
           "class": "fixed",
+          "function": "MultiDrawElementsIndirectVAO",
+          "module": "gfx",
+          "signature": "i32,i32,i32,i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "MultiTexCoord",
           "module": "gfx",
           "signature": "i32,f32,f32,f32,f32,i32->i32"
@@ -48730,12 +48760,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 457
+      "surface_count": 458
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1479,
+  "unique_executable_callouts": 1480,
   "version": 2
 }

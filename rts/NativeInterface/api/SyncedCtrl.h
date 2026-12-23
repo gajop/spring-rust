@@ -702,9 +702,13 @@ struct SetUnitCommandTagsResult { const Error* error; bool success; };
 // player: it puts the unit's own place before a first Patrol, drops an order given twice, empties
 // the queue without Shift and starts a first order at once. None of that here: the unit goes on
 // with its queue at its next slow update, and neither AllowCommand nor UnitCommand is called.
-// Refused, and nothing changed, where the unit could not be given the command (GiveOrderToUnit's
-// own rules: its abilities, the map, a target that is there), for commands that are not queued
-// (states, CMD_INSERT, CMD_REMOVE) and for factories, whose queue is of what they build.
+// `timeout` is the frame the command ends by (`timeOut` of GetUnitCommands), 0 for none.
+// `success` is false, and the queue as it was, where CCommandAI::AllowedCommand refuses the
+// command (the unit's abilities, the map, an attack's target that is gone; so the Fight leg a
+// Patrol is flown by needs a unit that can fight), for a build command the unit has no option
+// for, for commands that never wait in a queue (states, CMD_STOCKPILE, CMD_INSERT, CMD_REMOVE)
+// and for factories, whose queue is of what they build. An attack on the ground is lowered to
+// the ground, as GiveOrderToUnit does.
 struct AddUnitCommandQuery {
 	int32_t unitID;
 	int32_t cmdID;

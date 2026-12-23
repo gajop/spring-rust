@@ -1306,6 +1306,16 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GfxVAOMultiDrawElementsIndirectQuery {
+            pub vao_id: u32,
+            pub mode: u32,
+            pub command_vboid: u32,
+            pub byte_offset: u32,
+            pub draw_count: u32,
+            pub stride: u32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GfxVAORemoveSubmissionQuery {
             pub vao_id: u32,
             pub index: i32,
@@ -3312,6 +3322,12 @@
         #[inline]
         pub fn mult_matrix(values: &[f32]) -> Result<()> {
             crate::generated::gfx::mult_matrix({ let __values = values; if __values.len() > 16 { return Err(crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32)); } let mut __array: [f32; 16] = [Default::default(); 16]; __array[..__values.len()].copy_from_slice(__values); __array })?;
+            Ok(())
+        }
+
+        #[inline]
+        pub fn multi_draw_elements_indirect_vao(vao_id: u32, mode: u32, command_vboid: u32, byte_offset: u32, draw_count: u32, stride: u32) -> Result<()> {
+            crate::generated::gfx::multi_draw_elements_indirect_vao(vao_id, mode, command_vboid, byte_offset, draw_count, stride)?;
             Ok(())
         }
 

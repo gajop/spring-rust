@@ -18,6 +18,7 @@
 #include "Sim/Units/CommandAI/CommandAI.h"
 #include "Sim/Units/CommandAI/Command.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
+#include "Sim/Units/CommandAI/BuilderCAI.h"
 #include "Sim/Units/CommandAI/FactoryCAI.h"
 #include "Sim/Units/UnitTypes/ExtractorBuilding.h"
 #include "Sim/Units/UnitTypes/Factory.h"
@@ -3783,12 +3784,19 @@ static void NativeAddUnitCommand(const AddUnitCommandQuery* query, AddUnitComman
 	}
 
 	CCommandAI* cai = unit->commandAI;
-	if (query->cmdID == CMD_INSERT || query->cmdID == CMD_REMOVE || cai->nonQueingCommands.contains(query->cmdID))
+	const int cmdID = query->cmdID;
+	if (cmdID == CMD_INSERT || cmdID == CMD_REMOVE || cmdID == CMD_STOCKPILE || cai->nonQueingCommands.contains(cmdID))
 		return;
 	if (dynamic_cast<const CFactoryCAI*>(cai) != nullptr)
 		return;
+	if (cmdID < 0) {
+		// a build command without an option is never finished: the queue would stay at it
+		const CBuilderCAI* builder = dynamic_cast<const CBuilderCAI*>(cai);
+		if (builder == nullptr || !builder->buildOptions.contains(cmdID) || query->paramCount < 3)
+			return;
+	}
 
-	Command cmd(query->cmdID, query->options);
+	Command cmd(cmdID, query->options);
 	if (query->timeout > 0)
 		cmd.SetTimeOut(query->timeout);
 	for (uint32_t i = 0; i < query->paramCount; ++i) {

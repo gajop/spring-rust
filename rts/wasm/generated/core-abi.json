@@ -7796,6 +7796,31 @@
     },
     {
       "module": "gfx",
+      "function": "MultiDrawElementsIndirectVAO",
+      "import_module": "spring:gfx",
+      "import_name": "multi-draw-elements-indirect-vao",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32,i32,i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
       "function": "MultiTexCoord",
       "import_module": "spring:gfx",
       "import_name": "multi-tex-coord",
@@ -32917,7 +32942,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1248,
+  "automatic_count": 1249,
   "manual_count": 214,
   "unsupported_count": 17
 }

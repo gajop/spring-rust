@@ -20,9 +20,21 @@ namespace {
 	enum Attrib : uint32_t {
 		VERTEX_POS        = 0,
 		VERTEX_NORMAL     = 1,
+		VERTEX_TANGENT    = 2,
+		VERTEX_BITANGENT  = 3,
 		VERTEX_TEXCOORDS  = 4,
 		INSTANCE_MATRIX   = 6, // to 9
 		INSTANCE_COLOR    = 10,
+		INSTANCE_DATA     = 11,
+	};
+
+	// Non-colliding generic attribute slots for OpenGL compatibility shaders that read
+	// gl_Vertex (0), gl_Normal (2), gl_MultiTexCoord0 (8), gl_MultiTexCoord1 (9),
+	// gl_MultiTexCoord5 (13), gl_MultiTexCoord6 (14).
+	enum CompatAttrib : uint32_t {
+		COMPAT_INSTANCE_MATRIX = 4, // to 7
+		COMPAT_INSTANCE_COLOR  = 10,
+		COMPAT_INSTANCE_DATA   = 11,
 	};
 
 	// A few frames of a large battle. The storage is renewed when it is used up, so the
@@ -125,9 +137,12 @@ void ModelPieceBatch::BindAttribs(Shader::IProgramObject* program)
 {
 	program->BindAttribLocation("vertexPos", VERTEX_POS);
 	program->BindAttribLocation("vertexNormal", VERTEX_NORMAL);
+	program->BindAttribLocation("vertexTangent", VERTEX_TANGENT);
+	program->BindAttribLocation("vertexBitangent", VERTEX_BITANGENT);
 	program->BindAttribLocation("vertexTexCoords", VERTEX_TEXCOORDS);
 	program->BindAttribLocation("instanceMatrix", INSTANCE_MATRIX);
 	program->BindAttribLocation("instanceColor", INSTANCE_COLOR);
+	program->BindAttribLocation("instanceData", INSTANCE_DATA);
 }
 
 static bool SourcesKnowBatches(const Shader::IProgramObject* program)
@@ -157,6 +172,28 @@ bool ModelPieceBatch::Accepts(const Shader::IProgramObject* program)
 	return *program->acceptsPieceBatch;
 }
 
+bool ModelPieceBatch::AcceptsCustom(unsigned int openglID, int& outModeLoc, int& outDataLoc)
+{
+	outModeLoc = -1;
+	outDataLoc = -1;
+	if (!Supported() || openglID == 0)
+		return false;
+	const GLint modeLoc = glGetUniformLocation(openglID, "recoilModelPieceBatch");
+	if (modeLoc < 0)
+		return false;
+	if (glGetAttribLocation(openglID, "recoilInstanceMatrix") != static_cast<GLint>(COMPAT_INSTANCE_MATRIX))
+		return false;
+	const GLint colorAttr = glGetAttribLocation(openglID, "recoilInstanceColor");
+	if (colorAttr >= 0 && colorAttr != static_cast<GLint>(COMPAT_INSTANCE_COLOR))
+		return false;
+	const GLint dataAttr = glGetAttribLocation(openglID, "recoilInstanceDataAttr");
+	if (dataAttr >= 0 && dataAttr != static_cast<GLint>(COMPAT_INSTANCE_DATA))
+		return false;
+	outModeLoc = modeLoc;
+	outDataLoc = glGetUniformLocation(openglID, "recoilInstanceData");
+	return true;
+}
+
 bool ModelPieceBatch::IsCurrent(unsigned int program)
 {
 	GLint current = 0;
@@ -166,8 +203,10 @@ bool ModelPieceBatch::IsCurrent(unsigned int program)
 
 void ModelPieceBatch::ModelBuffersChanged()
 {
-	if (instance != nullptr)
+	if (instance != nullptr) {
 		instance->vao = VAO{};
+		instance->compatVao = VAO{};
+	}
 }
 
 bool ModelPieceBatch::Add(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color)
@@ -186,6 +225,26 @@ bool ModelPieceBatch::Add(const S3DModelPiece& piece, const CMatrix44f& matrix, 
 	Instance& added = instances.emplace_back();
 	std::copy_n(&matrix.m[0], added.matrix.size(), added.matrix.begin());
 	added.color = {color.x, color.y, color.z, color.w};
+	return true;
+}
+
+bool ModelPieceBatch::AddCustom(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color, const float4& data)
+{
+	const uint32_t count = piece.indxCount;
+	if (count == 0 || count == ~0u)
+		return false;
+	const uint32_t start = (piece.depthIndexStart != ~0u && ScopedDepthIndices::Active())
+		? piece.depthIndexStart : piece.indxStart;
+
+	if (!commands.empty() && commands.back().firstIndex == start && commands.back().indexCount == count) {
+		++commands.back().instanceCount;
+	} else {
+		commands.emplace_back(count, 1u, start, 0u, static_cast<uint32_t>(customInstances.size()));
+	}
+	CustomInstance& added = customInstances.emplace_back();
+	std::copy_n(&matrix.m[0], added.matrix.size(), added.matrix.begin());
+	added.color = {color.x, color.y, color.z, color.w};
+	added.data = {data.x, data.y, data.z, data.w};
 	return true;
 }
 
@@ -211,6 +270,8 @@ void ModelPieceBatch::CreateVAO()
 	};
 	vertexAttrib(VERTEX_POS, 3, offsetof(SVertexData, pos));
 	vertexAttrib(VERTEX_NORMAL, 3, offsetof(SVertexData, normal));
+	vertexAttrib(VERTEX_TANGENT, 3, offsetof(SVertexData, sTangent));
+	vertexAttrib(VERTEX_BITANGENT, 3, offsetof(SVertexData, tTangent));
 	vertexAttrib(VERTEX_TEXCOORDS, 4, offsetof(SVertexData, texCoords[0]));
 	models.GetVertVBO()->Unbind();
 
@@ -229,43 +290,138 @@ void ModelPieceBatch::CreateVAO()
 	models.GetIndxVBO()->Unbind();
 }
 
-void ModelPieceBatch::Submit()
+void ModelPieceBatch::CreateCompatVAO()
+{
+	const auto& models = S3DModelVAO::GetInstance();
+	compatVao = VAO{};
+	compatVao.Bind();
+	models.GetVertVBO()->Bind();
+	models.GetIndxVBO()->Bind();
+
+	glEnableClientState(GL_VERTEX_ARRAY);
+	glVertexPointer(3, GL_FLOAT, sizeof(SVertexData), reinterpret_cast<const void*>(offsetof(SVertexData, pos)));
+
+	glEnableClientState(GL_NORMAL_ARRAY);
+	glNormalPointer(GL_FLOAT, sizeof(SVertexData), reinterpret_cast<const void*>(offsetof(SVertexData, normal)));
+
+	glClientActiveTexture(GL_TEXTURE0);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+	glTexCoordPointer(2, GL_FLOAT, sizeof(SVertexData), reinterpret_cast<const void*>(offsetof(SVertexData, texCoords[0])));
+
+	glClientActiveTexture(GL_TEXTURE1);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+	glTexCoordPointer(2, GL_FLOAT, sizeof(SVertexData), reinterpret_cast<const void*>(offsetof(SVertexData, texCoords[1])));
+
+	glClientActiveTexture(GL_TEXTURE5);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+	glTexCoordPointer(3, GL_FLOAT, sizeof(SVertexData), reinterpret_cast<const void*>(offsetof(SVertexData, sTangent)));
+
+	glClientActiveTexture(GL_TEXTURE6);
+	glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+	glTexCoordPointer(3, GL_FLOAT, sizeof(SVertexData), reinterpret_cast<const void*>(offsetof(SVertexData, tTangent)));
+
+	glClientActiveTexture(GL_TEXTURE0);
+	models.GetVertVBO()->Unbind();
+
+	customInstanceVBO.Bind();
+	const auto instanceAttrib = [](uint32_t index, size_t offset) {
+		glEnableVertexAttribArray(index);
+		glVertexAttribDivisor(index, 1);
+		glVertexAttribPointer(index, 4, GL_FLOAT, false, sizeof(CustomInstance), reinterpret_cast<const void*>(offset));
+	};
+	for (uint32_t column = 0; column < 4; ++column)
+		instanceAttrib(COMPAT_INSTANCE_MATRIX + column, offsetof(CustomInstance, matrix) + column * 4 * sizeof(float));
+	instanceAttrib(COMPAT_INSTANCE_COLOR, offsetof(CustomInstance, color));
+	instanceAttrib(COMPAT_INSTANCE_DATA, offsetof(CustomInstance, data));
+	customInstanceVBO.Unbind();
+
+	compatVao.Unbind();
+	models.GetIndxVBO()->Unbind();
+}
+
+void ModelPieceBatch::Submit(bool sortPieces, bool compatAttribs)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (instances.empty())
-		return;
+	const auto submitImpl = [&](auto& srcInstances, auto& dstSorted, VBO& vbo, VAO& activeVao,
+		size_t& cap, size_t& usedCount, bool isCompat) {
+		if (srcInstances.empty())
+			return;
+		using Inst = typename std::decay_t<decltype(srcInstances)>::value_type;
+		auto* uploadInstances = &srcInstances;
+		auto* drawCommands = &commands;
+		if (sortPieces && commands.size() > 16) {
+			sortOrder.resize(commands.size());
+			for (uint32_t i = 0; i < commands.size(); ++i)
+				sortOrder[i] = i;
+			std::sort(sortOrder.begin(), sortOrder.end(), [&](uint32_t a, uint32_t b) {
+				const auto& ca = commands[a];
+				const auto& cb = commands[b];
+				if (ca.firstIndex != cb.firstIndex)
+					return ca.firstIndex < cb.firstIndex;
+				return ca.indexCount < cb.indexCount;
+			});
+			dstSorted.clear();
+			dstSorted.reserve(srcInstances.size());
+			mergedCommands.clear();
+			for (uint32_t idx : sortOrder) {
+				const auto& cmd = commands[idx];
+				const uint32_t base = static_cast<uint32_t>(dstSorted.size());
+				dstSorted.insert(dstSorted.end(),
+					srcInstances.begin() + cmd.baseInstance,
+					srcInstances.begin() + cmd.baseInstance + cmd.instanceCount);
+				if (!mergedCommands.empty() &&
+				    mergedCommands.back().firstIndex == cmd.firstIndex &&
+				    mergedCommands.back().indexCount == cmd.indexCount) {
+					mergedCommands.back().instanceCount += cmd.instanceCount;
+				} else {
+					mergedCommands.emplace_back(cmd.indexCount, cmd.instanceCount, cmd.firstIndex, 0u, base);
+				}
+			}
+			uploadInstances = &dstSorted;
+			drawCommands = &mergedCommands;
+		}
 
-	instanceVBO.Bind();
-	if (instances.size() > capacity) {
-		capacity = std::max(MIN_CAPACITY, instances.size() * 2);
-		instanceVBO.New(capacity * sizeof(Instance), GL_STREAM_DRAW);
-		vao = VAO{};
-		used = 0;
-	} else if (used + instances.size() > capacity) {
-		glBufferData(GL_ARRAY_BUFFER, instanceVBO.GetSize(), nullptr, GL_STREAM_DRAW);
-		used = 0;
-	}
-	instanceVBO.SetBufferSubData(instances, used);
-	instanceVBO.Unbind();
+		vbo.Bind();
+		if (uploadInstances->size() > cap) {
+			cap = std::max(MIN_CAPACITY, uploadInstances->size() * 2);
+			vbo.New(cap * sizeof(Inst), GL_STREAM_DRAW);
+			activeVao = VAO{};
+			usedCount = 0;
+		} else if (usedCount + uploadInstances->size() > cap) {
+			glBufferData(GL_ARRAY_BUFFER, vbo.GetSize(), nullptr, GL_STREAM_DRAW);
+			usedCount = 0;
+		}
+		vbo.SetBufferSubData(*uploadInstances, usedCount);
+		vbo.Unbind();
 
-	if (vao.GetIdRaw() == 0)
-		CreateVAO();
+		if (activeVao.GetIdRaw() == 0) {
+			if (isCompat)
+				CreateCompatVAO();
+			else
+				CreateVAO();
+		}
 
-	for (auto& command : commands)
-		command.baseInstance += static_cast<uint32_t>(used);
-	used += instances.size();
+		for (auto& command : *drawCommands)
+			command.baseInstance += static_cast<uint32_t>(usedCount);
+		usedCount += uploadInstances->size();
 
-	if (auto* work = RenderProfile::currentWork) {
-		++work->drawCalls;
-		work->drawCommands += commands.size();
-		for (const auto& command : commands)
-			work->triangles += RenderProfile::Triangles(GL_TRIANGLES, command.indexCount) * command.instanceCount;
-	}
+		if (auto* work = RenderProfile::currentWork) {
+			++work->drawCalls;
+			work->drawCommands += drawCommands->size();
+			for (const auto& command : *drawCommands)
+				work->triangles += RenderProfile::Triangles(GL_TRIANGLES, command.indexCount) * command.instanceCount;
+		}
 
-	vao.Bind();
-	glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, commands.data(), static_cast<GLsizei>(commands.size()), sizeof(SDrawElementsIndirectCommand));
-	vao.Unbind();
+		activeVao.Bind();
+		glMultiDrawElementsIndirect(GL_TRIANGLES, GL_UNSIGNED_INT, drawCommands->data(), static_cast<GLsizei>(drawCommands->size()), sizeof(SDrawElementsIndirectCommand));
+		activeVao.Unbind();
 
-	instances.clear();
-	commands.clear();
+		srcInstances.clear();
+		commands.clear();
+	};
+
+	if (compatAttribs)
+		submitImpl(customInstances, sortedCustomInstances, customInstanceVBO, compatVao, customCapacity, customUsed, true);
+	else
+		submitImpl(instances, sortedInstances, instanceVBO, vao, capacity, used, false);
 }

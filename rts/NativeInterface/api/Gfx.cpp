@@ -4270,6 +4270,64 @@ static void DrawElementsIndirectVAO(const GfxVAODrawElementsIndirectQuery* query
 	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, previousBuffer);
 }
 
+static void MultiDrawElementsIndirectVAO(const GfxVAOMultiDrawElementsIndirectQuery* query, GfxEmptyResult* result)
+{
+	result->error = nullptr;
+	if (query->drawCount == 0)
+		return;
+	NativeVAO* vao = GetNativeVAO(query->vaoID);
+	NativeVBO* command = GetNativeVBO(query->commandVBOID);
+	NativeVBO* index = vao != nullptr ? GetNativeVBO(vao->indexVBO) : nullptr;
+	if (vao == nullptr || command == nullptr || index == nullptr) {
+		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+	const uint32_t effectiveStride = (query->stride == 0)
+		? static_cast<uint32_t>(sizeof(SDrawElementsIndirectCommand))
+		: query->stride;
+	if (!command->defined || command->target != GL_SHADER_STORAGE_BUFFER || index->attributes.empty()
+		|| query->drawCount > static_cast<uint32_t>(std::numeric_limits<GLsizei>::max())
+		|| query->stride > static_cast<uint32_t>(std::numeric_limits<GLsizei>::max())
+		|| (query->byteOffset % sizeof(uint32_t)) != 0
+		|| (effectiveStride % sizeof(uint32_t)) != 0
+		|| effectiveStride < sizeof(SDrawElementsIndirectCommand)) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	const uint64_t span = uint64_t(query->drawCount - 1) * uint64_t(effectiveStride)
+		+ sizeof(SDrawElementsIndirectCommand);
+	if (uint64_t(query->byteOffset) + span > command->bufferSizeInBytes) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	try {
+		CheckNativeVAOPrimitive(query->mode);
+	} catch (...) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	if (!PrepareNativeVAO(*vao, GetNativeVBO(vao->vertexVBO), GetNativeVBO(vao->instanceVBO), index)) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+
+	GLint previousBuffer = 0;
+	glGetIntegerv(GL_DRAW_INDIRECT_BUFFER_BINDING, &previousBuffer);
+	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, command->rawID);
+	glEnable(GL_PRIMITIVE_RESTART);
+	glPrimitiveRestartIndex(index->primitiveRestartIndex);
+	vao->vao->Bind();
+	// The commands have not reached the CPU, so only count the submission.
+	RenderProfile::AddDraw(query->mode, 0);
+	glMultiDrawElementsIndirect(query->mode, index->attributes.front().type,
+		reinterpret_cast<const void*>(static_cast<uintptr_t>(query->byteOffset)),
+		static_cast<GLsizei>(query->drawCount),
+		static_cast<GLsizei>(query->stride));
+	vao->vao->Unbind();
+	glDisable(GL_PRIMITIVE_RESTART);
+	glBindBuffer(GL_DRAW_INDIRECT_BUFFER, previousBuffer);
+}
+
 template<typename TObj, typename Lookup>
 static void AddNativeSubmissionVBO(const GfxVAOSubmissionQuery* query, GfxUIntResult* result, Lookup lookup)
 {
@@ -6615,4 +6673,5 @@ const GfxApi GFX_API = {
 	.BindDepthTexture = ProfiledHostCall<BindDepthTexture>(),
 	.StartShader = ProfiledHostCall<StartShader>(),
 	.ShaderState = ProfiledHostCall<ShaderState>(),
+	.MultiDrawElementsIndirectVAO = ProfiledHostCall<MultiDrawElementsIndirectVAO>(),
 };

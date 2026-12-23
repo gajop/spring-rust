@@ -754,6 +754,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:gfx", "memory-barrier", "i32->i32", 122u},
     {"spring:gfx", "models-vbo", "i32->i64", 122u},
     {"spring:gfx", "mult-matrix", "i32->i32", 122u},
+    {"spring:gfx", "multi-draw-elements-indirect-vao", "i32,i32,i32,i32,i32,i32->i32", 122u},
     {"spring:gfx", "multi-tex-coord", "i32,f32,f32,f32,f32,i32->i32", 122u},
     {"spring:gfx", "multi-tex-env", "i32,i32,i32,i32,i32->i32", 122u},
     {"spring:gfx", "multi-tex-gen", "i32,i32,i32,i32,i32->i32", 122u},
