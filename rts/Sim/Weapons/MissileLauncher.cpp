@@ -118,6 +118,8 @@ bool CMissileLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) co
 		if (frame + 1 == int(FRAMES))
 			path.push_back(tgtPos); // straight from here, for all one can tell
 	}
+	if (life <= FRAMES && !path.back().same(tgtPos))
+		path.push_back(pos + velocity); // looked at before its last frame
 	return solidCover.Blocks(path, CoverBit());
 }
 

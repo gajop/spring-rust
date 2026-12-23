@@ -576,6 +576,22 @@ void CWeapon::ShotCancelled()
 }
 
 
+// Nothing of the salvo was fired: it costs nothing, and the order to fire stands.
+void CWeapon::SalvoCancelled()
+{
+	salvoLeft = 0;
+	owner->script->EndBurst(weaponNum);
+
+	if (!weaponDef->stockpile) {
+		owner->AddResources(weaponDef->cost, false);
+		return;
+	}
+	const int oldCount = numStockpiled++;
+	owner->commandAI->StockpileChanged(this);
+	eventHandler.StockpileChanged(owner, this, oldCount);
+}
+
+
 void CWeapon::UpdateSalvo()
 {
 	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponSalvo, true);
@@ -622,28 +638,37 @@ void CWeapon::UpdateSalvo()
 			owner->ScriptDecloak(HaveUnitTarget()? currentTarget.unit: nullptr, this);
 	};
 	// Some cover can have come in the way since the salvo started, or stand before another muzzle.
-	const bool checksCover = ChecksCover();
-	bool fired = !checksCover;
+	bool fired = !ChecksCover();
 	if (fired)
 		decloak();
 
 	for (int i = 0; i < projectilesPerShot; ++i) {
+		// The script shows a shot as soon as it is told of one.
+		if (ChecksCover()) {
+			UpdateWeaponPieces(false);
+			UpdateWeaponVectors();
+			if (ShotMeetsCover())
+				continue;
+		}
+		const float3 muzzle = weaponMuzzlePos;
 		owner->script->Shot(weaponNum);
 		// Update Muzzle Piece/Pos
 		UpdateWeaponPieces(false); // calls script->QueryWeapon()
 		UpdateWeaponVectors();
 
-		if (checksCover) {
-			if (ShotMeetsCover())
-				continue;
-			if (!fired)
-				decloak();
-			fired = true;
-		}
+		// it can have gone on to the next barrel
+		if (!muzzle.same(weaponMuzzlePos) && ChecksCover() && ShotMeetsCover())
+			continue;
+		if (!fired)
+			decloak();
+		fired = true;
 		Fire(false);
 	}
 	if (!fired) {
-		ShotCancelled();
+		if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize))
+			SalvoCancelled();
+		else
+			ShotCancelled();
 		return;
 	}
 
@@ -1257,6 +1282,13 @@ void CWeapon::AddStep(std::vector<float3>& path, const float3& ahead, const floa
 		path.push_back(from);
 	}
 	path.push_back(pos);
+}
+
+float3 CWeapon::StraightAhead(const float3& srcPos, const float3& tgtPos) const
+{
+	if (!onlyForward || !owner->unitDef->IsStrafingAirUnit())
+		return tgtPos;
+	return srcPos + owner->frontdir * srcPos.distance(tgtPos);
 }
 
 bool CWeapon::MeetsCover(const float3& srcPos, const float3& tgtPos) const

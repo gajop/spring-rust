@@ -126,7 +126,7 @@ public:
 
 	/// Whether an instance covers `pos` and no solid cover hides `point` from it. Answers for the
 	/// middle of the point's square and layer, so within one square of the truth.
-	bool InClearSight(const float3& pos, const float3& point, int allyTeam) const;
+	bool InClearSight(const float3& point, int allyTeam) const;
 
 public:
 	enum LosAlgoType { LOS_ALGO_RAYCAST, LOS_ALGO_CIRCLE };
@@ -181,6 +181,7 @@ private:
 	float GetEyeHeight(const CUnit* unit) const;
 	void CastShades(const std::vector<SLosInstance*>& casters);
 	void CountShades(const SLosInstance* li, int amount);
+	void ExpireDelayed();
 	void RaiseDelayed();
 	SLosInstance* AcquireInstance(int radius, int allyteam, int2 basePos, float baseHeight, float eyeHeight, int hash);
 

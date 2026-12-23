@@ -465,9 +465,110 @@ TEST_CASE("No line slips between two triangles of a closed mesh")
 			const float3 at = a + (b - a) * number(0.02f, 0.98f);
 			const float3 way = float3(number(-1, 1), number(-1, 1), number(-1, 1)) * 60.0f;
 			if (within(at + way) != within(at - way))
-				CHECK(mesh.Intersect(at + way, at - way, nullptr));
+				CHECK(mesh.Intersect(at + way, at - way, nullptr, true));
 		}
 	}
+}
+
+TEST_CASE("A closed surface has no gap for a line at a flat angle")
+{
+	// Many thin triangles, as an asteroid's, and lines that end just within it.
+	std::mt19937 random(7);
+	std::uniform_real_distribution<float> part(0.0f, 1.0f);
+	constexpr int RINGS = 24;
+	const auto at = [](int i, int j) {
+		const float up = 3.14159265f * i / RINGS;
+		const float round = 3.14159265f * (j % (2 * RINGS)) / RINGS;
+		const float size = 2000.0f + 150.0f * std::sin(5.0f * up) * std::cos(3.0f * round);
+		if (i == 0 || i == RINGS)
+			return float3(0.0f, i == 0 ? 2000.0f : -2000.0f, 0.0f);
+		return float3(std::sin(up) * std::cos(round), std::cos(up), std::sin(up) * std::sin(round)) * size;
+	};
+	std::vector<float3> corners;
+	for (int i = 0; i < RINGS; ++i) {
+		for (int j = 0; j < 2 * RINGS; ++j) {
+			if (i > 0)
+				corners.insert(corners.end(), {at(i, j), at(i, j + 1), at(i + 1, j)});
+			if (i + 1 < RINGS)
+				corners.insert(corners.end(), {at(i + 1, j), at(i, j + 1), at(i + 1, j + 1)});
+		}
+	}
+	std::vector<uint32_t> order(corners.size());
+	for (uint32_t i = 0; i < order.size(); ++i)
+		order[i] = i;
+	const CollisionMesh mesh = CollisionMesh::Build(corners, order);
+	int missed = 0, wrong = 0;
+	for (int n = 0; n < 200000; ++n) {
+		// through a side that two triangles share, at any angle
+		const size_t t = 3 * size_t(part(random) * (corners.size() / 3 - 1));
+		const float3 on = corners[t] + (corners[t + 1] - corners[t]) * part(random);
+		const float3 along = float3(part(random) - 0.5f, part(random) - 0.5f, part(random) - 0.5f) * 1500.0f;
+		const float3 from = on + along;
+		const float3 to = on - along * 0.1f;
+		if (mesh.Contains(from) == mesh.Contains(to))
+			continue;
+		CollisionMesh::Hit hit;
+		missed += !mesh.Intersect(from, to, nullptr, true);
+		if (!mesh.Intersect(from, to, &hit, true))
+			++missed;
+		else
+			wrong += (hit.t < 0.0f || hit.t > 1.0f);
+	}
+	CHECK(missed == 0);
+	CHECK(wrong == 0);
+}
+
+TEST_CASE("Meshes of units and unmarked features have no rim")
+{
+	const auto corners = BoxCorners(float3(0.0f, 0.0f, 0.0f), float3(1024.0f, 1024.0f, 1024.0f));
+	std::vector<uint32_t> order(corners.size());
+	for (uint32_t i = 0; i < order.size(); ++i)
+		order[i] = i;
+	const CollisionMesh mesh = CollisionMesh::Build(corners, order);
+	const float3 from(-1.0f, -0.0078125f, 512.0f);
+	const float3 to(1025.0f, -0.0078125f, 512.0f);
+	CHECK_FALSE(mesh.Intersect(from, to, nullptr));
+	CHECK(mesh.Intersect(from + UpVector, to + UpVector, nullptr));
+}
+
+TEST_CASE("Triangles with one middle keep the order they came in")
+{
+	const auto build = [](std::vector<float> widths) {
+		std::vector<float3> corners;
+		for (const float x: widths) {
+			const float3 a(x, -512, 0), b(x, 512, 0), c(-2 * x, 0, 0), d(0, 0, 4096);
+			for (const float3& p: {a, c, b, a, b, d, b, c, d, c, a, d})
+				corners.push_back(p);
+		}
+		std::vector<uint32_t> order(corners.size());
+		for (uint32_t i = 0; i < order.size(); ++i)
+			order[i] = i;
+		return CollisionMesh::Build(corners, order).GetCorners();
+	};
+	std::vector<float> bases;
+	for (const float3& p: build({560, 480, 464, 544, 496})) {
+		if (p.z == 0.0f && p.y == -512.0f && (bases.empty() || bases.back() != p.x))
+			bases.push_back(p.x);
+	}
+	// Among the bases alone, whichever leaves they are in.
+	std::vector<float> seen;
+	for (const float x: bases) {
+		if (std::find(seen.begin(), seen.end(), x) == seen.end())
+			seen.push_back(x);
+	}
+	CHECK(seen.size() == 5);
+	CHECK(build({560, 480, 464, 544, 496}) == build({560, 480, 464, 544, 496}));
+}
+
+TEST_CASE("A rod thinner than the detail stays")
+{
+	auto corners = BoxCorners(float3(0.0f, -1024.0f, 4096.0f), float3(4096.0f, 1024.0f, 8192.0f));
+	const auto rod = BoxCorners(float3(4000.0f, -60.0f, 6084.0f), float3(8192.0f, 60.0f, 6204.0f));
+	corners.insert(corners.end(), rod.begin(), rod.end());
+	const ShadeOutline outline = ShadeOutline::Fit(corners);
+	CHECK(outline.Holds(float3(6216.0f, 5.0f, 6100.0f)));
+	CHECK(outline.Holds(float3(8000.0f, 5.0f, 6100.0f)));
+	CHECK_FALSE(outline.Holds(float3(6216.0f, 205.0f, 6100.0f)));
 }
 
 TEST_CASE("An observer within a solid")
@@ -510,6 +611,14 @@ TEST_CASE("An observer within a solid")
 		const float3 target(in.x == 4544.0f ? 4544.0f : across.x, in.y > 800.0f ? -1000.0f : 32.0f, in.z == 3040.0f ? 5400.0f : 4032.0f);
 		CHECK(Shadow(box, SightLayers::Round(-900.0f, 900.0f), eye).Hides(target));
 	}
+	// The side of its cell is right on a face, which has no front seen from there.
+	const auto flush = BoxCorners(float3(3000.0f, -900.0f, 3000.0f), float3(6016.0f, 900.0f, 5000.0f));
+	const ShadeOutline flushOutline = ShadeOutline::Fit(flush);
+	SightShade::Solid flushSolid;
+	flushSolid.Place(CMatrix44f(), &flushOutline);
+	eye = float3(5952.0f, 32.0f, 4032.0f);
+	CHECK_FALSE(SightShade::FindClear(eye, 128.0f, 64.0f, {&flushSolid}));
+
 	eye = float3(2900.0f, 32.0f, 4032.0f);
 	CHECK(SightShade::FindClear(eye, SHADE_SQUARE, 64.0f, solids));
 	CHECK(eye == float3(2900.0f, 32.0f, 4032.0f));

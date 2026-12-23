@@ -5,6 +5,8 @@
 
 #include "WeaponProjectile.h"
 
+#include <vector>
+
 class CTorpedoProjectile : public CWeaponProjectile
 {
 	CR_DECLARE_DERIVED(CTorpedoProjectile)
@@ -30,6 +32,9 @@ public:
 	int GetProjectilesCount() const override { return 8; }
 
 	void SetIgnoreError(bool b) { ignoreError = b; }
+
+	/// Adds to `path` where Update takes one from its last point, to a `goal` that stays there.
+	static void Foresee(std::vector<float3>& path, const float3& launch, const float3& goal, int life, float turn, const WeaponDef& def);
 
 private:
 	float3 UpdateTargetingPos();

@@ -6,6 +6,7 @@
 #include "Game/GameHelper.h"
 #include "Game/GlobalUnsynced.h"
 #include "Map/Ground.h"
+#include "Map/MapInfo.h"
 #include "Rendering/Env/Particles/ProjectileDrawer.h"
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Env/Particles/Classes/BubbleProjectile.h"
@@ -109,6 +110,42 @@ float3 CTorpedoProjectile::UpdateTargetingDir(const float3& targetObjVel)
 	}
 
 	return (dir * speed.w);
+}
+
+void CTorpedoProjectile::Foresee(std::vector<float3>& path, const float3& launch, const float3& goal, int life, float turn, const WeaponDef& def)
+{
+	constexpr int FRAMES = 4096;
+	float3 pos = path.back();
+	float3 velocity = launch;
+	float speed = launch.Length();
+	float3 dir = (speed > 0.0f) ? launch / speed : UpVector;
+	const float3 target(goal.x, goal.y * (def.submissile || goal.y <= 0.0f), goal.z);
+
+	for (int frame = 0; frame < FRAMES; ++frame) {
+		if (!def.submissile && pos.y > 0.0f) {
+			velocity.y += mapInfo->map.gravity;
+			speed = velocity.Length();
+			dir = velocity / std::max(speed, 0.001f);
+		} else {
+			if (--life <= 0)
+				break;
+			speed += std::max(0.2f, turn) * (speed < def.projectilespeed);
+			const float3 wanted = (target - pos).SafeNormalize();
+			const float3 change = wanted - dir;
+			if (change.SqLength() < turn * turn)
+				dir = wanted;
+			else
+				dir = (dir + (change - dir * change.dot(dir)).SafeNormalize() * turn).SafeNormalize();
+			velocity = dir * speed;
+		}
+		pos += velocity;
+		path.push_back(pos);
+		if (pos.SqDistance(target) <= speed * speed) {
+			path.push_back(target);
+			return;
+		}
+	}
+	path.push_back(pos + velocity); // looked at before its last frame
 }
 
 void CTorpedoProjectile::Update()

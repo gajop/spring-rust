@@ -68,7 +68,8 @@ private:
 	struct Shape {
 		float3 half, offset;
 		int type, axis;
-		bool operator==(const Shape&) const = default;
+		// to the bit: a change too small to tell would add up unseen
+		bool operator==(const Shape& o) const { return half.same(o.half) && offset.same(o.offset) && type == o.type && axis == o.axis; }
 	};
 	struct Placed {
 		int feature;

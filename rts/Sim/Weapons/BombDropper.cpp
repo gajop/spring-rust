@@ -6,6 +6,7 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/Misc/Team.h"
 #include "Map/MapInfo.h"
+#include "Sim/Projectiles/WeaponProjectiles/TorpedoProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Misc/SolidCover.h"
@@ -126,30 +127,50 @@ float3 CBombDropper::LaunchSpeed() const
 	return owner->speed;
 }
 
+// What a bomb is given to make up for how the aircraft steers.
+float3 CBombDropper::Sideways(const float3& srcPos, const float3& tgtPos, const float3& error) const
+{
+	float3 dif = (tgtPos - srcPos) * XZVector;
+	float3 dir = owner->speed;
+
+	dir = dir.SafeNormalize();
+	dir += error;
+	dir.y = std::min(0.0f, dir.y);
+	dir = dir.SafeNormalize();
+
+	dif -= (dir * dif.dot(dir));
+	dif /= std::max(0.01f, GetPredictedImpactTime(tgtPos));
+
+	if (dif.SqLength() > 1.0f) {
+		dif /= dif.Length();
+	}
+	return dif;
+}
+
 bool CBombDropper::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 {
-	// It falls on from the aircraft to the target's height; a torpedo to the water, and then heads there.
-	constexpr float STEPS = 512.0f;
-	const float3 speed = LaunchSpeed();
-	const float gravity = (weaponDef->myGravity == 0) ? mapInfo->map.gravity : -weaponDef->myGravity;
-	const float bottom = dropTorpedoes ? std::max(tgtPos.y, 0.0f) : tgtPos.y;
-
 	thread_local std::vector<float3> path;
 	path.clear();
 	path.push_back(srcPos);
-	for (float n = 1.0f; n <= STEPS && path.back().y > bottom; ++n)
+	if (dropTorpedoes) {
+		const int life = (ttl == 0) ? int((range / projectileSpeed) + 15 + GetPredictedImpactTime(tgtPos)) : ttl;
+		CTorpedoProjectile::Foresee(path, LaunchSpeed(), tgtPos, life, tracking, *weaponDef);
+		return solidCover.Blocks(path, CoverBit());
+	}
+	// It falls on from the aircraft to the target's height.
+	constexpr float STEPS = 512.0f;
+	const float3 speed = LaunchSpeed() + Sideways(srcPos, tgtPos, ZeroVector);
+	const float gravity = (weaponDef->myGravity == 0) ? mapInfo->map.gravity : -weaponDef->myGravity;
+	for (float n = 1.0f; n <= STEPS && path.back().y > tgtPos.y; ++n)
 		path.push_back(Fallen(srcPos, speed, gravity, n));
-	if (dropTorpedoes)
-		path.push_back(tgtPos);
 	return solidCover.Blocks(path, CoverBit());
 }
 
 void CBombDropper::FireImpl(const bool scriptCall)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float predict = GetPredictedImpactTime(currentTargetPos);
-
 	if (dropTorpedoes) {
+		const float predict = GetPredictedImpactTime(currentTargetPos);
 		ProjectileParams params = GetProjectileParams();
 		params.pos = weaponMuzzlePos;
 		params.end = currentTargetPos;
@@ -160,22 +181,8 @@ void CBombDropper::FireImpl(const bool scriptCall)
 		assert(weaponDef->projectileType == WEAPON_TORPEDO_PROJECTILE);
 		WeaponProjectileFactory::LoadProjectile(params);
 	} else {
-		// fudge a bit better lateral aim to compensate for imprecise aircraft steering
-		float3 dif = (currentTargetPos - weaponMuzzlePos) * XZVector;
-		float3 dir = owner->speed;
-
-		dir = dir.SafeNormalize();
-		// add a random spray
-		dir += (gsRNG.NextVector() * SprayAngleExperience() + SalvoErrorExperience());
-		dir.y = std::min(0.0f, dir.y);
-		dir = dir.SafeNormalize();
-
-		dif -= (dir * dif.dot(dir));
-		dif /= std::max(0.01f, predict);
-
-		if (dif.SqLength() > 1.0f) {
-			dif /= dif.Length();
-		}
+		// fudge a bit better lateral aim to compensate for imprecise aircraft steering, with a random spray
+		const float3 dif = Sideways(weaponMuzzlePos, currentTargetPos, gsRNG.NextVector() * SprayAngleExperience() + SalvoErrorExperience());
 
 		ProjectileParams params = GetProjectileParams();
 		params.pos = weaponMuzzlePos;

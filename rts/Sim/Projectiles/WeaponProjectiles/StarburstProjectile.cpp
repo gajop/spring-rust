@@ -198,7 +198,7 @@ CStarburstProjectile::Flight::Flight(const float3& dir_, float speed_, int ttl_,
 {
 	// Default uptime is -1. Positive values override the projectile params.
 	if (uptime < 0)
-		uptime = std::min(def.uptime * GAME_SPEED, 1e9f);
+		uptime = std::clamp(def.uptime * GAME_SPEED, -1e9f, 2147483520.0f); // what an int can hold
 
 	if (ttl == 0)
 		ttl = std::min(3000.0f, uptime + range / def.projectilespeed + 100);

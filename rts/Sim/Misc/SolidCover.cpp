@@ -32,20 +32,40 @@ bool WithinReach(const CFeature* feature, const float3& pos, float distance)
 	return pos.SqDistance2D(Middle(feature)) <= reach * reach;
 }
 
-bool Crosses(const CFeature* feature, const float3& from, const float3& to, CollisionQuery* hit = nullptr)
+// The mesh itself, where a feature has one: past the volume round it, which can only be larger.
+bool Crosses(const CFeature* feature, const float3& from, const float3& to, CSolidCover::Hit* hit = nullptr)
 {
 	const float3 segment = to - from;
 	const float lengthSquared = segment.SqLength();
 	if (lengthSquared == 0.0f)
 		return false;
 	const CollisionVolume& volume = feature->collisionVolume;
+	const CMatrix44f& transform = feature->GetTransformMatrixRef(true);
 	if (!volume.DefaultToPieceTree()) {
 		const float3 offset = Middle(feature) - from;
 		const float t = std::clamp(offset.dot(segment) / lengthSquared, 0.0f, 1.0f);
 		if ((offset - segment * t).SqLength() > volume.GetBoundingRadiusSq())
 			return false;
+		if (volume.GetMesh() != nullptr) {
+			if (volume.IgnoreHits() || feature->IsInVoid())
+				return false;
+			const CMatrix44f toModel = transform.InvertAffine();
+			CollisionMesh::Hit met;
+			if (!volume.GetMesh()->Intersect(toModel.Mul(from), toModel.Mul(to), hit != nullptr ? &met : nullptr, true))
+				return false;
+			if (hit != nullptr)
+				hit->pos = transform.Mul(met.pos);
+			return true;
+		}
 	}
-	return CCollisionHandler::DetectHit(feature, feature->GetTransformMatrixRef(true), from, to, hit, true);
+	CollisionQuery query;
+	if (!CCollisionHandler::DetectHit(feature, transform, from, to, hit != nullptr ? &query : nullptr, true))
+		return false;
+	if (hit != nullptr) {
+		hit->inside = query.InsideHit();
+		hit->pos = hit->inside ? from : query.GetHitPos();
+	}
+	return true;
 }
 
 // A plain volume counts a line that starts inside it as crossing; a mesh is only its surface.
@@ -66,11 +86,11 @@ void KeepNearest(CSolidCover::Hit& nearest, CFeature* feature, const float3& fro
 {
 	CSolidCover::Hit hit = {feature, from, true, 0.0f};
 	if (!Holds(feature, from)) {
-		CollisionQuery query;
-		if (!Crosses(feature, from, to, &query))
+		hit.inside = false;
+		if (!Crosses(feature, from, to, &hit))
 			return;
-		if (!query.InsideHit())
-			hit = {feature, query.GetHitPos(), false, from.SqDistance(query.GetHitPos())};
+		hit.distance = from.SqDistance(hit.pos);
+		hit.inside |= (hit.distance == 0.0f); // right on it
 	}
 	// Ties go by id: the order they come in differs with how they are arranged.
 	if (nearest.feature == nullptr || hit.distance < nearest.distance || (hit.distance == nearest.distance && feature->id < nearest.feature->id))
@@ -230,6 +250,12 @@ void CSolidCover::RefreshOutlines()
 		solid.Place(place.transform, outline);
 		changes.push_back({solid.low, solid.high, 0});
 	}
+	const auto isPlain = [](const Placed& p) { return p.mesh == nullptr; };
+	if (plain.size() != size_t(std::count_if(placed.begin(), placed.end(), isPlain))) {
+		std::erase_if(plain, [&](const auto& kept) {
+			return std::none_of(placed.begin(), placed.end(), [&](const Placed& p) { return isPlain(p) && p.feature == kept.first; });
+		});
+	}
 	for (size_t i = 0; i < before.size(); ++i) {
 		if (!stays[i])
 			changes.push_back({before[i].low, before[i].high, 0});
@@ -274,12 +300,31 @@ bool CSolidCover::Blocks(const std::vector<float3>& path, unsigned bit) const
 		low = float3::min(low, pos);
 		high = float3::max(high, pos);
 	}
+	// Most of a long flight is nowhere near a given rock.
+	constexpr size_t PART = 16;
+	thread_local std::vector<std::pair<float3, float3>> parts;
+	parts.clear();
+	for (size_t first = 0; first + 1 < path.size(); first += PART) {
+		auto& [from, to] = parts.emplace_back(path[first], path[first]);
+		for (size_t i = first + 1; i <= std::min(first + PART, path.size() - 1); ++i) {
+			from = float3::min(from, path[i]);
+			to = float3::max(to, path[i]);
+		}
+	}
 	const auto blocks = [&](const CFeature* feature) {
 		if (!Meets(feature, bit))
 			return false;
-		for (size_t i = 1; i < path.size(); ++i) {
-			if (Crosses(feature, path[i - 1], path[i]))
-				return true;
+		const bool anywhere = feature->collisionVolume.DefaultToPieceTree();
+		const float3 center = Middle(feature);
+		const float reach = feature->collisionVolume.GetBoundingRadius() + SightSweep::MARGIN;
+		for (size_t part = 0; part < parts.size(); ++part) {
+			const auto& [from, to] = parts[part];
+			if (!anywhere && center.SqDistance(float3::max(from, float3::min(to, center))) > reach * reach)
+				continue;
+			for (size_t i = part * PART + 1; i <= std::min((part + 1) * PART, path.size() - 1); ++i) {
+				if (Crosses(feature, path[i - 1], path[i]))
+					return true;
+			}
 		}
 		return bit != 0 && Holds(feature, path[0]);
 	};

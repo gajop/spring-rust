@@ -4,6 +4,7 @@
 
 #include "WeaponDef.h"
 #include "Map/Ground.h"
+#include "Sim/Projectiles/WeaponProjectiles/TorpedoProjectile.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
 #include "Sim/Misc/SolidCover.h"
 #include "Sim/Units/UnitDef.h"
@@ -67,39 +68,12 @@ bool CTorpedoLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) co
 	const float3 targetVec = tgtPos - srcPos;
 	const float dist = targetVec.Length();
 	const float3 launchDir = LaunchDir(float3(targetVec).SafeNormalize());
-	if (launchDir.dot(targetVec) >= dist * 0.9999f || tracking <= 0.0f)
-		return solidCover.Blocks(srcPos, srcPos + launchDir * dist, CoverBit());
-
-	// As CTorpedoProjectile::Update moves it: straight on over water, then turning by `tracking` a frame.
-	constexpr int FRAMES = 4096;
-	const float life = ttl > 0 ? float(ttl) : math::ceil(std::max(dist, range) / projectileSpeed + 25);
-	float3 dir = launchDir;
-	float3 pos = srcPos;
-	float speed = weaponDef->startvelocity;
+	const int life = (ttl == 0) ? int(math::ceil(std::max(dist, range) / projectileSpeed + 25)) : ttl;
 
 	thread_local std::vector<float3> path;
 	path.clear();
 	path.push_back(srcPos);
-	for (int frame = 0, left = int(std::min(life, float(FRAMES))); frame < FRAMES && left > 0; ++frame) {
-		if (!weaponDef->submissile && pos.y > 0.0f) {
-			pos += dir * speed;
-			path.push_back(pos);
-			continue;
-		}
-		--left;
-		speed += std::max(0.2f, tracking) * (speed < projectileSpeed);
-		const float3 wanted = (tgtPos - pos).SafeNormalize();
-		const float3 turn = wanted - dir;
-		if (turn.SqLength() < tracking * tracking)
-			dir = wanted;
-		else
-			dir = (dir + (turn - dir * turn.dot(dir)).SafeNormalize() * tracking).SafeNormalize();
-		pos += dir * speed;
-		path.push_back(pos);
-		if (pos.SqDistance(tgtPos) <= speed * speed)
-			break;
-	}
-	path.push_back(tgtPos);
+	CTorpedoProjectile::Foresee(path, launchDir * weaponDef->startvelocity, tgtPos, life, tracking, *weaponDef);
 	return solidCover.Blocks(path, CoverBit());
 }
 

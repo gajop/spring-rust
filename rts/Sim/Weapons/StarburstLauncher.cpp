@@ -71,7 +71,7 @@ bool CStarburstLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) 
 {
 	// As CStarburstProjectile::Update flies it, to a target that stays there.
 	constexpr int FRAMES = 4096;
-	CStarburstProjectile::Flight flight(LaunchDir(), weaponDef->startvelocity, LifeTime(), -1, tracking, FuelRange(), weaponDef->range, *weaponDef);
+	CStarburstProjectile::Flight flight(LaunchDir(), weaponDef->startvelocity, LifeTime(), -1, tracking, FuelRange(), range, *weaponDef);
 	// it goes up for as long as it is to, whatever its time
 	const int frames = std::clamp(std::max(flight.ttl, flight.uptime), 0, FRAMES);
 	float3 pos = srcPos + UpVector * MUZZLE_RISE;
@@ -98,6 +98,8 @@ bool CStarburstLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) 
 		if (frame + 1 == FRAMES)
 			path.push_back(tgtPos); // straight from here, for all one can tell
 	}
+	if (frames < FRAMES && !path.back().same(tgtPos))
+		path.push_back(pos + velocity); // looked at before its last frame
 	return solidCover.Blocks(path, CoverBit());
 }
 

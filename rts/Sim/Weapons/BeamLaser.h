@@ -24,7 +24,10 @@ private:
 	float GetPredictedImpactTime(const float3& p) const override final;
 	void UpdateSweep();
 
+	bool MeetsCover(const float3& srcPos, const float3& tgtPos) const override final { return CWeapon::MeetsCover(srcPos, StraightAhead(srcPos, tgtPos)); }
 	bool ShotMeetsCover() override final;
+	float3 SteadyDir() const;
+	bool PastTarget() const;
 	void FireInternal(float3 curDir);
 	void FireImpl(const bool scriptCall) override final;
 

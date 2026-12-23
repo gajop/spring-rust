@@ -141,6 +141,8 @@ public:
 	virtual unsigned CoverBit() const;
 	/// Whether solid cover stops the shot that is about to leave the muzzle.
 	virtual bool ShotMeetsCover() { return MeetsCover(weaponMuzzlePos, currentTargetPos); }
+	/// Where a gun that is fixed to an aircraft shoots: ahead, not quite at the target.
+	float3 StraightAhead(const float3& srcPos, const float3& tgtPos) const;
 	/// Where something thrown that only falls is after so many frames.
 	static float3 Fallen(const float3& pos, const float3& speed, float gravity, float frames) {
 		return pos + speed * frames + UpVector * (gravity * 0.5f * frames * (frames + 1.0f));
@@ -184,6 +186,7 @@ private:
 	bool UpdateStockpile();
 	void UpdateSalvo();
 	void ShotCancelled();
+	void SalvoCancelled();
 
 	void UpdateInterceptTarget();
 	bool AllowWeaponAutoTarget() const;

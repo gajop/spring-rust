@@ -15,6 +15,7 @@ public:
 	void UpdateRange(const float val) override final;
 
 private:
+	bool MeetsCover(const float3& srcPos, const float3& tgtPos) const override final { return CWeapon::MeetsCover(srcPos, StraightAhead(srcPos, tgtPos)); }
 	void FireImpl(const bool scriptCall) override final;
 
 private:

@@ -22,6 +22,7 @@ private:
 	bool HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const override final { return !Covered(srcPos, tgtPos); }
 	bool MeetsCover(const float3& srcPos, const float3& tgtPos) const override final;
 	float3 LaunchSpeed() const;
+	float3 Sideways(const float3& srcPos, const float3& tgtPos, const float3& error) const;
 	void FireImpl(const bool scriptCall) override final;
 
 private:

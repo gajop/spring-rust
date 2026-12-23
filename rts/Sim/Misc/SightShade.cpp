@@ -176,6 +176,13 @@ ShadeOutline ShadeOutline::Build(const std::vector<float3>& corners, float detai
 			}
 		}
 	}
+	// A part that leaves points and no triangle is gone: a rod, say, thinner than the detail.
+	std::vector<bool> used(outline.points.size(), false);
+	for (const auto& face: outline.faces) {
+		for (int corner: face)
+			used[corner] = true;
+	}
+	outline.whole = std::find(used.begin(), used.end(), false) == used.end();
 	const int none = outline.faces.size();
 	for (const auto& [side, along]: ends) {
 		for (size_t i = 0; i < std::max(along[0].size(), along[1].size()); ++i) {
@@ -218,7 +225,7 @@ ShadeOutline ShadeOutline::Fit(const std::vector<float3>& corners)
 		bool same = true;
 		for (size_t i = 0; i < whole.size(); ++i)
 			same &= left[i] >= whole[i] * KEPT;
-		if (same || detail < 0.1f)
+		if ((same && outline.whole) || detail < 0.1f)
 			return outline;
 	}
 }
@@ -271,6 +278,23 @@ bool ShadeOutline::Holds(const float3& eye) const
 			over += up ? 1 : -1;
 	}
 	return over != 0; // whichever way round it is wound
+}
+
+bool ShadeOutline::Touches(const float3& eye, float gap) const
+{
+	for (size_t i = 0; i < faces.size(); ++i) {
+		const float3 normal(normals[0][i], normals[1][i], normals[2][i]);
+		if (std::abs(normal.dot(eye) - offsets[i]) > gap * normal.Length())
+			continue;
+		const float3& a = points[faces[i][0]];
+		const float3& b = points[faces[i][1]];
+		const float3& c = points[faces[i][2]];
+		const float3 low = float3::min(a, float3::min(b, c));
+		const float3 high = float3::max(a, float3::max(b, c));
+		if (eye.x >= low.x - gap && eye.x <= high.x + gap && eye.y >= low.y - gap && eye.y <= high.y + gap && eye.z >= low.z - gap && eye.z <= high.z + gap)
+			return true;
+	}
+	return false;
 }
 
 float ShadeOutline::Meets(const float3& eye, const float3& along) const
@@ -389,10 +413,14 @@ void SightShade::Project(const float3& a, const float3& b, int turn, const Fan& 
 
 bool SightShade::FindClear(float3& eye, float square, float layer, const std::vector<const Solid*>& solids)
 {
+	// Right on the surface it would see into the solid.
+	constexpr float GAP = 0.5f;
 	const auto clear = [&](const float3& p) {
 		return std::none_of(solids.begin(), solids.end(), [&](const Solid* solid) {
-			return p.x >= solid->low.x && p.x <= solid->high.x && p.y >= solid->low.y && p.y <= solid->high.y && p.z >= solid->low.z && p.z <= solid->high.z
-				&& solid->outline->Holds(solid->toModel.Mul(p));
+			if (p.x < solid->low.x - GAP || p.x > solid->high.x + GAP || p.y < solid->low.y - GAP || p.y > solid->high.y + GAP || p.z < solid->low.z - GAP || p.z > solid->high.z + GAP)
+				return false;
+			const float3 at = solid->toModel.Mul(p);
+			return solid->outline->Holds(at) || solid->outline->Touches(at, GAP);
 		});
 	};
 	if (clear(eye))

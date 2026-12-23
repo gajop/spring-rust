@@ -45,6 +45,8 @@ private:
 	/// tells where to point the gun to hit the point at pos+diff
 	float3 GetWantedDir(const float3& diff);
 	float3 CalcWantedDir(const float3& diff) const;
+	/// whether the cached result still does for it
+	bool KeepsWantedDir(const float3& diff) const;
 
 	const float3& GetAimFromPos(bool useMuzzle = false) const override { return weaponMuzzlePos; }
 

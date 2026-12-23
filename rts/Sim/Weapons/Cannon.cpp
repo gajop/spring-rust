@@ -119,7 +119,7 @@ bool CCannon::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 	constexpr int STEPS = 512;
 	constexpr float FRAMES = 16.0f * STEPS;
 	const float3 targetVec = tgtPos - srcPos;
-	const float3 speed = CalcWantedDir(targetVec) * projectileSpeed;
+	const float3 speed = (KeepsWantedDir(targetVec) ? lastLaunchDir : CalcWantedDir(targetVec)) * projectileSpeed;
 	const float flat = speed.Length2D();
 	float frames = FRAMES;
 	if (targetVec.SqLength2D() != 0.0f && flat != 0.0f) {
@@ -135,12 +135,12 @@ bool CCannon::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 		} else if (up != 0.0f)
 			frames = std::abs(targetVec.y / up);
 	}
-	frames = std::clamp(frames, 1.0f, FRAMES);
+	frames = std::clamp(frames, 0.0f, ttl > 0 ? std::min(float(ttl), FRAMES) : FRAMES);
 
 	thread_local std::vector<float3> path;
 	path.clear();
 	path.push_back(srcPos);
-	const float step = std::ceil(frames / STEPS);
+	const float step = std::max(1.0f, std::ceil(frames / STEPS));
 	for (float n = step; n < frames; n += step)
 		path.push_back(Fallen(srcPos, speed, gravity, n));
 	path.push_back(Fallen(srcPos, speed, gravity, frames));
@@ -192,19 +192,23 @@ void CCannon::SlowUpdate()
 }
 
 
-float3 CCannon::GetWantedDir(const float3& targetVec)
+bool CCannon::KeepsWantedDir(const float3& targetVec) const
 {
-	RECOIL_DETAILED_TRACY_ZONE;
 	const float3 tgtDif = targetVec - lastTargetVec;
 
 	// try to cache results, sacrifice some (not much too much even for a pewee) accuracy
 	// saves a dozen or two expensive calculations per second when 5 cannons are shooting
 	// at several slow- and fast-moving targets
-	if (math::fabs(tgtDif.x) < (SQUARE_SIZE / 4.0f) &&
+	return math::fabs(tgtDif.x) < (SQUARE_SIZE / 4.0f) &&
 		math::fabs(tgtDif.y) < (SQUARE_SIZE / 4.0f) &&
-		math::fabs(tgtDif.z) < (SQUARE_SIZE / 4.0f)) {
+		math::fabs(tgtDif.z) < (SQUARE_SIZE / 4.0f);
+}
+
+float3 CCannon::GetWantedDir(const float3& targetVec)
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	if (KeepsWantedDir(targetVec))
 		return lastLaunchDir;
-	}
 
 	const float3 launchDir = CalcWantedDir(targetVec);
 

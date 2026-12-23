@@ -32,6 +32,8 @@ public:
 
 	/// Whether `eye` is within the solid.
 	bool Holds(const float3& eye) const;
+	/// Whether the surface can come within `gap` of `eye`.
+	bool Touches(const float3& eye, float gap) const;
 
 	const std::vector<float3>& Points() const { return points; }
 
@@ -42,6 +44,7 @@ private:
 	std::vector<std::array<int, 3>> faces;
 	std::array<std::vector<float>, 3> normals;
 	std::vector<float> offsets;
+	bool whole = true; // no part of it was too thin for the detail
 };
 
 // What solids hide from an observer, on the squares of a sight map with the height cut in layers.

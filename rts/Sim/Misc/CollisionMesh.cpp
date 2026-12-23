@@ -11,9 +11,6 @@ static std::atomic<uint64_t> numTests{0};
 
 static constexpr uint32_t LEAF_TRIANGLES = 4;
 
-// How far past its rim a triangle reaches, as part of its size.
-static constexpr float HAIR = 1e-5f;
-
 CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const std::vector<uint32_t>& indices)
 {
 	CollisionMesh mesh;
@@ -45,13 +42,6 @@ CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const st
 	mesh.BuildNode(0, 0, uint32_t(mesh.triangles.size()), centres);
 	mesh.mins = mesh.nodes[0].mins;
 	mesh.maxs = mesh.nodes[0].maxs;
-	// Rounding must not take a segment past the box of a triangle that it meets at the rim.
-	const float3 size = float3::max(mesh.maxs, -mesh.mins);
-	const float hair = HAIR * std::max({size.x, size.y, size.z, 0.0f});
-	for (Node& node: mesh.nodes) {
-		node.mins -= float3(hair, hair, hair);
-		node.maxs += float3(hair, hair, hair);
-	}
 	return mesh;
 }
 
@@ -138,8 +128,9 @@ void CollisionMesh::BuildNode(uint32_t node, uint32_t first, uint32_t count, std
 	}
 	if (half == 0 || half == count) {
 		half = count / 2;
-		std::nth_element(order.begin(), order.begin() + half, order.end(), [&](uint32_t a, uint32_t b) {
-			return (centres[a][axis] < centres[b][axis]);
+		std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
+			// ties in stored order: which come first must not depend on the library
+			return (centres[a][axis] < centres[b][axis] || (centres[a][axis] == centres[b][axis] && a < b));
 		});
 	}
 
@@ -191,8 +182,45 @@ static inline bool SegmentHitsBox(const float3& origin, const float3& inv, float
 	return true;
 }
 
-bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) const
+// The same test as for an open mesh, in doubles: in floats a line at a flat angle to a triangle
+// comes out further past its rim than the hair allows for.
+static bool MeetsClosed(const float3& p0, const float3& p1, const float3& v0, const float3& side1, const float3& side2, double hair, float best, float* t)
 {
+	struct D3 { double x, y, z; };
+	const auto cross = [](const D3& a, const D3& b) { return D3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; };
+	const auto dot = [](const D3& a, const D3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+	const auto minus = [](const float3& a, const float3& b) { return D3{double(a.x) - b.x, double(a.y) - b.y, double(a.z) - b.z}; };
+
+	const D3 dir = minus(p1, p0);
+	const D3 e1 = {side1.x, side1.y, side1.z};
+	const D3 e2 = {side2.x, side2.y, side2.z};
+	const D3 pv = cross(dir, e2);
+	const double det = dot(e1, pv);
+	if (det == 0.0)
+		return false;
+
+	const D3 tv = minus(p0, v0);
+	const double u = dot(tv, pv) / det;
+	if (!(u >= -hair && u <= 1.0 + hair))
+		return false;
+	const D3 qv = cross(tv, e1);
+	const double v = dot(dir, qv) / det;
+	if (!(v >= -hair && u + v <= 1.0 + hair))
+		return false;
+	const double at = dot(e2, qv) / det;
+	if (!(at >= 0.0 && at <= best))
+		return false;
+	*t = float(at);
+	return true;
+}
+
+bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool closed) const
+{
+	// How far past its rim a triangle reaches, as part of its size, and past its box a node.
+	const float hair = closed ? 1e-5f : 0.0f;
+	const float3 size = float3::max(maxs, -mins);
+	const float gap = hair * std::max({size.x, size.y, size.z, 0.0f});
+	const float3 pad(gap, gap, gap);
 	numTests.fetch_add(1, std::memory_order_relaxed);
 
 	if (nodes.empty())
@@ -218,7 +246,7 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 	uint32_t depth = 0;
 
 	float rootNear = 0.0f;
-	if (!SegmentHitsBox(p0, inv, best, nodes[0].mins, nodes[0].maxs, &rootNear))
+	if (!SegmentHitsBox(p0, inv, best, nodes[0].mins - pad, nodes[0].maxs + pad, &rootNear))
 		return false;
 	stack[depth++] = {0, rootNear};
 
@@ -234,8 +262,8 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 			const uint32_t right = node.first;
 			float tl = 0.0f;
 			float tr = 0.0f;
-			const bool hitLeft = SegmentHitsBox(p0, inv, best, nodes[left].mins, nodes[left].maxs, &tl);
-			const bool hitRight = SegmentHitsBox(p0, inv, best, nodes[right].mins, nodes[right].maxs, &tr);
+			const bool hitLeft = SegmentHitsBox(p0, inv, best, nodes[left].mins - pad, nodes[left].maxs + pad, &tl);
+			const bool hitRight = SegmentHitsBox(p0, inv, best, nodes[right].mins - pad, nodes[right].maxs + pad, &tr);
 			if (depth + 2 > 64)
 				continue;
 			if (hitLeft && hitRight) {
@@ -255,9 +283,20 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 			continue;
 		}
 
-		for (uint32_t i = node.first; i < node.first + node.count; i++) {
-			// Moller-Trumbore, two-sided. Triangles reach a hair past their sides, so that rounding
-			// opens no gap between two of them.
+		for (uint32_t i = node.first; closed && i < node.first + node.count; i++) {
+			const Triangle& tri = triangles[i];
+			float t;
+			if (!MeetsClosed(p0, p1, tri.v0, tri.e1, tri.e2, hair, best, &t))
+				continue;
+			if (hit == nullptr)
+				return true;
+
+			best = t;
+			bestTri = int(i);
+		}
+
+		for (uint32_t i = node.first; !closed && i < node.first + node.count; i++) {
+			// Moller-Trumbore, two-sided
 			const Triangle& tri = triangles[i];
 			const float3 pv = dir.cross(tri.e2);
 			const float det = tri.e1.dot(pv);
@@ -269,13 +308,13 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 			const float3 tv = p0 - tri.v0;
 			const float u = tv.dot(pv) * invDet;
 
-			if (u < -HAIR || u > 1.0f + HAIR)
+			if (u < -hair || u > 1.0f + hair)
 				continue;
 
 			const float3 qv = tv.cross(tri.e1);
 			const float v = dir.dot(qv) * invDet;
 
-			if (v < -HAIR || (u + v) > 1.0f + HAIR)
+			if (v < -hair || (u + v) > 1.0f + hair)
 				continue;
 
 			const float t = tri.e2.dot(qv) * invDet;

@@ -34,8 +34,9 @@ public:
 	/// Builds from vertices and indices; empty if the input holds no triangles.
 	static CollisionMesh Build(const std::vector<float3>& vertices, const std::vector<uint32_t>& indices);
 
-	/// The first triangle the segment p0 -> p1 crosses, in model space.
-	bool Intersect(const float3& p0, const float3& p1, Hit* hit) const;
+	/// The first triangle the segment p0 -> p1 crosses, in model space. For a `closed` surface each
+	/// reaches a hair past its rim, so that rounding opens no gap between two of them.
+	bool Intersect(const float3& p0, const float3& p1, Hit* hit, bool closed = false) const;
 	/// Whether a point of model space lies within it; right on the surface it can say either. Only a
 	/// closed surface has an inside: every triangle's corners must run the same way round as seen
 	/// from outside.
