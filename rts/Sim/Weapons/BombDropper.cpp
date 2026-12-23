@@ -127,6 +127,8 @@ float3 CBombDropper::LaunchSpeed(const float3& aim) const
 	return owner->speed;
 }
 
+static constexpr int LIFE = 1000; // of a bomb, in frames
+
 // What a bomb is given to make up for how the aircraft steers.
 float3 CBombDropper::Sideways(const float3& srcPos, const float3& tgtPos, const float3& error) const
 {
@@ -160,12 +162,12 @@ bool CBombDropper::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 		return solidCover.Blocks(path, CoverBit());
 	}
 	// It falls on from the aircraft to the target's height.
-	constexpr float STEPS = 512.0f;
+	constexpr int STEPS = 512;
 	const float3 speed = LaunchSpeed(aim) + Sideways(srcPos, tgtPos, ZeroVector);
 	const float gravity = (weaponDef->myGravity == 0) ? mapInfo->map.gravity : -weaponDef->myGravity;
-	const float stride = GetPredictedImpactTime(tgtPos) > STEPS ? 2.0f : 1.0f; // it lives for 1000 frames
-	for (float n = 1.0f; n <= STEPS + 1.0f && path.back().y > tgtPos.y; ++n)
-		path.push_back(Fallen(srcPos, speed, gravity, n * stride));
+	const int stride = (Fallen(srcPos, speed, gravity, STEPS).y > tgtPos.y) ? 2 : 1;
+	for (int n = stride; n <= LIFE && path.back().y > tgtPos.y; n += stride)
+		path.push_back(Fallen(srcPos, speed, gravity, n));
 	return solidCover.Blocks(path, CoverBit());
 }
 
@@ -191,7 +193,7 @@ void CBombDropper::FireImpl(const bool scriptCall)
 		params.pos = weaponMuzzlePos;
 		params.end = currentTargetPos;
 		params.speed = owner->speed + dif;
-		params.ttl = 1000;
+		params.ttl = LIFE;
 		params.gravity = (weaponDef->myGravity == 0)? mapInfo->map.gravity: -weaponDef->myGravity;
 
 		assert(weaponDef->projectileType == WEAPON_EXPLOSIVE_PROJECTILE);

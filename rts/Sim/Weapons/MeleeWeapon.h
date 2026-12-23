@@ -12,7 +12,9 @@ public:
 	CMeleeWeapon(CUnit* owner = nullptr, const WeaponDef* def = nullptr): CWeapon(owner, def) {}
 
 private:
-	bool HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const override final { return !Covered(srcPos, tgtPos); }
+	bool HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const override final;
+	/// Whether solid cover stands between the weapon and the side of the unit that it strikes.
+	bool MissesFor(const CUnit* unit) const;
 	void FireImpl(const bool scriptCall) override final;
 };
 

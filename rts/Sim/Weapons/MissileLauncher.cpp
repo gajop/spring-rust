@@ -82,9 +82,14 @@ void CMissileLauncher::FireImpl(const bool scriptCall)
 static float Reach(float speed, float maxSpeed, float acceleration, float life)
 {
 	const float frames = std::max(life - 1.0f, 0.0f);
-	const float gaining = (speed < maxSpeed && acceleration > 0.0f) ? std::min(std::ceil((maxSpeed - speed) / acceleration), frames) : 0.0f;
-	const float last = speed + acceleration * gaining;
-	return speed * gaining + acceleration * 0.5f * gaining * (gaining + 1.0f) + last * (frames - gaining + 1.0f);
+	float reach = 0.0f;
+	float frame = 0.0f;
+	// Added up as in CMissileProjectile::Update: rounding can give it one step more.
+	for (; frame < std::min(frames, 4096.0f) && speed < maxSpeed && acceleration > 0.0f; ++frame) {
+		speed += acceleration;
+		reach += speed;
+	}
+	return reach + speed * (frames - frame + 1.0f);
 }
 
 bool CMissileLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) const

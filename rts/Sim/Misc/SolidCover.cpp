@@ -44,7 +44,8 @@ bool Crosses(const CFeature* feature, const float3& from, const float3& to, CSol
 	if (!volume.DefaultToPieceTree()) {
 		const float3 offset = Middle(feature) - from;
 		const float t = std::clamp(offset.dot(segment) / lengthSquared, 0.0f, 1.0f);
-		if ((offset - segment * t).SqLength() > volume.GetBoundingRadiusSq())
+		const float reach = volume.GetBoundingRadius() + SightSweep::MARGIN; // the exact tests decide
+		if ((offset - segment * t).SqLength() > reach * reach)
 			return false;
 		if (volume.GetMesh() != nullptr) {
 			if (volume.IgnoreHits() || feature->IsInVoid())

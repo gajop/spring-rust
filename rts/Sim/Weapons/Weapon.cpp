@@ -1451,6 +1451,9 @@ void CWeapon::UpdateInterceptTarget()
 
 		if (curInterceptTargetDistSq >= minInterceptTargetDistSq)
 			continue;
+		// one behind solid cover is left alone, not waited for
+		if (Covered(aimFromPos, GetLeadTargetPos(SWeaponTarget(wp))))
+			continue;
 
 		minInterceptTargetDistSq = curInterceptTargetDistSq;
 

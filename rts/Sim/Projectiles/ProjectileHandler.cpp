@@ -649,7 +649,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		int struck = -1; // the solid feature that it already hit in this frame
 		const bool taken = (p->coverStep == CProjectile::COVER_TAKEN);
 		p->coverStep = CProjectile::COVER_NONE;
-		if (taken && meetsCover && p->pos.same(p->coverTo)) {
+		if (taken && meetsCover) {
 			const CSolidCover::Hit passed = solidCover.FirstHit(p->coverFrom, p->coverTo, CSolidObject::CSTATE_BIT_PROJECTILES);
 			if (passed.feature != nullptr) {
 				struck = passed.feature->id;
@@ -673,10 +673,12 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 			if (cover.feature != nullptr)
 				ppos1 = cover.pos;
 		};
+		bool met = false; // solid cover, on the step it is about to take: like any feature, once a step
 		// What it is in it hits before all else, and then goes on if it goes through all the same.
 		const auto leave = [&](const float3& step) {
 			if (!cover.inside)
 				return;
+			met = true;
 			if (cover.feature->id != struck) {
 				struck = cover.feature->id;
 				HitCover(p, cover);
@@ -709,7 +711,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 				clip();
 				leave(now);
 			}
-			if (p->checkCol && cover.feature == nullptr) {
+			if (p->checkCol && !met && cover.feature == nullptr) {
 				p->coverStep = CProjectile::COVER_CLEAR;
 				p->coverFrom = ppos0;
 				p->coverTo = ppos0 + now;
