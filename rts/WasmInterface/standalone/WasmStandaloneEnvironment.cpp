@@ -2,14 +2,17 @@
 
 #include "WasmStandaloneEnvironment.h"
 
+#include <cctype>
 #include <filesystem>
 #include <fstream>
+#include <string_view>
 
 #include "NativeInterface/NativeInterface.h"
 #include "NativeInterface/NativeModulePath.h"
 #include "NativeInterface/NativeInterfaceEventClient.h"
 #include "NativeInterface/api/RmlUi.h"
 #include "Rml/Backends/RmlUi_Backend.h"
+#include "WasmInterface/core/host/WasmCoreHost.h"
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
 
@@ -249,10 +252,13 @@ void WasmStandaloneEnvironment::RestoreWasmAfterNativeFault(const std::string& m
 {
 	if (!m_nativeModuleLoaded || !m_eventClient->HasNativeFault())
 		return;
+	const std::string reason = StoppedReason();
 	RemoveEventClient();
 	m_sharedLib.reset();
 	if (LoadManifest(manifestPath))
 		LOG("Loaded the Wasm intro after a native intro fault");
+	else
+		m_stoppedReason = reason;
 }
 
 void WasmStandaloneEnvironment::DrawNativeLoadScreen()
@@ -316,8 +322,59 @@ void WasmStandaloneEnvironment::ActivateGame()
 
 void WasmStandaloneEnvironment::Update()
 {
-	if (m_wasmSystem)
-		m_wasmSystem->Update();
+	if (!m_wasmSystem)
+		return;
+	m_wasmSystem->Update();
+	CollectFaults();
+}
+
+void WasmStandaloneEnvironment::CollectFaults()
+{
+	for (const auto& fault : m_wasmSystem->TakeFaultReports()) {
+		if (m_stoppedReason.empty())
+			m_stoppedReason = fault.message.empty() ? fault.reason : fault.message;
+	}
+}
+
+std::string WasmStandaloneEnvironment::StoppedReason()
+{
+	std::string reason;
+	if (m_nativeModuleLoaded) {
+		if (m_eventClient && m_eventClient->HasNativeFault())
+			reason = m_eventClient->NativeFault();
+	} else {
+		// A module may have stopped since the last frame, or while no frame ran it.
+		if (m_wasmSystem) {
+			if (WasmCoreHost::PendingFaults() != 0)
+				m_wasmSystem->Update();
+			CollectFaults();
+		}
+		if (HasModules(WasmEnvironment::Menu) || HasModules(WasmEnvironment::Intro))
+			return "";
+		reason = m_stoppedReason;
+	}
+	// A trap without the module's own words is a backtrace that ends in its cause.
+	constexpr std::string_view cause = "Caused by:";
+	if (const auto at = reason.rfind(cause); at != std::string::npos)
+		reason.erase(0, at + cause.size());
+	std::string line;
+	for (const char c : reason) {
+		const bool space = std::isspace(static_cast<unsigned char>(c)) != 0;
+		if (!space)
+			line += c;
+		else if (!line.empty() && line.back() != ' ')
+			line += ' ';
+	}
+	constexpr std::size_t longest = 400;
+	if (line.size() > longest) {
+		line.resize(longest);
+		while (!line.empty() && (static_cast<unsigned char>(line.back()) & 0xC0) == 0x80)
+			line.pop_back();
+		if (!line.empty() && (static_cast<unsigned char>(line.back()) & 0x80) != 0)
+			line.pop_back();
+		line += "...";
+	}
+	return line;
 }
 
 bool WasmStandaloneEnvironment::KeyPress(int keyCode, int scanCode, bool isRepeat)

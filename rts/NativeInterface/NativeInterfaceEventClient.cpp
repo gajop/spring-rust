@@ -209,6 +209,13 @@ namespace {
 	if (m_loggedNativeError)
 		return;
 	m_loggedNativeError = true;
+	// `callin` is the bound pointer's name, m_UpdateFuncPtr: the callin is Update
+	std::string name = callin;
+	if (name.starts_with("m_"))
+		name.erase(0, 2);
+	if (name.ends_with("FuncPtr"))
+		name.resize(name.size() - 7);
+	m_nativeFault = name + ": " + (error.message != nullptr ? error.message : "");
 	LOG_L(L_ERROR, "Native %s callin %s failed: %s",
 		m_nativeScope != nullptr ? m_nativeScope : "game", callin, error.message);
 	if (!m_initialized || m_shuttingDown || gu == nullptr)

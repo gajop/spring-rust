@@ -638,6 +638,11 @@ void CGame::DrawLoadingScreen()
 		return;
 	// The world, when a module asked for it this frame (its warm-up draws), is under the screen.
 	loadingScreen->Update();
+	// empty while an intro still runs
+	if (!loadingScreen->StoppedReason().empty()) {
+		CLoadScreen::DrawIntroStopped("");
+		return;
+	}
 	ClearScreen();
 	CLoadScreen::DrawWasmIntro(*loadingScreen);
 }

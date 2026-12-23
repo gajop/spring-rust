@@ -173,6 +173,14 @@ engine logs `Core Wasm module <name> was deregistered due to fault: <reason>` on
   `ModuleFault` callins of a synced fault, the engine logs
   `Ending the run after a synced module fault ...` with the module, its reason and its message,
   and quits with a failing exit code.
+- The menu and the intro run outside a match, so no module is left to tell the player:
+  - when a menu module (native or Wasm) faults and no other menu is left, the program ends with a
+    failing exit code: at once in the menu, after a match when it faulted during one. Once the
+    window is gone, a message box names the menu, the module's account and the infolog
+    (`SPRING_NO_MESSAGEBOX=1` writes it to stderr instead);
+  - a native intro that faults is replaced by the Wasm one. When no intro is left, the engine
+    draws a plain notice with the last loading message and the infolog's path in its place, the
+    load goes on and the match begins as usual.
 
 ## Callin applicability
 

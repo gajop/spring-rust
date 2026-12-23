@@ -36,6 +36,7 @@
 #include "System/Exceptions.h"
 #include "System/Sync/FPUCheck.h"
 #include "System/Log/ILog.h"
+#include "System/LogOutput.h"
 #include "Net/Protocol/NetProtocol.h"
 #include "System/Misc/UnfreezeSpring.h"
 #include "System/Matrix44f.h"
@@ -274,7 +275,7 @@ void CLoadScreen::Kill()
 		// The world is built, but loading goes on: the game prepares (LoadFrame) and then waits
 		// for the other clients under the same screen, which the game draws on until the match
 		// begins (CGame::DrawLoadingScreen).
-		if (game != nullptr && !gu->globalQuit && !menuInFront && !CLuaMenuController::GameBehindMenu() && HasWasmIntro())
+		if (game != nullptr && !gu->globalQuit && !menuInFront && !CLuaMenuController::GameBehindMenu() && (HasWasmIntro() || IntroStopped()))
 			game->KeepLoadingScreen(std::move(m_wasmEnv));
 		m_wasmEnv.reset();
 	}
@@ -518,10 +519,23 @@ bool CLoadScreen::Draw()
 			ClearScreen();
 			luaIntro->DrawLoadScreen();
 		}
-		if (HasWasmIntro()) {
+		// also once its module has stopped: this is what learns why
+		if (m_wasmEnv != nullptr)
 			m_wasmEnv->Update();
+		if (HasWasmIntro()) {
 			ClearScreen();
 			DispatchWasmDrawLoadScreen();
+		} else if (IntroStopped()) {
+			if (!introStoppedShown) {
+				introStoppedShown = true;
+				LOG_L(L_WARNING, "[LoadScreen::%s] the loading screen's module stopped, showing the engine's notice", __func__);
+			}
+			std::string message;
+			{
+				std::lock_guard<spring::recursive_mutex> lck(mutex);
+				message = lastMessage;
+			}
+			DrawIntroStopped(message);
 		}
 	}
 
@@ -630,6 +644,24 @@ void CLoadScreen::InitWasmIntro()
 bool CLoadScreen::HasWasmIntro() const
 {
 	return m_wasmEnv && (m_wasmEnv->HasNativeModule() || m_wasmEnv->HasModules(WasmEnvironment::Intro));
+}
+
+bool CLoadScreen::IntroStopped() const
+{
+	return m_wasmEnv != nullptr && !m_wasmEnv->StoppedReason().empty();
+}
+
+void CLoadScreen::DrawIntroStopped(const std::string& message)
+{
+	ClearScreen();
+	if (font == nullptr)
+		return;
+	constexpr int options = FONT_CENTER | FONT_VCENTER | FONT_SCALE | FONT_NORM | FONT_BUFFERED;
+	font->SetTextColor(1.0f, 1.0f, 1.0f, 1.0f);
+	font->glPrint(0.5f, 0.56f, 1.4f, options, "The loading screen stopped. The match is still loading.");
+	font->glPrint(0.5f, 0.50f, 1.0f, options, message);
+	font->glPrint(0.5f, 0.44f, 0.8f, options, "Log: " + logOutput.GetFilePath());
+	font->DrawBuffered();
 }
 
 void CLoadScreen::DispatchWasmDrawLoadScreen()

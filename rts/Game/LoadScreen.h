@@ -52,6 +52,9 @@ public:
 	/// Draws a Wasm Intro's loading screen: by this screen while the world loads, then by the game
 	/// while it prepares and waits for the match to begin (CGame::DrawLoadingScreen).
 	static void DrawWasmIntro(WasmStandaloneEnvironment& env);
+	/// In place of an intro module that stopped on a fault: says so and that loading goes on,
+	/// with the last loading message and the infolog's path.
+	static void DrawIntroStopped(const std::string& message);
 	/// While a loading screen is up, the game's interface takes no input.
 	static void SuspendGameInput(bool suspend);
 
@@ -102,6 +105,7 @@ private:
 	// The longest stretch without a draw and the message shown through it, logged at the end.
 	spring_time longestDrawGap;
 	std::string lastMessage;
+	bool introStoppedShown = false;
 	std::string drawnMessage;
 	std::string longestGapMessage;
 	spring_time pumpTime;
@@ -120,6 +124,8 @@ private:
 
 	void InitWasmIntro();
 	bool HasWasmIntro() const;
+	/// The intro's module stopped on a fault and nothing took its place.
+	bool IntroStopped() const;
 	void DispatchWasmDrawLoadScreen();
 	void DispatchWasmLoadProgress(const std::string& msg, bool replaceLastLine);
 };
