@@ -345,6 +345,14 @@ struct GfxVAODrawElementsIndirectQuery {
 	uint32_t commandVBOID;
 	uint32_t byteOffset;
 };
+struct GfxVAOMultiDrawElementsIndirectQuery {
+	uint32_t vaoID;
+	uint32_t mode;
+	uint32_t commandVBOID;
+	uint32_t byteOffset;
+	uint32_t drawCount;
+	uint32_t stride;
+};
 struct GfxVAOSubmissionQuery { uint32_t vaoID; const uint32_t* ids; uint32_t idCount; };
 struct GfxVAORemoveSubmissionQuery { uint32_t vaoID; int32_t index; };
 struct GfxCreateTextureAtlasQuery { int32_t xsize; int32_t ysize; int32_t allocType; };
@@ -783,6 +791,10 @@ struct GfxApi {
 	// CreateShader.
 	void (*StartShader)(const GfxCreateShaderQuery* query, GfxCreateShaderResult* result);
 	void (*ShaderState)(const GfxShaderStateQuery* query, GfxShaderStateResult* result);
+
+	// API 1.33+: submit `drawCount` indexed indirect commands from an SSBO in one
+	// glMultiDrawElementsIndirect call, with `stride` bytes between commands (0 = tightly packed).
+	void (*MultiDrawElementsIndirectVAO)(const GfxVAOMultiDrawElementsIndirectQuery* query, GfxEmptyResult* result);
 };
 
 extern const GfxApi GFX_API;
