@@ -1440,7 +1440,13 @@ void CWeapon::UpdateInterceptTarget()
 		});
 	}
 
-	if (currentTarget.type == Target_Intercept)
+	// one behind solid cover is left alone, not waited for; asked from where the shot will leave
+	const bool checksCover = ChecksCover();
+	const auto covered = [&](const SWeaponTarget& trg) {
+		return checksCover && MeetsCover(weaponMuzzlePos, GetLeadTargetPos(trg));
+	};
+
+	if (currentTarget.type == Target_Intercept && !covered(currentTarget))
 		minInterceptTargetDistSq = aimFromPos.SqDistance(currentTarget.intercept->pos);
 
 	for (const int projID: incomingProjectileIDs) {
@@ -1451,8 +1457,7 @@ void CWeapon::UpdateInterceptTarget()
 
 		if (curInterceptTargetDistSq >= minInterceptTargetDistSq)
 			continue;
-		// one behind solid cover is left alone, not waited for
-		if (Covered(aimFromPos, GetLeadTargetPos(SWeaponTarget(wp))))
+		if (checksCover && covered(SWeaponTarget(wp)))
 			continue;
 
 		minInterceptTargetDistSq = curInterceptTargetDistSq;

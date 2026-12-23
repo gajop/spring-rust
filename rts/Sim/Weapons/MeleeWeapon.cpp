@@ -4,6 +4,7 @@
 #include "WeaponDef.h"
 #include "Game/TraceRay.h"
 #include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/CollisionHandler.h"
 #include "Sim/Misc/SolidCover.h"
 #include "Sim/Units/Unit.h"
 
@@ -13,17 +14,20 @@ CR_BIND_DERIVED(CMeleeWeapon, CWeapon, )
 CR_REG_METADATA(CMeleeWeapon, )
 
 // A blow lands at once, where the unit is, not where it would be led to.
-bool CMeleeWeapon::MissesFor(const CUnit* unit) const
+bool CMeleeWeapon::Misses(const float3& from, const CUnit* unit) const
 {
-	const float3 dir = (unit->aimPos - weaponMuzzlePos).SafeNormalize();
-	return solidCover.Blocks(weaponMuzzlePos, GetTargetBorderPos(unit, unit->aimPos, dir), CoverBit());
+	CollisionQuery query;
+	const bool met = CCollisionHandler::DetectHit(unit, unit->GetTransformMatrix(true), from, unit->aimPos, &query);
+	if (met && query.InsideHit())
+		return false;
+	return solidCover.Blocks(from, met ? query.GetHitPos() : float3(unit->aimPos), CoverBit());
 }
 
 bool CMeleeWeapon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
 {
 	if (!ChecksCover())
 		return true;
-	return (trg.type == Target_Unit) ? !MissesFor(trg.unit) : !MeetsCover(srcPos, tgtPos);
+	return (trg.type == Target_Unit) ? !Misses(srcPos, trg.unit) : !MeetsCover(srcPos, tgtPos);
 }
 
 void CMeleeWeapon::FireImpl(const bool scriptCall)
@@ -33,7 +37,7 @@ void CMeleeWeapon::FireImpl(const bool scriptCall)
 		return;
 
 	// where a shot would hit what stands between, a blow is lost
-	if ((collisionFlags & Collision::NOFEATURES) == 0 && !featureHandler.GetLosOccluders().empty() && MissesFor(currentTarget.unit))
+	if ((collisionFlags & Collision::NOFEATURES) == 0 && !featureHandler.GetLosOccluders().empty() && Misses(weaponMuzzlePos, currentTarget.unit))
 		return;
 
 	// the heavier the unit, the more impulse it does

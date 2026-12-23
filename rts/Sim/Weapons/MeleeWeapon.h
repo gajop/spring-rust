@@ -13,8 +13,8 @@ public:
 
 private:
 	bool HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const override final;
-	/// Whether solid cover stands between the weapon and the side of the unit that it strikes.
-	bool MissesFor(const CUnit* unit) const;
+	/// Whether solid cover stands between there and the side of the unit that a blow lands on.
+	bool Misses(const float3& from, const CUnit* unit) const;
 	void FireImpl(const bool scriptCall) override final;
 };
 

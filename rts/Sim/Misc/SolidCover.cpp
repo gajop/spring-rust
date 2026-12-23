@@ -67,6 +67,9 @@ bool Crosses(const CFeature* feature, const float3& from, const float3& to, CSol
 	if (hit != nullptr) {
 		hit->inside = query.InsideHit();
 		hit->pos = hit->inside ? from : query.GetHitPos();
+		// one that starts right on the side it leaves by is given the other side, behind it
+		if ((hit->pos - from).dot(segment) < 0.0f)
+			hit->pos = from;
 		hit->piece = query.GetHitPiece();
 	}
 	return true;

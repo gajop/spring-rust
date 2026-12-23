@@ -568,7 +568,7 @@ static void HitCover(CProjectile* p, const CSolidCover::Hit& hit)
 	p->SetPosition(hit.pos);
 	p->Collision(hit.feature);
 	// What stops there and fades away stays there.
-	if (p->speed.SqLength() != 0.0f)
+	if (p->checkCol || p->speed.SqLength() != 0.0f)
 		p->SetPosition(pos);
 }
 

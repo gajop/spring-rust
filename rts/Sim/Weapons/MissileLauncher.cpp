@@ -96,15 +96,16 @@ bool CMissileLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) co
 {
 	// As CMissileProjectile::Update flies it, to a target that stays there.
 	constexpr float FRAMES = 4096.0f;
-	const float dist = srcPos.distance(tgtPos);
+	float3 targetVec = tgtPos - srcPos;
+	const float dist = targetVec.LengthNormalize(); // as FireImpl does
 	const float life = ttl > 0 ? float(ttl) : std::ceil(std::max(dist, range) / projectileSpeed + 25 * weaponDef->selfExplode);
 	const float maxSpeed = weaponDef->projectilespeed;
 	// The others fly straight at the target, as far as they get.
 	if (!onlyForward && !weaponDef->fixedLauncher && weaponDef->trajectoryHeight <= 0.0f) {
-		const float reach = Reach(LaunchVelocity((tgtPos - srcPos).SafeNormalize()).Length(), maxSpeed, weaponDef->weaponacceleration, life);
+		const float reach = Reach(LaunchVelocity(targetVec).Length(), maxSpeed, weaponDef->weaponacceleration, life);
 		return CWeapon::MeetsCover(srcPos, reach < dist ? srcPos + (tgtPos - srcPos) * (reach / dist) : tgtPos);
 	}
-	float3 velocity = LaunchVelocity((tgtPos - srcPos).SafeNormalize());
+	float3 velocity = LaunchVelocity(targetVec);
 	float speed = velocity.Length();
 	float3 dir = speed > 0.0f ? velocity / speed : UpVector;
 	// its last speeding up can take it over its highest speed
