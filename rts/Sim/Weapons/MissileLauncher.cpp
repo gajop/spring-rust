@@ -96,7 +96,7 @@ bool CMissileLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) co
 	const float maxSpeed = weaponDef->projectilespeed;
 	// The others fly straight at the target, as far as they get.
 	if (!onlyForward && !weaponDef->fixedLauncher && weaponDef->trajectoryHeight <= 0.0f) {
-		const float reach = Reach(weaponDef->startvelocity, maxSpeed, weaponDef->weaponacceleration, life);
+		const float reach = Reach(LaunchVelocity((tgtPos - srcPos).SafeNormalize()).Length(), maxSpeed, weaponDef->weaponacceleration, life);
 		return CWeapon::MeetsCover(srcPos, reach < dist ? srcPos + (tgtPos - srcPos) * (reach / dist) : tgtPos);
 	}
 	float3 velocity = LaunchVelocity((tgtPos - srcPos).SafeNormalize());

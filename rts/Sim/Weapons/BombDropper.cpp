@@ -163,8 +163,9 @@ bool CBombDropper::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 	constexpr float STEPS = 512.0f;
 	const float3 speed = LaunchSpeed(aim) + Sideways(srcPos, tgtPos, ZeroVector);
 	const float gravity = (weaponDef->myGravity == 0) ? mapInfo->map.gravity : -weaponDef->myGravity;
-	for (float n = 1.0f; n <= STEPS && path.back().y > tgtPos.y; ++n)
-		path.push_back(Fallen(srcPos, speed, gravity, n));
+	const float stride = GetPredictedImpactTime(tgtPos) > STEPS ? 2.0f : 1.0f; // it lives for 1000 frames
+	for (float n = 1.0f; n <= STEPS + 1.0f && path.back().y > tgtPos.y; ++n)
+		path.push_back(Fallen(srcPos, speed, gravity, n * stride));
 	return solidCover.Blocks(path, CoverBit());
 }
 

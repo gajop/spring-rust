@@ -112,7 +112,8 @@ struct SLosShade
 		bool operator<(const Key& o) const { return Tie() < o.Tie(); }
 	};
 	int users = 0; // instances that count
-	std::vector<SLosInstance::RLE> covered; // the squares any of them can cover
+	struct Run { size_t start; unsigned length; }; // a fine map can have more squares than an int counts
+	std::vector<Run> covered; // the squares any of them can cover
 	std::vector<SightShadow> shadows;
 };
 
@@ -247,7 +248,7 @@ private:
 	struct DelayedInstance {
 		SLosInstance* instance;
 		int timeoutTime;
-		float eye; // the height the lost unit looked from
+		float eye; // the height the instance looked from
 	};
 
 	std::deque<DelayedInstance> delayedDeleteQue;

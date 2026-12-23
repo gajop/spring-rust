@@ -646,6 +646,36 @@ TEST_CASE("A path from face to face of a closed mesh meets it")
 	CHECK(missed == 0);
 }
 
+TEST_CASE("A long line meets a closed mesh right at its edge")
+{
+	const CollisionMesh box = BuildLoose(BoxCorners({0, 0, 0}, {10, 10, 10}));
+	CHECK(box.Intersect({-2625, -4363, 5}, {373, 631.38232421875f, 5}, nullptr, true));
+	const CollisionMesh larger = BuildLoose(BoxCorners({0, 0, 0}, {16, 16, 16}));
+	CHECK(larger.Intersect({-5986, -6908, 8}, {836, 983, 8}, nullptr, true));
+	CHECK(larger.Intersect({836, 983, 8}, {-5986, -6908, 8}, nullptr, true));
+
+	// Just inside an edge, from anywhere and however far.
+	std::mt19937 random(11);
+	const auto number = [&](double low, double high) { return low + (high - low) * (random() % 1000003) / 1000003.0; };
+	int missed = 0;
+	int tried = 0;
+	for (int i = 0; i < 200000; ++i) {
+		const double x = -number(10, 12000), y = -number(10, 12000), past = number(0.05, 1.0);
+		// through a point this far inside the edge at (0, 16), and on
+		const double inside = number(0.0005, 0.01);
+		const double dx = inside - x, dy = 16 - inside - y;
+		const float3 from(x, y, 8), to(x + dx * (1 + past), y + dy * (1 + past), 8);
+		// where the rounded line passes x = 0
+		const double at = (0.0 - from.x) / (double(to.x) - from.x);
+		if (from.y + at * (double(to.y) - from.y) > 15.9999)
+			continue;
+		++tried;
+		missed += !larger.Intersect(from, to, nullptr, true) || !larger.Intersect(to, from, nullptr, true);
+	}
+	CHECK(tried > 10000);
+	CHECK(missed == 0);
+}
+
 TEST_CASE("The tip of a closed mesh is within it")
 {
 	const float3 a(-1024, -100, -100), b(-1024, 100, -100), c(-1024, 0, 100), d(0.1f, 0, 0);

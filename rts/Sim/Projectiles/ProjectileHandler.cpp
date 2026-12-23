@@ -235,16 +235,17 @@ void CProjectileHandler::UpdateProjectilesImpl()
 			}
 
 			MAPPOS_SANITY_CHECK(p->pos);
-			// moved by something else, it did not cross what lies between
-			if (p->coverStep != CProjectile::COVER_NONE && !p->pos.same(p->coverFrom))
-				p->coverStep = CProjectile::COVER_NONE;
+			// put elsewhere since, it did not cross what lies between, but starts from there
+			const bool elsewhere = p->coverStep != CProjectile::COVER_NONE && !p->pos.same(p->coverFrom);
+			if (elsewhere)
+				p->coverFrom = p->pos;
 			{
 				spring::frame_stage::Measure move(spring::frame_stage::Stage::ProjectileMove, true);
 				p->PreUpdate();
 				p->Update();
 			}
 			if (p->coverStep != CProjectile::COVER_NONE) {
-				p->coverStep = p->pos.same(p->coverTo) ? CProjectile::COVER_NONE : CProjectile::COVER_TAKEN;
+				p->coverStep = (!elsewhere && p->pos.same(p->coverTo)) ? CProjectile::COVER_NONE : CProjectile::COVER_TAKEN;
 				p->coverTo = p->pos;
 			}
 			{
@@ -708,7 +709,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 				clip();
 				leave(now);
 			}
-			if (p->checkCol && struck < 0 && cover.feature == nullptr) {
+			if (p->checkCol && cover.feature == nullptr) {
 				p->coverStep = CProjectile::COVER_CLEAR;
 				p->coverFrom = ppos0;
 				p->coverTo = ppos0 + now;

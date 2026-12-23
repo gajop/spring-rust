@@ -238,7 +238,8 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 		return false;
 
 	// The boxes are of rounded corners and tested in floats: a little larger, they miss nothing.
-	const float gap = closed ? BoxGap() : 0.0f;
+	const float3 far = float3::max(float3::fabs(p0), float3::fabs(p1));
+	const float gap = closed ? BoxGap() + 1e-6f * std::max({far.x, far.y, far.z}) : 0.0f;
 	const float3 pad(gap, gap, gap);
 
 	const float3 dir = p1 - p0;

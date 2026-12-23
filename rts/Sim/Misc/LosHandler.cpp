@@ -351,7 +351,8 @@ void ILosType::Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShad
 {
 	shade.covered.clear();
 	if (!SharesShades()) {
-		shade.covered = li.squares; // the shade is of this instance alone
+		for (const auto& run: li.squares) // the shade is of this instance alone
+			shade.covered.push_back({size_t(run.start), run.length});
 		return;
 	}
 	// The nearest that a square of the one can be to a square of the other.
@@ -368,7 +369,7 @@ void ILosType::Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShad
 		while (last > first && !covers(last))
 			--last;
 		if (first <= last)
-			shade.covered.push_back({z * shadeSize.x + first, unsigned(last - first + 1)});
+			shade.covered.push_back({size_t(z) * shadeSize.x + first, unsigned(last - first + 1)});
 	}
 }
 
@@ -771,7 +772,9 @@ inline void ILosType::RemoveUnit(CUnit* unit, bool delayed)
 		return;
 
 	if (delayed) {
-		DelayedUnrefInstance(unit->los[type], EyeOf(unit));
+		// Not where the unit is now: it can have been moved since the instance was made.
+		const float eye = unit->los[type]->eyeHeight;
+		DelayedUnrefInstance(unit->los[type], eye != 0.0f ? eye : EyeOf(unit));
 	} else {
 		UnrefInstance(unit->los[type]);
 	}

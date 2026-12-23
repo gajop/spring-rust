@@ -18,8 +18,9 @@ void CMeleeWeapon::FireImpl(const bool scriptCall)
 	if (currentTarget.type != Target_Unit)
 		return;
 
-	// where a shot would hit what stands between, a blow is lost
-	if ((collisionFlags & Collision::NOFEATURES) == 0 && !featureHandler.GetLosOccluders().empty() && solidCover.Blocks(weaponMuzzlePos, currentTargetPos, CoverBit()))
+	// where a shot would hit what stands between, a blow is lost: it lands where the unit is, not
+	// where it was aimed
+	if ((collisionFlags & Collision::NOFEATURES) == 0 && !featureHandler.GetLosOccluders().empty() && solidCover.Blocks(weaponMuzzlePos, currentTarget.unit->aimPos, CoverBit()))
 		return;
 
 	// the heavier the unit, the more impulse it does
