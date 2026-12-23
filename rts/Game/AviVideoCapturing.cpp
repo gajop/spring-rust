@@ -35,7 +35,7 @@ void AviVideoCapturing::StopCapturing()
 void AviVideoCapturing::StartCapturing()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (allowRecord) {
+	if (AllowRecord()) {
 		LOG_L(L_WARNING, "Video capturing is already running.");
 		return;
 	}
