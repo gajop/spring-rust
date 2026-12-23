@@ -7,6 +7,8 @@
 #include <memory>
 #include <vector>
 
+#include "System/type2.h"
+
 /// How a sight map cuts the height: evenly from the lowest solid to the highest, and in ever
 /// thicker layers far over and under them.
 class SightLayers {
@@ -63,6 +65,13 @@ public:
 	static uint32_t Cell(uint32_t x, uint32_t z, uint32_t sizeX) {
 		const uint32_t across = (sizeX + SIDE - 1) / SIDE;
 		return ((z / SIDE) * across + x / SIDE) * SIDE * SIDE + (z % SIDE) * SIDE + x % SIDE;
+	}
+	/// The square of a cell, on the same map.
+	static int2 Square(uint32_t cell, uint32_t sizeX) {
+		const uint32_t across = (sizeX + SIDE - 1) / SIDE;
+		const uint32_t tile = cell / (SIDE * SIDE);
+		const uint32_t in = cell % (SIDE * SIDE);
+		return {int(tile % across * SIDE + in % SIDE), int(tile / across * SIDE + in / SIDE)};
 	}
 	void Count(const std::vector<SightShadow>& shadows, int amount);
 	int Hiding(uint32_t cell, int layer) const;

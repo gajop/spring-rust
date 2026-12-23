@@ -17,8 +17,8 @@ struct LocalModelPiece;
 // They are solid: a shot that starts inside one has hit it.
 //
 // Shots are checked as they are against units: on the step they are about to take. Where one then
-// goes another way, or a feature moves over it, it is inside in the next frame and hits then. So only
-// a feature thinner than that difference in one frame can be passed through.
+// goes another way, the step it took is checked in the next frame, before anything else. A feature
+// that moves over one has it inside then. So only what moves can let a shot through.
 //
 // Refresh() arranges them again after one was made, removed, moved or reshaped. Until then every
 // question goes through all of them, so an answer never depends on when Refresh ran.
@@ -89,6 +89,7 @@ private:
 	std::map<const CollisionMesh*, ShadeOutline> outlines;
 	std::map<int, ShadeOutline> plain; // of features without a mesh, by id
 	unsigned version = 0;
+	unsigned serials = 0;
 	unsigned outlined = 0;
 	unsigned wanted = 0;
 	unsigned arranged = 0;

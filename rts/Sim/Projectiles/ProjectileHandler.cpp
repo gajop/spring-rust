@@ -170,10 +170,15 @@ static void MAPPOS_SANITY_CHECK(const float3 v)
 	assert(v.y <=  MAX_PROJECTILE_HEIGHT);
 }
 
-// Whether solid cover can stop it.
+// Whether solid cover can stop it, if there is any.
+static bool CoverStops(const CProjectile* p)
+{
+	return p->checkCol && (p->GetCollisionFlags() & Collision::NOFEATURES) == 0;
+}
+
 static bool MeetsCover(const CProjectile* p)
 {
-	return !featureHandler.GetLosOccluders().empty() && p->checkCol && (p->GetCollisionFlags() & Collision::NOFEATURES) == 0;
+	return !featureHandler.GetLosOccluders().empty() && CoverStops(p);
 }
 
 template<bool synced>
@@ -230,10 +235,17 @@ void CProjectileHandler::UpdateProjectilesImpl()
 			}
 
 			MAPPOS_SANITY_CHECK(p->pos);
+			// moved by something else, it did not cross what lies between
+			if (p->coverStep != CProjectile::COVER_NONE && !p->pos.same(p->coverFrom))
+				p->coverStep = CProjectile::COVER_NONE;
 			{
 				spring::frame_stage::Measure move(spring::frame_stage::Stage::ProjectileMove, true);
 				p->PreUpdate();
 				p->Update();
+			}
+			if (p->coverStep != CProjectile::COVER_NONE) {
+				p->coverStep = p->pos.same(p->coverTo) ? CProjectile::COVER_NONE : CProjectile::COVER_TAKEN;
+				p->coverTo = p->pos;
 			}
 			{
 				spring::frame_stage::Measure quad(spring::frame_stage::Stage::ProjectileQuadField, true);
@@ -631,14 +643,28 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		if (!p->checkCol) continue;
 		if ( p->deleteMe) continue;
 
-		const float3 ppos0 = p->pos;
+		const bool stops = synced && CoverStops(p);
+		const bool meetsCover = stops && !featureHandler.GetLosOccluders().empty();
+		int struck = -1; // the solid feature that it already hit in this frame
+		const bool taken = (p->coverStep == CProjectile::COVER_TAKEN);
+		p->coverStep = CProjectile::COVER_NONE;
+		if (taken && meetsCover && p->pos.same(p->coverTo)) {
+			const CSolidCover::Hit passed = solidCover.FirstHit(p->coverFrom, p->coverTo, CSolidObject::CSTATE_BIT_PROJECTILES);
+			if (passed.feature != nullptr) {
+				struck = passed.feature->id;
+				HitCover(p, passed);
+				if (!p->checkCol || p->deleteMe)
+					continue;
+			}
+		}
+
+		float3 ppos0 = p->pos;
 		float3 ppos1 = ppos0 + p->speed;
 		// const float3 ppos1 = p->pos + p->dir * (p->speed.w + p->radius);
 
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileBroadPhase, true); quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures, &tempRepulsers); }
 		// Solid cover is met before what stands behind it.
 		CSolidCover::Hit cover;
-		const bool meetsCover = synced && MeetsCover(p);
 		const auto clip = [&]() {
 			spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileFeatureCollision, true);
 			std::erase_if(tempFeatures, [](const CFeature* feature) { return feature->def->occludesLos; });
@@ -646,40 +672,46 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 			if (cover.feature != nullptr)
 				ppos1 = cover.pos;
 		};
-		const auto pass = [&](const float3& step) {
-			// for what goes through all the same
-			cover.feature = nullptr;
+		// What it is in it hits before all else, and then goes on if it goes through all the same.
+		const auto leave = [&](const float3& step) {
+			if (!cover.inside)
+				return;
+			if (cover.feature->id != struck) {
+				struck = cover.feature->id;
+				HitCover(p, cover);
+			}
+			cover = {};
 			ppos1 = ppos0 + step;
 		};
-		float3 step, dir;
-		bool within = false;
+		const float3 step = p->speed;
+		const float3 dir = p->dir;
+		float3 now = step;
 		const unsigned arranged = solidCover.Changes();
 		if (meetsCover) {
-			step = p->speed;
-			dir = p->dir;
 			clip();
-			within = cover.inside;
-			if (within) {
-				HitCover(p, cover);
-				pass(step);
-			}
+			leave(step);
 		}
 
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileShieldCollision, true); CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1); } tempRepulsers.clear();
-		if (meetsCover && p->checkCol) {
+		if (stops && p->checkCol && !featureHandler.GetLosOccluders().empty()) {
 			// A shield can have turned it: from here it goes another way. One that is guided was given
 			// a new direction, and takes it. Only a starburst still does in its last frame.
-			float3 now = p->speed;
+			now = p->speed;
 			if (now.same(step) && !p->dir.same(dir) && p->weapon && (p->GetProjectileType() == WEAPON_STARBURST_PROJECTILE || static_cast<CWeaponProjectile*>(p)->GetTimeToLive() > 1))
 				now = p->dir * p->speed.w;
-			if (!now.same(step) || solidCover.Changes() != arranged) {
+			if (!now.same(step) || !p->pos.same(ppos0) || solidCover.Changes() != arranged) {
 				tempUnits.clear();
 				tempFeatures.clear();
+				ppos0 = p->pos;
 				ppos1 = ppos0 + now;
 				quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures);
 				clip();
-				if (within && cover.inside)
-					pass(now); // that one was hit already
+				leave(now);
+			}
+			if (p->checkCol && struck < 0 && cover.feature == nullptr) {
+				p->coverStep = CProjectile::COVER_CLEAR;
+				p->coverFrom = ppos0;
+				p->coverTo = ppos0 + now;
 			}
 		}
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileUnitCollision, true); CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1); } tempUnits.clear();

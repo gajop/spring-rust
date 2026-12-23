@@ -223,7 +223,7 @@ ShadeOutline ShadeOutline::Fit(const std::vector<float3>& corners)
 	const auto whole = covers(normals);
 
 	constexpr float KEPT = 0.9f;
-	for (float detail = std::clamp(size / 16.0f, 1.0f, 128.0f); ; detail *= 0.5f) {
+	for (float detail = std::clamp(size / 16.0f, 1.0f, 256.0f); ; detail *= 0.5f) {
 		ShadeOutline outline = Build(corners, detail);
 		normals.clear();
 		for (size_t i = 0; i < outline.faces.size(); ++i)
@@ -240,23 +240,41 @@ ShadeOutline ShadeOutline::Fit(const std::vector<float3>& corners)
 size_t ShadeOutline::From(const float3& eye, std::vector<int8_t>& facing, std::vector<Edge>& found) const
 {
 	const size_t count = faces.size();
-	facing.resize(count + 1);
+	constexpr size_t BLOCK = 16; // so many are worked out at once
+	facing.resize(std::max(count + 1, (count + BLOCK - 1) / BLOCK * BLOCK));
 	const float* x = normals[0].data();
 	const float* y = normals[1].data();
 	const float* z = normals[2].data();
-	for (size_t i = 0; i < count; ++i)
-		facing[i] = (x[i] * eye.x + y[i] * eye.y + z[i] * eye.z > offsets[i]) ? 1 : -1;
+	const float* offset = offsets.data();
+	int8_t* face = facing.data();
+	const float ex = eye.x, ey = eye.y, ez = eye.z;
+	const auto toward = [&](size_t i) { return int8_t(2 * (x[i] * ex + y[i] * ey + z[i] * ez > offset[i]) - 1); };
+	size_t done = 0;
+	for (; done + BLOCK <= count; done += BLOCK) {
+		int over[BLOCK];
+		for (size_t i = 0; i < BLOCK; ++i)
+			over[i] = x[done + i] * ex + y[done + i] * ey + z[done + i] * ez > offset[done + i];
+		for (size_t i = 0; i < BLOCK; ++i)
+			face[done + i] = int8_t(2 * over[i] - 1);
+	}
+	for (; done < count; ++done)
+		face[done] = toward(done);
 	facing[count] = 0; // the triangle that is not there
 	// Every triangle covers something, whichever hand it shows. Turned to run left round as seen
 	// from the eye, their sides cancel wherever the cover goes on, and close up where it does not.
 	// Which way a side goes is hard to foresee, so no branch on it.
 	if (found.size() < sides.size())
 		found.resize(sides.size());
+	Edge* edges = found.data();
+	const Side* all = sides.data();
 	size_t kept = 0;
-	for (const Side& side: sides) {
-		const int turn = facing[side.first] - facing[side.second];
-		found[kept] = {side.a, side.b, turn};
-		kept += (turn != 0);
+	for (int i = 0, last = int(sides.size()); i < last; ++i) {
+		edges[kept].a = i;
+		kept += (face[all[i].first] != face[all[i].second]);
+	}
+	for (size_t i = 0; i < kept; ++i) {
+		const Side& side = all[edges[i].a];
+		edges[i] = {side.a, side.b, face[side.first] - face[side.second]};
 	}
 	return kept;
 }
@@ -677,6 +695,15 @@ void SightShade::Cast(const float3& eye, const Reach& reach, const SightLayers& 
 			}
 		}
 	}
+	Collect(reach, work, shadows);
+}
+
+// Takes the layers out of the work space, which is all zero after.
+void SightShade::Collect(const Reach& reach, Work& work, std::vector<SightShadow>& shadows)
+{
+	const int extent = reach.radius + 1;
+	const int across = 2 * extent + 1;
+	shadows.clear();
 	shadows.reserve(work.touched.size());
 	for (const int place: work.touched) {
 		const uint32_t cell = SightShadowMap::Cell(reach.x + place % across - extent, reach.z + place / across - extent, reach.sizeX);
@@ -689,4 +716,29 @@ void SightShade::Cast(const float3& eye, const Reach& reach, const SightLayers& 
 			left = (past == SightLayers::COUNT) ? 0 : left >> past << past;
 		}
 	}
+}
+
+void SightShade::Join(const std::vector<const std::vector<SightShadow>*>& parts, const Reach& reach, Work& work, std::vector<SightShadow>& shadows)
+{
+	const int extent = reach.radius + 1;
+	const int across = 2 * extent + 1;
+	if (work.layers.size() < size_t(across) * across)
+		work.layers.resize(size_t(across) * across, 0);
+	work.touched.clear();
+	for (const auto* part: parts) {
+		for (const SightShadow& shadow: *part) {
+			const int2 square = SightShadowMap::Square(shadow.cell, reach.sizeX);
+			const int x = square.x - reach.x + extent;
+			const int z = square.y - reach.z + extent;
+			if (x < 0 || z < 0 || x >= across || z >= across)
+				continue;
+			if (reach.covered != nullptr && !(*reach.covered)[size_t(square.y) * reach.sizeX + square.x])
+				continue;
+			uint64_t& layers = work.layers[z * across + x];
+			if (layers == 0)
+				work.touched.push_back(z * across + x);
+			layers |= (~uint64_t(0) >> (SightLayers::COUNT - (shadow.past - shadow.first))) << shadow.first;
+		}
+	}
+	Collect(reach, work, shadows);
 }

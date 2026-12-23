@@ -39,6 +39,9 @@ CR_REG_METADATA(CProjectile,
 	CR_IGNORED(mtDrawSafe), // set by each class's constructor
 	CR_MEMBER(blockPreciseCol),
 	CR_IGNORED(unchecked), // never between frames
+	CR_MEMBER(coverStep),
+	CR_MEMBER(coverFrom),
+	CR_MEMBER(coverTo),
 
 	CR_MEMBER_BEGINFLAG(CM_Config),
 		CR_MEMBER(castShadow),

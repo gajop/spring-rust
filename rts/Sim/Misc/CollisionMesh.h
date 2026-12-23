@@ -48,7 +48,7 @@ public:
 	const float3& GetMins() const { return mins; }
 	const float3& GetMaxs() const { return maxs; }
 	const std::string& GetPath() const { return path; }
-	/// The corners of every triangle.
+	/// The corners of every triangle, in an order that does not depend on how the tree was cut.
 	std::vector<float3> GetCorners() const;
 
 	/// Segment tests since start, for statistics.
@@ -63,6 +63,8 @@ private:
 		uint32_t count = 0; ///< triangles in a leaf, 0 for an inner node
 	};
 
+	/// By how much the nodes' boxes can fall short of the corners in them.
+	float BoxGap() const;
 	void BuildNode(uint32_t node, uint32_t first, uint32_t count, std::vector<float3>& centres);
 
 	std::vector<Triangle> triangles;

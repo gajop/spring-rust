@@ -6,6 +6,8 @@
 #include "System/SimRenderState.h"
 #include <atomic>
 #include <map>
+#include <tuple>
+#include <unordered_map>
 #include <vector>
 #include <deque>
 
@@ -39,6 +41,7 @@
  * same ally-team and has the same height. Where solid cover stands, the height
  * of its eye must be in the same layer too (SightLayers).
  */
+struct SLosShade;
 struct SLosInstance
 {
 	SLosInstance(int id)
@@ -71,7 +74,7 @@ public:
 	struct RLE { int start; unsigned length; };
 	static constexpr RLE EMPTY_RLE = RLE{0,0};
 	std::vector<RLE> squares;
-	std::vector<SightShadow> shadows; // what solid cover hides from it, while it counts
+	SLosShade* shade = nullptr; // what solid cover hides from it, while it counts
 	float3 aside; // from the middle of its square and layer, if that is within solid cover
 	bool blind = false; // for there is nothing but solid cover there
 	bool counted = false;
@@ -90,6 +93,27 @@ public:
 	bool isCached;
 	bool isQueuedForUpdate;
 	bool isQueuedForTerraform;
+};
+
+
+/**
+ * What solid cover hides from the instances that look from about the same place. Shades have
+ * squares of their own, larger than those of the LOS map where that maps them well enough: there
+ * are fewer to fill, and a unit needs a new shade less often.
+ */
+struct SLosShade
+{
+	struct Key {
+		int allyteam, radius;
+		int2 place; // on the squares of the shades
+		float baseHeight; // 0 where the ground hides nothing
+		float eyeHeight;
+		auto Tie() const { return std::tie(allyteam, radius, place.x, place.y, baseHeight, eyeHeight); }
+		bool operator<(const Key& o) const { return Tie() < o.Tie(); }
+	};
+	int users = 0; // instances that count
+	std::vector<SLosInstance::RLE> covered; // the squares any of them can cover
+	std::vector<SightShadow> shadows;
 };
 
 
@@ -178,11 +202,23 @@ private:
 
 	bool Shaded() const { return !shadowMaps.empty(); }
 	bool SeenByLine(const float3& point, int allyTeam) const;
+	/// Whether shades can have larger squares than the map: not where the ground shapes what is covered.
+	bool SharesShades() const;
+	int ShadeStep(float narrowest) const;
+	int2 ShadeSquare(int2 square) const { return {square.x >> shadeStep, square.y >> shadeStep}; }
+	SLosShade::Key ShadeKey(const SLosInstance& li) const;
+	void EnterShade(SLosInstance* li);
+	void LeaveShade(SLosInstance* li);
+	void DropUnused();
+	void Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShade& shade) const;
+	void Cast(const SLosShade::Key& key, SLosShade& shade);
+	const std::vector<SightShadow>& PartOf(size_t solid, const SLosShade::Key& key, float distance, int radius);
+	void ForgetParts();
+	void StepClear(SLosInstance* li) const;
 	/// The middle of its square and layer, whichever units share it.
 	float3 MiddleOf(const SLosInstance& li) const { return {(li.basePos.x + 0.5f) * mipDiv, li.eyeHeight, (li.basePos.y + 0.5f) * mipDiv}; }
 	float GetEyeHeight(const CUnit* unit) const;
-	void CastShades(const std::vector<SLosInstance*>& casters);
-	void CountShades(const SLosInstance* li, int amount);
+	void CountShade(const SLosShade::Key& key, const SLosShade& shade, int amount);
 	void ExpireDelayed();
 	void RaiseDelayed();
 	SLosInstance* AcquireInstance(int radius, int allyteam, int2 basePos, float baseHeight, float eyeHeight, int hash);
@@ -219,9 +255,26 @@ private:
 	std::deque<SLosInstance*> losUpdate;
 	std::deque<SLosInstance*> losCache;
 
-	// For each square and layer, how many of the instances over that square have it hidden.
+	// For each square of the shades and layer, how many of the shades that cover it have it hidden.
 	// Seen is what fewer of them than cover the square have hidden. Empty without solid cover.
 	std::vector<SightShadowMap> shadowMaps;
+	std::vector<std::vector<uint16_t>> shadeCover; // how many cover each square, by ally-team
+	std::map<SLosShade::Key, SLosShade> shades;
+	std::vector<SLosShade::Key> unused; // may have lost their last user
+	// What one solid hides from one place, kept for whoever looks from about there again. What is
+	// in here changes what it costs, never what anyone sees.
+	struct Part {
+		unsigned solid; // SightShade::Solid::serial
+		int x, z, step, radius;
+		float height;
+		bool operator==(const Part& o) const = default;
+	};
+	struct PartHash { size_t operator()(const Part& part) const; };
+	using Parts = std::unordered_map<Part, std::vector<SightShadow>, PartHash>;
+	Parts parts, olderParts; // those asked for since the last time there were too many, and the rest
+	size_t partShadows = 0; // in `parts`
+	int shadeStep = 0; // a square of the shades is this many times doubled
+	int2 shadeSize;
 	SightLayers layers;
 	std::vector<bool> beside; // the squares on which solids stand
 	unsigned solidVersion = 0;

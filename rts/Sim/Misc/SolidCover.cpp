@@ -251,6 +251,7 @@ void CSolidCover::RefreshOutlines()
 		}
 		SightShade::Solid& solid = solids.emplace_back();
 		solid.Place(place.transform, outline);
+		solid.serial = ++serials;
 		changes.push_back({solid.low, solid.high, 0});
 	}
 	const auto isPlain = [](const Placed& p) { return p.mesh == nullptr; };
@@ -345,9 +346,10 @@ bool CSolidCover::Blocks(const std::vector<float3>& path, unsigned bit) const
 CSolidCover::Hit CSolidCover::FirstHit(const float3& from, const float3& to, unsigned bit) const
 {
 	Hit nearest;
-	// Any step does to find what something that stands still is in.
+	// Any step does to find what something that stands still is in; a short one, not to meet what is near it.
+	constexpr float SHORT = 1.0f / 16.0f;
 	const bool still = (to - from).SqLength() == 0.0f;
-	const float3 end = still ? from + UpVector : to;
+	const float3 end = still ? from + UpVector * SHORT : to;
 	Find(from, end, [&](CFeature* feature) {
 		if (Meets(feature, bit))
 			KeepNearest(nearest, feature, from, end);

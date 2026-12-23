@@ -5215,7 +5215,11 @@ int LuaSyncedCtrl::SetFeatureVelocity(lua_State* L)
  */
 int LuaSyncedCtrl::SetFeatureBlocking(lua_State* L)
 {
-	return (SetSolidObjectBlocking(L, ParseFeature(L, __func__, 1)));
+	CFeature* feature = ParseFeature(L, __func__, 1);
+	const int results = SetSolidObjectBlocking(L, feature);
+	if (feature != nullptr)
+		feature->ShapeChanged();
+	return results;
 }
 
 

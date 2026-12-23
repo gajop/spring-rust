@@ -78,17 +78,27 @@ void CMissileLauncher::FireImpl(const bool scriptCall)
 	WeaponProjectileFactory::LoadProjectile(params);
 }
 
+// How far one gets that flies straight, with the step it looks ahead before its last frame.
+static float Reach(float speed, float maxSpeed, float acceleration, float life)
+{
+	const float frames = std::max(life - 1.0f, 0.0f);
+	const float gaining = (speed < maxSpeed && acceleration > 0.0f) ? std::min(std::ceil((maxSpeed - speed) / acceleration), frames) : 0.0f;
+	const float last = speed + acceleration * gaining;
+	return speed * gaining + acceleration * 0.5f * gaining * (gaining + 1.0f) + last * (frames - gaining + 1.0f);
+}
+
 bool CMissileLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 {
-	// The others fly straight at the target.
-	if (!onlyForward && !weaponDef->fixedLauncher && weaponDef->trajectoryHeight <= 0.0f)
-		return CWeapon::MeetsCover(srcPos, tgtPos);
-
 	// As CMissileProjectile::Update flies it, to a target that stays there.
 	constexpr float FRAMES = 4096.0f;
 	const float dist = srcPos.distance(tgtPos);
 	const float life = ttl > 0 ? float(ttl) : std::ceil(std::max(dist, range) / projectileSpeed + 25 * weaponDef->selfExplode);
 	const float maxSpeed = weaponDef->projectilespeed;
+	// The others fly straight at the target, as far as they get.
+	if (!onlyForward && !weaponDef->fixedLauncher && weaponDef->trajectoryHeight <= 0.0f) {
+		const float reach = Reach(weaponDef->startvelocity, maxSpeed, weaponDef->weaponacceleration, life);
+		return CWeapon::MeetsCover(srcPos, reach < dist ? srcPos + (tgtPos - srcPos) * (reach / dist) : tgtPos);
+	}
 	float3 velocity = LaunchVelocity((tgtPos - srcPos).SafeNormalize());
 	float speed = velocity.Length();
 	float3 dir = speed > 0.0f ? velocity / speed : UpVector;

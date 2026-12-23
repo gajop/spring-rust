@@ -6,6 +6,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <tuple>
 
 static std::atomic<uint64_t> numTests{0};
 
@@ -130,9 +131,8 @@ void CollisionMesh::BuildNode(uint32_t node, uint32_t first, uint32_t count, std
 	}
 	if (half == 0 || half == count) {
 		half = count / 2;
-		std::sort(order.begin(), order.end(), [&](uint32_t a, uint32_t b) {
-			// ties in stored order: which come first must not depend on the library
-			return (centres[a][axis] < centres[b][axis] || (centres[a][axis] == centres[b][axis] && a < b));
+		std::nth_element(order.begin(), order.begin() + half, order.end(), [&](uint32_t a, uint32_t b) {
+			return (centres[a][axis] < centres[b][axis]);
 		});
 	}
 
@@ -184,7 +184,9 @@ static inline bool SegmentHitsBox(const float3& origin, const float3& inv, float
 
 // Which side of its three edges the line passes. An edge is run the other way in the triangle next to
 // it, and gives exactly the opposite: so a line that leaves one enters the other, and never slips
-// between them. In doubles; floats would do for that, but not for how far along it is.
+// between them. Which side of the triangle an end of the segment is on depends on that end alone, so
+// neither can a path slip through where one segment ends and the next begins. In doubles; floats
+// would do for that, but not for how far along it is.
 static bool MeetsClosed(const float3& p0, const float3& p1, const std::array<float3, 3>& corners, float best, float* t)
 {
 	struct D3 { double x, y, z; };
@@ -202,15 +204,30 @@ static bool MeetsClosed(const float3& p0, const float3& p1, const std::array<flo
 	const double w = side(a, b);
 	if ((u < 0.0 || v < 0.0 || w < 0.0) && (u > 0.0 || v > 0.0 || w > 0.0))
 		return false;
-	const double sum = u + v + w;
-	if (sum == 0.0) // it runs within the triangle's plane, and meets those round it
+	const D3 ab = {double(corners[1].x) - corners[0].x, double(corners[1].y) - corners[0].y, double(corners[1].z) - corners[0].z};
+	const D3 ac = {double(corners[2].x) - corners[0].x, double(corners[2].y) - corners[0].y, double(corners[2].z) - corners[0].z};
+	const D3 normal = {ab.y * ac.z - ab.z * ac.y, ab.z * ac.x - ab.x * ac.z, ab.x * ac.y - ab.y * ac.x};
+	const auto over = [&](const float3& p) {
+		return dot(normal, {double(p.x) - corners[0].x, double(p.y) - corners[0].y, double(p.z) - corners[0].z});
+	};
+	const double first = over(p0);
+	const double last = over(p1);
+	if ((first > 0.0 && last > 0.0) || (first < 0.0 && last < 0.0))
+		return false;
+	if (first == last) // it runs within the triangle's plane, and meets those round it
 		return false;
 
-	const double at = (u * dot(a, dir) + v * dot(b, dir) + w * dot(c, dir)) / (sum * dot(dir, dir));
-	if (!(at >= 0.0 && at <= best))
+	const double at = first / (first - last);
+	if (at > best)
 		return false;
 	*t = float(at);
 	return true;
+}
+
+float CollisionMesh::BoxGap() const
+{
+	const float3 size = float3::max(maxs, -mins);
+	return 1e-5f * std::max({size.x, size.y, size.z, 0.0f});
 }
 
 bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool closed) const
@@ -220,9 +237,8 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 	if (nodes.empty())
 		return false;
 
-	// The boxes are tested in floats: a little larger, they miss nothing.
-	const float3 size = float3::max(maxs, -mins);
-	const float gap = closed ? 1e-5f * std::max({size.x, size.y, size.z, 0.0f}) : 0.0f;
+	// The boxes are of rounded corners and tested in floats: a little larger, they miss nothing.
+	const float gap = closed ? BoxGap() : 0.0f;
 	const float3 pad(gap, gap, gap);
 
 	const float3 dir = p1 - p0;
@@ -346,8 +362,9 @@ bool CollisionMesh::Contains(const float3& point) const
 {
 	if (nodes.empty())
 		return false;
+	const float gap = BoxGap();
 	for (int a = 0; a < 3; a++) {
-		if (point[a] < mins[a] || point[a] > maxs[a])
+		if (point[a] < mins[a] - gap || point[a] > maxs[a] + gap)
 			return false;
 	}
 
@@ -365,7 +382,7 @@ bool CollisionMesh::Contains(const float3& point) const
 		while (depth > 0) {
 			const uint32_t index = stack[--depth];
 			const Node& node = nodes[index];
-			if (p.x < node.mins.x || p.x > node.maxs.x || p.z < node.mins.z || p.z > node.maxs.z)
+			if (p.x < node.mins.x - gap || p.x > node.maxs.x + gap || p.z < node.mins.z - gap || p.z > node.maxs.z + gap)
 				continue;
 			if (node.count == 0) {
 				if (depth + 2 > 64)
@@ -416,7 +433,14 @@ std::vector<float3> CollisionMesh::GetCorners() const
 {
 	std::vector<float3> all;
 	all.reserve(corners.size() * 3);
-	for (const auto& triangle: corners)
+	auto sorted = corners;
+	std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) {
+		const auto tie = [](const std::array<float3, 3>& t) {
+			return std::tie(t[0].x, t[0].y, t[0].z, t[1].x, t[1].y, t[1].z, t[2].x, t[2].y, t[2].z);
+		};
+		return tie(a) < tie(b);
+	});
+	for (const auto& triangle: sorted)
 		all.insert(all.end(), triangle.begin(), triangle.end());
 	return all;
 }

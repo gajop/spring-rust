@@ -585,29 +585,73 @@ TEST_CASE("The cells of a large map are counted apart")
 	CHECK(SightShadowMap::Cell(128, 32768, SIZE) == 2147485696u);
 }
 
-TEST_CASE("Triangles with one middle keep the order they came in")
+static CollisionMesh BuildLoose(const std::vector<float3>& corners)
 {
-	const auto build = [](std::vector<float> widths) {
+	std::vector<uint32_t> order(corners.size());
+	for (uint32_t i = 0; i < order.size(); ++i)
+		order[i] = i;
+	return CollisionMesh::Build(corners, order);
+}
+
+TEST_CASE("The corners come in one order, however the tree is cut")
+{
+	const auto build = [](const std::vector<float>& widths) {
 		std::vector<float3> corners;
 		for (const float x: widths) {
 			const float3 a(x, -512, 0), b(x, 512, 0), c(-2 * x, 0, 0), d(0, 0, 4096);
 			for (const float3& p: {a, c, b, a, b, d, b, c, d, c, a, d})
 				corners.push_back(p);
 		}
-		std::vector<uint32_t> order(corners.size());
-		for (uint32_t i = 0; i < order.size(); ++i)
-			order[i] = i;
-		return CollisionMesh::Build(corners, order).GetCorners();
+		return BuildLoose(corners).GetCorners();
 	};
-	// The five that lie flat have one middle.
-	const std::vector<float> widths = {560, 480, 464, 544, 496};
-	const std::vector<float3> all = build(widths);
-	std::vector<float> flat;
-	for (size_t i = 0; i < all.size(); i += 3) {
-		if (all[i].z == 0.0f && all[i + 1].z == 0.0f && all[i + 2].z == 0.0f)
-			flat.push_back(all[i].x);
+	// The five that lie flat have one middle: any two of them can go to one side.
+	CHECK(build({560, 480, 464, 544, 496}) == build({496, 464, 560, 544, 480}));
+}
+
+TEST_CASE("An open mesh is cut as it always was")
+{
+	// All with one middle. Which of them share a leaf decides whether the line, which runs along
+	// the top of some, is let in to the one it crosses.
+	const std::vector<float3> corners = {
+		{0, 1, -1}, {0, 1, 1}, {0, -2, 0},
+		{2, 0, -1}, {-2, 0, -1}, {0, 0, 2},
+		{3, 0, -1}, {-3, 0, -1}, {0, 0, 2},
+		{1, 2, 1}, {-1, 0, 0}, {0, -2, -1},
+		{5, 0, -1}, {-5, 0, -1}, {0, 0, 2},
+	};
+	CollisionMesh::Hit hit;
+	REQUIRE(BuildLoose(corners).Intersect({-10, 1, 0}, {20, 1, 0}, &hit));
+	CHECK(hit.t == Catch::Approx(1.0f / 3.0f));
+}
+
+TEST_CASE("A path from face to face of a closed mesh meets it")
+{
+	const CollisionMesh box = BuildLoose(BoxCorners({0, 0, 0}, {10, 10, 10}));
+	CollisionMesh::Hit hit;
+	REQUIRE(box.Intersect({10, 5.5f, 6.20000029f}, {1.60000038f, 5.70000029f, 10}, &hit, true));
+	CHECK(hit.t == 0.0f);
+	REQUIRE(box.Intersect({10, 2.60000014f, 0.200000003f}, {0, 3.9000001f, 2.4000001f}, &hit, true));
+	CHECK(hit.t == 0.0f);
+
+	// Wherever a step ends, on a face or a hair to either side, that step or the next one meets it.
+	std::mt19937 random(5);
+	const auto number = [&](float low, float high) { return low + (high - low) * (random() % 1000003) / 1000003.0f; };
+	int missed = 0;
+	for (int i = 0; i < 100000; ++i) {
+		const float3 on(number(0.1f, 9.9f), number(0.1f, 9.9f), std::nextafter(10.0f, (i % 3) * 10.0f));
+		const float3 from(number(0.1f, 9.9f), number(0.1f, 9.9f), number(10.5f, 30.0f));
+		const float3 to(number(0.1f, 9.9f), number(0.1f, 9.9f), number(0.1f, 9.5f));
+		missed += !box.Intersect(from, on, nullptr, true) && !box.Intersect(on, to, nullptr, true);
 	}
-	CHECK(flat == widths);
+	CHECK(missed == 0);
+}
+
+TEST_CASE("The tip of a closed mesh is within it")
+{
+	const float3 a(-1024, -100, -100), b(-1024, 100, -100), c(-1024, 0, 100), d(0.1f, 0, 0);
+	const CollisionMesh mesh = BuildLoose({a, b, c, a, d, b, b, d, c, c, d, a});
+	CHECK(mesh.Contains({0.09999f, 0, 0}));
+	CHECK(mesh.Intersect({0.09999f, 0, 0}, {-2000, 0, 0}, nullptr, true));
 }
 
 TEST_CASE("A rod thinner than the detail stays")
@@ -741,6 +785,47 @@ TEST_CASE("An outline is as coarse as it can be and no coarser")
 	CHECK(plate.Points().size() == 8);
 	const auto hook = ShadeOutline::Fit(HookCorners(float3(-3000, -1000, -900), float3(3000, 1000, 900), 40.0f, true));
 	CHECK(hook.Points().size() == 16);
+}
+
+TEST_CASE("Shades of solids one by one join to the shade of all")
+{
+	constexpr int SIZE = 40;
+	for (uint32_t z = 0; z < SIZE; ++z) {
+		for (uint32_t x = 0; x < SIZE; ++x)
+			CHECK(SightShadowMap::Square(SightShadowMap::Cell(x, z, SIZE), SIZE) == int2(x, z));
+	}
+	const ShadeOutline shape = ShadeOutline::Build(BoxCorners(float3(-60, -40, -50), float3(60, 40, 50)), 1.0f);
+	std::vector<SightShade::Solid> solids(4);
+	const float3 places[] = {{150, 0, 200}, {420, 30, 260}, {300, -40, 480}, {330, 10, 460}};
+	for (int i = 0; i < 4; ++i) {
+		CMatrix44f where;
+		where.Translate(places[i]);
+		solids[i].Place(where, &shape);
+	}
+	const SightLayers cut(-100.0f, 8.0f);
+	const SightShade::Fan fan(14);
+	SightShade::Work work;
+	std::vector<bool> covered(SIZE * SIZE);
+	for (int i = 0; i < SIZE * SIZE; ++i)
+		covered[i] = (i % SIZE - 19) * (i % SIZE - 19) + (i / SIZE - 20) * (i / SIZE - 20) <= 144;
+	const float3 eye(19.5f * 16, 4.0f, 20.5f * 16);
+	const SightShade::Reach reach = {19, 20, 12, SIZE, SIZE, 16.0f, &covered};
+	std::vector<SightShadow> all, joined;
+	SightShade::Cast(eye, reach, cut, fan, {&solids[0], &solids[1], &solids[2], &solids[3]}, work, all);
+	std::vector<std::vector<SightShadow>> parts(4);
+	std::vector<const std::vector<SightShadow>*> each;
+	for (int i = 0; i < 4; ++i) {
+		SightShade::Cast(eye, {19, 20, 14, SIZE, SIZE, 16.0f, nullptr}, cut, fan, {&solids[i]}, work, parts[i]);
+		each.push_back(&parts[i]);
+	}
+	SightShade::Join(each, reach, work, joined);
+	SightShadowMap one, other;
+	one.Init(SIZE, SIZE);
+	other.Init(SIZE, SIZE);
+	one.Count(all, 1);
+	other.Count(joined, 1);
+	CHECK(all.size() > 20);
+	CHECK(one == other);
 }
 
 TEST_CASE("The layers of the sight map take in every solid and far more")

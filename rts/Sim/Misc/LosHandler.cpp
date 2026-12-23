@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <vector>
 
 #include "Game/GameSetup.h"
@@ -164,7 +165,12 @@ void ILosType::Kill()
 	losDeleted.clear();
 	losRecalc.clear();
 
+	shades.clear();
+	unused.clear();
+	ForgetParts();
+	shadeCover.clear();
 	shadowMaps.clear();
+	shadeStep = 0;
 	layers = {};
 	solidVersion = 0;
 
@@ -218,16 +224,21 @@ float ILosType::GetEyeHeight(const CUnit* unit) const
 
 bool ILosType::InClearSight(const float3& point, int allyTeam) const
 {
-	const int covering = losMaps[allyTeam].At(PosToSquare(point));
-	if (covering == 0 || !Shaded())
-		return covering != 0;
+	const bool covered = losMaps[allyTeam].At(PosToSquare(point)) != 0;
+	if (!covered || !Shaded())
+		return covered;
 	if (!layers.Reaches(point.y))
 		return SeenByLine(point, allyTeam);
 
 	int2 square = PosToSquare(point);
 	square.x = std::clamp(square.x, 0, size.x - 1);
 	square.y = std::clamp(square.y, 0, size.y - 1);
-	if (shadowMaps[allyTeam].Hiding(SightShadowMap::Cell(square.x, square.y, size.x), layers.Of(point.y)) >= covering)
+	const int2 shaded = ShadeSquare(square);
+	const int covering = shadeCover[allyTeam][size_t(shaded.y) * shadeSize.x + shaded.x];
+	// Only an instance from before there were solids covers it.
+	if (covering == 0)
+		return SeenByLine(point, allyTeam);
+	if (shadowMaps[allyTeam].Hiding(SightShadowMap::Cell(shaded.x, shaded.y, shadeSize.x), layers.Of(point.y)) >= covering)
 		return false;
 	return !beside[size_t(square.y) * size.x + square.x] || !solidCover.Beside(point) || SeenByLine(point, allyTeam);
 }
@@ -246,22 +257,44 @@ bool ILosType::SeenByLine(const float3& point, int allyTeam) const
 
 bool ILosType::CountsHold() const
 {
-	std::vector<SightShadowMap> maps(shadowMaps.size());
-	for (SightShadowMap& map: maps)
-		map.Init(size.x, size.y);
+	std::map<const SLosShade*, int> users;
 	for (const SLosInstance& li: instances) {
 		if (li.counted && li.refCount == 0)
 			return false;
-		if (Shaded() && li.counted)
-			maps[li.allyteam].Count(li.shadows, 1);
+		if ((li.shade != nullptr) != (Shaded() && li.counted && li.eyeHeight != 0.0f))
+			return false;
+		if (li.shade != nullptr)
+			++users[li.shade];
 	}
-	return maps == shadowMaps;
+	if (users.size() != shades.size())
+		return false;
+
+	std::vector<SightShadowMap> maps(shadowMaps.size());
+	for (SightShadowMap& map: maps)
+		map.Init(shadeSize.x, shadeSize.y);
+	std::vector<std::vector<uint16_t>> cover(shadeCover.size(), std::vector<uint16_t>(size_t(shadeSize.x) * shadeSize.y, 0));
+	for (const auto& [key, shade]: shades) {
+		const auto used = users.find(&shade);
+		if (used == users.end() || used->second != shade.users)
+			return false;
+		maps[key.allyteam].Count(shade.shadows, 1);
+		for (const auto& run: shade.covered) {
+			for (unsigned i = 0; i < run.length; ++i)
+				++cover[key.allyteam][run.start + i];
+		}
+	}
+	return maps == shadowMaps && cover == shadeCover;
 }
 
 
-void ILosType::CountShades(const SLosInstance* li, int amount)
+void ILosType::CountShade(const SLosShade::Key& key, const SLosShade& shade, int amount)
 {
-	shadowMaps[li->allyteam].Count(li->shadows, amount);
+	shadowMaps[key.allyteam].Count(shade.shadows, amount);
+	auto& cover = shadeCover[key.allyteam];
+	for (const auto& run: shade.covered) {
+		for (unsigned i = 0; i < run.length; ++i)
+			cover[run.start + i] += amount;
+	}
 }
 
 
@@ -292,61 +325,224 @@ static std::shared_ptr<const SightShade::Fan> FanFor(int radius)
 }
 
 
-void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
+bool ILosType::SharesShades() const
+{
+	return algoType == LOS_ALGO_CIRCLE || readMap->IsNullMap();
+}
+
+int ILosType::ShadeStep(float narrowest) const
+{
+	// A solid this many squares across still has a shade close to the true one.
+	constexpr float ACROSS = 6.0f;
+	int step = 0;
+	while (SharesShades() && step < 8 && ACROSS * (mipDiv << (step + 1)) <= narrowest)
+		++step;
+	return step;
+}
+
+
+SLosShade::Key ILosType::ShadeKey(const SLosInstance& li) const
+{
+	return {li.allyteam, li.radius, ShadeSquare(li.basePos), SharesShades() ? 0.0f : li.baseHeight, li.eyeHeight};
+}
+
+
+void ILosType::Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShade& shade) const
+{
+	shade.covered.clear();
+	if (!SharesShades()) {
+		shade.covered = li.squares; // the shade is of this instance alone
+		return;
+	}
+	// The nearest that a square of the one can be to a square of the other.
+	const int inner = (1 << shadeStep) - 1;
+	const auto nearest = [&](int away) { return std::max((std::abs(away) << shadeStep) - inner, 0); };
+	// Farther than this there is no map, also for one that is off it.
+	const int reach = (std::min(key.radius, 2 * (size.x + size.y)) >> shadeStep) + 2;
+	for (int z = std::max(key.place.y - reach, 0); z <= std::min(key.place.y + reach, shadeSize.y - 1); ++z) {
+		const auto covers = [&](int x) { return CLosMap::CircleContains(key.radius, {nearest(x - key.place.x), nearest(z - key.place.y)}); };
+		int first = std::max(key.place.x - reach, 0);
+		int last = std::min(key.place.x + reach, shadeSize.x - 1);
+		while (first <= last && !covers(first))
+			++first;
+		while (last > first && !covers(last))
+			--last;
+		if (first <= last)
+			shade.covered.push_back({z * shadeSize.x + first, unsigned(last - first + 1)});
+	}
+}
+
+
+static constexpr size_t PARTS_MOST = 2u << 20; // shadows kept in each of the two lists of parts, some 16 MB
+
+size_t ILosType::PartHash::operator()(const Part& part) const
+{
+	std::uint32_t hash = 0;
+	for (const int value: {int(part.solid), part.x, part.z, part.step, part.radius})
+		hash = spring::LiteHash(&value, sizeof(value), hash);
+	return spring::LiteHash(&part.height, sizeof(part.height), hash);
+}
+
+
+// The farther a solid is, the less its shade changes with the place it is seen from: far ones are
+// looked at from the middle of larger blocks, which more observers share and need longer to cross.
+const std::vector<SightShadow>& ILosType::PartOf(size_t index, const SLosShade::Key& key, float distance, int radius)
+{
+	constexpr int MOST_STEPS = 2;
+	const SightShade::Solid& solid = solidCover.Solids()[index];
+	const float square = float(mipDiv << shadeStep);
+	// At the end of the reach the edge of the shade is off by this much more than the eye is.
+	const float past = std::max(radius * square - distance, 0.0f);
+	int step = 0;
+	while (step < MOST_STEPS && distance * 4.0f >= past * (2 << step) && distance >= square * (4 << step))
+		++step;
+
+	const auto middle = [&](int at) { return ((at >> step) << step) + ((1 << step) >> 1); };
+	const float height = layers.Height() * (1 << step);
+	const auto fan = FanFor(radius + (1 << step));
+	const Part part = {solid.serial, middle(key.place.x), middle(key.place.y), step, fan->radius, (std::floor(key.eyeHeight / height) + 0.5f) * height};
+
+	const auto found = parts.find(part);
+	if (found != parts.end())
+		return found->second;
+	std::vector<SightShadow> shadows;
+	if (const auto older = olderParts.find(part); older != olderParts.end()) {
+		shadows = std::move(older->second);
+		olderParts.erase(older);
+	} else {
+		thread_local SightShade::Work work;
+		const float3 eye((part.x + 0.5f) * square, part.height, (part.z + 0.5f) * square);
+		SightShade::Cast(eye, {part.x, part.z, fan->radius, shadeSize.x, shadeSize.y, square, nullptr}, layers, *fan, {&solid}, work, shadows);
+		shadows.shrink_to_fit();
+	}
+	partShadows += shadows.size() + 16; // some for the entry itself
+	return parts.emplace(part, std::move(shadows)).first->second;
+}
+
+void ILosType::ForgetParts()
+{
+	parts.clear();
+	olderParts.clear();
+	partShadows = 0;
+}
+
+
+void ILosType::Cast(const SLosShade::Key& key, SLosShade& shade)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	const float across = math::sqrt(float(size.x) * size.x + float(size.y) * size.y);
-
 	thread_local SightShade::Work work;
 	thread_local std::vector<const SightShade::Solid*> near;
+	thread_local std::vector<const std::vector<SightShadow>*> joined;
 	thread_local std::vector<bool> covered;
-	covered.resize(size_t(size.x) * size.y, false);
 
-	for (SLosInstance* li: casters) {
-		li->shadows.clear();
-		li->aside = ZeroVector;
-		li->blind = false;
-		const float3 middle = MiddleOf(*li);
-		float3 eye = middle;
-		const float reach = (li->radius + 2) * mipDiv;
-		near.clear();
-		for (const auto& solid: solidCover.Solids()) {
-			const float dx = std::max({solid.low.x - eye.x, eye.x - solid.high.x, 0.0f});
-			const float dz = std::max({solid.low.z - eye.z, eye.z - solid.high.z, 0.0f});
-			if (dx * dx + dz * dz <= reach * reach)
-				near.push_back(&solid);
-		}
-		if (near.empty())
-			continue;
-
-		// Farther than this there is no map, also for one that is off it.
-		const float outX = std::max({-li->basePos.x, li->basePos.x - size.x, 0});
-		const float outZ = std::max({-li->basePos.y, li->basePos.y - size.y, 0});
-		const int radius = int(std::min(float(li->radius), std::ceil(across + outX + outZ)));
-		const auto mark = [&](bool on) {
-			if (algoType == LOS_ALGO_RAYCAST) {
-				for (const auto& run: li->squares)
-					std::fill_n(covered.begin() + run.start, run.length, on);
-				return;
-			}
-			for (int z = std::max(li->basePos.y - radius, 0); z <= std::min(li->basePos.y + radius, size.y - 1); ++z) {
-				for (int x = std::max(li->basePos.x - radius, 0); x <= std::min(li->basePos.x + radius, size.x - 1); ++x) {
-					if (CLosMap::CircleContains(li->radius, int2(x, z) - li->basePos))
-						covered[size_t(z) * size.x + x] = on;
-				}
-			}
-		};
-		mark(true);
-		const SightShade::Reach reached = {li->basePos.x, li->basePos.y, radius, size.x, size.y, float(mipDiv), &covered};
-		if (SightShade::FindClear(eye, mipDiv, layers.Height(), near)) {
-			li->aside = eye - middle;
-			SightShade::Cast(eye, reached, layers, *FanFor(radius), near, work, li->shadows);
-		} else {
-			li->blind = true;
-			SightShade::HideAll(reached, li->shadows);
-		}
-		mark(false);
+	const float square = float(mipDiv << shadeStep);
+	const float3 middle((key.place.x + 0.5f) * square, key.eyeHeight, (key.place.y + 0.5f) * square);
+	const float reach = (key.radius + 2) * mipDiv + 2.0f * square;
+	const auto distance = [&](const SightShade::Solid& solid) {
+		const float dx = std::max({solid.low.x - middle.x, middle.x - solid.high.x, 0.0f});
+		const float dz = std::max({solid.low.z - middle.z, middle.z - solid.high.z, 0.0f});
+		return math::sqrt(dx * dx + dz * dz);
+	};
+	near.clear();
+	for (const auto& solid: solidCover.Solids()) {
+		if (distance(solid) <= reach)
+			near.push_back(&solid);
 	}
+	shade.shadows.clear();
+	if (near.empty())
+		return;
+
+	const float across = math::sqrt(float(shadeSize.x) * shadeSize.x + float(shadeSize.y) * shadeSize.y);
+	const float outX = std::max({-key.place.x, key.place.x - shadeSize.x, 0});
+	const float outZ = std::max({-key.place.y, key.place.y - shadeSize.y, 0});
+	const int wide = shadeStep == 0 ? key.radius : (key.radius >> shadeStep) + 2;
+	const int radius = int(std::min(float(wide), std::ceil(across + outX + outZ)));
+
+	covered.resize(size_t(shadeSize.x) * shadeSize.y, false);
+	const auto mark = [&](bool on) {
+		for (const auto& run: shade.covered)
+			std::fill_n(covered.begin() + run.start, run.length, on);
+	};
+	mark(true);
+	const SightShade::Reach reached = {key.place.x, key.place.y, radius, shadeSize.x, shadeSize.y, square, &covered};
+	float3 eye = middle;
+	if (!SightShade::FindClear(eye, square, layers.Height(), near)) {
+		SightShade::HideAll(reached, shade.shadows);
+	} else if (!eye.same(middle)) {
+		// A place of its own, that nobody else looks from.
+		SightShade::Cast(eye, reached, layers, *FanFor(radius), near, work, shade.shadows);
+	} else {
+		if (partShadows > PARTS_MOST) {
+			olderParts = std::move(parts);
+			parts.clear();
+			partShadows = 0;
+		}
+		joined.clear();
+		for (const auto* solid: near)
+			joined.push_back(&PartOf(solid - solidCover.Solids().data(), key, distance(*solid), radius));
+		SightShade::Join(joined, reached, work, shade.shadows);
+	}
+	mark(false);
+}
+
+
+// Where the exact lines of an instance begin.
+void ILosType::StepClear(SLosInstance* li) const
+{
+	thread_local std::vector<const SightShade::Solid*> round;
+	const float3 middle = MiddleOf(*li);
+	const float3 reach(mipDiv, layers.Height(), mipDiv);
+	round.clear();
+	for (const auto& solid: solidCover.Solids()) {
+		const float3 low = solid.low - reach;
+		const float3 high = solid.high + reach;
+		if (middle.x >= low.x && middle.x <= high.x && middle.y >= low.y && middle.y <= high.y && middle.z >= low.z && middle.z <= high.z)
+			round.push_back(&solid);
+	}
+	float3 eye = middle;
+	li->blind = !SightShade::FindClear(eye, mipDiv, layers.Height(), round);
+	li->aside = li->blind ? ZeroVector : eye - middle;
+}
+
+
+void ILosType::EnterShade(SLosInstance* li)
+{
+	// One that has no eye height yet is about to be left by its units for one that has.
+	if (li->eyeHeight == 0.0f)
+		return;
+	StepClear(li);
+	const SLosShade::Key key = ShadeKey(*li);
+	const auto [at, isNew] = shades.try_emplace(key);
+	SLosShade& shade = at->second;
+	++shade.users;
+	li->shade = &shade;
+	if (!isNew)
+		return;
+	Cover(*li, key, shade);
+	Cast(key, shade);
+	CountShade(key, shade, 1);
+}
+
+// The shade stays until DropUnused, for whoever comes next.
+void ILosType::LeaveShade(SLosInstance* li)
+{
+	if (li->shade == nullptr)
+		return;
+	if (--li->shade->users == 0)
+		unused.push_back(ShadeKey(*li));
+	li->shade = nullptr;
+}
+
+void ILosType::DropUnused()
+{
+	for (const SLosShade::Key& key: unused) {
+		const auto at = shades.find(key);
+		if (at == shades.end() || at->second.users != 0)
+			continue;
+		CountShade(key, at->second, -1);
+		shades.erase(at);
+	}
+	unused.clear();
 }
 
 
@@ -365,10 +561,10 @@ void ILosType::UpdateSolids()
 
 	RECOIL_DETAILED_TRACY_ZONE;
 	const auto& moved = solidCover.Moved();
-	const auto touched = [&](const SLosInstance& li) {
-		const float x = (li.basePos.x + 0.5f) * mipDiv;
-		const float z = (li.basePos.y + 0.5f) * mipDiv;
-		const float reach = (li.radius + 2) * mipDiv;
+	const auto touched = [&](int2 place, float square, int radius) {
+		const float x = (place.x + 0.5f) * square;
+		const float z = (place.y + 0.5f) * square;
+		const float reach = (radius + 2) * mipDiv + 2.0f * square;
 		return std::any_of(moved.begin(), moved.end(), [&](const auto& box) {
 			return x >= box.low.x - reach && x <= box.high.x + reach && z >= box.low.z - reach && z <= box.high.z + reach;
 		});
@@ -376,16 +572,22 @@ void ILosType::UpdateSolids()
 
 	if (solids.empty()) {
 		for (SLosInstance& li: instances)
-			std::vector<SightShadow>().swap(li.shadows);
+			li.shade = nullptr;
+		shades.clear();
+		ForgetParts();
+		shadeCover.clear();
 		shadowMaps.clear();
 		return;
 	}
+	float narrowest = INFINITY;
 	float bottom = solids[0].low.y;
 	float top = solids[0].high.y;
 	for (const auto& solid: solids) {
 		bottom = std::min(bottom, solid.low.y);
 		top = std::max(top, solid.high.y);
+		narrowest = std::min({narrowest, solid.high.x - solid.low.x, solid.high.z - solid.low.z});
 	}
+	const int step = ShadeStep(narrowest);
 	const SightLayers cut = SightLayers::Round(bottom, top);
 	beside.assign(size_t(size.x) * size.y, false);
 	for (const auto& solid: solids) {
@@ -396,32 +598,45 @@ void ILosType::UpdateSolids()
 				beside[size_t(z) * size.x + x] = true;
 		}
 	}
-	const bool all = !Shaded() || !(cut == layers);
-	const bool first = !Shaded();
+	const bool all = !Shaded() || !(cut == layers) || step != shadeStep;
 	layers = cut;
 
-	if (all)
-		ExpireDelayed();
+	if (!all) {
+		std::set<unsigned> present;
+		for (const auto& solid: solids)
+			present.insert(solid.serial);
+		for (Parts* kept: {&parts, &olderParts})
+			std::erase_if(*kept, [&](const auto& part) { return !present.contains(part.first.solid); });
+		for (SLosInstance& li: instances) {
+			if (li.shade != nullptr && touched(li.basePos, mipDiv, li.radius))
+				StepClear(&li);
+		}
+		for (auto& [key, shade]: shades) {
+			if (!touched(key.place, float(mipDiv << shadeStep), key.radius))
+				continue;
+			CountShade(key, shade, -1);
+			Cast(key, shade);
+			CountShade(key, shade, 1);
+		}
+		return;
+	}
 
-	// One that has no eye height yet is about to be left by its units for one that has.
-	std::vector<SLosInstance*> again;
+	ExpireDelayed();
+	ForgetParts();
+	shadeStep = step;
+	shadeSize = {((size.x - 1) >> step) + 1, ((size.y - 1) >> step) + 1};
+	shades.clear();
+	shadeCover.assign(losMaps.size(), std::vector<uint16_t>(size_t(shadeSize.x) * shadeSize.y, 0));
+	shadowMaps.clear();
+	shadowMaps.resize(losMaps.size());
+	for (SightShadowMap& map: shadowMaps)
+		map.Init(shadeSize.x, shadeSize.y);
 	for (SLosInstance& li: instances) {
-		if (li.counted && li.eyeHeight != 0.0f && (all || touched(li)))
-			again.push_back(&li);
+		li.shade = nullptr;
+		if (li.counted)
+			EnterShade(&li);
 	}
-	if (first) {
-		shadowMaps.resize(losMaps.size());
-		for (SightShadowMap& map: shadowMaps)
-			map.Init(size.x, size.y);
-	} else {
-		for (const SLosInstance* li: again)
-			CountShades(li, -1);
-	}
-	CastShades(again);
-	for (const SLosInstance* li: again)
-		CountShades(li, 1);
-	if (all)
-		RaiseDelayed();
+	RaiseDelayed();
 }
 
 
@@ -866,13 +1081,12 @@ void ILosType::Update()
 	//FIXME multithread?
 	for (SLosInstance* li: losRemove) {
 		LosRemove(li);
-		if (Shaded()) {
-			CountShades(li, -1);
-			// it can wait in the cache for long, and solids can change meanwhile
-			std::vector<SightShadow>().swap(li->shadows);
-		}
+		LeaveShade(li);
 		li->counted = false;
 	}
+	// The ground has changed under one that looks again.
+	if (!SharesShades())
+		DropUnused();
 
 	// raycast terrain
 	if (algoType == LOS_ALGO_RAYCAST)  {
@@ -885,15 +1099,14 @@ void ILosType::Update()
 	}
 
 	// add sight
-	if (Shaded())
-		CastShades(losAdd);
 	for (SLosInstance* li: losAdd) {
 		assert(li->refCount > 0);
 		LosAdd(li);
 		if (Shaded())
-			CountShades(li, 1);
+			EnterShade(li);
 		li->counted = true;
 	}
+	DropUnused();
 
 	// delete / move to cache unused instances
 	if (algoType == LOS_ALGO_RAYCAST) {

@@ -63,6 +63,7 @@ public:
 		CMatrix44f toModel;
 		CMatrix44f toWorld;
 		std::vector<float3> points; // of the outline, in the world
+		unsigned serial = 0; // another whenever it is placed anew
 		const ShadeOutline* outline;
 
 		void Place(const CMatrix44f& where, const ShadeOutline* shape);
@@ -135,6 +136,10 @@ public:
 	static void Cast(const float3& eye, const Reach& reach, const SightLayers& cut, const Fan& fan,
 		const std::vector<const Solid*>& solids, Work& work, std::vector<SightShadow>& shadows);
 
+	/// Fills `shadows` with what any of `parts` hides, of what is in reach.
+	static void Join(const std::vector<const std::vector<SightShadow>*>& parts, const Reach& reach, Work& work, std::vector<SightShadow>& shadows);
+
 private:
+	static void Collect(const Reach& reach, Work& work, std::vector<SightShadow>& shadows);
 	static void Project(const float3& a, const float3& b, int turn, const Fan& fan, std::vector<Work::Crossing>& found);
 };

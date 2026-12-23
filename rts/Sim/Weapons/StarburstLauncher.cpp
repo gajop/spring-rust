@@ -91,7 +91,11 @@ bool CStarburstLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) 
 		velocity = flight.dir * flight.speed;
 		pos += velocity;
 		AddStep(path, ahead, pos);
-		if (flight.uptime <= 0 && pos.SqDistance(tgtPos) <= flight.speed * flight.speed) {
+		// While it still climbs it only meets one that is right in its way.
+		const float3& last = path.back();
+		const bool there = pos.SqDistance(tgtPos) <= flight.speed * flight.speed
+			&& (flight.uptime <= 0 || flight.dir.cross(tgtPos - last).SqLength() <= 1.0f);
+		if (there) {
 			path.push_back(tgtPos);
 			break;
 		}

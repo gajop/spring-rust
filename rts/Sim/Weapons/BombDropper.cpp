@@ -118,11 +118,11 @@ bool CBombDropper::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ign
 }
 
 
-float3 CBombDropper::LaunchSpeed() const
+float3 CBombDropper::LaunchSpeed(const float3& aim) const
 {
 	// if owner is a hovering aircraft, use a fixed launching speed [?? WTF]
 	if (dropTorpedoes && owner->unitDef->IsHoveringAirUnit())
-		return wantedDir * 5.0f;
+		return aim * 5.0f;
 
 	return owner->speed;
 }
@@ -152,14 +152,16 @@ bool CBombDropper::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 	thread_local std::vector<float3> path;
 	path.clear();
 	path.push_back(srcPos);
+	// as UpdateWantedDir turns it once this is its target
+	const float3 aim = onlyForward ? float3(owner->frontdir) : (tgtPos - aimFromPos).SafeNormalize();
 	if (dropTorpedoes) {
 		const int life = (ttl == 0) ? int((range / projectileSpeed) + 15 + GetPredictedImpactTime(tgtPos)) : ttl;
-		CTorpedoProjectile::Foresee(path, LaunchSpeed(), tgtPos, life, tracking, *weaponDef);
+		CTorpedoProjectile::Foresee(path, LaunchSpeed(aim), tgtPos, life, tracking, *weaponDef);
 		return solidCover.Blocks(path, CoverBit());
 	}
 	// It falls on from the aircraft to the target's height.
 	constexpr float STEPS = 512.0f;
-	const float3 speed = LaunchSpeed() + Sideways(srcPos, tgtPos, ZeroVector);
+	const float3 speed = LaunchSpeed(aim) + Sideways(srcPos, tgtPos, ZeroVector);
 	const float gravity = (weaponDef->myGravity == 0) ? mapInfo->map.gravity : -weaponDef->myGravity;
 	for (float n = 1.0f; n <= STEPS && path.back().y > tgtPos.y; ++n)
 		path.push_back(Fallen(srcPos, speed, gravity, n));
@@ -174,7 +176,7 @@ void CBombDropper::FireImpl(const bool scriptCall)
 		ProjectileParams params = GetProjectileParams();
 		params.pos = weaponMuzzlePos;
 		params.end = currentTargetPos;
-		params.speed = LaunchSpeed();
+		params.speed = LaunchSpeed(wantedDir);
 		params.ttl = (ttl == 0) ? ((range / projectileSpeed) + 15 + predict) : ttl;
 		params.tracking = tracking;
 

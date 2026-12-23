@@ -4196,6 +4196,7 @@ static void NativeSetFeatureBlocking(const SetFeatureBlockingQuery* query, SetFe
 	// Update other collidable bits
 	feature->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_PROJECTILES, query->options.projectiles);
 	feature->UpdateCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS, query->options.quadMapRays);
+	feature->ShapeChanged();
 
 	// Update other blocking properties
 	feature->crushable = query->options.crushable;

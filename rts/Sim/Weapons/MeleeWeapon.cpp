@@ -2,6 +2,9 @@
 
 #include "MeleeWeapon.h"
 #include "WeaponDef.h"
+#include "Game/TraceRay.h"
+#include "Sim/Features/FeatureHandler.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Units/Unit.h"
 
 #include "System/Misc/TracyDefs.h"
@@ -13,6 +16,10 @@ void CMeleeWeapon::FireImpl(const bool scriptCall)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (currentTarget.type != Target_Unit)
+		return;
+
+	// where a shot would hit what stands between, a blow is lost
+	if ((collisionFlags & Collision::NOFEATURES) == 0 && !featureHandler.GetLosOccluders().empty() && solidCover.Blocks(weaponMuzzlePos, currentTargetPos, CoverBit()))
 		return;
 
 	// the heavier the unit, the more impulse it does
