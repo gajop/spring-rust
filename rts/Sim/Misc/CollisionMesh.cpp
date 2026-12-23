@@ -238,9 +238,12 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 		return false;
 
 	// The boxes are of rounded corners and tested in floats: a little larger, they miss nothing.
-	const float3 far = float3::max(float3::fabs(p0), float3::fabs(p1));
-	const float gap = closed ? BoxGap() + 1e-6f * std::max({far.x, far.y, far.z}) : 0.0f;
-	const float3 pad(gap, gap, gap);
+	float3 pad;
+	if (closed) {
+		const float3 far = float3::max(float3::fabs(p0), float3::fabs(p1));
+		const float gap = BoxGap() + 1e-6f * std::max({far.x, far.y, far.z});
+		pad = float3(gap, gap, gap);
+	}
 
 	const float3 dir = p1 - p0;
 	const float3 inv(
@@ -259,8 +262,14 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 	Entry stack[64];
 	uint32_t depth = 0;
 
+	const auto hitsBox = [&](const Node& node, float* tnear) {
+		return closed
+			? SegmentHitsBox(p0, inv, best, node.mins - pad, node.maxs + pad, tnear)
+			: SegmentHitsBox(p0, inv, best, node.mins, node.maxs, tnear);
+	};
+
 	float rootNear = 0.0f;
-	if (!SegmentHitsBox(p0, inv, best, nodes[0].mins - pad, nodes[0].maxs + pad, &rootNear))
+	if (!hitsBox(nodes[0], &rootNear))
 		return false;
 	stack[depth++] = {0, rootNear};
 
@@ -276,8 +285,8 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 			const uint32_t right = node.first;
 			float tl = 0.0f;
 			float tr = 0.0f;
-			const bool hitLeft = SegmentHitsBox(p0, inv, best, nodes[left].mins - pad, nodes[left].maxs + pad, &tl);
-			const bool hitRight = SegmentHitsBox(p0, inv, best, nodes[right].mins - pad, nodes[right].maxs + pad, &tr);
+			const bool hitLeft = hitsBox(nodes[left], &tl);
+			const bool hitRight = hitsBox(nodes[right], &tr);
 			if (depth + 2 > 64)
 				continue;
 			if (hitLeft && hitRight) {

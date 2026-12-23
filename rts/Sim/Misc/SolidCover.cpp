@@ -56,20 +56,23 @@ bool Crosses(const CFeature* feature, const float3& from, const float3& to, CSol
 				return false;
 			if (hit != nullptr) {
 				hit->inside = (met.t == 0.0f); // right on it
-				hit->pos = hit->inside ? from : transform.Mul(met.pos);
+				hit->pos = hit->inside ? from : from + segment * met.t;
 			}
 			return true;
 		}
 	}
 	CollisionQuery query;
-	if (!CCollisionHandler::DetectHit(feature, transform, from, to, hit != nullptr ? &query : nullptr, true))
+	if (!CCollisionHandler::DetectHit(feature, transform, from, to, &query, true))
+		return false;
+	// Where the line would enter can be behind its start. It starts right on the side it leaves by
+	// then, or is past the volume altogether.
+	const auto behind = [&](const float3& pos) { return (pos - from).dot(segment) < 0.0f; };
+	const bool leaves = !query.InsideHit() && behind(query.GetHitPos());
+	if (leaves && (!query.AllHit() || behind(query.GetEgressPos())))
 		return false;
 	if (hit != nullptr) {
 		hit->inside = query.InsideHit();
-		hit->pos = hit->inside ? from : query.GetHitPos();
-		// one that starts right on the side it leaves by is given the other side, behind it
-		if ((hit->pos - from).dot(segment) < 0.0f)
-			hit->pos = from;
+		hit->pos = (hit->inside || leaves) ? from : query.GetHitPos();
 		hit->piece = query.GetHitPiece();
 	}
 	return true;

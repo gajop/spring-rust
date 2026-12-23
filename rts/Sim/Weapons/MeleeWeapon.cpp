@@ -17,7 +17,7 @@ CR_REG_METADATA(CMeleeWeapon, )
 bool CMeleeWeapon::Misses(const float3& from, const CUnit* unit) const
 {
 	CollisionQuery query;
-	const bool met = CCollisionHandler::DetectHit(unit, unit->GetTransformMatrix(true), from, unit->aimPos, &query);
+	const bool met = CCollisionHandler::DetectHit(unit, unit->GetTransformMatrix(true), from, unit->aimPos, &query, true);
 	if (met && query.InsideHit())
 		return false;
 	return solidCover.Blocks(from, met ? query.GetHitPos() : float3(unit->aimPos), CoverBit());

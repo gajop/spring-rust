@@ -65,9 +65,9 @@ float3 CTorpedoLauncher::LaunchDir(float3 targetDir) const
 
 bool CTorpedoLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 {
-	const float3 targetVec = tgtPos - srcPos;
-	const float dist = targetVec.Length();
-	const float3 launchDir = LaunchDir(float3(targetVec).SafeNormalize());
+	float3 targetVec = tgtPos - srcPos;
+	const float dist = targetVec.LengthNormalize(); // as FireImpl does
+	const float3 launchDir = LaunchDir(targetVec);
 	const int life = (ttl == 0) ? int(math::ceil(std::max(dist, range) / projectileSpeed + 25)) : ttl;
 
 	thread_local std::vector<float3> path;
