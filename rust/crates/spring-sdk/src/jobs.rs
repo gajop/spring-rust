@@ -381,7 +381,7 @@ pub(crate) mod native {
         collections::VecDeque,
         marker::PhantomData,
         ptr::NonNull,
-        sync::{Arc, Condvar, Mutex, mpsc},
+        sync::{Arc, Condvar, Mutex},
     };
 
     type Outcome = core::result::Result<Vec<u8>, JobError>;
@@ -399,10 +399,45 @@ pub(crate) mod native {
             })
     }
 
+    /// Where a deferred job's result arrives. Not a `std::sync::mpsc` channel: a thread that
+    /// waits on one registers a thread-exit destructor, and on the engine's thread that keeps
+    /// the module's library mapped after the engine unloads it.
+    #[derive(Default)]
+    struct Reply {
+        outcome: Mutex<Option<Outcome>>,
+        sent: Condvar,
+    }
+    impl Reply {
+        fn wait(&self) -> Outcome {
+            let outcome = self.outcome.lock().unwrap();
+            let mut outcome = self
+                .sent
+                .wait_while(outcome, |outcome| outcome.is_none())
+                .unwrap();
+            outcome.take().unwrap()
+        }
+    }
+
+    /// The worker's end: dropped without a result, it reports the job as panicked, so that the
+    /// waiter never waits for good.
+    struct ReplySender(Arc<Reply>);
+    impl ReplySender {
+        fn send(self, outcome: Outcome) {
+            *self.0.outcome.lock().unwrap() = Some(outcome);
+        }
+    }
+    impl Drop for ReplySender {
+        fn drop(&mut self) {
+            let mut outcome = self.0.outcome.lock().unwrap_or_else(|e| e.into_inner());
+            outcome.get_or_insert(Err(JobError(2)));
+            self.0.sent.notify_one();
+        }
+    }
+
     struct Deferred {
         worker: Worker,
         input: Vec<u8>,
-        result: mpsc::SyncSender<Outcome>,
+        result: ReplySender,
     }
 
     struct BatchInput {
@@ -463,8 +498,7 @@ pub(crate) mod native {
                 };
                 match work {
                     Work::Deferred(work) => {
-                        let _ = work
-                            .result
+                        work.result
                             .send(execute(work.worker, &work.input, MAX_BYTES));
                     }
                     Work::Batch(index, work) => {
@@ -602,8 +636,7 @@ pub(crate) mod native {
         }
         fn submit(&self, work: Deferred) {
             if self.threads.is_empty() {
-                let _ = work
-                    .result
+                work.result
                     .send(execute(work.worker, &work.input, MAX_BYTES));
             } else {
                 self.shared.queue.lock().unwrap().deferred.push_back(work);
@@ -623,7 +656,7 @@ pub(crate) mod native {
 
     pub(crate) struct State {
         pending: Vec<(u32, JobId, Worker, Vec<u8>)>,
-        active: Vec<(u64, JobId, mpsc::Receiver<Outcome>)>,
+        active: Vec<(u64, JobId, Arc<Reply>)>,
         pool: Option<Pool>,
         worker_config: Option<(u32, crate::module::NativeJobBootstrap)>,
         bytes: usize,
@@ -736,14 +769,10 @@ pub(crate) mod native {
             }
             self.active = later;
             due.sort_by_key(|(_, id, _)| *id);
-            due.into_iter()
-                .map(|(_, id, receiver)| {
-                    let outcome = receiver
-                        .recv()
-                        .map_err(|_| ApiError::new(ErrorCode::InvalidState as i32))?;
-                    Ok((id, outcome))
-                })
-                .collect()
+            Ok(due
+                .into_iter()
+                .map(|(_, id, reply)| (id, reply.wait()))
+                .collect())
         }
         pub(crate) fn end(&mut self) -> Result<()> {
             if !self.in_tick
@@ -759,13 +788,13 @@ pub(crate) mod native {
             }
             let now = self.tick;
             for (delay, id, worker, input) in self.pending.drain(..) {
-                let (sender, receiver) = mpsc::sync_channel(1);
+                let reply = Arc::new(Reply::default());
                 self.pool.as_ref().unwrap().submit(Deferred {
                     worker,
                     input,
-                    result: sender,
+                    result: ReplySender(Arc::clone(&reply)),
                 });
-                self.active.push((now + delay as u64, id, receiver));
+                self.active.push((now + delay as u64, id, reply));
             }
             self.tick += 1;
             self.bytes = 0;
