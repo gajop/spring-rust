@@ -22,6 +22,7 @@
 #include "System/Config/ConfigHandler.h"
 #include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
+#include "System/SafeUtil.h"
 
 CONFIG(bool, ShadowCasterLOD).defaultValue(false).description("Shadow-pass models take the level of detail that matches the length one shadow-map texel covers (times LODScaleShadow), or one screen pixel at the model (times LODScale) where coarser. Off: the shadow camera's projected distance.");
 CONFIG(float, ShadowCasterMinTexels).defaultValue(0.0f).minimumValue(0.0f).description("Models whose diameter spans fewer shadow-map texels than this cast no shadow.");
@@ -39,6 +40,8 @@ struct State {
 	bool receivers = false;
 	float minTexels = 0.0f;
 	float minRecvPixels = 0.0f;
+	bool haveConfigLodScaleShadow = false;
+	float lastConfigLodScaleShadow = 1.0f;
 
 	float texel = 0.0f;
 	const CCamera* cam = nullptr;
@@ -172,12 +175,25 @@ bool Shadows(float x, float y, float z, float r) {
 } // namespace
 
 
+void ShadowCasters::Reset()
+{
+	s.haveConfigLodScaleShadow = false;
+}
+
 void ShadowCasters::Begin()
 {
 	s.levels = configHandler->GetBool("ShadowCasterLOD");
 	s.receivers = configHandler->GetBool("ShadowCasterReceivers");
 	s.minTexels = configHandler->GetFloat("ShadowCasterMinTexels");
 	s.minRecvPixels = configHandler->GetFloat("ShadowReceiverMinPixels");
+	const float cfgLodScaleShadow = std::max(0.0f, configHandler->GetFloat("LODScaleShadow"));
+	if (!s.haveConfigLodScaleShadow || cfgLodScaleShadow != s.lastConfigLodScaleShadow) {
+		const float recip = spring::SafeDivide(1.0f, cfgLodScaleShadow);
+		for (int objType = LUAOBJ_UNIT; objType < LUAOBJ_LAST; ++objType)
+			LuaObjectDrawer::SetLODScaleShadow(objType, recip);
+		s.lastConfigLodScaleShadow = cfgLodScaleShadow;
+		s.haveConfigLodScaleShadow = true;
+	}
 	s.texel = shadowHandler.GetTexelWorldSize();
 	s.cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 	s.camLpp = (s.cam != nullptr) ? s.cam->GetLPPScale() : 0.0f;
