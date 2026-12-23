@@ -564,8 +564,14 @@
       "results": []
     }
   ],
-  "callout_count": 599,
+  "callout_count": 606,
   "callouts": [
+    {
+      "class": "fixed",
+      "function": "GetGameFrame",
+      "module": "game",
+      "signature": "i32,i32->i32"
+    },
     {
       "class": "fixed",
       "function": "GetLocalAllyTeamID",
@@ -2092,6 +2098,12 @@
     },
     {
       "class": "fixed",
+      "function": "MultiDrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "MultiTexCoord",
       "module": "gfx",
       "signature": "i32,f32,f32,f32,f32,i32->i32"
@@ -2343,6 +2355,12 @@
       "signature": "i32->i32"
     },
     {
+      "class": "fixed",
+      "function": "ShaderState",
+      "module": "gfx",
+      "signature": "i32,i32,i32->i32"
+    },
+    {
       "class": "variable-input-adapted",
       "function": "Shape",
       "module": "gfx",
@@ -2353,6 +2371,12 @@
       "function": "SlaveMiniMap",
       "module": "gfx",
       "signature": "i32->i32"
+    },
+    {
+      "class": "variable-input-borrowed-mixed-fixed",
+      "function": "StartShader",
+      "module": "gfx",
+      "signature": "i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -2627,6 +2651,12 @@
     {
       "class": "variable-output-caller-owned",
       "function": "GetReplayRecordingFilePath",
+      "module": "system_control",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-output-caller-owned",
+      "function": "GetStartScript",
       "module": "system_control",
       "signature": "i32,i32->i32"
     },
@@ -3874,6 +3904,18 @@
     },
     {
       "class": "fixed",
+      "function": "GameDataWriteDone",
+      "module": "vfs",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "GameDataWriteStart",
+      "module": "vfs",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "GameOutputClose",
       "module": "vfs",
       "signature": "i32->i64"
@@ -4163,5 +4205,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 649
+  "surface_count": 656
 }

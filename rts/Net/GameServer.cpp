@@ -802,7 +802,7 @@ void CGameServer::CheckSync()
 
 float CGameServer::GetDemoTime() const {
 	if (!gameHasStarted) return gameTime;
-	return (startTime + serverFrameNum * INV_GAME_SPEED);
+	return (startTime + (serverFrameNum - myGameSetup->startFrame) * INV_GAME_SPEED);
 }
 
 
@@ -2105,6 +2105,9 @@ void CGameServer::ServerReadNet()
 			aiClientNumbers[ aiClientNumbers[MAX_AIS]++ ] = pair.first;
 		}
 
+		// the limits protect the server's network link, which its own player does not use
+		const int peakBandwidth = player.isLocal ? 0 : globalConfig.linkIncomingPeakBandwidth;
+
 		for (size_t i = 0, n = aiClientLinks.size(); i < n; i++) {
 			const uint8_t aiClientNum = aiClientNumbers[i];
 			const auto aiLinkData = aiClientLinks[aiClientNum];
@@ -2115,13 +2118,13 @@ void CGameServer::ServerReadNet()
 			int numPktsDropped = 0;
 			int peekAheadIndex = 0;
 
-			const bool bwLimitWasReached = (globalConfig.linkIncomingPeakBandwidth > 0 && bandwidthUsage > globalConfig.linkIncomingPeakBandwidth);
+			const bool bwLimitWasReached = (peakBandwidth > 0 && bandwidthUsage > peakBandwidth);
 
 			if (updateBandwidth >= 1.0f && globalConfig.linkIncomingSustainedBandwidth > 0)
 				bandwidthUsage = std::max(0, bandwidthUsage - std::max(1, int(globalConfig.linkIncomingSustainedBandwidth / (1000.0f / (playerBandwidthInterval * updateBandwidth)))));
 
-			bool bwLimitIsReached = (globalConfig.linkIncomingPeakBandwidth > 0 && bandwidthUsage > globalConfig.linkIncomingPeakBandwidth);
-			bool forcedDropPacket = (globalConfig.linkIncomingMaxWaitingPackets > 0 && (globalConfig.linkIncomingPeakBandwidth <= 0 || bwLimitWasReached));
+			bool bwLimitIsReached = (peakBandwidth > 0 && bandwidthUsage > peakBandwidth);
+			bool forcedDropPacket = (!player.isLocal && globalConfig.linkIncomingMaxWaitingPackets > 0 && (peakBandwidth <= 0 || bwLimitWasReached));
 
 			std::shared_ptr<netcode::CConnection> aiLink = aiLinkData.link;
 			std::shared_ptr<const RawPacket> aiPacket;
@@ -2152,11 +2155,11 @@ void CGameServer::ServerReadNet()
 				// non-droppable packets may be processed more than once, but this does no harm
 				ProcessPacket(player.id, aiPacket);
 
-				if (globalConfig.linkIncomingPeakBandwidth > 0 && droppablePacket) {
+				if (peakBandwidth > 0 && droppablePacket) {
 					bandwidthUsage += std::max((unsigned)linkMinPacketSize, aiPacket->length);
 
 					if (!bwLimitIsReached)
-						bwLimitIsReached = (bandwidthUsage > globalConfig.linkIncomingPeakBandwidth);
+						bwLimitIsReached = (bandwidthUsage > peakBandwidth);
 				}
 			}
 
@@ -2286,6 +2289,14 @@ void CGameServer::StartGame(bool forced)
 	assert(!gameHasStarted);
 	gameHasStarted = true;
 	startTime = gameTime;
+
+	// CGame::StartPlaying does the same on every client
+	if (myGameSetup->startFrame > 0) {
+		serverFrameNum = myGameSetup->startFrame - 1;
+
+		for (GameParticipant& p: players)
+			p.lastFrameResponse = serverFrameNum;
+	}
 
 	if (!canReconnect && !allowSpecJoin)
 		packetCache.clear(); // free memory

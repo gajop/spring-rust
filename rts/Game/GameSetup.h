@@ -49,6 +49,7 @@ public:
 		std::copy(gs.dsModHash, gs.dsModHash + sizeof(dsModHash), dsModHash);
 		fixedRNGSeed = gs.fixedRNGSeed;
 		fixedUnsyncedRNGSeed = gs.fixedUnsyncedRNGSeed;
+		startFrame = gs.startFrame;
 
 		gameStartDelay = gs.gameStartDelay;
 		waitForReady = gs.waitForReady;
@@ -183,6 +184,11 @@ public:
 	uint32_t fixedRNGSeed;
 	/// Seed for the unsynced RNG (particles, CEGs, sounds, ...); 0 = random.
 	uint32_t fixedUnsyncedRNGSeed;
+
+	/// The first frame simulated; 0 for a new match. A game that restores its own saved state
+	/// starts at the frame it was saved at, so every frame number it kept still holds.
+	/// Until play starts the frame is -1 whatever this is.
+	int startFrame;
 
 	bool initBlank;
 

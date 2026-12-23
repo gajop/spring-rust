@@ -2839,7 +2839,7 @@ pub mod ground_decals {
 }
 pub mod system_control {
     use crate::types::system_control::{
-        GetReplayFilePathValue, GetReplayRecordingFilePathValue,
+        GetReplayFilePathValue, GetReplayRecordingFilePathValue, GetStartScriptValue,
         GetWindowDisplayModeValue,
     };
     use alloc::vec::Vec;
@@ -2928,6 +2928,50 @@ pub mod system_control {
                 return Ok(GetReplayRecordingFilePathValue {
                     path: super::decode_string(out0),
                     success: value_success,
+                });
+            }
+            if status != ErrorCode::BufferOverflow as i32 {
+                return Err(ApiError::new(status));
+            }
+            let required = u32::from_le_bytes(descriptor[8..12].try_into().unwrap())
+                as usize;
+            out0.resize(
+                required
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
+                0,
+            );
+        }
+    }
+    pub fn get_start_script(unused: u8) -> Result<GetStartScriptValue> {
+        #[link(wasm_import_module = "spring:system-control")]
+        unsafe extern "C" {
+            #[link_name = "get-start-script"]
+            fn raw(p0: i32, p1: i32) -> i32;
+        }
+        let mut out0 = Vec::<u8>::new();
+        let mut descriptor = [0u8; 16];
+        loop {
+            descriptor[0..4].copy_from_slice(&(out0.as_mut_ptr() as u32).to_le_bytes());
+            descriptor[4..8].copy_from_slice(&((out0.len()) as u32).to_le_bytes());
+            let status = unsafe { raw(unused as _, descriptor.as_mut_ptr() as i32) };
+            if status == 0 {
+                let required = (u32::from_le_bytes(descriptor[8..12].try_into().unwrap())
+                    as usize)
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?;
+                if required > out0.len() {
+                    return Err(ApiError::new(ErrorCode::InvalidState as i32));
+                }
+                out0.truncate(required);
+                let mut reader = super::Reader::new(&descriptor[12..]);
+                let value_available = {
+                    reader.align(4)?;
+                    reader.bool()?
+                };
+                return Ok(GetStartScriptValue {
+                    start_script: super::decode_string(out0),
+                    available: value_available,
                 });
             }
             if status != ErrorCode::BufferOverflow as i32 {

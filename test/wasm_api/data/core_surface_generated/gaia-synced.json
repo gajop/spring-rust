@@ -2196,7 +2196,7 @@
       "results": []
     }
   ],
-  "callout_count": 796,
+  "callout_count": 800,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -2791,6 +2791,12 @@
       "function": "GetUnitCurrentCommand",
       "module": "units_commands",
       "signature": "i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetUnitNextCommandTag",
+      "module": "units_commands",
+      "signature": "i32->i64"
     },
     {
       "class": "fixed",
@@ -5493,6 +5499,12 @@
       "signature": "i32,i32,i32,i32,f32,f32,f32,f32->i64"
     },
     {
+      "class": "variable-output-caller-owned",
+      "function": "GetStartScript",
+      "module": "system_control",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "fixed",
       "function": "Ping",
       "module": "system_control",
@@ -5859,6 +5871,12 @@
       "signature": "i32->i64"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "AddUnitCommand",
+      "module": "unit_control",
+      "signature": "i32,i32,i32,i32,i32->i64"
+    },
+    {
       "class": "fixed",
       "function": "AddUnitDamage",
       "module": "unit_control",
@@ -6037,6 +6055,12 @@
       "function": "SetUnitCollisionVolumeData",
       "module": "unit_control",
       "signature": "i32,i32,i32,i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "SetUnitCommandTags",
+      "module": "unit_control",
+      "signature": "i32,i32,i32->i64"
     },
     {
       "class": "fixed",
@@ -6977,5 +7001,5 @@
   ],
   "canonical_callin_count": 121,
   "environment": "gaia-synced",
-  "surface_count": 970
+  "surface_count": 974
 }

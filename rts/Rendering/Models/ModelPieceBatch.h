@@ -57,6 +57,10 @@ public:
 	static bool KnownTo(const Shader::IProgramObject* program);
 	/// whether the linked program is written for batches and reads the attributes
 	static bool Accepts(const Shader::IProgramObject* program);
+	/// whether a custom LuaMaterial program opts into ModelPieceBatch via `recoilModelPieceBatch`
+	/// and the compatibility instanced attributes (`recoilInstanceMatrix` at 4, optional
+	/// `recoilInstanceColor` at 10, optional `recoilInstanceDataAttr` at 11)
+	static bool AcceptsCustom(unsigned int openglID, int& outModeLoc, int& outDataLoc);
 	/// Whether GL draws with `program`. A batch stands in for the engine's program only: a script
 	/// may have left its own bound, which then applies to what is drawn after it.
 	static bool IsCurrent(unsigned int program);
@@ -67,28 +71,48 @@ public:
 	/// the same geometry S3DModelPiece::DrawElements draws, honouring ScopedDepthIndices; false
 	/// when the piece has none on the GPU
 	bool Add(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color = {1.0f, 1.0f, 1.0f, 1.0f});
+	/// like `Add`, with an extra vec4 per instance for custom compatibility shaders
+	bool AddCustom(const S3DModelPiece& piece, const CMatrix44f& matrix, const float4& color, const float4& data);
 	/// the model in its bind pose, as S3DModel::DrawStatic draws it
 	void AddStatic(const S3DModel& model, const CMatrix44f& matrix, const float4& color = {1.0f, 1.0f, 1.0f, 1.0f});
 
-	bool Empty() const { return instances.empty(); }
+	bool Empty() const { return instances.empty() && customInstances.empty(); }
 
-	/// draws and clears the batch with the program that is bound
-	void Submit();
+	/// draws and clears the batch with the program that is bound; when `sortPieces` is true,
+	/// identical pieces are grouped into instanced commands; when `compatAttribs` is true,
+	/// binds legacy vertex/normal/texcoord pointers alongside generic instance attributes
+	void Submit(bool sortPieces = false, bool compatAttribs = false);
 
 private:
-	// as the vertex shader reads it
+	// as the engine's instanced vertex shaders read it (80 B)
 	struct Instance {
 		std::array<float, 16> matrix;
 		std::array<float, 4> color;
 	};
+	// as custom compatibility shaders read it (96 B)
+	struct CustomInstance {
+		std::array<float, 16> matrix;
+		std::array<float, 4> color;
+		std::array<float, 4> data;
+	};
 
 	void CreateVAO();
+	void CreateCompatVAO();
 
 	std::vector<Instance> instances;
+	std::vector<Instance> sortedInstances;
+	std::vector<CustomInstance> customInstances;
+	std::vector<CustomInstance> sortedCustomInstances;
+	std::vector<uint32_t> sortOrder;
 	std::vector<SDrawElementsIndirectCommand> commands; // their instances count from 0 until submitted
+	std::vector<SDrawElementsIndirectCommand> mergedCommands;
 
 	VAO vao;
+	VAO compatVao;
 	VBO instanceVBO{GL_ARRAY_BUFFER, false};
-	size_t capacity = 0; // of instanceVBO, in instances
-	size_t used = 0;     // instances written since its storage was last renewed
+	VBO customInstanceVBO{GL_ARRAY_BUFFER, false};
+	size_t capacity = 0;       // of instanceVBO, in instances
+	size_t used = 0;           // instances written since its storage was last renewed
+	size_t customCapacity = 0; // of customInstanceVBO, in custom instances
+	size_t customUsed = 0;     // custom instances written since storage was last renewed
 };

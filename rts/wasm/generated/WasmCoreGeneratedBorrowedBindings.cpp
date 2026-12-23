@@ -13257,6 +13257,84 @@ wasm_trap_t* CoreBorrowed_vfs_game_data_write(void* environment, wasmtime_caller
     return nullptr;
 }
 
+wasm_trap_t* CoreBorrowed_vfs_game_data_write_start(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->vfs == nullptr ||
+        state->native->vfs->GameDataWriteStart == nullptr)
+        return Trap("GameDataWriteStart borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 1u)
+        return Trap("GameDataWriteStart borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameDataWriteStart");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 16u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    GameDataWriteStartQuery query{};
+    std::uint32_t pathPointer = 0;
+    std::uint32_t pathCount = 0;
+    if (!reader.U32(pathPointer) || !reader.U32(pathCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (pathCount == 0) {
+        query.path = nullptr;
+    } else {
+        std::span<const std::uint8_t> pathBytes;
+        if (!state->memory.View(pathPointer, pathCount, pathBytes)) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+            return nullptr;
+        }
+        query.path = reinterpret_cast<std::remove_reference_t<decltype(query.path)>>(pathBytes.data());
+    }
+    if (!AssignCoreBorrowedCount(pathCount, query.pathSize)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::uint32_t dataPointer = 0;
+    std::uint32_t dataCount = 0;
+    if (!reader.U32(dataPointer) || !reader.U32(dataCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (dataCount == 0) {
+        query.data = nullptr;
+    } else {
+        std::span<const std::uint8_t> dataBytes;
+        if (!state->memory.View(dataPointer, dataCount, dataBytes)) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+            return nullptr;
+        }
+        query.data = reinterpret_cast<std::remove_reference_t<decltype(query.data)>>(dataBytes.data());
+    }
+    if (!AssignCoreBorrowedCount(dataCount, query.size)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    GameDataWriteStartResult result{};
+    state->native->vfs->GameDataWriteStart(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.write), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreBorrowed_vfs_game_output_open(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -14100,6 +14178,78 @@ wasm_trap_t* CoreBorrowed_team_control_use_team_resource(void* environment, wasm
     return nullptr;
 }
 
+wasm_trap_t* CoreBorrowed_unit_control_add_unit_command(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->syncedCtrl == nullptr || state->native->syncedCtrl->unit == nullptr ||
+        state->native->syncedCtrl->unit->AddUnitCommand == nullptr)
+        return Trap("AddUnitCommand borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 5u)
+        return Trap("AddUnitCommand borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("AddUnitCommand");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 6u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[4].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 8u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    AddUnitCommandQuery query{};
+    query.unitID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.unitID)>>>(slots[0].i32);
+    query.cmdID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.cmdID)>>>(slots[1].i32);
+    std::uint32_t paramsPointer = 0;
+    std::uint32_t paramsCount = 0;
+    if (!reader.U32(paramsPointer) || !reader.U32(paramsCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (paramsCount == 0) {
+        query.params = nullptr;
+    } else {
+        if constexpr (std::endian::native != std::endian::little) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::NotAvailable)));
+            return nullptr;
+        }
+        const std::uint64_t paramsBytes64 = static_cast<std::uint64_t>(paramsCount) * 4u;
+        if (paramsBytes64 > std::numeric_limits<std::size_t>::max() || (paramsPointer % 4u) != 0u) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+            return nullptr;
+        }
+        std::span<const std::uint8_t> paramsBytes;
+        if (!state->memory.View(paramsPointer, static_cast<std::size_t>(paramsBytes64), paramsBytes)) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+            return nullptr;
+        }
+        static_assert(sizeof(float) == 4u, "borrowed Core/native element width mismatch");
+        query.params = reinterpret_cast<std::remove_reference_t<decltype(query.params)>>(paramsBytes.data());
+    }
+    if (!AssignCoreBorrowedCount(paramsCount, query.paramCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.options = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.options)>>>(slots[2].i32);
+    query.timeout = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.timeout)>>>(slots[3].i32);
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    AddUnitCommandResult result{};
+    state->native->syncedCtrl->unit->AddUnitCommand(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreBorrowed_unit_control_add_unit_resource(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -14397,6 +14547,76 @@ wasm_trap_t* CoreBorrowed_unit_control_set_unit_build_params(void* environment, 
     }
     SetUnitBuildParamsResult result{};
     state->native->syncedCtrl->unit->SetUnitBuildParams(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
+wasm_trap_t* CoreBorrowed_unit_control_set_unit_command_tags(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->syncedCtrl == nullptr || state->native->syncedCtrl->unit == nullptr ||
+        state->native->syncedCtrl->unit->SetUnitCommandTags == nullptr)
+        return Trap("SetUnitCommandTags borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 3u)
+        return Trap("SetUnitCommandTags borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetUnitCommandTags");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 4u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[2].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 8u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    SetUnitCommandTagsQuery query{};
+    query.unitID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.unitID)>>>(slots[0].i32);
+    std::uint32_t tagsPointer = 0;
+    std::uint32_t tagsCount = 0;
+    if (!reader.U32(tagsPointer) || !reader.U32(tagsCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (tagsCount == 0) {
+        query.tags = nullptr;
+    } else {
+        if constexpr (std::endian::native != std::endian::little) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::NotAvailable)));
+            return nullptr;
+        }
+        const std::uint64_t tagsBytes64 = static_cast<std::uint64_t>(tagsCount) * 4u;
+        if (tagsBytes64 > std::numeric_limits<std::size_t>::max() || (tagsPointer % 4u) != 0u) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+            return nullptr;
+        }
+        std::span<const std::uint8_t> tagsBytes;
+        if (!state->memory.View(tagsPointer, static_cast<std::size_t>(tagsBytes64), tagsBytes)) {
+            slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+            return nullptr;
+        }
+        static_assert(sizeof(std::int32_t) == 4u, "borrowed Core/native element width mismatch");
+        query.tags = reinterpret_cast<std::remove_reference_t<decltype(query.tags)>>(tagsBytes.data());
+    }
+    if (!AssignCoreBorrowedCount(tagsCount, query.count)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.nextTag = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.nextTag)>>>(slots[1].i32);
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    SetUnitCommandTagsResult result{};
+    state->native->syncedCtrl->unit->SetUnitCommandTags(&query, &result);
     const std::int32_t errorCode = NativeErrorCode(result.error);
     slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
     return nullptr;
@@ -16623,6 +16843,13 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGeneratedBorrowed(linker, "spring:vfs", "game-data-write-start",
+                MakeFuncType(params, 1, results, 1), CoreBorrowed_vfs_game_data_write_start, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedBorrowed(linker, "spring:vfs", "game-output-open",
@@ -16721,6 +16948,13 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGeneratedBorrowed(linker, "spring:unit-control", "add-unit-command",
+                MakeFuncType(params, 5, results, 1), CoreBorrowed_unit_control_add_unit_command, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_F32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedBorrowed(linker, "spring:unit-control", "add-unit-resource",
@@ -16732,6 +16966,13 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedBorrowed(linker, "spring:unit-control", "give-order-to-unit-array",
                 MakeFuncType(params, 4, results, 1), CoreBorrowed_unit_control_give_order_to_unit_array, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGeneratedBorrowed(linker, "spring:unit-control", "set-unit-command-tags",
+                MakeFuncType(params, 3, results, 1), CoreBorrowed_unit_control_set_unit_command_tags, state, error))
             return false;
     }
     {
@@ -16857,6 +17098,6 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(229u >= 0u, "generated borrowed Core callback count");
+static_assert(232u >= 0u, "generated borrowed Core callback count");
 
 } // namespace recoil::wasm::core::generated

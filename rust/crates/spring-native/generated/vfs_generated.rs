@@ -1386,4 +1386,38 @@ impl<'a> Vfs<'a> {
         }
     }
 
+    pub fn game_data_write_start(&self, path: &str, path_size: u32, data: &[u8]) -> Result<u32, Error> {
+        unsafe {
+            let path_cstr = std::ffi::CString::new(path).map_err(|_| Error::invalid_argument("path"))?;
+            let query = sys::GameDataWriteStartQuery {
+                path: path_cstr.as_ptr(),
+                pathSize: path_size,
+                data: data.as_ptr(),
+                size: data.len() as u32,
+            };
+            let mut result = MaybeUninit::<sys::GameDataWriteStartResult>::zeroed();
+            let func = self.api.GameDataWriteStart.expect("GameDataWriteStart function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.write
+            })
+        }
+    }
+
+    pub fn game_data_write_done(&self, write: u32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::GameDataWriteDoneQuery {
+                write,
+            };
+            let mut result = MaybeUninit::<sys::GameDataWriteDoneResult>::zeroed();
+            let func = self.api.GameDataWriteDone.expect("GameDataWriteDone function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.done
+            })
+        }
+    }
+
 }

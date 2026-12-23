@@ -18,6 +18,14 @@ hostile.
 - Why not `gamedata/`: that is a path inside game archives, and raw-first lookups search the data
   directories for it.
 
+## Writing without waiting
+
+`GameDataWrite` returns once the file is on the disk, which can take longer than a drawn frame.
+`GameDataWriteStart` copies the bytes, returns a handle and writes them on a thread of the engine's,
+under the same rules and in the order started; `GameDataWriteDone` gives the outcome once. The other
+calls wait for writes still going, so a read, a list or a later write sees them, and the engine
+finishes them before it exits.
+
 ## Rules, each with its test
 
 Tests: `test/engine/System/FileSystem/TestGameDataFiles.cpp` (`GameData*` cases, table
@@ -36,9 +44,10 @@ Tests: `test/engine/System/FileSystem/TestGameDataFiles.cpp` (`GameData*` cases,
 | A valid id or nothing | `GameDataNeedsAValidId`, guest archives `Game Data No Id` and `Bad Id` |
 | No links: the root, the id directory, every folder and the file are opened one step at a time without following (`openat` with `O_NOFOLLOW`; on Windows a handle without delete sharing is held on each component, and a reparse point is refused), so there is no check-then-open to race | `GameDataRefusesLinks`, guest's planted link |
 | A file where a folder is needed, or the reverse, is refused | `GameDataWrongTypes` |
-| One game's tree: file size, files, folders and total bytes are bounded; replacing a file counts what it adds; refused writes create nothing. Links and foreign files count and are never followed | `GameDataQuotas` |
+| One game's tree: file size, files, folders and total bytes are bounded, the files and the total by the player's settings (`GameDataMaxFiles`, `GameDataMaxTotalMB`), which no module can change; replacing a file counts what it adds; refused writes create nothing. Links and foreign files count and are never followed | `GameDataQuotas` |
 | Changes are rate limited (a burst, then a few a second), since each flushes the disk. A path refused by its text costs nothing | `GameDataChangeBudget` |
 | Written to a dot-named temporary file in the same folder, flushed, renamed over the target (`MoveFileExW` with replace on Windows), so a reader or a crash sees the old file or the new one. A stale temporary file is removed by the next write | `GameDataRoundTrip` |
+| Started writes land in order, a refused path or size is never started, the bytes and results waiting are bounded, and the rest is written before the engine exits | `Background writes reach the disk in order` |
 | Private permissions on POSIX (`0700`, `0600`). On Windows files take the ACL of the folder above | `GameDataRoundTrip` |
 | No recursive delete; a list covers one folder, names only, bounded, links and foreign names left out | `GameDataListAndDelete` |
 | Refusals return a code and a sentence, no absolute path; the log's line holds neither a path nor the caller's text, and stops after a while | guest's log check |

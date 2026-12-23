@@ -61,6 +61,34 @@ wasm_trap_t* Core_vfs_abort_download(void* environment, wasmtime_caller_t* calle
     return nullptr;
 }
 
+wasm_trap_t* Core_vfs_game_data_write_done(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->vfs == nullptr ||
+        state->native->vfs->GameDataWriteDone == nullptr)
+        return Trap("GameDataWriteDone generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("GameDataWriteDone generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("GameDataWriteDone generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GameDataWriteDone");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    GameDataWriteDoneQuery query{};
+    query.write = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.write)>>>(slots[0].i32);
+    GameDataWriteDoneResult result{};
+    state->native->vfs->GameDataWriteDone(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.done ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* Core_vfs_game_output_close(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -186,6 +214,13 @@ bool RegisterGeneratedImports_vfs(wasmtime_linker_t* linker, HostState* state, s
     {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:vfs", "game-data-write-done",
+                MakeFuncType(params, 1, results, 1), Core_vfs_game_data_write_done, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGenerated(linker, "spring:vfs", "game-output-close",
                 MakeFuncType(params, 1, results, 1), Core_vfs_game_output_close, state, error))
             return false;
@@ -208,6 +243,6 @@ bool RegisterGeneratedImports_vfs(wasmtime_linker_t* linker, HostState* state, s
     return true;
 }
 
-static_assert(4 >= 0, "generated Core Wasm callback count");
+static_assert(5 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

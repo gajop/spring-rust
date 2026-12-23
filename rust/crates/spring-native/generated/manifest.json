@@ -65,8 +65,8 @@
     },
     {
       "name": "gfx_generated.rs",
-      "sha256": "e4fcb9b7e3b89190ec1cba0566ae1f403dfc3f5978185863afaed222d7e6fe1a",
-      "bytes": 182148
+      "sha256": "439569b180a4838a1145cb8e4d047a82c12f4e8c3bb00db4fd747dbbf6cf1e7e",
+      "bytes": 182987
     },
     {
       "name": "ground_decals_generated.rs",
@@ -195,8 +195,8 @@
     },
     {
       "name": "system_control_generated.rs",
-      "sha256": "20091b77b65b763aca308dd42ad0ad08284e96de0ed80d2777c59c7eb4e9f309",
-      "bytes": 18257
+      "sha256": "ae380b437952e242e2869923e98d00fdea88c65e06e7bfabe1b80ec2644cc880",
+      "bytes": 19140
     },
     {
       "name": "team_control_generated.rs",
@@ -225,8 +225,8 @@
     },
     {
       "name": "unit_control_generated.rs",
-      "sha256": "0332bd6f3303ecf42becdff2182de9a8b9f14fa4f117b20daa41837dade5fb0b",
-      "bytes": 71261
+      "sha256": "3b8bf183b67302f1bce47a5aef59dc43c42eb31f56ffe20756e8ff95b10e02f4",
+      "bytes": 72819
     },
     {
       "name": "unit_defs_generated.rs",
@@ -240,8 +240,8 @@
     },
     {
       "name": "units_commands_generated.rs",
-      "sha256": "2e0efe208567b7ca0a27069ac10dfd5089c1d55a3870d729c4e7f23bc553b7bf",
-      "bytes": 16862
+      "sha256": "0bb5bfc283c46f42374cd8f4aa50dd201c3eef2dd5d07b93c10bbca4bd0973ae",
+      "bytes": 17477
     },
     {
       "name": "units_info_generated.rs",
@@ -285,8 +285,8 @@
     },
     {
       "name": "vfs_generated.rs",
-      "sha256": "c60b53d31355a4ae9966b44462851f42c337119dd3e0c60a5dd155ce29c90916",
-      "bytes": 59998
+      "sha256": "e4109efd88acf7380a4d97c383977c4e4390b2f9044590a338e132f5a7edc022",
+      "bytes": 61438
     },
     {
       "name": "weapon_defs_generated.rs",

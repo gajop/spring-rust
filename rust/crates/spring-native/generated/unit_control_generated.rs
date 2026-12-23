@@ -1723,4 +1723,42 @@ impl<'a> UnitControl<'a> {
         }
     }
 
+    pub fn set_unit_command_tags(&self, unit_id: i32, tags: &[i32], next_tag: i32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::SetUnitCommandTagsQuery {
+                unitID: unit_id,
+                tags: tags.as_ptr(),
+                count: tags.len() as u32,
+                nextTag: next_tag,
+            };
+            let mut result = MaybeUninit::<sys::SetUnitCommandTagsResult>::zeroed();
+            let func = self.api.SetUnitCommandTags.expect("SetUnitCommandTags function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
+    pub fn add_unit_command(&self, unit_id: i32, cmd_id: i32, params: &[f32], options: u32, timeout: i32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::AddUnitCommandQuery {
+                unitID: unit_id,
+                cmdID: cmd_id,
+                params: params.as_ptr(),
+                paramCount: params.len() as u32,
+                options,
+                timeout,
+            };
+            let mut result = MaybeUninit::<sys::AddUnitCommandResult>::zeroed();
+            let func = self.api.AddUnitCommand.expect("AddUnitCommand function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
 }

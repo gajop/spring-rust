@@ -192,6 +192,34 @@ wasm_trap_t* Core_units_commands_get_unit_command_count(void* environment, wasmt
     return nullptr;
 }
 
+wasm_trap_t* Core_units_commands_get_unit_next_command_tag(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->unitsCommands == nullptr ||
+        state->native->unitsCommands->GetUnitNextCommandTag == nullptr)
+        return Trap("GetUnitNextCommandTag generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("GetUnitNextCommandTag generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("GetUnitNextCommandTag generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetUnitNextCommandTag");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    GetUnitNextCommandTagQuery query{};
+    query.unitID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.unitID)>>>(slots[0].i32);
+    GetUnitNextCommandTagResult result{};
+    state->native->unitsCommands->GetUnitNextCommandTag(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.tag), errorCode));
+    return nullptr;
+}
+
 
 } // namespace
 
@@ -229,10 +257,17 @@ bool RegisterGeneratedImports_units_commands(wasmtime_linker_t* linker, HostStat
                 MakeFuncType(params, 1, results, 1), Core_units_commands_get_unit_command_count, state, error))
             return false;
     }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:units-commands", "get-unit-next-command-tag",
+                MakeFuncType(params, 1, results, 1), Core_units_commands_get_unit_next_command_tag, state, error))
+            return false;
+    }
 
     return true;
 }
 
-static_assert(4 >= 0, "generated Core Wasm callback count");
+static_assert(5 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

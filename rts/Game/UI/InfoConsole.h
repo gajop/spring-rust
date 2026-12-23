@@ -76,6 +76,7 @@ private:
 	std::deque<RawLine> rawLines;
 	std::vector<InfoLine> drawInfoLines;
 	std::vector<InfoLine> tmpInfoLines;
+	std::vector<InfoLine> wrapInfoLines;
 	std::deque<InfoLine> infoLines;
 
 	std::string prvSection;

@@ -59,6 +59,8 @@ pub(crate) fn production_import_allowed(module: &str, function: &str) -> bool {
         "vfs" => matches!(
             function,
             "GameDataWrite"
+                | "GameDataWriteStart"
+                | "GameDataWriteDone"
                 | "GameDataRead"
                 | "GameDataDelete"
                 | "GameDataList"

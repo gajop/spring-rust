@@ -21,7 +21,9 @@
 #include "System/SimRenderBridge.h"
 #include "System/StringUtil.h"
 
+#include <algorithm>
 #include <cctype>
+#include <cstring>
 
 #include "System/Misc/TracyDefs.h"
 
@@ -392,7 +394,24 @@ void LuaMaterial::Execute(const LuaMaterial& prev, bool deferredPass) const
 	}
 }
 
-void LuaMaterial::ExecuteInstanceUniforms(int objId, int objType, bool deferredPass) const
+static size_t LuaMatUniformElemCount(int type)
+{
+	switch (type) {
+		case GL_INT:
+		case GL_FLOAT:      return 1;
+		case GL_INT_VEC2:
+		case GL_FLOAT_VEC2: return 2;
+		case GL_INT_VEC3:
+		case GL_FLOAT_VEC3: return 3;
+		case GL_INT_VEC4:
+		case GL_FLOAT_VEC4: return 4;
+		case GL_FLOAT_MAT3: return 9;
+		case GL_FLOAT_MAT4: return 16;
+		default:            return 0;
+	}
+}
+
+void LuaMaterial::ExecuteInstanceUniforms(int objId, int objType, bool deferredPass, int skipLoc) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const LuaMatShader&   matShader   =  shaders[deferredPass];
@@ -418,6 +437,8 @@ void LuaMaterial::ExecuteInstanceUniforms(int objId, int objType, bool deferredP
 			case -1: { continue; } break;
 			default: {           } break;
 		}
+		if (skipLoc >= 0 && u.loc == skipLoc)
+			continue;
 
 		switch (u.type) {
 			case GL_INT       : { glUniform1iv      (u.loc, u.size       , u.data.i); } break;
@@ -434,6 +455,83 @@ void LuaMaterial::ExecuteInstanceUniforms(int objId, int objType, bool deferredP
 			case GL_FLOAT_MAT4: { glUniformMatrix4fv(u.loc, u.size, false, u.data.f); } break;
 			default           : {                                                     } break;
 		}
+	}
+}
+
+const std::array<LuaMatUniform, 32>* LuaMaterial::GetInstanceBatchUniforms(int objId, int objType, bool deferredPass, int dataLoc, float4& outData) const
+{
+	outData = {0.0f, 0.0f, 0.0f, 0.0f};
+	const LuaMatShader&   matShader   =  shaders[deferredPass];
+	const LuaMatUniforms& matUniforms = uniforms[deferredPass];
+	const auto& objUniforms = matUniforms.objectUniforms[objType];
+	const auto it = objUniforms.find(objId);
+	if (it == objUniforms.end())
+		return nullptr;
+
+	const auto& arr = it->second;
+	if (dataLoc >= 0) {
+		for (const LuaMatUniform& u: arr) {
+			if (u.loc == -3)
+				break;
+			if (u.loc == -2)
+				u.loc = glGetUniformLocation(matShader.openglID, u.name);
+			if (u.loc != dataLoc)
+				continue;
+			if (u.size == 1) {
+				switch (u.type) {
+					case GL_FLOAT:      outData = {u.data.f[0], 0.0f, 0.0f, 0.0f}; break;
+					case GL_FLOAT_VEC2: outData = {u.data.f[0], u.data.f[1], 0.0f, 0.0f}; break;
+					case GL_FLOAT_VEC3: outData = {u.data.f[0], u.data.f[1], u.data.f[2], 0.0f}; break;
+					case GL_FLOAT_VEC4: outData = {u.data.f[0], u.data.f[1], u.data.f[2], u.data.f[3]}; break;
+					default:            break;
+				}
+			}
+			break;
+		}
+	}
+	return &arr;
+}
+
+bool LuaMaterial::SameInstanceUniformArraysExcept(
+	const std::array<LuaMatUniform, 32>* arrA,
+	const std::array<LuaMatUniform, 32>* arrB,
+	bool deferredPass,
+	int skipLoc) const
+{
+	if (arrA == arrB)
+		return true;
+	if (arrA == nullptr || arrB == nullptr)
+		return false;
+
+	const LuaMatShader& matShader = shaders[deferredPass];
+	size_t iA = 0;
+	size_t iB = 0;
+	const auto advance = [&](const std::array<LuaMatUniform, 32>& arr, size_t& idx) -> const LuaMatUniform* {
+		while (idx < arr.size()) {
+			const LuaMatUniform& u = arr[idx++];
+			if (u.loc == -3)
+				return nullptr;
+			if (u.loc == -2)
+				u.loc = glGetUniformLocation(matShader.openglID, u.name);
+			if (u.loc < 0 || (skipLoc >= 0 && u.loc == skipLoc))
+				continue;
+			return &u;
+		}
+		return nullptr;
+	};
+
+	for (;;) {
+		const LuaMatUniform* uA = advance(*arrA, iA);
+		const LuaMatUniform* uB = advance(*arrB, iB);
+		if (uA == nullptr && uB == nullptr)
+			return true;
+		if (uA == nullptr || uB == nullptr)
+			return false;
+		if (uA->loc != uB->loc || uA->type != uB->type || uA->size != uB->size)
+			return false;
+		const size_t count = std::min<size_t>(32, static_cast<size_t>(uA->size) * LuaMatUniformElemCount(uA->type));
+		if (count > 0 && std::memcmp(uA->data.i, uB->data.i, count * sizeof(int)) != 0)
+			return false;
 	}
 }
 

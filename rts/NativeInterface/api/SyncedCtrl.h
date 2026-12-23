@@ -684,6 +684,41 @@ struct SetUnitNanoPiecesQuery {
 };
 struct SetUnitNanoPiecesResult { const Error* error; bool success; };
 
+// The tags of the commands in a unit's queue, first to last, as GetUnitCommands gives them.
+// A game that rebuilds a match from its own saved state gives the orders again and then their
+// tags, so what it keeps about an order by its tag still holds. Refused, and nothing changed,
+// unless there is one tag a command, each from 1 to 16777215 and no two the same. `nextTag` is
+// the tag of the next command given (GetUnitNextCommandTag), 0 for the one after the highest.
+struct SetUnitCommandTagsQuery {
+	int32_t unitID;
+	const int32_t* tags;
+	uint32_t count;
+	int32_t nextTag;
+};
+struct SetUnitCommandTagsResult { const Error* error; bool success; };
+
+// Puts a command at the end of a unit's queue as it is, for a game that puts a queue back
+// command by command from what GetUnitCommands gave. GiveOrderToUnit takes an order from a
+// player: it puts the unit's own place before a first Patrol, drops an order given twice, empties
+// the queue without Shift and starts a first order at once. None of that here: the unit goes on
+// with its queue at its next slow update, and neither AllowCommand nor UnitCommand is called.
+// `timeout` is the frame the command ends by (`timeOut` of GetUnitCommands), 0 for none.
+// `success` is false, and the queue as it was, where CCommandAI::AllowedCommand refuses the
+// command (the unit's abilities, the map, an attack's target that is gone; so the Fight leg a
+// Patrol is flown by needs a unit that can fight), for a build command the unit has no option
+// for, for commands that never wait in a queue (states, CMD_STOCKPILE, CMD_INSERT, CMD_REMOVE)
+// and for factories, whose queue is of what they build. An attack on the ground is lowered to
+// the ground, as GiveOrderToUnit does.
+struct AddUnitCommandQuery {
+	int32_t unitID;
+	int32_t cmdID;
+	const float* params;
+	uint32_t paramCount;
+	uint32_t options;
+	int32_t timeout;
+};
+struct AddUnitCommandResult { const Error* error; bool success; };
+
 struct UnitControlApi {
 	void (*CreateUnit)(const CreateUnitQuery* query, CreateUnitResult* result);
 	void (*DestroyUnit)(const DestroyUnitQuery* query, DestroyUnitResult* result);
@@ -778,6 +813,8 @@ struct UnitControlApi {
 	void (*UnitWeaponFireZeroBased)(const UnitWeaponFireZeroBasedQuery* query, UnitWeaponFireZeroBasedResult* result);
 	void (*UnitWeaponHoldFireZeroBased)(const UnitWeaponHoldFireZeroBasedQuery* query, UnitWeaponHoldFireZeroBasedResult* result);
 	void (*SetUnitWeaponDamagesZeroBased)(const SetUnitWeaponDamagesZeroBasedQuery* query, SetUnitWeaponDamagesZeroBasedResult* result);
+	void (*SetUnitCommandTags)(const SetUnitCommandTagsQuery* query, SetUnitCommandTagsResult* result);
+	void (*AddUnitCommand)(const AddUnitCommandQuery* query, AddUnitCommandResult* result);
 };
 
 // ============================================================================

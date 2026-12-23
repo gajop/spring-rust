@@ -27,7 +27,8 @@ struct Disk {
 	fs::path write;
 	fs::path game;
 	fs::path outside;
-	Disk() {
+	TreeLimits limits;
+	explicit Disk(TreeLimits limits = {}) : limits(limits) {
 		std::random_device random;
 		top = fs::temp_directory_path() / ("recoil-game-data-" + std::to_string(random()) + std::to_string(random()));
 		write = top / "write";
@@ -38,7 +39,7 @@ struct Disk {
 		std::ofstream(outside / "canary.txt") << "canary";
 	}
 	~Disk() { std::error_code ignored; fs::remove_all(top, ignored); }
-	Sandbox sandbox(bool readOnly = false) const { return Sandbox(write.string(), "testgame", readOnly); }
+	Sandbox sandbox(bool readOnly = false) const { return Sandbox(write.string(), "testgame", readOnly, limits); }
 	Status put(std::string_view path, std::string_view text = "x") const { return sandbox().Write(path, text.data(), text.size()); }
 	std::size_t writeDirEntries() const {
 		std::size_t n = 0;
@@ -291,7 +292,9 @@ TEST_CASE("GameDataListAndDelete")
 
 TEST_CASE("GameDataQuotas")
 {
-	const Disk disk;
+	// The host sets the bounds; small ones here, as they hold whatever they are.
+	constexpr TreeLimits LIMITS = {40, 8, 4 * MAX_FILE_BYTES};
+	const Disk disk(LIMITS);
 	const Sandbox sandbox = disk.sandbox();
 
 	SECTION("a file's size, keeping the old file") {
@@ -303,7 +306,7 @@ TEST_CASE("GameDataQuotas")
 		CHECK(ReadText(disk.game / "big.bin") == "old");
 	}
 	SECTION("the number of files, still replacing the ones there") {
-		for (std::size_t i = 0; i < MAX_FILES; ++i)
+		for (std::size_t i = 0; i < LIMITS.files; ++i)
 			REQUIRE(disk.put("f" + std::to_string(i) + ".txt") == Status::Ok);
 		CHECK(disk.put("onemore.txt") == Status::TooManyFiles);
 		CHECK_FALSE(fs::exists(disk.game / "onemore.txt"));
@@ -312,7 +315,7 @@ TEST_CASE("GameDataQuotas")
 		CHECK(disk.put("onemore.txt") == Status::Ok);
 	}
 	SECTION("the number of folders, none created when refused") {
-		for (std::size_t i = 0; i < MAX_FOLDERS - 1; ++i)
+		for (std::size_t i = 0; i < LIMITS.folders - 1; ++i)
 			REQUIRE(disk.put("d" + std::to_string(i) + "/x.txt") == Status::Ok);
 		CHECK(disk.put("n1/n2/x.txt") == Status::TooManyFolders);
 		CHECK_FALSE(fs::exists(disk.game / "n1"));
@@ -321,7 +324,7 @@ TEST_CASE("GameDataQuotas")
 	}
 	SECTION("the total bytes, counting what a replacement adds") {
 		const std::string block(MAX_FILE_BYTES, 'x');
-		const std::size_t blocks = static_cast<std::size_t>(MAX_TOTAL_BYTES / MAX_FILE_BYTES);
+		const std::size_t blocks = static_cast<std::size_t>(LIMITS.bytes / MAX_FILE_BYTES);
 		for (std::size_t i = 0; i < blocks; ++i)
 			REQUIRE(disk.put("b" + std::to_string(i) + ".bin", block) == Status::Ok);
 		CHECK(disk.put("over.bin", "x") == Status::TooManyBytes);
@@ -697,4 +700,51 @@ TEST_CASE("GameOutputRefusesLinks")
 	CHECK(ReadText(disk.outside / "canary.txt") == "canary");
 	CHECK_FALSE(fs::exists(disk.outside / "x.txt"));
 	CHECK_FALSE(fs::exists(disk.outside / "new.txt"));
+}
+
+TEST_CASE("Background writes reach the disk in order", "[game-data]")
+{
+	Disk disk;
+	const Sandbox sandbox(disk.write.string(), "testgame", false);
+	const auto finished = [](BackgroundWrites& writes, std::uint32_t handle) {
+		Status status = Status::Ok;
+		REQUIRE(writes.Finished(handle, status));
+		return status;
+	};
+	std::uint32_t handle = 0;
+	{
+		BackgroundWrites writes;
+		writes.Wait();
+		std::vector<std::uint32_t> handles;
+		for (int i = 0; i < 20; i++) {
+			// the caller's bytes may go as soon as the call returns
+			std::string text = "text " + std::to_string(i);
+			REQUIRE(writes.Start(sandbox, "saves/one.txt", text.data(), text.size(), handle) == Status::Ok);
+			CHECK(handle != 0);
+			handles.push_back(handle);
+			text.assign(text.size(), 'x');
+		}
+		writes.Wait();
+		CHECK(ReadText(disk.game / "saves/one.txt") == "text 19");
+		for (const std::uint32_t each: handles)
+			CHECK(finished(writes, each) == Status::Ok);
+		CHECK(finished(writes, handles.back()) == Status::NotFound);
+		CHECK(finished(writes, 0) == Status::NotFound);
+
+		// refused at once, and nothing is started
+		CHECK(writes.Start(sandbox, "../one.txt", "a", 1, handle) == Status::InvalidPath);
+		CHECK(handle == 0);
+		const std::vector<char> large(MAX_FILE_BYTES + 1);
+		CHECK(writes.Start(sandbox, "large.txt", large.data(), large.size(), handle) == Status::FileTooLarge);
+
+		// refused by the sandbox: said when it is done
+		REQUIRE(writes.Start(Sandbox(disk.write.string(), "testgame", true), "two.txt", "a", 1, handle) == Status::Ok);
+		writes.Wait();
+		CHECK(finished(writes, handle) == Status::ReadOnly);
+		CHECK_FALSE(fs::exists(disk.game / "two.txt"));
+
+		REQUIRE(writes.Start(sandbox, "last.txt", "end", 3, handle) == Status::Ok);
+	}
+	// what was still to be written is written before the object goes
+	CHECK(ReadText(disk.game / "last.txt") == "end");
 }

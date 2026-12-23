@@ -2,11 +2,15 @@
 
 #pragma once
 
+#include <condition_variable>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <map>
+#include <mutex>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 /**
@@ -30,12 +34,15 @@ namespace GameData {
 	/// Components of a path, the file included.
 	inline constexpr std::size_t MAX_DEPTH = 8;
 	inline constexpr std::size_t MAX_FILE_BYTES = 8 * 1024 * 1024;
-	/// The whole of one game's tree. Replacing a file counts only what it adds.
-	inline constexpr std::size_t MAX_FILES = 256;
-	inline constexpr std::size_t MAX_FOLDERS = 64;
-	inline constexpr std::uint64_t MAX_TOTAL_BYTES = 64 * 1024 * 1024;
+	/// The whole of one game's tree. Replacing a file counts only what it adds. The host sets the
+	/// bounds from the player's settings (VFS.cpp); a module cannot change them.
+	struct TreeLimits {
+		std::size_t files = 4096;
+		std::size_t folders = 64;
+		std::uint64_t bytes = 1024ull * 1024 * 1024;
+	};
 	/// Names a listing returns at most.
-	inline constexpr std::size_t MAX_LIST = 256;
+	inline constexpr std::size_t MAX_LIST = 4096;
 	/// Changes (writes and deletes): a burst, then this many a second.
 	inline constexpr std::uint32_t CHANGE_BURST = 32;
 	inline constexpr std::uint32_t CHANGES_PER_SECOND = 2;
@@ -200,8 +207,8 @@ namespace GameData {
 	class Sandbox {
 	public:
 		/// `id` empty or invalid refuses everything. `readOnly` refuses writes and deletes.
-		Sandbox(std::string writeDir, std::string id, bool readOnly)
-			: writeDir(std::move(writeDir)), id(std::move(id)), readOnly(readOnly) {}
+		Sandbox(std::string writeDir, std::string id, bool readOnly, TreeLimits limits = {})
+			: writeDir(std::move(writeDir)), id(std::move(id)), readOnly(readOnly), limits(limits) {}
 
 		/// Creates the folders it needs; written to a temporary file, flushed and renamed over the
 		/// old file, so a reader or a crash sees the old file or the new one.
@@ -217,5 +224,49 @@ namespace GameData {
 		std::string writeDir;
 		std::string id;
 		bool readOnly;
+		TreeLimits limits;
+	};
+
+	/// Sandbox writes done on a thread of their own, one after another in the order given: a write
+	/// waits for the disk, which can take longer than a drawn frame. Whatever is still to be
+	/// written is written before the object goes.
+	class BackgroundWrites {
+	public:
+		/// Bytes given and not yet written, at most.
+		static constexpr std::size_t MAX_PENDING_BYTES = 4 * MAX_FILE_BYTES;
+		/// Results kept for a caller that has not asked for them; the oldest go first.
+		static constexpr std::size_t MAX_RESULTS = 64;
+
+		BackgroundWrites() = default;
+		~BackgroundWrites();
+		BackgroundWrites(const BackgroundWrites&) = delete;
+		BackgroundWrites& operator=(const BackgroundWrites&) = delete;
+
+		/// Copies `data` and returns at once. `handle` is never 0 and never reused; it is given only
+		/// with `Ok`, which says nothing yet of the write itself.
+		Status Start(Sandbox sandbox, std::string_view path, const void* data, std::size_t size, std::uint32_t& handle);
+		/// How a write went, once: false while it is still to be done. A handle unknown or already
+		/// asked for is done and `NotFound`.
+		bool Finished(std::uint32_t handle, Status& status);
+		/// Returns once nothing is left to write.
+		void Wait();
+
+	private:
+		struct Job {
+			std::uint32_t handle;
+			Sandbox sandbox;
+			std::string path;
+			std::vector<std::uint8_t> data;
+		};
+		void Run();
+
+		std::mutex mutex;
+		std::condition_variable changed;
+		std::deque<Job> jobs;
+		std::map<std::uint32_t, Status> results;
+		std::size_t pendingBytes = 0;
+		std::uint32_t lastHandle = 0;
+		bool stopping = false;
+		std::thread thread;
 	};
 }

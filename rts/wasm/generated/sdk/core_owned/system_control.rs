@@ -139,6 +139,17 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetStartScriptQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct GetStartScriptResult {
+            pub start_script: String,
+            pub available: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetVideoCapturingModeQuery {
             pub unused: u8,
         }
@@ -316,6 +327,12 @@
         }
 
         #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct GetStartScriptValue {
+            pub start_script: String,
+            pub available: bool,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GetWindowDisplayModeValue {
             pub width: i32,
             pub height: i32,
@@ -486,6 +503,22 @@
         #[inline]
         pub fn get_replay_recording_file_path(p0: i32, p1: i32) -> i32 {
             __core_owned_get_replay_recording_file_path::call(p0, p1)
+        }
+
+        #[cfg(target_arch = "wasm32")]
+        mod __core_owned_get_start_script {
+            #[link(wasm_import_module = "spring:system-control")]
+            unsafe extern "C" {
+                #[link_name = "get-start-script"]
+                pub safe fn call(p0: i32, p1: i32) -> i32;
+            }
+        }
+
+        #[doc = "Exact Core ABI forwarding entry for spring:system-control.get-start-script."]
+        #[doc(hidden)]
+        #[inline]
+        pub fn get_start_script(p0: i32, p1: i32) -> i32 {
+            __core_owned_get_start_script::call(p0, p1)
         }
 
         #[inline]

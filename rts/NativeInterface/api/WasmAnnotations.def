@@ -52,6 +52,8 @@ EXCLUDE(memory, FreeUInt32Array, native pointer-management API is never exposed 
 SYNCED_ONLY(messages, SendToUnsynced, bridge from a deterministic synced module to the unsynced Lua handle)
 SYNCED_ONLY(unit_defs, PreloadUnitDefCollisionMesh, populates the simulation collision cache)
 UNSYNCED_ONLY(vfs, GameDataWrite, a player's local files: simulation code must not depend on what differs between machines)
+UNSYNCED_ONLY(vfs, GameDataWriteStart, a player's local files: simulation code must not depend on what differs between machines)
+UNSYNCED_ONLY(vfs, GameDataWriteDone, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, GameDataRead, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, GameDataDelete, a player's local files: simulation code must not depend on what differs between machines)
 UNSYNCED_ONLY(vfs, GameDataList, a player's local files: simulation code must not depend on what differs between machines)

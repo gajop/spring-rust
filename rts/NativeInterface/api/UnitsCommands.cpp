@@ -814,6 +814,29 @@ static void NativeGetUnitCmdDescs(const GetUnitCmdDescsQuery* query, GetUnitCmdD
 	result->count = possibleCmds.size();
 }
 
+static void NativeGetUnitNextCommandTag(const GetUnitNextCommandTagQuery* query, GetUnitNextCommandTagResult* result)
+{
+	result->error = nullptr;
+	result->tag = 0;
+
+	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	const CUnit* unit = unitHandler.GetUnit(query->unitID);
+	if (unit == nullptr) {
+		result->error = &INVALID_UNIT_ERROR;
+		return;
+	}
+	if (unit->commandAI == nullptr) {
+		result->error = &NO_COMMAND_AI_ERROR;
+		return;
+	}
+
+	result->tag = unit->commandAI->commandQue.PeekNextTag();
+}
+
 static void NativeFindUnitCmdDesc(const FindUnitCmdDescQuery* query, FindUnitCmdDescResult* result)
 {
 	result->error = nullptr;
@@ -1170,4 +1193,5 @@ const UnitsCommandsApi UNITS_COMMANDS_API = {
 	.GiveOrderArrayToUnit = ProfiledHostCall<NativeGiveOrderArrayToUnit>(),
 	.GiveOrderArrayToUnitMap = ProfiledHostCall<NativeGiveOrderArrayToUnitMap>(),
 	.GiveOrderArrayToUnitArray = ProfiledHostCall<NativeGiveOrderArrayToUnitArray>(),
+	.GetUnitNextCommandTag = ProfiledHostCall<NativeGetUnitNextCommandTag>(),
 };

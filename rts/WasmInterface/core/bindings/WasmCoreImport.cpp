@@ -68,8 +68,9 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	// restart is reload's path; start answers "not available" itself where it would end the
 	// overlapping game's server. drop-current-callin marks the calling module's own plan; this
 	// thread rebuilds its subscriber lists once no callin runs on it (WasmCoreHost::DropCallin).
+	// get-start-script: the setup text does not change once the game is set up.
 	if (module == "spring:system-control")
-		return name == "is-replay" || name == "get-menu-name" || name == "get-game-state" || name == "quit" ||
+		return name == "is-replay" || name == "get-start-script" || name == "get-menu-name" || name == "get-game-state" || name == "quit" ||
 			name == "reload" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
 			name == "restart" || name == "start" || name == "get-game-name" || name == "get-replay-file-path" ||
 			name == "drop-current-callin";
