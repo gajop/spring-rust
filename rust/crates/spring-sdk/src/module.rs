@@ -61,6 +61,52 @@ pub unsafe fn configure_native_jobs(budget: u32, bootstrap: NativeJobBootstrap) 
     *NATIVE_JOB_CONFIG.lock().unwrap() = Some((budget, bootstrap));
 }
 
+/// Run `start` on a thread that ends before this returns, for a native module that starts
+/// threads of its own: start them inside `start` and return their handles.
+///
+/// `std::thread` registers a thread-exit destructor on the thread that spawns. On the engine's
+/// thread, which outlives the module, glibc then keeps the module's library mapped after the
+/// engine unloads it. The engine lends the short-lived thread, so nothing is registered on its own.
+/// Join every thread before the module shuts down. Without a host (tests), `start` runs here.
+/// Fails when the thread cannot be started or `start` panics.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn start_threads<R: Send>(start: impl FnOnce() -> R + Send) -> Result<R> {
+    let bootstrap = NATIVE_JOB_CONFIG
+        .lock()
+        .unwrap()
+        .map(|(_, bootstrap)| bootstrap);
+    match bootstrap {
+        Some(bootstrap) => run_bootstrap(bootstrap, start),
+        None => Ok(start()),
+    }
+}
+
+/// Run `start` through the host's `bootstrap`, which joins its thread before it returns.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn run_bootstrap<R: Send, F: FnOnce() -> R + Send>(
+    bootstrap: NativeJobBootstrap,
+    start: F,
+) -> Result<R> {
+    struct Startup<F, R> {
+        start: Option<F>,
+        result: Option<R>,
+    }
+    unsafe extern "C" fn entry<R, F: FnOnce() -> R>(state: *mut core::ffi::c_void) {
+        // The host invokes this once and joins before the caller can access or release its
+        // stack-owned `Startup` again.
+        let state = unsafe { &mut *state.cast::<Startup<F, R>>() };
+        if let Some(start) = state.start.take() {
+            state.result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(start)).ok();
+        }
+    }
+    let mut state = Startup {
+        start: Some(start),
+        result: None,
+    };
+    let launched = unsafe { bootstrap(entry::<R, F>, (&raw mut state).cast()) };
+    state.result.filter(|_| launched).ok_or_else(invalid)
+}
+
 /// One module instance per engine thread, normally declared by `export_module!`.
 /// A second initialization is rejected until the first instance is shut down.
 pub struct ModuleSlot<E: Environment, T> {

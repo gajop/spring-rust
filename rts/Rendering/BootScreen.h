@@ -12,7 +12,8 @@ struct SDL_Window;
 /// nothing the main thread does (starting SDL, reading archives, compiling modules or shaders)
 /// delays or stops it. The `BootScreen` setting names a directory on disk, read without the VFS,
 /// which does not exist yet:
-///   picture.dds   optional; BC1 or BC7, top row first, uploaded as it is
+///   picture*.dds  optional; BC1 or BC7, top row first, uploaded as it is. Of several, each
+///                 showing takes another by chance
 ///   boot.glsl     optional; a fragment shader's `main` (inputs in BootScreen.cpp)
 /// Without the setting, or where there is no X11 with GLX, there is no boot screen and every
 /// call here does nothing.
