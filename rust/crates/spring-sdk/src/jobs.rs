@@ -573,29 +573,8 @@ pub(crate) mod native {
                 return Self::spawn(0);
             }
 
-            struct Startup {
-                count: usize,
-                result: Option<Result<Pool>>,
-            }
-            unsafe extern "C" fn start(state: *mut core::ffi::c_void) {
-                // The host invokes this once and joins before the caller can
-                // access or release its stack-owned `Startup` again.
-                let state = unsafe { &mut *state.cast::<Startup>() };
-                state.result = std::panic::catch_unwind(|| Pool::spawn(state.count)).ok();
-            }
-            let mut state = Startup {
-                count: (budget as usize).min(MAX_THREADS),
-                result: None,
-            };
-            fn assert_send(_: &impl Send) {}
-            assert_send(&state);
-            let launched = unsafe { bootstrap(start, (&raw mut state).cast()) };
-            if !launched {
-                return Err(ApiError::new(ErrorCode::InvalidState as i32));
-            }
-            state
-                .result
-                .unwrap_or_else(|| Err(ApiError::new(ErrorCode::InvalidState as i32)))
+            let count = (budget as usize).min(MAX_THREADS);
+            crate::module::run_bootstrap(bootstrap, || Self::spawn(count))?
         }
         fn spawn(count: usize) -> Result<Self> {
             let mut pool = Self {
