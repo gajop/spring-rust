@@ -3,6 +3,7 @@
 #ifndef COLLISION_MESH_H
 #define COLLISION_MESH_H
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -34,8 +35,8 @@ public:
 	/// Builds from vertices and indices; empty if the input holds no triangles.
 	static CollisionMesh Build(const std::vector<float3>& vertices, const std::vector<uint32_t>& indices);
 
-	/// The first triangle the segment p0 -> p1 crosses, in model space. For a `closed` surface each
-	/// reaches a hair past its rim, so that rounding opens no gap between two of them.
+	/// The first triangle the segment p0 -> p1 crosses, in model space. Of a `closed` surface no
+	/// rounding opens a gap between two that share a side; that takes longer.
 	bool Intersect(const float3& p0, const float3& p1, Hit* hit, bool closed = false) const;
 	/// Whether a point of model space lies within it; right on the surface it can say either. Only a
 	/// closed surface has an inside: every triangle's corners must run the same way round as seen
@@ -65,6 +66,7 @@ private:
 	void BuildNode(uint32_t node, uint32_t first, uint32_t count, std::vector<float3>& centres);
 
 	std::vector<Triangle> triangles;
+	std::vector<std::array<float3, 3>> corners; // the same, to the bit as they came
 	std::vector<Node> nodes;
 	float3 mins;
 	float3 maxs;

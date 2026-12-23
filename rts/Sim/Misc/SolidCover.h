@@ -11,6 +11,7 @@
 
 class CFeature;
 class CollisionMesh;
+struct LocalModelPiece;
 
 // The features marked occludesLos, arranged so that a sightline or shot meets only those near it.
 // They are solid: a shot that starts inside one has hit it.
@@ -32,6 +33,8 @@ public:
 	void RefreshOutlines();
 	/// A marked feature was made, removed, moved or reshaped.
 	void Changed() { ++wanted; }
+	/// Counts those calls.
+	unsigned Changes() const { return wanted; }
 
 	/// Whether a marked feature stands on the line.
 	bool Blocks(const float3& from, const float3& to, unsigned bit = 0) const;
@@ -42,8 +45,9 @@ public:
 		float3 pos;
 		bool inside = false; // the shot starts inside it
 		float distance = 0.0f; // squared
+		const LocalModelPiece* piece = nullptr; // the one that was struck, if it has a volume for each
 	};
-	/// The first one a shot meets.
+	/// The first one a shot meets. One that stands still meets what it is in.
 	Hit FirstHit(const float3& from, const float3& to, unsigned bit) const;
 
 	/// Whether one comes within `distance` of `pos`, seen from above.
@@ -51,6 +55,8 @@ public:
 
 	/// The outline of every feature that hides what is behind it, as of the last RefreshOutlines.
 	const std::vector<SightShade::Solid>& Solids() const { return solids; }
+	/// Whether `pos` is in the box round one of those: at the solid, or in a hollow of it.
+	bool Beside(const float3& pos) const;
 	/// The boxes in which outlines came, went or moved the last time any did.
 	const std::vector<BoundsTree::Box>& Moved() const { return moved; }
 	/// Counts the times any did.

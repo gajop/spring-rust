@@ -122,9 +122,8 @@ private:
 	// [1] contains only projectiles that can     change simulation state
 	spring::FreeListMapCompact<CProjectile*, int> projectiles[2];
 
-	/// Synced ones made after this frame's check against solid cover, by id. Empty between frames.
-	std::vector<int> unchecked;
-	bool checkedCover = false;
+	/// Whether this frame's check of the synced ones for collisions is over.
+	bool checked = false;
 
 	static uint32_t UnsyncedRandInt(uint32_t N);
 	static uint32_t   SyncedRandInt(uint32_t N);

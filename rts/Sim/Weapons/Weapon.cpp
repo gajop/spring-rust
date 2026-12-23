@@ -563,35 +563,6 @@ bool CWeapon::UpdateStockpile()
 }
 
 
-// A shot of the salvo is not fired; it may have been the last.
-void CWeapon::ShotCancelled()
-{
-	if (salvoLeft != 0)
-		return;
-
-	owner->script->EndBurst(weaponNum);
-
-	const bool searchForNewTarget = (currentTarget == owner->curTarget);
-	owner->commandAI->WeaponFired(this, searchForNewTarget, false);
-}
-
-
-// Nothing of the salvo was fired: it costs nothing, and the order to fire stands.
-void CWeapon::SalvoCancelled()
-{
-	salvoLeft = 0;
-	owner->script->EndBurst(weaponNum);
-
-	if (!weaponDef->stockpile) {
-		owner->AddResources(weaponDef->cost, false);
-		return;
-	}
-	const int oldCount = numStockpiled++;
-	owner->commandAI->StockpileChanged(this);
-	eventHandler.StockpileChanged(owner, this, oldCount);
-}
-
-
 void CWeapon::UpdateSalvo()
 {
 	spring::frame_stage::Measure measure(spring::frame_stage::Stage::WeaponSalvo, true);
@@ -618,7 +589,14 @@ void CWeapon::UpdateSalvo()
 				// Hold fire, but continue to aim towards the target.
 				UpdateWeaponPieces(false); // calls script->QueryWeapon()
 				UpdateWeaponVectors();
-				ShotCancelled();
+
+				// Special case needed here if the last shot of the salvo has been cancelled.
+				if (salvoLeft == 0) {
+					owner->script->EndBurst(weaponNum);
+
+					const bool searchForNewTarget = (currentTarget == owner->curTarget);
+					owner->commandAI->WeaponFired(this, searchForNewTarget, false);
+				}
 				return;
 			} else {
 				// Fire indiscriminately wherever the the weapon is pointing.
@@ -633,43 +611,17 @@ void CWeapon::UpdateSalvo()
 		}
 	}
 
-	const auto decloak = [this]() {
-		if (owner->unitDef->decloakOnFire)
-			owner->ScriptDecloak(HaveUnitTarget()? currentTarget.unit: nullptr, this);
-	};
-	// Some cover can have come in the way since the salvo started, or stand before another muzzle.
-	bool fired = !ChecksCover();
-	if (fired)
-		decloak();
+	// Decloak
+	if (owner->unitDef->decloakOnFire)
+		owner->ScriptDecloak(HaveUnitTarget()? currentTarget.unit: nullptr, this);
 
 	for (int i = 0; i < projectilesPerShot; ++i) {
-		// The script shows a shot as soon as it is told of one.
-		if (ChecksCover()) {
-			UpdateWeaponPieces(false);
-			UpdateWeaponVectors();
-			if (ShotMeetsCover())
-				continue;
-		}
-		const float3 muzzle = weaponMuzzlePos;
 		owner->script->Shot(weaponNum);
 		// Update Muzzle Piece/Pos
 		UpdateWeaponPieces(false); // calls script->QueryWeapon()
 		UpdateWeaponVectors();
 
-		// it can have gone on to the next barrel
-		if (!muzzle.same(weaponMuzzlePos) && ChecksCover() && ShotMeetsCover())
-			continue;
-		if (!fired)
-			decloak();
-		fired = true;
 		Fire(false);
-	}
-	if (!fired) {
-		if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize))
-			SalvoCancelled();
-		else
-			ShotCancelled();
-		return;
 	}
 
 	// Rock the unit in the direction of fire

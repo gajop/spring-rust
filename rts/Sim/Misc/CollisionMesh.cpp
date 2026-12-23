@@ -3,9 +3,9 @@
 #include "CollisionMesh.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstring>
-#include <limits>
 
 static std::atomic<uint64_t> numTests{0};
 
@@ -17,6 +17,7 @@ CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const st
 	std::vector<float3> centres;
 
 	mesh.triangles.reserve(indices.size() / 3);
+	mesh.corners.reserve(indices.size() / 3);
 	centres.reserve(indices.size() / 3);
 
 	for (size_t i = 0; i + 2 < indices.size(); i += 3) {
@@ -31,6 +32,7 @@ CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const st
 			continue;
 
 		mesh.triangles.push_back({a, e1, e2});
+		mesh.corners.push_back({a, b, c});
 		centres.push_back((a + b + c) / 3.0f);
 	}
 
@@ -135,12 +137,15 @@ void CollisionMesh::BuildNode(uint32_t node, uint32_t first, uint32_t count, std
 	}
 
 	std::vector<Triangle> tris(count);
+	std::vector<std::array<float3, 3>> ends(count);
 	std::vector<float3> cents(count);
 	for (uint32_t i = 0; i < count; i++) {
 		tris[i] = triangles[order[i]];
+		ends[i] = corners[order[i]];
 		cents[i] = centres[order[i]];
 	}
 	std::copy(tris.begin(), tris.end(), triangles.begin() + first);
+	std::copy(ends.begin(), ends.end(), corners.begin() + first);
 	std::copy(cents.begin(), cents.end(), centres.begin() + first);
 
 	// left child follows its parent; the right child's index is stored in the parent
@@ -162,16 +167,11 @@ static inline bool SegmentHitsBox(const float3& origin, const float3& inv, float
 	float t1 = tmax;
 
 	for (int a = 0; a < 3; a++) {
-		if (inv[a] == 0.0f) {
-			// along the slab
-			if (origin[a] < lo[a] || origin[a] > hi[a])
-				return false;
-			continue;
-		}
 		float tl = (lo[a] - origin[a]) * inv[a];
 		float th = (hi[a] - origin[a]) * inv[a];
 		if (tl > th)
 			std::swap(tl, th);
+		// NaN from 0 * inf (a segment lying in a slab's plane) must not reject the box
 		if (tl > t0) t0 = tl;
 		if (th < t1) t1 = th;
 		if (t0 > t1)
@@ -182,32 +182,31 @@ static inline bool SegmentHitsBox(const float3& origin, const float3& inv, float
 	return true;
 }
 
-// The same test as for an open mesh, in doubles: in floats a line at a flat angle to a triangle
-// comes out further past its rim than the hair allows for.
-static bool MeetsClosed(const float3& p0, const float3& p1, const float3& v0, const float3& side1, const float3& side2, double hair, float best, float* t)
+// Which side of its three edges the line passes. An edge is run the other way in the triangle next to
+// it, and gives exactly the opposite: so a line that leaves one enters the other, and never slips
+// between them. In doubles; floats would do for that, but not for how far along it is.
+static bool MeetsClosed(const float3& p0, const float3& p1, const std::array<float3, 3>& corners, float best, float* t)
 {
 	struct D3 { double x, y, z; };
-	const auto cross = [](const D3& a, const D3& b) { return D3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; };
+	const auto from = [&p0](const float3& p) { return D3{double(p.x) - p0.x, double(p.y) - p0.y, double(p.z) - p0.z}; };
 	const auto dot = [](const D3& a, const D3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
-	const auto minus = [](const float3& a, const float3& b) { return D3{double(a.x) - b.x, double(a.y) - b.y, double(a.z) - b.z}; };
-
-	const D3 dir = minus(p1, p0);
-	const D3 e1 = {side1.x, side1.y, side1.z};
-	const D3 e2 = {side2.x, side2.y, side2.z};
-	const D3 pv = cross(dir, e2);
-	const double det = dot(e1, pv);
-	if (det == 0.0)
+	const D3 dir = from(p1);
+	const D3 a = from(corners[0]);
+	const D3 b = from(corners[1]);
+	const D3 c = from(corners[2]);
+	const auto side = [&](const D3& p, const D3& q) {
+		return dot(dir, {p.y * q.z - p.z * q.y, p.z * q.x - p.x * q.z, p.x * q.y - p.y * q.x});
+	};
+	const double u = side(b, c);
+	const double v = side(c, a);
+	const double w = side(a, b);
+	if ((u < 0.0 || v < 0.0 || w < 0.0) && (u > 0.0 || v > 0.0 || w > 0.0))
+		return false;
+	const double sum = u + v + w;
+	if (sum == 0.0) // it runs within the triangle's plane, and meets those round it
 		return false;
 
-	const D3 tv = minus(p0, v0);
-	const double u = dot(tv, pv) / det;
-	if (!(u >= -hair && u <= 1.0 + hair))
-		return false;
-	const D3 qv = cross(tv, e1);
-	const double v = dot(dir, qv) / det;
-	if (!(v >= -hair && u + v <= 1.0 + hair))
-		return false;
-	const double at = dot(e2, qv) / det;
+	const double at = (u * dot(a, dir) + v * dot(b, dir) + w * dot(c, dir)) / (sum * dot(dir, dir));
 	if (!(at >= 0.0 && at <= best))
 		return false;
 	*t = float(at);
@@ -216,23 +215,21 @@ static bool MeetsClosed(const float3& p0, const float3& p1, const float3& v0, co
 
 bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool closed) const
 {
-	// How far past its rim a triangle reaches, as part of its size, and past its box a node.
-	const float hair = closed ? 1e-5f : 0.0f;
-	const float3 size = float3::max(maxs, -mins);
-	const float gap = hair * std::max({size.x, size.y, size.z, 0.0f});
-	const float3 pad(gap, gap, gap);
 	numTests.fetch_add(1, std::memory_order_relaxed);
 
 	if (nodes.empty())
 		return false;
 
+	// The boxes are tested in floats: a little larger, they miss nothing.
+	const float3 size = float3::max(maxs, -mins);
+	const float gap = closed ? 1e-5f * std::max({size.x, size.y, size.z, 0.0f}) : 0.0f;
+	const float3 pad(gap, gap, gap);
+
 	const float3 dir = p1 - p0;
-	// 0 for none; what is too little to divide by is none
-	constexpr float LEAST = 1e-20f;
 	const float3 inv(
-		(math::fabs(dir.x) > LEAST)? 1.0f / dir.x: 0.0f,
-		(math::fabs(dir.y) > LEAST)? 1.0f / dir.y: 0.0f,
-		(math::fabs(dir.z) > LEAST)? 1.0f / dir.z: 0.0f
+		(dir.x != 0.0f)? 1.0f / dir.x: 1e30f,
+		(dir.y != 0.0f)? 1.0f / dir.y: 1e30f,
+		(dir.z != 0.0f)? 1.0f / dir.z: 1e30f
 	);
 
 	float best = 1.0f;
@@ -284,9 +281,8 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 		}
 
 		for (uint32_t i = node.first; closed && i < node.first + node.count; i++) {
-			const Triangle& tri = triangles[i];
 			float t;
-			if (!MeetsClosed(p0, p1, tri.v0, tri.e1, tri.e2, hair, best, &t))
+			if (!MeetsClosed(p0, p1, corners[i], best, &t))
 				continue;
 			if (hit == nullptr)
 				return true;
@@ -308,13 +304,13 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 			const float3 tv = p0 - tri.v0;
 			const float u = tv.dot(pv) * invDet;
 
-			if (u < -hair || u > 1.0f + hair)
+			if (u < 0.0f || u > 1.0f)
 				continue;
 
 			const float3 qv = tv.cross(tri.e1);
 			const float v = dir.dot(qv) * invDet;
 
-			if (v < -hair || (u + v) > 1.0f + hair)
+			if (v < 0.0f || (u + v) > 1.0f)
 				continue;
 
 			const float t = tri.e2.dot(qv) * invDet;
@@ -379,9 +375,7 @@ bool CollisionMesh::Contains(const float3& point) const
 				continue;
 			}
 			for (uint32_t i = node.first; i < node.first + node.count; i++) {
-				const Triangle& tri = triangles[i];
-				const float3 b = tri.v0 + tri.e1;
-				const float3 c = tri.v0 + tri.e2;
+				const auto& [a, b, c] = corners[i];
 				// Whether a side runs past the point on its +x side, and which way. Taken from
 				// its lower end in both of its triangles, so they agree.
 				const auto passes = [&p](const float3& from, const float3& to) {
@@ -390,15 +384,20 @@ bool CollisionMesh::Contains(const float3& point) const
 					const bool up = to.z > from.z;
 					const float3& low = up? from: to;
 					const float3& high = up? to: from;
-					const float x = low.x + (high.x - low.x) * ((p.z - low.z) / (high.z - low.z));
+					const double x = low.x + (double(high.x) - low.x) * ((double(p.z) - low.z) / (double(high.z) - low.z));
 					return (x > p.x)? (up? 1: -1): 0;
 				};
-				const int turn = passes(tri.v0, b) + passes(b, c) + passes(c, tri.v0);
+				const int turn = passes(a, b) + passes(b, c) + passes(c, a);
 				if (turn == 0)
 					continue;
 				all += turn;
-				const float3 normal = tri.e1.cross(tri.e2);
-				if (normal.y != 0.0f && tri.v0.y - (normal.x * (p.x - tri.v0.x) + normal.z * (p.z - tri.v0.z)) / normal.y > p.y)
+				// How high its plane is there, over the point.
+				const double abx = double(b.x) - a.x, aby = double(b.y) - a.y, abz = double(b.z) - a.z;
+				const double acx = double(c.x) - a.x, acy = double(c.y) - a.y, acz = double(c.z) - a.z;
+				const double nx = aby * acz - abz * acy;
+				const double ny = abz * acx - abx * acz;
+				const double nz = abx * acy - aby * acx;
+				if (ny != 0.0 && a.y - (nx * (double(p.x) - a.x) + nz * (double(p.z) - a.z)) / ny > p.y)
 					over += turn;
 			}
 		}
@@ -413,15 +412,11 @@ uint64_t CollisionMesh::GetNumTests()
 	return numTests.load(std::memory_order_relaxed);
 }
 
-
 std::vector<float3> CollisionMesh::GetCorners() const
 {
-	std::vector<float3> corners;
-	corners.reserve(triangles.size() * 3);
-	for (const Triangle& tri: triangles) {
-		corners.push_back(tri.v0);
-		corners.push_back(tri.v0 + tri.e1);
-		corners.push_back(tri.v0 + tri.e2);
-	}
-	return corners;
+	std::vector<float3> all;
+	all.reserve(corners.size() * 3);
+	for (const auto& triangle: corners)
+		all.insert(all.end(), triangle.begin(), triangle.end());
+	return all;
 }

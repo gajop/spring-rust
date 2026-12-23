@@ -57,8 +57,7 @@ CONFIG(int, MaxNanoParticles).defaultValue(2000).headlessValue(0).minimumValue(0
 CR_BIND(CProjectileHandler, )
 CR_REG_METADATA(CProjectileHandler, (
 	CR_MEMBER(projectiles),
-	CR_IGNORED(unchecked),
-	CR_IGNORED(checkedCover),
+	CR_IGNORED(checked),
 	CR_MEMBER_UN(flyingPieces),
 	CR_MEMBER_UN(groundFlashes),
 	CR_MEMBER_UN(resortFlyingPieces),
@@ -171,6 +170,12 @@ static void MAPPOS_SANITY_CHECK(const float3 v)
 	assert(v.y <=  MAX_PROJECTILE_HEIGHT);
 }
 
+// Whether solid cover can stop it.
+static bool MeetsCover(const CProjectile* p)
+{
+	return !featureHandler.GetLosOccluders().empty() && p->checkCol && (p->GetCollisionFlags() & Collision::NOFEATURES) == 0;
+}
+
 template<bool synced>
 void CProjectileHandler::UpdateProjectilesImpl()
 {
@@ -217,9 +222,12 @@ void CProjectileHandler::UpdateProjectilesImpl()
 			CProjectile* p = pc[i];
 			assert(p != nullptr);
 
-			// it sets off once it was checked for what is in its way
-			if (!unchecked.empty() && std::find(unchecked.begin(), unchecked.end(), p->id) != unchecked.end())
-				continue;
+			// it sets off once it was checked for solid cover in its way
+			if (p->unchecked) {
+				p->unchecked = false;
+				if (MeetsCover(p))
+					continue;
+			}
 
 			MAPPOS_SANITY_CHECK(p->pos);
 			{
@@ -234,8 +242,7 @@ void CProjectileHandler::UpdateProjectilesImpl()
 
 			MAPPOS_SANITY_CHECK(p->pos);
 		}
-		unchecked.clear();
-		checkedCover = false;
+		checked = false;
 	}
 	else {
 		SCOPED_TIMER("Sim::Projectiles::UpdateUnsyncedMT");
@@ -408,8 +415,7 @@ void CProjectileHandler::AddProjectile(CProjectile* p)
 	if (p->synced) {
 		ASSERT_SYNCED(freeIDs.size());
 		ASSERT_SYNCED(p->id);
-		if (checkedCover && p->checkCol && !featureHandler.GetLosOccluders().empty())
-			unchecked.push_back(p->id);
+		p->unchecked = checked;
 	}
 
 	CreateProjectile(p);
@@ -543,6 +549,8 @@ void CProjectileHandler::CheckFeatureCollisions(
 
 static void HitCover(CProjectile* p, const CSolidCover::Hit& hit)
 {
+	if (hit.piece != nullptr)
+		hit.feature->SetLastHitPiece(hit.piece, gs->frameNum, p->synced);
 	const float3 pos = p->pos;
 	p->SetPosition(hit.pos);
 	p->Collision(hit.feature);
@@ -630,7 +638,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileBroadPhase, true); quadField.GetUnitsAndFeaturesColVol(p->pos, p->speed.w + p->radius, tempUnits, tempFeatures, &tempRepulsers); }
 		// Solid cover is met before what stands behind it.
 		CSolidCover::Hit cover;
-		const bool meetsCover = synced && !featureHandler.GetLosOccluders().empty() && (p->GetCollisionFlags() & Collision::NOFEATURES) == 0;
+		const bool meetsCover = synced && MeetsCover(p);
 		const auto clip = [&]() {
 			spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileFeatureCollision, true);
 			std::erase_if(tempFeatures, [](const CFeature* feature) { return feature->def->occludesLos; });
@@ -645,6 +653,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		};
 		float3 step, dir;
 		bool within = false;
+		const unsigned arranged = solidCover.Changes();
 		if (meetsCover) {
 			step = p->speed;
 			dir = p->dir;
@@ -659,11 +668,11 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileShieldCollision, true); CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1); } tempRepulsers.clear();
 		if (meetsCover && p->checkCol) {
 			// A shield can have turned it: from here it goes another way. One that is guided was given
-			// a new direction, and takes it unless this is its last frame.
+			// a new direction, and takes it. Only a starburst still does in its last frame.
 			float3 now = p->speed;
-			if (now.same(step) && !p->dir.same(dir) && p->weapon && static_cast<CWeaponProjectile*>(p)->GetTimeToLive() > 1)
+			if (now.same(step) && !p->dir.same(dir) && p->weapon && (p->GetProjectileType() == WEAPON_STARBURST_PROJECTILE || static_cast<CWeaponProjectile*>(p)->GetTimeToLive() > 1))
 				now = p->dir * p->speed.w;
-			if (!now.same(step)) {
+			if (!now.same(step) || solidCover.Changes() != arranged) {
 				tempUnits.clear();
 				tempFeatures.clear();
 				ppos1 = ppos0 + now;
@@ -679,7 +688,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		if (cover.feature != nullptr && p->checkCol)
 			HitCover(p, cover);
 	}
-	checkedCover |= synced;
+	checked |= synced;
 }
 
 void CProjectileHandler::CheckGroundCollisions(bool synced)

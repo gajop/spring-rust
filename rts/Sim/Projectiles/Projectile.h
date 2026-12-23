@@ -129,6 +129,7 @@ public:
 	bool mtDrawSafe = true;
 
 	bool blockPreciseCol = false;
+	bool unchecked = false;        // made after this frame's check for collisions
 
 	float3 dir = FwdVector;        // set via Init()
 	float3 drawPos;

@@ -147,32 +147,6 @@ float CBeamLaser::GetPredictedImpactTime(const float3& p) const
 	return (salvoSize * 0.5f * (1 - weaponDef->beamburst));
 }
 
-// Where a shot goes but for its error. One that burns on keeps to where it was aimed first.
-float3 CBeamLaser::SteadyDir() const
-{
-	// [?] StrafeAirMovetype cannot align itself properly, change back when that is fixed
-	if (onlyForward && owner->unitDef->IsStrafingAirUnit())
-		return owner->frontdir;
-	if (!WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize) && !weaponDef->beamburst)
-		return oldDir;
-	return (currentTargetPos - weaponMuzzlePos).SafeNormalize();
-}
-
-// NOTE:
-//  on units with (extremely) long weapon barrels the muzzle
-//  can be on the far side of the target unit such that <dir>
-//  would point away from it
-bool CBeamLaser::PastTarget() const
-{
-	return (currentTargetPos - weaponMuzzlePos).dot(currentTargetPos - owner->aimPos) < 0.0f;
-}
-
-bool CBeamLaser::ShotMeetsCover()
-{
-	const float dist = weaponMuzzlePos.distance(currentTargetPos);
-	return CWeapon::MeetsCover(weaponMuzzlePos, weaponMuzzlePos + SteadyDir() * (PastTarget() ? -dist : dist));
-}
-
 void CBeamLaser::UpdateSweep()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -204,9 +178,6 @@ void CBeamLaser::UpdateSweep()
 	if (!sweepFireState.IsSweepFiring())
 		return;
 	if (reloadStatus > gs->frameNum)
-		return;
-
-	if (ChecksCover() && CWeapon::MeetsCover(weaponMuzzlePos, weaponMuzzlePos + sweepFireState.GetSweepCurrDir() * sweepFireState.GetTargetDist3D()))
 		return;
 
 	/* FIXME: checking for the full amount but only consuming
@@ -242,15 +213,29 @@ float3 CBeamLaser::GetFireDir(bool sweepFire, bool scriptCall)
 		if (scriptCall) {
 			dir = dir.SafeNormalize();
 		} else {
-			dir = SteadyDir();
-			if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize))
-				oldDir = dir;
+			if (onlyForward && owner->unitDef->IsStrafingAirUnit()) {
+				// [?] StrafeAirMovetype cannot align itself properly, change back when that is fixed
+				dir = owner->frontdir;
+			} else {
+				if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize)) {
+					oldDir = (dir = dir.SafeNormalize());
+				} else if (weaponDef->beamburst) {
+					dir = dir.SafeNormalize();
+				} else {
+					dir = oldDir;
+				}
+			}
 
 			dir += SalvoErrorExperience();
 			dir.SafeNormalize();
 
-			if (PastTarget())
+			// NOTE:
+			//  on units with (extremely) long weapon barrels the muzzle
+			//  can be on the far side of the target unit such that <dir>
+			//  would point away from it
+			if ((currentTargetPos - weaponMuzzlePos).dot(currentTargetPos - owner->aimPos) < 0.0f) {
 				dir = -dir;
+			}
 		}
 	} else {
 		// need to emit the sweeping beams from the right place

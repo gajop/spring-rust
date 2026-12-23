@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <bit>
 #include <map>
+#include <set>
 
 namespace {
 constexpr float OUTER_GROWTH = 1.5f;
@@ -121,7 +122,7 @@ bool SightShadowMap::operator==(const SightShadowMap& other) const
 	});
 }
 
-int SightShadowMap::Hiding(int cell, int layer) const
+int SightShadowMap::Hiding(uint32_t cell, int layer) const
 {
 	const auto& tile = tiles[cell / (SIDE * SIDE)];
 	if (tile == nullptr)
@@ -152,10 +153,15 @@ ShadeOutline ShadeOutline::Build(const std::vector<float3>& corners, float detai
 	// In a fixed order. What is thinner than the detail folds into a sheet, which hides as much:
 	// its two faces both stay.
 	std::map<std::array<int, 3>, int> wound;
+	std::set<std::pair<int, int>> thin; // what is left of triangles with two corners in one place
 	for (size_t i = 0; i + 2 < corners.size(); i += 3) {
 		std::array<int, 3> c = {place(corners[i]), place(corners[i + 1]), place(corners[i + 2])};
-		if (c[0] == c[1] || c[1] == c[2] || c[2] == c[0])
+		if (c[0] == c[1] || c[1] == c[2] || c[2] == c[0]) {
+			const auto [low, high] = std::minmax_element(c.begin(), c.end());
+			if (*low != *high)
+				thin.emplace(*low, *high);
 			continue;
+		}
 		std::rotate(c.begin(), std::min_element(c.begin(), c.end()), c.end());
 		++wound[c];
 	}
@@ -176,13 +182,14 @@ ShadeOutline ShadeOutline::Build(const std::vector<float3>& corners, float detai
 			}
 		}
 	}
-	// A part that leaves points and no triangle is gone: a rod, say, thinner than the detail.
+	// A part that leaves points or lines and no triangle is gone: a rod, say, thinner than the detail.
 	std::vector<bool> used(outline.points.size(), false);
 	for (const auto& face: outline.faces) {
 		for (int corner: face)
 			used[corner] = true;
 	}
-	outline.whole = std::find(used.begin(), used.end(), false) == used.end();
+	outline.whole = std::find(used.begin(), used.end(), false) == used.end()
+		&& std::all_of(thin.begin(), thin.end(), [&](const auto& line) { return ends.contains(line); });
 	const int none = outline.faces.size();
 	for (const auto& [side, along]: ends) {
 		for (size_t i = 0; i < std::max(along[0].size(), along[1].size()); ++i) {
@@ -527,7 +534,7 @@ void SightShade::Cast(const float3& eye, const Reach& reach, const SightLayers& 
 			if (eye.y > solid->low.y && eye.y < solid->high.y) {
 				for (int way = 0; way < fan.ways; ++way) {
 					int sum = 0;
-					for (const auto* i = wayBegin(way); i + 1 < wayBegin(way + 1); ++i) {
+					for (const auto* i = wayBegin(way); wayBegin(way + 1) - i > 1; ++i) {
 						sum += i->turn;
 						// Two crossings at one place can come in either order.
 						const float gap = (i + 1)->slope - i->slope;
@@ -672,7 +679,7 @@ void SightShade::Cast(const float3& eye, const Reach& reach, const SightLayers& 
 	}
 	shadows.reserve(work.touched.size());
 	for (const int place: work.touched) {
-		const int cell = SightShadowMap::Cell(reach.x + place % across - extent, reach.z + place / across - extent, reach.sizeX);
+		const uint32_t cell = SightShadowMap::Cell(reach.x + place % across - extent, reach.z + place / across - extent, reach.sizeX);
 		uint64_t left = work.layers[place];
 		work.layers[place] = 0;
 		while (left != 0) {

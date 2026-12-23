@@ -73,6 +73,7 @@ public:
 	std::vector<RLE> squares;
 	std::vector<SightShadow> shadows; // what solid cover hides from it, while it counts
 	float3 aside; // from the middle of its square and layer, if that is within solid cover
+	bool blind = false; // for there is nothing but solid cover there
 	bool counted = false;
 
 	// helpers
@@ -124,8 +125,9 @@ public:
 	/// For the audit: whether the counts are what they would be if all were counted afresh.
 	bool CountsHold() const;
 
-	/// Whether an instance covers `pos` and no solid cover hides `point` from it. Answers for the
-	/// middle of the point's square and layer, so within one square of the truth.
+	/// Whether an instance covers `point` and no solid cover hides it from there. Answers for the
+	/// middle of the point's square and layer, so within one square of the truth; right beside a
+	/// solid by an exact line, as the shade does not tell how deep its hollows are.
 	bool InClearSight(const float3& point, int allyTeam) const;
 
 public:
@@ -221,6 +223,7 @@ private:
 	// Seen is what fewer of them than cover the square have hidden. Empty without solid cover.
 	std::vector<SightShadowMap> shadowMaps;
 	SightLayers layers;
+	std::vector<bool> beside; // the squares on which solids stand
 	unsigned solidVersion = 0;
 
 	std::vector<SLosInstance*> losRemove;

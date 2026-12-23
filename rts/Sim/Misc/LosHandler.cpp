@@ -227,15 +227,17 @@ bool ILosType::InClearSight(const float3& point, int allyTeam) const
 	int2 square = PosToSquare(point);
 	square.x = std::clamp(square.x, 0, size.x - 1);
 	square.y = std::clamp(square.y, 0, size.y - 1);
-	return shadowMaps[allyTeam].Hiding(SightShadowMap::Cell(square.x, square.y, size.x), layers.Of(point.y)) < covering;
+	if (shadowMaps[allyTeam].Hiding(SightShadowMap::Cell(square.x, square.y, size.x), layers.Of(point.y)) >= covering)
+		return false;
+	return !beside[size_t(square.y) * size.x + square.x] || !solidCover.Beside(point) || SeenByLine(point, allyTeam);
 }
 
 
-// The same by a line from every instance: so high or low that no layer is there.
+// The same by a line from every instance, until one sees it.
 bool ILosType::SeenByLine(const float3& point, int allyTeam) const
 {
 	return std::any_of(instances.begin(), instances.end(), [&](const SLosInstance& li) {
-		if (!li.counted || li.allyteam != allyTeam || !InstanceCovers(li, point))
+		if (!li.counted || li.blind || li.allyteam != allyTeam || !InstanceCovers(li, point))
 			return false;
 		return !solidCover.Blocks(MiddleOf(li) + li.aside, point);
 	});
@@ -295,15 +297,15 @@ void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float across = math::sqrt(float(size.x) * size.x + float(size.y) * size.y);
 
-	for_mt(0, casters.size(), [&](const int idx) {
-		thread_local SightShade::Work work;
-		thread_local std::vector<const SightShade::Solid*> near;
-		thread_local std::vector<bool> covered;
+	thread_local SightShade::Work work;
+	thread_local std::vector<const SightShade::Solid*> near;
+	thread_local std::vector<bool> covered;
+	covered.resize(size_t(size.x) * size.y, false);
 
-		SLosInstance* li = casters[idx];
+	for (SLosInstance* li: casters) {
 		li->shadows.clear();
-
 		li->aside = ZeroVector;
+		li->blind = false;
 		const float3 middle = MiddleOf(*li);
 		float3 eye = middle;
 		const float reach = (li->radius + 2) * mipDiv;
@@ -315,9 +317,8 @@ void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
 				near.push_back(&solid);
 		}
 		if (near.empty())
-			return;
+			continue;
 
-		covered.resize(size_t(size.x) * size.y, false);
 		// Farther than this there is no map, also for one that is off it.
 		const float outX = std::max({-li->basePos.x, li->basePos.x - size.x, 0});
 		const float outZ = std::max({-li->basePos.y, li->basePos.y - size.y, 0});
@@ -341,10 +342,11 @@ void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
 			li->aside = eye - middle;
 			SightShade::Cast(eye, reached, layers, *FanFor(radius), near, work, li->shadows);
 		} else {
+			li->blind = true;
 			SightShade::HideAll(reached, li->shadows);
 		}
 		mark(false);
-	});
+	}
 }
 
 
@@ -385,6 +387,15 @@ void ILosType::UpdateSolids()
 		top = std::max(top, solid.high.y);
 	}
 	const SightLayers cut = SightLayers::Round(bottom, top);
+	beside.assign(size_t(size.x) * size.y, false);
+	for (const auto& solid: solids) {
+		const int2 low = PosToSquare(solid.low);
+		const int2 high = PosToSquare(solid.high);
+		for (int z = std::max(low.y, 0); z <= std::min(high.y, size.y - 1); ++z) {
+			for (int x = std::max(low.x, 0); x <= std::min(high.x, size.x - 1); ++x)
+				beside[size_t(z) * size.x + x] = true;
+		}
+	}
 	const bool all = !Shaded() || !(cut == layers);
 	const bool first = !Shaded();
 	layers = cut;
@@ -450,12 +461,14 @@ inline void ILosType::UpdateUnit(CUnit* unit, bool ignore)
 		return;
 	}
 
-	/* No point processing LoS, but units can still be cloaked
-	 * or underwater, so the other sensors must still be handled */
-	if (sightOnly && losHandler->GetGlobalLOS(unit->allyteam))
-		return;
-
 	SLosInstance* uli = unit->los[type];
+
+	/* No point processing LoS, but units can still be cloaked
+	 * or underwater, so the other sensors must still be handled.
+	 * What a unit saw before is left as it was, but not without
+	 * its shade: it outlasts the global sight, and the unit */
+	if (sightOnly && losHandler->GetGlobalLOS(unit->allyteam) && (uli == nullptr || !Shaded()))
+		return;
 
 	#if (USE_STAGGERED_UPDATES == 1)
 	if (ignore && uli != nullptr) {

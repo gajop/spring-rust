@@ -53,8 +53,10 @@ bool Crosses(const CFeature* feature, const float3& from, const float3& to, CSol
 			CollisionMesh::Hit met;
 			if (!volume.GetMesh()->Intersect(toModel.Mul(from), toModel.Mul(to), hit != nullptr ? &met : nullptr, true))
 				return false;
-			if (hit != nullptr)
-				hit->pos = transform.Mul(met.pos);
+			if (hit != nullptr) {
+				hit->inside = (met.t == 0.0f); // right on it
+				hit->pos = hit->inside ? from : transform.Mul(met.pos);
+			}
 			return true;
 		}
 	}
@@ -64,6 +66,7 @@ bool Crosses(const CFeature* feature, const float3& from, const float3& to, CSol
 	if (hit != nullptr) {
 		hit->inside = query.InsideHit();
 		hit->pos = hit->inside ? from : query.GetHitPos();
+		hit->piece = query.GetHitPiece();
 	}
 	return true;
 }
@@ -90,7 +93,7 @@ void KeepNearest(CSolidCover::Hit& nearest, CFeature* feature, const float3& fro
 		if (!Crosses(feature, from, to, &hit))
 			return;
 		hit.distance = from.SqDistance(hit.pos);
-		hit.inside |= (hit.distance == 0.0f); // right on it
+		hit.inside |= (hit.distance == 0.0f);
 	}
 	// Ties go by id: the order they come in differs with how they are arranged.
 	if (nearest.feature == nullptr || hit.distance < nearest.distance || (hit.distance == nearest.distance && feature->id < nearest.feature->id))
@@ -222,7 +225,7 @@ void CSolidCover::RefreshOutlines()
 		const auto same = [&](const Placed& p) { return p.feature == feature->id; };
 		auto old = std::find_if(former.begin() + next, former.end(), same);
 		if (old == former.end())
-			old = std::find_if(former.begin(), former.begin() + next, same);
+			old = std::find_if(former.begin(), former.end(), same);
 		const bool found = (old != former.end());
 		if (found)
 			next = old - former.begin() + 1;
@@ -342,12 +345,22 @@ bool CSolidCover::Blocks(const std::vector<float3>& path, unsigned bit) const
 CSolidCover::Hit CSolidCover::FirstHit(const float3& from, const float3& to, unsigned bit) const
 {
 	Hit nearest;
-	Find(from, to, [&](CFeature* feature) {
+	// Any step does to find what something that stands still is in.
+	const bool still = (to - from).SqLength() == 0.0f;
+	const float3 end = still ? from + UpVector : to;
+	Find(from, end, [&](CFeature* feature) {
 		if (Meets(feature, bit))
-			KeepNearest(nearest, feature, from, to);
+			KeepNearest(nearest, feature, from, end);
 		return false;
 	});
-	return nearest;
+	return (still && !nearest.inside) ? Hit() : nearest;
+}
+
+bool CSolidCover::Beside(const float3& pos) const
+{
+	return std::any_of(solids.begin(), solids.end(), [&](const SightShade::Solid& solid) {
+		return pos.x >= solid.low.x && pos.x <= solid.high.x && pos.y >= solid.low.y && pos.y <= solid.high.y && pos.z >= solid.low.z && pos.z <= solid.high.z;
+	});
 }
 
 bool CSolidCover::Near(const float3& pos, float distance) const

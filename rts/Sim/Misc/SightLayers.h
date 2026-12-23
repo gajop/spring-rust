@@ -51,7 +51,7 @@ private:
 
 /// Layers of one square, one on top of the other, that are hidden from an observer.
 struct SightShadow {
-	int cell; // SightShadowMap::Cell
+	uint32_t cell; // SightShadowMap::Cell
 	uint8_t first, past;
 };
 
@@ -59,18 +59,19 @@ struct SightShadow {
 class SightShadowMap {
 public:
 	void Init(int sizeX, int sizeZ);
-	static int Cell(int x, int z, int sizeX) {
-		const int across = (sizeX + SIDE - 1) / SIDE;
+	/// Of a square that is on the map.
+	static uint32_t Cell(uint32_t x, uint32_t z, uint32_t sizeX) {
+		const uint32_t across = (sizeX + SIDE - 1) / SIDE;
 		return ((z / SIDE) * across + x / SIDE) * SIDE * SIDE + (z % SIDE) * SIDE + x % SIDE;
 	}
 	void Count(const std::vector<SightShadow>& shadows, int amount);
-	int Hiding(int cell, int layer) const;
+	int Hiding(uint32_t cell, int layer) const;
 	/// Blocks of squares that hold a shadow.
 	size_t Used() const { return used; }
 	bool operator==(const SightShadowMap& other) const;
 
 private:
-	static constexpr int SIDE = 16;
+	static constexpr uint32_t SIDE = 16;
 	struct Tile {
 		// Held as the step from the layer under it, so a tall shadow costs no more than a flat one.
 		std::array<uint16_t, SIDE * SIDE * SightLayers::COUNT> steps = {};
