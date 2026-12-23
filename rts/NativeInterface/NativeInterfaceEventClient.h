@@ -251,6 +251,8 @@ public:
 	void* Initialize(int jobBudget = -1);
 	void ReplayDeferredCallin(WasmCoreCallin callin, const void* query, bool ui);
 	bool HasNativeFault() const { return m_loggedNativeError; }
+	/// The failed callin and the module's own account; empty before a fault.
+	const std::string& NativeFault() const { return m_nativeFault; }
 	bool IsInitialized() const { return m_initialized; }
 	bool IsMenuModule() const { return m_menuModule; }
 	bool IsUiModule() const;
@@ -526,6 +528,7 @@ private:
 	bool m_initialized = false;
 	bool m_menuModule = false;
 	bool m_loggedNativeError = false;
+	std::string m_nativeFault;
 	bool m_shuttingDown = false;
 	const char* m_nativeScope = nullptr;
 	bool m_allEnvironments = false;

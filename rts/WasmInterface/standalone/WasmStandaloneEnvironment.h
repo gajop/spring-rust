@@ -54,11 +54,15 @@ public:
 	bool HasNativeModule() const { return m_nativeModuleLoaded; }
 	/// Why the native module or manifest did not load, one line per attempt.
 	const std::string& LastError() const { return m_lastError; }
+	/// Why the last module that was running stopped (a fault), in one line; empty while one runs
+	/// or none has stopped. Main thread only.
+	std::string StoppedReason();
 	WasmInterfaceSystem* GetWasmSystem() const;
 	NativeInterface* GetNativeInterface() const;
 
 private:
 	WasmStandaloneEnvironment();
+	void CollectFaults();
 
 	std::unique_ptr<NativeInterface> m_nativeInterface;
 	std::unique_ptr<WasmInterfaceSystem> m_wasmSystem;
@@ -66,4 +70,5 @@ private:
 	std::shared_ptr<SharedLib> m_sharedLib;
 	bool m_nativeModuleLoaded = false;
 	std::string m_lastError;
+	std::string m_stoppedReason;
 };

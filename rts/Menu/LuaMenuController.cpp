@@ -20,6 +20,7 @@
 #include "System/SafeUtil.h"
 #include "System/Log/ILog.h"
 #include "System/LogOutput.h"
+#include "System/SpringExitCode.h"
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
 #include "WasmInterface/standalone/WasmStandaloneEnvironment.h"
@@ -102,6 +103,9 @@ bool CLuaMenuController::Activate(const std::string& msg)
 
 	RmlGui::SetMenuActive(true);
 
+	// The menu's module may have stopped during the match, where its frame does not run.
+	if (EndAfterMenuFault())
+		return true;
 	// LuaMenu might have failed to load, making the controller deadweight
 	if (luaMenu == nullptr && !HasWasmMenu())
 		return false;
@@ -133,6 +137,16 @@ std::string CLuaMenuController::FailureMessage() const
 	return message;
 }
 
+std::string CLuaMenuController::StoppedMessage() const
+{
+	// a Lua menu beside the module goes on without it
+	const std::string reason = (m_wasmEnv != nullptr && luaMenu == nullptr) ? m_wasmEnv->StoppedReason() : "";
+	if (reason.empty())
+		return "";
+	return "The menu \"" + menuArchive + "\" stopped and the program closed.\n\n" + reason +
+		"\n\nLog: " + logOutput.GetFilePath();
+}
+
 void CLuaMenuController::ResizeEvent()
 {
 	eventHandler.ViewResize();
@@ -150,8 +164,7 @@ bool CLuaMenuController::Update()
 	mouse->Update();
 	mouse->UpdateCursors();
 	eventHandler.Update();
-	if (m_wasmEnv)
-		m_wasmEnv->Update();
+	UpdateWasmMenu();
 	RmlGui::Update();
 	// calls IsAbove
 	mouse->GetCurrentTooltip();
@@ -252,8 +265,7 @@ void CLuaMenuController::UpdateInFrontOfGame()
 {
 	// eventHandler.Update() (the game's) already delivers the menu module's Update callin;
 	// the menu's own Wasm system still needs its frame (jobs, deferred work).
-	if (m_wasmEnv)
-		m_wasmEnv->Update();
+	UpdateWasmMenu();
 }
 
 void CLuaMenuController::KeyPressedInFrontOfGame(int keyCode, int scanCode, bool isRepeat)
@@ -296,7 +308,7 @@ void CLuaMenuController::FrameWhileGameLoads()
 
 	mouse->Update();
 	mouse->UpdateCursors();
-	m_wasmEnv->Update();
+	UpdateWasmMenu();
 	m_wasmEnv->UpdateCallin();
 	RmlGui::Update();
 
@@ -364,6 +376,27 @@ void CLuaMenuController::InitWasmMenu()
 	if (!m_wasmEnv->TryLoadNativeDLL("WasmMenu/NativeMenu"))
 		m_wasmEnv->LoadManifest("WasmMenu/manifest.json");
 	m_wasmEnv->EnsureEventClient();
+}
+
+void CLuaMenuController::UpdateWasmMenu()
+{
+	if (m_wasmEnv == nullptr)
+		return;
+	m_wasmEnv->Update();
+	EndAfterMenuFault();
+}
+
+bool CLuaMenuController::EndAfterMenuFault()
+{
+	if (StoppedMessage().empty())
+		return false;
+	// a native module's fault has already asked to quit (HandleNativeCallError)
+	if (!gu->globalQuit) {
+		LOG_L(L_ERROR, "Ending the program after a menu module fault");
+		spring::exitCode = spring::EXIT_CODE_FAILURE;
+		gu->globalQuit = true;
+	}
+	return true;
 }
 
 bool CLuaMenuController::HasWasmMenu() const

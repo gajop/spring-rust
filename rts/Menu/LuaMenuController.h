@@ -23,6 +23,9 @@ public:
 	static bool ActivateInstance(const std::string& msg);
 	/// Names the menu, why its modules did not load, and the infolog.
 	std::string FailureMessage() const;
+	/// After the menu's module stopped on a fault: names the menu, the reason and the infolog.
+	/// Empty while it runs.
+	std::string StoppedMessage() const;
 
 	int KeyReleased(int keyCode, int scanCode) override;
 	int KeyPressed(int keyCode, int scanCode, bool isRepeat) override;
@@ -80,6 +83,11 @@ public:
 
 private:
 	void InitWasmMenu();
+	/// Runs the menu's module system for a frame; when no menu is left after a fault, the program
+	/// ends, since nothing else can show a way on (SpringApp::Run shows StoppedMessage).
+	void UpdateWasmMenu();
+	/// Ends the program when the menu's module stopped and no menu is left; whether it did.
+	bool EndAfterMenuFault();
 	void DispatchWasmActivateMenu(const std::string& msg);
 	bool WasmAllowDraw();
 
