@@ -9,6 +9,7 @@
 #include <bit>
 #include <exception>
 #include <mutex>
+#include <unordered_map>
 
 #include "Game/Camera.h"
 #include "Game/WorldDrawBounds.h"
@@ -28,6 +29,7 @@
 #include "Rendering/GL/RenderBuffers.h"
 #include "Rendering/Models/3DModel.hpp"
 #include "Rendering/Models/3DModelPiece.hpp"
+#include "Rendering/Models/IModelParser.h"
 #include "Rendering/Models/ModelPieceBatch.h"
 #include "Rendering/Shaders/Shader.h"
 #include "Rendering/Textures/ColorMap.h"
@@ -46,6 +48,7 @@
 #include "Sim/Weapons/WeaponDef.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
+#include "System/FileSystem/FileHandler.h"
 #include "System/SimRenderBridge.h"
 #include "System/RadixSort.h"
 #include "System/Exceptions.h"
@@ -93,6 +96,7 @@ private:
 CONFIG(int, SoftParticles).defaultValue(1).safemodeValue(0).description("Soften up CEG particles on clipping edges");
 CONFIG(float, ProjectileReflectionMinRadius).defaultValue(0.0f).minimumValue(0.0f).description("Alpha particles with a draw radius (in elmos) smaller than this are skipped in water reflection passes; 0 draws all of them. Small particles are barely visible in reflections, so culling them there is cheap visually and saves a large part of the reflection pass on effect-heavy frames.");
 CONFIG(float, ProjectileModelMinPixels).defaultValue(0.0f).minimumValue(0.0f).description("Projectiles drawn as 3D models (missiles, thrown pieces) whose model radius covers fewer pixels on screen than this are not drawn as models in any pass, nor into the shadow map; 0 draws all of them. Projectiles a script draws (DrawProjectile) are left to it. A model a pixel or two across costs a draw's vertex work and reads as nothing; a game whose shots carry other visuals (trails, sprites, tracers) can let those stand in at that size. Read every frame.");
+CONFIG(float, ProjectileModelLodPixels).defaultValue(0.0f).minimumValue(0.0f).description("Projectiles drawn as 3D models whose effective cross-section radius (min(model->radius, 0.5 * medianBoundingBoxExtent)) covers fewer pixels on screen than this use a sibling <name>_lod.<ext> model when present and sharing the same model type and textures; 0 disables projectile model LOD. Read every frame.");
 CONFIG(bool, ProjectileDrawThreadedFill).defaultValue(true).safemodeValue(false).description("Generate alpha-particle geometry on the ThreadPool workers instead of the render thread. Draw order is preserved; the few particle types whose Draw is not thread-safe stay on the render thread.");
 CONFIG(bool, ProjectileDrawReuseWaterPasses).defaultValue(true).safemodeValue(false).description("When water is visible, reuse the below-water pass' alpha particle geometry for the above-water pass instead of regenerating and re-uploading it. The two passes contain identical geometry by construction; disable to force a full refill per pass.");
 
@@ -513,10 +517,77 @@ void CProjectileDrawer::Init() {
 	EnableSoften(configHandler->GetInt("SoftParticles"));
 }
 
+namespace {
+struct ProjectileLodEntry {
+	const S3DModel* model = nullptr;
+	float crossRadius = 0.0f;
+};
+std::unordered_map<const S3DModel*, ProjectileLodEntry> g_projectileLodModels;
+bool g_projectileLodLoaded = false;
+
+void EnsureProjectileLodModels()
+{
+	if (g_projectileLodLoaded)
+		return;
+	g_projectileLodLoaded = true;
+	if (weaponDefHandler == nullptr)
+		return;
+	for (const WeaponDef& wd: weaponDefHandler->GetWeaponDefsVec()) {
+		if (wd.visuals.modelName.empty())
+			continue;
+		const std::string resolved = modelLoader.FindModelPath(wd.visuals.modelName);
+		const size_t dot = resolved.rfind('.');
+		if (dot == std::string::npos)
+			continue;
+		const std::string lodPath = resolved.substr(0, dot) + "_lod" + resolved.substr(dot);
+		if (!CFileHandler::FileExists(lodPath, SPRING_VFS_ZIP))
+			continue;
+		// Resolve via modelLoader directly rather than wd.LoadModel() so we never mutate
+		// WeaponDef::visuals.model from the render thread under SimRenderOverlap.
+		const S3DModel* baseModel = modelLoader.LoadModel(resolved);
+		if (baseModel == nullptr || g_projectileLodModels.contains(baseModel))
+			continue;
+		if (const S3DModel* lodModel = modelLoader.LoadModel(lodPath)) {
+			if (lodModel->type == baseModel->type
+				&& lodModel->texs[0] == baseModel->texs[0]
+				&& lodModel->texs[1] == baseModel->texs[1]) {
+				const float3 ext = baseModel->maxs - baseModel->mins;
+				const float lo = std::min(ext.x, std::min(ext.y, ext.z));
+				const float hi = std::max(ext.x, std::max(ext.y, ext.z));
+				const float midExtent = (ext.x + ext.y + ext.z) - lo - hi;
+				const float crossRadius = std::min(baseModel->radius, 0.5f * midExtent);
+				g_projectileLodModels[baseModel] = {lodModel, crossRadius};
+			}
+		}
+	}
+}
+
+const S3DModel* SelectProjectileLodModel(const S3DModel* model, const float3& drawPos)
+{
+	const float lodPixels = configHandler->GetFloat("ProjectileModelLodPixels");
+	if (lodPixels <= 0.0f || model == nullptr)
+		return model;
+	EnsureProjectileLodModels();
+	if (g_projectileLodModels.empty())
+		return model;
+	const CCamera* camPlayer = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	if (camPlayer == nullptr)
+		return model;
+	const float lodMinRadiusPerDepth = lodPixels / (globalRendering->viewSizeY * 0.5f / std::max(camPlayer->GetTanHalfFov(), 1e-4f));
+	if (const auto it = g_projectileLodModels.find(model); it != g_projectileLodModels.end()) {
+		if (it->second.crossRadius < lodMinRadiusPerDepth * std::max(camPlayer->ProjectedDistance(drawPos), 0.0f))
+			return it->second.model;
+	}
+	return model;
+}
+} // namespace
+
 void CProjectileDrawer::Kill() {
 	RECOIL_DETAILED_TRACY_ZONE;
 	eventHandler.RemoveClient(this);
 	autoLinkedEvents.clear();
+	g_projectileLodModels.clear();
+	g_projectileLodLoaded = false;
 
 	glDeleteTextures(8, perlinBlendTex);
 	spring::SafeDelete(textureAtlas);
@@ -663,6 +734,9 @@ struct ProjectileCulling {
 	// ProjectileModelMinPixels as a draw radius at one elmo of depth: a model projectile whose
 	// radius over its depth from the player camera is below it is too small to draw (0: off).
 	float modelMinRadiusPerDepth;
+	// ShadowCasterMinTexels as a minimum model radius in world elmos: model projectiles smaller
+	// than this cast no opaque shadow (matching ShadowCasters for units/features).
+	float shadowMinRadius;
 
 	// `model`: the projectile's 3D model, if it has one; `luaDraw`: drawn by a script's callback.
 	template<typename SetSortDist>
@@ -707,7 +781,17 @@ struct ProjectileCulling {
 			setSortDist(CCamera::CAMTYPE_SHADOW, camShadow->ProjectedDistance(drawPos));
 
 			if unlikely(hasModel) {
-				if (!tinyModel)
+				bool smallShadow = false;
+				if (!luaDraw && shadowMinRadius > 0.0f) {
+					const float3 ext = model->maxs - model->mins;
+					// Median axis of the model's bounding box measures its cross-section width
+					// (catching thin needle missiles whose length inflates circumsphere radius).
+					const float lo = std::min(ext.x, std::min(ext.y, ext.z));
+					const float hi = std::max(ext.x, std::max(ext.y, ext.z));
+					const float midExtent = (ext.x + ext.y + ext.z) - lo - hi;
+					smallShadow = (model->radius < shadowMinRadius) || (midExtent < 2.0f * shadowMinRadius);
+				}
+				if (!tinyModel && !smallShadow)
 					flags |= DrawFlags::SO_SHOPAQ_FLAG;
 			} else {
 				flags |= DrawFlags::SO_SHTRAN_FLAG;
@@ -728,6 +812,10 @@ ProjectileCulling FrameCulling()
 	const float minPixels = configHandler->GetFloat("ProjectileModelMinPixels");
 	// Pixels a radius of one elmo covers at one elmo of depth: half the view's height over tan(fov/2).
 	const float pixelsPerRadius = globalRendering->viewSizeY * 0.5f / std::max(camPlayer->GetTanHalfFov(), 1e-4f);
+	const float shadowMinTexels = configHandler->GetFloat("ShadowCasterMinTexels");
+	const float shadowMinRadius = (shadowMinTexels > 0.0f)
+		? (0.5f * shadowMinTexels * shadowHandler.GetTexelWorldSize())
+		: 0.0f;
 	return {
 		// water reflections are distorted enough that small particles contribute
 		// next to nothing visually; skipping them avoids most of the reflection
@@ -742,6 +830,7 @@ ProjectileCulling FrameCulling()
 		CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL),
 		CCameraHandler::GetCamera(CCamera::CAMTYPE_SHADOW),
 		minPixels > 0.0f ? minPixels / pixelsPerRadius : 0.0f,
+		shadowMinRadius,
 	};
 }
 }
@@ -849,7 +938,10 @@ void CProjectileDrawer::UpdateRecordDrawFlags(const SimRenderBridge::RenderSnaps
 		auto& sortDist = recordSortDist[i];
 		const float sortDistOffset = record.sortDistOffset;
 		const float drawRadius = (copy != nullptr) ? copy->GetDrawRadius() : record.drawRadius;
-		drawFlag = culling.Flags(drawPos, drawRadius, record.model, record.Has(Flag::LuaDraw), record.Has(Flag::Piece), record.Has(Flag::CastShadow),
+		const bool effectiveLuaDraw = record.Has(Flag::Synced)
+			? SimRenderBridge::GetRenderProjectileLuaDraw(record.id, record.Has(Flag::LuaDraw))
+			: record.Has(Flag::LuaDraw);
+		drawFlag = culling.Flags(drawPos, drawRadius, record.model, effectiveLuaDraw, record.Has(Flag::Piece), record.Has(Flag::CastShadow),
 			[&sortDist, sortDistOffset](uint32_t camType, float dist) { sortDist[camType] = dist + sortDistOffset; });
 	}, 256);
 
@@ -957,6 +1049,8 @@ void CProjectileDrawer::LoadWeaponTextures() {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// post-process the synced weapon-defs to set unsynced fields
 	// (this requires CWeaponDefHandler to have been initialized)
+	g_projectileLodModels.clear();
+	g_projectileLodLoaded = false;
 	for (WeaponDef& wd: const_cast<std::vector<WeaponDef>&>(weaponDefHandler->GetWeaponDefsVec())) {
 		wd.visuals.texture1 = nullptr;
 		wd.visuals.texture2 = nullptr;
@@ -1273,6 +1367,22 @@ private:
 
 void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 {
+	const CCamera* camPlayer = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	const float lodPixels = configHandler->GetFloat("ProjectileModelLodPixels");
+	if (lodPixels > 0.0f)
+		EnsureProjectileLodModels();
+	const float lodMinRadiusPerDepth = (lodPixels > 0.0f && !g_projectileLodModels.empty() && camPlayer != nullptr)
+		? (lodPixels / (globalRendering->viewSizeY * 0.5f / std::max(camPlayer->GetTanHalfFov(), 1e-4f)))
+		: 0.0f;
+	const auto selectModel = [&](const S3DModel* model, const float3& drawPos) -> const S3DModel* {
+		if (lodMinRadiusPerDepth > 0.0f) {
+			if (const auto it = g_projectileLodModels.find(model); it != g_projectileLodModels.end()) {
+				if (it->second.crossRadius < lodMinRadiusPerDepth * std::max(camPlayer->ProjectedDistance(drawPos), 0.0f))
+					return it->second.model;
+			}
+		}
+		return model;
+	};
 	if (const auto* snapshot = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto& draw = *snapshot->projectileDraw;
 		if (draw.modelBins[modelType].empty())
@@ -1300,7 +1410,8 @@ void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 			// piece projectiles look for their script themselves
 			const bool scripted = record.ops != nullptr && IsScriptDrawn(record);
 			if (batch.Takes(record.ops != nullptr && !scripted, record.team)) {
-				batch.Add(*record.model, CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius,
+				const S3DModel* drawn = selectModel(record.model, recordDrawPos[index]);
+				batch.Add(*drawn, CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius,
 					record.Has(Flag::OffsetModel)), record.team);
 			} else {
 				DrawRecordModel(draw, index, scripted);
@@ -1328,7 +1439,8 @@ void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 
 			if (batch.Takes(p->weapon && !p->piece && !p->luaDraw, p->GetTeamID())) {
 				const auto* wp = static_cast<const CWeaponProjectile*>(p);
-				batch.Add(*wp->model, wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE), wp->GetTeamID());
+				const S3DModel* drawn = selectModel(wp->model, wp->drawPos);
+				batch.Add(*drawn, wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE), wp->GetTeamID());
 			} else {
 				DrawProjectileModel(p);
 			}
@@ -1736,7 +1848,7 @@ void CProjectileDrawer::DrawProjectileModel(const CProjectile* p)
 				glMultMatrixf(wp->GetTransformMatrix(wp->GetProjectileType() == WEAPON_MISSILE_PROJECTILE));
 
 				if (!scriptDrawHandled())
-					wp->model->DrawStatic();
+					SelectProjectileLodModel(wp->model, wp->drawPos)->DrawStatic();
 
 			glPopMatrix();
 			return;
@@ -1797,7 +1909,7 @@ void CProjectileDrawer::DrawRecordModel(const ProjectileDrawSnapshot& draw, uint
 		glMultMatrixf(CProjectile::GetTransformMatrix(recordDrawPos[index], record.dir, record.radius, record.Has(Flag::OffsetModel)));
 
 		if (!(scripted && eventHandler.DrawProjectileByID(record.id)))
-			record.model->DrawStatic();
+			SelectProjectileLodModel(record.model, recordDrawPos[index])->DrawStatic();
 
 	glPopMatrix();
 }
