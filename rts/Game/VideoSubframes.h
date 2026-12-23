@@ -13,8 +13,8 @@ public:
 		bool paused;
 		/// The simulation frame drawn.
 		int frame;
-		/// N, read when a recording starts and kept for it: a count changed part way would skip or
-		/// repeat offsets.
+		/// N, read only when a recording starts (`Starting`) and kept for it: a count changed part
+		/// way would skip or repeat offsets.
 		int count;
 	};
 	struct Output {
@@ -25,13 +25,16 @@ public:
 		float offset = 0.0f;
 	};
 
+	/// Whether the next draw, recorded, is the first of a recording.
+	bool Starting(unsigned int recordStarts) const { return !active || recordStarts != starts; }
+
 	Output Next(const Input& in)
 	{
 		if (!in.recording) {
 			active = false;
 			return {};
 		}
-		const bool starting = !active || in.starts != starts;
+		const bool starting = Starting(in.starts);
 		if (starting) {
 			active = true;
 			starts = in.starts;

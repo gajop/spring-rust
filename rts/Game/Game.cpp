@@ -274,6 +274,9 @@ CR_REG_METADATA(CGame, (
 
 
 
+/// Which of a simulation frame's draws a recording is at; each game starts its own.
+static VideoSubframes videoSubframes;
+
 CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILoadSaveHandler* saveFile)
 	: frameStartTime(spring_gettime())
 	, lastSimFrameTime(spring_gettime())
@@ -289,6 +292,7 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 	, saveFileHandler(saveFile)
 {
 	game = this;
+	videoSubframes = {};
 
 	memset(gameID, 0, sizeof(gameID));
 
@@ -2048,18 +2052,21 @@ bool CGame::Draw() {
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
 	const int drawSimFrame = (activeSnap != nullptr) ? activeSnap->frameNum : gs->frameNum;
 	const bool recording = videoCapturing->AllowRecord();
+	// Recording that input started after this frame's draw clock was chosen: the recorder's offset.
+	if (recording)
+		overlapDrawClock = false;
 	if (!recording || (activeSnap != nullptr && playing && gameServer != nullptr)) {
 		// VideoCapturingSubframes: the same simulation frame is drawn N times, at time offsets
 		// 0, 1/N, ..., before the next one is asked for.
 		// Counted on its own sim frame, not lastSimFrame: recording that starts between two draws
 		// of a frame still draws all its offsets from 0.
-		static VideoSubframes subframes;
-		const VideoSubframes::Output next = subframes.Next({
+		const unsigned int starts = videoCapturing->RecordStarts();
+		const VideoSubframes::Output next = videoSubframes.Next({
 			.recording = recording,
-			.starts = videoCapturing->RecordStarts(),
+			.starts = starts,
 			.paused = activeSnap != nullptr && activeSnap->paused,
 			.frame = drawSimFrame,
-			.count = recording ? configHandler->GetInt("VideoCapturingSubframes") : 1,
+			.count = (recording && videoSubframes.Starting(starts)) ? configHandler->GetInt("VideoCapturingSubframes") : 1,
 		});
 		if (next.advance) {
 			gameServer->AdvanceVideoFrame(drawSimFrame);
