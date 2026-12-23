@@ -11,6 +11,9 @@ static std::atomic<uint64_t> numTests{0};
 
 static constexpr uint32_t LEAF_TRIANGLES = 4;
 
+// How far past its rim a triangle reaches, as part of its size.
+static constexpr float HAIR = 1e-5f;
+
 CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const std::vector<uint32_t>& indices)
 {
 	CollisionMesh mesh;
@@ -42,6 +45,13 @@ CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const st
 	mesh.BuildNode(0, 0, uint32_t(mesh.triangles.size()), centres);
 	mesh.mins = mesh.nodes[0].mins;
 	mesh.maxs = mesh.nodes[0].maxs;
+	// Rounding must not take a segment past the box of a triangle that it meets at the rim.
+	const float3 size = float3::max(mesh.maxs, -mesh.mins);
+	const float hair = HAIR * std::max({size.x, size.y, size.z, 0.0f});
+	for (Node& node: mesh.nodes) {
+		node.mins -= float3(hair, hair, hair);
+		node.maxs += float3(hair, hair, hair);
+	}
 	return mesh;
 }
 
@@ -161,11 +171,16 @@ static inline bool SegmentHitsBox(const float3& origin, const float3& inv, float
 	float t1 = tmax;
 
 	for (int a = 0; a < 3; a++) {
+		if (inv[a] == 0.0f) {
+			// along the slab
+			if (origin[a] < lo[a] || origin[a] > hi[a])
+				return false;
+			continue;
+		}
 		float tl = (lo[a] - origin[a]) * inv[a];
 		float th = (hi[a] - origin[a]) * inv[a];
 		if (tl > th)
 			std::swap(tl, th);
-		// NaN from 0 * inf (a segment lying in a slab's plane) must not reject the box
 		if (tl > t0) t0 = tl;
 		if (th < t1) t1 = th;
 		if (t0 > t1)
@@ -184,12 +199,12 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 		return false;
 
 	const float3 dir = p1 - p0;
-	// Infinite, so that a segment along a box's face gives NaN there, which rejects nothing.
-	constexpr float NEVER = std::numeric_limits<float>::infinity();
+	// 0 for none; what is too little to divide by is none
+	constexpr float LEAST = 1e-20f;
 	const float3 inv(
-		(dir.x != 0.0f)? 1.0f / dir.x: NEVER,
-		(dir.y != 0.0f)? 1.0f / dir.y: NEVER,
-		(dir.z != 0.0f)? 1.0f / dir.z: NEVER
+		(math::fabs(dir.x) > LEAST)? 1.0f / dir.x: 0.0f,
+		(math::fabs(dir.y) > LEAST)? 1.0f / dir.y: 0.0f,
+		(math::fabs(dir.z) > LEAST)? 1.0f / dir.z: 0.0f
 	);
 
 	float best = 1.0f;
@@ -241,7 +256,8 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 		}
 
 		for (uint32_t i = node.first; i < node.first + node.count; i++) {
-			// Moller-Trumbore, two-sided
+			// Moller-Trumbore, two-sided. Triangles reach a hair past their sides, so that rounding
+			// opens no gap between two of them.
 			const Triangle& tri = triangles[i];
 			const float3 pv = dir.cross(tri.e2);
 			const float det = tri.e1.dot(pv);
@@ -253,13 +269,13 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit) cons
 			const float3 tv = p0 - tri.v0;
 			const float u = tv.dot(pv) * invDet;
 
-			if (u < 0.0f || u > 1.0f)
+			if (u < -HAIR || u > 1.0f + HAIR)
 				continue;
 
 			const float3 qv = tv.cross(tri.e1);
 			const float v = dir.dot(qv) * invDet;
 
-			if (v < 0.0f || (u + v) > 1.0f)
+			if (v < -HAIR || (u + v) > 1.0f + HAIR)
 				continue;
 
 			const float t = tri.e2.dot(qv) * invDet;

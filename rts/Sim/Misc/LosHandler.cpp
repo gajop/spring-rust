@@ -7,6 +7,7 @@
 #include <bit>
 #include <cmath>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <vector>
 
@@ -239,9 +240,21 @@ bool ILosType::SeenByLine(const float3& point, int allyTeam) const
 	return std::any_of(instances.begin(), instances.end(), [&](const SLosInstance& li) {
 		if (!li.counted || li.allyteam != allyTeam || !InstanceCovers(li, point))
 			return false;
-		const float3 eye((li.basePos.x + 0.5f) * mipDiv, li.eyeHeight, (li.basePos.y + 0.5f) * mipDiv);
-		return !solidCover.Blocks(eye, point);
+		return !solidCover.Blocks(MiddleOf(li) + li.aside, point);
 	});
+}
+
+
+bool ILosType::CountsHold() const
+{
+	std::vector<SightShadowMap> maps(shadowMaps.size());
+	for (SightShadowMap& map: maps)
+		map.Init(size.x, size.y);
+	for (const SLosInstance& li: instances) {
+		if (Shaded() && li.counted)
+			maps[li.allyteam].Count(li.shadows, 1);
+	}
+	return maps == shadowMaps;
 }
 
 
@@ -253,15 +266,28 @@ void ILosType::CountShades(const SLosInstance* li, int amount)
 
 // The fans of all sight maps. A larger one serves a smaller radius as well, so there are only a few
 // sizes, however many radii units have.
-static const SightShade::Fan& FanFor(int radius)
+static std::mutex fansMutex;
+static std::map<int, std::shared_ptr<const SightShade::Fan>> fans;
+
+static std::shared_ptr<const SightShade::Fan> FanFor(int radius)
 {
-	static std::mutex mutex;
-	static std::map<int, SightShade::Fan> fans;
+	constexpr size_t MOST = 4u << 20; // squares kept in all, but for those of the last one
 
 	const int step = std::max(1, int(std::bit_floor(unsigned(radius))) / 8);
 	const int rounded = (radius + step - 1) / step * step;
-	const std::lock_guard lock(mutex);
-	return fans.try_emplace(rounded, rounded).first->second;
+	const std::lock_guard lock(fansMutex);
+	auto& fan = fans[rounded];
+	if (fan == nullptr) {
+		auto made = std::make_shared<const SightShade::Fan>(rounded);
+		size_t kept = 0;
+		for (const auto& [_, other]: fans)
+			kept += (other != nullptr) ? other->all.size() : 0;
+		// Whoever still uses one holds on to it.
+		if (kept + made->all.size() > MOST)
+			fans.clear();
+		return fans[rounded] = made;
+	}
+	return fan;
 }
 
 
@@ -279,8 +305,9 @@ void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
 		SLosInstance* li = casters[idx];
 		li->shadows.clear();
 
-		// from the middle of its square and layer, whichever units share it
-		const float3 eye((li->basePos.x + 0.5f) * mipDiv, li->eyeHeight, (li->basePos.y + 0.5f) * mipDiv);
+		li->aside = ZeroVector;
+		const float3 middle = MiddleOf(*li);
+		float3 eye = middle;
 		const float reach = (li->radius + 2) * mipDiv;
 		near.clear();
 		for (const auto& solid: solidCover.Solids()) {
@@ -308,7 +335,13 @@ void ILosType::CastShades(const std::vector<SLosInstance*>& casters)
 			}
 		};
 		mark(true);
-		SightShade::Cast(eye, {li->basePos.x, li->basePos.y, radius, size.x, size.y, float(mipDiv), &covered}, layers, FanFor(radius), near, work, li->shadows);
+		const SightShade::Reach reached = {li->basePos.x, li->basePos.y, radius, size.x, size.y, float(mipDiv), &covered};
+		if (SightShade::FindClear(eye, mipDiv, layers.Height(), near)) {
+			li->aside = eye - middle;
+			SightShade::Cast(eye, reached, layers, *FanFor(radius), near, work, li->shadows);
+		} else {
+			SightShade::HideAll(reached, li->shadows);
+		}
 		mark(false);
 	});
 }
@@ -999,6 +1032,7 @@ void CLosHandler::Kill()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	solidCover.Clear();
+	fans.clear();
 	los.Kill();
 	airLos.Kill();
 	radar.Kill();
@@ -1123,6 +1157,8 @@ void CLosHandler::Update()
 		lt->Update();
 	});
 
+	if (auditCover && !(los.CountsHold() && airLos.CountsHold()))
+		LOG_L(L_ERROR, "[cover-audit] FAIL the shadow counts are not those of the observers");
 	if (auditCover && audit.queries != 0) {
 		LOG("[cover-audit] queries=%u lost=%u extra=%u air=%u", audit.queries, audit.lost, audit.extra, audit.air);
 		audit = {};

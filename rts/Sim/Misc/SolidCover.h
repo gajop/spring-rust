@@ -15,6 +15,10 @@ class CollisionMesh;
 // The features marked occludesLos, arranged so that a sightline or shot meets only those near it.
 // They are solid: a shot that starts inside one has hit it.
 //
+// Shots are checked as they are against units: on the step they are about to take. Where one then
+// goes another way, or a feature moves over it, it is inside in the next frame and hits then. So only
+// a feature thinner than that difference in one frame can be passed through.
+//
 // Refresh() arranges them again after one was made, removed, moved or reshaped. Until then every
 // question goes through all of them, so an answer never depends on when Refresh ran.
 //
@@ -42,15 +46,6 @@ public:
 	/// The first one a shot meets.
 	Hit FirstHit(const float3& from, const float3& to, unsigned bit) const;
 
-	/// Between these two calls shots and features move on, each in its own time.
-	void StartStep();
-	void EndStep();
-	/// The first one a shot met that went from one place to the other in that step, wherever the
-	/// features went meanwhile.
-	Hit FirstHitInStep(const float3& from, const float3& to, unsigned bit) const;
-	/// Whether any feature moved in that step.
-	bool MovedInStep() const { return stride > 0.0f; }
-
 	/// Whether one comes within `distance` of `pos`, seen from above.
 	bool Near(const float3& pos, float distance) const;
 
@@ -65,17 +60,10 @@ private:
 	bool Arranged() const { return wanted == arranged; }
 
 	template<typename Visit>
-	bool Find(const float3& from, const float3& to, float margin, const Visit& visit) const;
+	bool Find(const float3& from, const float3& to, const Visit& visit) const;
 
 	std::vector<CFeature*> rocks;
 	BoundsTree tree;
-	struct Stood {
-		int feature;
-		CMatrix44f transform;
-	};
-	std::vector<Stood> stood;        // where all were when the step started
-	std::vector<CMatrix44f> carries; // of each rock: takes a point along from there to where it is now
-	float stride = 0.0f;             // the farthest any part of one came in the step
 	// What a plain volume looks like.
 	struct Shape {
 		float3 half, offset;

@@ -189,6 +189,7 @@ void CStarburstProjectile::UpdateTargeting()
 CStarburstProjectile::Flight::Flight(const float3& dir_, float speed_, int ttl_, int uptime_, float tracking_, float maxRange, float range, const WeaponDef& def)
 	: dir(dir_)
 	, speed(speed_)
+	, maxSpeed(def.projectilespeed)
 	, distanceToTravel(maxRange)
 	, tracking(tracking_)
 	, maxGoodDif(math::cos(tracking * 0.6f))
@@ -197,7 +198,7 @@ CStarburstProjectile::Flight::Flight(const float3& dir_, float speed_, int ttl_,
 {
 	// Default uptime is -1. Positive values override the projectile params.
 	if (uptime < 0)
-		uptime = def.uptime * GAME_SPEED;
+		uptime = std::min(def.uptime * GAME_SPEED, 1e9f);
 
 	if (ttl == 0)
 		ttl = std::min(3000.0f, uptime + range / def.projectilespeed + 100);
@@ -208,7 +209,7 @@ bool CStarburstProjectile::Flight::Steer(const float3& pos, const float3& target
 	if (uptime > 0) {
 		// stage 1: going upwards
 		speed += def.weaponacceleration;
-		speed = std::min(speed, def.projectilespeed);
+		speed = std::min(speed, maxSpeed);
 		return true;
 	}
 
@@ -243,7 +244,7 @@ bool CStarburstProjectile::Flight::Steer(const float3& pos, const float3& target
 		}
 
 		speed += def.weaponacceleration;
-		speed = std::min(speed, def.projectilespeed);
+		speed = std::min(speed, maxSpeed);
 	} else {
 		return false;
 	}
@@ -259,6 +260,7 @@ void CStarburstProjectile::UpdateTrajectory()
 	Flight flight;
 	flight.dir = dir;
 	flight.speed = speed.w;
+	flight.maxSpeed = maxSpeed;
 	flight.distanceToTravel = distanceToTravel;
 	flight.tracking = tracking;
 	flight.maxGoodDif = maxGoodDif;

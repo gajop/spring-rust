@@ -138,7 +138,13 @@ public:
 	/// Whether solid cover stops a shot from here to there on the way it would fly.
 	bool Covered(const float3& srcPos, const float3& tgtPos) const { return ChecksCover() && MeetsCover(srcPos, tgtPos); }
 	/// The bit solid cover needs to stop its shots.
-	unsigned CoverBit() const;
+	virtual unsigned CoverBit() const;
+	/// Whether solid cover stops the shot that is about to leave the muzzle.
+	virtual bool ShotMeetsCover() { return MeetsCover(weaponMuzzlePos, currentTargetPos); }
+	/// Where something thrown that only falls is after so many frames.
+	static float3 Fallen(const float3& pos, const float3& speed, float gravity, float frames) {
+		return pos + speed * frames + UpVector * (gravity * 0.5f * frames * (frames + 1.0f));
+	}
 	/// Adds a frame of a foreseen flight. Collisions also look straight ahead for a step.
 	static void AddStep(std::vector<float3>& path, const float3& ahead, const float3& pos);
 	float SprayAngleExperience() const { return (sprayAngle * ExperienceErrorScale()); }

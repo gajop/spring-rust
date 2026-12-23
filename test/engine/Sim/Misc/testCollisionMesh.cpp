@@ -413,6 +413,8 @@ TEST_CASE("Shade agrees with exact lines wherever the observer and the target ar
 		// a wall thinner than the squares, and two solids apart from each other in one
 		BoxCorners(float3(3000.0f, -900.0f, 4000.0f), float3(6000.0f, 900.0f, 4060.0f)),
 		[&] { auto both = BoxCorners(low, float3(6000.0f, -300.0f, 5000.0f)); const auto other = BoxCorners(float3(3000.0f, 300.0f, 3000.0f), high); both.insert(both.end(), other.begin(), other.end()); return both; }(),
+	// the thin wall again, now a small part of something large
+		[&] { auto both = BoxCorners(float3(3000.0f, -900.0f, 4000.0f), float3(6000.0f, 900.0f, 4060.0f)); const auto other = BoxCorners(float3(7000.0f, -900.0f, 1000.0f), float3(10000.0f, 900.0f, 10000.0f)); both.insert(both.end(), other.begin(), other.end()); return both; }(),
 	};
 	std::mt19937 random(7);
 	const auto number = [&](float from, float to) { return from + (to - from) * (random() % 100000) / 100000.0f; };
@@ -442,6 +444,88 @@ TEST_CASE("Shade agrees with exact lines wherever the observer and the target ar
 		CHECK(lost * 100 < asked * 2);
 		CHECK(extra * 100 < asked * 2);
 	}
+}
+
+TEST_CASE("No line slips between two triangles of a closed mesh")
+{
+	std::mt19937 random(5);
+	const auto number = [&](float from, float to) { return from + (to - from) * (random() % 100000) / 100000.0f; };
+	for (int n = 0; n < 300; ++n) {
+		const float3 low(number(-4000, 0), number(-900, 0), number(-1500, 0));
+		const float3 high(number(1, 4000), number(1, 900), number(1, 1500));
+		const auto corners = (n % 2 != 0) ? BoxCorners(low, high) : HookCorners(low, high, (high.y - low.y) * 0.2f, n % 4 != 0);
+		std::vector<uint32_t> order(corners.size());
+		for (uint32_t i = 0; i < order.size(); ++i)
+			order[i] = i;
+		const CollisionMesh mesh = CollisionMesh::Build(corners, order);
+		const auto within = [&](const float3& p) { return Crossings(corners, p, p + float3(1711.0f, 1e5f, 1113.0f)) % 2 != 0; };
+		for (size_t i = 0; i < corners.size(); ++i) {
+			const float3& a = corners[i];
+			const float3& b = corners[i % 3 == 2 ? i - 2 : i + 1];
+			const float3 at = a + (b - a) * number(0.02f, 0.98f);
+			const float3 way = float3(number(-1, 1), number(-1, 1), number(-1, 1)) * 60.0f;
+			if (within(at + way) != within(at - way))
+				CHECK(mesh.Intersect(at + way, at - way, nullptr));
+		}
+	}
+}
+
+TEST_CASE("An observer within a solid")
+{
+	const float3 low(3000.0f, -900.0f, 3000.0f);
+	const float3 high(6000.0f, 900.0f, 5000.0f);
+	for (const bool open: {true, false}) {
+		const auto corners = HookCorners(low, high, 500.0f, open);
+		const ShadeOutline outline = ShadeOutline::Build(corners, 1.0f);
+		for (int i = 0; i < 4000; ++i) {
+			// also right over and under corners, sides and the seams across its faces
+			const float3 p(2750.0f + 250.0f * (i % 15), -1150.0f + 100.0f * (i / 15 % 23), 2750.0f + 250.0f * (i / 345));
+			const bool beyond = p.x < low.x || p.x > high.x || p.y < low.y || p.y > high.y || p.z < low.z || p.z > high.z;
+			const bool on = p.x == low.x || p.x == high.x || p.z == low.z || p.z == high.z || std::abs(p.y) == 900.0f || std::abs(p.y) == 400.0f || p.x == (open ? 3500.0f : 5500.0f);
+			const bool arm = std::abs(p.y) > 400.0f;
+			const bool wall = open ? p.x < 3500.0f : p.x > 5500.0f;
+			INFO("at " << p.x << " " << p.y << " " << p.z);
+			if (beyond)
+				CHECK_FALSE(outline.Holds(p));
+			else if (!on)
+				CHECK(outline.Holds(p) == (arm || wall));
+		}
+	}
+
+	const auto box = BoxCorners(low, high);
+	const ShadeOutline outline = ShadeOutline::Fit(box);
+	SightShade::Solid solid;
+	solid.Place(CMatrix44f(), &outline);
+	const std::vector<const SightShade::Solid*> solids = {&solid};
+	float3 eye(4544.0f, 32.0f, 4032.0f);
+	CHECK_FALSE(SightShade::FindClear(eye, SHADE_SQUARE, 64.0f, solids));
+	// Within, but by less than half a square: whoever stands there is in front of the wall, and
+	// must not see through it.
+	for (const float3& in: {float3(3032, 32, 4032), float3(5984, 32, 4032), float3(4544, 32, 3040), float3(4544, 890, 4032)}) {
+		eye = in;
+		REQUIRE(SightShade::FindClear(eye, SHADE_SQUARE, 64.0f, solids));
+		CHECK_FALSE(outline.Holds(eye));
+		CHECK(eye.SqDistance(in) <= SHADE_SQUARE * SHADE_SQUARE * 0.25f);
+		const float3 across = float3(9000.0f, 0.0f, 8000.0f) - in;
+		const float3 target(in.x == 4544.0f ? 4544.0f : across.x, in.y > 800.0f ? -1000.0f : 32.0f, in.z == 3040.0f ? 5400.0f : 4032.0f);
+		CHECK(Shadow(box, SightLayers::Round(-900.0f, 900.0f), eye).Hides(target));
+	}
+	eye = float3(2900.0f, 32.0f, 4032.0f);
+	CHECK(SightShade::FindClear(eye, SHADE_SQUARE, 64.0f, solids));
+	CHECK(eye == float3(2900.0f, 32.0f, 4032.0f));
+
+	std::vector<SightShadow> shadows;
+	SightShade::HideAll({5, 5, 8, SHADE_SIZE, SHADE_SIZE, SHADE_SQUARE, nullptr}, shadows);
+	SightShadowMap map, none;
+	map.Init(SHADE_SIZE, SHADE_SIZE);
+	none.Init(SHADE_SIZE, SHADE_SIZE);
+	map.Count(shadows, 1);
+	CHECK_FALSE(map == none);
+	CHECK(map.Hiding(SightShadowMap::Cell(0, 13, SHADE_SIZE), 0) == 1);
+	CHECK(map.Hiding(SightShadowMap::Cell(5, 5, SHADE_SIZE), SightLayers::COUNT - 1) == 1);
+	CHECK(map.Hiding(SightShadowMap::Cell(14, 5, SHADE_SIZE), 3) == 0);
+	map.Count(shadows, -1);
+	CHECK(map == none);
 }
 
 TEST_CASE("Shade holds in the places that once went wrong")

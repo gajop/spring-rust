@@ -19,7 +19,9 @@ private:
 	bool TestTarget(const float3& pos, const SWeaponTarget& trg) const override final;
 	bool TestRange(const float3& tgtPos, const SWeaponTarget& trg) const override final;
 	// TODO: requires sampling parabola from aimFromPos down to dropPos
-	bool HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const override final { return true; }
+	bool HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const override final { return !Covered(srcPos, tgtPos); }
+	bool MeetsCover(const float3& srcPos, const float3& tgtPos) const override final;
+	float3 LaunchSpeed() const;
 	void FireImpl(const bool scriptCall) override final;
 
 private:

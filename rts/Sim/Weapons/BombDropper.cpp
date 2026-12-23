@@ -8,6 +8,7 @@
 #include "Map/MapInfo.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectileFactory.h"
 #include "Sim/Units/Unit.h"
+#include "Sim/Misc/SolidCover.h"
 #include "Sim/Units/UnitDef.h"
 #include "System/SpringMath.h"
 #include "System/Log/ILog.h"
@@ -116,23 +117,43 @@ bool CBombDropper::CanFire(bool ignoreAngleGood, bool ignoreTargetType, bool ign
 }
 
 
+float3 CBombDropper::LaunchSpeed() const
+{
+	// if owner is a hovering aircraft, use a fixed launching speed [?? WTF]
+	if (dropTorpedoes && owner->unitDef->IsHoveringAirUnit())
+		return wantedDir * 5.0f;
+
+	return owner->speed;
+}
+
+bool CBombDropper::MeetsCover(const float3& srcPos, const float3& tgtPos) const
+{
+	// It falls on from the aircraft to the target's height; a torpedo to the water, and then heads there.
+	constexpr float STEPS = 512.0f;
+	const float3 speed = LaunchSpeed();
+	const float gravity = (weaponDef->myGravity == 0) ? mapInfo->map.gravity : -weaponDef->myGravity;
+	const float bottom = dropTorpedoes ? std::max(tgtPos.y, 0.0f) : tgtPos.y;
+
+	thread_local std::vector<float3> path;
+	path.clear();
+	path.push_back(srcPos);
+	for (float n = 1.0f; n <= STEPS && path.back().y > bottom; ++n)
+		path.push_back(Fallen(srcPos, speed, gravity, n));
+	if (dropTorpedoes)
+		path.push_back(tgtPos);
+	return solidCover.Blocks(path, CoverBit());
+}
+
 void CBombDropper::FireImpl(const bool scriptCall)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	const float predict = GetPredictedImpactTime(currentTargetPos);
 
 	if (dropTorpedoes) {
-		float3 launchSpeed = owner->speed;
-
-		// if owner is a hovering aircraft, use a fixed launching speed [?? WTF]
-		if (owner->unitDef->IsHoveringAirUnit()) {
-			launchSpeed = wantedDir * 5.0f;
-		}
-
 		ProjectileParams params = GetProjectileParams();
 		params.pos = weaponMuzzlePos;
 		params.end = currentTargetPos;
-		params.speed = launchSpeed;
+		params.speed = LaunchSpeed();
 		params.ttl = (ttl == 0) ? ((range / projectileSpeed) + 15 + predict) : ttl;
 		params.tracking = tracking;
 

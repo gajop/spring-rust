@@ -41,6 +41,7 @@ public:
 
 		float3 dir;
 		float speed = 0.0f;
+		float maxSpeed = 0.0f;
 		float distanceToTravel = 0.0f;
 		float tracking = 0.0f;
 		float maxGoodDif = 0.0f;

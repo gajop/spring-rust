@@ -125,13 +125,14 @@ bool CCannon::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 	if (targetVec.SqLength2D() != 0.0f && flat != 0.0f) {
 		frames = targetVec.Length2D() / flat;
 	} else {
-		// Straight up and down again: the later time at the target's height.
+		// Straight up, and down again: the first time at the target's height.
 		const float half = gravity * 0.5f;
 		const float up = speed.y + half;
 		const float root = up * up + 4.0f * half * targetVec.y;
-		if (half != 0.0f && root >= 0.0f)
-			frames = std::max((-up - math::sqrt(root)) / (2.0f * half), (-up + math::sqrt(root)) / (2.0f * half));
-		else if (up != 0.0f)
+		if (half != 0.0f && root >= 0.0f) {
+			const auto [first, last] = std::minmax({(-up - math::sqrt(root)) / (2.0f * half), (-up + math::sqrt(root)) / (2.0f * half)});
+			frames = first > 0.0f ? first : last;
+		} else if (up != 0.0f)
 			frames = std::abs(targetVec.y / up);
 	}
 	frames = std::clamp(frames, 1.0f, FRAMES);
@@ -141,9 +142,8 @@ bool CCannon::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 	path.push_back(srcPos);
 	const float step = std::ceil(frames / STEPS);
 	for (float n = step; n < frames; n += step)
-		path.push_back(srcPos + speed * n + UpVector * (gravity * 0.5f * n * (n + 1.0f)));
-	if (frames < FRAMES)
-		path.push_back(tgtPos);
+		path.push_back(Fallen(srcPos, speed, gravity, n));
+	path.push_back(Fallen(srcPos, speed, gravity, frames));
 	return solidCover.Blocks(path, CoverBit());
 }
 

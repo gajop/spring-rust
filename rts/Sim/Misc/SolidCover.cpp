@@ -240,22 +240,17 @@ void CSolidCover::RefreshOutlines()
 	++version;
 }
 
-// Visits the rocks near a line, with their place among them all, until `visit` returns true.
+// Visits the rocks near a line until `visit` returns true.
 template<typename Visit>
-bool CSolidCover::Find(const float3& from, const float3& to, float margin, const Visit& visit) const
+bool CSolidCover::Find(const float3& from, const float3& to, const Visit& visit) const
 {
 	if (!Arranged()) {
 		const auto& marked = featureHandler.GetLosOccluders();
-		for (size_t i = 0; i < marked.size(); ++i) {
-			if (visit(marked[i], i))
-				return true;
-		}
-		return false;
+		return std::any_of(marked.begin(), marked.end(), visit);
 	}
 	const SightSweep line(from, to, to);
-	const float3 wider(margin, margin, margin);
-	return tree.Find([&](const float3& low, const float3& high) { return line.Touches(low - wider, high + wider); },
-		[&](unsigned i) { return visit(rocks[i], i); });
+	return tree.Find([&](const float3& low, const float3& high) { return line.Touches(low, high); },
+		[&](unsigned i) { return visit(rocks[i]); });
 }
 
 bool CSolidCover::Blocks(const float3& from, const float3& to, unsigned bit) const
@@ -263,7 +258,7 @@ bool CSolidCover::Blocks(const float3& from, const float3& to, unsigned bit) con
 	if ((to - from).SqLength() == 0.0f)
 		return false;
 
-	return Find(from, to, 0.0f, [&](const CFeature* feature, size_t) {
+	return Find(from, to, [&](const CFeature* feature) {
 		return Meets(feature, bit) && (Crosses(feature, from, to) || (bit != 0 && Holds(feature, from)));
 	});
 }
@@ -302,68 +297,9 @@ bool CSolidCover::Blocks(const std::vector<float3>& path, unsigned bit) const
 CSolidCover::Hit CSolidCover::FirstHit(const float3& from, const float3& to, unsigned bit) const
 {
 	Hit nearest;
-	Find(from, to, 0.0f, [&](CFeature* feature, size_t) {
+	Find(from, to, [&](CFeature* feature) {
 		if (Meets(feature, bit))
 			KeepNearest(nearest, feature, from, to);
-		return false;
-	});
-	return nearest;
-}
-
-void CSolidCover::StartStep()
-{
-	stride = 0.0f;
-	const auto& marked = featureHandler.GetLosOccluders();
-	stood.resize(marked.size());
-	for (size_t i = 0; i < marked.size(); ++i)
-		stood[i] = {marked[i]->id, marked[i]->GetTransformMatrixRef(true)};
-}
-
-void CSolidCover::EndStep()
-{
-	Refresh();
-	stride = 0.0f;
-	carries.resize(rocks.size());
-	size_t next = 0; // both lists keep their order, apart from what came or went
-	for (size_t i = 0; i < rocks.size(); ++i) {
-		const CFeature* rock = rocks[i];
-		const CMatrix44f& now = rock->GetTransformMatrixRef(true);
-		carries[i] = CMatrix44f();
-		const auto same = [&](const Stood& s) { return s.feature == rock->id; };
-		auto then = std::find_if(stood.begin() + next, stood.end(), same);
-		if (then == stood.end())
-			then = std::find_if(stood.begin(), stood.begin() + next, same);
-		if (then == stood.end())
-			continue;
-		next = then - stood.begin() + 1;
-		if (std::equal(now.m, now.m + 16, then->transform.m))
-			continue;
-
-		const float reach = (rock->relMidPos + rock->collisionVolume.GetOffsets()).Length() + rock->collisionVolume.GetBoundingRadius();
-		float came = 0.0f;
-		for (int column = 0; column < 4; ++column) {
-			const float* a = &now.m[column * 4];
-			const float* b = &then->transform.m[column * 4];
-			came += float3(a[0] - b[0], a[1] - b[1], a[2] - b[2]).Length() * (column < 3 ? reach : 1.0f);
-		}
-		// Farther than its own size it did not move there, it was put there.
-		if (came > reach)
-			continue;
-		carries[i] = now * then->transform.InvertAffine();
-		stride = std::max(stride, came);
-	}
-}
-
-CSolidCover::Hit CSolidCover::FirstHitInStep(const float3& from, const float3& to, unsigned bit) const
-{
-	// Something was made or moved since EndStep: that is a matter for the next step.
-	if (!Arranged())
-		return FirstHit(from, to, bit);
-
-	Hit nearest;
-	Find(from, to, stride, [&](CFeature* feature, size_t i) {
-		if (Meets(feature, bit))
-			KeepNearest(nearest, feature, stride > 0.0f ? carries[i].Mul(from) : from, to);
 		return false;
 	});
 	return nearest;

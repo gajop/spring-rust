@@ -13,6 +13,8 @@ public:
 
 private:
 	bool TestTarget(const float3& pos, const SWeaponTarget& trg) const override final;
+	bool MeetsCover(const float3& srcPos, const float3& tgtPos) const override final;
+	float3 LaunchDir(float3 targetDir) const;
 	void FireImpl(const bool scriptCall) override final;
 
 private:

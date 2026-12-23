@@ -114,6 +114,13 @@ void SightShadowMap::Count(const std::vector<SightShadow>& shadows, int amount)
 	}
 }
 
+bool SightShadowMap::operator==(const SightShadowMap& other) const
+{
+	return tiles.size() == other.tiles.size() && std::equal(tiles.begin(), tiles.end(), other.tiles.begin(), [](const auto& a, const auto& b) {
+		return (a == nullptr) == (b == nullptr) && (a == nullptr || (a->shadows == b->shadows && a->steps == b->steps));
+	});
+}
+
 int SightShadowMap::Hiding(int cell, int layer) const
 {
 	const auto& tile = tiles[cell / (SIDE * SIDE)];
@@ -142,25 +149,20 @@ ShadeOutline ShadeOutline::Build(const std::vector<float3>& corners, float detai
 			outline.points.push_back(p);
 		return it->second;
 	};
-	// What folds flat onto itself leaves nothing: count each triangle by the way it is wound.
+	// In a fixed order. What is thinner than the detail folds into a sheet, which hides as much:
+	// its two faces both stay.
 	std::map<std::array<int, 3>, int> wound;
 	for (size_t i = 0; i + 2 < corners.size(); i += 3) {
 		std::array<int, 3> c = {place(corners[i]), place(corners[i + 1]), place(corners[i + 2])};
 		if (c[0] == c[1] || c[1] == c[2] || c[2] == c[0])
 			continue;
 		std::rotate(c.begin(), std::min_element(c.begin(), c.end()), c.end());
-		const bool back = c[1] > c[2];
-		if (back)
-			std::swap(c[1], c[2]);
-		wound[c] += back ? -1 : 1;
+		++wound[c];
 	}
 	// The triangles running along each side from the lower point to the higher, and those back.
 	std::map<std::pair<int, int>, std::array<std::vector<int>, 2>> ends;
-	for (const auto& [corner, times]: wound) {
-		std::array<int, 3> c = corner;
-		if (times < 0)
-			std::swap(c[1], c[2]);
-		for (int copy = 0; copy < std::abs(times); ++copy) {
+	for (const auto& [c, times]: wound) {
+		for (int copy = 0; copy < times; ++copy) {
 			const float3& at = outline.points[c[0]];
 			const float3 normal = (outline.points[c[1]] - at).cross(outline.points[c[2]] - at);
 			const int face = outline.faces.size();
@@ -243,6 +245,32 @@ size_t ShadeOutline::From(const float3& eye, std::vector<int8_t>& facing, std::v
 		kept += (turn != 0);
 	}
 	return kept;
+}
+
+bool ShadeOutline::Holds(const float3& eye) const
+{
+	// The surface over the eye that faces up, less that which faces down. Looking down on a triangle,
+	// its sides pass an even number of times to the right of a point outside it. Two that share a
+	// side see it alike, so a point on one is in just one of them.
+	int over = 0;
+	for (size_t i = 0; i < faces.size(); ++i) {
+		const auto& face = faces[i];
+		bool in = false;
+		for (int k = 0; k < 3; ++k) {
+			const auto [first, second] = std::minmax(face[k], face[(k + 1) % 3]);
+			const float3& a = points[first];
+			const float3& b = points[second];
+			if ((a.z <= eye.z) != (b.z <= eye.z))
+				in ^= (a.x + (b.x - a.x) * ((eye.z - a.z) / (b.z - a.z)) > eye.x);
+		}
+		if (!in || normals[1][i] == 0.0f)
+			continue;
+		const bool up = normals[1][i] > 0.0f;
+		const bool outside = normals[0][i] * eye.x + normals[1][i] * eye.y + normals[2][i] * eye.z > offsets[i];
+		if (up != outside)
+			over += up ? 1 : -1;
+	}
+	return over != 0; // whichever way round it is wound
 }
 
 float ShadeOutline::Meets(const float3& eye, const float3& along) const
@@ -356,6 +384,43 @@ void SightShade::Project(const float3& a, const float3& b, int turn, const Fan& 
 		// Right over the observer it is as good as straight up or down.
 		const float distance = std::max(p.x * d.x + p.z * d.z, 1.0f);
 		found.push_back({way, p.y / distance, distance, ahead ? turn : -turn});
+	}
+}
+
+bool SightShade::FindClear(float3& eye, float square, float layer, const std::vector<const Solid*>& solids)
+{
+	const auto clear = [&](const float3& p) {
+		return std::none_of(solids.begin(), solids.end(), [&](const Solid* solid) {
+			return p.x >= solid->low.x && p.x <= solid->high.x && p.y >= solid->low.y && p.y <= solid->high.y && p.z >= solid->low.z && p.z <= solid->high.z
+				&& solid->outline->Holds(solid->toModel.Mul(p));
+		});
+	};
+	if (clear(eye))
+		return true;
+	// The sides of its cell, then its edges, then its corners.
+	for (int away = 1; away <= 3; ++away) {
+		for (int i = 0; i < 27; ++i) {
+			const int x = i % 3 - 1, y = i / 3 % 3 - 1, z = i / 9 - 1;
+			if (std::abs(x) + std::abs(y) + std::abs(z) != away)
+				continue;
+			const float3 p = eye + float3(x * square, y * layer, z * square) * 0.5f;
+			if (clear(p)) {
+				eye = p;
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void SightShade::HideAll(const Reach& reach, std::vector<SightShadow>& shadows)
+{
+	shadows.clear();
+	for (int z = std::max(reach.z - reach.radius, 0); z <= std::min(reach.z + reach.radius, reach.sizeZ - 1); ++z) {
+		for (int x = std::max(reach.x - reach.radius, 0); x <= std::min(reach.x + reach.radius, reach.sizeX - 1); ++x) {
+			if (reach.covered == nullptr || (*reach.covered)[size_t(z) * reach.sizeX + x])
+				shadows.push_back({SightShadowMap::Cell(x, z, reach.sizeX), 0, SightLayers::COUNT});
+		}
 	}
 }
 

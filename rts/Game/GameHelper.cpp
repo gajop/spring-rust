@@ -237,6 +237,13 @@ void CGameHelper::DamageObjectsInExplosionRadius(
 
 	quadField.GetUnitsAndFeaturesColVol(params.pos, expRad, unitCache, featureCache);
 
+	// Solid cover that was struck takes the blast wherever its volume says it is.
+	if (params.hitObject.HasStored<CFeature>()) {
+		CFeature* struck = params.hitObject.GetTyped<CFeature>();
+		if (struck->def->occludesLos && std::find(featureCache.begin() + oldNumFeatures, featureCache.end(), struck) == featureCache.end())
+			featureCache.push_back(struck);
+	}
+
 	const unsigned int newNumUnits = unitCache.size();
 	const unsigned int newNumFeatures = featureCache.size();
 

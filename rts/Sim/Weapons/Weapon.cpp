@@ -617,19 +617,15 @@ void CWeapon::UpdateSalvo()
 		}
 	}
 
-	// Some cover can have come in the way since the salvo started.
-	if (ChecksCover()) {
-		UpdateWeaponPieces(false);
-		UpdateWeaponVectors();
-		if (MeetsCover(weaponMuzzlePos, currentTargetPos)) {
-			ShotCancelled();
-			return;
-		}
-	}
-
-	// Decloak
-	if (owner->unitDef->decloakOnFire)
-		owner->ScriptDecloak(HaveUnitTarget()? currentTarget.unit: nullptr, this);
+	const auto decloak = [this]() {
+		if (owner->unitDef->decloakOnFire)
+			owner->ScriptDecloak(HaveUnitTarget()? currentTarget.unit: nullptr, this);
+	};
+	// Some cover can have come in the way since the salvo started, or stand before another muzzle.
+	const bool checksCover = ChecksCover();
+	bool fired = !checksCover;
+	if (fired)
+		decloak();
 
 	for (int i = 0; i < projectilesPerShot; ++i) {
 		owner->script->Shot(weaponNum);
@@ -637,7 +633,18 @@ void CWeapon::UpdateSalvo()
 		UpdateWeaponPieces(false); // calls script->QueryWeapon()
 		UpdateWeaponVectors();
 
+		if (checksCover) {
+			if (ShotMeetsCover())
+				continue;
+			if (!fired)
+				decloak();
+			fired = true;
+		}
 		Fire(false);
+	}
+	if (!fired) {
+		ShotCancelled();
+		return;
 	}
 
 	// Rock the unit in the direction of fire

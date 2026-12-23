@@ -92,7 +92,8 @@ bool CMissileLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) co
 	float3 velocity = LaunchVelocity((tgtPos - srcPos).SafeNormalize());
 	float speed = velocity.Length();
 	float3 dir = speed > 0.0f ? velocity / speed : UpVector;
-	if (!solidCover.Near(srcPos, std::max(speed, maxSpeed) * std::min(life, FRAMES)))
+	// its last speeding up can take it over its highest speed
+	if (!solidCover.Near(srcPos, (std::max(speed, maxSpeed) + weaponDef->weaponacceleration) * std::min(life, FRAMES)))
 		return false;
 
 	float3 pos = srcPos;
@@ -114,6 +115,8 @@ bool CMissileLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) co
 			path.push_back(tgtPos);
 			break;
 		}
+		if (frame + 1 == int(FRAMES))
+			path.push_back(tgtPos); // straight from here, for all one can tell
 	}
 	return solidCover.Blocks(path, CoverBit());
 }

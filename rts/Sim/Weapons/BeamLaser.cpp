@@ -147,6 +147,21 @@ float CBeamLaser::GetPredictedImpactTime(const float3& p) const
 	return (salvoSize * 0.5f * (1 - weaponDef->beamburst));
 }
 
+bool CBeamLaser::ShotMeetsCover()
+{
+	// The way GetFireDir takes: one that burns on keeps to where it was aimed first.
+	const float3 toTarget = currentTargetPos - weaponMuzzlePos;
+	const float dist = toTarget.Length();
+	float3 dir = float3(toTarget).SafeNormalize();
+	if (onlyForward && owner->unitDef->IsStrafingAirUnit())
+		dir = owner->frontdir;
+	else if (WeaponFrames::FirstOfSalvo(salvoLeft, salvoSize))
+		oldDir = dir;
+	else if (!weaponDef->beamburst)
+		dir = oldDir;
+	return MeetsCover(weaponMuzzlePos, weaponMuzzlePos + dir * dist);
+}
+
 void CBeamLaser::UpdateSweep()
 {
 	RECOIL_DETAILED_TRACY_ZONE;

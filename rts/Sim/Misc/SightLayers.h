@@ -67,6 +67,7 @@ public:
 	int Hiding(int cell, int layer) const;
 	/// Blocks of squares that hold a shadow.
 	size_t Used() const { return used; }
+	bool operator==(const SightShadowMap& other) const;
 
 private:
 	static constexpr int SIDE = 16;

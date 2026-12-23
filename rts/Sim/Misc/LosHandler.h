@@ -72,6 +72,7 @@ public:
 	static constexpr RLE EMPTY_RLE = RLE{0,0};
 	std::vector<RLE> squares;
 	std::vector<SightShadow> shadows; // what solid cover hides from it, while it counts
+	float3 aside; // from the middle of its square and layer, if that is within solid cover
 	bool counted = false;
 
 	// helpers
@@ -120,6 +121,8 @@ public:
 		return (losMaps[allyTeam].At(PosToSquare(pos)) != 0);
 	}
 	bool InstanceCovers(const SLosInstance& instance, const float3& pos) const;
+	/// For the audit: whether the counts are what they would be if all were counted afresh.
+	bool CountsHold() const;
 
 	/// Whether an instance covers `pos` and no solid cover hides `point` from it. Answers for the
 	/// middle of the point's square and layer, so within one square of the truth.
@@ -173,6 +176,8 @@ private:
 
 	bool Shaded() const { return !shadowMaps.empty(); }
 	bool SeenByLine(const float3& point, int allyTeam) const;
+	/// The middle of its square and layer, whichever units share it.
+	float3 MiddleOf(const SLosInstance& li) const { return {(li.basePos.x + 0.5f) * mipDiv, li.eyeHeight, (li.basePos.y + 0.5f) * mipDiv}; }
 	float GetEyeHeight(const CUnit* unit) const;
 	void CastShades(const std::vector<SLosInstance*>& casters);
 	void CountShades(const SLosInstance* li, int amount);
@@ -270,7 +275,7 @@ public:
 	bool InAirLos(const CUnit* unit, int allyTeam) const;
 	/// Whether air sight covers a unit that solid cover hides from it. For the render snapshot.
 	bool CoveredInAir(const CUnit* unit, int allyTeam) const {
-		return unit->allyteam != allyTeam && airLos.InSight(unit->pos, allyTeam) && !airLos.InClearSight(unit->pos, unit->midPos, allyTeam);
+		return unit->allyteam != allyTeam && airLos.InSight(unit->pos, allyTeam) && !InAirLos(unit, allyTeam);
 	}
 	bool InAirLos(const CWorldObject* obj, int allyTeam) const {
 		SimRenderBridge::CheckSimAccess();

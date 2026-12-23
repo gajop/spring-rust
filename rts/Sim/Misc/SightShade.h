@@ -30,6 +30,9 @@ public:
 	/// How many times `along` the surface is first met from `eye`; INFINITY if never.
 	float Meets(const float3& eye, const float3& along) const;
 
+	/// Whether `eye` is within the solid.
+	bool Holds(const float3& eye) const;
+
 	const std::vector<float3>& Points() const { return points; }
 
 private:
@@ -48,6 +51,8 @@ private:
 //
 // Only the outline is looked at, not the surface within it: a hollow that nothing can be seen
 // through counts as filled, and what is in there as hidden from whoever looks in.
+//
+// An observer that is itself within a solid sees nothing.
 class SightShade {
 public:
 	struct Solid {
@@ -116,6 +121,12 @@ public:
 		const std::vector<bool>* covered; // by square; null for all within the radius
 	};
 
+	/// Where an observer looks from whose place is only known to be within half a `square` across and
+	/// half a `layer` up or down of `eye`: there if it is clear of the solids, else at the nearest
+	/// place in that reach that is. False if there is none.
+	static bool FindClear(float3& eye, float square, float layer, const std::vector<const Solid*>& solids);
+	/// Fills `shadows` with all there is in reach.
+	static void HideAll(const Reach& reach, std::vector<SightShadow>& shadows);
 	/// Fills `shadows` with what `solids` hide from `eye`, over the middle of the reach's square.
 	/// The fan must be as large as the reach or larger.
 	static void Cast(const float3& eye, const Reach& reach, const SightLayers& cut, const Fan& fan,

@@ -4,6 +4,7 @@
 #define RIFLE_H
 
 #include "Weapon.h"
+#include "Sim/Objects/SolidObject.h"
 
 class CRifle: public CWeapon
 {
@@ -12,6 +13,7 @@ public:
 	CRifle(CUnit* owner = nullptr, const WeaponDef* def = nullptr): CWeapon(owner, def) {}
 
 private:
+	unsigned CoverBit() const override final { return CSolidObject::CSTATE_BIT_QUADMAPRAYS; }
 	void FireImpl(const bool scriptCall) override final;
 	float GetPredictedImpactTime(const float3& p) const override final { return 0.0f; }
 };

@@ -24,6 +24,7 @@ private:
 	float GetPredictedImpactTime(const float3& p) const override final;
 	void UpdateSweep();
 
+	bool ShotMeetsCover() override final;
 	void FireInternal(float3 curDir);
 	void FireImpl(const bool scriptCall) override final;
 
