@@ -2208,7 +2208,7 @@
       "results": []
     }
   ],
-  "callout_count": 799,
+  "callout_count": 800,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -5883,6 +5883,12 @@
       "signature": "i32->i64"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "AddUnitCommand",
+      "module": "unit_control",
+      "signature": "i32,i32,i32,i32,i32->i64"
+    },
+    {
       "class": "fixed",
       "function": "AddUnitDamage",
       "module": "unit_control",
@@ -7007,5 +7013,5 @@
   ],
   "canonical_callin_count": 122,
   "environment": "rules-synced",
-  "surface_count": 974
+  "surface_count": 975
 }

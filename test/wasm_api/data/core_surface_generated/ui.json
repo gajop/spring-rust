@@ -1697,7 +1697,7 @@
       ]
     }
   ],
-  "callout_count": 1241,
+  "callout_count": 1242,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -6177,6 +6177,12 @@
     },
     {
       "class": "fixed",
+      "function": "MultiDrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "MultiTexCoord",
       "module": "gfx",
       "signature": "i32,f32,f32,f32,f32,i32->i32"
@@ -9148,5 +9154,5 @@
   ],
   "canonical_callin_count": 93,
   "environment": "ui",
-  "surface_count": 1384
+  "surface_count": 1385
 }

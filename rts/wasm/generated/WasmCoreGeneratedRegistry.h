@@ -1193,6 +1193,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:team-control", "transfer-team-max-units", "i32,i32,i32->i64", 5u},
     {"spring:team-control", "use-team-resource", "i32,f32,i32->i64", 5u},
     {"spring:unit-control", "add-object-decal", "i32->i64", 5u},
+    {"spring:unit-control", "add-unit-command", "i32,i32,i32,i32,i32->i64", 5u},
     {"spring:unit-control", "add-unit-damage", "i32,f32,f32,i32,i32,i32->i64", 5u},
     {"spring:unit-control", "add-unit-experience", "i32,f32->i64", 5u},
     {"spring:unit-control", "add-unit-impulse", "i32,f32,i32->i64", 5u},

@@ -1,23 +1,23 @@
 {
-  "annotated": 202,
+  "annotated": 203,
   "automatic": 1249,
-  "functions": 1479,
+  "functions": 1480,
   "manual": 28,
   "modules": 60,
   "parity": {
     "behavioural": 0,
-    "exempt": 53,
+    "exempt": 54,
     "exercised": 14,
     "grandfathered": 1426,
     "untested": 1412,
     "verified": 0
   },
   "per_environment": {
-    "gaia-synced": 799,
+    "gaia-synced": 800,
     "gaia-unsynced": 1239,
     "intro": 433,
     "menu": 606,
-    "rules-synced": 799,
+    "rules-synced": 800,
     "rules-unsynced": 1239,
     "ui": 1242
   },
@@ -25,4 +25,4 @@
 }
 
 # core-wasm planning
-automatic=1249 manual=213 unsupported=17
+automatic=1249 manual=214 unsupported=17

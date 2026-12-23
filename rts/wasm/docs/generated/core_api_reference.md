@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1478
+- callouts: 1480
 
 ## Modules
 
@@ -41,7 +41,7 @@
 | `tracing` | 7 |
 | `utils` | 7 |
 | `unsynced_ctrl` | 90 |
-| `gfx` | 253 |
+| `gfx` | 254 |
 | `lights` | 7 |
 | `icons` | 6 |
 | `markers` | 6 |
@@ -52,7 +52,7 @@
 | `vfs` | 63 |
 | `unsynced_read` | 20 |
 | `team_control` | 15 |
-| `unit_control` | 93 |
+| `unit_control` | 94 |
 | `feature_control` | 32 |
 | `terrain_control` | 25 |
 | `projectile_control` | 18 |
@@ -1021,6 +1021,7 @@
 | `MemoryBarrier` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `ModelsVBO` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `MultMatrix` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `MultiDrawElementsIndirectVAO` | i32,i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `MultiTexCoord` | i32,f32,f32,f32,f32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `MultiTexEnv` | i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `MultiTexGen` | i32,i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
@@ -1534,6 +1535,7 @@
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `AddObjectDecal` | i32->i64 | x |  | x |  |  | synced-visible | fixed |
+| `AddUnitCommand` | i32,i32,i32,i32,i32->i64 | x |  | x |  |  | synced-visible | variable-input-borrowed |
 | `AddUnitDamage` | i32,f32,f32,i32,i32,i32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `AddUnitExperience` | i32,f32->i64 | x |  | x |  |  | synced-visible | fixed |
 | `AddUnitImpulse` | i32,f32,i32->i64 | x |  | x |  |  | synced-visible | fixed |

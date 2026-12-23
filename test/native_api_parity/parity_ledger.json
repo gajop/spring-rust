@@ -27611,6 +27611,24 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "unit_control.AddUnitCommand": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua gives orders (Spring.GiveOrderToUnit), which the queue takes as a player's, and cannot put a command into a queue as it is.",
+      "required_environments": [
+        "rules-synced",
+        "gaia-synced"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "unit_control.SetUnitNanoPieces": {
       "level": "untested",
       "grandfathered": true,
@@ -31305,6 +31323,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 52
+    "exempt": 54
   }
 }

@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 605,
+  "callout_count": 606,
   "callouts": [
     {
       "class": "fixed",
@@ -2095,6 +2095,12 @@
       "function": "MultMatrix",
       "module": "gfx",
       "signature": "i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "MultiDrawElementsIndirectVAO",
+      "module": "gfx",
+      "signature": "i32,i32,i32,i32,i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -4199,5 +4205,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 655
+  "surface_count": 656
 }

@@ -180,6 +180,7 @@ void Spin(SpinLanes& lanes, std::size_t n)
 		h = Select(std::fabs(dz) > SPRING_HEADING_EPSILON, h, hAxis);
 		int ih = (int) (h * headingScale);
 		ih += (ih == -SPRING_MAX_HEADING);
+		ih -= (ih ==  SPRING_MAX_HEADING);
 		ih %= SPRING_MAX_HEADING;
 		L.heading[j] = ih;
 
