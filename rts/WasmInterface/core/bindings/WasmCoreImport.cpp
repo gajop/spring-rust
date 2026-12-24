@@ -2,6 +2,8 @@
 
 #include "WasmCoreBindings.h"
 
+#include "NativeInterface/ApiCallRecord.h"
+
 #include <string_view>
 
 namespace recoil::wasm::core {
@@ -196,6 +198,43 @@ struct RenderThreadImport {
 	}
 };
 
+// An import whose calls are recorded (SPRING_API_CALLS), around the one above or the call itself.
+struct RecordedImport {
+	void* environment;
+	wasmtime_func_unchecked_callback_t callback;
+	void (*finalizer)(void*);
+	api_calls::Call* call;
+	// Where the status is in the result: the whole of an i32, the upper half of an i64 (PackU32).
+	// The few that return a plain value (a timer) are recorded with what stands there.
+	wasm_valkind_t result;
+
+	static wasm_trap_t* Call(void* self, wasmtime_caller_t* caller, wasmtime_val_raw_t* slots, std::size_t count)
+	{
+		const auto& import = *static_cast<const RecordedImport*>(self);
+		api_calls::ImportScope scope(import.call);
+		wasm_trap_t* const trap = import.callback(import.environment, caller, slots, count);
+		if (trap != nullptr) {
+			wasm_message_t message{};
+			wasm_trap_message(trap, &message);
+			scope.Trapped(std::string(message.data, message.size));
+			wasm_byte_vec_delete(&message);
+		} else if (import.result == WASM_I32) {
+			scope.Answered(slots[0].i32);
+		} else if (import.result == WASM_I64) {
+			scope.Answered(UnpackStatus(static_cast<std::uint64_t>(slots[0].i64)));
+		}
+		return trap;
+	}
+
+	static void Delete(void* self)
+	{
+		auto* import = static_cast<RecordedImport*>(self);
+		if (import->finalizer != nullptr)
+			import->finalizer(import->environment);
+		delete import;
+	}
+};
+
 } // namespace
 
 wasmtime_error_t* DefineCoreImport(wasmtime_linker_t* linker,
@@ -204,16 +243,26 @@ wasmtime_error_t* DefineCoreImport(wasmtime_linker_t* linker,
 {
 	const std::string_view module(moduleName, moduleLength);
 	const std::string_view function(name, nameLength);
-	if (!state->restrictRenderAccess || CanImportOnRenderThread(module, function)) {
-		return wasmtime_linker_define_func_unchecked(linker, moduleName, moduleLength,
-			name, nameLength, type, callback, state, nullptr);
+	const bool refused = state->restrictRenderAccess && !CanImportOnRenderThread(module, function);
+	void* environment = state;
+	void (*finalizer)(void*) = nullptr;
+	if (refused) {
+		environment = new RenderThreadImport{state, callback,
+			"SimRenderOverlap refused " + std::string(module) + "/" + std::string(function) +
+				" on the render thread"};
+		callback = RenderThreadImport::Call;
+		finalizer = RenderThreadImport::Delete;
 	}
-
-	auto* import = new RenderThreadImport{state, callback,
-		"SimRenderOverlap refused " + std::string(module) + "/" + std::string(function) +
-			" on the render thread"};
+	if (api_calls::OutputPath() != nullptr) {
+		const wasm_valtype_vec_t* const results = wasm_functype_results(type);
+		environment = new RecordedImport{environment, callback, finalizer,
+			api_calls::AddImport(WasmEnvironmentMatrix::Name(state->environment), module, function, refused),
+			results->size == 0 ? static_cast<wasm_valkind_t>(WASM_F32) : wasm_valtype_kind(results->data[0])};
+		callback = RecordedImport::Call;
+		finalizer = RecordedImport::Delete;
+	}
 	return wasmtime_linker_define_func_unchecked(linker, moduleName, moduleLength,
-		name, nameLength, type, RenderThreadImport::Call, import, RenderThreadImport::Delete);
+		name, nameLength, type, callback, environment, finalizer);
 }
 
 #endif

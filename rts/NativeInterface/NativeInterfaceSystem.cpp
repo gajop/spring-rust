@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "NativeInterface/ApiCallRecord.h"
 #include "NativeInterfaceSystem.h"
 #include "System/SimRenderBridge.h"
 #ifdef NATIVE_API_TEST_HOOKS
@@ -245,6 +246,7 @@ public:
 			LOG("[NativeApiMutant] %s", selection);
 		}
 #endif
+		recoil::api_calls::Record(nativeInterface);
 		// the per-unit calls of a native module's ColumnsApi
 		recoil::wasm::core::columns::SetNativeHost(&nativeInterface);
 		wasmSystem = std::make_unique<WasmInterfaceSystem>(&nativeInterface,

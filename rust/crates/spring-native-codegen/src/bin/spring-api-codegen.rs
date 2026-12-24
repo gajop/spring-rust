@@ -215,6 +215,10 @@ fn run() -> Result<()> {
         &render_core_native::render_registry(&model),
     )?;
     write(
+        &arguments.output.join("NativeApiSlots.h"),
+        &render_core_native::render_native_api_slots(&model),
+    )?;
+    write(
         &arguments.output.join("WasmCallinRegistry.h"),
         &render_core_native::render_callin_registry(&model),
     )?;

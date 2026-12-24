@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <fstream>
 
+#include "NativeInterface/ApiCallRecord.h"
 #include "NativeInterface/NativeInterface.h"
 #include "NativeInterface/NativeModulePath.h"
 #include "NativeInterface/NativeInterfaceEventClient.h"
@@ -117,6 +118,7 @@ std::unique_ptr<WasmStandaloneEnvironment> WasmStandaloneEnvironment::Create()
 	env->m_nativeInterface->loading = &LOADING_API;
 	env->m_nativeInterface->tracing = &TRACING_API;
 	env->m_nativeInterface->rmlUi = &RMLUI_API;
+	recoil::api_calls::Record(*env->m_nativeInterface);
 
 	// Menu and Intro are local rendering environments, outside the synced
 	// world's modrules configuration. Accept fixed-width SIMD Rust builds.

@@ -56,6 +56,7 @@
 #include "Menu/LuaMenuController.h"
 #include "NativeInterface/GfxLifecycle.h"
 #include "Menu/SelectMenu.h"
+#include "NativeInterface/ApiCallRecord.h"
 #include "Net/GameServer.h"
 #include "Net/Protocol/NetProtocol.h" // clientNet
 #include "Rendering/GlobalRendering.h"
@@ -1137,6 +1138,7 @@ void SpringApp::Kill(bool fromRun)
 	spring::SafeDelete(luaMenuController);
 	RmlGui::Shutdown();
 	LuaMemPool::KillStatic();
+	recoil::api_calls::Write();
 
 	LOG("[SpringApp::%s][4] font=%p", __func__, font.get());
 	#ifndef HEADLESS
