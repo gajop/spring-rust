@@ -76,6 +76,7 @@ private:
 
 private:
 	void Cleanup();
+	void FadeOut();
 	void OpenOpenALDevice(const std::string& deviceName);
 	bool OpenSdlDevice(const std::string& deviceName, SDL_AudioSpec& obtainedSpec);
 	void ReopenSdlDevice();
@@ -100,6 +101,8 @@ private:
 	bool hasAlcSoftLoopBack = false;
 	// OpenAL renders into the loopback device and SDL plays it
 	bool sdlOutput = false;
+	// how long SDL plays between two requests for more
+	int sdlBlockMs = 0;
 
 	std::string selectedDeviceName = "";
 

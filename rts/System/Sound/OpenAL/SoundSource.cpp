@@ -430,7 +430,7 @@ void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, f
 	}
 
 	alSource3f(id, AL_POSITION,       0.0f, 0.0f, 0.0f);
-	alSourcef(id, AL_GAIN,            volume);
+	alSourcef(id, AL_GAIN,            volume * channel->volume);
 	alSourcef(id, AL_PITCH,           globalPitch);
 	alSource3f(id, AL_VELOCITY,       0.0f,  0.0f,  0.0f);
 	alSource3f(id, AL_DIRECTION,      0.0f,  0.0f,  0.0f);
