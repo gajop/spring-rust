@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "lib/streflop/streflop_cond.h"
 #include "System/SimRenderBridge.h"
 
 #include <algorithm>
@@ -1272,6 +1273,8 @@ void SimThreadMain(CGame* gamePtr)
 {
 	isSimThread = true;
 	Threading::SetThreadName("SimThread");
+	// A new thread on Windows starts with the system's float mode, not its parent's as on Linux.
+	streflop::streflop_init<streflop::Simple>();
 	good_fpu_control_registers("SimThread");
 
 	std::unique_lock lock(g_simMutex);

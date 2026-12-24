@@ -1327,3 +1327,17 @@ TEST_CASE("Every import of the menu environment but the world reads may be calle
 	CHECK(worldReads == 23);
 	CHECK(refused.empty());
 }
+
+TEST_CASE("Drawing may ask where loading stands beside the simulation", "[wasm][overlap]")
+{
+	using namespace recoil::wasm::core;
+	std::size_t count = 0;
+	for (const auto& import: generated_registry::kImports) {
+		if (std::string_view(import.module) != "spring:loading")
+			continue;
+		++count;
+		INFO(import.name);
+		CHECK(CanImportOnRenderThread(import.module, import.name));
+	}
+	CHECK(count >= 5);
+}

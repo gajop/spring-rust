@@ -28,6 +28,11 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	// workers run in the thread pool, which drawing already uses beside the simulation.
 	if (module == "spring:jobs")
 		return true;
+	// Loading's phase and counts have a lock or are atomic (LoadingState.cpp), and the boot scene is
+	// drawn by this thread. A match whose loading ran out of time starts with some of it left, so
+	// drawing asks where loading stands beside the simulation.
+	if (module == "spring:loading")
+		return true;
 	// They only check that the module's memory holds what it passes.
 	if (module == "spring:benchmark")
 		return true;
