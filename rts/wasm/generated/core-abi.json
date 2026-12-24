@@ -11232,6 +11232,32 @@
     },
     {
       "module": "loading",
+      "function": "DrawBootScreen",
+      "import_module": "spring:loading",
+      "import_name": "draw-boot-screen",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
       "function": "GetLoadStage",
       "import_module": "spring:loading",
       "import_name": "get-load-stage",
@@ -32942,7 +32968,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1249,
+  "automatic_count": 1250,
   "manual_count": 214,
   "unsupported_count": 17
 }

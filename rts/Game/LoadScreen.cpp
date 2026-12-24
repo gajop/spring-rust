@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include <SDL.h>
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -28,6 +29,7 @@
 #include "WasmInterface/system/WasmInterfaceSystem.h"
 #include "Map/MapInfo.h"
 #include "Rendering/Fonts/glFont.h"
+#include "Rendering/BootScreen.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/Textures/NamedTextures.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -66,8 +68,11 @@ CONFIG(int, LoadingMT)
 
 CLoadScreen* CLoadScreen::singleton = nullptr;
 
-// A long step redraws at the multi-threaded loader's 50 Hz, which loading screens animate by.
+// A long step redraws PUMP_INTERVAL_MS after the last draw ended, so at up to 50 Hz, or where draws
+// take longer than SLOW_DRAW_MS, after three times as long, at most SLOW_WAIT_MS.
 static constexpr unsigned PUMP_INTERVAL_MS = 20;
+static constexpr unsigned SLOW_DRAW_MS = 40;
+static constexpr unsigned SLOW_WAIT_MS = 500;
 
 static bool PumpLoadScreen(bool draw)
 {
@@ -276,6 +281,8 @@ void CLoadScreen::Kill()
 		// begins (CGame::DrawLoadingScreen).
 		if (game != nullptr && !gu->globalQuit && !menuInFront && !CLuaMenuController::GameBehindMenu() && HasWasmIntro())
 			game->KeepLoadingScreen(std::move(m_wasmEnv));
+		else
+			BootScreen::EndDraw();
 		m_wasmEnv.reset();
 	}
 
@@ -538,7 +545,11 @@ bool CLoadScreen::Pump(bool draw)
 		return false;
 	if (!draw)
 		return true;
-	if (spring_tomsecs(spring_gettime() - lastDrawTime) < PUMP_INTERVAL_MS)
+	// Where every draw is slow (a software renderer), the loading keeps most of the time. One slow
+	// draw among quick ones changes nothing.
+	const spring_time cost = std::min(lastPump, pumpBefore);
+	const spring_time wait = (cost > spring_msecs(SLOW_DRAW_MS)) ? std::min(cost * 3, spring_msecs(SLOW_WAIT_MS)) : spring_msecs(PUMP_INTERVAL_MS);
+	if (spring_gettime() - std::max(lastDrawTime, lastPumpEnd) < wait)
 		return true;
 
 	const spring_time start = spring_gettime();
@@ -547,7 +558,10 @@ bool CLoadScreen::Pump(bool draw)
 	SDL_PumpEvents();
 	DeliverMessages();
 	Draw();
-	const spring_time took = spring_gettime() - start;
+	lastPumpEnd = spring_gettime();
+	const spring_time took = lastPumpEnd - start;
+	pumpBefore = lastPump;
+	lastPump = took;
 	pumpTime += took;
 	pumpDraws += 1;
 	if (took > slowestPump) {

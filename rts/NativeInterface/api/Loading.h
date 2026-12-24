@@ -71,6 +71,18 @@ struct RequestWorldDrawResult {
 	const Error* error;
 };
 
+struct DrawBootScreenQuery {
+	uint8_t _unused;
+};
+
+struct DrawBootScreenResult {
+	const Error* error;
+	// Whether there was a boot screen to draw.
+	bool drawn;
+	// Seconds since this showing began, as drawn: what the game draws over it moves in step.
+	float seconds;
+};
+
 struct LoadingApi {
 	// Where loading stands: its phase and the engine's world steps.
 	void (*GetLoadState)(const GetLoadStateQuery* query, GetLoadStateResult* result);
@@ -84,6 +96,11 @@ struct LoadingApi {
 	// asks this of draws the loading screen alone, so what a first draw would make is made in
 	// LoadFrame first, at the game's pace.
 	void (*RequestWorldDraw)(const RequestWorldDrawQuery* query, RequestWorldDrawResult* result);
+	// For a loading screen (1.34+): draws the boot screen (the `BootScreen` setting: the picture
+	// chosen for this match, the game's shader and the time it has been up) over the current
+	// viewport, to draw on. The boot screen's own window, where the platform has one, then gives
+	// way at that frame without a fade, so the picture carries on. Not drawn without the setting.
+	void (*DrawBootScreen)(const DrawBootScreenQuery* query, DrawBootScreenResult* result);
 };
 
 extern const LoadingApi LOADING_API;

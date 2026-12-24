@@ -33,6 +33,55 @@ bool DefineGenerated(wasmtime_linker_t* linker, const char* moduleName,
     return false;
 }
 
+wasm_trap_t* Core_loading_draw_boot_screen(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->loading == nullptr ||
+        state->native->loading->DrawBootScreen == nullptr)
+        return Trap("DrawBootScreen generated Core binding is unavailable");
+    if (2 != 0 && (slots == nullptr || slotCount != 2))
+        return Trap("DrawBootScreen generated Core ABI signature mismatch");
+    if (2 == 0 && slotCount != 0)
+        return Trap("DrawBootScreen generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("DrawBootScreen");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
+    if (!state->memory.Contains(output, 8u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    DrawBootScreenQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    DrawBootScreenResult result{};
+    state->native->loading->DrawBootScreen(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) {
+        slots[0].i32 = errorCode;
+        return nullptr;
+    }
+    std::array<std::uint8_t, 8> wire{};
+    WireWriter writer(wire);
+    if (!writer.Bool(result.drawn)) return Trap("generated Core wire overflow");
+    if (!writer.F32(result.seconds)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u))
+        return Trap("generated Core wire layout mismatch for DrawBootScreen");
+    if (!state->memory.Write(output, wire.data(), wire.size()))
+        return Trap("generated Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* Core_loading_get_load_state(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -124,6 +173,13 @@ bool RegisterGeneratedImports_loading(wasmtime_linker_t* linker, HostState* stat
     {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:loading", "draw-boot-screen",
+                MakeFuncType(params, 2, results, 1), Core_loading_draw_boot_screen, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGenerated(linker, "spring:loading", "get-load-state",
                 MakeFuncType(params, 2, results, 1), Core_loading_get_load_state, state, error))
             return false;
@@ -139,6 +195,6 @@ bool RegisterGeneratedImports_loading(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(2 >= 0, "generated Core Wasm callback count");
+static_assert(3 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

@@ -111,6 +111,10 @@ private:
 	int draws = 0;
 	spring_time firstDrawTime;
 	spring_time slowestPump;
+	// When the last draw inside a long step ended, and how long it and the one before took.
+	spring_time lastPumpEnd;
+	spring_time lastPump;
+	spring_time pumpBefore;
 	std::string slowestPumpMessage;
 	int swapInterval = 0;
 

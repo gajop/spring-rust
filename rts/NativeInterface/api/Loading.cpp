@@ -3,6 +3,7 @@
 #include "Loading.h"
 
 #include "Game/LoadingState.h"
+#include "Rendering/BootScreen.h"
 
 static const Error INVALID_ARGUMENT_ERROR = {
 	.code = native_error::InvalidArgument,
@@ -45,9 +46,17 @@ static void NativeRequestWorldDraw(const RequestWorldDrawQuery* /*query*/, Reque
 	loading::RequestWorldDraw();
 }
 
+static void NativeDrawBootScreen(const DrawBootScreenQuery* /*query*/, DrawBootScreenResult* result)
+{
+	result->error = nullptr;
+	result->seconds = 0.0f;
+	result->drawn = BootScreen::Draw(result->seconds);
+}
+
 const LoadingApi LOADING_API = {
 	.GetLoadState = NativeGetLoadState,
 	.SetLoadStage = NativeSetLoadStage,
 	.GetLoadStage = NativeGetLoadStage,
 	.RequestWorldDraw = NativeRequestWorldDraw,
+	.DrawBootScreen = NativeDrawBootScreen,
 };

@@ -90,8 +90,8 @@
     },
     {
       "name": "loading_generated.rs",
-      "sha256": "a8585b83158080af259bc88b39361d7a5005f5a046441509e84b239596da4911",
-      "bytes": 2862
+      "sha256": "459edf124067c5da452447b1a6b3ceb32fca52868a8fb10c2f6fae8cfd66fad4",
+      "bytes": 3495
     },
     {
       "name": "los_generated.rs",

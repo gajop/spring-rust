@@ -248,6 +248,10 @@ bool CPreGame::Draw()
 
 	ClearScreen();
 
+	// Where that has no window of its own, its scene is drawn here meanwhile.
+	if (float seconds = 0.0f; clientSetup->isHost && BootScreen::Draw(seconds))
+		return true;
+
 	static constexpr const float4 color = { 1.0f, 1.0f, 1.0f, 1.0f };
 
 	font->Begin();

@@ -10,6 +10,17 @@
             LoadingPhaseWorld = 0,
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DrawBootScreenQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DrawBootScreenResult {
+            pub drawn: bool,
+            pub seconds: f32,
+        }
+
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GetLoadStageQuery {
             pub name: String,
@@ -58,6 +69,12 @@
         pub use super::types::{AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef, Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4, Float4Result, FloatArray, FloatResult, GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult, GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery, GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2, Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand, NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult, NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool, ProjectileTargetRef, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult, SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array, UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams};
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct DrawBootScreenValue {
+            pub drawn: bool,
+            pub seconds: f32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetLoadStageValue {
             pub known: bool,
             pub done: u32,
@@ -70,6 +87,15 @@
             pub world_done: u32,
             pub world_total: u32,
             pub elapsed_micros: u64,
+        }
+
+        #[inline]
+        pub fn draw_boot_screen(unused: u8) -> Result<DrawBootScreenValue> {
+            let value = crate::generated::loading::draw_boot_screen(unused)?;
+            Ok(DrawBootScreenValue {
+                drawn: value.0,
+                seconds: value.1
+            })
         }
 
         #[inline]

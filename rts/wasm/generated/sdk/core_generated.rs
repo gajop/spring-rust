@@ -27757,6 +27757,11 @@ pub mod loading {
     pub mod raw {
         #[link(wasm_import_module = "spring:loading")]
         unsafe extern "C" {
+            #[link_name = "draw-boot-screen"]
+            pub safe fn core_draw_boot_screen(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:loading")]
+        unsafe extern "C" {
             #[link_name = "get-load-state"]
             pub safe fn core_get_load_state(p0: i32, p1: i32) -> i32;
         }
@@ -27764,6 +27769,30 @@ pub mod loading {
         unsafe extern "C" {
             #[link_name = "request-world-draw"]
             pub safe fn core_request_world_draw(p0: i32) -> i32;
+        }
+    }
+
+    #[inline]
+    pub fn draw_boot_screen(unused: u8) -> Result<(bool, f32)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 8];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_draw_boot_screen(unused as i32, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::f32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
+            if !super::__core_wire::finish(&wire, &mut cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
         }
     }
 

@@ -69,4 +69,21 @@ impl<'a> Loading<'a> {
         }
     }
 
+    pub fn draw_boot_screen(&self) -> Result<(bool, f32), Error> {
+        unsafe {
+            let query = sys::DrawBootScreenQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::DrawBootScreenResult>::zeroed();
+            let func = self.api.DrawBootScreen.expect("DrawBootScreen function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.drawn,
+                result.seconds,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
 }

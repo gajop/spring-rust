@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1480
+- callouts: 1481
 
 ## Modules
 
@@ -64,7 +64,7 @@
 | `unsynced_random` | 4 |
 | `unit_rendering` | 25 |
 | `object_rendering` | 18 |
-| `loading` | 4 |
+| `loading` | 5 |
 
 ## `units_query`
 
@@ -1826,6 +1826,7 @@
 
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `DrawBootScreen` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetLoadStage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GetLoadState` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `RequestWorldDraw` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |

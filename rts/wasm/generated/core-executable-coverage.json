@@ -1,11 +1,11 @@
 {
-  "total": 1480,
-  "executable_total": 1480,
+  "total": 1481,
+  "executable_total": 1481,
   "verified_total": 0,
-  "production_import_total": 1167,
+  "production_import_total": 1168,
   "by_class": {
     "dynamic-output-caller-owned": 90,
-    "fixed": 888,
+    "fixed": 889,
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
@@ -23630,6 +23630,22 @@
       "production_sync_environment_mask": 26,
       "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
+      "reason": null
+    },
+    {
+      "module": "loading",
+      "function": "DrawBootScreen",
+      "import_module": "spring:loading",
+      "import_name": "draw-boot-screen",
+      "class": "fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": true,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 90,
+      "production_visibility_environment_mask": 90,
+      "production_environment_mask": 90,
       "reason": null
     },
     {

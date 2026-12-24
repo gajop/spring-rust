@@ -801,6 +801,10 @@ void SpringApp::Reload(const std::string script)
 {
 	LOG("[SpringApp::%s][1]", __func__);
 
+	// The picture of this match's boot and loading screens, before either shows.
+	if (!script.empty())
+		BootScreen::Next();
+
 	// Into a match hosted here: a moving picture until its loading screen is drawn. Behind the
 	// menu, the menu stays in front instead.
 	if (!script.empty() && BootScreen::Available()) {

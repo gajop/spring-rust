@@ -18513,6 +18513,15 @@ pub mod loading {
         LoadingPhaseWaiting = 2,
         LoadingPhaseWorld = 0,
     }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DrawBootScreenQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DrawBootScreenResult {
+        pub drawn: bool,
+        pub seconds: f32,
+    }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetLoadStageQuery {
         pub name: String,
@@ -18562,6 +18571,11 @@ pub mod loading {
         SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array,
         UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
     };
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DrawBootScreenValue {
+        pub drawn: bool,
+        pub seconds: f32,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetLoadStageValue {
         pub known: bool,

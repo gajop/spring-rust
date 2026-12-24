@@ -3787,8 +3787,9 @@ pub mod object_rendering {
 pub mod loading {
     pub use spring_sdk_internal::generated::owned::loading::{
         AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,
-        Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
-        Float4Result, FloatArray, FloatResult, GetLoadStageQuery, GetLoadStageResult,
+        DrawBootScreenQuery, DrawBootScreenResult, DrawBootScreenValue, Error, Float2,
+        Float2Result, Float3, Float3Array, Float3Result, Float4, Float4Result,
+        FloatArray, FloatResult, GetLoadStageQuery, GetLoadStageResult,
         GetLoadStageValue, GetLoadStateQuery, GetLoadStateResult, GetLoadStateValue,
         GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult,
         GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,

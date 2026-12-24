@@ -511,6 +511,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:lights", "set-model-light-tracking-state", "i32,i32,i32,i32->i64", 31u, Strategy::direct},
 	{"spring:lights", "update-map-light", "i32,i32->i64", 31u, Strategy::fixedInput},
 	{"spring:lights", "update-model-light", "i32,i32->i64", 31u, Strategy::fixedInput},
+	{"spring:loading", "draw-boot-screen", "i32,i32->i32", 90u, Strategy::fixedOutput},
 	{"spring:loading", "get-load-stage", "i32,i32->i32", 90u, Strategy::variableInput},
 	{"spring:loading", "get-load-state", "i32,i32->i32", 90u, Strategy::fixedOutput},
 	{"spring:loading", "request-world-draw", "i32->i32", 90u, Strategy::direct},

@@ -130,6 +130,7 @@
 | `game` | `GetTidal` |  | `fixed` | `candidate` |
 | `game` | `GetVectorFromHeading` |  | `fixed` | `candidate` |
 | `game` | `GetWind` |  | `fixed` | `candidate` |
+| `game` | `GetWindVector` |  | `fixed` | `candidate` |
 | `game` | `IsCheatingEnabled` |  | `fixed` | `candidate` |
 | `game` | `IsDevLuaEnabled` |  | `fixed` | `candidate` |
 | `game` | `IsEditDefsEnabled` |  | `fixed` | `candidate` |
@@ -166,7 +167,6 @@
 | `lights` | `SetModelLightTrackingState` |  | `fixed` | `candidate` |
 | `lights` | `UpdateMapLight` |  | `fixed` | `candidate` |
 | `lights` | `UpdateModelLight` |  | `fixed` | `candidate` |
-| `los` | `GetClosestValidPosition` |  | `fixed` | `candidate` |
 | `los` | `GetPositionLosState` |  | `fixed` | `candidate` |
 | `los` | `GetRadarErrorParams` |  | `fixed` | `candidate` |
 | `los` | `IsPosInAirLos` |  | `fixed` | `candidate` |
@@ -218,11 +218,37 @@
 | `metal_map` | `GetMetalExtraction` |  | `fixed` | `candidate` |
 | `metal_map` | `GetMetalMapSize` |  | `fixed` | `candidate` |
 | `metal_map` | `SetMetalAmount` | x | `fixed` | `candidate` |
+| `move_ctrl` | `GetTag` |  | `fixed` | `candidate` |
 | `move_ctrl` | `GetUnitEstimatedPath` |  | `variable-output-caller-owned` | `review-required` |
 | `move_ctrl` | `GetUnitMoveTypeData` |  | `dynamic-output-caller-owned` | `candidate` |
 | `move_ctrl` | `IsMoveCtrlEnabled` |  | `fixed` | `candidate` |
 | `move_ctrl` | `MoveCtrl` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetCollideStop` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetDrag` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetExtrapolate` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetGravity` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetGroundMoveTypeMaxSpeed` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetGroundOffset` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetHeading` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetLimits` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetLimitsStop` | x | `fixed` | `candidate` |
 | `move_ctrl` | `SetMoveCtrlGravity` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetMoveDef` | x | `variable-input-borrowed-mixed-fixed` | `candidate` |
+| `move_ctrl` | `SetMoveTypeBoolean` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetMoveTypeNumeric` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetNoBlocking` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetPhysics` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetPosition` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetProgressState` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetRelativeVelocity` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetRotation` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetRotationVelocity` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetTag` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetTrackGround` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetTrackLimits` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetTrackSlope` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetVelocity` | x | `fixed` | `candidate` |
+| `move_ctrl` | `SetWindFactor` | x | `fixed` | `candidate` |
 | `path_finder` | `DeletePath` | x | `fixed` | `review-required` |
 | `path_finder` | `FreePathNodeCostsArray` |  | `fixed` | `review-required` |
 | `path_finder` | `GetNextWayPoint` |  | `fixed-option` | `candidate` |
@@ -243,6 +269,7 @@
 | `projectile_control` | `SetProjectileCollision` | x | `fixed` | `candidate` |
 | `projectile_control` | `SetProjectileDamages` | x | `variable-input-borrowed` | `candidate` |
 | `projectile_control` | `SetProjectileGravity` | x | `fixed` | `candidate` |
+| `projectile_control` | `SetProjectileGuidance` | x | `fixed` | `candidate` |
 | `projectile_control` | `SetProjectileIgnoreTrackingError` | x | `fixed` | `candidate` |
 | `projectile_control` | `SetProjectileIsIntercepted` | x | `fixed` | `candidate` |
 | `projectile_control` | `SetProjectileMoveControl` | x | `fixed` | `candidate` |
@@ -252,6 +279,7 @@
 | `projectile_control` | `SetProjectileUseAirLos` | x | `fixed` | `candidate` |
 | `projectile_control` | `SetProjectileVelocity` | x | `fixed` | `candidate` |
 | `projectile_control` | `SpawnProjectile` | x | `variable-input-nested-adapted` | `candidate` |
+| `projectile_control` | `SpawnProjectileZeroBased` | x | `variable-input-nested-adapted` | `candidate` |
 | `projectiles` | `GetAllProjectiles` |  | `variable-output-caller-owned` | `candidate` |
 | `projectiles` | `GetPieceProjectileParams` |  | `dynamic-output-caller-owned` | `candidate` |
 | `projectiles` | `GetProjectileAllyTeamID` |  | `fixed` | `candidate` |
@@ -289,6 +317,7 @@
 | `selection` | `SelectUnit` |  | `fixed` | `candidate` |
 | `selection` | `SelectUnitArray` |  | `variable-input-borrowed` | `candidate` |
 | `selection` | `SetUnitGroup` |  | `fixed` | `candidate` |
+| `sound` | `GetSoundStreamPlayTime` |  | `fixed` | `review-required` |
 | `sound` | `LoadSoundDef` |  | `variable-input-borrowed` | `review-required` |
 | `sound` | `PauseSoundStream` |  | `fixed` | `review-required` |
 | `sound` | `PlaySoundFile` |  | `variable-input-borrowed-mixed-fixed` | `review-required` |
@@ -297,9 +326,16 @@
 | `sound` | `SetSoundEffectParams` |  | `variable-input-nested-adapted` | `review-required` |
 | `sound` | `SetSoundStreamVolume` |  | `fixed` | `review-required` |
 | `sound` | `StopSoundStream` |  | `fixed` | `review-required` |
+| `synced_random` | `NextFloat` | x | `fixed` | `candidate` |
+| `synced_random` | `NextInt` | x | `fixed` | `candidate` |
+| `synced_random` | `NextIntUpTo` | x | `fixed` | `candidate` |
+| `synced_random` | `SetSeed` | x | `fixed` | `candidate` |
+| `system_control` | `AnswerWeaponTargets` |  | `variable-input-borrowed` | `review-required` |
 | `system_control` | `CallAsTeam` |  | `handwritten-reviewed` | `review-required` |
 | `system_control` | `ClearWatchDogTimer` |  | `variable-input-borrowed` | `review-required` |
+| `system_control` | `DropCurrentCallin` |  | `fixed` | `review-required` |
 | `system_control` | `GarbageCollectCtrl` |  | `fixed` | `review-required` |
+| `system_control` | `GetStartScript` |  | `variable-output-caller-owned` | `review-required` |
 | `system_control` | `Ping` |  | `fixed` | `review-required` |
 | `system_control` | `Quit` |  | `fixed` | `review-required` |
 | `system_control` | `Reload` |  | `variable-input-borrowed` | `review-required` |
@@ -347,6 +383,7 @@
 | `terrain` | `GetGroundBlocked` |  | `fixed` | `candidate` |
 | `terrain` | `GetGroundExtremes` |  | `handwritten-reviewed` | `candidate` |
 | `terrain` | `GetGroundHeight` |  | `fixed` | `candidate` |
+| `terrain` | `GetGroundHeights` |  | `variable-io-borrowed-input-caller-owned-output` | `candidate` |
 | `terrain` | `GetGroundInfo` |  | `variable-output-caller-owned` | `candidate` |
 | `terrain` | `GetGroundNormal` |  | `fixed` | `candidate` |
 | `terrain` | `GetGroundOrigHeight` |  | `fixed` | `candidate` |
@@ -389,6 +426,7 @@
 | `tracing` | `TraceRayInDirection` |  | `variable-io-borrowed-input-caller-owned-output` | `review-required` |
 | `tracing` | `TraceRayUnits` |  | `fixed` | `review-required` |
 | `unit_control` | `AddObjectDecal` | x | `fixed` | `candidate` |
+| `unit_control` | `AddUnitCommand` | x | `variable-input-borrowed` | `candidate` |
 | `unit_control` | `AddUnitDamage` | x | `fixed` | `candidate` |
 | `unit_control` | `AddUnitExperience` | x | `fixed` | `candidate` |
 | `unit_control` | `AddUnitImpulse` | x | `fixed` | `candidate` |
@@ -419,6 +457,7 @@
 | `unit_control` | `SetUnitBuildeeRadius` | x | `fixed` | `candidate` |
 | `unit_control` | `SetUnitCloak` | x | `fixed` | `candidate` |
 | `unit_control` | `SetUnitCollisionVolumeData` | x | `fixed` | `candidate` |
+| `unit_control` | `SetUnitCommandTags` | x | `variable-input-borrowed` | `candidate` |
 | `unit_control` | `SetUnitCosts` | x | `fixed` | `candidate` |
 | `unit_control` | `SetUnitCrashing` | x | `fixed` | `candidate` |
 | `unit_control` | `SetUnitDirection` | x | `fixed` | `candidate` |
@@ -467,14 +506,18 @@
 | `unit_control` | `SetUnitUseWeapons` | x | `fixed` | `candidate` |
 | `unit_control` | `SetUnitVelocity` | x | `fixed` | `candidate` |
 | `unit_control` | `SetUnitWeaponDamages` | x | `variable-input-borrowed` | `candidate` |
+| `unit_control` | `SetUnitWeaponDamagesZeroBased` | x | `variable-input-borrowed` | `candidate` |
 | `unit_control` | `SetUnitWeaponState` | x | `variable-input-borrowed` | `candidate` |
+| `unit_control` | `SetUnitWeaponStateZeroBased` | x | `variable-input-borrowed` | `candidate` |
 | `unit_control` | `TransferUnit` | x | `fixed` | `candidate` |
 | `unit_control` | `UnitAttach` | x | `fixed` | `candidate` |
 | `unit_control` | `UnitDetach` | x | `fixed` | `candidate` |
 | `unit_control` | `UnitDetachFromAir` | x | `fixed` | `candidate` |
 | `unit_control` | `UnitFinishCommand` | x | `fixed` | `candidate` |
 | `unit_control` | `UnitWeaponFire` | x | `fixed` | `candidate` |
+| `unit_control` | `UnitWeaponFireZeroBased` | x | `fixed` | `candidate` |
 | `unit_control` | `UnitWeaponHoldFire` | x | `fixed` | `candidate` |
+| `unit_control` | `UnitWeaponHoldFireZeroBased` | x | `fixed` | `candidate` |
 | `unit_control` | `UseUnitResource` | x | `variable-input-borrowed` | `candidate` |
 | `unit_defs` | `GetUnitDefByID` |  | `dynamic-output-caller-owned` | `candidate` |
 | `unit_defs` | `GetUnitDefClassify` |  | `fixed` | `candidate` |
@@ -494,7 +537,10 @@
 | `unit_defs` | `GetUnitDefParamString` |  | `variable-io-borrowed-input-caller-owned-output` | `candidate` |
 | `unit_defs` | `GetUnitDefParamType` |  | `variable-input-borrowed` | `candidate` |
 | `unit_defs` | `GetUnitDefSpeed` |  | `fixed` | `candidate` |
+| `unit_defs` | `GetUnitDefWeaponMounts` |  | `variable-output-caller-owned` | `candidate` |
+| `unit_defs` | `PreloadUnitDefCollisionMesh` |  | `fixed` | `candidate` |
 | `unit_defs` | `ValidUnitDefID` |  | `fixed` | `candidate` |
+| `unit_script` | `CallUnitScript` | x | `variable-io-borrowed-input-caller-owned-output` | `candidate` |
 | `units_commands` | `FindUnitCmdDesc` |  | `fixed` | `candidate` |
 | `units_commands` | `GetCommandParams` |  | `variable-input-nested-adapted` | `candidate` |
 | `units_commands` | `GetCommandQueue` |  | `dynamic-output-caller-owned` | `candidate` |
@@ -508,9 +554,7 @@
 | `units_commands` | `GetUnitCommandCount` |  | `fixed` | `candidate` |
 | `units_commands` | `GetUnitCommands` |  | `handwritten-reviewed` | `candidate` |
 | `units_commands` | `GetUnitCurrentCommand` |  | `dynamic-output-caller-owned` | `candidate` |
-| `units_commands` | `GiveOrder` | x | `handwritten-reviewed` | `candidate` |
-| `units_commands` | `GiveOrderArrayToUnitMap` | x | `variable-input-nested-adapted` | `candidate` |
-| `units_commands` | `GiveOrderToUnitMap` | x | `handwritten-reviewed` | `candidate` |
+| `units_commands` | `GetUnitNextCommandTag` |  | `fixed` | `candidate` |
 | `units_info` | `GetUnitAllyTeam` |  | `fixed` | `candidate` |
 | `units_info` | `GetUnitArmored` |  | `fixed` | `candidate` |
 | `units_info` | `GetUnitBasePosition` |  | `fixed` | `candidate` |
@@ -647,6 +691,7 @@
 | `unsynced_ctrl` | `SetClipboard` |  | `variable-input-borrowed` | `review-required` |
 | `unsynced_ctrl` | `SetCustomCommandDrawData` |  | `variable-input-nested-adapted` | `review-required` |
 | `unsynced_ctrl` | `SetCustomPaletteColor` |  | `fixed` | `review-required` |
+| `unsynced_ctrl` | `SetDefaultInterfaceVisible` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetDollyCameraCurve` |  | `variable-input-adapted` | `review-required` |
 | `unsynced_ctrl` | `SetDollyCameraLookCurve` |  | `variable-input-adapted` | `review-required` |
 | `unsynced_ctrl` | `SetDollyCameraLookPosition` |  | `fixed` | `review-required` |
@@ -664,6 +709,7 @@
 | `unsynced_ctrl` | `SetFeatureAlwaysUpdateMatrix` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetFeatureEngineDrawMask` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetFeatureFade` |  | `fixed` | `review-required` |
+| `unsynced_ctrl` | `SetFeatureLuaDraw` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetFeatureNoDraw` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetFeaturePaletteIndex` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetLastMessagePosition` |  | `fixed` | `review-required` |
@@ -674,6 +720,7 @@
 | `unsynced_ctrl` | `SetMiniMapRotation` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetMouseCursor` |  | `variable-input-borrowed` | `review-required` |
 | `unsynced_ctrl` | `SetNanoProjectileParams` |  | `fixed` | `review-required` |
+| `unsynced_ctrl` | `SetProjectileLuaDraw` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetShockFrontFactors` |  | `fixed-option` | `review-required` |
 | `unsynced_ctrl` | `SetSkyBoxTexture` |  | `variable-input-borrowed` | `review-required` |
 | `unsynced_ctrl` | `SetSunDirection` |  | `fixed` | `review-required` |
@@ -685,6 +732,7 @@
 | `unsynced_ctrl` | `SetUnitIcon` |  | `variable-input-borrowed` | `review-required` |
 | `unsynced_ctrl` | `SetUnitIconDraw` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetUnitLeaveTracks` |  | `fixed` | `review-required` |
+| `unsynced_ctrl` | `SetUnitLuaDraw` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetUnitNoDraw` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetUnitNoGroup` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetUnitNoMinimap` |  | `fixed` | `review-required` |
@@ -699,7 +747,14 @@
 | `unsynced_ctrl` | `SetWindowGeometry` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetWindowMaximized` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `SetWindowMinimized` |  | `fixed` | `review-required` |
+| `unsynced_ctrl` | `ShowLoadProgress` |  | `variable-input-borrowed` | `review-required` |
+| `unsynced_ctrl` | `StopTrackingUnits` |  | `fixed` | `review-required` |
+| `unsynced_ctrl` | `TrackUnits` |  | `variable-input-borrowed` | `review-required` |
 | `unsynced_ctrl` | `WarpMouse` |  | `fixed` | `review-required` |
+| `unsynced_random` | `NextFloat` |  | `fixed` | `candidate` |
+| `unsynced_random` | `NextInt` |  | `fixed` | `candidate` |
+| `unsynced_random` | `NextIntUpTo` |  | `fixed` | `candidate` |
+| `unsynced_random` | `SetSeed` |  | `fixed` | `candidate` |
 | `unsynced_read` | `GetPieceProjectileName` |  | `variable-output-caller-owned` | `review-required` |
 | `unsynced_read` | `GetTeamDamageStats` |  | `fixed` | `review-required` |
 | `utils` | `ClosestBuildPos` |  | `fixed` | `candidate` |
@@ -721,6 +776,7 @@
 | `vfs` | `IsDirectory` |  | `variable-input-borrowed` | `review-required` |
 | `vfs` | `ListDir` |  | `dynamic-output-caller-owned` | `review-required` |
 | `vfs` | `LoadFile` |  | `variable-io-borrowed-input-caller-owned-output` | `review-required` |
+| `vfs` | `LoadFileRange` |  | `variable-io-borrowed-input-caller-owned-output` | `review-required` |
 | `vfs` | `PackF32` |  | `variable-io-borrowed-input-caller-owned-output` | `review-required` |
 | `vfs` | `PackS16` |  | `variable-io-borrowed-input-caller-owned-output` | `review-required` |
 | `vfs` | `PackS32` |  | `variable-io-borrowed-input-caller-owned-output` | `review-required` |
@@ -749,5 +805,6 @@
 | `weapon_defs` | `GetWeaponDefID` |  | `variable-input-borrowed` | `candidate` |
 | `weapon_defs` | `GetWeaponDefIDs` |  | `variable-output-caller-owned` | `candidate` |
 | `weapon_defs` | `GetWeaponDefName` |  | `variable-output-caller-owned` | `candidate` |
+| `weapon_defs` | `GetWeaponDefProjectileParams` |  | `fixed` | `candidate` |
 | `weapon_defs` | `GetWeaponDefRange` |  | `fixed` | `candidate` |
 | `weapon_defs` | `ValidWeaponDefID` |  | `fixed` | `candidate` |

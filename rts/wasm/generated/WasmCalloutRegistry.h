@@ -1489,6 +1489,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"object_rendering", "SetMaterialHandle", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetMaterialLastLOD", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetPieceList", 26u, false, false, LoweringStatus::automatic},
+	{"loading", "DrawBootScreen", 90u, false, false, LoweringStatus::automatic},
 	{"loading", "GetLoadStage", 90u, false, false, LoweringStatus::automatic},
 	{"loading", "GetLoadState", 90u, false, false, LoweringStatus::automatic},
 	{"loading", "RequestWorldDraw", 90u, false, false, LoweringStatus::automatic},

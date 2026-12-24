@@ -53,6 +53,7 @@
 #include "Rendering/CommandDrawer.h"
 #include "Rendering/LineDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
+#include "Rendering/BootScreen.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/DebugDrawerAI.h"
 #include "Rendering/HUDDrawer.h"
@@ -346,6 +347,7 @@ CGame::~CGame()
 {
 	// Quit while loading: the Intro's screen goes before the rendering it draws with.
 	loadingScreen.reset();
+	BootScreen::EndDraw();
 	loading::SetPhase(loading::Phase::Started);
 	recoil::return_freed_at_once(false);
 
@@ -632,6 +634,7 @@ void CGame::ReleaseLoadingScreen()
 	if (loadingScreen == nullptr)
 		return;
 	loadingScreen.reset();
+	BootScreen::EndDraw();
 	CLoadScreen::SuspendGameInput(false);
 }
 

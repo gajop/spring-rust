@@ -47045,10 +47045,37 @@ pub(crate) mod object_rendering {
     }
 }
 pub(crate) mod loading {
-    use crate::types::loading::{GetLoadStageValue, GetLoadStateValue};
+    use crate::types::loading::{
+        DrawBootScreenValue, GetLoadStageValue, GetLoadStateValue,
+    };
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
     use super::check_error;
+    pub(crate) fn draw_boot_screen(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<DrawBootScreenValue> {
+        let native_unused = 0 as _;
+        let query = sys::DrawBootScreenQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DrawBootScreen
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::DrawBootScreenResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(DrawBootScreenValue {
+            drawn: (result.drawn) as _,
+            seconds: (result.seconds) as _,
+        })
+    }
     pub(crate) fn get_load_stage(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::LoadingApi>,
