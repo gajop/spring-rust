@@ -1,5 +1,7 @@
 #include "3DModelPiece.hpp"
 
+#include <algorithm>
+
 #include "3DModelVAO.hpp"
 #include "Sim/Projectiles/ProjectileHandler.h"
 #include "Game/GlobalUnsynced.h"
@@ -60,20 +62,20 @@ void S3DModelPiece::DrawStaticLegacyRec() const
 float3 S3DModelPiece::GetEmitPos() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	switch (vertices.size()) {
+	switch (numVertices) {
 		case 0:
 		case 1: { return ZeroVector; } break;
-		default: { return GetVertexPos(0); } break;
+		default: { return firstVertices[0]; } break;
 	}
 }
 
 float3 S3DModelPiece::GetEmitDir() const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	switch (vertices.size()) {
+	switch (numVertices) {
 		case 0: { return FwdVector; } break;
-		case 1: { return GetVertexPos(0); } break;
-		default: { return (GetVertexPos(1) - GetVertexPos(0)); } break;
+		case 1: { return firstVertices[0]; } break;
+		default: { return (firstVertices[1] - firstVertices[0]); } break;
 	}
 }
 
@@ -255,8 +257,21 @@ void S3DModelPiece::DrawShatterElements(uint32_t vboIndxStart, uint32_t vboIndxC
 	S3DModelVAO::GetInstance().DrawElements(prim, vboIndxStart, vboIndxCount);
 }
 
-void S3DModelPiece::ReleaseShatterIndices()
+void S3DModelPiece::SealGeometry()
 {
-	RECOIL_DETAILED_TRACY_ZONE;
-	shatterIndices.clear();
+	numVertices = static_cast<uint32_t>(vertices.size());
+	numIndices = static_cast<uint32_t>(indices.size());
+	for (size_t i = 0; i < std::min(vertices.size(), firstVertices.size()); ++i)
+		firstVertices[i] = vertices[i].pos;
+}
+
+void S3DModelPiece::ReleaseVertices()
+{
+	std::vector<SVertexData>().swap(vertices);
+}
+
+void S3DModelPiece::ReleaseIndices()
+{
+	std::vector<uint32_t>().swap(indices);
+	std::vector<uint32_t>().swap(shatterIndices);
 }

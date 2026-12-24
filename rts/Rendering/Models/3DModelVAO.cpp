@@ -177,8 +177,11 @@ void S3DModelVAO::ProcessVertices(const S3DModel* model, int lodSkip)
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		auto* modelPiece = model->pieceObjects[i];
 		modelPiece->vertIndex = static_cast<uint32_t>(vertEnd);
-		if (skipped[i])
-			continue; // a level left out: no vertices on the GPU, and no indices (below)
+		if (skipped[i]) {
+			// a level left out: no vertices on the GPU, and no indices (below)
+			modelPiece->ReleaseVertices();
+			continue;
+		}
 		const size_t count = modelPiece->GetVerticesVec().size();
 		if (count == 0)
 			continue;
@@ -320,7 +323,7 @@ static void GrowModelVBO(VBO& vbo, size_t usedBytes, size_t sparseBytes, bool& r
 
 // After a model's indices are in the GPU buffer, nothing reads their CPU copy (offset to the
 // model's place in the buffer): it is dropped, so main memory does not hold every model's indices
-// twice. Vertices have no such copy: the pieces' own go up.
+// twice. Vertices have no such copy: the pieces' own go up, and are released there.
 template<typename T>
 static void DropUploaded(std::vector<T>& data, size_t keepCapacity)
 {
@@ -344,6 +347,7 @@ void S3DModelVAO::UploadVBOs()
 		for (const auto& [piece, at]: vertPending) {
 			const auto& verts = piece->GetVerticesVec();
 			vertVBO.SetBufferSubData(at * sizeof(SVertexData), verts.size() * sizeof(SVertexData), verts.data());
+			piece->ReleaseVertices();
 		}
 		vertVBO.Unbind();
 		vertPending.clear();

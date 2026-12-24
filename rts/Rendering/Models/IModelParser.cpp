@@ -567,12 +567,24 @@ void CModelLoader::PostProcessGeometry(S3DModel* model, const GeometrySettings& 
 		p->PostProcessGeometry(static_cast<uint32_t>(i));
 		if (settings.shatterPieces)
 			p->CreateShatterPieces();
+		p->SealGeometry();
 	}
+
+	// warn about models with bad normals (they break lighting)
+	// skip for 3DO's since those have auto-calculated normals
+	if (model->type != MODELTYPE_3DO)
+		CheckPieceNormals(model, model->GetRootPiece());
+
 	{
 		auto lock = CModelsLock::GetScopedLock(); // working with S3DModelVAO needs locking
 		auto& inst = S3DModelVAO::GetInstance();
 		inst.ProcessVertices(model, settings.lodSkip);
 		inst.ProcessIndicies(model, settings.lodSkip);
+		// The indices are in the upload queue and the vertices follow them out of main memory when
+		// they go up (UploadVBOs): a match reads neither again, and together they are the largest
+		// thing it would hold.
+		for (auto* p: model->pieceObjects)
+			p->ReleaseIndices();
 		model->loadStatus = S3DModel::LoadStatus::LOADED;
 	}
 	cv.notify_all();
@@ -602,15 +614,6 @@ void CModelLoader::Upload(S3DModel* model) const {
 		}
 	}
 
-	for (auto* p : model->pieceObjects) {
-		p->ReleaseShatterIndices();
-	}
-
-	// warn about models with bad normals (they break lighting)
-	// skip for 3DO's since those have auto-calculated normals
-	if (model->type != MODELTYPE_3DO)
-		CheckPieceNormals(model, model->GetRootPiece());
-
 	model->uploaded = true;
 	model->uploadFrame = (gs != nullptr) ? SimRenderBridge::RenderGameFrame() : -1;
 }
@@ -632,7 +635,7 @@ void CModelLoader::LogModels() const
 			size_t n = 0;
 			for (const auto* piece: model.pieceObjects)
 				if (piece->HasGeometryData() && piece->indxCount > 0)
-					n += piece->GetVerticesVec().size();
+					n += piece->GetNumVertices();
 			rows.push_back({&model, n});
 			verts += n;
 			indxs += model.indxCount;

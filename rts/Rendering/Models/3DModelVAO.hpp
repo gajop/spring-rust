@@ -143,7 +143,7 @@ private:
 	// vertices placed in the GPU buffer: those of the pieces in vertPending go up next, from the
 	// pieces themselves, at the given places
 	size_t vertEnd = 0;
-	std::vector<std::pair<const S3DModelPiece*, size_t>> vertPending;
+	std::vector<std::pair<S3DModelPiece*, size_t>> vertPending;
 	// indices in the GPU buffer; those of models processed since the last upload are in indxData
 	// and go up after them
 	size_t indxBase = 0;

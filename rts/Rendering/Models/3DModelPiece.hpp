@@ -28,6 +28,9 @@ struct S3DModelPiece {
 		vertices.clear();
 		indices.clear();
 		shatterIndices.clear();
+		numVertices = 0;
+		numIndices = 0;
+		firstVertices = {};
 
 		parent = nullptr;
 		colvol = {};
@@ -80,12 +83,20 @@ public:
 	const CollisionVolume* GetCollisionVolume() const { return &colvol; }
 	      CollisionVolume* GetCollisionVolume()       { return &colvol; }
 
-	bool HasGeometryData() const { return indices.size() >= 3; }
+	bool HasGeometryData() const { return numIndices >= 3 || indices.size() >= 3; }
 	void SetParentModel(S3DModel* model_) { model = model_; }
 	const S3DModel* GetParentModel() const { return model; }
 
-	void ReleaseShatterIndices();
+	// The geometry is final: notes what is asked of a piece after its vertices and indices are gone.
+	// Called by the loading thread before the model is published as loaded.
+	void SealGeometry();
+	// Give the memory back once the data is in the model buffers (indices: in their upload queue).
+	void ReleaseVertices();
+	void ReleaseIndices();
 
+	uint32_t GetNumVertices() const { return numVertices; }
+
+	// empty once the model is on the GPU
 	const std::vector<SVertexData>& GetVerticesVec() const { return vertices; }
 	const std::vector<uint32_t>& GetIndicesVec() const { return indices; }
 	const std::vector<uint32_t>& GetShatterIndicesVec() const { return shatterIndices; }
@@ -127,6 +138,11 @@ protected:
 	std::vector<SVertexData> vertices;
 	std::vector<uint32_t> indices;
 	std::vector<uint32_t> shatterIndices;
+
+	// as SealGeometry found them
+	uint32_t numVertices = 0;
+	uint32_t numIndices = 0;
+	std::array<float3, 2> firstVertices = {};
 
 	S3DModel* model;
 public:
