@@ -906,8 +906,13 @@ bool CArchiveScanner::CheckCachedData(const std::string& fullName, uint32_t& mod
 		// e.g. after redownload
 		ai.updated = true;
 
-		if (doChecksum && !ai.hashed) {
-			isDirty |= (ai.hashed = GetArchiveChecksum(fullName, ai));
+		// a directory's modification time does not change with the files
+		// inside it, so each file is looked at again; only those with a
+		// new time or size are hashed again
+		if (doChecksum && (!ai.hashed || FileSystem::DirExists(fullName))) {
+			const sha512::raw_digest cached = ai.checksum;
+			ai.hashed = GetArchiveChecksum(fullName, ai);
+			isDirty |= (ai.checksum != cached);
 		}
 		assert(!doChecksum || ai.checksum != sha512::NULL_RAW_DIGEST);
 
