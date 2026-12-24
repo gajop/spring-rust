@@ -545,6 +545,11 @@ void CPreGame::UpdateClientNet()
 				return;
 			} break;
 
+			case NETMSG_START_WAIT:
+			case NETMSG_LOAD_STATUS: {
+				// of players already loading; the server says it again every second
+			} break;
+
 			default: {
 				LOG_L(L_WARNING, "[PreGame::%s] unknown packet type (header: %i)", __func__, inbuf[0]);
 			} break;

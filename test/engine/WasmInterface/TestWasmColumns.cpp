@@ -1283,6 +1283,53 @@ TEST_CASE("units-changed answers a drawing module on the render thread without t
 	CHECK(gChangedReads == 0);
 }
 
+TEST_CASE("Answering weapon targets while drawing leaves the simulation's search alone", "[wasm]")
+{
+	// the gate lets a module that draws call it: no trap
+	CHECK(recoil::wasm::core::CanImportOnRenderThread("spring:system-control", "answer-weapon-targets"));
+
+	// The simulation asks its rules about targets, as AllowWeaponTargets does, while the drawing
+	// thread answers the same number of targets the other way round.
+	constexpr std::size_t targets = 64;
+	constexpr int rounds = 2000;
+	std::atomic<bool> searching{false};
+	std::atomic<bool> stop{false};
+	std::atomic<int> drawAnswers{0};
+	std::atomic<int> drawCalls{0};
+	std::thread drawing([&] {
+		const std::vector<std::uint8_t> refuse(targets, 0);
+		const std::vector<float> wrong(targets, -1.0f);
+		while (!stop.load()) {
+			if (!searching.load())
+				continue;
+			drawAnswers += weapon_targets::Give(refuse.data(), targets, wrong.data(), targets);
+			++drawCalls;
+		}
+	});
+	int kept = 0;
+	const std::vector<std::uint8_t> allow(targets, 1);
+	const std::vector<float> right(targets, 2.0f);
+	for (int round = 0; round < rounds; ++round) {
+		std::vector<std::uint8_t> allowed(targets, 1);
+		std::vector<float> priorities(targets, 1.0f);
+		weapon_targets::Answer answer = {.allowed = allowed.data(), .priorities = priorities.data(), .count = targets};
+		const weapon_targets::Scope scope(&answer);
+		searching.store(true);
+		// a whole draw-side call falls inside this search
+		for (const int before = drawCalls.load(); drawCalls.load() < before + 2;)
+			std::this_thread::yield();
+		const bool untouched = !answer.answered && allowed == allow && priorities == std::vector<float>(targets, 1.0f);
+		const bool taken = weapon_targets::Give(allow.data(), targets, right.data(), targets);
+		kept += untouched && taken && answer.answered && allowed == allow && priorities == right;
+	}
+	stop.store(true);
+	drawing.join();
+	CHECK(kept == rounds);
+	CHECK(drawAnswers.load() == 0);
+	// and outside the callin it answers nothing on the simulation's thread either
+	CHECK(!weapon_targets::Give(allow.data(), targets, right.data(), targets));
+}
+
 TEST_CASE("Every import of the menu environment but the world reads may be called while the simulation runs beside drawing", "[wasm]")
 {
 	// A menu in front of a game with SimRenderOverlap=1 draws and takes input beside the simulation:
@@ -1343,51 +1390,4 @@ TEST_CASE("Drawing may ask where loading stands beside the simulation", "[wasm][
 		CHECK(CanImportOnRenderThread(import.module, import.name));
 	}
 	CHECK(count >= 5);
-}
-
-TEST_CASE("Answering weapon targets while drawing leaves the simulation's search alone", "[wasm]")
-{
-	// the gate lets a module that draws call it: no trap
-	CHECK(recoil::wasm::core::CanImportOnRenderThread("spring:system-control", "answer-weapon-targets"));
-
-	// The simulation asks its rules about targets, as AllowWeaponTargets does, while the drawing
-	// thread answers the same number of targets the other way round.
-	constexpr std::size_t targets = 64;
-	constexpr int rounds = 2000;
-	std::atomic<bool> searching{false};
-	std::atomic<bool> stop{false};
-	std::atomic<int> drawAnswers{0};
-	std::atomic<int> drawCalls{0};
-	std::thread drawing([&] {
-		const std::vector<std::uint8_t> refuse(targets, 0);
-		const std::vector<float> wrong(targets, -1.0f);
-		while (!stop.load()) {
-			if (!searching.load())
-				continue;
-			drawAnswers += weapon_targets::Give(refuse.data(), targets, wrong.data(), targets);
-			++drawCalls;
-		}
-	});
-	int kept = 0;
-	const std::vector<std::uint8_t> allow(targets, 1);
-	const std::vector<float> right(targets, 2.0f);
-	for (int round = 0; round < rounds; ++round) {
-		std::vector<std::uint8_t> allowed(targets, 1);
-		std::vector<float> priorities(targets, 1.0f);
-		weapon_targets::Answer answer = {.allowed = allowed.data(), .priorities = priorities.data(), .count = targets};
-		const weapon_targets::Scope scope(&answer);
-		searching.store(true);
-		// a whole draw-side call falls inside this search
-		for (const int before = drawCalls.load(); drawCalls.load() < before + 2;)
-			std::this_thread::yield();
-		const bool untouched = !answer.answered && allowed == allow && priorities == std::vector<float>(targets, 1.0f);
-		const bool taken = weapon_targets::Give(allow.data(), targets, right.data(), targets);
-		kept += untouched && taken && answer.answered && allowed == allow && priorities == right;
-	}
-	stop.store(true);
-	drawing.join();
-	CHECK(kept == rounds);
-	CHECK(drawAnswers.load() == 0);
-	// and outside the callin it answers nothing on the simulation's thread either
-	CHECK(!weapon_targets::Give(allow.data(), targets, right.data(), targets));
 }

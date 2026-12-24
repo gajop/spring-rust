@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "BaseNetProtocol.h" // not used in here, but in all files including this one
+#include "System/Misc/SpringTime.h"
 #include "System/SimRenderTiming.h"
 #include "System/Threading/SpringThreading.h"
 
@@ -101,6 +102,10 @@ public:
 	 */
 	void UpdateLoop();
 
+	/// Tells the server where this client's loading stands (LoadReport.h), at most twice a second:
+	/// from UpdateLoop while the world is built, then from the game's loading frames.
+	void ReportLoading();
+
 	/// Must be called to send / receive packets
 	void Update();
 
@@ -119,6 +124,7 @@ public:
 
 private:
 	std::atomic<bool> keepUpdating;
+	spring_time lastLoadReport = spring_notime;
 
 	std::unique_lock<spring::spinlock> LockOverlappingServerConnection() const;
 	mutable spring::spinlock serverConnMutex;

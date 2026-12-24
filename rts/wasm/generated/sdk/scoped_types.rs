@@ -18541,11 +18541,25 @@ pub mod loading {
     use alloc::string::String;
     #[repr(i32)]
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum LoadPlayerConnection {
+        LoadPlayerConnected = 1,
+        LoadPlayerLost = 2,
+        LoadPlayerNeverConnected = 0,
+    }
+    #[repr(i32)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum LoadingPhase {
         LoadingPhasePreparing = 1,
         LoadingPhaseStarted = 3,
         LoadingPhaseWaiting = 2,
         LoadingPhaseWorld = 0,
+    }
+    #[repr(i32)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum StartWaitVote {
+        StartWaitVoteCancel = 2,
+        StartWaitVoteNone = 0,
+        StartWaitVoteStart = 1,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct DrawBootScreenQuery {
@@ -18555,6 +18569,24 @@ pub mod loading {
     pub struct DrawBootScreenResult {
         pub drawn: bool,
         pub seconds: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadPlayerQuery {
+        pub player_id: i32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetLoadPlayerResult {
+        pub known: bool,
+        pub connection: u32,
+        pub connections: u32,
+        pub phase: u32,
+        pub done: u32,
+        pub total: u32,
+        pub heard_ms: u32,
+        pub alive_ms: u32,
+        pub changed_ms: u32,
+        pub vote: u32,
+        pub step: String,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetLoadStageQuery {
@@ -18578,6 +18610,21 @@ pub mod loading {
         pub elapsed_micros: u64,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetStartWaitQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetStartWaitResult {
+        pub known: bool,
+        pub players: u32,
+        pub ready: u32,
+        pub votes_start: u32,
+        pub votes_cancel: u32,
+        pub needed: u32,
+        pub can_start: bool,
+        pub left_ms: i64,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct RequestWorldDrawQuery {
         pub unused: u8,
     }
@@ -18591,6 +18638,18 @@ pub mod loading {
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetLoadStageResult {}
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct ShowWorldQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct ShowWorldResult {}
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct VoteStartQuery {
+        pub vote: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct VoteStartResult {}
     pub use super::shared::{
         AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,
         Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
@@ -18610,6 +18669,20 @@ pub mod loading {
         pub drawn: bool,
         pub seconds: f32,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetLoadPlayerValue {
+        pub known: bool,
+        pub connection: u32,
+        pub connections: u32,
+        pub phase: u32,
+        pub done: u32,
+        pub total: u32,
+        pub heard_ms: u32,
+        pub alive_ms: u32,
+        pub changed_ms: u32,
+        pub vote: u32,
+        pub step: String,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetLoadStageValue {
         pub known: bool,
@@ -18622,5 +18695,16 @@ pub mod loading {
         pub world_done: u32,
         pub world_total: u32,
         pub elapsed_micros: u64,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetStartWaitValue {
+        pub known: bool,
+        pub players: u32,
+        pub ready: u32,
+        pub votes_start: u32,
+        pub votes_cancel: u32,
+        pub needed: u32,
+        pub can_start: bool,
+        pub left_ms: i64,
     }
 }

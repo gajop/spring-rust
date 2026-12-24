@@ -651,6 +651,26 @@ endif()
 	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 
 ################################################################################
+### Where a player's loading stands, for those who wait for it
+	set(test_name LoadReport)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Net/testLoadReport.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/LoadingState.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Misc/SpringTime.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
+### When a match starts without players who have not loaded
+	set(test_name StartVote)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Net/testStartVote.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
 ### Draw clock
 	set(test_name SimRenderClock)
 	set(test_src

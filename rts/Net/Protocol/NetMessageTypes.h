@@ -96,6 +96,11 @@ enum NETMSG {
 
 	NETMSG_PING = 78, // uint8_t playerNum, uint8_t pingTag, float localTime
 
+	NETMSG_LOAD_REPORT = 79, // /* uint8_t messageSize */, uint8_t playerNum, uint8_t phase, uint32_t done, uint32_t total, uint32_t beat, std::string step # a client to the server while its game loads (LoadReport.h) #
+	NETMSG_LOAD_STATUS = 80, // /* uint8_t messageSize */, uint8_t playerNum, uint8_t connection, uint8_t connections, uint32_t heardMs, uint32_t aliveMs, uint32_t changedMs, uint8_t phase, uint32_t done, uint32_t total, std::string step, uint8_t vote # the server to every client until the match starts; not recorded #
+	NETMSG_START_VOTE = 81, // uint8_t playerNum, uint8_t vote (StartVote.h) # a loaded client to the server before the match starts #
+	NETMSG_START_WAIT = 82, // uint8_t players, uint8_t ready, uint8_t votesStart, uint8_t votesCancel, uint8_t needed, uint8_t canStart, uint32_t leftMs # the server to every client, with NETMSG_LOAD_STATUS #
+
 	NETMSG_LAST //max types of netmessages, internal only
 };
 

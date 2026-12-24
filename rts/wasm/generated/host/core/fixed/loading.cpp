@@ -133,6 +133,61 @@ wasm_trap_t* Core_loading_get_load_state(void* environment, wasmtime_caller_t* c
     return nullptr;
 }
 
+wasm_trap_t* Core_loading_get_start_wait(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->loading == nullptr ||
+        state->native->loading->GetStartWait == nullptr)
+        return Trap("GetStartWait generated Core binding is unavailable");
+    if (2 != 0 && (slots == nullptr || slotCount != 2))
+        return Trap("GetStartWait generated Core ABI signature mismatch");
+    if (2 == 0 && slotCount != 0)
+        return Trap("GetStartWait generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetStartWait");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
+    if (!state->memory.Contains(output, 40u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    GetStartWaitQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    GetStartWaitResult result{};
+    state->native->loading->GetStartWait(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) {
+        slots[0].i32 = errorCode;
+        return nullptr;
+    }
+    std::array<std::uint8_t, 40> wire{};
+    WireWriter writer(wire);
+    if (!writer.Bool(result.known)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.players)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.ready)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.votesStart)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.votesCancel)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.needed)) return Trap("generated Core wire overflow");
+    if (!writer.Bool(result.canStart)) return Trap("generated Core wire overflow");
+    if (!writer.I64(result.leftMs)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(8u))
+        return Trap("generated Core wire layout mismatch for GetStartWait");
+    if (!state->memory.Write(output, wire.data(), wire.size()))
+        return Trap("generated Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* Core_loading_request_world_draw(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -156,6 +211,62 @@ wasm_trap_t* Core_loading_request_world_draw(void* environment, wasmtime_caller_
     query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
     RequestWorldDrawResult result{};
     state->native->loading->RequestWorldDraw(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i32 = errorCode;
+    return nullptr;
+}
+
+wasm_trap_t* Core_loading_show_world(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->loading == nullptr ||
+        state->native->loading->ShowWorld == nullptr)
+        return Trap("ShowWorld generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("ShowWorld generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("ShowWorld generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("ShowWorld");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    ShowWorldQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    ShowWorldResult result{};
+    state->native->loading->ShowWorld(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i32 = errorCode;
+    return nullptr;
+}
+
+wasm_trap_t* Core_loading_vote_start(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->loading == nullptr ||
+        state->native->loading->VoteStart == nullptr)
+        return Trap("VoteStart generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("VoteStart generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("VoteStart generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("VoteStart");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    VoteStartQuery query{};
+    query.vote = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.vote)>>>(slots[0].i32);
+    VoteStartResult result{};
+    state->native->loading->VoteStart(&query, &result);
     const std::int32_t errorCode = NativeErrorCode(result.error);
     slots[0].i32 = errorCode;
     return nullptr;
@@ -185,16 +296,37 @@ bool RegisterGeneratedImports_loading(wasmtime_linker_t* linker, HostState* stat
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:loading", "get-start-wait",
+                MakeFuncType(params, 2, results, 1), Core_loading_get_start_wait, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGenerated(linker, "spring:loading", "request-world-draw",
                 MakeFuncType(params, 1, results, 1), Core_loading_request_world_draw, state, error))
             return false;
     }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:loading", "show-world",
+                MakeFuncType(params, 1, results, 1), Core_loading_show_world, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:loading", "vote-start",
+                MakeFuncType(params, 1, results, 1), Core_loading_vote_start, state, error))
+            return false;
+    }
 
     return true;
 }
 
-static_assert(3 >= 0, "generated Core Wasm callback count");
+static_assert(6 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

@@ -2,6 +2,7 @@
 
 #include "GameParticipant.h"
 
+#include "Game/LoadingState.h"
 #include "Net/Protocol/BaseNetProtocol.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/Log/ILog.h"
@@ -36,6 +37,22 @@ void GameParticipant::Connected(std::shared_ptr<netcode::CConnection> _link, boo
 	isLocal = local;
 	myState = CONNECTED;
 	lastFrameResponse = 0;
+	loading.Connected(spring_gettime());
+	connections += (connections < 255);
+	startVote = StartVote::None;
+}
+
+PlayerLoadStatus GameParticipant::LoadStatus(spring_time now) const
+{
+	PlayerLoadStatus status = loading.Status(now);
+	status.connection = (myState == UNCONNECTED) ? PlayerLoadStatus::Never :
+		(myState == CONNECTED || myState == INGAME) ? PlayerLoadStatus::Connected : PlayerLoadStatus::Lost;
+	status.connections = connections;
+	// The client's last report may be from before it was done.
+	if (myState == INGAME)
+		status.report.phase = static_cast<std::uint8_t>(loading::Phase::Started);
+	status.vote = static_cast<std::uint8_t>(startVote);
+	return status;
 }
 
 void GameParticipant::Kill(const std::string& reason, const bool flush)

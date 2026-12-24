@@ -11,6 +11,8 @@
 
 #include "Game/GameVersion.h"
 #include "NetMessageTypes.h"
+#include "Net/LoadReport.h"
+#include "Net/StartVote.h"
 
 #if (!defined(DEDICATED) && !defined(UNITSYNC) && !defined(BUILDING_AI) && !defined(UNIT_TEST))
 #define CLIENT_NETLOG(p, l, m) clientNet->Send(CBaseNetProtocol::Get().SendLogMsg((p), (l), (m)))
@@ -82,6 +84,11 @@ public:
 	PacketType SendLuaMsg(uint8_t playerNum, uint16_t script, uint8_t mode, const std::vector<uint8_t>& rawData);
 	PacketType SendCurrentFrameProgress(int32_t frameNum);
 	PacketType SendPing(uint8_t playerNum, uint8_t pingTag, float localTime);
+	/// `beat` counts the loading's signs of life
+	PacketType SendLoadReport(uint8_t playerNum, const LoadReport& report, uint32_t beat);
+	PacketType SendLoadStatus(uint8_t playerNum, const PlayerLoadStatus& status);
+	PacketType SendStartVote(uint8_t playerNum, StartVote vote);
+	PacketType SendStartWait(const StartWait& wait);
 
 	PacketType SendPlayerStat(uint8_t playerNum, const PlayerStatistics& currentStats);
 	PacketType SendTeamStat(uint8_t teamNum, const TeamStatistics& currentStats);

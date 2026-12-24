@@ -11258,6 +11258,27 @@
     },
     {
       "module": "loading",
+      "function": "GetLoadPlayer",
+      "import_module": "spring:loading",
+      "import_name": "get-load-player",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
       "function": "GetLoadStage",
       "import_module": "spring:loading",
       "import_name": "get-load-stage",
@@ -11295,6 +11316,32 @@
       "result_strategy": {
         "fixed-output-buffer": {
           "bytes": 24,
+          "alignment": 8
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "GetStartWait",
+      "import_module": "spring:loading",
+      "import_name": "get-start-wait",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 40,
           "alignment": 8
         }
       },
@@ -11348,6 +11395,46 @@
         "i32"
       ],
       "signature": "i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "ShowWorld",
+      "import_module": "spring:loading",
+      "import_name": "show-world",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "VoteStart",
+      "import_module": "spring:loading",
+      "import_name": "vote-start",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32->i32",
       "notes": []
     },
     {
@@ -33035,7 +33122,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1253,
+  "automatic_count": 1257,
   "manual_count": 214,
   "unsupported_count": 17
 }

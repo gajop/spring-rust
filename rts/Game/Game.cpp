@@ -585,6 +585,8 @@ void CGame::UpdateLoading()
 		ReleaseLoadingScreen();
 		return;
 	}
+	loading::Beat();
+	clientNet->ReportLoading();
 	switch (loading::GetPhase()) {
 		case loading::Phase::Preparing: {
 			preparingFrames += 1;
@@ -618,6 +620,13 @@ void CGame::UpdateLoading()
 				// The match waits for this player to act: choose a start position and ready up
 				// (GameSetupDrawer), or, with WaitForReady, a game that sends ready from its own
 				// draws. The screen goes now, the world and the game's draw callins run under it.
+				ReleaseLoadingScreen();
+			}
+		} break;
+		case loading::Phase::Waiting: {
+			// Asked by a module, maybe by the screen itself: it goes here, outside its draw.
+			if (loading::TakeShowWorldRequest() && loadingScreen != nullptr) {
+				LOG("[Game::%s] the world shows while the match waits for players", __func__);
 				ReleaseLoadingScreen();
 			}
 		} break;

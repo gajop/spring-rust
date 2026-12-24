@@ -47149,11 +47149,12 @@ pub(crate) mod object_rendering {
 }
 pub(crate) mod loading {
     use crate::types::loading::{
-        DrawBootScreenValue, GetLoadStageValue, GetLoadStateValue,
+        DrawBootScreenValue, GetLoadPlayerValue, GetLoadStageValue, GetLoadStateValue,
+        GetStartWaitValue,
     };
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
-    use super::check_error;
+    use super::{read_string, check_error};
     pub(crate) fn draw_boot_screen(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::LoadingApi>,
@@ -47177,6 +47178,41 @@ pub(crate) mod loading {
         Ok(DrawBootScreenValue {
             drawn: (result.drawn) as _,
             seconds: (result.seconds) as _,
+        })
+    }
+    pub(crate) fn get_load_player(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+        player_id: i32,
+    ) -> Result<GetLoadPlayerValue> {
+        let native_player_id = (player_id) as _;
+        let query = sys::GetLoadPlayerQuery {
+            playerID: native_player_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetLoadPlayer
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetLoadPlayerResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetLoadPlayerValue {
+            known: (result.known) as _,
+            connection: (result.connection) as _,
+            connections: (result.connections) as _,
+            phase: (result.phase) as _,
+            done: (result.done) as _,
+            total: (result.total) as _,
+            heard_ms: (result.heardMs) as _,
+            alive_ms: (result.aliveMs) as _,
+            changed_ms: (result.changedMs) as _,
+            vote: (result.vote) as _,
+            step: unsafe { read_string(result.step, None)? },
         })
     }
     pub(crate) fn get_load_stage(
@@ -47235,6 +47271,37 @@ pub(crate) mod loading {
             elapsed_micros: (result.elapsedMicros) as _,
         })
     }
+    pub(crate) fn get_start_wait(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<GetStartWaitValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetStartWaitQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetStartWait
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetStartWaitResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetStartWaitValue {
+            known: (result.known) as _,
+            players: (result.players) as _,
+            ready: (result.ready) as _,
+            votes_start: (result.votesStart) as _,
+            votes_cancel: (result.votesCancel) as _,
+            needed: (result.needed) as _,
+            can_start: (result.canStart) as _,
+            left_ms: (result.leftMs) as _,
+        })
+    }
     pub(crate) fn request_world_draw(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::LoadingApi>,
@@ -47279,6 +47346,47 @@ pub(crate) mod loading {
             .SetLoadStage
             .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let mut result = core::mem::MaybeUninit::<sys::SetLoadStageResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn show_world(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<()> {
+        let native_unused = 0 as _;
+        let query = sys::ShowWorldQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table.ShowWorld.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ShowWorldResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn vote_start(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+        vote: u32,
+    ) -> Result<()> {
+        let native_vote = (vote) as _;
+        let query = sys::VoteStartQuery {
+            vote: native_vote,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table.VoteStart.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::VoteStartResult>::zeroed();
         unsafe {
             call(&query, result.as_mut_ptr());
         }

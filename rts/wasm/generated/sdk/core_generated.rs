@@ -46,7 +46,6 @@ mod __core_wire {
     }
 
     #[inline]
-    #[expect(dead_code, reason = "generated wire helper is unused by this API model")]
     pub fn i64(bytes: &[u8], cursor: &mut usize) -> Option<i64> {
         Some(u64(bytes, cursor)? as i64)
     }
@@ -27828,6 +27827,7 @@ pub mod object_rendering {
 pub mod loading {
     use crate::{ApiError, ErrorCode, Result};
 
+    pub type GetStartWaitValue = (bool, u32, u32, u32, u32, u32, bool, i64);
     #[cfg(target_arch = "wasm32")]
     pub mod raw {
         #[link(wasm_import_module = "spring:loading")]
@@ -27837,13 +27837,33 @@ pub mod loading {
         }
         #[link(wasm_import_module = "spring:loading")]
         unsafe extern "C" {
+            #[link_name = "get-load-player"]
+            pub safe fn core_get_load_player(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:loading")]
+        unsafe extern "C" {
             #[link_name = "get-load-state"]
             pub safe fn core_get_load_state(p0: i32, p1: i32) -> i32;
         }
         #[link(wasm_import_module = "spring:loading")]
         unsafe extern "C" {
+            #[link_name = "get-start-wait"]
+            pub safe fn core_get_start_wait(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:loading")]
+        unsafe extern "C" {
             #[link_name = "request-world-draw"]
             pub safe fn core_request_world_draw(p0: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:loading")]
+        unsafe extern "C" {
+            #[link_name = "show-world"]
+            pub safe fn core_show_world(p0: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:loading")]
+        unsafe extern "C" {
+            #[link_name = "vote-start"]
+            pub safe fn core_vote_start(p0: i32) -> i32;
         }
     }
 
@@ -27896,6 +27916,30 @@ pub mod loading {
     }
 
     #[inline]
+    pub fn get_start_wait(unused: u8) -> Result<GetStartWaitValue> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 40];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_get_start_wait(unused as i32, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::u32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::u32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::u32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::u32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::u32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::i64(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
+            if !super::__core_wire::finish(&wire, &mut cursor, 8) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
     pub fn request_world_draw(unused: u8) -> Result<()> {
         #[cfg(target_arch = "wasm32")]
         {
@@ -27905,6 +27949,34 @@ pub mod loading {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn show_world(unused: u8) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_show_world(unused as i32);
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn vote_start(vote: u32) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_vote_start(vote as i32);
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (vote,);
             Err(unreachable!())
         }
     }

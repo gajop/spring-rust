@@ -15,6 +15,7 @@
 #include <set>
 #include <vector>
 
+#include "StartVote.h"
 #include "Game/GameData.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamBase.h"
@@ -163,6 +164,13 @@ private:
 	);
 
 	void CheckForGameStart(bool forced = false);
+	/// tells every client where each player's loading stands, once a second until the start,
+	/// and with StartWaitSeconds while any still loads after it
+	void SendLoadStatus();
+	/// with StartWaitSeconds: whether the match starts, without some or not at all (StartVote.h)
+	StartDecision CountStartWait();
+	/// Players see the match before it starts: no order, share, pause or speed reaches it until then.
+	bool HeldForPlayers() const;
 	void StartGame(bool forced);
 	void UpdateLoop();
 	void Update();
@@ -242,9 +250,16 @@ private:
 	/////////////////// game status variables ///////////////////
 	spring_time serverStartTime = spring_gettime();
 	spring_time readyTime = spring_notime;
+	/// since when the match may start without the missing
+	spring_time startableSince = spring_notime;
+	StartWait startWait;
+	bool startsWithout = false;
+	/// SendLoadStatus tells at least once more, the match running
+	bool toldLate = false;
 
 	spring_time lastNewFrameTick = spring_notime;
 	spring_time lastPlayerInfo = spring_notime;
+	spring_time lastLoadStatus = spring_notime;
 	spring_time lastUpdate = spring_notime;
 	spring_time lastBandwidthUpdate = spring_notime;
 

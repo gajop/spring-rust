@@ -48,6 +48,7 @@ CR_REG_METADATA(CGameSetup, (
 
 	CR_IGNORED(gameStartDelay),
 	CR_IGNORED(waitForReady),
+	CR_IGNORED(startWaitSeconds),
 
 	CR_IGNORED(numDemoPlayers),
 	CR_IGNORED(maxUnitsPerTeam),
@@ -206,6 +207,7 @@ void CGameSetup::ResetState()
 
 	gameStartDelay = 0;
 	waitForReady = false;
+	startWaitSeconds = 0;
 	numDemoPlayers = 0;
 	maxUnitsPerTeam = 0;
 
@@ -643,6 +645,8 @@ bool CGameSetup::Init(const std::string& buf)
 
 	file.GetTDef(gameStartDelay, 4u, "GAME\\GameStartDelay");
 	file.GetDef(waitForReady, "0", "GAME\\WaitForReady");
+	file.GetTDef(startWaitSeconds, 0u, "GAME\\StartWaitSeconds");
+	startWaitSeconds = std::min(startWaitSeconds, 24u * 3600u);
 
 	file.GetDef(enforceArchiveChecks, "0", "GAME\\EnforceArchiveChecks");
 	file.GetDef(recordDemo,          "1", "GAME\\RecordDemo");

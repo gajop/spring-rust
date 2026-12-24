@@ -1,6 +1,12 @@
 /// The complete result tuple returned by [`get_load_state`].
 pub type GetLoadStateValue = (u32, u32, u32, u64);
 
+/// The complete result tuple returned by [`get_load_player`].
+pub type GetLoadPlayerValue = (bool, u32, u32, u32, u32, u32, u32, u32, u32, u32, Option<String>);
+
+/// The complete result tuple returned by [`get_start_wait`].
+pub type GetStartWaitValue = (bool, u32, u32, u32, u32, u32, bool, i64);
+
 impl<'a> Loading<'a> {
     pub fn get_load_state(&self) -> Result<GetLoadStateValue, Error> {
         unsafe {
@@ -83,6 +89,87 @@ impl<'a> Loading<'a> {
                 result.seconds,
             );
             Error::result_or(result.error, value)
+        }
+    }
+
+    pub fn get_load_player(&self, player_id: i32) -> Result<GetLoadPlayerValue, Error> {
+        unsafe {
+            let query = sys::GetLoadPlayerQuery {
+                playerID: player_id,
+            };
+            let mut result = MaybeUninit::<sys::GetLoadPlayerResult>::zeroed();
+            let func = self.api.GetLoadPlayer.expect("GetLoadPlayer function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.known,
+                result.connection,
+                result.connections,
+                result.phase,
+                result.done,
+                result.total,
+                result.heardMs,
+                result.aliveMs,
+                result.changedMs,
+                result.vote,
+                {
+                    if result.step.is_null() {
+                        None
+                    } else {
+                        Some(CStr::from_ptr(result.step).to_string_lossy().into_owned())
+                    }
+                },
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
+    pub fn get_start_wait(&self) -> Result<GetStartWaitValue, Error> {
+        unsafe {
+            let query = sys::GetStartWaitQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::GetStartWaitResult>::zeroed();
+            let func = self.api.GetStartWait.expect("GetStartWait function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.known,
+                result.players,
+                result.ready,
+                result.votesStart,
+                result.votesCancel,
+                result.needed,
+                result.canStart,
+                result.leftMs,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
+    pub fn vote_start(&self, vote: u32) -> Result<(), Error> {
+        unsafe {
+            let query = sys::VoteStartQuery {
+                vote,
+            };
+            let mut result = MaybeUninit::<sys::VoteStartResult>::zeroed();
+            let func = self.api.VoteStart.expect("VoteStart function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, ())
+        }
+    }
+
+    pub fn show_world(&self) -> Result<(), Error> {
+        unsafe {
+            let query = sys::ShowWorldQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::ShowWorldResult>::zeroed();
+            let func = self.api.ShowWorld.expect("ShowWorld function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, ())
         }
     }
 

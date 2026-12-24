@@ -859,10 +859,15 @@ void CGameServer::Update()
 		}
 	}
 
-	if (!gameHasStarted)
+	if (!gameHasStarted) {
 		CheckForGameStart();
-	else if (!PreSimFrame() || demoReader != nullptr)
-		CreateNewFrame(true, false);
+		SendLoadStatus();
+	} else {
+		if (myGameSetup->startWaitSeconds > 0)
+			SendLoadStatus();
+		if (!PreSimFrame() || demoReader != nullptr)
+			CreateNewFrame(true, false);
+	}
 
 	if (hostif != nullptr) {
 		const std::string msg = hostif->GetChatMessage();
@@ -1116,6 +1121,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			}
 			if (!inbuf[2])  // reset sync checker
 				syncErrorFrame = 0;
+			if (HeldForPlayers())
+				break;
 			if (gamePausable || players[a].isLocal) { // allow host to pause even if nopause is set
 				if (!players[a].isLocal && players[a].spectator && demoReader == nullptr) {
 					PrivateMessage(a, "Spectators cannot pause the game");
@@ -1135,6 +1142,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 		case NETMSG_USER_SPEED: {
 			if (!players[a].isLocal && players[a].spectator && demoReader == nullptr) {
 				PrivateMessage(a, "Spectators cannot change game speed");
+			} else if (HeldForPlayers()) {
+				break;
 			} else {
 				UserSpeedChange(*((float*) &inbuf[2]), a);
 			}
@@ -1164,6 +1173,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				}
 				pckt >> players[playerNum].name;
 				players[playerNum].myState = GameParticipant::INGAME;
+				// loaded after the start: the others' speed does not follow it while it catches up
+				players[playerNum].isReconn |= (gameHasStarted && !players[playerNum].isLocal);
 				Broadcast(CBaseNetProtocol::Get().SendPlayerInfo(a, 0, 0)); // reset pathing display
 				Message(spring::format(PlayerJoined, players[playerNum].GetType(), players[playerNum].name.c_str()), false);
 				Broadcast(CBaseNetProtocol::Get().SendPlayerName(playerNum, players[playerNum].name));
@@ -1174,6 +1185,42 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			}
 			break;
 		}
+
+		case NETMSG_START_VOTE: {
+			if (inbuf[1] != a) {
+				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				break;
+			}
+			if (gameHasStarted || players[a].myState != GameParticipant::INGAME || inbuf[2] > static_cast<uint8_t>(StartVote::Cancel))
+				break;
+			if (players[a].startVote == static_cast<StartVote>(inbuf[2]))
+				break;
+			players[a].startVote = static_cast<StartVote>(inbuf[2]);
+			// told soon, however often it changes
+			lastLoadStatus = std::min(lastLoadStatus, spring_gettime() - spring_msecs(800));
+		} break;
+
+		case NETMSG_LOAD_REPORT: {
+			try {
+				netcode::UnpackPacket pckt(packet, 2);
+				unsigned char playerNum;
+				LoadReport report;
+				std::uint32_t beat;
+				pckt >> playerNum;
+				if (playerNum != a) {
+					Message(spring::format(WrongPlayer, msgCode, a, playerNum));
+					break;
+				}
+				pckt >> report.phase;
+				pckt >> report.done;
+				pckt >> report.total;
+				pckt >> beat;
+				pckt >> report.step;
+				players[a].loading.Reported(report, beat, spring_gettime());
+			} catch (const netcode::UnpackPacketException& ex) {
+				Message(spring::format("Player %d sent invalid LoadReport: %s", a, ex.what()));
+			}
+		} break;
 
 		case NETMSG_PATH_CHECKSUM: {
 			const unsigned char playerNum = inbuf[1];
@@ -1264,6 +1311,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 		}
 
 		case NETMSG_COMMAND:
+			if (HeldForPlayers())
+				break;
 			try {
 				netcode::UnpackPacket pckt(packet, 3);
 				unsigned char playerNum;
@@ -1306,6 +1355,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			break;
 
 		case NETMSG_AICOMMAND: {
+			if (HeldForPlayers())
+				break;
 			try {
 				netcode::UnpackPacket pckt(packet, 3);
 				unsigned char playerNum;
@@ -1326,6 +1377,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 		break;
 
 		case NETMSG_AICOMMANDS: {
+			if (HeldForPlayers())
+				break;
 			try {
 				netcode::UnpackPacket pckt(packet, 3);
 				unsigned char playerNum;
@@ -1346,6 +1399,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 		} break;
 
 		case NETMSG_AISHARE: {
+			if (HeldForPlayers())
+				break;
 			try {
 				netcode::UnpackPacket pckt(packet, 3);
 				unsigned char playerNum;
@@ -1435,6 +1490,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 		} break;
 
 		case NETMSG_SHARE:
+			if (HeldForPlayers())
+				break;
 			if (inbuf[1] != a) {
 				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
@@ -1496,6 +1553,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			break;
 
 		case NETMSG_DIRECT_CONTROL:
+			if (HeldForPlayers())
+				break;
 			if (inbuf[1] != a) {
 				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
@@ -1534,6 +1593,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 			switch (action) {
 				case TEAMMSG_GIVEAWAY: {
+					if (HeldForPlayers())
+						break;
 					const unsigned toTeam = inbuf[3];
 					// may be the players team or a team controlled by one of his AIs
 					const unsigned giverTeam = inbuf[4];
@@ -2271,6 +2332,22 @@ void CGameServer::CheckForGameStart(bool forced)
 		}
 	}
 
+	if (myGameSetup->startWaitSeconds > 0 && demoReader == nullptr && !spring_istime(readyTime)) {
+		const StartDecision decision = CountStartWait();
+		if (decision == StartDecision::Cancel) {
+			Message("The players called the match off");
+			quitServer = true;
+			return;
+		}
+		allReady = anyReady = (decision == StartDecision::Start);
+		startsWithout = allReady && startWait.ready < startWait.players;
+		if (startsWithout) {
+			canReconnect = true; // the missing, also one who never came through until now
+			Message(spring::format("The match starts with %d of %d players", startWait.ready, startWait.players));
+		}
+	}
+	forced |= startsWithout;
+
 	// msecs to wait until the game starts after all players are ready
 	const spring_time gameStartDelay = spring_secs(myGameSetup->gameStartDelay);
 
@@ -2291,10 +2368,69 @@ void CGameServer::CheckForGameStart(bool forced)
 	}
 }
 
+bool CGameServer::HeldForPlayers() const
+{
+	return myGameSetup->startWaitSeconds > 0 && !gameHasStarted;
+}
+
+StartDecision CGameServer::CountStartWait()
+{
+	std::vector<StartVoter> voters;
+	voters.reserve(players.size());
+	const spring_time now = spring_gettime();
+	for (const GameParticipant& p: players) {
+		const bool loaded = (p.myState == GameParticipant::INGAME);
+		voters.push_back({
+			.player = !p.spectator,
+			.required = p.isLocal,
+			.ready = loaded && (p.spectator || p.IsReadyToStart()),
+			.loading = !loaded && p.LoadStatus(now).Runs(),
+			.allyTeam = p.spectator ? 0 : teams[p.team].teamAllyteam,
+			.vote = p.startVote,
+		});
+	}
+	const std::uint32_t waited = spring_istime(startableSince) ? spring_tomsecs(now - startableSince) : 0;
+	const StartDecision decision = startWait.Count(voters, waited, myGameSetup->startWaitSeconds * 1000u);
+	if (!startWait.canStart)
+		startableSince = spring_notime;
+	else if (!spring_istime(startableSince))
+		startableSince = now;
+	return decision;
+}
+
+void CGameServer::SendLoadStatus()
+{
+	const spring_time now = spring_gettime();
+	if (demoReader != nullptr || players.size() < 2 || now - lastLoadStatus < spring_secs(1))
+		return;
+	lastLoadStatus = now;
+
+	if (gameHasStarted) {
+		// Once more: who loaded last is ready. While any it started without still loads, and once then.
+		const bool late = std::ranges::any_of(players, [](const GameParticipant& p) { return p.myState == GameParticipant::CONNECTED; });
+		if (!late && !toldLate)
+			return;
+		toldLate = late;
+	}
+
+	// Not through Broadcast: who joins later has no use for old ones (packetCache).
+	for (const GameParticipant& of: players) {
+		const auto packet = CBaseNetProtocol::Get().SendLoadStatus(of.id, of.LoadStatus(now));
+		for (GameParticipant& to: players)
+			to.SendData(packet);
+	}
+	if (myGameSetup->startWaitSeconds == 0 || gameHasStarted)
+		return;
+	const auto packet = CBaseNetProtocol::Get().SendStartWait(startWait);
+	for (GameParticipant& to: players)
+		to.SendData(packet);
+}
+
 void CGameServer::StartGame(bool forced)
 {
 	assert(!gameHasStarted);
 	gameHasStarted = true;
+	toldLate = true;
 	startTime = gameTime;
 
 	// CGame::StartPlaying does the same on every client

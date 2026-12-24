@@ -1493,10 +1493,14 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"object_rendering", "SetMaterialLastLOD", 26u, false, false, LoweringStatus::automatic},
 	{"object_rendering", "SetPieceList", 26u, false, false, LoweringStatus::automatic},
 	{"loading", "DrawBootScreen", 90u, false, false, LoweringStatus::automatic},
+	{"loading", "GetLoadPlayer", 90u, false, false, LoweringStatus::automatic},
 	{"loading", "GetLoadStage", 90u, false, false, LoweringStatus::automatic},
 	{"loading", "GetLoadState", 90u, false, false, LoweringStatus::automatic},
+	{"loading", "GetStartWait", 90u, false, false, LoweringStatus::automatic},
 	{"loading", "RequestWorldDraw", 90u, false, false, LoweringStatus::automatic},
 	{"loading", "SetLoadStage", 90u, false, false, LoweringStatus::automatic},
+	{"loading", "ShowWorld", 90u, false, false, LoweringStatus::automatic},
+	{"loading", "VoteStart", 90u, false, false, LoweringStatus::automatic},
 };
 
 inline std::string_view CanonicalModule(std::string_view module) { return module; }

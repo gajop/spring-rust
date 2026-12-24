@@ -544,6 +544,49 @@ PacketType CBaseNetProtocol::SendPing(uint8_t playerNum, uint8_t pingTag, float 
 }
 
 
+PacketType CBaseNetProtocol::SendLoadReport(uint8_t playerNum, const LoadReport& report, uint32_t beat)
+{
+	const std::string step = report.step.substr(0, LoadReport::MAX_STEP);
+	const uint32_t packetSize = 1 + 1 + sizeof(playerNum) + sizeof(report.phase) +
+		sizeof(report.done) + sizeof(report.total) + sizeof(beat) + (step.size() + 1);
+
+	PackPacket* packet = new PackPacket(packetSize, NETMSG_LOAD_REPORT);
+	*packet << static_cast<uint8_t>(packetSize) << playerNum;
+	*packet << report.phase << report.done << report.total << beat << step;
+	return PacketType(packet);
+}
+
+PacketType CBaseNetProtocol::SendLoadStatus(uint8_t playerNum, const PlayerLoadStatus& status)
+{
+	const LoadReport& report = status.report;
+	const std::string step = report.step.substr(0, LoadReport::MAX_STEP);
+	const uint32_t packetSize = 1 + 1 + sizeof(playerNum) + sizeof(status.connection) + sizeof(status.connections) +
+		sizeof(status.heardMs) + sizeof(status.aliveMs) + sizeof(status.changedMs) +
+		sizeof(report.phase) + sizeof(report.done) + sizeof(report.total) + (step.size() + 1) + sizeof(status.vote);
+
+	PackPacket* packet = new PackPacket(packetSize, NETMSG_LOAD_STATUS);
+	*packet << static_cast<uint8_t>(packetSize) << playerNum << status.connection << status.connections;
+	*packet << status.heardMs << status.aliveMs << status.changedMs;
+	*packet << report.phase << report.done << report.total << step << status.vote;
+	return PacketType(packet);
+}
+
+PacketType CBaseNetProtocol::SendStartVote(uint8_t playerNum, StartVote vote)
+{
+	PackPacket* packet = new PackPacket(3, NETMSG_START_VOTE);
+	*packet << playerNum << static_cast<uint8_t>(vote);
+	return PacketType(packet);
+}
+
+PacketType CBaseNetProtocol::SendStartWait(const StartWait& wait)
+{
+	PackPacket* packet = new PackPacket(11, NETMSG_START_WAIT);
+	*packet << wait.players << wait.ready << wait.votesStart << wait.votesCancel << wait.needed;
+	*packet << static_cast<uint8_t>(wait.canStart) << wait.leftMs;
+	return PacketType(packet);
+}
+
+
 PacketType CBaseNetProtocol::SendClientData(uint8_t playerNum, const std::vector<uint8_t>& data)
 {
 	const uint32_t payloadSize = sizeof(playerNum) + data.size();
@@ -672,6 +715,10 @@ CBaseNetProtocol::CBaseNetProtocol()
 	proto->AddType(NETMSG_AI_STATE_CHANGED, 4);
 	proto->AddType(NETMSG_GAME_FRAME_PROGRESS, 5);
 	proto->AddType(NETMSG_PING, 1 + (1 + 1 + 4));
+	proto->AddType(NETMSG_LOAD_REPORT, -1);
+	proto->AddType(NETMSG_LOAD_STATUS, -1);
+	proto->AddType(NETMSG_START_VOTE, 3);
+	proto->AddType(NETMSG_START_WAIT, 11);
 
 #ifdef SYNCDEBUG
 	proto->AddType(NETMSG_SD_CHKREQUEST, 5);

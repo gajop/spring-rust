@@ -8,6 +8,8 @@
 
 #include "NetProtocol.h"
 #include "Game/ClientSetup.h"
+#include "Game/GameSetup.h"
+#include "Game/LoadingState.h"
 #include "Game/GlobalUnsynced.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/LoadSave/DemoRecorder.h"
@@ -150,7 +152,8 @@ std::shared_ptr<const netcode::RawPacket> CNetProtocol::GetData(int frameNum)
 	if (ret->data[0] == NETMSG_GAMEDATA)
 		return ret;
 
-	if (demoRecordPtr->IsValid())
+	// about this load alone, not the match
+	if (demoRecordPtr->IsValid() && ret->data[0] != NETMSG_LOAD_STATUS && ret->data[0] != NETMSG_START_WAIT)
 		demoRecordPtr->SaveToDemo(ret->data, ret->length, GetPacketTime(frameNum));
 
 	return ret;
@@ -198,9 +201,25 @@ void CNetProtocol::UpdateLoop()
 	Threading::SetThreadName("heartbeat");
 
 	while (keepUpdating) {
+		ReportLoading();
 		Update();
 		spring_msecs(100).sleep();
 	}
+}
+
+void CNetProtocol::ReportLoading()
+{
+	const spring_time now = spring_gettime();
+	if (now - lastLoadReport < spring_msecs(500) || loading::GetPhase() == loading::Phase::Started)
+		return;
+	// only other players wait for this one; a demo's start is in the demo
+	if (gameSetup == nullptr || gameSetup->hostDemo || gameSetup->GetPlayerStartingDataCont().size() < 2)
+		return;
+	lastLoadReport = now;
+
+	LoadReport report;
+	const uint32_t beat = loading::GetReport(report);
+	Send(CBaseNetProtocol::Get().SendLoadReport(gu->myPlayerNum, report, beat));
 }
 
 void CNetProtocol::Update()

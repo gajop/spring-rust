@@ -31304,6 +31304,82 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "loading.GetLoadPlayer": {
+      "level": "exempt",
+      "reason": "Reads where another player's loading stands, as the server tells while a match of several players starts. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.GetStartWait": {
+      "level": "exempt",
+      "reason": "Reads what the start of a match of several players still waits for, as the server tells. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.VoteStart": {
+      "level": "exempt",
+      "reason": "Sends this player's vote on starting a match without the players who have not loaded. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.ShowWorld": {
+      "level": "exempt",
+      "reason": "Ends the loading screen while this client waits for others. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "loading.GetLoadStage": {
       "level": "exempt",
       "reason": "Reads a named loading count reported by the engine or a module. LuaIntro reads free-text load messages and has no structured counterpart.",

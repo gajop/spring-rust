@@ -7,6 +7,8 @@
 
 #include "Game/Players/PlayerBase.h"
 #include "Game/Players/PlayerStatistics.h"
+#include "Net/LoadReport.h"
+#include "Net/StartVote.h"
 #include "System/Net/LoopbackConnection.h"
 #include "System/UnorderedMap.hpp"
 #include "System/Misc/SpringTime.h"
@@ -51,6 +53,14 @@ public:
 	PlayerStatistics lastStats;
 
 	spring_time disconnectDelay;
+
+	/// what the player reported of its loading since it connected (NETMSG_LOAD_REPORT)
+	PlayerLoading loading;
+	std::uint8_t connections = 0;
+	/// before the match starts, once loaded (NETMSG_START_VOTE)
+	StartVote startVote = StartVote::None;
+
+	PlayerLoadStatus LoadStatus(spring_time now) const;
 
 	struct ClientLinkData {
 		ClientLinkData(bool connect = true) {

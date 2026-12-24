@@ -76,6 +76,7 @@ static constexpr unsigned SLOW_WAIT_MS = 500;
 
 static bool PumpLoadScreen(bool draw)
 {
+	loading::Beat();
 	CLoadScreen* screen = CLoadScreen::GetInstance();
 	return screen != nullptr && Threading::IsMainThread() && screen->Pump(draw);
 }
@@ -86,6 +87,7 @@ static void PostLoadProgress(const char* text)
 	if (screen == nullptr || text == nullptr)
 		return;
 
+	loading::SetStep(text);
 	screen->SetLoadProgress(text);
 	if (Threading::IsMainThread())
 		screen->Pump(true);
@@ -596,6 +598,7 @@ void CLoadScreen::SetLoadMessage(const std::string& text, bool replaceLast)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	spring::UnfreezeSpring(WDT_LOAD);
+	loading::SetStep(text);
 
 	{
 		std::lock_guard<spring::recursive_mutex> lck(mutex);

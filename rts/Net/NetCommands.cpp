@@ -22,6 +22,7 @@
 #include "Game/UI/MouseHandler.h"
 #include "Lua/LuaHandle.h"
 #include "NativeInterface/NativeInterfaceSystem.h"
+#include "Game/LoadingState.h"
 #include "Net/Protocol/NetProtocol.h"
 #include "System/SimRenderBuildPlacement.h"
 #include "Rendering/GlobalRendering.h"
@@ -486,6 +487,42 @@ bool CGame::ClientReadNet()
 				p->ping = ping;
 
 				AddTraffic(playerNum, packetCode, dataLength);
+			} break;
+
+			case NETMSG_LOAD_STATUS: {
+				try {
+					netcode::UnpackPacket pckt(packet, 2);
+					uint8_t playerNum;
+					PlayerLoadStatus status;
+					pckt >> playerNum;
+					pckt >> status.connection;
+					pckt >> status.connections;
+					pckt >> status.heardMs;
+					pckt >> status.aliveMs;
+					pckt >> status.changedMs;
+					pckt >> status.report.phase;
+					pckt >> status.report.done;
+					pckt >> status.report.total;
+					pckt >> status.report.step;
+					pckt >> status.vote;
+					loading::SetPlayer(playerNum, status);
+				} catch (const netcode::UnpackPacketException& ex) {
+					LOG_L(L_ERROR, "[Game::%s][NETMSG_LOAD_STATUS] exception \"%s\"", __func__, ex.what());
+				}
+				AddTraffic(-1, packetCode, dataLength);
+			} break;
+
+			case NETMSG_START_WAIT: {
+				StartWait wait;
+				wait.players = inbuf[1];
+				wait.ready = inbuf[2];
+				wait.votesStart = inbuf[3];
+				wait.votesCancel = inbuf[4];
+				wait.needed = inbuf[5];
+				wait.canStart = (inbuf[6] != 0);
+				wait.leftMs = *reinterpret_cast<const uint32_t*>(&inbuf[7]);
+				loading::SetStartWait(wait);
+				AddTraffic(-1, packetCode, dataLength);
 			} break;
 
 			case NETMSG_PLAYERNAME: {
