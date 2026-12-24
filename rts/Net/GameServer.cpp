@@ -60,6 +60,7 @@
 #include "System/Threading/SpringThreading.h"
 
 #ifndef DEDICATED
+#include "System/FrameStall.h"
 #include "System/SimRenderState.h"
 #include "lib/luasocket/src/restrictions.h"
 #endif
@@ -812,6 +813,12 @@ void CGameServer::Update()
 
 	gameTime += tdif;
 	lastUpdate = spring_gettime();
+
+#ifndef DEDICATED
+	// The clients of a paused replay are not told (its pauses are the recorded match's).
+	if (isPaused)
+		FrameStall::SimPaused();
+#endif
 
 	if (!isPaused && gameHasStarted) {
 		// if we are not playing a demo, or have no local client, or the

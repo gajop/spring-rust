@@ -31,6 +31,7 @@
 #include "Sim/Units/UnitHandler.h"
 #include "System/Config/ConfigHandler.h"
 #include "System/EventHandler.h"
+#include "System/FrameStall.h"
 #include "System/GlobalConfig.h"
 #include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
@@ -425,6 +426,7 @@ bool CGame::ClientReadNet()
 				}
 
 				gs->paused = !!inbuf[2];
+				FrameStall::SimPaused();
 
 				LOG("%s %s the game", playerHandler.Player(playerNum)->name.c_str(), (gs->paused ? "paused" : "unpaused"));
 

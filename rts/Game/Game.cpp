@@ -139,6 +139,7 @@
 #include "System/creg/SerializeLuaState.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
+#include "System/FrameStall.h"
 #include "System/Sync/FPUCheck.h"
 #include "System/SafeUtil.h"
 #include "System/SpringExitCode.h"
@@ -2056,8 +2057,10 @@ bool CGame::Draw() {
 	const int drawSimFrame = (activeSnap != nullptr) ? activeSnap->frameNum : gs->frameNum;
 	const bool recording = videoCapturing->AllowRecord();
 	// Recording that input started after this frame's draw clock was chosen: the recorder's offset.
-	if (recording)
+	if (recording) {
 		overlapDrawClock = false;
+		FrameStall::SimPaused();
+	}
 	if (!recording || (activeSnap != nullptr && playing && gameServer != nullptr)) {
 		// VideoCapturingSubframes: the same simulation frame is drawn N times, at time offsets
 		// 0, 1/N, ..., before the next one is asked for.
@@ -2450,6 +2453,7 @@ void CGame::SimFrame() {
 
 	// note: starts at -1, first actual frame is 0
 	gs->frameNum += 1;
+	FrameStall::BeginSim(gs->frameNum, gs->paused ? 0.0f : gs->speedFactor); // paused: a single step
 	if (SimRenderBridge::IsSimThread())
 		log_framePrefixer_setConcurrentFrame(gs->frameNum);
 	spring::game_perf::Frame perfFrame("sim", gs->frameNum);
@@ -2597,6 +2601,7 @@ void CGame::SimFrame() {
 
 	eventHandler.DbgTimingInfo(TIMING_SIM, lastFrameTime, lastSimFrameTime);
 
+	FrameStall::EndSim(gs->frameNum);
 	FrameMarkEnd(tracingSimFrameName);
 	simWork.Finish(gs->frameNum);
 

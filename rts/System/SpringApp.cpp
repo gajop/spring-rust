@@ -28,6 +28,7 @@
 #include "Rendering/BootScreen.h"
 #include "Rendering/GL/myGL.h"
 #include "System/SpringApp.h"
+#include "Game/LoadingState.h"
 #include "System/SimRenderBridge.h"
 #include "System/SimRenderTiming.h"
 #ifndef HEADLESS
@@ -78,6 +79,7 @@
 #include "System/ScopedResource.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
+#include "System/FrameStall.h"
 #include "System/GlobalConfig.h"
 #include "System/SpringMath.h"
 #include "System/MsgStrings.h"
@@ -1011,6 +1013,9 @@ int SpringApp::Run()
 
 		while (!gu->globalQuit) {
 			Watchdog::ClearTimer(WDT_MAIN);
+			// Loading has its own report and may take as long as it likes.
+			const bool timed = !gu->globalReload && loading::GetPhase() == loading::Phase::Started;
+			FrameStall::BeginDraw();
 			SimRenderBridge::TimingInterval mainWork("main",
 				game != nullptr && activeController == game && SimRenderBridge::CollectIntervals());
 			const auto previousDraw = mainWork.Active() ? globalRendering->drawFrame : 0u;
@@ -1032,6 +1037,7 @@ int SpringApp::Run()
 					mainWork.Finish(snapshot != nullptr ? snapshot->frameNum : gs->frameNum, globalRendering->drawFrame);
 				}
 			}
+			FrameStall::EndDraw(timed && loading::GetPhase() == loading::Phase::Started);
 		}
 	} CATCH_SPRING_ERRORS
 

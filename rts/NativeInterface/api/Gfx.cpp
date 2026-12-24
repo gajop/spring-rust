@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/MemoryOverride.hpp"
 #include "System/FrameStageProfile.h"
 
 #include "Gfx.h"
@@ -189,6 +190,25 @@ struct NativeVBOAttribute {
 	GLsizei strideSizeInBytes = 4 * sizeof(float);
 };
 
+// What a module wrote to a buffer, zero where it wrote nothing. The allocator hands out large blocks
+// already zeroed, and their pages cost nothing until written; filling them here instead stopped the
+// drawing for 80-200 ms when a module made its 36 MiB of buffers mid-match (#116).
+class ZeroedBytes {
+public:
+	ZeroedBytes() = default;
+	explicit ZeroedBytes(size_t size) : bytes(static_cast<uint8_t*>(recoil::calloc(size, 1))), count(bytes ? size : 0) {}
+
+	uint8_t* data() { return bytes.get(); }
+	const uint8_t* data() const { return bytes.get(); }
+	size_t size() const { return count; }
+	bool empty() const { return count == 0; }
+	void clear() { bytes.reset(); count = 0; }
+private:
+	struct Free { void operator()(uint8_t* p) const { recoil::free(p); } };
+	std::unique_ptr<uint8_t, Free> bytes;
+	size_t count = 0;
+};
+
 struct NativeVBO {
 	std::unique_ptr<VBO> owned;
 	VBO* vbo = nullptr;
@@ -201,7 +221,7 @@ struct NativeVBO {
 	uint32_t bufferSizeInBytes = 0;
 	uint32_t primitiveRestartIndex = ~0u;
 	std::vector<NativeVBOAttribute> attributes;
-	std::vector<uint8_t> shadow;
+	ZeroedBytes shadow;
 	bool menuOwned = CalledByMenuModule();
 };
 
@@ -3372,7 +3392,7 @@ static void DefineVBO(const GfxVBODefineQuery* query, GfxEmptyResult* result)
 	vbo->vbo->Bind(vbo->target);
 	vbo->vbo->New(vbo->bufferSizeInBytes, vbo->freqUpdated ? GL_STREAM_DRAW : GL_STATIC_DRAW);
 	vbo->vbo->Unbind();
-	vbo->shadow.assign(vbo->bufferSizeInBytes, 0);
+	vbo->shadow = ZeroedBytes(vbo->bufferSizeInBytes);
 	vbo->defined = true;
 }
 
