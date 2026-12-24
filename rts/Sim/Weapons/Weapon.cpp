@@ -748,6 +748,19 @@ void CWeapon::SetReloadStatus(int frame)
 }
 
 
+const float3& CWeapon::GetPointingDir() const
+{
+	switch (weaponDef->projectileType) {
+		case WEAPON_MISSILE_PROJECTILE:
+		case WEAPON_TORPEDO_PROJECTILE:
+		case WEAPON_STARBURST_PROJECTILE:
+			return weaponDir;
+		default:
+			return wantedDir;
+	}
+}
+
+
 bool CWeapon::HaveDeniedInterceptTarget() const
 {
 	return (currentTarget.type == Target_Intercept && weaponDef->interceptSolo && currentTarget.intercept->IsBeingIntercepted());

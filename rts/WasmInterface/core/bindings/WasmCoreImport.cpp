@@ -74,11 +74,13 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	// overlapping game's server. drop-current-callin marks the calling module's own plan; this
 	// thread rebuilds its subscriber lists once no callin runs on it (WasmCoreHost::DropCallin).
 	// get-start-script: the setup text does not change once the game is set up.
+	// answer-weapon-targets: the target search's lists belong to the thread that runs the callin
+	// (weapon_targets::current); on this thread there are none, and it answers "not answered".
 	if (module == "spring:system-control")
 		return name == "is-replay" || name == "get-start-script" || name == "get-menu-name" || name == "get-game-state" || name == "quit" ||
 			name == "reload" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
 			name == "restart" || name == "start" || name == "get-game-name" || name == "get-replay-file-path" ||
-			name == "drop-current-callin";
+			name == "drop-current-callin" || name == "answer-weapon-targets";
 	if (module == "spring:teams")
 		return name == "are-teams-allied" || name == "get-ally-team-list" || name == "get-player-list" ||
 			name == "get-player-info" || name == "get-team-info" || name == "get-team-list" ||

@@ -590,17 +590,8 @@ static void NativeDropCurrentCallin(const DropCurrentCallinQuery*, DropCurrentCa
 static void NativeAnswerWeaponTargets(const AnswerWeaponTargetsQuery* query, AnswerWeaponTargetsResult* result)
 {
 	result->error = nullptr;
-	result->answered = false;
-	weapon_targets::Answer* answer = weapon_targets::current;
-	if (answer == nullptr || query == nullptr || query->allowedCount != answer->count ||
-		query->priorityCount != answer->count || (answer->count != 0 && (query->allowed == nullptr || query->priorities == nullptr)))
-		return;
-	for (std::size_t i = 0; i < answer->count; ++i) {
-		answer->allowed[i] = answer->allowed[i] && query->allowed[i] != 0;
-		answer->priorities[i] = query->priorities[i];
-	}
-	answer->answered = true;
-	result->answered = true;
+	result->answered = query != nullptr &&
+		weapon_targets::Give(query->allowed, query->allowedCount, query->priorities, query->priorityCount);
 }
 
 const SystemControlApi SYSTEM_CONTROL_API = {

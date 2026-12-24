@@ -246,7 +246,7 @@ inline void SnapshotCensus::Finish(const RenderSnapshot& snap, const CInMapDrawM
 		for (std::uint32_t i = 0; i < unit.weaponCount; ++i) {
 			const auto& weapon = snap.unitWeapons[unit.weaponOffset + i];
 			Row(Weapons, CensusRow(unit.id, i), CensusRow(unit.lifetime, weapon.targetType, weapon.targetId,
-				weapon.targetPos, weapon.interceptionCoverage, weapon.interceptorAvailable), sizeof(weapon));
+				weapon.targetPos, weapon.aimFromPos, weapon.weaponMuzzlePos, weapon.weaponDir, weapon.interceptionCoverage, weapon.interceptorAvailable), sizeof(weapon));
 		}
 	}
 	for (const auto& feature : snap.features) {

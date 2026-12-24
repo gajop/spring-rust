@@ -175,12 +175,33 @@ static void NativeGetUnitWeaponDamages(const GetUnitWeaponDamagesQuery* query, G
 	result->damages.defaultDamage = damages.GetDefault();
 }
 
+static void SetWeaponVectors(UnitWeaponVectors& vectors, const float3& muzzle, const float3& aim, const float3& dir)
+{
+	vectors.weaponMuzzlePos = {muzzle.x, muzzle.y, muzzle.z};
+	vectors.weaponAimPos = {aim.x, aim.y, aim.z};
+	vectors.weaponDir = {dir.x, dir.y, dir.z};
+}
+
 static void NativeGetUnitWeaponVectors(const GetUnitWeaponVectorsQuery* query, GetUnitWeaponVectorsResult* result)
 {
 	result->error = nullptr;
 
-	if (!IsReady() || SimRenderBridge::RenderSnapshotPtr() != nullptr) {
+	if (!IsReady()) {
 		result->error = &NOT_READY_ERROR;
+		return;
+	}
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
+		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
+		const auto weapons = snap->GetUnitWeapons(*u);
+		if (query->weaponNum < 1 || static_cast<size_t>(query->weaponNum) > weapons.size()) {
+			result->error = &INVALID_WEAPON_ERROR;
+			return;
+		}
+		const auto& w = weapons[query->weaponNum - 1];
+		const float3 error = WasmUiVisibility::EffectiveUnitErrorVector(*u, *snap);
+		SetWeaponVectors(result->vectors, w.weaponMuzzlePos + error, w.aimFromPos + error, w.weaponDir);
 		return;
 	}
 
@@ -196,28 +217,7 @@ static void NativeGetUnitWeaponVectors(const GetUnitWeaponVectorsQuery* query, G
 		return;
 	}
 
-	result->vectors.weaponMuzzlePos.x = weapon->weaponMuzzlePos.x;
-	result->vectors.weaponMuzzlePos.y = weapon->weaponMuzzlePos.y;
-	result->vectors.weaponMuzzlePos.z = weapon->weaponMuzzlePos.z;
-
-	result->vectors.weaponAimPos.x = weapon->aimFromPos.x;
-	result->vectors.weaponAimPos.y = weapon->aimFromPos.y;
-	result->vectors.weaponAimPos.z = weapon->aimFromPos.z;
-
-	const float3* dir = &weapon->wantedDir;
-	switch (weapon->weaponDef->projectileType) {
-		case WEAPON_MISSILE_PROJECTILE:
-		case WEAPON_TORPEDO_PROJECTILE:
-		case WEAPON_STARBURST_PROJECTILE:
-			dir = &weapon->weaponDir;
-			break;
-		default:
-			break;
-	}
-
-	result->vectors.weaponDir.x = dir->x;
-	result->vectors.weaponDir.y = dir->y;
-	result->vectors.weaponDir.z = dir->z;
+	SetWeaponVectors(result->vectors, weapon->weaponMuzzlePos, weapon->aimFromPos, weapon->GetPointingDir());
 }
 
 static void NativeGetUnitWeaponTryTarget(const GetUnitWeaponTryTargetQuery* query, GetUnitWeaponTryTargetResult* result)
@@ -414,14 +414,16 @@ static void NativeGetUnitWeaponTarget(const GetUnitWeaponTargetQuery* query, Get
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->unitID, WasmUiVisibility::UnitAccess::Visible, true);
 		if (u == nullptr) { result->error = &INVALID_UNIT_ERROR; return; }
-		if (query->weaponNum < 1 || static_cast<uint32_t>(query->weaponNum) > u->weaponCount) {
+		const auto weapons = snap->GetUnitWeapons(*u);
+		if (query->weaponNum < 1 || static_cast<size_t>(query->weaponNum) > weapons.size()) {
 			result->error = &INVALID_WEAPON_ERROR;
 			return;
 		}
-		const auto& w = snap->unitWeapons[u->weaponOffset + static_cast<uint32_t>(query->weaponNum - 1)];
+		const auto& w = weapons[query->weaponNum - 1];
 		result->target.targetType = w.targetType;
 		result->target.targetID = w.targetId;
-		result->target.targetPos = {w.targetPos.x, w.targetPos.y, w.targetPos.z};
+		if (w.targetType != 0)
+			result->target.targetPos = {w.targetPos.x, w.targetPos.y, w.targetPos.z};
 		return;
 	}
 

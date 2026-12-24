@@ -408,7 +408,7 @@ void HUDDrawer::Draw(const SimRenderBridge::RenderSnapshot& snapshot, const SimR
 		if (target.targetType == 0 || weapon.definition == nullptr)
 			continue;
 		glColor4f(i == 1, i == 0, i >= 2, 0.7f);
-		const auto* targetUnit = target.targetType == 2 ? snapshot.FindUnit(target.targetId) : nullptr;
+		const auto* targetUnit = target.targetType == 1 ? snapshot.FindUnit(target.targetId) : nullptr;
 		drawReticle(target.targetPos, targetUnit == nullptr ? 10.0f : targetUnit->radius);
 		if (!weapon.onlyForward) {
 			const float distance = std::min(player.directControlTargetDistance, weapon.range * 0.9f);

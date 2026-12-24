@@ -646,12 +646,15 @@ void CaptureWeapons(const CUnit* u, std::span<WeaponSnap> weapons)
 			}
 			const SWeaponTarget& tgt = w->GetCurrentTarget();
 			ws.targetPos = w->GetCurrentTargetPos();
+			ws.aimFromPos = w->aimFromPos;
+			ws.weaponMuzzlePos = w->weaponMuzzlePos;
+			ws.weaponDir = w->GetPointingDir();
 			switch (tgt.type) {
 				case Target_Pos:
-					ws.targetType = 1;
+					ws.targetType = 2;
 					break;
 				case Target_Unit:
-					ws.targetType = 2;
+					ws.targetType = 1;
 					ws.targetId = (tgt.unit != nullptr) ? tgt.unit->id : -1;
 					break;
 				case Target_Intercept:
@@ -2194,6 +2197,10 @@ void CaptureDeferredEventObjects(int unitId, int otherUnitId, int attackerId, in
 			captured->rulesParamOffset = static_cast<std::uint32_t>(event.unitRulesParams.size());
 			CopyRulesParams(unit->modParams, event.unitRulesParams);
 			captured->rulesParamCount = static_cast<std::uint32_t>(event.unitRulesParams.size()) - captured->rulesParamOffset;
+			captured->weaponOffset = static_cast<std::uint32_t>(event.unitWeapons.size());
+			captured->weaponCount = static_cast<std::uint32_t>(unit->weapons.size());
+			event.unitWeapons.resize(captured->weaponOffset + captured->weaponCount);
+			CaptureWeapons(unit, std::span(event.unitWeapons).subspan(captured->weaponOffset));
 			event.units[i] = std::move(captured);
 		}
 	}
