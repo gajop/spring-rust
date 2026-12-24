@@ -653,15 +653,15 @@ bool CFeature::UpdatePosition()
 	UpdateTransformAndPhysState(); // updates speed.w and BIT_MOVING
 	Block(); // does the check if wanted itself
 
-	// use an exact comparison for the y-component (gravity is small)
-	if (!pos.equals(oldPos, float3(float3::cmp_eps(), 0.0f, float3::cmp_eps())) || gs->frameNum == creationFrame) {
+	// compare exactly: an epsilon that grows with the coordinate takes a slow feature
+	// far from the map's origin for one at rest
+	if (!pos.same(oldPos) || gs->frameNum == creationFrame) {
 		eventHandler.FeatureMoved(this, oldPos);
 		return true;
 	}
 
-	// position updates should not stop before speed drops to zero, but
-	// the epsilon-comparison can cause this to happen on level terrain
-	// nullify the vector to prevent visual extrapolation jitter
+	// no step was taken: what speed is left is too small to change the position (or the
+	// feature was held in place); nullify it to prevent visual extrapolation jitter
 	SetVelocityAndSpeed(mix({ZeroVector, 0.0f}, speed * moveCtrl.velocityMask, moveCtrl.enabled));
 
 	return moveCtrl.enabled;
