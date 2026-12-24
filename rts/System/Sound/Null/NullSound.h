@@ -26,6 +26,9 @@ public:
 	SoundItem* GetSoundItem(size_t id) override { return nullptr; }
 	CSoundSource* GetNextBestSource(bool lock = true) override { return nullptr; }
 
+	bool SetLoop(int loop, const float3& pos, const float3& velocity, float volume) override { return false; }
+	bool StopLoop(int loop, float fadeOut) override { return false; }
+
 	void UpdateListener(const float3& campos, const float3& camdir, const float3& camup) override {}
 	void NewFrame() override {}
 

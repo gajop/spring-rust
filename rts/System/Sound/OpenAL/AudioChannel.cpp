@@ -65,35 +65,35 @@ void AudioChannel::SoundSourceFinished(CSoundSource* sndSource)
 }
 
 
-void AudioChannel::FindSourceAndPlay(size_t id, const float3& pos, const float3& velocity, float volume, bool relative)
+CSoundSource* AudioChannel::FindSourceAndPlay(size_t id, const float3& pos, const float3& velocity, float volume, bool relative)
 {
 	if (id == 0 || volume <= 0.0f)
-		return;
+		return nullptr;
 
 	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
 
 	if (!enabled)
-		return;
+		return nullptr;
 
 	// get the sound item, then find a source for it
 	const SoundItem* sndItem = sound->GetSoundItem(id);
 
 	if (sndItem == nullptr) {
 		sound->numEmptyPlayRequests++;
-		return;
+		return nullptr;
 	}
 
 	// check distance to listener
 	if (pos.distance(sound->GetListenerPos()) > sndItem->MaxDistance()) {
 		if (!relative)
-			return;
+			return nullptr;
 
 		LOG("[AudioChannel::%s] maximum distance ignored for relative playback of sound-item \"%s\"", __func__, (sndItem->Name()).c_str());
 	}
 
 	// don't spam to many sounds per frame
 	if (emitsThisFrame >= emitsPerFrame)
-		return;
+		return nullptr;
 
 	emitsThisFrame++;
 
@@ -112,7 +112,7 @@ void AudioChannel::FindSourceAndPlay(size_t id, const float3& pos, const float3&
 
 		if (src == nullptr || prio > sndItem->GetPriority()) {
 			LOG_L(L_DEBUG, "[AudioChannel::%s] maximum concurrent playbacks reached for sound-item %s", __func__, (sndItem->Name()).c_str());
-			return;
+			return nullptr;
 		}
 
 		src->Stop();
@@ -123,7 +123,7 @@ void AudioChannel::FindSourceAndPlay(size_t id, const float3& pos, const float3&
 
 	if (sndSource == nullptr || (sndSource->GetCurrentPriority() >= sndItem->GetPriority())) {
 		LOG_L(L_DEBUG, "[AudioChannel::%s] no source found for sound-item %s", __func__, (sndItem->Name()).c_str());
-		return;
+		return nullptr;
 	}
 	if (sndSource->IsPlaying())
 		sound->numAbortedPlays++;
@@ -131,6 +131,18 @@ void AudioChannel::FindSourceAndPlay(size_t id, const float3& pos, const float3&
 	// play the sound item
 	sndSource->PlayAsync(this, id, pos, velocity, volume, sndItem->GetPriority(), relative);
 	curSources.insert(sndSource);
+	return sndSource;
+}
+
+
+int AudioChannel::PlayLoop(size_t id, const float3& pos, const float3& velocity, float volume, bool relative, float fadeIn, float keepAlive)
+{
+	// the sound thread must not start the source before it knows that it repeats
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+
+	CSoundSource* sndSource = FindSourceAndPlay(id, pos, velocity, volume, relative);
+
+	return (sndSource != nullptr) ? sndSource->RepeatAsync(fadeIn, keepAlive) : 0;
 }
 
 

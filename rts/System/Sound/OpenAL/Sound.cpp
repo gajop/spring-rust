@@ -2,6 +2,7 @@
 
 #include "Sound.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cmath>
 #include <alext.h>
@@ -270,6 +271,24 @@ CSoundSource* CSound::GetNextBestSource(bool lock)
 	}
 
 	return bestSrc;
+}
+
+bool CSound::SetLoop(int loop, const float3& pos, const float3& velocity, float volume)
+{
+	if (loop == 0)
+		return false;
+
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+	return std::any_of(soundSources.begin(), soundSources.end(), [&](CSoundSource& src) { return src.SetLoop(loop, pos, velocity, volume); });
+}
+
+bool CSound::StopLoop(int loop, float fadeOut)
+{
+	if (loop == 0)
+		return false;
+
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+	return std::any_of(soundSources.begin(), soundSources.end(), [&](CSoundSource& src) { return src.StopLoop(loop, fadeOut); });
 }
 
 void CSound::PitchAdjust(const float newPitch)

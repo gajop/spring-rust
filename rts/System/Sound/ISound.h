@@ -44,6 +44,14 @@ public:
 	 */
 	virtual CSoundSource* GetNextBestSource(bool lock = true) = 0;
 
+	/**
+	 * Moves a loop started with IAudioChannel::PlayLoop and keeps it going.
+	 * @return false once it has ended: stopped, not kept going, or its source taken by a sound of higher priority
+	 */
+	virtual bool SetLoop(int loop, const float3& pos, const float3& velocity, float volume) = 0;
+	/// @return false if it had ended already
+	virtual bool StopLoop(int loop, float fadeOut) = 0;
+
 
 	virtual void UpdateListener(const float3& camPos, const float3& camDir, const float3& camUp) = 0;
 	virtual void NewFrame() = 0;

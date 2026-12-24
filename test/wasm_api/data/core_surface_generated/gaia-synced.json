@@ -2196,7 +2196,7 @@
       "results": []
     }
   ],
-  "callout_count": 800,
+  "callout_count": 803,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -4509,6 +4509,12 @@
       "signature": "f32,i32,i32->i64"
     },
     {
+      "class": "variable-input-borrowed-mixed-fixed",
+      "function": "PlaySoundLoop",
+      "module": "sound",
+      "signature": "f32,i32,f32,f32,i32->i64"
+    },
+    {
       "class": "variable-input-borrowed",
       "function": "PlaySoundStream",
       "module": "sound",
@@ -4528,9 +4534,21 @@
     },
     {
       "class": "fixed",
+      "function": "SetSoundLoop",
+      "module": "sound",
+      "signature": "i32,f32,i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "SetSoundStreamVolume",
       "module": "sound",
       "signature": "f32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "StopSoundLoop",
+      "module": "sound",
+      "signature": "i32,f32->i64"
     },
     {
       "class": "fixed",
@@ -7001,5 +7019,5 @@
   ],
   "canonical_callin_count": 121,
   "environment": "gaia-synced",
-  "surface_count": 974
+  "surface_count": 977
 }

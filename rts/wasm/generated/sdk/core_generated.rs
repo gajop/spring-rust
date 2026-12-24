@@ -9411,6 +9411,13 @@ pub mod selection {
 pub mod sound {
     use crate::{ApiError, ErrorCode, Result};
 
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub struct Float3 {
+        pub x: f32,
+        pub y: f32,
+        pub z: f32,
+    }
+
     #[cfg(target_arch = "wasm32")]
     pub mod raw {
         #[link(wasm_import_module = "spring:sound")]
@@ -9435,8 +9442,18 @@ pub mod sound {
         }
         #[link(wasm_import_module = "spring:sound")]
         unsafe extern "C" {
+            #[link_name = "set-sound-loop"]
+            pub safe fn core_set_sound_loop(p0: i32, p1: f32, p2: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:sound")]
+        unsafe extern "C" {
             #[link_name = "set-sound-stream-volume"]
             pub safe fn core_set_sound_stream_volume(p0: f32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:sound")]
+        unsafe extern "C" {
+            #[link_name = "stop-sound-loop"]
+            pub safe fn core_stop_sound_loop(p0: i32, p1: f32) -> i64;
         }
         #[link(wasm_import_module = "spring:sound")]
         unsafe extern "C" {
@@ -9526,6 +9543,42 @@ pub mod sound {
     }
 
     #[inline]
+    pub fn set_sound_loop(loop_: i32, volume: f32, pos: Float3, velocity: Float3) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut input_wire = [0u8; 24];
+            let mut input_cursor = 0usize;
+            super::__core_wire::put_f32(&mut input_wire, &mut input_cursor, pos.x).ok_or(ApiError::new(ErrorCode::Internal as i32))?;
+            super::__core_wire::put_f32(&mut input_wire, &mut input_cursor, pos.y).ok_or(ApiError::new(ErrorCode::Internal as i32))?;
+            super::__core_wire::put_f32(&mut input_wire, &mut input_cursor, pos.z).ok_or(ApiError::new(ErrorCode::Internal as i32))?;
+            super::__core_wire::align(&input_wire, &mut input_cursor, 4).ok_or(ApiError::new(ErrorCode::Internal as i32))?;
+            super::__core_wire::put_f32(&mut input_wire, &mut input_cursor, velocity.x).ok_or(ApiError::new(ErrorCode::Internal as i32))?;
+            super::__core_wire::put_f32(&mut input_wire, &mut input_cursor, velocity.y).ok_or(ApiError::new(ErrorCode::Internal as i32))?;
+            super::__core_wire::put_f32(&mut input_wire, &mut input_cursor, velocity.z).ok_or(ApiError::new(ErrorCode::Internal as i32))?;
+            super::__core_wire::align(&input_wire, &mut input_cursor, 4).ok_or(ApiError::new(ErrorCode::Internal as i32))?;
+            if !super::__core_wire::finish(&input_wire, &mut input_cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            let input_pointer = crate::wasm_output_ptr(&mut input_wire)?;
+            let packed = raw::core_set_sound_loop(loop_, volume, input_pointer) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (loop_, volume, pos, velocity);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
     pub fn set_sound_stream_volume(volume: f32) -> Result<bool> {
         #[cfg(target_arch = "wasm32")]
         {
@@ -9543,6 +9596,28 @@ pub mod sound {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (volume,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn stop_sound_loop(loop_: i32, fade_out: f32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_stop_sound_loop(loop_, fade_out) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (loop_, fade_out);
             Err(unreachable!())
         }
     }

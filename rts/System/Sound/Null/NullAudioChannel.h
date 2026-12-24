@@ -19,6 +19,8 @@ public:
 
 	void PlaySample(size_t id, const CWorldObject* p, float volume = 1.0f) override {}
 
+	int PlayLoop(size_t id, const float3& p, const float3& velocity, float volume, bool relative, float fadeIn, float keepAlive) override { return 0; }
+
 	void PlayRandomSample(const GuiSoundSet& soundSet, const CWorldObject* obj) override {}
 	void PlayRandomSample(const GuiSoundSet& soundSet, const float3& pos, const float3& vel = ZeroVector) override {}
 
@@ -30,7 +32,7 @@ public:
 	float StreamGetPlayTime() override { return 0.f; }
 
 protected:
-	void FindSourceAndPlay(size_t id, const float3& p, const float3& velocity, float volume, bool relative) override {}
+	CSoundSource* FindSourceAndPlay(size_t id, const float3& p, const float3& velocity, float volume, bool relative) override { return nullptr; }
 	void SoundSourceFinished(CSoundSource* sndSource) override {}
 
 	friend class CSoundSource;

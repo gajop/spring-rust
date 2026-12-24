@@ -76,6 +76,38 @@ struct SetSoundEffectParamsResult { const Error* error; bool success; };
 struct PreloadSoundItemQuery { const char* soundName; };
 struct PreloadSoundItemResult { const Error* error; bool success; };
 
+// A sound that repeats until it is stopped: an engine, a beam, an alarm. `soundFile`, `volume`, `pos`,
+// `velocity` and `channel` as for PlaySoundFile (a `pos` of zero plays at the listener). It reaches
+// its volume in `fadeIn` seconds, and ends by itself after `keepAlive` seconds without a
+// SetSoundLoop, so that one whose owner is paused, reloaded or failed does not go on; 0 keeps it
+// until StopSoundLoop. `loop` is its number for the calls below, 0 if it did not start: no such
+// sound, a volume of zero, out of hearing, or no free source.
+struct PlaySoundLoopQuery {
+	const char* soundFile;
+	float volume;
+	Float3 pos;
+	Float3 velocity;
+	int32_t channel;
+	float fadeIn;
+	float keepAlive;
+};
+struct PlaySoundLoopResult { const Error* error; int loop; };
+
+// Moves a repeating sound, sets its volume and keeps it going; `pos` is ignored for one that plays at
+// the listener. `playing` is false once it has ended: stopped, not kept going, or its source taken by
+// another sound.
+struct SetSoundLoopQuery {
+	int loop;
+	float volume;
+	Float3 pos;
+	Float3 velocity;
+};
+struct SetSoundLoopResult { const Error* error; bool playing; };
+
+// Ends a repeating sound, silent after `fadeOut` seconds. `stopped` is false if it had ended already.
+struct StopSoundLoopQuery { int loop; float fadeOut; };
+struct StopSoundLoopResult { const Error* error; bool stopped; };
+
 // API structure
 struct SoundApi {
 	void (*PlaySoundFile)(const PlaySoundFileQuery* query, PlaySoundFileResult* result);
@@ -90,6 +122,9 @@ struct SoundApi {
 	void (*SetSoundEffectParams)(const SetSoundEffectParamsQuery* query, SetSoundEffectParamsResult* result);
 	void (*PreloadSoundItem)(const PreloadSoundItemQuery* query, PreloadSoundItemResult* result);
 	void (*GetSoundStreamPlayTime)(const GetSoundStreamPlayTimeQuery* query, GetSoundStreamPlayTimeResult* result);
+	void (*PlaySoundLoop)(const PlaySoundLoopQuery* query, PlaySoundLoopResult* result);
+	void (*SetSoundLoop)(const SetSoundLoopQuery* query, SetSoundLoopResult* result);
+	void (*StopSoundLoop)(const StopSoundLoopQuery* query, StopSoundLoopResult* result);
 };
 
 extern const SoundApi SOUND_API;

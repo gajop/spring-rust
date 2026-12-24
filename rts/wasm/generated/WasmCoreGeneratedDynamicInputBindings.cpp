@@ -2817,6 +2817,82 @@ wasm_trap_t* CoreDynamicInput_sound_play_sound_file(void* environment, wasmtime_
     return nullptr;
 }
 
+wasm_trap_t* CoreDynamicInput_sound_play_sound_loop(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->soundApi == nullptr ||
+        state->native->soundApi->PlaySoundLoop == nullptr)
+        return Trap("PlaySoundLoop dynamic-input Core binding is unavailable");
+    if (slots == nullptr || slotCount != 5u)
+        return Trap("PlaySoundLoop dynamic-input Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PlaySoundLoop");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 6u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+
+    const std::uint32_t inputDescriptor = static_cast<std::uint32_t>(slots[4].i32);
+    std::span<const std::uint8_t> inputDescriptorWire;
+    if (!state->memory.View(inputDescriptor, 24u, inputDescriptorWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader inputControl(inputDescriptorWire);
+
+    PlaySoundLoopQuery query{};
+    std::uint32_t soundFilePointer = 0, soundFileBytes = 0;
+    if (!inputControl.U32(soundFilePointer) || !inputControl.U32(soundFileBytes)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!guard.Charge(soundFileBytes)) return Trap(budgetError);
+    std::span<const std::uint8_t> soundFileWire;
+    if (!state->memory.View(soundFilePointer, soundFileBytes, soundFileWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader soundFileReader(soundFileWire);
+    std::string soundFileStorage;
+    { std::uint32_t coreLength = 0; if (!soundFileReader.U32(coreLength) || !CheckResultNodes(state, coreLength)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } std::span<const std::uint8_t> coreBytes; if (!soundFileReader.Bytes(coreLength, coreBytes)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; } soundFileStorage.assign(reinterpret_cast<const char*>(coreBytes.data()), coreBytes.size()); query.soundFile = soundFileStorage.data(); }
+    if (!soundFileReader.Finish(1u)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    query.volume = slots[0].f32;
+    std::uint32_t posPointer = 0, posBytes = 0;
+    if (!inputControl.U32(posPointer) || !inputControl.U32(posBytes)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!guard.Charge(posBytes)) return Trap(budgetError);
+    std::span<const std::uint8_t> posWire;
+    if (!state->memory.View(posPointer, posBytes, posWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader posReader(posWire);
+    const bool posOk = [&]() -> bool {
+        if (!posReader.F32(query.pos.x)) return false;
+        if (!posReader.F32(query.pos.y)) return false;
+        if (!posReader.F32(query.pos.z)) return false;
+        if (!posReader.Align(4u)) return false;
+        return true;
+    }();
+    if (!posOk) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!posReader.Finish(4u)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    std::uint32_t velocityPointer = 0, velocityBytes = 0;
+    if (!inputControl.U32(velocityPointer) || !inputControl.U32(velocityBytes)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!guard.Charge(velocityBytes)) return Trap(budgetError);
+    std::span<const std::uint8_t> velocityWire;
+    if (!state->memory.View(velocityPointer, velocityBytes, velocityWire)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::OutOfBounds))); return nullptr; }
+    WireReader velocityReader(velocityWire);
+    const bool velocityOk = [&]() -> bool {
+        if (!velocityReader.F32(query.velocity.x)) return false;
+        if (!velocityReader.F32(query.velocity.y)) return false;
+        if (!velocityReader.F32(query.velocity.z)) return false;
+        if (!velocityReader.Align(4u)) return false;
+        return true;
+    }();
+    if (!velocityOk) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    if (!velocityReader.Finish(4u)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+    query.channel = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.channel)>>>(slots[1].i32);
+    query.fadeIn = slots[2].f32;
+    query.keepAlive = slots[3].f32;
+    if (!inputControl.Finish(4)) { slots[0].i64 = static_cast<std::int64_t>(PackU32(0u, static_cast<std::int32_t>(Status::InvalidArgument))); return nullptr; }
+
+    PlaySoundLoopResult result{};
+    state->native->soundApi->PlaySoundLoop(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.loop), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreDynamicInput_sound_play_sound_stream(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -16046,6 +16122,13 @@ bool RegisterGeneratedDynamicInputImports(wasmtime_linker_t* linker, HostState* 
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_F32, WASM_I32, WASM_F32, WASM_F32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGeneratedDynamicInput(linker, "spring:sound", "play-sound-loop",
+                MakeFuncType(params, 5, results, 1), CoreDynamicInput_sound_play_sound_loop, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedDynamicInput(linker, "spring:sound", "set-sound-effect-params",
@@ -16728,6 +16811,6 @@ bool RegisterGeneratedDynamicInputImports(wasmtime_linker_t* linker, HostState* 
     return true;
 }
 
-static_assert(298u >= 0u, "generated dynamic-input Core callback count");
+static_assert(299u >= 0u, "generated dynamic-input Core callback count");
 
 } // namespace recoil::wasm::core::generated

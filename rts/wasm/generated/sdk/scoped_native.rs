@@ -14785,6 +14785,50 @@ pub(crate) mod sound {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn play_sound_loop(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        sound_file: &str,
+        volume: f32,
+        pos: Float3,
+        velocity: Float3,
+        channel: i32,
+        fade_in: f32,
+        keep_alive: f32,
+    ) -> Result<i32> {
+        let mut inputs = Inputs::default();
+        let storage_sound_file = std::ffi::CString::new(sound_file)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_sound_file = storage_sound_file.as_ptr() as _;
+        let native_volume = (volume) as _;
+        let native_pos = to_float3(&(pos), &mut inputs)?;
+        let native_velocity = to_float3(&(velocity), &mut inputs)?;
+        let native_channel = (channel) as _;
+        let native_fade_in = (fade_in) as _;
+        let native_keep_alive = (keep_alive) as _;
+        let query = sys::PlaySoundLoopQuery {
+            soundFile: native_sound_file,
+            volume: native_volume,
+            pos: native_pos,
+            velocity: native_velocity,
+            channel: native_channel,
+            fadeIn: native_fade_in,
+            keepAlive: native_keep_alive,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .PlaySoundLoop
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::PlaySoundLoopResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.loop_) as _)
+    }
     pub(crate) fn play_sound_stream(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::SoundApi>,
@@ -14867,6 +14911,39 @@ pub(crate) mod sound {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn set_sound_loop(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        loop_: i32,
+        volume: f32,
+        pos: Float3,
+        velocity: Float3,
+    ) -> Result<bool> {
+        let mut inputs = Inputs::default();
+        let native_loop_ = (loop_) as _;
+        let native_volume = (volume) as _;
+        let native_pos = to_float3(&(pos), &mut inputs)?;
+        let native_velocity = to_float3(&(velocity), &mut inputs)?;
+        let query = sys::SetSoundLoopQuery {
+            loop_: native_loop_,
+            volume: native_volume,
+            pos: native_pos,
+            velocity: native_velocity,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetSoundLoop
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::SetSoundLoopResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.playing) as _)
+    }
     pub(crate) fn set_sound_stream_volume(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::SoundApi>,
@@ -14891,6 +14968,32 @@ pub(crate) mod sound {
             check_error(result.error)?;
         }
         Ok((result.success) as _)
+    }
+    pub(crate) fn stop_sound_loop(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        loop_: i32,
+        fade_out: f32,
+    ) -> Result<bool> {
+        let native_loop_ = (loop_) as _;
+        let native_fade_out = (fade_out) as _;
+        let query = sys::StopSoundLoopQuery {
+            loop_: native_loop_,
+            fadeOut: native_fade_out,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .StopSoundLoop
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::StopSoundLoopResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.stopped) as _)
     }
     pub(crate) fn stop_sound_stream(
         _engine: &crate::Backend<'_>,

@@ -272,7 +272,7 @@
       "results": []
     }
   ],
-  "callout_count": 433,
+  "callout_count": 434,
   "callouts": [
     {
       "class": "fixed",
@@ -2849,6 +2849,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "fixed",
+      "function": "DrawBootScreen",
+      "module": "loading",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "variable-input-borrowed",
       "function": "GetLoadStage",
       "module": "loading",
@@ -2875,5 +2881,5 @@
   ],
   "canonical_callin_count": 6,
   "environment": "intro",
-  "surface_count": 458
+  "surface_count": 459
 }

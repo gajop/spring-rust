@@ -431,10 +431,11 @@
   (import "spring:vfs" "use-archive" (func $callout_426 (param i32) (result i64)))
   (import "spring:vfs" "zlib-compress" (func $callout_427 (param i32 i32) (result i32)))
   (import "spring:vfs" "zlib-decompress" (func $callout_428 (param i32 i32) (result i32)))
-  (import "spring:loading" "get-load-stage" (func $callout_429 (param i32 i32) (result i32)))
-  (import "spring:loading" "get-load-state" (func $callout_430 (param i32 i32) (result i32)))
-  (import "spring:loading" "request-world-draw" (func $callout_431 (param i32) (result i32)))
-  (import "spring:loading" "set-load-stage" (func $callout_432 (param i32 i32 i32) (result i32)))
+  (import "spring:loading" "draw-boot-screen" (func $callout_429 (param i32 i32) (result i32)))
+  (import "spring:loading" "get-load-stage" (func $callout_430 (param i32 i32) (result i32)))
+  (import "spring:loading" "get-load-state" (func $callout_431 (param i32 i32) (result i32)))
+  (import "spring:loading" "request-world-draw" (func $callout_432 (param i32) (result i32)))
+  (import "spring:loading" "set-load-stage" (func $callout_433 (param i32 i32 i32) (result i32)))
   (func (export "spring:callin/draw-load-screen") (param i32)
   )
   (func (export "spring:callin/key-press") (param i32) (result i32)
@@ -491,6 +492,6 @@
     i64.const 281474976776192
   )
   (func (export "spring:surface-count") (result i32)
-    i32.const 458
+    i32.const 459
   )
 )

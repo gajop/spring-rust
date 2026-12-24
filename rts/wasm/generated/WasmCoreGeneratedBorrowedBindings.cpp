@@ -1935,6 +1935,76 @@ wasm_trap_t* CoreBorrowed_sound_play_sound_file(void* environment, wasmtime_call
     return nullptr;
 }
 
+wasm_trap_t* CoreBorrowed_sound_play_sound_loop(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->soundApi == nullptr ||
+        state->native->soundApi->PlaySoundLoop == nullptr)
+        return Trap("PlaySoundLoop borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 5u)
+        return Trap("PlaySoundLoop borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("PlaySoundLoop");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 6u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[4].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 32u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    PlaySoundLoopQuery query{};
+    std::uint32_t soundFilePointer = 0;
+    std::uint32_t soundFileCount = 0;
+    if (!reader.U32(soundFilePointer) || !reader.U32(soundFileCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (soundFileCount == std::numeric_limits<std::uint32_t>::max()) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::span<const std::uint8_t> soundFileBytes;
+    if (!state->memory.View(soundFilePointer, static_cast<std::size_t>(soundFileCount) + 1u, soundFileBytes)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    if (soundFileBytes[soundFileCount] != 0) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.soundFile = reinterpret_cast<const char*>(soundFileBytes.data());
+    query.volume = slots[0].f32;
+    if (!reader.F32(query.pos.x)) return Trap("borrowed Core wire underflow");
+    if (!reader.F32(query.pos.y)) return Trap("borrowed Core wire underflow");
+    if (!reader.F32(query.pos.z)) return Trap("borrowed Core wire underflow");
+    if (!reader.Align(4u)) return Trap("borrowed Core record alignment overflow");
+    if (!reader.F32(query.velocity.x)) return Trap("borrowed Core wire underflow");
+    if (!reader.F32(query.velocity.y)) return Trap("borrowed Core wire underflow");
+    if (!reader.F32(query.velocity.z)) return Trap("borrowed Core wire underflow");
+    if (!reader.Align(4u)) return Trap("borrowed Core record alignment overflow");
+    query.channel = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.channel)>>>(slots[1].i32);
+    query.fadeIn = slots[2].f32;
+    query.keepAlive = slots[3].f32;
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    PlaySoundLoopResult result{};
+    state->native->soundApi->PlaySoundLoop(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.loop), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreBorrowed_sound_play_sound_stream(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -17098,6 +17168,6 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(232u >= 0u, "generated borrowed Core callback count");
+static_assert(233u >= 0u, "generated borrowed Core callback count");
 
 } // namespace recoil::wasm::core::generated

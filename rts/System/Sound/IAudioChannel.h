@@ -5,6 +5,7 @@
 
 #include "System/float3.h"
 
+#include <cstdint>
 #include <string>
 
 struct GuiSoundSet;
@@ -41,6 +42,16 @@ public:
 
 	virtual void PlaySample(size_t id, const CWorldObject* p, float volume = 1.0f) = 0;
 
+	/**
+	 * @brief Start a sound that repeats until it is stopped
+	 *
+	 * @param relative play at the listener, ignoring p
+	 * @param fadeIn seconds until it reaches its volume
+	 * @param keepAlive seconds it goes on without a call to ISound::SetLoop; 0 = until ISound::StopLoop
+	 * @return the loop's number for ISound::SetLoop and StopLoop, 0 if it did not start
+	 */
+	virtual int PlayLoop(size_t id, const float3& p, const float3& velocity, float volume, bool relative, float fadeIn, float keepAlive) = 0;
+
 	virtual void PlayRandomSample(const GuiSoundSet& soundSet, const CWorldObject* obj) = 0;
 	virtual void PlayRandomSample(const GuiSoundSet& soundSet, const float3& pos, const float3& vel = ZeroVector) = 0;
 
@@ -67,7 +78,8 @@ public:
 	void SetMaxConcurrent(unsigned max) { maxConcurrentSources = max; }
 
 protected:
-	virtual void FindSourceAndPlay(size_t id, const float3& p, const float3& velocity, float volume, bool relative) = 0;
+	/// the source it will play in, nullptr if it will not play
+	virtual CSoundSource* FindSourceAndPlay(size_t id, const float3& p, const float3& velocity, float volume, bool relative) = 0;
 	virtual void SoundSourceFinished(CSoundSource* sndSource) = 0;
 
 	friend class CSoundSource;

@@ -940,6 +940,11 @@ pub mod borrowed {
             }
             #[link(wasm_import_module = "spring:sound")]
             unsafe extern "C" {
+                #[link_name = "play-sound-loop"]
+                pub safe fn play_sound_loop(arg0: f32, arg1: i32, arg2: f32, arg3: f32, arg4: i32) -> i64;
+            }
+            #[link(wasm_import_module = "spring:sound")]
+            unsafe extern "C" {
                 #[link_name = "play-sound-stream"]
                 pub safe fn play_sound_stream(arg0: f32, arg1: i32, arg2: i32) -> i64;
             }
@@ -994,6 +999,32 @@ pub mod borrowed {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let _ = (sound_file, volume, pos, velocity, channel);
+                Err(unreachable!())
+            }
+        }
+
+        #[inline]
+        pub fn play_sound_loop(sound_file: &core::ffi::CStr, volume: f32, pos: &[u8; 12], velocity: &[u8; 12], channel: i32, fade_in: f32, keep_alive: f32) -> Result<i32> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut descriptor = [0u8; 32];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(sound_file.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            debug_assert_eq!(pos.len(), 12usize);
+            if !super::__core_borrowed_wire::put_fixed(&mut descriptor, &mut cursor, pos, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            debug_assert_eq!(velocity.len(), 12usize);
+            if !super::__core_borrowed_wire::put_fixed(&mut descriptor, &mut cursor, velocity, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let packed = raw::play_sound_loop(volume, channel, fade_in, keep_alive, descriptor_ptr) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 { return Err(ApiError::new(status)); }
+            Ok((packed as u32) as i32)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (sound_file, volume, pos, velocity, channel, fade_in, keep_alive);
                 Err(unreachable!())
             }
         }
@@ -6745,5 +6776,5 @@ pub mod borrowed {
     }
 
 #[doc(hidden)]
-    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 232;
+    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 233;
 }

@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1239,
+  "callout_count": 1243,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -4452,6 +4452,12 @@
       "signature": "f32,i32,i32->i64"
     },
     {
+      "class": "variable-input-borrowed-mixed-fixed",
+      "function": "PlaySoundLoop",
+      "module": "sound",
+      "signature": "f32,i32,f32,f32,i32->i64"
+    },
+    {
       "class": "variable-input-borrowed",
       "function": "PlaySoundStream",
       "module": "sound",
@@ -4471,9 +4477,21 @@
     },
     {
       "class": "fixed",
+      "function": "SetSoundLoop",
+      "module": "sound",
+      "signature": "i32,f32,i32->i64"
+    },
+    {
+      "class": "fixed",
       "function": "SetSoundStreamVolume",
       "module": "sound",
       "signature": "f32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "StopSoundLoop",
+      "module": "sound",
+      "signature": "i32,f32->i64"
     },
     {
       "class": "fixed",
@@ -9216,6 +9234,12 @@
       "signature": "i32,i32,i32,i32,i32->i64"
     },
     {
+      "class": "fixed",
+      "function": "DrawBootScreen",
+      "module": "loading",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "variable-input-borrowed",
       "function": "GetLoadStage",
       "module": "loading",
@@ -9242,5 +9266,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "rules-unsynced",
-  "surface_count": 1391
+  "surface_count": 1395
 }

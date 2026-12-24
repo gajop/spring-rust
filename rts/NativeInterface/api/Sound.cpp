@@ -2,6 +2,7 @@
 
 #include "Sound.h"
 
+#include <algorithm>
 #include <vector>
 
 #include "Lua/LuaParser.h"
@@ -34,6 +35,17 @@ static const Error SOUND_EFFECTS_UNSUPPORTED_ERROR = { .code = native_error::Not
 
 static bool IsReady() { return (sound != nullptr) && ISound::IsInitialized(); }
 
+static IAudioChannel* GetChannel(int32_t channel) {
+	switch (channel) {
+		case 1: return Channels::Battle;
+		case 2: return Channels::UnitReply;
+		case 3: return Channels::UserInterface;
+		default: return Channels::General;
+	}
+}
+
+static float3 ToFloat3(const Float3& v) { return float3(v.x, v.y, v.z); }
+
 static void NativePlaySoundFile(const PlaySoundFileQuery* query, PlaySoundFileResult* result) {
 	bufferPos = 0;
 	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
@@ -51,13 +63,7 @@ static void NativePlaySoundFile(const PlaySoundFileQuery* query, PlaySoundFileRe
 		return;
 	}
 
-	IAudioChannel* channel = Channels::General;
-	switch (query->channel) {
-		case 1: channel = Channels::Battle; break;
-		case 2: channel = Channels::UnitReply; break;
-		case 3: channel = Channels::UserInterface; break;
-		default: break;
-	}
+	IAudioChannel* channel = GetChannel(query->channel);
 
 	const bool hasPos = (query->pos.x != 0.0f) || (query->pos.y != 0.0f) || (query->pos.z != 0.0f);
 	const bool hasVelocity = (query->velocity.x != 0.0f) || (query->velocity.y != 0.0f) || (query->velocity.z != 0.0f);
@@ -222,6 +228,40 @@ static void NativePreloadSoundItem(const PreloadSoundItemQuery* query, PreloadSo
 	result->success = sound->PreloadSoundItem(query->soundName);
 }
 
+static void NativePlaySoundLoop(const PlaySoundLoopQuery* query, PlaySoundLoopResult* result) {
+	result->error = nullptr;
+	result->loop = 0;
+	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+
+	if (query->soundFile == nullptr || query->soundFile[0] == '\0')
+		return;
+
+	const size_t soundID = sound->GetSoundId(query->soundFile);
+	if (soundID == 0)
+		return;
+
+	const float3 pos = ToFloat3(query->pos);
+	const bool relative = (pos.x == 0.0f && pos.y == 0.0f && pos.z == 0.0f);
+
+	result->loop = GetChannel(query->channel)->PlayLoop(soundID, relative ? -FwdVector : pos, ToFloat3(query->velocity), query->volume, relative, query->fadeIn, query->keepAlive);
+}
+
+static void NativeSetSoundLoop(const SetSoundLoopQuery* query, SetSoundLoopResult* result) {
+	result->error = nullptr;
+	result->playing = false;
+	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+
+	result->playing = sound->SetLoop(query->loop, ToFloat3(query->pos), ToFloat3(query->velocity), std::max(query->volume, 0.0f));
+}
+
+static void NativeStopSoundLoop(const StopSoundLoopQuery* query, StopSoundLoopResult* result) {
+	result->error = nullptr;
+	result->stopped = false;
+	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+
+	result->stopped = sound->StopLoop(query->loop, query->fadeOut);
+}
+
 } // namespace
 
 const SoundApi SOUND_API = {
@@ -237,4 +277,7 @@ const SoundApi SOUND_API = {
 	.SetSoundEffectParams = NativeSetSoundEffectParams,
 	.PreloadSoundItem = NativePreloadSoundItem,
 	.GetSoundStreamPlayTime = NativeGetSoundStreamPlayTime,
+	.PlaySoundLoop = NativePlaySoundLoop,
+	.SetSoundLoop = NativeSetSoundLoop,
+	.StopSoundLoop = NativeStopSoundLoop,
 };

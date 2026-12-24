@@ -41,6 +41,9 @@ public:
 	SoundItem* GetSoundItem(size_t id) override;
 	CSoundSource* GetNextBestSource(bool lock = true) override;
 
+	bool SetLoop(int loop, const float3& pos, const float3& velocity, float volume) override;
+	bool StopLoop(int loop, float fadeOut) override;
+
 	void NewFrame() override;
 	void UpdateListener(const float3& position, const float3& direction, const float3& up) override;
 

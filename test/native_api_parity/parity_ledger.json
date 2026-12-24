@@ -10500,6 +10500,69 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "sound.PlaySoundLoop": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua's PlaySoundFile gives no handle, so a sound it starts can neither follow its source nor be stopped.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "sound.SetSoundLoop": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: acts on a loop number, which only PlaySoundLoop gives.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "sound.StopSoundLoop": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: acts on a loop number, which only PlaySoundLoop gives.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "messages.Echo": {
       "level": "untested",
       "grandfathered": true,
@@ -31342,6 +31405,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 55
+    "exempt": 58
   }
 }

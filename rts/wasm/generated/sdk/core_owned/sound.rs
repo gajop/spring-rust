@@ -76,6 +76,22 @@
         }
 
         #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct PlaySoundLoopQuery {
+            pub sound_file: String,
+            pub volume: f32,
+            pub pos: Float3,
+            pub velocity: Float3,
+            pub channel: i32,
+            pub fade_in: f32,
+            pub keep_alive: f32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct PlaySoundLoopResult {
+            pub loop_: i32,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
         pub struct PlaySoundStreamQuery {
             pub ogg_file: String,
             pub volume: f32,
@@ -108,6 +124,19 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetSoundLoopQuery {
+            pub loop_: i32,
+            pub volume: f32,
+            pub pos: Float3,
+            pub velocity: Float3,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetSoundLoopResult {
+            pub playing: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct SetSoundStreamVolumeQuery {
             pub volume: f32,
         }
@@ -115,6 +144,17 @@
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct SetSoundStreamVolumeResult {
             pub success: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct StopSoundLoopQuery {
+            pub loop_: i32,
+            pub fade_out: f32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct StopSoundLoopResult {
+            pub stopped: bool,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -198,6 +238,14 @@
         }
 
         #[inline]
+        pub fn play_sound_loop(sound_file: &str, volume: f32, pos: Float3, velocity: Float3, channel: i32, fade_in: f32, keep_alive: f32) -> Result<i32> {
+            let __blob0 = { let mut __b = Vec::with_capacity(4 + sound_file.len()); __b.extend_from_slice(&(sound_file.len() as u32).to_le_bytes()); __b.extend_from_slice(sound_file.as_bytes()); __b };
+            let __blob1 = { let mut __b = Vec::new(); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&pos.x.to_bits().to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&pos.y.to_bits().to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&pos.z.to_bits().to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b };
+            let __blob2 = { let mut __b = Vec::new(); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&velocity.x.to_bits().to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&velocity.y.to_bits().to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b.extend_from_slice(&velocity.z.to_bits().to_le_bytes()); while !__b.len().is_multiple_of(4) { __b.push(0); } __b };
+            crate::generated::dynamic_input::sound::play_sound_loop(volume, channel, fade_in, keep_alive, &__blob0, &__blob1, &__blob2)
+        }
+
+        #[inline]
         pub fn play_sound_stream(ogg_file: &str, volume: f32, enqueue: bool) -> Result<bool> {
             let mut __core_string_0_scratch = [0u8; 256];
             let __core_string_0_buf = match super::write_cstr(ogg_file, &mut __core_string_0_scratch) {
@@ -224,8 +272,20 @@
         }
 
         #[inline]
+        pub fn set_sound_loop(loop_: i32, volume: f32, pos: Float3, velocity: Float3) -> Result<bool> {
+            let value = crate::generated::sound::set_sound_loop(loop_, volume, crate::generated::sound::Float3 { x: pos.x, y: pos.y, z: pos.z }, crate::generated::sound::Float3 { x: velocity.x, y: velocity.y, z: velocity.z })?;
+            Ok(value)
+        }
+
+        #[inline]
         pub fn set_sound_stream_volume(volume: f32) -> Result<bool> {
             let value = crate::generated::sound::set_sound_stream_volume(volume)?;
+            Ok(value)
+        }
+
+        #[inline]
+        pub fn stop_sound_loop(loop_: i32, fade_out: f32) -> Result<bool> {
+            let value = crate::generated::sound::stop_sound_loop(loop_, fade_out)?;
             Ok(value)
         }
 

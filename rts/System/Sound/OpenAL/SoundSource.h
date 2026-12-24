@@ -3,6 +3,7 @@
 #ifndef SOUNDSOURCE_H
 #define SOUNDSOURCE_H
 
+#include <cstdint>
 #include <string>
 #include <memory>
 
@@ -46,6 +47,13 @@ public:
 	/// will stop a currently playing sound, if any
 	void Play(IAudioChannel* channel, SoundItem* item, float3 pos, float3 velocity, float volume, bool relative = false);
 	void PlayAsync(IAudioChannel* channel, size_t id, float3 pos, float3 velocity, float volume, float priority, bool relative = false);
+
+	/// makes the sound just given to PlayAsync repeat (IAudioChannel::PlayLoop), returns its number
+	int RepeatAsync(float fadeIn, float keepAlive);
+	/// false if loop is not (or no longer) playing here
+	bool SetLoop(int loop, const float3& pos, const float3& velocity, float volume);
+	bool StopLoop(int loop, float fadeOut);
+
 	void PlayStream(IAudioChannel* channel, const std::string& file, float volume);
 	void StreamStop();
 	void StreamPause();
@@ -57,6 +65,27 @@ public:
 
 private:
 	void swap(CSoundSource& other);
+
+	/// a sound that repeats until it is stopped; number 0 is a sound played once
+	struct Loop {
+		int number = 0;
+
+		float level = 1.0f; ///< of the fade, multiplies the volume
+		float fade = 0.0f; ///< seconds from silent to full, or back once ending
+		float keepAlive = 0.0f;
+
+		spring_time lastSet;
+		spring_time lastUpdate;
+
+		bool ending = false;
+		bool moved = false;
+
+		float3 position;
+		float3 velocity;
+	};
+
+	void UpdateLoop();
+	void EndLoop(Loop& l, float fadeOut);
 
 	struct AsyncSoundItemData {
 		IAudioChannel* channel = nullptr;
@@ -70,6 +99,8 @@ private:
 		float priority = 0.0f;
 
 		bool relative = false;
+
+		Loop loop;
 	};
 
 	// light-weight SoundItem with only the data needed for playback
@@ -81,6 +112,7 @@ private:
 
 		float rndGain = 0.0f;
 		float rolloff = 0.0f;
+		float dopplerScale = 1.0f;
 	};
 
 private:
@@ -95,6 +127,7 @@ private:
 
 	SoundItemData curPlayingItem;
 	AsyncSoundItemData asyncPlayItem;
+	Loop curLoop;
 
 	IAudioChannel* curChannel = nullptr;
 	std::unique_ptr <MusicStream> curStream;

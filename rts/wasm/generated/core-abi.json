@@ -20128,6 +20128,30 @@
     },
     {
       "module": "sound",
+      "function": "PlaySoundLoop",
+      "import_module": "spring:sound",
+      "import_name": "play-sound-loop",
+      "environment_mask": 31,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "f32",
+        "i32",
+        "f32",
+        "f32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "f32,i32,f32,f32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
       "function": "PlaySoundStream",
       "import_module": "spring:sound",
       "import_name": "play-sound-stream",
@@ -20190,6 +20214,28 @@
     },
     {
       "module": "sound",
+      "function": "SetSoundLoop",
+      "import_module": "spring:sound",
+      "import_name": "set-sound-loop",
+      "environment_mask": 31,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "fixed-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "f32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,f32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
       "function": "SetSoundStreamVolume",
       "import_module": "spring:sound",
       "import_name": "set-sound-stream-volume",
@@ -20206,6 +20252,27 @@
         "i64"
       ],
       "signature": "f32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
+      "function": "StopSoundLoop",
+      "import_module": "spring:sound",
+      "import_name": "stop-sound-loop",
+      "environment_mask": 31,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "f32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,f32->i64",
       "notes": []
     },
     {
@@ -32968,7 +33035,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1250,
+  "automatic_count": 1253,
   "manual_count": 214,
   "unsupported_count": 17
 }

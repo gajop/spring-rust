@@ -2,6 +2,7 @@
 
 #include "SoundSource.h"
 
+#include <algorithm>
 #include <climits>
 #include <alc.h>
 
@@ -45,6 +46,7 @@ void CSoundSource::swap(CSoundSource& r)
 
 	std::swap(curPlayingItem, r.curPlayingItem);
 	std::swap(asyncPlayItem, r.asyncPlayItem);
+	std::swap(curLoop, r.curLoop);
 }
 
 CSoundSource::CSoundSource()
@@ -98,8 +100,10 @@ void CSoundSource::Update()
 			alSourcef(id, AL_ROLLOFF_FACTOR, ROLLOFF_FACTOR * curPlayingItem.rolloff * heightRolloffModifier);
 		}
 
-		if (!IsPlaying(true) || ((curPlayingItem.loopTime > 0) && (spring_gettime() > loopStop)))
+		if (!IsPlaying(true) || ((curLoop.number == 0) && (curPlayingItem.loopTime > 0) && (spring_gettime() > loopStop)))
 			Stop();
+		else if (curLoop.number != 0)
+			UpdateLoop();
 	}
 
 	if (curStream) {
@@ -188,6 +192,7 @@ void CSoundSource::Stop()
 			item->StopPlay();
 
 		curPlayingItem = {};
+		curLoop = {};
 	}
 
 	curStream.reset();
@@ -213,16 +218,18 @@ void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, flo
 	Stop();
 
 	curVolume = volume;
-	curPlayingItem = {item->soundItemID,  item->loopTime, item->priority,  item->GetGain(), item->rolloff};
+	curPlayingItem = {item->soundItemID,  item->loopTime, item->priority,  item->GetGain(), item->rolloff, item->dopplerScale};
 	curChannel = channel;
+	// PlayAsync and RepeatAsync filled it in, and only Update plays a sound
+	curLoop = asyncPlayItem.loop;
 
 	alSourcei(id, AL_BUFFER, itemBuffer.GetId());
-	alSourcef(id, AL_GAIN, volume * item->GetGain() * channel->volume);
+	alSourcef(id, AL_GAIN, volume * curPlayingItem.rndGain * channel->volume * curLoop.level);
 	alSourcef(id, AL_PITCH, item->GetPitch() * globalPitch);
 
 	velocity *= item->dopplerScale * ELMOS_TO_METERS;
 	alSource3f(id, AL_VELOCITY, velocity.x, velocity.y, velocity.z);
-	alSourcei(id, AL_LOOPING, (item->loopTime > 0) ? AL_TRUE : AL_FALSE);
+	alSourcei(id, AL_LOOPING, (item->loopTime > 0 || curLoop.number != 0) ? AL_TRUE : AL_FALSE);
 
 	loopStop = spring_gettime() + spring_msecs(item->loopTime);
 
@@ -301,6 +308,105 @@ void CSoundSource::PlayAsync(IAudioChannel* channel, size_t id, float3 pos, floa
 	asyncPlayItem.priority = priority;
 
 	asyncPlayItem.relative = relative;
+	asyncPlayItem.loop     = {};
+}
+
+
+int CSoundSource::RepeatAsync(float fadeIn, float keepAlive)
+{
+	// callers hold soundMutex
+	static int lastNumber = 0;
+
+	lastNumber = lastNumber % INT_MAX + 1;
+
+	Loop& l = asyncPlayItem.loop;
+	l = {};
+	l.number     = lastNumber;
+	l.fade       = std::max(fadeIn, 0.0f);
+	l.level      = (l.fade > 0.0f) ? 0.0f : 1.0f;
+	l.keepAlive  = std::max(keepAlive, 0.0f);
+	l.lastSet    = spring_gettime();
+	l.lastUpdate = l.lastSet;
+
+	return l.number;
+}
+
+bool CSoundSource::SetLoop(int loop, const float3& pos, const float3& velocity, float volume)
+{
+	if (asyncPlayItem.id != 0 && asyncPlayItem.loop.number == loop) {
+		if (asyncPlayItem.loop.ending)
+			return false;
+
+		asyncPlayItem.position = pos;
+		asyncPlayItem.velocity = velocity;
+		asyncPlayItem.volume = volume;
+		asyncPlayItem.loop.lastSet = spring_gettime();
+		return true;
+	}
+
+	if (curLoop.number != loop || curLoop.ending)
+		return false;
+
+	curVolume = volume;
+	curLoop.position = pos;
+	curLoop.velocity = velocity;
+	curLoop.moved = true;
+	curLoop.lastSet = spring_gettime();
+	return true;
+}
+
+bool CSoundSource::StopLoop(int loop, float fadeOut)
+{
+	if (asyncPlayItem.id != 0 && asyncPlayItem.loop.number == loop) {
+		// not heard yet: starts silent and ends at the update after
+		asyncPlayItem.loop.level = 0.0f;
+		asyncPlayItem.loop.ending = true;
+		return true;
+	}
+
+	if (curLoop.number != loop)
+		return false;
+
+	EndLoop(curLoop, fadeOut);
+	return true;
+}
+
+void CSoundSource::EndLoop(Loop& l, float fadeOut)
+{
+	l.ending = true;
+	l.fade = std::max(fadeOut, 0.0f);
+}
+
+void CSoundSource::UpdateLoop()
+{
+	// a loop nobody asks for any more: its owner is paused, unloaded or has failed
+	static constexpr float ABANDONED_FADE = 0.15f;
+
+	const spring_time now = spring_gettime();
+	const float seconds = (now - curLoop.lastUpdate).toSecsf();
+	curLoop.lastUpdate = now;
+
+	if (!curLoop.ending && curLoop.keepAlive > 0.0f && (now - curLoop.lastSet).toSecsf() > curLoop.keepAlive)
+		EndLoop(curLoop, ABANDONED_FADE);
+
+	const float step = (curLoop.fade > 0.0f) ? (seconds / curLoop.fade) : 1.0f;
+	curLoop.level = std::clamp(curLoop.level + (curLoop.ending ? -step : step), 0.0f, 1.0f);
+
+	if (curLoop.ending && curLoop.level <= 0.0f) {
+		Stop();
+		return;
+	}
+
+	if (curLoop.moved && in3D) {
+		const float3 pos = curLoop.position * ELMOS_TO_METERS;
+		const float3 vel = curLoop.velocity * (curPlayingItem.dopplerScale * ELMOS_TO_METERS);
+		alSource3f(id, AL_POSITION, pos.x, pos.y, pos.z);
+		alSource3f(id, AL_VELOCITY, vel.x, vel.y, vel.z);
+	}
+	curLoop.moved = false;
+
+	UpdateVolume();
+	CheckError("CSoundSource::UpdateLoop");
 }
 
 
@@ -330,6 +436,8 @@ void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, f
 	alSource3f(id, AL_DIRECTION,      0.0f,  0.0f,  0.0f);
 	alSourcef(id, AL_ROLLOFF_FACTOR,  0.0f);
 	alSourcei(id, AL_SOURCE_RELATIVE, AL_TRUE);
+	// a looping source, as a sound that repeats leaves it, never lets go of its queued buffers
+	alSourcei(id, AL_LOOPING,         AL_FALSE);
 
 	// COggStreams only appends buffers, giving errors when a buffer of another format is still assigned
 	alSourcei(id, AL_BUFFER, AL_NONE);
@@ -383,7 +491,7 @@ void CSoundSource::UpdateVolume()
 		return;
 	}
 	if (curPlayingItem.id != 0) {
-		alSourcef(id, AL_GAIN, curVolume * curPlayingItem.rndGain * curChannel->volume);
+		alSourcef(id, AL_GAIN, curVolume * curPlayingItem.rndGain * curChannel->volume * curLoop.level);
 		return;
 	}
 }

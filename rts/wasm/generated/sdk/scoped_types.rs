@@ -10973,6 +10973,20 @@ pub mod sound {
         pub success: bool,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct PlaySoundLoopQuery {
+        pub sound_file: String,
+        pub volume: f32,
+        pub pos: Float3,
+        pub velocity: Float3,
+        pub channel: i32,
+        pub fade_in: f32,
+        pub keep_alive: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct PlaySoundLoopResult {
+        pub loop_: i32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
     pub struct PlaySoundStreamQuery {
         pub ogg_file: String,
         pub volume: f32,
@@ -10999,12 +11013,32 @@ pub mod sound {
         pub success: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetSoundLoopQuery {
+        pub loop_: i32,
+        pub volume: f32,
+        pub pos: Float3,
+        pub velocity: Float3,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetSoundLoopResult {
+        pub playing: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetSoundStreamVolumeQuery {
         pub volume: f32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetSoundStreamVolumeResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct StopSoundLoopQuery {
+        pub loop_: i32,
+        pub fade_out: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct StopSoundLoopResult {
+        pub stopped: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct StopSoundStreamQuery {

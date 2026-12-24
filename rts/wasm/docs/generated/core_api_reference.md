@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1481
+- callouts: 1484
 
 ## Modules
 
@@ -35,7 +35,7 @@
 | `debug_input` | 7 |
 | `display` | 26 |
 | `selection` | 16 |
-| `sound` | 12 |
+| `sound` | 15 |
 | `messages` | 21 |
 | `config` | 9 |
 | `tracing` | 7 |
@@ -685,10 +685,13 @@
 | `LoadSoundDef` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `PauseSoundStream` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `PlaySoundFile` | f32,i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed-mixed-fixed |
+| `PlaySoundLoop` | f32,i32,f32,f32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed-mixed-fixed |
 | `PlaySoundStream` | f32,i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `PreloadSoundItem` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `SetSoundEffectParams` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-nested-adapted |
+| `SetSoundLoop` | i32,f32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `SetSoundStreamVolume` | f32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `StopSoundLoop` | i32,f32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `StopSoundStream` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 
 ## `messages`
