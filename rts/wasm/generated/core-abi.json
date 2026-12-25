@@ -710,6 +710,32 @@
     },
     {
       "module": "display",
+      "function": "GetFrameRateLimit",
+      "import_module": "spring:display",
+      "import_name": "get-frame-rate-limit",
+      "environment_mask": 58,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 12,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "display",
       "function": "GetFrameTimeOffset",
       "import_module": "spring:display",
       "import_name": "get-frame-time-offset",
@@ -1238,6 +1264,28 @@
         "i64"
       ],
       "signature": "f32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "display",
+      "function": "SetRestFrameRates",
+      "import_module": "spring:display",
+      "import_name": "set-rest-frame-rates",
+      "environment_mask": 58,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "f32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,f32,i32->i32",
       "notes": []
     },
     {
@@ -33148,7 +33196,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1258,
+  "automatic_count": 1260,
   "manual_count": 214,
   "unsupported_count": 17
 }

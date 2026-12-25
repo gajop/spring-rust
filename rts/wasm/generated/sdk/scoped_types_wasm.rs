@@ -1247,7 +1247,8 @@ pub mod display {
         Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
         Float4Result, FloatArray, FloatResult, GetDrawFrameQuery, GetDrawFrameResult,
         GetDrawFrameValue, GetDualViewGeometryQuery, GetDualViewGeometryResult,
-        GetFPSQuery, GetFPSResult, GetFrameTimeOffsetQuery, GetFrameTimeOffsetResult,
+        GetFPSQuery, GetFPSResult, GetFrameRateLimitQuery, GetFrameRateLimitResult,
+        GetFrameRateLimitValue, GetFrameTimeOffsetQuery, GetFrameTimeOffsetResult,
         GetGameSpeedQuery, GetGameSpeedResult, GetGameSpeedValue,
         GetLastUpdateSecondsQuery, GetLastUpdateSecondsResult, GetLosViewColorsQuery,
         GetLosViewColorsResult, GetLosViewColorsValue, GetMapDrawModeQuery,
@@ -1270,10 +1271,10 @@ pub mod display {
         MinimapGeometry, NativeCommand, NativeExplosionParams, NativeProjectileParams,
         NextFloatQuery, NextFloatResult, NextIntQuery, NextIntResult, NextIntUpToQuery,
         NextIntUpToResult, NumberOrBool, ProjectileTargetRef, ResourcePack, RgbColor,
-        SetSeedQuery, SetSeedResult, SetTeamColorQuery, SetTeamColorResult,
-        SoundEffectParams, StringArray, StringResult, SunLightingParams, TeamColor,
-        UInt32Array, UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef,
-        ViewGeometry, WaterParams,
+        SetRestFrameRatesQuery, SetRestFrameRatesResult, SetSeedQuery, SetSeedResult,
+        SetTeamColorQuery, SetTeamColorResult, SoundEffectParams, StringArray,
+        StringResult, SunLightingParams, TeamColor, UInt32Array, UInt32Result,
+        UnitCostOverrides, UnitHealthValue, UnitTargetRef, ViewGeometry, WaterParams,
     };
 }
 pub mod selection {

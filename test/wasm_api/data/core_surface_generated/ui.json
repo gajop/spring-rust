@@ -1697,7 +1697,7 @@
       ]
     }
   ],
-  "callout_count": 1251,
+  "callout_count": 1253,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -4071,6 +4071,12 @@
     },
     {
       "class": "fixed",
+      "function": "GetFrameRateLimit",
+      "module": "display",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "GetFrameTimeOffset",
       "module": "display",
       "signature": "i32->i64"
@@ -4206,6 +4212,12 @@
       "function": "IsSphereInView",
       "module": "display",
       "signature": "f32,i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "SetRestFrameRates",
+      "module": "display",
+      "signature": "i32,f32,i32->i32"
     },
     {
       "class": "fixed",
@@ -9208,5 +9220,5 @@
   ],
   "canonical_callin_count": 93,
   "environment": "ui",
-  "surface_count": 1394
+  "surface_count": 1396
 }

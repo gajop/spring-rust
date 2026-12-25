@@ -258,9 +258,14 @@ impl LuaLoaderMatrix {
         if module == "game" && function == "GetGameFrame" {
             result.insert(Environment::Menu);
         }
-        // The menu's settings show whether VSync is on. Lua has no such call, so no Lua loader
-        // registers it for the menu.
-        if module == "display" && function == "GetVSync" {
+        // The menu's settings show whether VSync is on, and a menu draws fewer frames at rest. Lua
+        // has none of these, so no Lua loader registers them for the menu.
+        if module == "display"
+            && matches!(
+                function,
+                "GetVSync" | "GetFrameRateLimit" | "SetRestFrameRates"
+            )
+        {
             result.insert(Environment::Menu);
         }
 

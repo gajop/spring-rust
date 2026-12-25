@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1489
+- callouts: 1491
 
 ## Modules
 
@@ -33,7 +33,7 @@
 | `camera` | 10 |
 | `input` | 20 |
 | `debug_input` | 7 |
-| `display` | 27 |
+| `display` | 29 |
 | `selection` | 16 |
 | `sound` | 15 |
 | `messages` | 21 |
@@ -629,6 +629,7 @@
 | `GetDrawFrame` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetDualViewGeometry` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetFPS` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `GetFrameRateLimit` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetFrameTimeOffset` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetGameSpeed` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetLastUpdateSeconds` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
@@ -652,6 +653,7 @@
 | `IsAABBInView` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `IsGUIHidden` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `IsSphereInView` | f32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `SetRestFrameRates` | i32,f32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetTeamColor` | i32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
 
 ## `selection`

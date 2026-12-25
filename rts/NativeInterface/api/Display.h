@@ -266,6 +266,31 @@ struct GetVSyncResult {
 	int32_t inUse;
 };
 
+struct GetFrameRateLimitQuery {
+	uint8_t _unused;
+};
+struct GetFrameRateLimitResult {
+	const Error* error;
+	// The most frames drawn a second right now (0: no limit): the player's `FrameRateLimit`, or a
+	// lower one of SetRestFrameRates (`resting`).
+	int32_t limit;
+	bool resting;
+	// The refresh rate of the window's display.
+	int32_t screenRate;
+};
+
+struct SetRestFrameRatesQuery {
+	// The most frames drawn a second once there has been no input, and the view has not moved, for
+	// `idleSeconds` (0: no such limit).
+	int32_t idle;
+	float idleSeconds;
+	// The most frames drawn a second while the window is not in front (0: no such limit).
+	int32_t background;
+};
+struct SetRestFrameRatesResult {
+	const Error* error;
+};
+
 // API structure
 struct DisplayApi {
 	void (*GetNumDisplays)(
@@ -391,6 +416,12 @@ struct DisplayApi {
 	void (*HaveAdvShadingFull)(const HaveAdvShadingQuery* query, HaveAdvShadingFullResult* result);
 	// VSync as set and as the driver took it (API 1.38+).
 	void (*GetVSync)(const GetVSyncQuery* query, GetVSyncResult* result);
+	void (*GetFrameRateLimit)(const GetFrameRateLimitQuery* query, GetFrameRateLimitResult* result);
+	// Lower limits while nobody looks closely (API 1.38+), such as in a menu, a paused game or a
+	// window behind others. Input and the focus lift them at once. They hold until set again: the
+	// menu's module has its own, which hold while the menu is in front, and a game's end with the game.
+	// Without effect while the player's `FrameRateLimit` is 0.
+	void (*SetRestFrameRates)(const SetRestFrameRatesQuery* query, SetRestFrameRatesResult* result);
 };
 
 extern const DisplayApi DISPLAY_API;

@@ -518,6 +518,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&DisplayApi::GetDrawFrame>("spring:display", "get-draw-frame", table0);
 		visitor.template Function<&DisplayApi::GetDualViewGeometry>("spring:display", "get-dual-view-geometry", table0);
 		visitor.template Function<&DisplayApi::GetFPS>("spring:display", "get-fps", table0);
+		visitor.template Function<&DisplayApi::GetFrameRateLimit>("spring:display", "get-frame-rate-limit", table0);
 		visitor.template Function<&DisplayApi::GetFrameTimeOffset>("spring:display", "get-frame-time-offset", table0);
 		visitor.template Function<&DisplayApi::GetGameSpeed>("spring:display", "get-game-speed", table0);
 		visitor.template Function<&DisplayApi::GetLastUpdateSeconds>("spring:display", "get-last-update-seconds", table0);
@@ -541,6 +542,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&DisplayApi::IsAABBInView>("spring:display", "is-aabb-in-view", table0);
 		visitor.template Function<&DisplayApi::IsGUIHidden>("spring:display", "is-gui-hidden", table0);
 		visitor.template Function<&DisplayApi::IsSphereInView>("spring:display", "is-sphere-in-view", table0);
+		visitor.template Function<&DisplayApi::SetRestFrameRates>("spring:display", "set-rest-frame-rates", table0);
 		visitor.template Function<&DisplayApi::SetTeamColor>("spring:display", "set-team-color", table0);
 	}
 	{

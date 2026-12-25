@@ -11115,6 +11115,27 @@ pub mod display {
             self._engine.finish(result)
         }
     }
+    impl<E: crate::capabilities::Session> Display<'_, E> {
+        pub fn get_frame_rate_limit(&self) -> Result<GetFrameRateLimitValue> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::display::get_frame_rate_limit(
+                        0,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::display::get_frame_rate_limit(
+                        &self._engine,
+                        self._native_api,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
     impl<E: crate::capabilities::Local> Display<'_, E> {
         pub fn get_frame_time_offset(&self) -> Result<f32> {
             self._engine.check()?;
@@ -11564,6 +11585,37 @@ pub mod display {
                         self._native_api,
                         center,
                         radius,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Session> Display<'_, E> {
+        pub fn set_rest_frame_rates(
+            &self,
+            idle: i32,
+            idle_seconds: f32,
+            background: i32,
+        ) -> Result<()> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::display::set_rest_frame_rates(
+                        idle,
+                        idle_seconds,
+                        background,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::display::set_rest_frame_rates(
+                        &self._engine,
+                        self._native_api,
+                        idle,
+                        idle_seconds,
+                        background,
                     )
                 }
             };

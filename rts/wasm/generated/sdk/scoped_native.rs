@@ -13452,10 +13452,10 @@ pub(crate) mod debug_input {
 }
 pub(crate) mod display {
     use crate::types::display::{
-        Float3, GetDrawFrameValue, GetGameSpeedValue, GetLosViewColorsValue,
-        GetMiniMapDualScreenValue, GetScreenGeometryFullValue, GetVSyncValue,
-        GetWaterModeValue, HaveAdvShadingFullValue, MinimapGeometry, TeamColor,
-        ViewGeometry,
+        Float3, GetDrawFrameValue, GetFrameRateLimitValue, GetGameSpeedValue,
+        GetLosViewColorsValue, GetMiniMapDualScreenValue, GetScreenGeometryFullValue,
+        GetVSyncValue, GetWaterModeValue, HaveAdvShadingFullValue, MinimapGeometry,
+        TeamColor, ViewGeometry,
     };
     use alloc::string::String;
     use crate::{Result, ApiError, ErrorCode};
@@ -13529,6 +13529,34 @@ pub(crate) mod display {
             check_error(result.error)?;
         }
         Ok((result.fps) as _)
+    }
+    pub(crate) fn get_frame_rate_limit(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::DisplayApi>,
+    ) -> Result<GetFrameRateLimitValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetFrameRateLimitQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetFrameRateLimit
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetFrameRateLimitResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetFrameRateLimitValue {
+            limit: (result.limit) as _,
+            resting: (result.resting) as _,
+            screen_rate: (result.screenRate) as _,
+        })
     }
     pub(crate) fn get_frame_time_offset(
         _engine: &crate::Backend<'_>,
@@ -14100,6 +14128,37 @@ pub(crate) mod display {
             check_error(result.error)?;
         }
         Ok((result.inView) as _)
+    }
+    pub(crate) fn set_rest_frame_rates(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::DisplayApi>,
+        idle: i32,
+        idle_seconds: f32,
+        background: i32,
+    ) -> Result<()> {
+        let native_idle = (idle) as _;
+        let native_idle_seconds = (idle_seconds) as _;
+        let native_background = (background) as _;
+        let query = sys::SetRestFrameRatesQuery {
+            idle: native_idle,
+            idleSeconds: native_idle_seconds,
+            background: native_background,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetRestFrameRates
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::SetRestFrameRatesResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
     }
     pub(crate) fn set_team_color(
         _engine: &crate::Backend<'_>,

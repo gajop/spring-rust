@@ -451,4 +451,37 @@ impl<'a> Display<'a> {
         }
     }
 
+    pub fn get_frame_rate_limit(&self) -> Result<(i32, bool, i32), Error> {
+        unsafe {
+            let query = sys::GetFrameRateLimitQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::GetFrameRateLimitResult>::zeroed();
+            let func = self.api.GetFrameRateLimit.expect("GetFrameRateLimit function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.limit,
+                result.resting,
+                result.screenRate,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
+    pub fn set_rest_frame_rates(&self, idle: i32, idle_seconds: f32, background: i32) -> Result<(), Error> {
+        unsafe {
+            let query = sys::SetRestFrameRatesQuery {
+                idle,
+                idleSeconds: idle_seconds,
+                background,
+            };
+            let mut result = MaybeUninit::<sys::SetRestFrameRatesResult>::zeroed();
+            let func = self.api.SetRestFrameRates.expect("SetRestFrameRates function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, ())
+        }
+    }
+
 }

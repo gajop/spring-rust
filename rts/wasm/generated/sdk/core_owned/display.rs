@@ -33,6 +33,18 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetFrameRateLimitQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetFrameRateLimitResult {
+            pub limit: i32,
+            pub resting: bool,
+            pub screen_rate: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetFrameTimeOffsetQuery {
             pub unused: u8,
         }
@@ -277,6 +289,17 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetRestFrameRatesQuery {
+            pub idle: i32,
+            pub idle_seconds: f32,
+            pub background: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetRestFrameRatesResult {
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct SetTeamColorQuery {
             pub team_id: i32,
             pub color: TeamColor,
@@ -318,6 +341,13 @@
         pub struct GetDrawFrameValue {
             pub low16: u32,
             pub high16: u32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetFrameRateLimitValue {
+            pub limit: i32,
+            pub resting: bool,
+            pub screen_rate: i32,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -385,6 +415,16 @@
         pub fn get_fps(unused: u8) -> Result<u32> {
             let value = crate::generated::display::get_fps(unused)?;
             Ok(value)
+        }
+
+        #[inline]
+        pub fn get_frame_rate_limit(unused: u8) -> Result<GetFrameRateLimitValue> {
+            let value = crate::generated::display::get_frame_rate_limit(unused)?;
+            Ok(GetFrameRateLimitValue {
+                limit: value.0,
+                resting: value.1,
+                screen_rate: value.2
+            })
         }
 
         #[inline]
@@ -587,6 +627,12 @@
         pub fn is_sphere_in_view(center: Float3, radius: f32) -> Result<bool> {
             let value = crate::generated::display::is_sphere_in_view(crate::generated::display::Float3 { x: center.x, y: center.y, z: center.z }, radius)?;
             Ok(value)
+        }
+
+        #[inline]
+        pub fn set_rest_frame_rates(idle: i32, idle_seconds: f32, background: i32) -> Result<()> {
+            crate::generated::display::set_rest_frame_rates(idle, idle_seconds, background)?;
+            Ok(())
         }
 
         #[inline]

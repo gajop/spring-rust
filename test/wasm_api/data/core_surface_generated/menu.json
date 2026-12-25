@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 607,
+  "callout_count": 609,
   "callouts": [
     {
       "class": "fixed",
@@ -861,6 +861,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "fixed",
+      "function": "GetFrameRateLimit",
+      "module": "display",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "variable-output-caller-owned",
       "function": "GetMiniMapDualScreen",
       "module": "display",
@@ -907,6 +913,12 @@
       "function": "IsGUIHidden",
       "module": "display",
       "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "SetRestFrameRates",
+      "module": "display",
+      "signature": "i32,f32,i32->i32"
     },
     {
       "class": "fixed",
@@ -4211,5 +4223,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 657
+  "surface_count": 659
 }

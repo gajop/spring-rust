@@ -8842,7 +8842,7 @@
           ]
         }
       ],
-      "callout_count": 1248,
+      "callout_count": 1250,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -11216,6 +11216,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetFrameRateLimit",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetFrameTimeOffset",
           "module": "display",
           "signature": "i32->i64"
@@ -11351,6 +11357,12 @@
           "function": "IsSphereInView",
           "module": "display",
           "signature": "f32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRestFrameRates",
+          "module": "display",
+          "signature": "i32,f32,i32->i32"
         },
         {
           "class": "fixed",
@@ -16335,7 +16347,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1400
+      "surface_count": 1402
     },
     {
       "alias_callin_count": 53,
@@ -25165,7 +25177,7 @@
           ]
         }
       ],
-      "callout_count": 1248,
+      "callout_count": 1250,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -27539,6 +27551,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetFrameRateLimit",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetFrameTimeOffset",
           "module": "display",
           "signature": "i32->i64"
@@ -27674,6 +27692,12 @@
           "function": "IsSphereInView",
           "module": "display",
           "signature": "f32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRestFrameRates",
+          "module": "display",
+          "signature": "i32,f32,i32->i32"
         },
         {
           "class": "fixed",
@@ -32658,7 +32682,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1400
+      "surface_count": 1402
     },
     {
       "alias_callin_count": 50,
@@ -34359,7 +34383,7 @@
           ]
         }
       ],
-      "callout_count": 1251,
+      "callout_count": 1253,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -36733,6 +36757,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetFrameRateLimit",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetFrameTimeOffset",
           "module": "display",
           "signature": "i32->i64"
@@ -36868,6 +36898,12 @@
           "function": "IsSphereInView",
           "module": "display",
           "signature": "f32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRestFrameRates",
+          "module": "display",
+          "signature": "i32,f32,i32->i32"
         },
         {
           "class": "fixed",
@@ -41870,7 +41906,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1394
+      "surface_count": 1396
     },
     {
       "alias_callin_count": 24,
@@ -42438,7 +42474,7 @@
           "results": []
         }
       ],
-      "callout_count": 607,
+      "callout_count": 609,
       "callouts": [
         {
           "class": "fixed",
@@ -42735,6 +42771,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "fixed",
+          "function": "GetFrameRateLimit",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-output-caller-owned",
           "function": "GetMiniMapDualScreen",
           "module": "display",
@@ -42781,6 +42823,12 @@
           "function": "IsGUIHidden",
           "module": "display",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRestFrameRates",
+          "module": "display",
+          "signature": "i32,f32,i32->i32"
         },
         {
           "class": "fixed",
@@ -46085,7 +46133,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 657
+      "surface_count": 659
     },
     {
       "alias_callin_count": 19,
@@ -49000,6 +49048,6 @@
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1489,
+  "unique_executable_callouts": 1491,
   "version": 2
 }
