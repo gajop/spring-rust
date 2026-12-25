@@ -240,6 +240,8 @@ public:
 
 public:
 	void UpdateViewRange();
+	/// how far the view reaches for ViewRangeOverBounds, 0 without it
+	float GetBoundsViewRange() const;
 	void UpdateFrustum();
 	void UpdateMatrices(uint32_t vsx, uint32_t vsy, float var);
 	void UpdateViewPort(int px, int py, int sx, int sy);

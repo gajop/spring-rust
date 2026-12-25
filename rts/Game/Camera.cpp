@@ -1,9 +1,11 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
 #include <cstring>
 
 #include "Camera.h"
 #include "CameraHandler.h"
+#include "Camera/CameraController.h"
 #include "UI/MouseHandler.h"
 #include "Map/Ground.h"
 #include "Map/ReadMap.h"
@@ -32,6 +34,11 @@ CONFIG(float, CameraMoveSlowMult)
 	.defaultValue(0.1f)
 	.maximumValue(1.0f)
 	.description("The multiplier applied to speed when camera is in moveslow state.");
+CONFIG(float, ViewRangeOverBounds)
+	.defaultValue(0.0f)
+	.minimumValue(0.0f)
+	.maximumValue(4.0f)
+	.description("If above 0, the view reaches past the maximum view range where the area the camera is held to (else the map) does: to this many times the distance of that area's farthest corner. For maps so large that the camera rises beyond the maximum view range. 0 leaves the maximum view range as the limit.");
 CONFIG(int, CamFrameTimeCorrection)
     .defaultValue(0)
 	.minimumValue(0)
@@ -302,6 +309,22 @@ void CCamera::LoadViewport() const
 }
 
 
+float CCamera::GetBoundsViewRange() const
+{
+	// shadow and cubemap faces keep to maxViewRange
+	if (camType == CAMTYPE_SHADOW || camType == CAMTYPE_ENVMAP)
+		return 0.0f;
+
+	const float scale = configHandler->GetFloat("ViewRangeOverBounds");
+	if (scale <= 0.0f)
+		return 0.0f;
+
+	const ViewRectangle bounds = CCameraController::GetViewBounds();
+	const float dx = std::max(math::fabs(pos.x - bounds.x0), math::fabs(pos.x - bounds.x1));
+	const float dz = std::max(math::fabs(pos.z - bounds.z0), math::fabs(pos.z - bounds.z1));
+	return scale * math::sqrt(Square(dx) + Square(dz) + Square(pos.y));
+}
+
 void CCamera::UpdateViewRange()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -349,9 +372,13 @@ void CCamera::UpdateViewRange()
 	// the near plane follows the far plane in use: a far plane wanted beyond maxViewRange (the
 	// farthest map edge, hundreds of thousands of elmos away on a very large map) must not push
 	// the near plane out with it and clip units right in front of the camera
-	const float farPlaneDist = std::min(wantedViewRange, globalRendering->maxViewRange);
+	const float maxViewRange = globalRendering->maxViewRange;
+	const float farPlaneDist = std::min(wantedViewRange, std::max(maxViewRange, GetBoundsViewRange()));
+	// nor must a far plane past maxViewRange (ViewRangeOverBounds): then the near plane only moves
+	// out as the camera rises, for depth precision, with nothing near it left to clip
+	const float nearShareOf = std::min(farPlaneDist, std::max(maxViewRange, (pos.y - std::max(0.0f, mapMinHeight)) * 2.0f));
 
-	frustum.scales.z = std::max(farPlaneDist * globalRendering->zNearFarRatio, globalRendering->minViewRange);
+	frustum.scales.z = std::max(nearShareOf * globalRendering->zNearFarRatio, globalRendering->minViewRange);
 	frustum.scales.w = farPlaneDist;
 }
 
