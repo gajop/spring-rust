@@ -66,8 +66,9 @@ cargo_strict() {
 step "Check Rust formatting"
 cargo fmt --manifest-path rust/Cargo.toml --all --check
 
-step "Check native API tables only grow at their end"
+step "Check native API tables only grow at their end, under a higher version"
 # Native modules index the tables by slot and older minor versions are accepted.
+python3 tools/ci/test_native_abi_order.py
 python3 tools/ci/native_abi_order.py
 
 step "Check scoped SDK Wasm exports"
