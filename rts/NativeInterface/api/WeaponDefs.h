@@ -64,6 +64,11 @@ struct GetWeaponDefCustomParamKeysResult { const Error* error; const char** keys
 struct GetWeaponDefProjectileParamsQuery { int32_t weaponDefID; };
 struct GetWeaponDefProjectileParamsResult { const Error* error; int32_t projectiles; float sprayAngle; };
 
+// What one pull of the trigger fires: salvoSize shots, salvoDelay seconds apart, each of the
+// projectiles GetWeaponDefProjectileParams gives.
+struct GetWeaponDefSalvoQuery { int32_t weaponDefID; };
+struct GetWeaponDefSalvoResult { const Error* error; int32_t salvoSize; float salvoDelay; };
+
 // API structure
 struct WeaponDefsApi {
 	void (*GetWeaponDefIDs)(const GetWeaponDefIDsQuery* query, GetWeaponDefIDsResult* result);
@@ -77,6 +82,7 @@ struct WeaponDefsApi {
 	void (*GetWeaponDefCustomParam)(const GetWeaponDefCustomParamQuery* query, GetWeaponDefCustomParamResult* result);
 	void (*GetWeaponDefCustomParamKeys)(const GetWeaponDefCustomParamKeysQuery* query, GetWeaponDefCustomParamKeysResult* result);
 	void (*GetWeaponDefProjectileParams)(const GetWeaponDefProjectileParamsQuery* query, GetWeaponDefProjectileParamsResult* result);
+	void (*GetWeaponDefSalvo)(const GetWeaponDefSalvoQuery* query, GetWeaponDefSalvoResult* result);
 };
 
 extern const WeaponDefsApi WEAPON_DEFS_API;

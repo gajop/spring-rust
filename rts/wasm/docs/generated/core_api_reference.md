@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1484
+- callouts: 1489
 
 ## Modules
 
@@ -19,7 +19,7 @@
 | `los` | 9 |
 | `unit_defs` | 21 |
 | `feature_defs` | 10 |
-| `weapon_defs` | 11 |
+| `weapon_defs` | 12 |
 | `game` | 34 |
 | `terrain` | 14 |
 | `player` | 7 |
@@ -64,7 +64,7 @@
 | `unsynced_random` | 4 |
 | `unit_rendering` | 25 |
 | `object_rendering` | 18 |
-| `loading` | 5 |
+| `loading` | 9 |
 
 ## `units_query`
 
@@ -380,6 +380,7 @@
 | `GetWeaponDefName` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-output-caller-owned |
 | `GetWeaponDefProjectileParams` | i32,i32->i32 | x | x | x | x | x | synced-visible | fixed |
 | `GetWeaponDefRange` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `GetWeaponDefSalvo` | i32,i32->i32 | x | x | x | x | x | synced-visible | fixed |
 | `ValidWeaponDefID` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 
 ## `game`
@@ -1830,7 +1831,11 @@
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `DrawBootScreen` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetLoadPlayer` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetLoadStage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GetLoadState` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetStartWait` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `RequestWorldDraw` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetLoadStage` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `ShowWorld` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `VoteStart` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
