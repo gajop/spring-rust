@@ -188,7 +188,7 @@ class CVisUnitQuadDrawer: public CWorldObjectQuadDrawer<CUnit> {
 public:
 	void CollectVisible() {
 		ResetState();
-		if (visibleobjects::CollectSpatial(*this, unitHandler.GetActiveUnits().size()))
+		if (visibleobjects::CollectSpatial(*this, unitHandler.GetActiveUnits().size(), visibleobjects::UnitHeights))
 			return;
 		ResetState();
 		AddObjectList(&unitHandler.GetActiveUnits());
@@ -206,7 +206,12 @@ public:
 	{
 		ResetState();
 		snap = &snapshot;
-		const bool spatial = visibleobjects::CollectSpatial(*this, snap->units.size());
+		const bool spatial = visibleobjects::CollectSpatial(*this, snap->units.size(), [this] {
+			visibleobjects::HeightSpan span;
+			for (const auto& unit: snap->units)
+				span.Add(unit.drawMidPos.y, unit.drawRadius);
+			return span;
+		});
 		snap = nullptr;
 		return spatial;
 	}
@@ -257,7 +262,7 @@ class CVisFeatureQuadDrawer: public CWorldObjectQuadDrawer<CFeature> {
 public:
 	void CollectVisible() {
 		ResetState();
-		if (visibleobjects::CollectSpatial(*this, featureHandler.GetActiveFeatureIDs().size()))
+		if (visibleobjects::CollectSpatial(*this, featureHandler.GetActiveFeatureIDs().size(), visibleobjects::FeatureHeights))
 			return;
 		ResetState();
 		activeObjects.clear();
