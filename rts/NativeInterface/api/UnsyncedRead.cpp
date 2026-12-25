@@ -280,14 +280,6 @@ private:
 
 };
 
-class CVisProjectileQuadDrawer: public CWorldObjectQuadDrawer<CProjectile> {
-public:
-	void DrawQuad(int x, int y) override {
-		const CQuadField::Quad& q = quadField.GetQuadAt(x, y);
-		AddObjectList(&q.projectiles);
-	}
-};
-
 // Allegiance constants (LuaUtils::UnitAllegiance)
 static constexpr int ALL_UNITS = -1;
 static constexpr int MY_UNITS = -2;
@@ -1133,11 +1125,9 @@ static void NativeGetVisibleProjectiles(const GetVisibleProjectilesQuery* query,
 				continue;
 			if (!includePiece && p.piece)
 				continue;
-			if (!fullView) {
-				if (!snap->globalLos.Contains(allyTeamID) && !snap->losMap.InSight(p.pos, allyTeamID))
-					continue;
-			}
-			if (!camera->InView(p.pos, 32.0f))
+			if (!camera->InView(p.pos, p.drawRadius))
+				continue;
+			if (!fullView && allyTeamID >= 0 && !snap->SeesProjectile(p, allyTeamID))
 				continue;
 			visibleIDs.push_back(p.id);
 		}
@@ -1145,35 +1135,20 @@ static void NativeGetVisibleProjectiles(const GetVisibleProjectilesQuery* query,
 		result->count = visibleIDs.size();
 		return;
 	}
-	static CVisProjectileQuadDrawer projIter;
-	projIter.ResetState();
-	readMap->GridVisibility(nullptr, &projIter, 1e9, CQuadField::BASE_QUAD_SIZE / SQUARE_SIZE);
 
+	// Every shot is tested: a shot is filed under one ground square, far from which its
+	// draw radius can still reach into view.
 	visibleIDs.clear();
-	const int tempNum = gs != nullptr ? gs->GetTempNum() : 0;
-
-	for (auto visProjectileList : projIter.GetObjectLists()) {
-		for (CProjectile* p : *visProjectileList) {
-			if (p->tempNum == tempNum)
-				continue;
-			p->tempNum = tempNum;
-
-			if (!p->synced)
-				continue;
-
-			if (!fullView && allyTeamID >= 0 && !losHandler->InLos(p, allyTeamID))
-				continue;
-
-			if (!camera->InView(p->pos, p->GetDrawRadius()))
-				continue;
-
-			if (!includeWeapon && p->weapon)
-				continue;
-			if (!includePiece && p->piece)
-				continue;
-
-			visibleIDs.push_back(p->id);
-		}
+	for (const CProjectile* p : projectileHandler.GetActiveProjectiles(true)) {
+		if (!includeWeapon && p->weapon)
+			continue;
+		if (!includePiece && p->piece)
+			continue;
+		if (!camera->InView(p->pos, p->GetDrawRadius()))
+			continue;
+		if (!fullView && allyTeamID >= 0 && p->GetAllyteamID() != allyTeamID && !losHandler->InLos(p, allyTeamID))
+			continue;
+		visibleIDs.push_back(p->id);
 	}
 
 	result->projectileIDs = visibleIDs.empty() ? nullptr : visibleIDs.data();
