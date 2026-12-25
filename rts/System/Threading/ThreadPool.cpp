@@ -512,18 +512,24 @@ static void KillThreads(int wantedNumThreads, int curNumThreads)
 		workerThreads[ true].pop_back();
 	}
 
+	// A pooled group is free again only without an entry left, its work long done.
+	const auto drop = [](ITaskGroup* tg) {
+		if (tg->IsInTaskPool() && tg->IsSliceTask())
+			tg->FinishQueueEntry();
+	};
+
 	// play it safe
 	for (int i = curNumThreads - 1; i >= wantedNumThreads && i > 0; --i) {
 		ITaskGroup* tg = nullptr;
 
 		#ifdef USE_BOOST_LOCKFREE_QUEUE
-		while (taskQueues[false][i].pop(tg));
-		while (taskQueues[ true][i].pop(tg));
+		while (taskQueues[false][i].pop(tg)) drop(tg);
+		while (taskQueues[ true][i].pop(tg)) drop(tg);
 		#else
-		while (taskQueues[false][i].try_dequeue(tg));
-		while (taskQueues[ true][i].try_dequeue(tg));
-		while (taskQueuesSyncBackground[false][i].try_dequeue(tg));
-		while (taskQueuesSyncBackground[ true][i].try_dequeue(tg));
+		while (taskQueues[false][i].try_dequeue(tg)) drop(tg);
+		while (taskQueues[ true][i].try_dequeue(tg)) drop(tg);
+		while (taskQueuesSyncBackground[false][i].try_dequeue(tg)) drop(tg);
+		while (taskQueuesSyncBackground[ true][i].try_dequeue(tg)) drop(tg);
 		#endif
 	}
 

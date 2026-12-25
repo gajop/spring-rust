@@ -948,8 +948,9 @@ static inline void wait_for_mt_background(F taskGroup)
 
 	SCOPED_MT_TIMER("ThreadPool::AddTask");
 
-	// make calling thread also run ExecuteLoop
-	ThreadPool::WaitForFinished(taskGroup);
+	// make calling thread also run ExecuteLoop; as in for_mt, not waiting for workers that have
+	// nothing left to do but dequeue their entry: one without a CPU core takes long to
+	ThreadPool::WaitForFinished(taskGroup, ThreadPool::DrainPooledGroups());
 }
 
 

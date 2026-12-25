@@ -899,13 +899,14 @@ TEST_CASE("A module's jobs held open on threads of their own leave the simulatio
 		synced.EndFrame();
 	};
 
-	SECTION("in the thread pool, a worker running a module's job holds the barrier until the job ends") {
+	SECTION("in the thread pool, the barrier does not wait for a worker running a module's job") {
 		auto menu = for_mt_background(0, 1, hold);
 		REQUIRE(menu);
 		holding.wait(false);
 		auto barrier = simulate();
-		CHECK(barrier.wait_for(std::chrono::milliseconds(300)) == std::future_status::timeout);
+		const bool passed = barrier.wait_for(std::chrono::seconds(10)) == std::future_status::ready;
 		letGo();
+		CHECK(passed);
 		check(barrier.get());
 		wait_for_mt_background(menu);
 	}
