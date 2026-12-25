@@ -7644,7 +7644,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7676,7 +7676,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7692,7 +7692,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7708,7 +7708,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7724,7 +7724,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7740,7 +7740,7 @@
       "production_import_allowed": false,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": "withheld from production Core import registry by capability policy"
     },
@@ -7756,7 +7756,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7772,7 +7772,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7788,7 +7788,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7804,7 +7804,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7820,7 +7820,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7836,7 +7836,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -22956,7 +22956,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -22972,7 +22972,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -22988,7 +22988,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -23004,7 +23004,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },

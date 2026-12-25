@@ -12047,7 +12047,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> Sound<'_, E> {
+    impl<E: crate::capabilities::Local> Sound<'_, E> {
         pub fn get_sound_stream_play_time(&self) -> Result<f32> {
             self._engine.check()?;
             let result = {
@@ -12089,7 +12089,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Common> Sound<'_, E> {
+    impl<E: crate::capabilities::Render> Sound<'_, E> {
         pub fn load_sound_def(&self, sound_name: &str) -> Result<bool> {
             self._engine.check()?;
             if (sound_name).as_bytes().contains(&0) {
@@ -12116,7 +12116,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Common> Sound<'_, E> {
+    impl<E: crate::capabilities::Render> Sound<'_, E> {
         pub fn pause_sound_stream(&self) -> Result<bool> {
             self._engine.check()?;
             let result = {
@@ -12133,7 +12133,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Common> Sound<'_, E> {
+    impl<E: crate::capabilities::Render> Sound<'_, E> {
         pub fn play_sound_file(
             &self,
             sound_file: &str,
@@ -12175,7 +12175,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> Sound<'_, E> {
+    impl<E: crate::capabilities::Local> Sound<'_, E> {
         pub fn play_sound_loop(
             &self,
             sound_file: &str,
@@ -12223,7 +12223,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Common> Sound<'_, E> {
+    impl<E: crate::capabilities::Render> Sound<'_, E> {
         pub fn play_sound_stream(
             &self,
             ogg_file: &str,
@@ -12259,7 +12259,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> Sound<'_, E> {
+    impl<E: crate::capabilities::Local> Sound<'_, E> {
         pub fn preload_sound_item(&self, sound_name: &str) -> Result<bool> {
             self._engine.check()?;
             if (sound_name).as_bytes().contains(&0) {
@@ -12286,7 +12286,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Common> Sound<'_, E> {
+    impl<E: crate::capabilities::Render> Sound<'_, E> {
         pub fn set_sound_effect_params(
             &self,
             params: &SoundEffectParams,
@@ -12316,7 +12316,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> Sound<'_, E> {
+    impl<E: crate::capabilities::Local> Sound<'_, E> {
         pub fn set_sound_loop(
             &self,
             loop_: i32,
@@ -12350,7 +12350,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Common> Sound<'_, E> {
+    impl<E: crate::capabilities::Render> Sound<'_, E> {
         pub fn set_sound_stream_volume(&self, volume: f32) -> Result<bool> {
             self._engine.check()?;
             let result = {
@@ -12372,7 +12372,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> Sound<'_, E> {
+    impl<E: crate::capabilities::Local> Sound<'_, E> {
         pub fn stop_sound_loop(&self, loop_: i32, fade_out: f32) -> Result<bool> {
             self._engine.check()?;
             let result = {
@@ -12396,7 +12396,7 @@ pub mod sound {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Common> Sound<'_, E> {
+    impl<E: crate::capabilities::Render> Sound<'_, E> {
         pub fn stop_sound_stream(&self) -> Result<bool> {
             self._engine.check()?;
             let result = {
@@ -39846,7 +39846,7 @@ pub mod unsynced_random {
             }
         }
     }
-    impl<E: crate::capabilities::Game> UnsyncedRandom<'_, E> {
+    impl<E: crate::capabilities::Local> UnsyncedRandom<'_, E> {
         pub fn next_float(&self) -> Result<f32> {
             self._engine.check()?;
             let result = {
@@ -39863,7 +39863,7 @@ pub mod unsynced_random {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> UnsyncedRandom<'_, E> {
+    impl<E: crate::capabilities::Local> UnsyncedRandom<'_, E> {
         pub fn next_int(&self, lower: i32, upper: i32) -> Result<i32> {
             self._engine.check()?;
             let result = {
@@ -39887,7 +39887,7 @@ pub mod unsynced_random {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> UnsyncedRandom<'_, E> {
+    impl<E: crate::capabilities::Local> UnsyncedRandom<'_, E> {
         pub fn next_int_up_to(&self, upper: i32) -> Result<i32> {
             self._engine.check()?;
             let result = {
@@ -39909,7 +39909,7 @@ pub mod unsynced_random {
             self._engine.finish(result)
         }
     }
-    impl<E: crate::capabilities::Game> UnsyncedRandom<'_, E> {
+    impl<E: crate::capabilities::Local> UnsyncedRandom<'_, E> {
         pub fn set_seed(&self, seed: i32) -> Result<bool> {
             self._engine.check()?;
             let result = {

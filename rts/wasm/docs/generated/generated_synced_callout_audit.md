@@ -317,18 +317,6 @@
 | `selection` | `SelectUnit` |  | `fixed` | `candidate` |
 | `selection` | `SelectUnitArray` |  | `variable-input-borrowed` | `candidate` |
 | `selection` | `SetUnitGroup` |  | `fixed` | `candidate` |
-| `sound` | `GetSoundStreamPlayTime` |  | `fixed` | `review-required` |
-| `sound` | `LoadSoundDef` |  | `variable-input-borrowed` | `review-required` |
-| `sound` | `PauseSoundStream` |  | `fixed` | `review-required` |
-| `sound` | `PlaySoundFile` |  | `variable-input-borrowed-mixed-fixed` | `review-required` |
-| `sound` | `PlaySoundLoop` |  | `variable-input-borrowed-mixed-fixed` | `review-required` |
-| `sound` | `PlaySoundStream` |  | `variable-input-borrowed` | `review-required` |
-| `sound` | `PreloadSoundItem` |  | `variable-input-borrowed` | `review-required` |
-| `sound` | `SetSoundEffectParams` |  | `variable-input-nested-adapted` | `review-required` |
-| `sound` | `SetSoundLoop` |  | `fixed` | `review-required` |
-| `sound` | `SetSoundStreamVolume` |  | `fixed` | `review-required` |
-| `sound` | `StopSoundLoop` |  | `fixed` | `review-required` |
-| `sound` | `StopSoundStream` |  | `fixed` | `review-required` |
 | `synced_random` | `NextFloat` | x | `fixed` | `candidate` |
 | `synced_random` | `NextInt` | x | `fixed` | `candidate` |
 | `synced_random` | `NextIntUpTo` | x | `fixed` | `candidate` |
@@ -754,10 +742,6 @@
 | `unsynced_ctrl` | `StopTrackingUnits` |  | `fixed` | `review-required` |
 | `unsynced_ctrl` | `TrackUnits` |  | `variable-input-borrowed` | `review-required` |
 | `unsynced_ctrl` | `WarpMouse` |  | `fixed` | `review-required` |
-| `unsynced_random` | `NextFloat` |  | `fixed` | `candidate` |
-| `unsynced_random` | `NextInt` |  | `fixed` | `candidate` |
-| `unsynced_random` | `NextIntUpTo` |  | `fixed` | `candidate` |
-| `unsynced_random` | `SetSeed` |  | `fixed` | `candidate` |
 | `unsynced_read` | `GetPieceProjectileName` |  | `variable-output-caller-owned` | `review-required` |
 | `unsynced_read` | `GetTeamDamageStats` |  | `fixed` | `review-required` |
 | `utils` | `ClosestBuildPos` |  | `fixed` | `candidate` |
