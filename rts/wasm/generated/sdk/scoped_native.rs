@@ -13453,8 +13453,9 @@ pub(crate) mod debug_input {
 pub(crate) mod display {
     use crate::types::display::{
         Float3, GetDrawFrameValue, GetGameSpeedValue, GetLosViewColorsValue,
-        GetMiniMapDualScreenValue, GetScreenGeometryFullValue, GetWaterModeValue,
-        HaveAdvShadingFullValue, MinimapGeometry, TeamColor, ViewGeometry,
+        GetMiniMapDualScreenValue, GetScreenGeometryFullValue, GetVSyncValue,
+        GetWaterModeValue, HaveAdvShadingFullValue, MinimapGeometry, TeamColor,
+        ViewGeometry,
     };
     use alloc::string::String;
     use crate::{Result, ApiError, ErrorCode};
@@ -13858,6 +13859,29 @@ pub(crate) mod display {
             check_error(result.error)?;
         }
         from_team_color(&(result.color))
+    }
+    pub(crate) fn get_v_sync(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::DisplayApi>,
+    ) -> Result<GetVSyncValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetVSyncQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table.GetVSync.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetVSyncResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetVSyncValue {
+            setting: (result.setting) as _,
+            in_use: (result.inUse) as _,
+        })
     }
     pub(crate) fn get_view_geometry(
         _engine: &crate::Backend<'_>,

@@ -531,6 +531,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&DisplayApi::GetScreenGeometryFull>("spring:display", "get-screen-geometry-full", table0);
 		visitor.template Function<&DisplayApi::GetTeamColor>("spring:display", "get-team-color", table0);
 		visitor.template Function<&DisplayApi::GetTeamOrigColor>("spring:display", "get-team-orig-color", table0);
+		visitor.template Function<&DisplayApi::GetVSync>("spring:display", "get-v-sync", table0);
 		visitor.template Function<&DisplayApi::GetViewGeometry>("spring:display", "get-view-geometry", table0);
 		visitor.template Function<&DisplayApi::GetWaterMode>("spring:display", "get-water-mode", table0);
 		visitor.template Function<&DisplayApi::GetWindowGeometry>("spring:display", "get-window-geometry", table0);

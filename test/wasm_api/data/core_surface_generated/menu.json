@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 606,
+  "callout_count": 607,
   "callouts": [
     {
       "class": "fixed",
@@ -881,6 +881,12 @@
     {
       "class": "fixed",
       "function": "GetTeamOrigColor",
+      "module": "display",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetVSync",
       "module": "display",
       "signature": "i32,i32->i32"
     },
@@ -4205,5 +4211,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 656
+  "surface_count": 657
 }

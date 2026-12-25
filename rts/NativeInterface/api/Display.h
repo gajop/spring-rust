@@ -254,6 +254,18 @@ struct HaveAdvShadingFullResult {
 	bool groundEnabled;
 };
 
+struct GetVSyncQuery {
+	uint8_t _unused;
+};
+struct GetVSyncResult {
+	const Error* error;
+	// Both as the `VSync` setting: 0 off, N the standard kind every N refreshes, -N the adaptive kind.
+	int32_t setting;
+	// What the driver took. It may refuse the adaptive kind (then the standard one is used) or
+	// both (0: VSync is off whatever the setting says).
+	int32_t inUse;
+};
+
 // API structure
 struct DisplayApi {
 	void (*GetNumDisplays)(
@@ -377,6 +389,8 @@ struct DisplayApi {
 	);
 	void (*GetScreenGeometryFull)(const GetScreenGeometryQuery* query, GetScreenGeometryFullResult* result);
 	void (*HaveAdvShadingFull)(const HaveAdvShadingQuery* query, HaveAdvShadingFullResult* result);
+	// VSync as set and as the driver took it (API 1.38+).
+	void (*GetVSync)(const GetVSyncQuery* query, GetVSyncResult* result);
 };
 
 extern const DisplayApi DISPLAY_API;

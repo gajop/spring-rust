@@ -434,4 +434,21 @@ impl<'a> Display<'a> {
         }
     }
 
+    pub fn get_vsync(&self) -> Result<(i32, i32), Error> {
+        unsafe {
+            let query = sys::GetVSyncQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::GetVSyncResult>::zeroed();
+            let func = self.api.GetVSync.expect("GetVSync function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.setting,
+                result.inUse,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
 }

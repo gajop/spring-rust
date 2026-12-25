@@ -460,6 +460,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"display", "GetScreenGeometryFull", 26u, false, false, LoweringStatus::automatic},
 	{"display", "GetTeamColor", 122u, false, false, LoweringStatus::automatic},
 	{"display", "GetTeamOrigColor", 122u, false, false, LoweringStatus::automatic},
+	{"display", "GetVSync", 58u, false, false, LoweringStatus::automatic},
 	{"display", "GetViewGeometry", 122u, false, false, LoweringStatus::automatic},
 	{"display", "GetWaterMode", 26u, false, false, LoweringStatus::automatic},
 	{"display", "GetWindowGeometry", 122u, false, false, LoweringStatus::automatic},

@@ -43,6 +43,7 @@
   "display.GetScreenGeometryFull": "generated",
   "display.GetTeamColor": "generated",
   "display.GetTeamOrigColor": "generated",
+  "display.GetVSync": "generated",
   "display.GetViewGeometry": "generated",
   "display.GetWaterMode": "generated",
   "display.GetWindowGeometry": "generated",

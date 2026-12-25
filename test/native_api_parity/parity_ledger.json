@@ -31476,11 +31476,30 @@
       ],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "display.GetVSync": {
+      "level": "exempt",
+      "reason": "VSync as the graphics driver took it, beside the setting. Lua reads the setting alone (Spring.GetConfigInt) and cannot tell that the driver refused it.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 58
+    "exempt": 59
   }
 }

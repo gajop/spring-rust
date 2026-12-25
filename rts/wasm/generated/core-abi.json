@@ -1016,6 +1016,32 @@
     },
     {
       "module": "display",
+      "function": "GetVSync",
+      "import_module": "spring:display",
+      "import_name": "get-v-sync",
+      "environment_mask": 58,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "display",
       "function": "GetViewGeometry",
       "import_module": "spring:display",
       "import_name": "get-view-geometry",
@@ -33122,7 +33148,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1257,
+  "automatic_count": 1258,
   "manual_count": 214,
   "unsupported_count": 17
 }

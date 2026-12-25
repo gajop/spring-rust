@@ -167,6 +167,17 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetVSyncQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetVSyncResult {
+            pub setting: i32,
+            pub in_use: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetViewGeometryQuery {
             pub unused: u8,
         }
@@ -337,6 +348,12 @@
             pub usable: Option<ViewGeometry>,
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetVSyncValue {
+            pub setting: i32,
+            pub in_use: i32,
+        }
+
         #[derive(Debug, Clone, PartialEq, Default)]
         pub struct GetWaterModeValue {
             pub mode: i32,
@@ -494,6 +511,15 @@
         pub fn get_team_orig_color(team_id: i32) -> Result<TeamColor> {
             let value = crate::generated::display::get_team_orig_color(team_id)?;
             Ok(TeamColor { r: value.r, g: value.g, b: value.b, a: value.a })
+        }
+
+        #[inline]
+        pub fn get_v_sync(unused: u8) -> Result<GetVSyncValue> {
+            let value = crate::generated::display::get_v_sync(unused)?;
+            Ok(GetVSyncValue {
+                setting: value.0,
+                in_use: value.1
+            })
         }
 
         #[inline]

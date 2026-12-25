@@ -1,11 +1,11 @@
 {
-  "total": 1488,
-  "executable_total": 1488,
+  "total": 1489,
+  "executable_total": 1489,
   "verified_total": 0,
-  "production_import_total": 1175,
+  "production_import_total": 1176,
   "by_class": {
     "dynamic-output-caller-owned": 90,
-    "fixed": 894,
+    "fixed": 895,
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
@@ -7165,6 +7165,22 @@
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
       "production_visibility_environment_mask": 122,
+      "production_environment_mask": 26,
+      "reason": null
+    },
+    {
+      "module": "display",
+      "function": "GetVSync",
+      "import_module": "spring:display",
+      "import_name": "get-v-sync",
+      "class": "fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": true,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 26,
+      "production_visibility_environment_mask": 58,
       "production_environment_mask": 26,
       "reason": null
     },

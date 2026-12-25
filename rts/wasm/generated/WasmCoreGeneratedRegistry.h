@@ -440,6 +440,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:display", "get-screen-geometry-full", "i32,i32,i32->i32", 26u},
     {"spring:display", "get-team-color", "i32,i32->i32", 122u},
     {"spring:display", "get-team-orig-color", "i32,i32->i32", 122u},
+    {"spring:display", "get-v-sync", "i32,i32->i32", 58u},
     {"spring:display", "get-view-geometry", "i32,i32->i32", 122u},
     {"spring:display", "get-water-mode", "i32,i32->i32", 26u},
     {"spring:display", "get-window-geometry", "i32,i32->i32", 122u},

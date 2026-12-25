@@ -8842,7 +8842,7 @@
           ]
         }
       ],
-      "callout_count": 1243,
+      "callout_count": 1248,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -11289,6 +11289,12 @@
         {
           "class": "fixed",
           "function": "GetTeamOrigColor",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetVSync",
           "module": "display",
           "signature": "i32,i32->i32"
         },
@@ -16279,6 +16285,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetLoadPlayer",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "GetLoadStage",
           "module": "loading",
@@ -16287,6 +16299,12 @@
         {
           "class": "fixed",
           "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetStartWait",
           "module": "loading",
           "signature": "i32,i32->i32"
         },
@@ -16301,11 +16319,23 @@
           "function": "SetLoadStage",
           "module": "loading",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "ShowWorld",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "VoteStart",
+          "module": "loading",
+          "signature": "i32->i32"
         }
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1395
+      "surface_count": 1400
     },
     {
       "alias_callin_count": 53,
@@ -25135,7 +25165,7 @@
           ]
         }
       ],
-      "callout_count": 1243,
+      "callout_count": 1248,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -27582,6 +27612,12 @@
         {
           "class": "fixed",
           "function": "GetTeamOrigColor",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetVSync",
           "module": "display",
           "signature": "i32,i32->i32"
         },
@@ -32572,6 +32608,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetLoadPlayer",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "GetLoadStage",
           "module": "loading",
@@ -32580,6 +32622,12 @@
         {
           "class": "fixed",
           "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetStartWait",
           "module": "loading",
           "signature": "i32,i32->i32"
         },
@@ -32594,11 +32642,23 @@
           "function": "SetLoadStage",
           "module": "loading",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "ShowWorld",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "VoteStart",
+          "module": "loading",
+          "signature": "i32->i32"
         }
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1395
+      "surface_count": 1400
     },
     {
       "alias_callin_count": 50,
@@ -34299,7 +34359,7 @@
           ]
         }
       ],
-      "callout_count": 1246,
+      "callout_count": 1251,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -36746,6 +36806,12 @@
         {
           "class": "fixed",
           "function": "GetTeamOrigColor",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetVSync",
           "module": "display",
           "signature": "i32,i32->i32"
         },
@@ -41754,6 +41820,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetLoadPlayer",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "GetLoadStage",
           "module": "loading",
@@ -41762,6 +41834,12 @@
         {
           "class": "fixed",
           "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetStartWait",
           "module": "loading",
           "signature": "i32,i32->i32"
         },
@@ -41776,11 +41854,23 @@
           "function": "SetLoadStage",
           "module": "loading",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "ShowWorld",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "VoteStart",
+          "module": "loading",
+          "signature": "i32->i32"
         }
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1389
+      "surface_count": 1394
     },
     {
       "alias_callin_count": 24,
@@ -42348,7 +42438,7 @@
           "results": []
         }
       ],
-      "callout_count": 606,
+      "callout_count": 607,
       "callouts": [
         {
           "class": "fixed",
@@ -42665,6 +42755,12 @@
         {
           "class": "fixed",
           "function": "GetTeamOrigColor",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetVSync",
           "module": "display",
           "signature": "i32,i32->i32"
         },
@@ -45989,7 +46085,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 656
+      "surface_count": 657
     },
     {
       "alias_callin_count": 19,
@@ -46265,7 +46361,7 @@
           "results": []
         }
       ],
-      "callout_count": 434,
+      "callout_count": 438,
       "callouts": [
         {
           "class": "fixed",
@@ -48848,6 +48944,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetLoadPlayer",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "GetLoadStage",
           "module": "loading",
@@ -48856,6 +48958,12 @@
         {
           "class": "fixed",
           "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetStartWait",
           "module": "loading",
           "signature": "i32,i32->i32"
         },
@@ -48870,16 +48978,28 @@
           "function": "SetLoadStage",
           "module": "loading",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "ShowWorld",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "VoteStart",
+          "module": "loading",
+          "signature": "i32->i32"
         }
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 459
+      "surface_count": 463
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1484,
+  "unique_executable_callouts": 1489,
   "version": 2
 }

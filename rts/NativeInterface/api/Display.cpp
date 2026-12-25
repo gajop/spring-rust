@@ -9,6 +9,7 @@
 #include "Game/UI/MiniMap.h"
 #include "Game/Camera.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/VerticalSync.h"
 #include "Rendering/Env/IWater.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -547,6 +548,13 @@ static void NativeSetTeamColor(const SetTeamColorQuery* query, SetTeamColorResul
 	result->success = true;
 }
 
+static void NativeGetVSync(const GetVSyncQuery* /*query*/, GetVSyncResult* result)
+{
+	result->error = nullptr;
+	result->setting = verticalSync->GetInterval();
+	result->inUse = verticalSync->GetIntervalInUse();
+}
+
 } // namespace
 
 const DisplayApi DISPLAY_API = {
@@ -582,4 +590,5 @@ const DisplayApi DISPLAY_API = {
 	.SetTeamColor = NativeSetTeamColor,
 	.GetScreenGeometryFull = NativeGetScreenGeometryFull,
 	.HaveAdvShadingFull = NativeHaveAdvShadingFull,
+	.GetVSync = NativeGetVSync,
 };

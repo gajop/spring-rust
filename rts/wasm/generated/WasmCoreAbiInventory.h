@@ -54,6 +54,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:display", "get-screen-geometry-full", "i32,i32,i32->i32", 26u, Strategy::fixedOutput},
 	{"spring:display", "get-team-color", "i32,i32->i32", 122u, Strategy::fixedOutput},
 	{"spring:display", "get-team-orig-color", "i32,i32->i32", 122u, Strategy::fixedOutput},
+	{"spring:display", "get-v-sync", "i32,i32->i32", 58u, Strategy::fixedOutput},
 	{"spring:display", "get-view-geometry", "i32,i32->i32", 122u, Strategy::fixedOutput},
 	{"spring:display", "get-water-mode", "i32,i32->i32", 26u, Strategy::variableOutput},
 	{"spring:display", "get-window-geometry", "i32,i32->i32", 122u, Strategy::fixedOutput},

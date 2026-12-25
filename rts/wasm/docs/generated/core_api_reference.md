@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1484
+- callouts: 1489
 
 ## Modules
 
@@ -33,7 +33,7 @@
 | `camera` | 10 |
 | `input` | 20 |
 | `debug_input` | 7 |
-| `display` | 26 |
+| `display` | 27 |
 | `selection` | 16 |
 | `sound` | 15 |
 | `messages` | 21 |
@@ -64,7 +64,7 @@
 | `unsynced_random` | 4 |
 | `unit_rendering` | 25 |
 | `object_rendering` | 18 |
-| `loading` | 5 |
+| `loading` | 9 |
 
 ## `units_query`
 
@@ -642,6 +642,7 @@
 | `GetScreenGeometryFull` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed-option |
 | `GetTeamColor` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetTeamOrigColor` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetVSync` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetViewGeometry` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetWaterMode` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetWindowGeometry` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
@@ -1830,7 +1831,11 @@
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `DrawBootScreen` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetLoadPlayer` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetLoadStage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GetLoadState` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetStartWait` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `RequestWorldDraw` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetLoadStage` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `ShowWorld` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `VoteStart` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |

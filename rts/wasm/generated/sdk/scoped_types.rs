@@ -10552,6 +10552,15 @@ pub mod display {
         pub color: TeamColor,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncResult {
+        pub setting: i32,
+        pub in_use: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetViewGeometryQuery {
         pub unused: u8,
     }
@@ -10697,6 +10706,11 @@ pub mod display {
     pub struct GetScreenGeometryFullValue {
         pub geom: ViewGeometry,
         pub usable: Option<ViewGeometry>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncValue {
+        pub setting: i32,
+        pub in_use: i32,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetWaterModeValue {

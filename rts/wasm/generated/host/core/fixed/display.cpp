@@ -602,6 +602,55 @@ wasm_trap_t* Core_display_get_team_orig_color(void* environment, wasmtime_caller
     return nullptr;
 }
 
+wasm_trap_t* Core_display_get_v_sync(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->display == nullptr ||
+        state->native->display->GetVSync == nullptr)
+        return Trap("GetVSync generated Core binding is unavailable");
+    if (2 != 0 && (slots == nullptr || slotCount != 2))
+        return Trap("GetVSync generated Core ABI signature mismatch");
+    if (2 == 0 && slotCount != 0)
+        return Trap("GetVSync generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetVSync");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
+    if (!state->memory.Contains(output, 8u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    GetVSyncQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    GetVSyncResult result{};
+    state->native->display->GetVSync(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) {
+        slots[0].i32 = errorCode;
+        return nullptr;
+    }
+    std::array<std::uint8_t, 8> wire{};
+    WireWriter writer(wire);
+    if (!writer.I32(result.setting)) return Trap("generated Core wire overflow");
+    if (!writer.I32(result.inUse)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u))
+        return Trap("generated Core wire layout mismatch for GetVSync");
+    if (!state->memory.Write(output, wire.data(), wire.size()))
+        return Trap("generated Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* Core_display_get_view_geometry(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -1087,6 +1136,13 @@ bool RegisterGeneratedImports_display(wasmtime_linker_t* linker, HostState* stat
     {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:display", "get-v-sync",
+                MakeFuncType(params, 2, results, 1), Core_display_get_v_sync, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGenerated(linker, "spring:display", "get-view-geometry",
                 MakeFuncType(params, 2, results, 1), Core_display_get_view_geometry, state, error))
             return false;
@@ -1151,6 +1207,6 @@ bool RegisterGeneratedImports_display(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(22 >= 0, "generated Core Wasm callback count");
+static_assert(23 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated
