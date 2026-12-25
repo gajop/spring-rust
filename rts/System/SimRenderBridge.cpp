@@ -1730,7 +1730,7 @@ float GuiTraceRaySnapshot(
 			cv.InitSphere(std::max(ir, 1.0f));
 		}
 
-		const CMatrix44f mat(pickPos, u.rightdir, u.updir, u.frontdir);
+		const CMatrix44f mat(pickPos, -u.rightdir, u.updir, u.frontdir);
 		float ingressDist = 0.0f;
 		float egressDist = 0.0f;
 		if (IntersectObjectVolume(snap, u, cv, mat, start, dir, p1, ingressDist, egressDist)) {
@@ -1754,7 +1754,7 @@ float GuiTraceRaySnapshot(
 			continue;
 
 		const float boundR = std::max(f.drawRadius, f.radius) * 1.5f + 4.0f;
-		const float3 toCenter = f.midPos - start;
+		const float3 toCenter = f.pos + f.modelMidOffset - start;
 		const float proj = toCenter.dot(dir);
 		if (proj < -boundR || proj > guiRayLength + boundR)
 			continue;
@@ -1762,7 +1762,7 @@ float GuiTraceRaySnapshot(
 		if (perpSq > boundR * boundR)
 			continue;
 
-		const CMatrix44f mat(f.pos, f.rightdir, f.updir, f.frontdir);
+		const CMatrix44f mat(f.pos, -f.rightdir, f.updir, f.frontdir);
 		float ingressDist = 0.0f;
 		float egressDist = 0.0f;
 		if (IntersectObjectVolume(snap, f, f.selectionVolume, mat, start, dir, p1, ingressDist, egressDist)) {
