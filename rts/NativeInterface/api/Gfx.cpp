@@ -3670,6 +3670,11 @@ static void DownloadVBO(const GfxVBODownloadQuery* query, GfxVBODownloadResult* 
 	const size_t bufferSize = static_cast<size_t>(elementCount) * vbo->elemSizeInBytes;
 	const uint8_t* source = nullptr;
 	if (query->forceGPURead) {
+		// a headless engine keeps no model buffers, though it counts what they would hold
+		if (bufferOffset + bufferSize > vbo->vbo->GetSize()) {
+			result->error = &OPERATION_FAILED_ERROR;
+			return;
+		}
 		vbo->vbo->Bind(vbo->target);
 		source = vbo->vbo->MapBuffer(bufferOffset, bufferSize, GL_MAP_READ_BIT);
 		if (source == nullptr) {
