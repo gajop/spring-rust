@@ -81,18 +81,24 @@ bool CDemoRecorder::SaveSoFar(int gameTime, int wallclockTime, std::string& path
 	if (data.size() < sizeof(DemoFileHeader))
 		return false;
 
-	// The header as at the end, with no statistics or winners after the stream.
+	// The header as at the end, with no winners or team statistics after the stream. The players are
+	// counted, late joiners too: who watches the demo gets the first number after theirs.
 	DemoFileHeader header;
 	memcpy(&header, &fileHeader, sizeof(header));
 	header.gameTime = gameTime;
 	header.wallclockTime = wallclockTime;
-	header.numPlayers = 0;
-	header.playerStatSize = 0;
+	header.numPlayers = playerStats.size();
+	header.playerStatSize = playerStats.size() * sizeof(PlayerStatistics);
 	header.numTeams = 0;
 	header.teamStatSize = 0;
 	header.winningAllyTeamsSize = 0;
 	header.swab();
 	memcpy(&data[0], reinterpret_cast<const char*>(&header), sizeof(header));
+
+	for (PlayerStatistics stats: playerStats) {
+		stats.swab();
+		data.append(reinterpret_cast<const char*>(&stats), sizeof(PlayerStatistics));
+	}
 
 	path = dataDirsAccess.LocateFile(demoName, FileQueryFlags::WRITE);
 	gzFile copy = gzopen(path.c_str(), "wb6");
