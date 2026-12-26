@@ -73,29 +73,32 @@ bool CDemoRecorder::SaveSoFar(int gameTime, int wallclockTime, std::string& path
 	if (file == nullptr)
 		return false;
 
+	// The match may be recorded on another thread: stream, header and statistics of one moment.
 	std::string data;
+	DemoFileHeader header;
+	std::vector<PlayerStatistics> players;
 	{
 		std::lock_guard<spring::mutex> lock(demoMutex);
 		data = demoStreams[isServerDemo];
+		memcpy(&header, &fileHeader, sizeof(header));
+		players = playerStats;
 	}
 	if (data.size() < sizeof(DemoFileHeader))
 		return false;
 
 	// The header as at the end, with no winners or team statistics after the stream. The players are
 	// counted, late joiners too: who watches the demo gets the first number after theirs.
-	DemoFileHeader header;
-	memcpy(&header, &fileHeader, sizeof(header));
 	header.gameTime = gameTime;
 	header.wallclockTime = wallclockTime;
-	header.numPlayers = playerStats.size();
-	header.playerStatSize = playerStats.size() * sizeof(PlayerStatistics);
+	header.numPlayers = players.size();
+	header.playerStatSize = players.size() * sizeof(PlayerStatistics);
 	header.numTeams = 0;
 	header.teamStatSize = 0;
 	header.winningAllyTeamsSize = 0;
 	header.swab();
 	memcpy(&data[0], reinterpret_cast<const char*>(&header), sizeof(header));
 
-	for (PlayerStatistics stats: playerStats) {
+	for (PlayerStatistics& stats: players) {
 		stats.swab();
 		data.append(reinterpret_cast<const char*>(&stats), sizeof(PlayerStatistics));
 	}
@@ -163,6 +166,7 @@ void CDemoRecorder::WriteSetupText(const std::string& text)
 	LOG_L(L_INFO, "[CDemoRecorder::%s] SetupText=\"%s\"", __func__,
 		base64_encode(reinterpret_cast<const uint8_t*>(text.c_str()), text.size()).c_str());
 
+	std::lock_guard<spring::mutex> lock(demoMutex);
 	int length = text.length();
 	while (length > 0 && text[length - 1] == '\0') {
 		--length;
@@ -184,6 +188,8 @@ void CDemoRecorder::SaveToDemo(const unsigned char* buf, const unsigned length, 
 	chunkHeader.modGameTime = modGameTime;
 	chunkHeader.length = length;
 	chunkHeader.swab();
+
+	std::lock_guard<spring::mutex> lock(demoMutex);
 	demoStreams[isServerDemo].append(reinterpret_cast<const char*>(&chunkHeader), sizeof(chunkHeader));
 	demoStreams[isServerDemo].append(reinterpret_cast<const char*>(buf), length);
 	fileHeader.demoStreamSize += (length + sizeof(chunkHeader));
@@ -227,18 +233,21 @@ void CDemoRecorder::SetName(const std::string& mapName, const std::string& modNa
 
 void CDemoRecorder::SetGameID(const unsigned char* buf)
 {
+	std::lock_guard<spring::mutex> lock(demoMutex);
 	memcpy(&fileHeader.gameID, buf, sizeof(fileHeader.gameID));
 	WriteFileHeader(false);
 }
 
 void CDemoRecorder::SetTime(int gameTime, int wallclockTime)
 {
+	std::lock_guard<spring::mutex> lock(demoMutex);
 	fileHeader.gameTime = gameTime;
 	fileHeader.wallclockTime = wallclockTime;
 }
 
 void CDemoRecorder::InitializeStats(int numPlayers, int numTeams)
 {
+	std::lock_guard<spring::mutex> lock(demoMutex);
 	playerStats.resize(numPlayers);
 	// must be here so WriteWinnerList works
 	teamStats.resize(fileHeader.numTeams = numTeams);
@@ -247,6 +256,7 @@ void CDemoRecorder::InitializeStats(int numPlayers, int numTeams)
 
 void CDemoRecorder::AddNewPlayer(const std::string& name, int playerNum)
 {
+	std::lock_guard<spring::mutex> lock(demoMutex);
 	if (playerNum >= playerStats.size()) {
 		playerStats.resize(playerNum + 1);
 	}
@@ -256,6 +266,7 @@ void CDemoRecorder::AddNewPlayer(const std::string& name, int playerNum)
 /** @brief Set (overwrite) the CPlayer::Statistics for player playerNum */
 void CDemoRecorder::SetPlayerStats(int playerNum, const PlayerStatistics& stats)
 {
+	std::lock_guard<spring::mutex> lock(demoMutex);
 	if (playerNum >= playerStats.size())
 		playerStats.resize(playerNum + 1);
 
