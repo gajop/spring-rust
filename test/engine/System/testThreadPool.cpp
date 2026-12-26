@@ -134,7 +134,7 @@ TEST_CASE("work pushed while the workers fall asleep is never left lying", "[wak
 		auto done = ThreadPool::Enqueue([i] { return i; });
 		REQUIRE(done.wait_for(std::chrono::seconds(20)) == std::future_status::ready);
 		CHECK(done.get() == i);
-		for (volatile int pause = 0; pause < (i % 64) * 16; pause = pause + 1);
+		for (std::atomic<int> pause{0}; pause.load(std::memory_order_relaxed) < (i % 64) * 16; pause.fetch_add(1, std::memory_order_relaxed));
 	}
 	// the same for a task that names its worker, among others that do not
 	for (int i = 0; i < 5000; ++i) {
