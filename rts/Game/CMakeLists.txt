@@ -36,6 +36,7 @@ make_global_var(sources_engine_Game
 		"${CMAKE_CURRENT_SOURCE_DIR}/InMapDrawModel.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/LoadScreen.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/LoadingState.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/LocalSyncSettings.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Players/Player.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Players/PlayerBase.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/Players/PlayerHandler.cpp"

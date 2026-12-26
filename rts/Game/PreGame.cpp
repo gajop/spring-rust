@@ -27,6 +27,7 @@
 #include "Map/Generation/BlankMapGenerator.h"
 #include "Menu/LuaMenuController.h"
 #include "Net/GameServer.h"
+#include "Net/SyncSettings.h"
 #include "Net/Protocol/NetProtocol.h"
 
 #include "aGui/Gui.h"
@@ -89,6 +90,11 @@ CPreGame::CPreGame(std::shared_ptr<ClientSetup> setup)
 #ifdef SYNCDEBUG
 	CSyncDebugger::GetInstance()->Initialize(clientSetup->isHost, 64); //FIXME: add actual number of player
 #endif
+
+	// what the host compares when a player connects (SyncSettings.h)
+	for (const auto& [name, value]: LocalSyncSettings()) {
+		LOG("[%s] setting that all players must share: %s = %s", __func__, name.c_str(), value.c_str());
+	}
 
 	if (!clientSetup->isHost) {
 		LOG("[%s] using client IP %s and port %i", __func__, clientSetup->hostIP.c_str(), clientSetup->hostPort);
@@ -344,7 +350,9 @@ void CPreGame::StartServer(const std::string& setupscript)
 	std::shared_ptr<GameData> startGameData(new GameData());
 	std::shared_ptr<CGameSetup> startGameSetup(new CGameSetup());
 
-	startGameSetup->Init(setupscript);
+	if (!startGameSetup->Init(setupscript))
+		throw content_error("The start script has no [GAME] section");
+
 	// a game behind the menu is this process's own: no port is opened for it
 	startGameSetup->onlyLocal |= CLuaMenuController::GameBehindMenu();
 	if (startGameSetup->fixedRNGSeed == 0) {
@@ -400,7 +408,7 @@ void CPreGame::StartServer(const std::string& setupscript)
 	startGameData->SetSetupText(startGameSetup->setupText);
 	gameServer = new CGameServer(clientSetup, startGameData, startGameSetup);
 
-	gameServer->AddLocalClient(clientSetup->myPlayerName, SpringVersion::GetSync(), Platform::GetPlatformStr());
+	gameServer->AddLocalClient(clientSetup->myPlayerName, SpringVersion::GetSync(), Platform::GetPlatformStr(), PackSyncSettings(LocalSyncSettings()));
 	good_fpu_control_registers("after CGameServer creation");
 }
 
@@ -440,7 +448,7 @@ void CPreGame::UpdateClientNet()
 		const unsigned char* inbuf = packet->data;
 
 		if (packet->length <= 0) {
-			LOG_L(L_WARNING, "[PreGame::%s] zero-length packet (header: %i)", __func__, inbuf[0]);
+			LOG_L(L_WARNING, "[PreGame::%s] zero-length packet", __func__);
 			continue;
 		}
 
@@ -487,6 +495,9 @@ void CPreGame::UpdateClientNet()
 					pckt >> spectator;
 					pckt >> team;
 					pckt >> name;
+
+					if (playerNum >= MAX_PLAYERS)
+						throw netcode::UnpackPacketException("Invalid player number");
 
 					CPlayer player;
 					player.name = name;
@@ -613,7 +624,7 @@ void CPreGame::StartServerForDemo(const std::string& demoName)
 	good_fpu_control_registers("before CGameServer creation");
 
 	gameServer = new CGameServer(clientSetup, gameData, demoGameSetup);
-	gameServer->AddLocalClient(clientSetup->myPlayerName, SpringVersion::GetSync(), Platform::GetPlatformStr());
+	gameServer->AddLocalClient(clientSetup->myPlayerName, SpringVersion::GetSync(), Platform::GetPlatformStr(), PackSyncSettings(LocalSyncSettings()));
 
 	good_fpu_control_registers("after CGameServer creation");
 	LOG("[PreGame::%s] started GameServer", __func__);

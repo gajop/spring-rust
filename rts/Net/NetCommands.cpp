@@ -751,6 +751,9 @@ bool CGame::ClientReadNet()
 					if (checkSum == ourCheckSum)
 						break;
 
+					if (!playerHandler.IsValidPlayer(playerNum))
+						break;
+
 					const CPlayer* player = playerHandler.Player(playerNum);
 
 					const char* pName = player->name.c_str();
@@ -809,6 +812,9 @@ bool CGame::ClientReadNet()
 
 					uint16_t packetSize; pckt >> packetSize;
 					uint8_t playerNum; pckt >> playerNum;
+
+					if (packetSize < 4)
+						throw netcode::UnpackPacketException("Invalid packet-size");
 
 					const uint32_t numUnitIDs = (packetSize - 4) / sizeof(int16_t);
 
@@ -925,6 +931,8 @@ bool CGame::ClientReadNet()
 
 					// parse the unit list
 					pckt >> unitCount;
+					if (unitCount < 0)
+						throw netcode::UnpackPacketException("Invalid number of units");
 					unitIDs.reserve(unitCount);
 
 					for (int16_t u = 0; u < unitCount; u++) {
@@ -935,6 +943,8 @@ bool CGame::ClientReadNet()
 
 					// parse the command list
 					pckt >> commandCount;
+					if (commandCount < 0)
+						throw netcode::UnpackPacketException("Invalid number of commands");
 					commands.reserve(commandCount);
 
 					for (int16_t c = 0; c < commandCount; c++) {
@@ -1010,6 +1020,9 @@ bool CGame::ClientReadNet()
 					pckt >> dstTeamID;
 					pckt >> metalShare;
 					pckt >> energyShare;
+
+					if (!teamHandler.IsValidTeam(srcTeamID) || !teamHandler.IsValidTeam(dstTeamID))
+						throw netcode::UnpackPacketException("Invalid team number");
 
 					CTeam* srcTeam = teamHandler.Team(srcTeamID);
 					CTeam* dstTeam = teamHandler.Team(dstTeamID);
@@ -1117,7 +1130,11 @@ bool CGame::ClientReadNet()
 					if (!playerHandler.IsValidPlayer(playerNum))
 						throw netcode::UnpackPacketException("invalid player number");
 
-					data.resize(packetSize - (1 + sizeof(packetSize) + sizeof(playerNum) + sizeof(script) + sizeof(mode)));
+					constexpr size_t headerSize = 1 + sizeof(packetSize) + sizeof(playerNum) + sizeof(script) + sizeof(mode);
+					if (packetSize < headerSize)
+						throw netcode::UnpackPacketException("invalid packet-size");
+
+					data.resize(packetSize - headerSize);
 
 					unpack >> script;
 					unpack >> mode;
@@ -1146,6 +1163,11 @@ bool CGame::ClientReadNet()
 
 				const int32_t srcTeamID = playerHandler.Player(playerNum)->team;
 				const uint8_t dstTeamID = inbuf[2];
+
+				if (!teamHandler.IsValidTeam(srcTeamID) || !teamHandler.IsValidTeam(dstTeamID)) {
+					LOG_L(L_ERROR, "[Game::%s][NETMSG_SHARE] invalid team-number %i or %i", __func__, srcTeamID, dstTeamID);
+					break;
+				}
 
 				CTeam* srcTeam = teamHandler.Team(srcTeamID);
 				CTeam* dstTeam = teamHandler.Team(dstTeamID);
@@ -1383,11 +1405,19 @@ bool CGame::ClientReadNet()
 					pckt >> aiTeamNum;
 					pckt >> aiName;
 
+					if (!playerHandler.IsValidPlayer(playerNum) || !teamHandler.IsValidTeam(aiTeamNum) || aiNum >= MAX_AIS)
+						throw netcode::UnpackPacketException("Invalid player, team or AI number");
+
 					CTeam* aiTeam = teamHandler.Team(aiTeamNum);
 
 					if (playerNum == gu->myPlayerNum) {
 						// local player
-						const SkirmishAIData& aiData = *(skirmishAIHandler.GetLocalSkirmishAIInCreation(aiTeamNum));
+						const SkirmishAIData* ownData = skirmishAIHandler.GetLocalSkirmishAIInCreation(aiTeamNum);
+
+						if (ownData == nullptr)
+							throw netcode::UnpackPacketException("No AI in creation for this team");
+
+						const SkirmishAIData& aiData = *ownData;
 
 						if (skirmishAIHandler.IsActiveSkirmishAI(aiNum)) {
 							#ifdef DEBUG
@@ -1437,6 +1467,11 @@ bool CGame::ClientReadNet()
 				}
 
 				SkirmishAIData* aiData           = skirmishAIHandler.GetSkirmishAI(aiNum);
+
+				if (aiData == nullptr) {
+					LOG_L(L_ERROR, "[Game::%s][NETMSG_AI_STATE_CHANGED] invalid AI-number %i", __func__, aiNum);
+					break;
+				}
 
 				const ESkirmishAIStatus newState = (ESkirmishAIStatus) inbuf[3];
 				const ESkirmishAIStatus oldState = aiData->status;
@@ -1618,6 +1653,9 @@ bool CGame::ClientReadNet()
 					pckt >> team;
 					pckt >> name;
 
+					if (playerNum >= MAX_PLAYERS || !teamHandler.IsValidTeam(team))
+						throw netcode::UnpackPacketException("Invalid player or team number");
+
 					CPlayer player;
 					player.name = name;
 					player.spectator = spectator;
@@ -1653,6 +1691,11 @@ bool CGame::ClientReadNet()
 
 				constexpr uint8_t fixedSize = sizeof(uint8_t) + sizeof(uint16_t) + sizeof(uint8_t);
 
+				if (packet->length <= fixedSize) {
+					LOG_L(L_ERROR, "Invalid length (%u) of NETMSG_CLIENTDATA", dataLength);
+					break;
+				}
+
 				netcode::UnpackPacket pckt(packet, 1);
 				std::vector<std::uint8_t> blob;
 
@@ -1660,6 +1703,7 @@ bool CGame::ClientReadNet()
 				uint8_t playerNum;
 
 				pckt >> totalSize;
+				totalSize = std::min<uint32_t>(totalSize, dataLength);
 				pckt >> playerNum;
 
 				if (!playerHandler.IsValidPlayer(playerNum)) {

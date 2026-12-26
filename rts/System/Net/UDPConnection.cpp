@@ -3,6 +3,7 @@
 #include "UDPConnection.h"
 
 #include <cinttypes>
+#include <mutex>
 
 
 #include "Socket.h"
@@ -149,6 +150,13 @@ void Chunk::UpdateChecksum(CRC& crc) const {
 
 Packet::Packet(const unsigned char* data, unsigned length)
 {
+	lastContinuous = -1;
+	nakType = 0;
+	checksum = 0;
+
+	if (length < headerSize)
+		return;
+
 	Unpacker buf(data, length);
 	buf.Unpack(lastContinuous);
 	buf.Unpack(nakType);
@@ -248,6 +256,7 @@ UDPConnection::UDPConnection(int sourcePort, const std::string& address, const u
 	ip::address sourceAddr = GetAnyAddress(addr.address().is_v6());
 	std::shared_ptr<ip::udp::socket> tempSocket(new ip::udp::socket(
 			netcode::netservice, ip::udp::endpoint(sourceAddr, sourcePort)));
+	tempSocket->non_blocking(true);
 	mySocket = tempSocket;
 
 	Init();
@@ -269,6 +278,7 @@ void UDPConnection::Init()
 	lastUnackResentTime = spring_gettime();
 	lastPacketSendTime = spring_gettime();
 	lastPacketRecvTime = spring_gettime();
+	lastAckTime = spring_gettime();
 	lastChunkCreatedTime = spring_gettime();
 
 	#ifdef ENABLE_DEBUG_STATS
@@ -277,10 +287,11 @@ void UDPConnection::Init()
 	#endif
 
 	lastInOrder = -1;
-	waitingPackets.clear();
-	waitingPackets.reserve(256);
-	incomingChunkNums.clear();
-	incomingChunkNums.reserve(256);
+	lastRefusedChunk = -1;
+	waitingChunks.clear();
+	numBadPackets = 0;
+	numInvalidBytes = 0;
+	failure.clear();
 
 	resendRequested.clear();
 	resendRequested.reserve(256);
@@ -314,6 +325,7 @@ void UDPConnection::Init()
 	closed = false;
 	resend = false;
 
+	logMessages = false;
 	#ifndef UNIT_TEST
 	logMessages = configHandler->GetBool("UDPConnectionLogDebugMessages");
 	#endif
@@ -336,13 +348,12 @@ void UDPConnection::CopyConnection(UDPConnection &conn) {
 void UDPConnection::InitConnection(ip::udp::endpoint address, std::shared_ptr<ip::udp::socket> socket) {
 	addr = address;
 	mySocket = socket;
+	// nothing could be acknowledged while the connection was lost
+	lastAckTime = spring_gettime();
 }
 
 UDPConnection::~UDPConnection()
 {
-	fragmentBuffer.Delete();
-	waitingPackets.clear();
-
 	Flush(true);
 }
 
@@ -441,28 +452,14 @@ void UDPConnection::Update()
 		// duplicated code with UDPListener
 		netservice.poll();
 
-		size_t bytesAvailable = 0;
+		ip::udp::endpoint udpEndPoint;
+		size_t bytesReceived = 0;
 
-		while ((bytesAvailable = mySocket->available()) > 0) {
-			recvBuffer.clear();
-			recvBuffer.resize(bytesAvailable, 0);
-
-			ip::udp::endpoint udpEndPoint;
-			ip::udp::socket::message_flags msgFlags = 0;
-			asio::error_code err;
-
-			const size_t bytesReceived = mySocket->receive_from(asio::buffer(recvBuffer), udpEndPoint, msgFlags, err);
-
-			if (CheckErrorCode(err))
-				break;
-
-			if (bytesReceived < Packet::headerSize)
-				continue;
-
-			Packet data(&recvBuffer[0], bytesReceived);
-
-			if (IsUsingAddress(udpEndPoint))
+		while (ReceiveDatagram(*mySocket, recvBuffer, udpEndPoint, bytesReceived)) {
+			if (bytesReceived >= Packet::headerSize && IsUsingAddress(udpEndPoint)) {
+				Packet data(&recvBuffer[0], bytesReceived);
 				ProcessRawPacket(data);
+			}
 
 			// not likely, but make sure we do not get stuck here
 			if ((spring_gettime() - curTime) > spring_msecs(10)) {
@@ -473,16 +470,6 @@ void UDPConnection::Update()
 
 
 	Flush(false);
-}
-
-void UDPConnection::UpdateWaitingPackets()
-{
-	const auto beg = waitingPackets.begin();
-	const auto end = waitingPackets.end();
-	const auto pos = std::remove_if(beg, end, [](const std::pair<int, RawPacket>& p) { return ((p.second).length == 0); });
-
-	// erase processed packets
-	waitingPackets.erase(pos, end);
 }
 
 void UDPConnection::UpdateResendRequests()
@@ -521,12 +508,43 @@ void UDPConnection::UpdateResendRequests()
 }
 
 
+bool UDPConnection::LogBadPacket()
+{
+	if (++numBadPackets > 5)
+		return false;
+
+	// whoever talks from ever new ports is a new connection each time: all share these lines
+	static constexpr float BURST = 40.0f;
+	static constexpr float PER_SECOND = 0.2f;
+	static std::mutex mutex;
+	static float left = BURST;
+	static spring_time time = spring_gettime();
+
+	const std::lock_guard<std::mutex> lock(mutex);
+	const spring_time now = spring_gettime();
+
+	left = std::min(BURST, left + (now - time).toSecsf() * PER_SECOND);
+	time = now;
+
+	if (left < 1.0f)
+		return false;
+
+	if ((left -= 1.0f) < 1.0f)
+		LOG_L(L_WARNING, "\t[%s] many bad packets: not all are logged", __func__);
+
+	return true;
+}
+
 void UDPConnection::ProcessRawPacket(Packet& incoming)
 {
 	#ifdef ENABLE_DEBUG_STATS
 	if (logMessages)
 		LOG_L(L_INFO, "\t[%s] checksum=(%u : %u) mtu=%u", __func__, incoming.GetChecksum(), incoming.checksum, mtu);
 	#endif
+
+	// whoever reads the connection's state drops it
+	if (!failure.empty())
+		return;
 
 	lastPacketRecvTime = spring_gettime();
 	dataRecv += incoming.GetSize();
@@ -537,13 +555,21 @@ void UDPConnection::ProcessRawPacket(Packet& incoming)
 //		return;
 
 	if (incoming.GetChecksum() != incoming.checksum) {
-		LOG_L(L_ERROR, "\t[%s] discarding incoming corrupted packet: CRC %d, LEN %d", __func__, incoming.checksum, incoming.GetSize());
+		if (LogBadPacket())
+			LOG_L(L_ERROR, "\t[%s] discarding incoming corrupted packet from %s: CRC %d, LEN %d", __func__, GetFullAddress().c_str(), incoming.checksum, incoming.GetSize());
 		return;
 	}
 
 	if (incoming.lastContinuous < 0 && lastInOrder >= 0 &&
 		(unackedChunks.empty() || unackedChunks[0]->chunkNumber > 0)) {
-		LOG_L(L_WARNING, "\t[%s] discarding superfluous reconnection attempt", __func__);
+		if (LogBadPacket())
+			LOG_L(L_WARNING, "\t[%s] discarding superfluous reconnection attempt from %s", __func__, GetFullAddress().c_str());
+		return;
+	}
+	if (incoming.lastContinuous < -1 || incoming.lastContinuous >= static_cast<std::int64_t>(currentPacketChunkNum)) {
+		// not sent yet; also seen when a client that reconnects still talks through its old connection
+		if (LogBadPacket())
+			LOG_L(L_WARNING, "\t[%s] discarding packet from %s that acknowledges chunk %d of %u", __func__, GetFullAddress().c_str(), incoming.lastContinuous, currentPacketChunkNum);
 		return;
 	}
 
@@ -569,7 +595,8 @@ void UDPConnection::ProcessRawPacket(Packet& incoming)
 				int unAckPos = 0;
 
 				for (int i = 0; i != incoming.naks.size(); ++i) {
-					if (unAckDiff + incoming.naks[i] < 0)
+					// not (or not in order) among those sent
+					if (unAckDiff + incoming.naks[i] < unAckPos)
 						continue;
 
 					while (unAckPos < (unAckDiff + incoming.naks[i])) {
@@ -595,50 +622,36 @@ void UDPConnection::ProcessRawPacket(Packet& incoming)
 
 
 	for (const std::shared_ptr<netcode::Chunk>& c: incoming.chunks) {
-		if ((lastInOrder >= c->chunkNumber) || incomingChunkNums.find(c->chunkNumber) != incomingChunkNums.end()) {
+		// empty ones are never sent
+		if (lastInOrder >= c->chunkNumber || c->data.empty()) {
+			++droppedChunks;
+			continue;
+		}
+		if ((static_cast<std::int64_t>(c->chunkNumber) - lastInOrder) > MAX_CHUNKS_AHEAD) {
+			lastRefusedChunk = std::max(lastRefusedChunk, c->chunkNumber);
 			++droppedChunks;
 			continue;
 		}
 
-		waitingPackets.emplace_back(c->chunkNumber, RawPacket(&c->data[0], c->data.size()));
-		incomingChunkNums.insert(c->chunkNumber);
+		droppedChunks += !waitingChunks.emplace(c->chunkNumber, c).second;
 	}
 
 
-	using P = decltype(waitingPackets)::value_type;
-
-	const auto cmpPred = [](const P& a, const P& b) { return (a.first < b.first); };
-	const auto binFind = [&](int cn) { return std::lower_bound(waitingPackets.begin(), waitingPackets.end(), P{cn, RawPacket{}}, cmpPred); };
-
-	std::sort(waitingPackets.begin(), waitingPackets.end(), cmpPred);
-
-	// process all in-order packets that we have waiting
-	for (auto wpi = binFind(lastInOrder + 1); wpi != waitingPackets.end() && wpi->first == (lastInOrder + 1); ++wpi) {
-		waitBuffer.clear();
-
-		if (fragmentBuffer.data != nullptr) {
-			// combine with fragment buffer (packet reassembly)
-			waitBuffer.resize(fragmentBuffer.length);
-			waitBuffer.assign(fragmentBuffer.data, fragmentBuffer.data + fragmentBuffer.length);
-
-			fragmentBuffer.Delete();
-		}
-
-		std::copy(wpi->second.data, wpi->second.data + wpi->second.length, std::back_inserter(waitBuffer));
-
-		incomingChunkNums.erase(wpi->first);
-		// waitingPackets.erase(wpi);
-
-		// mark as processed
-		(wpi->second).Delete();
+	// process all in-order chunks that we have waiting
+	for (auto wci = waitingChunks.begin(); wci != waitingChunks.end() && wci->first == (lastInOrder + 1); wci = waitingChunks.erase(wci)) {
+		// after the start of a message that is still incomplete, if any (packet reassembly): a long
+		// one in many small chunks is not copied again for each
+		fragmentBuffer.insert(fragmentBuffer.end(), wci->second->data.begin(), wci->second->data.end());
 
 		// next expected chunk-number
 		lastInOrder++;
 
 
-		for (unsigned pos = 0; pos < waitBuffer.size(); ) {
-			const unsigned char* bufp = &waitBuffer[pos];
-			const unsigned int msgLength = waitBuffer.size() - pos;
+		unsigned int pos = 0;
+
+		while (pos < fragmentBuffer.size()) {
+			const unsigned char* bufp = &fragmentBuffer[pos];
+			const unsigned int msgLength = fragmentBuffer.size() - pos;
 
 			const int pktLength = ProtocolDef::GetInstance()->PacketLength(bufp, msgLength);
 
@@ -675,22 +688,32 @@ void UDPConnection::ProcessRawPacket(Packet& incoming)
 				pos += pktLength;
 				numPings += (msgPacket->data[0] == NETMSG_PING); // incoming
 			} else {
-				if (pktLength >= 0) {
-					// partial packet in buffer
-					fragmentBuffer = RawPacket(bufp, msgLength);
+				// partial packet in buffer
+				if (pktLength >= 0)
 					break;
-				}
 
-				LOG_L(L_ERROR, "\t[%s] discarding incoming invalid packet: ID %d, LEN %d", __func__, (int)*bufp, pktLength);
+				if (LogBadPacket())
+					LOG_L(L_ERROR, "\t[%s] discarding incoming invalid packet from %s: ID %d, LEN %d", __func__, GetFullAddress().c_str(), (int)*bufp, pktLength);
+
+				if (++numInvalidBytes > MAX_INVALID_BYTES) {
+					failure = "sends data that is no message";
+					numBadPackets = 0; // the last word
+					if (LogBadPacket())
+						LOG_L(L_ERROR, "\t[%s] %s %s", __func__, GetFullAddress().c_str(), failure.c_str());
+
+					fragmentBuffer.clear();
+					waitingChunks.clear();
+					return;
+				}
 
 				// if the packet is invalid, skip a single byte
 				// until we encounter a good packet
 				++pos;
 			}
 		}
-	}
 
-	UpdateWaitingPackets();
+		fragmentBuffer.erase(fragmentBuffer.begin(), fragmentBuffer.begin() + pos);
+	}
 }
 
 void UDPConnection::Flush(const bool forced)
@@ -726,11 +749,14 @@ void UDPConnection::Flush(const bool forced)
 		do {
 			sendMore  = (outgoing.GetAverage(true) <= globalConfig.linkOutgoingBandwidth);
 			sendMore |= ((globalConfig.linkOutgoingBandwidth <= 0) || partialPacket || forced);
+			// the rest waits as the (shared) messages they are; a started message is finished
+			sendMore &= (partialPacket || (unackedChunks.size() + newChunks.size()) < MAX_CHUNKS_UNDERWAY);
 
 			if (!outgoingData.empty() && sendMore) {
 				std::shared_ptr<const RawPacket>& packet = *(outgoingData.begin());
 
-				if (!partialPacket && !ProtocolDef::GetInstance()->IsValidPacket(packet->data, packet->length)) {
+				// a longer one than it says would leave bytes that are no message
+				if (!partialPacket && ProtocolDef::GetInstance()->PacketLength(packet->data, packet->length) != static_cast<int>(packet->length)) {
 					LOG_L(L_ERROR,
 						"[UDPConnection::%s] discarding outgoing invalid packet: ID %d, LEN %d",
 						__func__, ((packet->length > 0) ? (int)packet->data[0] : -1), packet->length
@@ -780,7 +806,16 @@ bool UDPConnection::CheckTimeout(int seconds, bool initial) const {
 		timeout = globalConfig.reconnectTimeout;
 	}
 
-	return (timeout > 0 && (spring_gettime() - lastPacketRecvTime) > spring_secs(timeout));
+	if (seconds == 0 && !failure.empty())
+		return true;
+	if (timeout <= 0)
+		return false;
+
+	// one that sends but never acknowledges is not there either: everything sent to it piles up
+	if (seconds == 0 && !initial && !unackedChunks.empty() && (spring_gettime() - lastAckTime) > spring_secs(timeout))
+		return true;
+
+	return ((spring_gettime() - lastPacketRecvTime) > spring_secs(timeout));
 }
 
 bool UDPConnection::NeedsReconnect() {
@@ -855,22 +890,27 @@ void UDPConnection::SendIfNecessary(bool flushed)
 	droppedPackets.clear();
 
 	{
-		int packetNum = lastInOrder + 1;
+		// a request names a chunk by its distance from the first missing one, in a byte
+		const std::int64_t firstNum = std::int64_t(lastInOrder) + 1;
+		const std::int64_t limitNum = firstNum + 256;
 
-		for (const auto& pair: waitingPackets) {
-			const int diff = pair.first - packetNum;
+		std::int64_t packetNum = firstNum;
 
-			for (int i = 0; i < diff; ++i) {
-				droppedPackets.push_back(packetNum++);
+		const auto addMissing = [&](std::int64_t nextNum) {
+			for (nextNum = std::min(nextNum, limitNum); packetNum < nextNum; ++packetNum) {
+				droppedPackets.push_back(static_cast<int>(packetNum));
 			}
+		};
 
-			packetNum++;
+		for (const auto& pair: waitingChunks) {
+			if (packetNum >= limitNum)
+				break;
+
+			addMissing(pair.first);
+			packetNum = pair.first + std::int64_t(1);
 		}
 
-		while (!droppedPackets.empty() && (droppedPackets.back() - (lastInOrder + 1)) > 255) {
-			droppedPackets.pop_back();
-		}
-
+		addMissing(lastRefusedChunk + std::int64_t(1));
 
 		unsigned int numContinuous = 0;
 
@@ -896,8 +936,15 @@ void UDPConnection::SendIfNecessary(bool flushed)
 
 		// resend last packet if we didn't get an ack within reasonable time
 		// and don't plan sending out a new chunk either
-		if (newChunks.empty())
-			RequestResend(*unackedChunks.rbegin(), false);
+		if (newChunks.empty()) {
+			if (lastInOrder < 0) {
+				// nothing came back yet: a listener knows us from the first chunk on, and asks for none
+				for (const ChunkPtr& chunk: unackedChunks)
+					RequestResend(chunk, false);
+			} else {
+				RequestResend(*unackedChunks.rbegin(), false);
+			}
+		}
 
 		lastUnackResentTime = curTime;
 	}
@@ -1017,6 +1064,9 @@ void UDPConnection::SendIfNecessary(bool flushed)
 				sent = true;
 			} else if (!resend && canSendNew) {
 				buf.chunks.push_back(newChunks[0]);
+				if (unackedChunks.empty())
+					lastAckTime = curTime;
+
 				unackedChunks.push_back(newChunks[0]);
 				newChunks.pop_front();
 				sent = true;
@@ -1071,6 +1121,7 @@ void UDPConnection::AckChunks(int lastAck)
 {
 	while (!unackedChunks.empty() && (lastAck >= (*unackedChunks.begin())->chunkNumber)) {
 		unackedChunks.pop_front();
+		lastAckTime = lastPacketRecvTime;
 	}
 
 	// resend requested and later acked, happens every now and then

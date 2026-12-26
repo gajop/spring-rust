@@ -3,6 +3,7 @@
 #include "System/Net/UDPListener.h"
 #include "System/Net/UDPConnection.h"
 
+#include <cmath>
 #include <cstdlib>
 #include <functional>
 #include <limits>
@@ -14,6 +15,8 @@
 #include "GameServer.h"
 
 #include "GameParticipant.h"
+#include "ClientPacketCheck.h"
+#include "Net/SyncSettings.h"
 #include "GameSkirmishAI.h"
 #include "AutohostInterface.h"
 
@@ -115,6 +118,19 @@ static constexpr unsigned playerBandwidthInterval = 100;
 static constexpr unsigned gameProgressFrameInterval = GAME_SPEED * 5;
 
 static constexpr unsigned syncResponseEchoInterval = GAME_SPEED * 2;
+
+/// who sends this many packets no intact client sends, within the time, is removed; that many times, for good
+static constexpr unsigned MAX_BAD_PACKETS = 20;
+static constexpr unsigned MAX_BAD_PACKETS_TOLD = 5;
+static constexpr unsigned MAX_TIMES_REMOVED = 3;
+static const spring_time badPacketTime = spring_secs(60);
+
+/// refused connection attempts answered per address, and addresses counted
+static constexpr size_t MAX_REJECTED_ADDRESSES = 1024;
+
+/// what a client may call itself, its password and its version, in characters
+static constexpr size_t MAX_CLIENT_NAME = 128;
+static constexpr size_t MAX_CLIENT_TEXT = 512;
 
 
 //FIXME remodularize server commands, so they get registered in word completion etc.
@@ -378,12 +394,12 @@ void CGameServer::StripGameSetupText(GameData* gameData)
 }
 
 
-void CGameServer::AddLocalClient(const std::string& myName, const std::string& myVersion, const std::string& myPlatform)
+void CGameServer::AddLocalClient(const std::string& myName, const std::string& myVersion, const std::string& myPlatform, const std::string& mySyncSettings)
 {
 	std::lock_guard<spring::recursive_mutex> scoped_lock(gameServerMutex);
 	assert(!HasLocalClient());
 
-	localClientNumber = BindConnection(std::shared_ptr<netcode::CConnection>(new netcode::CLocalConnection()), myName, "", myVersion, myPlatform, true);
+	localClientNumber = BindConnection(std::shared_ptr<netcode::CConnection>(new netcode::CLocalConnection()), myName, "", myVersion, myPlatform, mySyncSettings, true);
 }
 
 void CGameServer::AddAutohostInterface(const std::string& autohostIP, const int autohostPort)
@@ -1103,7 +1119,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 		case NETMSG_PING: {
 			if (inbuf[1] != playerNum) {
-				Message(spring::format(WrongPlayer, msgCode, playerNum, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, playerNum, (unsigned)inbuf[1]));
 				break;
 			}
 
@@ -1116,7 +1132,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 		case NETMSG_PAUSE:
 			if (inbuf[1] != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
 			if (!inbuf[2])  // reset sync checker
@@ -1149,9 +1165,13 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			}
 		} break;
 
-		case NETMSG_CPU_USAGE:
-			players[a].cpuUsage = *((float*) &inbuf[1]);
-			break;
+		case NETMSG_CPU_USAGE: {
+			// may come from a division by nothing; the speed control sorts and divides by it
+			const float cpuUsage = *((float*) &inbuf[1]);
+
+			if (std::isfinite(cpuUsage) && cpuUsage >= 0.0f)
+				players[a].cpuUsage = cpuUsage;
+		} break;
 
 		case NETMSG_QUIT: {
 			Message(spring::format(PlayerLeft, players[a].GetType(), players[a].name.c_str(), " normal quit"));
@@ -1168,10 +1188,14 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				unsigned char playerNum;
 				pckt >> playerNum;
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, playerNum));
 					break;
 				}
-				pckt >> players[playerNum].name;
+				// says that it has loaded, once. It keeps the name it was let in with, which its next
+				// connection is known by
+				if (players[playerNum].myState == GameParticipant::INGAME)
+					break;
+
 				players[playerNum].myState = GameParticipant::INGAME;
 				// loaded after the start: the others' speed does not follow it while it catches up
 				players[playerNum].isReconn |= (gameHasStarted && !players[playerNum].isLocal);
@@ -1181,14 +1205,14 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				if (hostif != nullptr)
 					hostif->SendPlayerJoined(playerNum, players[playerNum].name);
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %d sent invalid PlayerName: %s", a, ex.what()));
+				WarnOf(players[a], spring::format("Player %d sent invalid PlayerName: %s", a, ex.what()));
 			}
 			break;
 		}
 
 		case NETMSG_START_VOTE: {
 			if (inbuf[1] != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
 			if (gameHasStarted || players[a].myState != GameParticipant::INGAME || inbuf[2] > static_cast<uint8_t>(StartVote::Cancel))
@@ -1208,7 +1232,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				std::uint32_t beat;
 				pckt >> playerNum;
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, playerNum));
 					break;
 				}
 				pckt >> report.phase;
@@ -1218,7 +1242,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				pckt >> report.step;
 				players[a].loading.Reported(report, beat, spring_gettime());
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %d sent invalid LoadReport: %s", a, ex.what()));
+				WarnOf(players[a], spring::format("Player %d sent invalid LoadReport: %s", a, ex.what()));
 			}
 		} break;
 
@@ -1226,7 +1250,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			const unsigned char playerNum = inbuf[1];
 			const std::uint32_t playerCheckSum = *(std::uint32_t*) &inbuf[2];
 			if (playerNum != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, playerNum));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, playerNum));
 				break;
 			}
 			Broadcast(CBaseNetProtocol::Get().SendPathCheckSum(playerNum, playerCheckSum));
@@ -1236,7 +1260,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			try {
 				ChatMessage msg(packet);
 				if (static_cast<unsigned>(msg.fromPlayer) != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)msg.fromPlayer));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)msg.fromPlayer));
 					break;
 				}
 				// if this player is chat-muted, drop his messages quietly
@@ -1245,7 +1269,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 				GotChatMessage(msg);
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid ChatMessage: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid ChatMessage: %s", players[a].name.c_str(), ex.what()));
 			}
 			break;
 		}
@@ -1257,12 +1281,12 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				std::string strmsg;
 				pckt >> strmsg;
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
 					break;
 				}
 				Broadcast(CBaseNetProtocol::Get().SendSystemMessage(playerNum, strmsg));
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %d sent invalid SystemMessage: %s", a, ex.what()));
+				WarnOf(players[a], spring::format("Player %d sent invalid SystemMessage: %s", a, ex.what()));
 			}
 			break;
 
@@ -1272,14 +1296,14 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			const unsigned char rdyState = inbuf[3];
 
 			if (player != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
 			if (myGameSetup->startPosType == CGameSetup::StartPos_ChooseInGame) {
 				if (team >= teams.size()) {
-					Message(spring::format("Invalid teamID %d in NETMSG_STARTPOS from player %d", team, player));
+					WarnOf(players[a], spring::format("Invalid teamID %d in NETMSG_STARTPOS from player %d", team, player));
 				} else if (getSkirmishAIIds(skirmishAIs, freeSkirmishAIs, team, player).empty() && ((team != players[player].team) || (players[player].spectator))) {
-					Message(spring::format("Player %d sent spoofed NETMSG_STARTPOS with teamID %d", player, team));
+					WarnOf(players[a], spring::format("Player %d sent spoofed NETMSG_STARTPOS with teamID %d", player, team));
 				} else {
 					teams[team].SetStartPos(float3(*((float*)&inbuf[4]), *((float*)&inbuf[8]), *((float*)&inbuf[12])));
 					players[player].SetReadyToStart(rdyState != CPlayer::PLAYER_RDYSTATE_UPDATED);
@@ -1292,9 +1316,9 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			} else if (myGameSetup->waitForReady) {
 				// the start position stays the script's; only the ready state is taken
 				if (team >= teams.size()) {
-					Message(spring::format("Invalid teamID %d in NETMSG_STARTPOS from player %d", team, player));
+					WarnOf(players[a], spring::format("Invalid teamID %d in NETMSG_STARTPOS from player %d", team, player));
 				} else if (getSkirmishAIIds(skirmishAIs, freeSkirmishAIs, team, player).empty() && ((team != players[player].team) || (players[player].spectator))) {
-					Message(spring::format("Player %d sent spoofed NETMSG_STARTPOS with teamID %d", player, team));
+					WarnOf(players[a], spring::format("Player %d sent spoofed NETMSG_STARTPOS with teamID %d", player, team));
 				} else {
 					const float3& teamStartPos = teams[team].GetStartPos();
 					players[player].SetReadyToStart(rdyState != CPlayer::PLAYER_RDYSTATE_UPDATED);
@@ -1305,7 +1329,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 						hostif->SendPlayerReady(a, rdyState);
 				}
 			} else {
-				Message(spring::format(NoStartposChange, a));
+				WarnOf(players[a], spring::format(NoStartposChange, a));
 			}
 			break;
 		}
@@ -1318,7 +1342,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				unsigned char playerNum;
 				pckt >> playerNum;
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
 					break;
 				}
 
@@ -1329,7 +1353,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					Broadcast(packet); //forward data
 				}
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid Command: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid Command: %s", players[a].name.c_str(), ex.what()));
 			}
 			break;
 
@@ -1339,7 +1363,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				unsigned char playerNum;
 				pckt >> playerNum;
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
 					break;
 				}
 
@@ -1350,7 +1374,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					Broadcast(packet); //forward data
 				}
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid Select: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid Select: %s", players[a].name.c_str(), ex.what()));
 			}
 			break;
 
@@ -1362,16 +1386,16 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				unsigned char playerNum;
 				pckt >> playerNum;
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode , a , (unsigned) playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode , a , (unsigned) playerNum));
 					break;
 				}
 
 				if (noHelperAIs)
-					Message(spring::format(NoHelperAI, players[a].name.c_str(), a));
+					WarnOf(players[a], spring::format(NoHelperAI, players[a].name.c_str(), a));
 				else if (demoReader == nullptr)
 					Broadcast(packet); //forward data
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid AICommand: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid AICommand: %s", players[a].name.c_str(), ex.what()));
 			}
 		}
 		break;
@@ -1385,16 +1409,16 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				pckt >> playerNum;
 
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode , a , (unsigned) playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode , a , (unsigned) playerNum));
 					break;
 				}
 
 				if (noHelperAIs)
-					Message(spring::format(NoHelperAI, players[a].name.c_str(), a));
+					WarnOf(players[a], spring::format(NoHelperAI, players[a].name.c_str(), a));
 				else if (demoReader == nullptr)
 					Broadcast(packet); //forward data
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid AICommands: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid AICommands: %s", players[a].name.c_str(), ex.what()));
 			}
 		} break;
 
@@ -1406,15 +1430,15 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				unsigned char playerNum;
 				pckt >> playerNum;
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode , a , (unsigned) playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode , a , (unsigned) playerNum));
 					break;
 				}
 				if (noHelperAIs)
-					Message(spring::format(NoHelperAI, players[a].name.c_str(), a));
+					WarnOf(players[a], spring::format(NoHelperAI, players[a].name.c_str(), a));
 				else if (demoReader == nullptr)
 					Broadcast(packet); //forward data
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid AIShare: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid AIShare: %s", players[a].name.c_str(), ex.what()));
 			}
 		} break;
 
@@ -1427,13 +1451,13 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				pckt >> playerNum;
 
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
 					break;
 				}
 
 				Broadcast(packet);
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("[GameServer::%s][NETMSG_LOGMSG] exception \"%s\" from player \"%s\"", ex.what(), players[a].name.c_str()));
+				WarnOf(players[a], spring::format("[GameServer::%s][NETMSG_LOGMSG] exception \"%s\" from player \"%s\"", __func__, ex.what(), players[a].name.c_str()));
 			}
 		} break;
 		case NETMSG_LUAMSG: {
@@ -1444,7 +1468,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				pckt >> playerNum;
 
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
 					break;
 				}
 
@@ -1457,7 +1481,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					hostif->SendLuaMsg(packet->data, packet->length);
 
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("[GameServer::%s][NETMSG_LUAMSG] exception \"%s\" from player \"%s\"", ex.what(), players[a].name.c_str()));
+				WarnOf(players[a], spring::format("[GameServer::%s][NETMSG_LUAMSG] exception \"%s\" from player \"%s\"", __func__, ex.what(), players[a].name.c_str()));
 			}
 		} break;
 
@@ -1470,8 +1494,11 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			          int  frameNum; pckt >> frameNum;
 			unsigned  int  checkSum; pckt >> checkSum;
 
-			assert(a == playerNum);
 			GameParticipant& p = players[a];
+
+			// nobody has simulated what the server has not sent yet
+			if (frameNum < 0 || frameNum > serverFrameNum)
+				break;
 
 			if (outstandingSyncFrames.find(frameNum) != outstandingSyncFrames.end())
 				p.syncResponse[frameNum] = checkSum;
@@ -1483,7 +1510,8 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			// send player <a>'s sync-response back to everybody
 			// (the only purpose of this is to allow a client to
 			// detect if it is desynced wrt. a demo-stream)
-			if ((frameNum % syncResponseEchoInterval) == 0) {
+			if ((frameNum % syncResponseEchoInterval) == 0 && frameNum > p.lastSyncEcho) {
+				p.lastSyncEcho = frameNum;
 				Broadcast((CBaseNetProtocol::Get()).SendSyncResponse(playerNum, frameNum, checkSum));
 			}
 #endif
@@ -1493,7 +1521,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			if (HeldForPlayers())
 				break;
 			if (inbuf[1] != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
 			if (demoReader == nullptr)
@@ -1502,7 +1530,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 		case NETMSG_SETSHARE:
 			if (inbuf[1] != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
 			if (demoReader == nullptr)
@@ -1511,7 +1539,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 		case NETMSG_PLAYERSTAT:
 			if (inbuf[1] != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
 			players[a].lastStats = *reinterpret_cast<const PlayerStatistics*>(&inbuf[2]);
@@ -1525,7 +1553,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				pckt >> playerNum;
 
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
 					break;
 				}
 				// if this player is draw-muted, drop his messages quietly
@@ -1548,7 +1576,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				if (allowSpecDraw || !players[playerNum].spectator)
 					Broadcast(packet); //forward data
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid MapDraw: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid MapDraw: %s", players[a].name.c_str(), ex.what()));
 			}
 			break;
 
@@ -1556,20 +1584,20 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			if (HeldForPlayers())
 				break;
 			if (inbuf[1] != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
 			if (demoReader == nullptr) {
 				if (!players[inbuf[1]].spectator)
 					Broadcast(CBaseNetProtocol::Get().SendDirectControl(inbuf[1]));
 				else
-					Message(spring::format("Error: spectator %s tried direct-controlling a unit", players[inbuf[1]].name.c_str()));
+					WarnOf(players[a], spring::format("Error: spectator %s tried direct-controlling a unit", players[inbuf[1]].name.c_str()));
 			}
 			break;
 
 		case NETMSG_DC_UPDATE:
 			if (inbuf[1] != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)inbuf[1]));
 				break;
 			}
 			if (demoReader == nullptr)
@@ -1585,7 +1613,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			//TODO update players[] and teams[] and send all to hostif
 			const unsigned player = (unsigned)inbuf[1];
 			if (player != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)player));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)player));
 				break;
 			}
 			const unsigned action = inbuf[2];
@@ -1600,11 +1628,11 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					const unsigned giverTeam = inbuf[4];
 
 					if (toTeam >= teams.size()) {
-						Message(spring::format("Invalid teamID %d in TEAMMSG_GIVEAWAY from player %d", toTeam, player));
+						WarnOf(players[a], spring::format("Invalid teamID %d in TEAMMSG_GIVEAWAY from player %d", toTeam, player));
 						break;
 					}
 					if (giverTeam >= teams.size()) {
-						Message(spring::format("Invalid teamID %d in TEAMMSG_GIVEAWAY from player %d", giverTeam, player));
+						WarnOf(players[a], spring::format("Invalid teamID %d in TEAMMSG_GIVEAWAY from player %d", giverTeam, player));
 						break;
 					}
 
@@ -1628,7 +1656,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					if (!isSinglePlayer &&
 						(isSpec || (!isGiverOwnTeam && !isGiverLeader) ||
 						(giverHasAIs && !giverIsAllied && !cheating))) {
-							Message(spring::format("%s %s sent invalid team giveaway", playerType, playerName), true);
+							WarnOf(players[a], spring::format("%s %s sent invalid team giveaway", playerType, playerName));
 							break;
 					}
 
@@ -1643,12 +1671,12 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 							hostif->SendPlayerDefeated(player);
 					} else {
 						// player is giving stuff from one of his AI teams
-						if (numPlayersInGiverTeam == 0) {
+						if (numPlayersInGiverTeam == 0 && giverHasAIs) {
 							// kill the first AI
 							skirmishAIs[ giverTeamPlayerAIs[0] ] = std::make_pair(false, GameSkirmishAI{});
 							freeSkirmishAIs.push_back(giverTeamPlayerAIs[0]);
-						} else {
-							Message(spring::format("%s %s can not give away stuff of team %i (still has human players left)", playerType, playerName, giverTeam), true);
+						} else if (numPlayersInGiverTeam > 0) {
+							WarnOf(players[a], spring::format("%s %s can not give away stuff of team %i (still has human players left)", playerType, playerName, giverTeam));
 						}
 					}
 
@@ -1671,7 +1699,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					const bool isSinglePlayer = (players.size() <= 1);
 
 					if (isSpec && !isSinglePlayer) {
-						Message(spring::format("Spectator %s sent invalid team resign", players[player].name.c_str()), true);
+						WarnOf(players[a], spring::format("Spectator %s sent invalid team resign", players[player].name.c_str()));
 						break;
 					}
 
@@ -1685,7 +1713,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					const bool isSinglePlayer = (players.size() <= 1);
 
 					if (!isNewTeamValid || (!isSinglePlayer && !cheating)) {
-						Message(spring::format(NoTeamChange, players[player].name.c_str(), player, newTeamID));
+						WarnOf(players[a], spring::format(NoTeamChange, players[player].name.c_str(), player, newTeamID));
 						break;
 					}
 
@@ -1709,7 +1737,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					if (!players[player].desynced) {
 #endif
 						if (teamID >= teams.size()) {
-							Message(spring::format("Invalid teamID %d in TEAMMSG_TEAM_DIED from player %d", teamID, player));
+							WarnOf(players[a], spring::format("Invalid teamID %d in TEAMMSG_TEAM_DIED from player %d", teamID, player));
 							break;
 						}
 
@@ -1736,7 +1764,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					break;
 				}
 				default: {
-					Message(spring::format(UnknownTeammsg, action, player));
+					WarnOf(players[a], spring::format(UnknownTeammsg, action, player));
 				}
 			}
 			break;
@@ -1755,11 +1783,11 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				pckt >> playerId;
 
 				if (playerId != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerId));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerId));
 					break;
 				}
 				if (aiControlFlags[playerId]) {
-					Message(spring::format("[GameServer::%s][NETMSG_AI_CREATED] player %d not allowed to use /aicontrol", __func__, int(playerId)));
+					WarnOf(players[a], spring::format("[GameServer::%s][NETMSG_AI_CREATED] player %d not allowed to use /aicontrol", __func__, int(playerId)));
 					break;
 				}
 
@@ -1768,7 +1796,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				pckt >> aiName;
 
 				if (aiTeamId >= teams.size()) {
-					Message(spring::format("[GameServer::%s][NETMSG_AI_CREATED] invalid teamID %d from player %d", __func__, int(aiTeamId), int(playerId)));
+					WarnOf(players[a], spring::format("[GameServer::%s][NETMSG_AI_CREATED] invalid teamID %d from player %d", __func__, int(aiTeamId), int(playerId)));
 					break;
 				}
 
@@ -1782,13 +1810,13 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				const bool singlePlayer = (players.size() <= 1);
 
 				if (!(weAreLeader || singlePlayer || (weAreAllied && (cheating || !tai->HasLeader())))) {
-					Message(spring::format(NoAICreated, players[playerId].name.c_str(), (int)playerId, (int)aiTeamId));
+					WarnOf(players[a], spring::format(NoAICreated, players[playerId].name.c_str(), (int)playerId, (int)aiTeamId));
 					break;
 				}
 
 				// discard bogus ID from message, reserve actual slot here
 				if ((skirmishAIId = ReserveSkirmishAIId()) == MAX_AIS) {
-					Message(spring::format("[GameServer::%s][NETMSG_AI_CREATED] unable to create AI, limit reached (%d)", __func__, (int)MAX_AIS));
+					WarnOf(players[a], spring::format("[GameServer::%s][NETMSG_AI_CREATED] unable to create AI, limit reached (%d)", __func__, (int)MAX_AIS));
 					break;
 				}
 
@@ -1807,7 +1835,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					tai->SetActive(true);
 				}
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("[GameServer::%s][NETMSG_AI_CREATED] exception \"%s\" parsing message from player %s", ex.what(), players[a].name.c_str()));
+				WarnOf(players[a], spring::format("[GameServer::%s][NETMSG_AI_CREATED] exception \"%s\" parsing message from player %s", __func__, ex.what(), players[a].name.c_str()));
 			}
 			break;
 		}
@@ -1816,7 +1844,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			const uint8_t skirmishAIId = inbuf[2];
 
 			if (playerId != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerId));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerId));
 				break;
 			}
 
@@ -1824,7 +1852,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			const ESkirmishAIStatus oldState = skirmishAIs[skirmishAIId].second.status;
 
 			if (!skirmishAIs[skirmishAIId].first) {
-				Message(spring::format(NoAIChangeState, players[playerId].name.c_str(), (int)playerId, skirmishAIId, (-1), (int)newState));
+				WarnOf(players[a], spring::format(NoAIChangeState, players[playerId].name.c_str(), (int)playerId, skirmishAIId, (-1), (int)newState));
 				break;
 			}
 
@@ -1843,7 +1871,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			const bool singlePlayer         = (players.size() <= 1);
 
 			if (!(weAreAIHost || weAreLeader || singlePlayer || (weAreAllied && cheating))) {
-				Message(spring::format(NoAIChangeState, players[playerId].name.c_str(), (int)playerId, skirmishAIId, (int)aiTeamId, (int)newState));
+				WarnOf(players[a], spring::format(NoAIChangeState, players[playerId].name.c_str(), (int)playerId, skirmishAIId, (int)aiTeamId, (int)newState));
 				break;
 			}
 			Broadcast(packet); // forward data
@@ -1870,12 +1898,12 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			const unsigned char allied = inbuf[3];
 
 			if (player != a) {
-				Message(spring::format(WrongPlayer, msgCode, a, (unsigned)player));
+				WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)player));
 				break;
 			}
 
 			if (whichAllyTeam == teams[players[a].team].teamAllyteam) {
-				Message(spring::format("Player %s tried to send spoofed alliance message", players[a].name.c_str()));
+				WarnOf(players[a], spring::format("Player %s tried to send spoofed alliance message", players[a].name.c_str()));
 			} else {
 				if (!myGameSetup->fixedAllies)
 					Broadcast(CBaseNetProtocol::Get().SendSetAllied(player, whichAllyTeam, allied));
@@ -1899,11 +1927,11 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 					}
 					else {
 						// hack!
-						Message(spring::format(CommandNotAllowed, msg.GetPlayerID(), msg.GetAction().command.c_str()));
+						WarnOf(players[a], spring::format(CommandNotAllowed, msg.GetPlayerID(), msg.GetAction().command.c_str()));
 					}
 				}
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid CommandMessage: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid CommandMessage: %s", players[a].name.c_str(), ex.what()));
 			}
 			break;
 		}
@@ -1925,7 +1953,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 				unsigned char playerNum; pckt >> playerNum;
 
 				if (playerNum != a) {
-					Message(spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
+					WarnOf(players[a], spring::format(WrongPlayer, msgCode, a, (unsigned)playerNum));
 					break;
 				}
 
@@ -1940,13 +1968,17 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 				Broadcast(CBaseNetProtocol::Get().SendGameOver(playerNum, winningAllyTeams));
 			} catch (const netcode::UnpackPacketException& ex) {
-				Message(spring::format("Player %s sent invalid GameOver: %s", players[a].name.c_str(), ex.what()));
+				WarnOf(players[a], spring::format("Player %s sent invalid GameOver: %s", players[a].name.c_str(), ex.what()));
 			}
 			break;
 		}
 
 		case NETMSG_CLIENTDATA: {
-			Broadcast(packet);
+			// who joins later gets it again: one per connection
+			if (!players[a].sentClientData)
+				Broadcast(packet);
+
+			players[a].sentClientData = true;
 			break;
 		}
 
@@ -1962,6 +1994,12 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 			break;
 #endif
 		case NETMSG_GAMESTATE_DUMP:
+			// every client writes its whole state to disk
+			if (!players[a].isLocal) {
+				PrivateMessage(a, "Only the host can ask for the game state");
+				break;
+			}
+
 			LOG("Server broadcast game state collection request.");
 			Broadcast(packet);
 			break;
@@ -1973,7 +2011,7 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 		//case NETMSG_GAMEDATA:
 		//case NETMSG_RANDSEED:
 		default: {
-			Message(spring::format(UnknownNetmsg, msgCode, a));
+			WarnOf(players[a], spring::format(UnknownNetmsg, msgCode, a));
 		}
 		break;
 	}
@@ -1982,6 +2020,12 @@ void CGameServer::ProcessPacket(const unsigned playerNum, std::shared_ptr<const 
 
 void CGameServer::HandleConnectionAttempts()
 {
+#ifndef DEDICATED
+	// the host's own client connects first: its version is what the others' must be
+	if (!HasLocalClient())
+		return;
+#endif
+
 	while (udpListener != nullptr && udpListener->HasIncomingConnections()) {
 		std::shared_ptr<netcode::UDPConnection> prev = udpListener->PreviewConnection().lock();
 		std::shared_ptr<const RawPacket> packet = prev->GetData();
@@ -2008,6 +2052,7 @@ void CGameServer::HandleConnectionAttempts()
 			std::string passwd;
 			std::string version;
 			std::string platform;
+			std::string syncSettings;
 			uint8_t reconnect;
 			uint8_t netloss;
 			uint16_t netversion;
@@ -2019,36 +2064,38 @@ void CGameServer::HandleConnectionAttempts()
 			msg >> reconnect;
 			msg >> netloss;
 
+			try {
+				msg >> syncSettings;
+			} catch (const netcode::UnpackPacketException&) {
+				// an engine that sends none is of another version, and its player is told that
+			}
+
 			if (netversion != NETWORK_VERSION)
 				throw netcode::UnpackPacketException(spring::format("Wrong network version: received %d, required %d", (int)netversion, (int)NETWORK_VERSION));
 
-			BindConnection(udpListener->AcceptConnection(), name, passwd, version, platform, false, reconnect, netloss);
+			// they are shown to every player and written to logs
+			if (!IsPrintableText(name, MAX_CLIENT_NAME))
+				throw netcode::UnpackPacketException("Unusable name");
+			if (!IsPrintableText(version, MAX_CLIENT_TEXT) || platform.size() > MAX_CLIENT_TEXT || passwd.size() > MAX_CLIENT_TEXT)
+				throw netcode::UnpackPacketException("Unusable version, platform or password");
+
+			platform = PrintableText(platform, MAX_CLIENT_TEXT);
+
+			BindConnection(udpListener->AcceptConnection(), name, passwd, version, platform, syncSettings, false, reconnect, netloss);
 		} catch (const netcode::UnpackPacketException& ex) {
 			const asio::ip::udp::endpoint endp = prev->GetEndpoint();
 			const asio::ip::address addr = endp.address();
 
 			const std::string str = addr.to_string();
+			const std::string key = "[" + str + "]"; // as in GetFullAddress
 			const std::string msg = spring::format(ConnectionReject, str.c_str(), ex.what());
 
-			auto  pair = std::make_pair(rejectedConnections.find(str), false);
-			auto& iter = pair.first;
-
-			if (iter == rejectedConnections.end()) {
-				pair = rejectedConnections.insert(std::make_pair(str, 0));
-				iter = pair.first;
-			}
-
-			if (iter->second < 5) {
-				rejectedConnections.insert(std::make_pair(str, iter->second + 1));
-
+			if (AnswerRejected(key)) {
 				prev->Unmute();
 				prev->SendData(CBaseNetProtocol::Get().SendRejectConnect(msg));
 				prev->Flush(true);
 
-				Message(msg);
-			} else {
-				// silently drop
-				Message(msg, false, true);
+				Message(msg, false);
 			}
 
 			udpListener->RejectConnection();
@@ -2056,8 +2103,51 @@ void CGameServer::HandleConnectionAttempts()
 	}
 }
 
-bool CGameServer::ValidateAICommandTeam(uint8_t aiID, int cmdID, const netcode::RawPacket& packet, const GameParticipant& player)
+bool CGameServer::AnswerRejected(const std::string& address)
 {
+	// through a relay all guests come from there
+	const bool loopback = (address == "[127.0.0.1]" || address == "[::1]" || address == "[::ffff:127.0.0.1]");
+	const float burst = loopback ? 40.0f : 5.0f;
+	const float perSecond = loopback ? 4.0f : 0.2f;
+	const spring_time now = spring_gettime();
+
+	const auto left = [&](const RejectedAddress& r) { return std::min(burst, r.left + (now - r.time).toSecsf() * perSecond); };
+
+	if (rejectedConnections.size() >= MAX_REJECTED_ADDRESSES)
+		std::erase_if(rejectedConnections, [&](const auto& entry) { return (now - entry.second.time).toSecsf() > 60.0f; });
+
+	auto iter = rejectedConnections.find(address);
+
+	if (iter == rejectedConnections.end()) {
+		if (rejectedConnections.size() >= MAX_REJECTED_ADDRESSES)
+			return false;
+
+		iter = rejectedConnections.emplace(address, RejectedAddress{burst, now, false}).first;
+	}
+
+	RejectedAddress& rejected = iter->second;
+	rejected.left = left(rejected);
+	rejected.time = now;
+	rejected.told &= (rejected.left < burst);
+
+	if (rejected.left < 1.0f)
+		return false;
+
+	rejected.left -= 1.0f;
+
+	if (rejected.left < 1.0f && !rejected.told) {
+		rejected.told = true;
+		Message(spring::format("Many refused connection attempts from %s: not all are answered and logged", address.c_str()), false);
+	}
+
+	return true;
+}
+
+bool CGameServer::ValidateAICommandTeam(uint8_t aiID, int cmdID, const netcode::RawPacket& packet, GameParticipant& player)
+{
+	if (packet.length < 6)
+		return false;
+
 	// NETMSG_AICOMMANDS handles permissions differently to the other AI commands.
 	if (cmdID == NETMSG_AICOMMANDS)
 		return true;
@@ -2075,7 +2165,7 @@ bool CGameServer::ValidateAICommandTeam(uint8_t aiID, int cmdID, const netcode::
 
 				// If the command is targeting a player, then it is only permitted to target the sender.
 				if (players[player.id].spectator || aiTeamID != players[player.id].team) {
-					Message(spring::format("Player %s sent invalid team ID %d for player %d team %d", player.name.c_str(), (int)aiTeamID, player.id, players[player.id].team));
+					WarnOf(player, spring::format("Player %s sent invalid team ID %d for player %d team %d", player.name.c_str(), (int)aiTeamID, player.id, players[player.id].team));
 					return false;
 				}
 			}
@@ -2084,13 +2174,13 @@ bool CGameServer::ValidateAICommandTeam(uint8_t aiID, int cmdID, const netcode::
 
 				// Only permit AI Commands to target AI teams under the controlling player.
 				if (skirmishAI.first && skirmishAI.second.hostPlayer != player.id) {
-					Message(spring::format("Player %s sent AICOMMAND %d to SkirmishAI team %d, but they don't host it", player.name.c_str(), cmdID, (int)aiTeamID));
+					WarnOf(player, spring::format("Player %s sent AICOMMAND %d to SkirmishAI team %d, but they don't host it", player.name.c_str(), cmdID, (int)aiTeamID));
 					return false;
 				}
 
 				// If the command is targeting a player, then it is only permitted to target the sender.
 				if (!skirmishAI.first && (players[player.id].spectator || aiTeamID != players[player.id].team)) {
-					Message(spring::format("Player %s sent invalid team ID %d for player %d team %d", player.name.c_str(), (int)aiTeamID, player.id, players[player.id].team));
+					WarnOf(player, spring::format("Player %s sent invalid team ID %d for player %d team %d", player.name.c_str(), (int)aiTeamID, player.id, players[player.id].team));
 					return false;
 				}
 			}
@@ -2098,7 +2188,7 @@ bool CGameServer::ValidateAICommandTeam(uint8_t aiID, int cmdID, const netcode::
 	}
 	// Direct command to an AI. Make sure the correct AI TeamID is used.
 	else if (skirmishAIs[aiID].second.team != aiTeamID) {
-		Message(spring::format("Player %s sent invalid team ID %d for SkirmishAI ID %d in AICOMMAND %d", player.name.c_str(), (int)aiTeamID, (int)aiID, cmdID));
+		WarnOf(player, spring::format("Player %s sent invalid team ID %d for SkirmishAI ID %d in AICOMMAND %d", player.name.c_str(), (int)aiTeamID, (int)aiID, cmdID));
 		return false;
 	}
 
@@ -2125,7 +2215,14 @@ void CGameServer::ServerReadNet()
 		if (playerLink == nullptr)
 			continue;
 
-		if (playerLink->CheckTimeout(0, !gameHasStarted)) {
+		if (player.myState != GameParticipant::State::DISCONNECTING) {
+			if (const std::string failure = playerLink->GetFailure(); !failure.empty()) {
+				++player.timesRemoved;
+				KickPlayer(player.id, failure);
+			}
+		}
+
+		if (player.myState != GameParticipant::State::DISCONNECTING && playerLink->CheckTimeout(0, !gameHasStarted)) {
 			// this must happen BEFORE the reset!
 			Message(spring::format(PlayerLeft, player.GetType(), player.name.c_str(), " timeout"));
 			Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(player.id, 0));
@@ -2140,6 +2237,21 @@ void CGameServer::ServerReadNet()
 
 		// relay all packets to separate connections for player and AIs
 		while ((packet = playerLink->GetData()) != nullptr) {
+			// read but no longer used: see GameParticipant::Kill
+			if (player.myState == GameParticipant::State::DISCONNECTING)
+				continue;
+
+			const std::string wrong = CheckClientPacket(*packet, {
+				.player = static_cast<unsigned>(player.id),
+				.numTeams = static_cast<unsigned>(teams.size()),
+				.numAllyTeams = static_cast<unsigned>(myGameSetup->GetAllyStartingDataCont().size()),
+			});
+
+			if (!wrong.empty()) {
+				BadPacket(player, wrong);
+				continue;
+			}
+
 			uint8_t aiID = MAX_AIS;
 			int cmdID = -1;
 
@@ -2161,7 +2273,7 @@ void CGameServer::ServerReadNet()
 					aiLinkIt->second.link->SendData(packet);
 			} else {
 				// unreachable, aiClientLinks always contains a loopback entry for id=MAX_AIS
-				Message(spring::format("Player %s sent invalid SkirmishAI ID %d in AICOMMAND %d", player.name.c_str(), (int)aiID, cmdID));
+				WarnOf(player, spring::format("Player %s sent invalid SkirmishAI ID %d in AICOMMAND %d", player.name.c_str(), (int)aiID, cmdID));
 			}
 		}
 
@@ -2221,7 +2333,12 @@ void CGameServer::ServerReadNet()
 					continue;
 
 				// non-droppable packets may be processed more than once, but this does no harm
-				ProcessPacket(player.id, aiPacket);
+				try {
+					ProcessPacket(player.id, aiPacket);
+				} catch (const std::exception& ex) {
+					// one player's packet does not end the match for all
+					BadPacket(player, spring::format("message %d (%u bytes) failed: %s", aiPacket->data[0], aiPacket->length, ex.what()));
+				}
 
 				if (peakBandwidth > 0 && droppablePacket) {
 					bandwidthUsage += std::max((unsigned)linkMinPacketSize, aiPacket->length);
@@ -2788,6 +2905,12 @@ void CGameServer::PushAction(const Action& action, bool fromAutoHost)
 
 				LOG("[%s] changed password for client \"%s\" to \"%s\"", __func__, name.c_str(), pwd.c_str());
 			} else {
+				if (players.size() >= MAX_PLAYERS || team < 0 || static_cast<size_t>(team) >= teams.size() || !IsPrintableText(name, MAX_CLIENT_NAME)) {
+					LOG_L(L_WARNING, "[%s] cannot add \"%s\": %u of %d players, team %d of %u", __func__,
+						PrintableText(name, MAX_CLIENT_NAME).c_str(), unsigned(players.size()), MAX_PLAYERS, team, unsigned(teams.size()));
+					return;
+				}
+
 				AddAdditionalUser(name, pwd, false, spectator, team);
 
 				LOG("[%s] added %s \"%s\" with password \"%s\" to team %d",
@@ -3074,18 +3197,63 @@ void CGameServer::UpdateLoop()
 }
 
 
-void CGameServer::KickPlayer(int playerNum)
+bool CGameServer::BadPacket(GameParticipant& player, const std::string& wrong)
 {
+	const spring_time now = spring_gettime();
+
+	if (player.badPackets == 0 || (now - player.firstBadPacket) > badPacketTime) {
+		player.badPackets = 0;
+		player.firstBadPacket = now;
+	}
+
+	player.badPackets += 1;
+
+	if (player.badPackets <= MAX_BAD_PACKETS_TOLD)
+		Message(spring::format("Ignored bad data from %s \"%s\": %s", player.GetType(), player.name.c_str(), wrong.c_str()), false);
+
+	if (player.isLocal || player.badPackets < MAX_BAD_PACKETS)
+		return true;
+
+	player.timesRemoved += 1;
+	KickPlayer(player.id, "keeps sending bad data: " + wrong);
+	return false;
+}
+
+
+void CGameServer::WarnOf(GameParticipant& player, const std::string& message)
+{
+	const spring_time now = spring_gettime();
+
+	if ((now - player.lastWarning) < spring_msecs(200))
+		return;
+
+	player.lastWarning = now;
+	Message(message, false);
+
+	if (!player.isLocal)
+		PrivateMessage(player.id, message);
+}
+
+
+void CGameServer::KickPlayer(int playerNum, const std::string& reason)
+{
+	if (playerNum < 0 || static_cast<size_t>(playerNum) >= players.size()) {
+		LOG_L(L_WARNING, "[%s] invalid playerNum %d", __func__, playerNum);
+		return;
+	}
+
 	// only kick connected players
 	if (players[playerNum].clientLink == nullptr || players[playerNum].myState == GameParticipant::State::DISCONNECTING) {
 		Message(spring::format("Attempt to kick user %d who is not connected", playerNum));
 		return;
 	}
 
-	Message(spring::format(PlayerLeft, players[playerNum].GetType(), players[playerNum].name.c_str(), "kicked"));
+	const std::string why = reason.empty() ? "" : (": " + reason);
+
+	Message(spring::format(PlayerLeft, players[playerNum].GetType(), players[playerNum].name.c_str(), ("kicked" + why).c_str()));
 	Broadcast(CBaseNetProtocol::Get().SendPlayerLeft(playerNum, 2));
 
-	players[playerNum].Kill("Kicked from the battle", true);
+	players[playerNum].Kill("Kicked from the battle" + why, true);
 
 	if (hostif != nullptr)
 		hostif->SendPlayerLeft(playerNum, 2);
@@ -3094,7 +3262,7 @@ void CGameServer::KickPlayer(int playerNum)
 
 void CGameServer::MutePlayer(int playerNum, bool muteChat, bool muteDraw)
 {
-	if (playerNum >= players.size()) {
+	if (playerNum < 0 || static_cast<size_t>(playerNum) >= players.size()) {
 		LOG_L(L_WARNING, "[%s] invalid playerNum %d", __func__, playerNum);
 		return;
 	}
@@ -3106,6 +3274,10 @@ void CGameServer::MutePlayer(int playerNum, bool muteChat, bool muteDraw)
 
 void CGameServer::SpecPlayer(int player)
 {
+	if (player < 0 || static_cast<size_t>(player) >= players.size()) {
+		LOG_L(L_WARNING, "[%s] invalid playerNum %d", __func__, player);
+		return;
+	}
 	if (players[player].clientLink == nullptr || players[player].myState == GameParticipant::State::DISCONNECTING) {
 		Message(spring::format("Attempt to spec user %d who is not connected", player));
 		return;
@@ -3169,6 +3341,11 @@ void CGameServer::AddAdditionalUser(const std::string& name, const std::string& 
 {
 	if (playerNum < 0)
 		playerNum = players.size();
+	if (playerNum >= MAX_PLAYERS) {
+		// the per-player arrays, and references to the players, end there
+		LOG_L(L_ERROR, "[%s] no room for player %d \"%s\"", __func__, playerNum, name.c_str());
+		return;
+	}
 	if (playerNum >= players.size())
 		players.resize(playerNum + 1);
 
@@ -3191,28 +3368,45 @@ void CGameServer::AddAdditionalUser(const std::string& name, const std::string& 
 }
 
 
+std::string CGameServer::CompareSyncSettings(const std::string& clientSettings) const
+{
+	SyncSettings reference;
+	SyncSettings theirs;
+
+	// the first one too: the others would be measured by it
+	if (!UnpackSyncSettings(clientSettings, theirs))
+		return "it sent settings that cannot be read";
+	if (theirs.empty())
+		return "it did not say how it is set";
+	if (refClientVersion.second.empty())
+		return {};
+
+	UnpackSyncSettings(refSyncSettings, reference);
+	return DescribeSyncDifference(reference, refClientVersion.first, theirs);
+}
+
+
 unsigned CGameServer::BindConnection(
 	std::shared_ptr<netcode::CConnection> clientLink,
 	std::string clientName,
 	const std::string& clientPassword,
 	const std::string& clientVersion,
 	const std::string& clientPlatform,
+	const std::string& clientSyncSettings,
 	bool isLocal,
 	bool reconnect,
 	int netloss
 ) {
-	Message(spring::format("%s attempt from %s", (reconnect ? "Reconnection" : "Connection"), clientName.c_str()));
-	Message(spring::format(" -> Version: %s [%s]", clientVersion.c_str(), clientPlatform.c_str()));
-	Message(spring::format(" -> Address: %s", clientLink->GetFullAddress().c_str()), false);
+	const std::string attemptMsg = spring::format("%s attempt from %s", (reconnect ? "Reconnection" : "Connection"), clientName.c_str());
+	const std::string versionMsg = spring::format(" -> Version: %s [%s]", clientVersion.c_str(), clientPlatform.c_str());
+	const std::string addressMsg = spring::format(" -> Address: %s", clientLink->GetFullAddress().c_str());
+	const std::string clientAddress = clientLink->GetFullAddress().substr(0, clientLink->GetFullAddress().rfind(':'));
 
 	if (clientLink->CanReconnect())
 		canReconnect = true;
-	// first client to connect determines the reference version
+	// first client to be accepted determines the reference version
 	// the proliferation of maintenance builds since 104.0 means
 	// comparing just NETWORK_VERSION is no longer strict enough
-	if (refClientVersion.second.empty())
-		refClientVersion = {clientName, clientVersion};
-
 	std::string errMsg;
 
 	size_t newPlayerNumber = players.size();
@@ -3222,11 +3416,10 @@ unsigned CGameServer::BindConnection(
 
 	if (myGameDataPacket == nullptr) {
 		errMsg = spring::format(GameDataTooLarge, unsigned(myGameData->GetPackedSize()), unsigned(GameData::MAX_PACKED_SIZE));
-
-	if (!reconnect)
-		clientLink->Unmute();
-	} else if (clientVersion != refClientVersion.second) {
+	} else if (!refClientVersion.second.empty() && clientVersion != refClientVersion.second) {
 		errMsg = "client version '" + clientVersion + "' mismatch, reference is '" + refClientVersion.second + "' set by '" + refClientVersion.first + "'";
+	} else if (std::string difference = CompareSyncSettings(clientSyncSettings); !difference.empty()) {
+		errMsg = "your engine is set to compute the match differently: " + difference;
 	} else {
 		struct ConnectionFlags {
 			const char* error;
@@ -3245,6 +3438,8 @@ unsigned CGameServer::BindConnection(
 		const auto GetConnectionFlags = [&](const GameParticipant& gp) -> ConnectionFlags {
 			if (gp.isFromDemo)
 				return {"User name duplicated in the demo", false, false};
+			if (gp.timesRemoved >= MAX_TIMES_REMOVED)
+				return {"Removed for sending bad data", false, false};
 
 			if (gp.clientLink == nullptr || gp.myState == GameParticipant::State::DISCONNECTING) {
 				// not an existing connection
@@ -3292,32 +3487,52 @@ unsigned CGameServer::BindConnection(
 			if (!demoReader && allowSpecJoin)
 				clientName = "~" + clientName;
 
-			if (demoReader || allowSpecJoin)
-				AddAdditionalUser(clientName, clientPassword);
-			else
+			if (!demoReader && !allowSpecJoin)
 				errMsg = "User name not authorized to connect";
+			else if (players.size() >= MAX_PLAYERS)
+				errMsg = "The match has no room for more spectators";
+			else
+				AddAdditionalUser(clientName, clientPassword);
 		}
 
 		// check user's password; disabled for local host
 		if (errMsg.empty() && !isLocal)
 			if (!CheckPlayerPassword(newPlayerNumber, clientPassword))
 				errMsg = "Incorrect password";
-
-		// do not respond before we are sure we want to, and never respond to
-		// reconnection attempts since it could interfere with the protocol and
-		// desync
-		if (!reconnect)
-			clientLink->Unmute();
 	}
+
+	// do not respond before we are sure we want to, and never respond to
+	// reconnection attempts since it could interfere with the protocol and
+	// desync
+	if (!reconnect)
+		clientLink->Unmute();
 
 	// >> Reject Connection <<
 	if (!errMsg.empty() || newPlayerNumber >= players.size()) {
-		Message(spring::format(" -> %s", errMsg.c_str()));
+		// the others need not know who failed to come in, nor pass it on to who joins later
+		if (isLocal || AnswerRejected(clientAddress)) {
+			Message(attemptMsg, false);
+			Message(versionMsg, false);
+			Message(addressMsg, false);
+			Message(spring::format(" -> %s", errMsg.c_str()), false);
+		}
 		clientLink->SendData(CBaseNetProtocol::Get().SendQuit(spring::format("Connection rejected: %s", errMsg.c_str())));
+		clientLink->Flush(true);
 		return 0;
 	}
 
 	// >> Accept Connection <<
+	if (refClientVersion.second.empty()) {
+		refClientVersion = {clientName, clientVersion};
+		refSyncSettings = clientSyncSettings;
+	}
+
+	rejectedConnections.erase(clientAddress);
+
+	Message(attemptMsg);
+	Message(versionMsg);
+	Message(addressMsg, false);
+
 	GameParticipant& newPlayer = players[newPlayerNumber];
 	newPlayer.isReconn = gameHasStarted;
 

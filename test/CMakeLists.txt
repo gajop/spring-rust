@@ -268,6 +268,7 @@ if(NOT DEFINED ENV{CI})
 	set(test_name UDPListener)
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Net/TestUDPListener.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Net/TestUDPBadData.cpp"
 		"${ENGINE_SOURCE_DIR}/Game/GameVersion.cpp"
 		"${ENGINE_SOURCE_DIR}/Net/Protocol/BaseNetProtocol.cpp"
 		"${ENGINE_SOURCE_DIR}/System/CRC.cpp"
@@ -671,6 +672,26 @@ endif()
 			${test_Common_sources}
 		)
 	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
+### What a server takes from a client: bad packets, and settings that differ from the host's
+	set(test_name ClientInput)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Net/testClientPacketCheck.cpp"
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Net/testSyncSettings.cpp"
+			"${ENGINE_SOURCE_DIR}/Net/ClientPacketCheck.cpp"
+			"${ENGINE_SOURCE_DIR}/Net/SyncSettings.cpp"
+			"${ENGINE_SOURCE_DIR}/Net/Protocol/BaseNetProtocol.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/GameVersion.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/Players/PlayerStatistics.cpp"
+			"${ENGINE_SOURCE_DIR}/Sim/Misc/TeamStatistics.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Misc/SpringTime.cpp"
+			${sources_engine_System_Threading}
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "engineSystemNet;${REALTIME_LIBRARY};${WINMM_LIBRARY};${WS2_32_LIBRARY}"
+		"-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+	add_dependencies(test_ClientInput generateVersionFiles)
 
 ################################################################################
 ### When a match starts without players who have not loaded

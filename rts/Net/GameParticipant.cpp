@@ -40,6 +40,9 @@ void GameParticipant::Connected(std::shared_ptr<netcode::CConnection> _link, boo
 	loading.Connected(spring_gettime());
 	connections += (connections < 255);
 	startVote = StartVote::None;
+	badPackets = 0;
+	lastSyncEcho = -1;
+	sentClientData = false;
 }
 
 PlayerLoadStatus GameParticipant::LoadStatus(spring_time now) const
