@@ -3407,6 +3407,13 @@ unsigned CGameServer::BindConnection(
 
 	if (clientLink->CanReconnect())
 		canReconnect = true;
+
+	// a dedicated server that all have left again before the start is nobody's
+	if (!gameHasStarted && std::none_of(players.begin(), players.end(), [](const GameParticipant& p) { return (p.clientLink != nullptr); })) {
+		refClientVersion = {};
+		refSyncSettings.clear();
+	}
+
 	// first client to be accepted determines the reference version
 	// the proliferation of maintenance builds since 104.0 means
 	// comparing just NETWORK_VERSION is no longer strict enough

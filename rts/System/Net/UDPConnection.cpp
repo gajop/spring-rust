@@ -4,6 +4,7 @@
 
 #include <cinttypes>
 #include <mutex>
+#include <utility>
 
 
 #include "Socket.h"
@@ -518,6 +519,7 @@ bool UDPConnection::LogBadPacket()
 	static constexpr float PER_SECOND = 0.2f;
 	static std::mutex mutex;
 	static float left = BURST;
+	static bool told = false;
 	static spring_time time = spring_gettime();
 
 	const std::lock_guard<std::mutex> lock(mutex);
@@ -525,11 +527,12 @@ bool UDPConnection::LogBadPacket()
 
 	left = std::min(BURST, left + (now - time).toSecsf() * PER_SECOND);
 	time = now;
+	told &= (left < BURST);
 
 	if (left < 1.0f)
 		return false;
 
-	if ((left -= 1.0f) < 1.0f)
+	if ((left -= 1.0f) < 1.0f && !std::exchange(told, true))
 		LOG_L(L_WARNING, "\t[%s] many bad packets: not all are logged", __func__);
 
 	return true;
