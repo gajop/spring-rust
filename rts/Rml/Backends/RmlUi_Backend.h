@@ -111,6 +111,13 @@ namespace RmlGui
 
 	void Update();
 	void RenderFrame();
+	// From here until RenderFrame, a module that draws a context itself (DrawWithFrame) draws one
+	// this drawn frame's RenderFrame draws anyway.
+	void AwaitFrame();
+	// A module asks for `context` to be drawn now. True when RenderFrame is about to draw it: it then
+	// draws the context once and lays it over the screen as if it had been drawn both times, so the
+	// caller has nothing left to do. False when no such frame is coming, as with the interface hidden.
+	bool DrawWithFrame(const Rml::Context* context);
 
 	void OnContextCreate(Rml::Context* context);
 	void OnContextDestroy(Rml::Context* context);

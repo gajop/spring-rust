@@ -73,6 +73,9 @@ public:
 	// Sets up OpenGL states for taking rendering commands from RmlUi.
 	void BeginFrame();
 	void EndFrame();
+	// The frame that has begun is laid over the screen as if everything in it had been drawn a first
+	// time straight onto the screen (RmlGui::DrawWithFrame). Off again at the next BeginFrame.
+	void LayTwice() { lay_twice = true; }
 
 	// Optional, can be used to clear the framebuffer.
 	void Clear();
@@ -173,6 +176,7 @@ private:
 	bool damage_all = true;
 	bool layer_clean = false;
 	bool transform_set = false;
+	bool lay_twice = false;
 	Rml::Rectanglei damage_scissor = Rml::Rectanglei::MakeInvalid();
 
 	static constexpr size_t MaxNumPrograms = 32;
