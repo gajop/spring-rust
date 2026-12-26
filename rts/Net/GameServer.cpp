@@ -166,6 +166,9 @@ void CGameServer::Initialize()
 	// configs
 	curSpeedCtrl = configHandler->GetInt("SpeedControl");
 	allowSpecJoin = configHandler->GetBool("AllowSpectatorJoin") || myGameSetup->onlyLocal; ///!!! mantis #4418
+	// A match that does not wait for everyone lets those of its script in later too, also when
+	// nobody but the host had come through by the start. (A replay's script is that match's.)
+	canReconnect = (myGameSetup->startWaitSeconds > 0 && !myGameSetup->hostDemo);
 	whiteListAdditionalPlayers = configHandler->GetBool("WhiteListAdditionalPlayers");
 	logInfoMessages = configHandler->GetBool("ServerLogInfoMessages");
 	logDebugMessages = configHandler->GetBool("ServerLogDebugMessages");
