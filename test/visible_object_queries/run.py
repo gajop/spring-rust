@@ -42,7 +42,7 @@ def main():
         # The baseline fixture intentionally omits explosion definitions. Supply
         # its default name here so unrelated content warnings do not mask errors.
         (game / 'weapons').mkdir(exist_ok=True)
-        (game / 'weapons/no_weapon.lua').write_text("return {noweapon={name='No explosion',weaponType='Cannon',range=1,reloadtime=1,weaponVelocity=1,damage={default=0}}}\n")
+        (game / 'weapons/no_weapon.lua').write_text("return {noweapon={name='No explosion',weaponType='Cannon',range=1,reloadtime=1,weaponVelocity=1,damage={default=0}},big={name='Big shot',weaponType='Cannon',range=1,reloadtime=1,weaponVelocity=1,size=320,damage={default=0}}}\n")
         # Huge null maps need no fine sensor grid for this candidate-query check.
         (game / 'gamedata/modrules.lua').write_text('return {system={pathFinderSystem=0},sensors={los={losMipLevel=6,airMipLevel=6},radarMipLevel=6}}\n')
         script = output / 'script.txt'
@@ -73,7 +73,7 @@ def main():
         raise SystemExit(f'Visibility query regression failed (exit {code}): {output / "spring.log"}')
     if 'Could not finalize groundFX' in log or 'bad allocation for atlas "GroundFXAtlas"' in log:
         raise SystemExit(f'Empty groundFX atlas regression: {output / "spring.log"}')
-    print(f'PASS {options.terrain} {options.map_size}, {options.storage}: unit/feature visibility and screen rectangles, all query modes')
+    print(f'PASS {options.terrain} {options.map_size}, {options.storage}: unit/feature/projectile visibility and screen rectangles, all query modes')
 
 
 if __name__ == '__main__': main()

@@ -763,6 +763,9 @@ ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
 	ps.weapon = p->weapon;
 	ps.piece = p->piece;
 	ps.luaDraw = p->luaDraw;
+	ps.alwaysVisible = p->alwaysVisible;
+	ps.useAirLos = p->useAirLos;
+	ps.drawRadius = p->GetDrawRadius();
 	ps.pos = p->pos;
 	ps.oldPos = p->preFrameTra.t; // where the drawer interpolates from (CProjectile::GetDrawPos)
 	ps.speed = p->speed;
@@ -2231,7 +2234,7 @@ void QueueDeferredProjectileEvent(std::uint32_t callinOrdinal, const void* query
 	ProjectileEventSnap event;
 	event.projectile = CaptureProjectileSnap(p);
 	for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at)
-		event.visible[at] = at == p->GetAllyteamID() || (losHandler != nullptr && losHandler->InLos(p->pos, at));
+		event.visible[at] = at == p->GetAllyteamID() || (losHandler != nullptr && losHandler->InLos(p, at));
 	QueueDeferredWasmEvent(callinOrdinal, query, querySize, &event, sizeof(event));
 }
 

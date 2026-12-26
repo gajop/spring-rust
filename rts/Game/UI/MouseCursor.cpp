@@ -49,18 +49,31 @@ CMouseCursor::CMouseCursor(const std::string& name_, HotSpot hs)
 CMouseCursor::~CMouseCursor()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	Release();
+}
+
+void CMouseCursor::Release() noexcept
+{
 	if (hwCursor != nullptr) {
 		hwCursor->Kill();
 		IHardwareCursor::Free(hwCursor);
+		hwCursor = nullptr;
 	}
 
 	for (const auto& image: images) {
 		glDeleteTextures(1, &image.texture);
 	}
+	images.clear();
 }
 
 
 CMouseCursor& CMouseCursor::operator = (CMouseCursor&& mc) noexcept {
+	if (this == &mc)
+		return *this;
+
+	// a replaced cursor's textures go with it (CMouseHandler::ReplaceMouseCursor)
+	Release();
+
 	name = std::move(mc.name);
 	images = std::move(mc.images);
 	frames = std::move(mc.frames);

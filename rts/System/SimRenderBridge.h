@@ -385,7 +385,10 @@ struct ProjectileSnap {
 	bool piece = false;
 	bool luaDraw = false;
 	bool intercepted = false;
+	bool alwaysVisible = false;
+	bool useAirLos = false;
 
+	float drawRadius = 0.0f;
 	float3 pos = ZeroVector;
 	float3 oldPos = ZeroVector;
 	float3 speed = ZeroVector;
@@ -628,6 +631,14 @@ struct RenderSnapshot {
 	bool separateJammers = false;
 
 	bool InRadar(const float3& pos, int allyTeam) const;
+	// its own side's shot, or one in sight as CLosHandler::InLos has it
+	bool SeesProjectile(const ProjectileSnap& p, int allyTeam) const
+	{
+		if (p.allyTeam == allyTeam || p.alwaysVisible || globalLos.Contains(allyTeam))
+			return true;
+		const LosMapSnap& map = p.useAirLos ? airLosMap : losMap;
+		return map.InSight(p.pos, allyTeam) || map.InSight(p.pos + p.speed, allyTeam);
+	}
 	bool InJammer(const float3& pos, int allyTeam) const;
 	bool HasGeothermalSpot(const float3& pos, int footprintX, int footprintZ) const
 	{

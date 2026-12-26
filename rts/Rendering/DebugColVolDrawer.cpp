@@ -7,6 +7,7 @@
 #include "Game/GlobalUnsynced.h"
 #include "Map/ReadMap.h"
 #include "Rendering/Units/UnitDrawer.h"
+#include "Rendering/VisibleObjectQuery.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/GL/glExtra.h"
 #include "Rendering/GL/myGL.h"
@@ -346,6 +347,13 @@ namespace DebugColVolDrawer
 
 		static CDebugColVolQuadDrawer drawer;
 		drawer.ResetState();
-		readMap->GridVisibility(nullptr, &drawer, 1e9, CQuadField::BASE_QUAD_SIZE / SQUARE_SIZE);
+		// across the heights the objects are at, not only the terrain's
+		visibleobjects::HeightSpan heights = visibleobjects::UnitHeights();
+		const visibleobjects::HeightSpan features = visibleobjects::FeatureHeights();
+		heights.low = std::min(heights.low, features.low);
+		heights.high = std::max(heights.high, features.high);
+		CCamera* cam = CCamera::GetActive();
+		visibleobjects::CalcVisibilityLines(cam, heights);
+		readMap->GridVisibility(cam, &drawer, 1e9, CQuadField::BASE_QUAD_SIZE / SQUARE_SIZE);
 	}
 }
