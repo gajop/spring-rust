@@ -31498,11 +31498,69 @@
       ],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "display.GetVSync": {
+      "level": "exempt",
+      "reason": "VSync as the graphics driver took it, beside the setting. Lua reads the setting alone (Spring.GetConfigInt) and cannot tell that the driver refused it.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "display.GetFrameRateLimit": {
+      "level": "exempt",
+      "reason": "The limit of drawn frames in force (FrameRateLimit, SetRestFrameRates) and the display's refresh rate. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "display.SetRestFrameRates": {
+      "level": "exempt",
+      "reason": "Lower limits of drawn frames while there is no input or the window is not in front. Lua has no counterpart: it can only refuse a menu's frames one by one (AllowDraw).",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 63
+    "exempt": 66
   }
 }

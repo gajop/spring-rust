@@ -10457,6 +10457,16 @@ pub mod display {
         pub fps: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetFrameRateLimitQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetFrameRateLimitResult {
+        pub limit: i32,
+        pub resting: bool,
+        pub screen_rate: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetFrameTimeOffsetQuery {
         pub unused: u8,
     }
@@ -10566,6 +10576,15 @@ pub mod display {
         pub color: TeamColor,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncResult {
+        pub setting: i32,
+        pub in_use: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetViewGeometryQuery {
         pub unused: u8,
     }
@@ -10647,6 +10666,14 @@ pub mod display {
         pub maximized: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetRestFrameRatesQuery {
+        pub idle: i32,
+        pub idle_seconds: f32,
+        pub background: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetRestFrameRatesResult {}
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetTeamColorQuery {
         pub team_id: i32,
         pub color: TeamColor,
@@ -10689,6 +10716,12 @@ pub mod display {
         pub high16: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetFrameRateLimitValue {
+        pub limit: i32,
+        pub resting: bool,
+        pub screen_rate: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetGameSpeedValue {
         pub wanted_speed: f32,
         pub speed: f32,
@@ -10711,6 +10744,11 @@ pub mod display {
     pub struct GetScreenGeometryFullValue {
         pub geom: ViewGeometry,
         pub usable: Option<ViewGeometry>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncValue {
+        pub setting: i32,
+        pub in_use: i32,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetWaterModeValue {

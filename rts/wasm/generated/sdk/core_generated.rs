@@ -8566,6 +8566,11 @@ pub mod display {
         }
         #[link(wasm_import_module = "spring:display")]
         unsafe extern "C" {
+            #[link_name = "get-frame-rate-limit"]
+            pub safe fn core_get_frame_rate_limit(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:display")]
+        unsafe extern "C" {
             #[link_name = "get-frame-time-offset"]
             pub safe fn core_get_frame_time_offset(p0: i32) -> i64;
         }
@@ -8631,6 +8636,11 @@ pub mod display {
         }
         #[link(wasm_import_module = "spring:display")]
         unsafe extern "C" {
+            #[link_name = "get-v-sync"]
+            pub safe fn core_get_v_sync(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:display")]
+        unsafe extern "C" {
             #[link_name = "get-view-geometry"]
             pub safe fn core_get_view_geometry(p0: i32, p1: i32) -> i32;
         }
@@ -8673,6 +8683,11 @@ pub mod display {
         unsafe extern "C" {
             #[link_name = "is-sphere-in-view"]
             pub safe fn core_is_sphere_in_view(p0: f32, p1: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:display")]
+        unsafe extern "C" {
+            #[link_name = "set-rest-frame-rates"]
+            pub safe fn core_set_rest_frame_rates(p0: i32, p1: f32, p2: i32) -> i32;
         }
         #[link(wasm_import_module = "spring:display")]
         unsafe extern "C" {
@@ -8739,6 +8754,30 @@ pub mod display {
                 return Err(ApiError::new(status));
             }
             Ok(packed as u32)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn get_frame_rate_limit(unused: u8) -> Result<(i32, bool, i32)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 12];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_get_frame_rate_limit(unused as i32, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
+            if !super::__core_wire::finish(&wire, &mut cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -8988,6 +9027,30 @@ pub mod display {
     }
 
     #[inline]
+    pub fn get_v_sync(unused: u8) -> Result<(i32, i32)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 8];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_get_v_sync(unused as i32, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
+            if !super::__core_wire::finish(&wire, &mut cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
     pub fn get_view_geometry(unused: u8) -> Result<ViewGeometry> {
         #[cfg(target_arch = "wasm32")]
         {
@@ -9189,6 +9252,20 @@ pub mod display {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (center, radius);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn set_rest_frame_rates(idle: i32, idle_seconds: f32, background: i32) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_set_rest_frame_rates(idle, idle_seconds, background);
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (idle, idle_seconds, background);
             Err(unreachable!())
         }
     }

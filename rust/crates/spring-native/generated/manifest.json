@@ -25,8 +25,8 @@
     },
     {
       "name": "display_generated.rs",
-      "sha256": "5158f2b206dc997983a23202d02bfb71de5647d4835276c5166d92e43f5a4df0",
-      "bytes": 16854
+      "sha256": "034d8ac927fe08ab644d596ade7365fa8cca78ac2f91e45524262a847bdbc67a",
+      "bytes": 18790
     },
     {
       "name": "effects_control_generated.rs",

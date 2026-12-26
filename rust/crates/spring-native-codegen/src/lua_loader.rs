@@ -258,6 +258,16 @@ impl LuaLoaderMatrix {
         if module == "game" && function == "GetGameFrame" {
             result.insert(Environment::Menu);
         }
+        // The menu's settings show whether VSync is on, and a menu draws fewer frames at rest. Lua
+        // has none of these, so no Lua loader registers them for the menu.
+        if module == "display"
+            && matches!(
+                function,
+                "GetVSync" | "GetFrameRateLimit" | "SetRestFrameRates"
+            )
+        {
+            result.insert(Environment::Menu);
+        }
 
         // What a sound call answers depends on this player's sound device, settings and camera, and
         // the unsynced generator draws other numbers on each client: no simulation code may ask.

@@ -8752,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1248,
+      "callout_count": 1251,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -11132,6 +11132,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetFrameRateLimit",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetFrameTimeOffset",
           "module": "display",
           "signature": "i32->i64"
@@ -11210,6 +11216,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetVSync",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetViewGeometry",
           "module": "display",
           "signature": "i32,i32->i32"
@@ -11261,6 +11273,12 @@
           "function": "IsSphereInView",
           "module": "display",
           "signature": "f32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRestFrameRates",
+          "module": "display",
+          "signature": "i32,f32,i32->i32"
         },
         {
           "class": "fixed",
@@ -16245,7 +16263,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1400
+      "surface_count": 1403
     },
     {
       "alias_callin_count": 53,
@@ -24985,7 +25003,7 @@
           ]
         }
       ],
-      "callout_count": 1248,
+      "callout_count": 1251,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -27365,6 +27383,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetFrameRateLimit",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetFrameTimeOffset",
           "module": "display",
           "signature": "i32->i64"
@@ -27443,6 +27467,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetVSync",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetViewGeometry",
           "module": "display",
           "signature": "i32,i32->i32"
@@ -27494,6 +27524,12 @@
           "function": "IsSphereInView",
           "module": "display",
           "signature": "f32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRestFrameRates",
+          "module": "display",
+          "signature": "i32,f32,i32->i32"
         },
         {
           "class": "fixed",
@@ -32478,7 +32514,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1400
+      "surface_count": 1403
     },
     {
       "alias_callin_count": 50,
@@ -34179,7 +34215,7 @@
           ]
         }
       ],
-      "callout_count": 1251,
+      "callout_count": 1254,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -36559,6 +36595,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetFrameRateLimit",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetFrameTimeOffset",
           "module": "display",
           "signature": "i32->i64"
@@ -36637,6 +36679,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetVSync",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetViewGeometry",
           "module": "display",
           "signature": "i32,i32->i32"
@@ -36688,6 +36736,12 @@
           "function": "IsSphereInView",
           "module": "display",
           "signature": "f32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRestFrameRates",
+          "module": "display",
+          "signature": "i32,f32,i32->i32"
         },
         {
           "class": "fixed",
@@ -41690,7 +41744,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1394
+      "surface_count": 1397
     },
     {
       "alias_callin_count": 24,
@@ -42258,7 +42312,7 @@
           "results": []
         }
       ],
-      "callout_count": 606,
+      "callout_count": 609,
       "callouts": [
         {
           "class": "fixed",
@@ -42555,6 +42609,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "fixed",
+          "function": "GetFrameRateLimit",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-output-caller-owned",
           "function": "GetMiniMapDualScreen",
           "module": "display",
@@ -42580,6 +42640,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetVSync",
+          "module": "display",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "GetViewGeometry",
           "module": "display",
           "signature": "i32,i32->i32"
@@ -42595,6 +42661,12 @@
           "function": "IsGUIHidden",
           "module": "display",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetRestFrameRates",
+          "module": "display",
+          "signature": "i32,f32,i32->i32"
         },
         {
           "class": "fixed",
@@ -45899,7 +45971,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 656
+      "surface_count": 659
     },
     {
       "alias_callin_count": 19,
@@ -48814,6 +48886,6 @@
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1489,
+  "unique_executable_callouts": 1492,
   "version": 2
 }
