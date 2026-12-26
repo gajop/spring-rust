@@ -25,12 +25,18 @@ namespace FrameStall {
 		spring_time start;
 		spring_time end;
 	};
-	inline thread_local std::vector<Span> spans;
+	// The thread's own list. In a function: MinGW gives an inline thread_local with a constructor one
+	// initialiser in every object file, and the link fails.
+	inline std::vector<Span>& Spans()
+	{
+		static thread_local std::vector<Span> spans;
+		return spans;
+	}
 
 	// Something inside the frame ended; the caller checks `watching` and MIN_SPAN_MS.
 	inline void AddSpan(std::string name, spring_time start, spring_time duration)
 	{
-		spans.push_back({std::move(name), start, start + duration});
+		Spans().push_back({std::move(name), start, start + duration});
 	}
 
 	// Times one module's callin for as long as it lives, where they are timed.

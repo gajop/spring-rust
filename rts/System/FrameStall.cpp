@@ -77,7 +77,7 @@ namespace {
 
 	void Start(bool callins)
 	{
-		FrameStall::spans.clear();
+		FrameStall::Spans().clear();
 		recorder.begin = spring_gettime();
 		recorder.usage = ThreadUsage();
 		FrameStall::watching = true;
@@ -157,7 +157,7 @@ void FrameStall::EndDraw(bool draws)
 		return;
 	const std::string usage = DescribeUsage();
 	LOG("[stall] a drawn frame took %.0f ms (%s): %s; %d simulation frames ran meanwhile%s", took, usage.c_str(),
-		Describe(spans).c_str(), simFrames.load(std::memory_order_relaxed) - simFramesAtDraw, DescribeVideoMemory().c_str());
+		Describe(Spans()).c_str(), simFrames.load(std::memory_order_relaxed) - simFramesAtDraw, DescribeVideoMemory().c_str());
 }
 
 namespace {
@@ -211,5 +211,5 @@ void FrameStall::EndSim(int frame)
 	if (took <= 0.0f)
 		return;
 	const std::string usage = DescribeUsage();
-	LOG("[stall] simulation frame %d took %.0f ms (%s): %s", frame, took, usage.c_str(), Describe(spans).c_str());
+	LOG("[stall] simulation frame %d took %.0f ms (%s): %s", frame, took, usage.c_str(), Describe(Spans()).c_str());
 }
