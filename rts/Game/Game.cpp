@@ -2231,6 +2231,7 @@ bool CGame::Draw() {
 				hudDrawer->Draw(gu->GetMyPlayer()->fpsController.GetControllee());
 			}
 			debugDrawerAI->Draw();
+			RmlGui::AwaitFrame();
 			DrawInputReceivers();
 			DrawInterfaceWidgets();
 		}

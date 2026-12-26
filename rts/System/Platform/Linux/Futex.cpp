@@ -118,59 +118,20 @@ void recursive_futex::unlock()
 
 static_assert(std::atomic_ref<std::uint32_t>::is_always_lock_free);
 
-linux_signal::linux_signal() noexcept
-: sleepers(false)
-, gen(0)
-, mtx(0)
+void linux_signal::wait(std::uint32_t ticket)
 {
+	sleepers.fetch_add(1);
+	// returns at once when the word is no longer the ticket; an early return is harmless
+	do_futex(&count, FUTEX_WAIT_PRIVATE, ticket, NULL);
+	sleepers.fetch_sub(1);
 }
 
 
-linux_signal::~linux_signal()
+void linux_signal::notify(int threads)
 {
-	gen = 0;
-	mtx = 0;
-}
-
-
-void linux_signal::wait()
-{
-	int m; // cur gen
-	const int g = gen.load(); // our gen
-	sleepers++;
-	while ((g - (m = std::atomic_ref(mtx).load(std::memory_order_acquire))) >= 0) {
-		do_futex(&mtx, FUTEX_WAIT_PRIVATE, m, NULL);
-	}
-	sleepers--;
-}
-
-
-void linux_signal::wait_for(spring_time t)
-{
-	int m; // cur gen
-	const int g = gen.load(); // our gen
-	sleepers++;
-
-	struct timespec linux_t;
-	linux_t.tv_sec  = 0;
-	linux_t.tv_nsec = t.toNanoSecsi();
-
-	const spring_time endTimer = spring_now() + t;
-
-	while (((g - (m = std::atomic_ref(mtx).load(std::memory_order_acquire))) >= 0) && (spring_now() < endTimer)) {
-		do_futex(&mtx, FUTEX_WAIT_PRIVATE, m, &linux_t);
-	}
-	sleepers--;
-}
-
-
-void linux_signal::notify_all(const int min_sleepers)
-{
-	if (sleepers.load() < std::max(1, min_sleepers))
-		return;
-
-	// Wakers and sleepers access this concurrently. A raw integer read/write
-	// races even though FUTEX_WAIT itself compares the word atomically.
-	std::atomic_ref(mtx).store(static_cast<std::uint32_t>(gen++), std::memory_order_release);
-	do_futex(&mtx, FUTEX_WAKE_PRIVATE, INT_MAX, NULL);
+	// Sequentially consistent against wait: either this sees the sleeper, or the sleeper's futex
+	// sees the new count.
+	std::atomic_ref(count).fetch_add(1);
+	if (sleepers.load() > 0)
+		do_futex(&count, FUTEX_WAKE_PRIVATE, threads, NULL);
 }

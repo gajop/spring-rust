@@ -30,6 +30,7 @@
 #include <functional>
 #include <cinttypes>
 #include <mutex>
+#include <span>
 
 #define USE_TASK_STATS_TRACKING
 
@@ -69,13 +70,14 @@ static std::vector< std::future<void> > extFutures;
 static _threadlocal bool inMultiThreadedSection(false);
 
 // global [idx = 0] and smaller per-thread [idx > 0] queues; the latter are
-// for tasks that want to execute on specific threads, e.g. parallel_reduce
+// for tasks that want to execute on specific threads, e.g. parallel_reduce;
+// the last [idx = SLICE_QUEUE] holds loops' shares, for any worker
 // note: std::shared_ptr<T> can not be made atomic, queues must store T*'s
 #ifdef USE_BOOST_LOCKFREE_QUEUE
-static std::array<boost::lockfree::queue<ITaskGroup*>, ThreadPool::MAX_THREADS> taskQueues[2];
+static std::array<boost::lockfree::queue<ITaskGroup*>, ThreadPool::MAX_THREADS + 1> taskQueues[2];
 #else
-static std::array<moodycamel::ConcurrentQueue<ITaskGroup*>, ThreadPool::MAX_THREADS> taskQueues[2];
-static std::array<moodycamel::ConcurrentQueue<ITaskGroup*>, ThreadPool::MAX_THREADS> taskQueuesSyncBackground[2];
+static std::array<moodycamel::ConcurrentQueue<ITaskGroup*>, ThreadPool::MAX_THREADS + 1> taskQueues[2];
+static std::array<moodycamel::ConcurrentQueue<ITaskGroup*>, ThreadPool::MAX_THREADS + 1> taskQueuesSyncBackground[2];
 #endif
 
 static std::vector<void*> workerThreads[2];
@@ -84,7 +86,9 @@ static std::array<std::atomic<bool>, ThreadPool::MAX_THREADS> exitFlags{};
 static std::array<ThreadStats, ThreadPool::MAX_THREADS> threadStats[2];
 static std::mutex callerStatsMutex;
 static thread_local bool asyncWorker = false;
+// idle workers sleep on the first two; callers waiting for the end of their loop on the last
 static spring::signal newTasksSignal[2];
+static spring::signal joinSignal;
 
 static _threadlocal int threadnum(0);
 
@@ -170,7 +174,8 @@ static bool DoTask(int tid, bool async)
 
 	// any external thread calling WaitForFinished will have
 	// id=0 and *only* processes tasks from the global queue
-	for (int idx = 0; idx <= tid; idx += std::max(tid, 1)) {
+	const std::array<int, 3> queueIndices = {0, tid, SLICE_QUEUE};
+	for (const int idx: std::span(queueIndices).first((tid == 0) ? 1 : 3)) {
 		auto& queue = taskQueues[async][idx];
 		auto& queue_background = taskQueuesSyncBackground[async][idx];
 
@@ -198,13 +203,6 @@ static bool DoTask(int tid, bool async)
 			#ifndef UNIT_TEST
 			SCOPED_MT_TIMER("ThreadPool::RunTask");
 			#endif
-
-			// inform other workers when there is global work to do
-			// waking is an expensive kernel-syscall, so better shift this
-			// cost to the workers too (the main thread only wakes when ALL
-			// workers are sleeping)
-			if (idx == 0)
-				NotifyWorkerThreads(true, async);
 
 			const bool queuedSlice = tg->IsSliceTask() && !tg->SelfDelete();
 			bool reschedule = !tg->IsHighPriority() && !tg->SelfDelete() && tg->ShouldReschedule();
@@ -272,24 +270,13 @@ static void WorkerLoop(int tid, bool async)
 	Threading::SetThreadName(IntToString(tid, "worker%i"));
 	#endif
 
-	// make first worker spin a while before sleeping/waiting on the thread signal
-	// this increases the chance that at least one worker is awake when a new task
-	// is inserted, which can then take over the job of waking up sleeping workers
-	// (see NotifyWorkerThreads)
-	// NOTE: the spin-time has to be *short* to avoid biasing thread 1's workload
-	const auto ourSpinTime = spring_time::fromMicroSecs(30 * (tid == 1));
-	const auto maxSleepTime = spring_time::fromMilliSecs(30);
-
+	// Every push wakes the workers it is for, so an idle worker sleeps until then: it does not
+	// look again by itself.
 	while (!exitFlags[tid]) {
-		const auto spinlockEnd = spring_now() + ourSpinTime;
-		      auto sleepTime   = spring_time::fromMicroSecs(1);
+		const auto ticket = newTasksSignal[async].ticket();
 
-		while (!DoTask(tid, async) && !exitFlags[tid]) {
-			if (spring_now() < spinlockEnd)
-				continue;
-
-			newTasksSignal[async].wait_for(sleepTime = std::min(sleepTime * 1.25f, maxSleepTime));
-		}
+		if (!DoTask(tid, async) && !exitFlags[tid])
+			newTasksSignal[async].wait(ticket);
 	}
 }
 
@@ -353,10 +340,9 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 			taskGroup->ReleaseToPool();
 			return;
 		}
-		// Main-thread help may finish the callbacks before sleeping workers
-		// have drained their queue entries. Wake them before waiting for reuse.
+		// Main-thread help may finish the callbacks before the woken workers
+		// have drained their queue entries.
 		SimRenderBridge::TimingInterval wait(joinKind, sampleJoin && taskGroup->IsInJobQueue());
-		NotifyWorkerThreads(true, false);
 		while (taskGroup->IsInJobQueue()) {
 			help();
 		}
@@ -369,20 +355,22 @@ void WaitForFinished(std::shared_ptr<ITaskGroup>&& taskGroup, bool drain)
 
 	// task hasn't completed yet, use waiting time to execute other tasks
 	SimRenderBridge::TimingInterval wait(joinKind, sampleJoin);
-	NotifyWorkerThreads(true, false);
+	// Every item of a loop is with some thread by now. Most last a few microseconds more: look for
+	// that long, then sleep until the last one ends.
+	// A worker that waits here inside another loop's item stays awake: tasks may be meant for it alone.
+	const bool sleeps = taskGroup->IsSliceTask() && tid == 0;
+	const auto spinEnd = spring_now() + spring_time::fromMicroSecs(20);
 
-	do {
-		const auto spinlockEnd = spring_now() + spring_time::fromMilliSecs(500);
+	while (!taskGroup->IsFinished() && !exitFlags[tid]) {
+		const auto ticket = joinSignal.ticket();
 
-		while (!help() && !taskGroup->IsFinished() && !exitFlags[tid]) {
-			if (spring_now() < spinlockEnd)
-				continue;
+		if (help() || !sleeps || spring_now() < spinEnd)
+			continue;
 
-			// avoid a hang if the task is still not finished
-			NotifyWorkerThreads(true, false);
-			break;
-		}
-	} while (!taskGroup->IsFinished() && !exitFlags[tid]);
+		taskGroup->ExpectJoiner();
+		if (taskGroup->remainingTasks.load() != 0) // sequentially consistent, see ExpectJoiner
+			joinSignal.wait(ticket);
+	}
 
 	if (!drain) {
 		wait.Finish();
@@ -409,6 +397,8 @@ void PushTaskGroup(ITaskGroup* taskGroup)
 	// Read everything needed for notification before handing it to workers.
 	const bool async = taskGroup->IsAsyncTask();
 	const bool queuedSlice = taskGroup->IsSliceTask() && !taskGroup->SelfDelete();
+	// one thread for a task any may take; only waking all is sure to wake a certain one
+	const int wake = (taskGroup->WantedThread() == 0) ? 1 : GetNumThreads();
 	auto& queue = (taskGroup->IsHighPriority())
 			? taskQueues[ async ][ taskGroup->WantedThread() ]
 			: taskQueuesSyncBackground[ async ][ taskGroup->WantedThread() ];
@@ -422,7 +412,7 @@ void PushTaskGroup(ITaskGroup* taskGroup)
 
 	taskGroup->SetTimeStamp(spring_now());
 	if (queuedSlice)
-		taskGroup->AddQueueEntry();
+		taskGroup->AddQueueEntries(1);
 
 	#ifdef USE_BOOST_LOCKFREE_QUEUE
 	while (!queue.push(taskGroup));
@@ -430,27 +420,24 @@ void PushTaskGroup(ITaskGroup* taskGroup)
 	while (!queue.enqueue(taskGroup));
 	#endif
 
-	#if 1
-	// AsyncTask's do not care about wakeup-latency as much
-	if (async)
-		return;
-
-	NotifyWorkerThreads(false, false);
-	#else
-	NotifyWorkerThreads(false, async);
-	#endif
+	newTasksSignal[async].notify(wake);
 }
 
-void NotifyWorkerThreads(bool force, bool async)
+void PushSlices(ITaskGroup* taskGroup, int entries)
 {
-	// OPTIMIZATION
-	// if !force then only wake up threads when _all_ are sleeping
-	// this is an optimization; waking up other threads is a kernel
-	// syscall that costs a lot of time (up to 1000ms!) so we prefer
-	// not to block the thread that called PushTaskGroup and instead
-	// let the worker threads themselves inform each other
-	newTasksSignal[async].notify_all((GetNumThreads() - 1) * (1 - force));
+	assert(taskGroup->IsSliceTask() && !taskGroup->SelfDelete() && !taskGroup->IsAsyncTask());
+	auto& queue = (taskGroup->IsHighPriority() ? taskQueues : taskQueuesSyncBackground)[false][SLICE_QUEUE];
+
+	taskGroup->SetTimeStamp(spring_now());
+	taskGroup->AddQueueEntries(entries);
+
+	for (int i = 0; i < entries; ++i)
+		while (!queue.enqueue(taskGroup));
+
+	newTasksSignal[false].notify(entries);
 }
+
+void NotifyJoiners() { joinSignal.notify(MAX_THREADS); }
 
 
 
@@ -491,7 +478,8 @@ static void KillThreads(int wantedNumThreads, int curNumThreads)
 		exitFlags[i] = true;
 	}
 
-	NotifyWorkerThreads(true, false);
+	newTasksSignal[false].notify(MAX_THREADS);
+	newTasksSignal[ true].notify(MAX_THREADS);
 
 	for (int i = curNumThreads - 1; i >= wantedNumThreads && i > 0; --i) {
 		assert(!workerThreads[false].empty());
@@ -518,8 +506,8 @@ static void KillThreads(int wantedNumThreads, int curNumThreads)
 			tg->FinishQueueEntry();
 	};
 
-	// play it safe
-	for (int i = curNumThreads - 1; i >= wantedNumThreads && i > 0; --i) {
+	// play it safe; what any worker may take is lost only with the last one
+	const auto drain = [&drop](int i) {
 		ITaskGroup* tg = nullptr;
 
 		#ifdef USE_BOOST_LOCKFREE_QUEUE
@@ -531,6 +519,12 @@ static void KillThreads(int wantedNumThreads, int curNumThreads)
 		while (taskQueuesSyncBackground[false][i].try_dequeue(tg)) drop(tg);
 		while (taskQueuesSyncBackground[ true][i].try_dequeue(tg)) drop(tg);
 		#endif
+	};
+	for (int i = curNumThreads - 1; i >= wantedNumThreads && i > 0; --i)
+		drain(i);
+	if (wantedNumThreads <= 1) {
+		drain(0);
+		drain(SLICE_QUEUE);
 	}
 
 	assert((wantedNumThreads != 0) || workerThreads[false].empty());

@@ -297,6 +297,22 @@ void main() {
 }
 )";
 
+// A layer that stands for two drawings of its contents: one straight onto the screen with plain alpha
+// blending, then the layer over that. With the layer's premultiplied colour L and opacity A the first
+// leaves L*A + (1-A)*screen, and the second L + (1-A)*(that). Exact where one element covers a pixel;
+// where see-through elements overlap, the first drawing's share is taken from their sum.
+static const char* shader_frag_laid_twice = RMLUI_SHADER_HEADER R"(
+uniform sampler2D _tex;
+in vec2 fragTexCoord;
+out vec4 finalColor;
+
+void main() {
+	vec4 layer = texture(_tex, fragTexCoord);
+	float through = 1.0 - layer.a;
+	finalColor = vec4(layer.rgb * (1.0 + layer.a * through), 1.0 - through * through);
+}
+)";
+
 static const char* shader_frag_color_matrix = RMLUI_SHADER_HEADER R"(
 uniform sampler2D _tex;
 uniform mat4 _color_matrix;
@@ -446,6 +462,7 @@ enum class ProgramId
 	Blur,
 	DropShadow,
 	DistanceText,
+	LaidTwice,
 	Count,
 };
 enum class VertShaderId
@@ -467,6 +484,7 @@ enum class FragShaderId
 	Blur,
 	DropShadow,
 	DistanceText,
+	LaidTwice,
 	Count,
 };
 
@@ -547,6 +565,7 @@ static const FragShaderDefinition frag_shader_definitions[] = {
 	{FragShaderId::Blur,        "blur",         shader_frag_blur},
 	{FragShaderId::DropShadow,  "drop_shadow",  shader_frag_drop_shadow},
 	{FragShaderId::DistanceText, "distance_text", shader_frag_distance_text},
+	{FragShaderId::LaidTwice,   "laid_twice",   shader_frag_laid_twice},
 };
 static const ProgramDefinition program_definitions[] = {
 	{ProgramId::Color,       "color",        VertShaderId::Main,        FragShaderId::Color},
@@ -559,6 +578,7 @@ static const ProgramDefinition program_definitions[] = {
 	{ProgramId::Blur,        "blur",         VertShaderId::Blur,        FragShaderId::Blur},
 	{ProgramId::DropShadow,  "drop_shadow",  VertShaderId::Passthrough, FragShaderId::DropShadow},
 	{ProgramId::DistanceText, "distance_text", VertShaderId::Main,      FragShaderId::DistanceText},
+	{ProgramId::LaidTwice,   "laid_twice",   VertShaderId::Passthrough, FragShaderId::LaidTwice},
 };
 // clang-format on
 
@@ -961,6 +981,7 @@ void RenderInterface_GL3_Recoil::BeginFrame()
 	render_layers.BeginFrame(viewport_width, viewport_height);
 	glBindFramebuffer(GL_FRAMEBUFFER, render_layers.GetTopLayer().framebuffer);
 
+	lay_twice = false;
 	damage_enabled = configHandler->GetBool("RmlDamageRects");
 	if (viewport_width != damage_width || viewport_height != damage_height) {
 		// New layer framebuffers: their contents are undefined.
@@ -992,6 +1013,7 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	// copy (a screen-sized RGBA8 target the multisampled layer needs to resolve into).
 	const bool direct = (fb_active.color_tex_buffer != 0);
 	const Gfx::FramebufferData& fb_postprocess = direct ? fb_active : render_layers.GetPostprocessPrimary();
+	const ProgramId over_screen = lay_twice ? ProgramId::LaidTwice : ProgramId::Passthrough;
 
 	if (!damage_all) {
 		// Only the tiles drawn in: resolve them, lay them over the screen, and clear them in the
@@ -1021,7 +1043,7 @@ void RenderInterface_GL3_Recoil::EndFrame()
 		glViewport(viewport_offset_x, viewport_offset_y, viewport_width, viewport_height);
 		glActiveTexture(GL_TEXTURE0);
 		Gfx::BindTexture(fb_postprocess);
-		UseProgram(ProgramId::Passthrough);
+		UseProgram(over_screen);
 		for (const auto& r: rects) {
 			const auto g = glRect(r);
 			glScissor(viewport_offset_x + g.Left(), viewport_offset_y + g.Top(), g.Width(), g.Height());
@@ -1058,7 +1080,7 @@ void RenderInterface_GL3_Recoil::EndFrame()
 	// Instead, if we had a transparent destination that didn't use premultiplied alpha, we would need to perform a manual un-premultiplication step.
 	glActiveTexture(GL_TEXTURE0);
 	Gfx::BindTexture(fb_postprocess);
-	UseProgram(ProgramId::Passthrough);
+	UseProgram(over_screen);
 	DrawFullscreenQuad();
 	}
 
