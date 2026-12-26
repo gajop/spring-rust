@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1250,
+  "callout_count": 1251,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -3328,6 +3328,12 @@
       "function": "GetWeaponDefRange",
       "module": "weapon_defs",
       "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "GetWeaponDefSalvo",
+      "module": "weapon_defs",
+      "signature": "i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -9308,5 +9314,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "rules-unsynced",
-  "surface_count": 1402
+  "surface_count": 1403
 }

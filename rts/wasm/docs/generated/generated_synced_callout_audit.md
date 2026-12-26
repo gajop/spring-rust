@@ -321,10 +321,13 @@
 | `sound` | `LoadSoundDef` |  | `variable-input-borrowed` | `review-required` |
 | `sound` | `PauseSoundStream` |  | `fixed` | `review-required` |
 | `sound` | `PlaySoundFile` |  | `variable-input-borrowed-mixed-fixed` | `review-required` |
+| `sound` | `PlaySoundLoop` |  | `variable-input-borrowed-mixed-fixed` | `review-required` |
 | `sound` | `PlaySoundStream` |  | `variable-input-borrowed` | `review-required` |
 | `sound` | `PreloadSoundItem` |  | `variable-input-borrowed` | `review-required` |
 | `sound` | `SetSoundEffectParams` |  | `variable-input-nested-adapted` | `review-required` |
+| `sound` | `SetSoundLoop` |  | `fixed` | `review-required` |
 | `sound` | `SetSoundStreamVolume` |  | `fixed` | `review-required` |
+| `sound` | `StopSoundLoop` |  | `fixed` | `review-required` |
 | `sound` | `StopSoundStream` |  | `fixed` | `review-required` |
 | `synced_random` | `NextFloat` | x | `fixed` | `candidate` |
 | `synced_random` | `NextInt` | x | `fixed` | `candidate` |
@@ -807,4 +810,5 @@
 | `weapon_defs` | `GetWeaponDefName` |  | `variable-output-caller-owned` | `candidate` |
 | `weapon_defs` | `GetWeaponDefProjectileParams` |  | `fixed` | `candidate` |
 | `weapon_defs` | `GetWeaponDefRange` |  | `fixed` | `candidate` |
+| `weapon_defs` | `GetWeaponDefSalvo` |  | `fixed` | `candidate` |
 | `weapon_defs` | `ValidWeaponDefID` |  | `fixed` | `candidate` |

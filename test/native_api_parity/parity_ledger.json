@@ -5692,6 +5692,28 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "weapon_defs.GetWeaponDefSalvo": {
+      "level": "exempt",
+      "reason": "Read-only WeaponDef data, Lua's WeaponDefs[id].salvoSize and salvoDelay (LuaWeaponDefs.cpp). Reviewed exemption: no function can reach verified while the parity runs record no Wasm-compared environments. The native parity fixture compares it with WeaponDefs[id] on the fixture weapon (get_weapon_def_salvo).",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [
+        "get_weapon_def_salvo"
+      ],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "weapon_defs.ValidWeaponDefID": {
       "level": "untested",
       "grandfathered": true,
@@ -31539,6 +31561,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 61
+    "exempt": 66
   }
 }

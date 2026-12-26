@@ -268,6 +268,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"weapon_defs", "GetWeaponDefName", 31u, false, false, LoweringStatus::automatic},
 	{"weapon_defs", "GetWeaponDefProjectileParams", 31u, false, false, LoweringStatus::automatic},
 	{"weapon_defs", "GetWeaponDefRange", 31u, false, false, LoweringStatus::automatic},
+	{"weapon_defs", "GetWeaponDefSalvo", 31u, false, false, LoweringStatus::automatic},
 	{"weapon_defs", "ValidWeaponDefID", 31u, false, false, LoweringStatus::automatic},
 	{"game", "AreHelperAIsEnabled", 95u, false, false, LoweringStatus::automatic},
 	{"game", "FixedAllies", 95u, false, false, LoweringStatus::automatic},

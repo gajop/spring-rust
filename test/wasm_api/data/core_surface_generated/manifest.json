@@ -2212,7 +2212,7 @@
           "results": []
         }
       ],
-      "callout_count": 803,
+      "callout_count": 804,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -3623,6 +3623,12 @@
           "function": "GetWeaponDefRange",
           "module": "weapon_defs",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -7035,7 +7041,7 @@
       ],
       "canonical_callin_count": 122,
       "environment": "rules-synced",
-      "surface_count": 978
+      "surface_count": 979
     },
     {
       "alias_callin_count": 50,
@@ -8842,7 +8848,7 @@
           ]
         }
       ],
-      "callout_count": 1250,
+      "callout_count": 1251,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -10367,6 +10373,12 @@
           "function": "GetWeaponDefRange",
           "module": "weapon_defs",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -16347,7 +16359,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1402
+      "surface_count": 1403
     },
     {
       "alias_callin_count": 53,
@@ -18547,7 +18559,7 @@
           "results": []
         }
       ],
-      "callout_count": 803,
+      "callout_count": 804,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -19958,6 +19970,12 @@
           "function": "GetWeaponDefRange",
           "module": "weapon_defs",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -23370,7 +23388,7 @@
       ],
       "canonical_callin_count": 121,
       "environment": "gaia-synced",
-      "surface_count": 977
+      "surface_count": 978
     },
     {
       "alias_callin_count": 50,
@@ -25177,7 +25195,7 @@
           ]
         }
       ],
-      "callout_count": 1250,
+      "callout_count": 1251,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -26702,6 +26720,12 @@
           "function": "GetWeaponDefRange",
           "module": "weapon_defs",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -32682,7 +32706,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1402
+      "surface_count": 1403
     },
     {
       "alias_callin_count": 50,
@@ -34383,7 +34407,7 @@
           ]
         }
       ],
-      "callout_count": 1253,
+      "callout_count": 1254,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -35908,6 +35932,12 @@
           "function": "GetWeaponDefRange",
           "module": "weapon_defs",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -41906,7 +41936,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1396
+      "surface_count": 1397
     },
     {
       "alias_callin_count": 24,
@@ -49048,6 +49078,6 @@
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1491,
+  "unique_executable_callouts": 1492,
   "version": 2
 }

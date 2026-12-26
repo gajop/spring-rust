@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1491
+- callouts: 1492
 
 ## Modules
 
@@ -19,7 +19,7 @@
 | `los` | 9 |
 | `unit_defs` | 21 |
 | `feature_defs` | 10 |
-| `weapon_defs` | 11 |
+| `weapon_defs` | 12 |
 | `game` | 34 |
 | `terrain` | 14 |
 | `player` | 7 |
@@ -380,6 +380,7 @@
 | `GetWeaponDefName` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-output-caller-owned |
 | `GetWeaponDefProjectileParams` | i32,i32->i32 | x | x | x | x | x | synced-visible | fixed |
 | `GetWeaponDefRange` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `GetWeaponDefSalvo` | i32,i32->i32 | x | x | x | x | x | synced-visible | fixed |
 | `ValidWeaponDefID` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 
 ## `game`

@@ -280,6 +280,7 @@
     "valid_weapon_def_id",
     "get_weapon_def_id",
     "get_weapon_def_range",
+    "get_weapon_def_salvo",
     "get_weapon_def_damage",
     "get_weapon_def_custom_param",
     "get_weapon_def_custom_param_keys",
@@ -436,10 +437,10 @@
   ],
   "coverage": {
     "source_context": "synced_gadget",
-    "source_test_count": 509,
-    "selected_count": 430,
+    "source_test_count": 510,
+    "selected_count": 431,
     "selected_kind_counts": {
-      "readonly": 344,
+      "readonly": 345,
       "setter_getter": 86
     },
     "selected_ids": [
@@ -720,6 +721,7 @@
       "valid_weapon_def_id",
       "get_weapon_def_id",
       "get_weapon_def_range",
+      "get_weapon_def_salvo",
       "get_weapon_def_damage",
       "get_weapon_def_custom_param",
       "get_weapon_def_custom_param_keys",

@@ -33177,6 +33177,32 @@
     },
     {
       "module": "weapon_defs",
+      "function": "GetWeaponDefSalvo",
+      "import_module": "spring:weapon-defs",
+      "import_name": "get-weapon-def-salvo",
+      "environment_mask": 31,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "weapon_defs",
       "function": "ValidWeaponDefID",
       "import_module": "spring:weapon-defs",
       "import_name": "valid-weapon-def-id",
@@ -33196,7 +33222,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1260,
+  "automatic_count": 1261,
   "manual_count": 214,
   "unsupported_count": 17
 }

@@ -6694,6 +6694,31 @@ pub mod weapon_defs {
         }
     }
     impl<E: crate::capabilities::Game> WeaponDefs<'_, E> {
+        pub fn get_weapon_def_salvo(
+            &self,
+            weapon_def_id: i32,
+        ) -> Result<GetWeaponDefSalvoValue> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::weapon_defs::get_weapon_def_salvo(
+                        weapon_def_id,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::weapon_defs::get_weapon_def_salvo(
+                        &self._engine,
+                        self._native_api,
+                        weapon_def_id,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Game> WeaponDefs<'_, E> {
         pub fn valid_weapon_def_id(&self, weapon_def_id: i32) -> Result<bool> {
             self._engine.check()?;
             let result = {

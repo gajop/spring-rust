@@ -297,6 +297,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&WeaponDefsApi::GetWeaponDefName>("spring:weapon-defs", "get-weapon-def-name", table0);
 		visitor.template Function<&WeaponDefsApi::GetWeaponDefProjectileParams>("spring:weapon-defs", "get-weapon-def-projectile-params", table0);
 		visitor.template Function<&WeaponDefsApi::GetWeaponDefRange>("spring:weapon-defs", "get-weapon-def-range", table0);
+		visitor.template Function<&WeaponDefsApi::GetWeaponDefSalvo>("spring:weapon-defs", "get-weapon-def-salvo", table0);
 		visitor.template Function<&WeaponDefsApi::ValidWeaponDefID>("spring:weapon-defs", "valid-weapon-def-id", table0);
 	}
 	{
