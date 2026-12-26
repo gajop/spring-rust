@@ -324,13 +324,14 @@ Local configuration settings:
 | Setting | Default | Meaning |
 |---|---|---|
 | `WasmSyncLog` | empty | JSONL filename; if set, inspect every frame regardless of network cadence |
+| `WasmSyncLogInterval` | 1 | Hash the whole memory only every N frames; the rows between have `scanned` false and zero hashes, and still every checksum |
 | `WasmSyncDumpFrame` | -1 | With logging enabled, dump all synced memories at this frame beside the log |
 | `WasmSyncStopFrame` | -1 | Diagnostic exit after the selected frame |
 
 Each row contains `frame`, actual pool `workers`, `engine` (checksum before this
 frame's Wasm mix), `checksum` (after it), `synccheck`, and per-module `name`,
 `identity`, `environment`, `bytes`, `hash`, `state_bytes`, `state_hash`,
-`jobs_hash`, `faulted` (schema 2). The engine
+`jobs_hash`, `scanned`, `faulted` (schema 2). The engine
 checksum is cumulative and therefore includes earlier frames' Wasm contributions.
 Memory dumps use `.frame-F.module-I.bin`, where I is the sorted module index.
 Schema 2 also hashes canonical globals/table contents, including hidden state;
