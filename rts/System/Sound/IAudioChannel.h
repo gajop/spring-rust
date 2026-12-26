@@ -69,6 +69,8 @@ public:
 	 * Don't call this if you just want to play another file (for performance).
 	 */
 	virtual void StreamStop() = 0;
+	/// forget the streams that wait for the one playing to end
+	virtual void StreamClearQueue() = 0;
 	virtual void StreamPause() = 0;
 	virtual float StreamGetTime() = 0;
 	virtual float StreamGetPlayTime() = 0;

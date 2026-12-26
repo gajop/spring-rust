@@ -860,6 +860,11 @@ void CSound::UpdateThread(int cfgMaxSounds)
 
 		LOG("[Sound::%s][3] #sources=%u #items=%u", __func__, uint32_t(soundSources.size()), uint32_t(soundItems.size()));
 
+		// a source that ends starts its channel's next queued stream: not on one being destroyed
+		for (IAudioChannel* channel: {Channels::BGMusic, Channels::General, Channels::Battle, Channels::UnitReply, Channels::UserInterface}) {
+			channel->StreamClearQueue();
+		}
+
 		// destruct items before context cleanup
 		soundSources.clear();
 		soundItems.clear();

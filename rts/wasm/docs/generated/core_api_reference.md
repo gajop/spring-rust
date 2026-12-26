@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1484
+- callouts: 1489
 
 ## Modules
 
@@ -19,7 +19,7 @@
 | `los` | 9 |
 | `unit_defs` | 21 |
 | `feature_defs` | 10 |
-| `weapon_defs` | 11 |
+| `weapon_defs` | 12 |
 | `game` | 34 |
 | `terrain` | 14 |
 | `player` | 7 |
@@ -64,7 +64,7 @@
 | `unsynced_random` | 4 |
 | `unit_rendering` | 25 |
 | `object_rendering` | 18 |
-| `loading` | 5 |
+| `loading` | 9 |
 
 ## `units_query`
 
@@ -380,6 +380,7 @@
 | `GetWeaponDefName` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-output-caller-owned |
 | `GetWeaponDefProjectileParams` | i32,i32->i32 | x | x | x | x | x | synced-visible | fixed |
 | `GetWeaponDefRange` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `GetWeaponDefSalvo` | i32,i32->i32 | x | x | x | x | x | synced-visible | fixed |
 | `ValidWeaponDefID` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 
 ## `game`
@@ -680,19 +681,19 @@
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `GetSoundDevices` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GetSoundEffectParams` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
-| `GetSoundStreamPlayTime` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `GetSoundStreamPlayTime` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetSoundStreamTime` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
-| `LoadSoundDef` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
-| `PauseSoundStream` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
-| `PlaySoundFile` | f32,i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed-mixed-fixed |
-| `PlaySoundLoop` | f32,i32,f32,f32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed-mixed-fixed |
-| `PlaySoundStream` | f32,i32,i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
-| `PreloadSoundItem` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
-| `SetSoundEffectParams` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-nested-adapted |
-| `SetSoundLoop` | i32,f32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
-| `SetSoundStreamVolume` | f32->i64 | x | x | x | x | x | synced-visible | fixed |
-| `StopSoundLoop` | i32,f32->i64 | x | x | x | x | x | synced-visible | fixed |
-| `StopSoundStream` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `LoadSoundDef` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `PauseSoundStream` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `PlaySoundFile` | f32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
+| `PlaySoundLoop` | f32,i32,f32,f32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
+| `PlaySoundStream` | f32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `PreloadSoundItem` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `SetSoundEffectParams` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-nested-adapted |
+| `SetSoundLoop` | i32,f32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `SetSoundStreamVolume` | f32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `StopSoundLoop` | i32,f32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `StopSoundStream` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 
 ## `messages`
 
@@ -1767,10 +1768,10 @@
 
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
-| `NextFloat` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
-| `NextInt` | i32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
-| `NextIntUpTo` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
-| `SetSeed` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `NextFloat` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `NextInt` | i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `NextIntUpTo` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `SetSeed` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 
 ## `unit_rendering`
 
@@ -1830,7 +1831,11 @@
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `DrawBootScreen` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetLoadPlayer` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetLoadStage` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GetLoadState` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetStartWait` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `RequestWorldDraw` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetLoadStage` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `ShowWorld` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `VoteStart` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |

@@ -580,6 +580,7 @@ native_tests! {
     valid_weapon_def_id { check = check_weapon_defs_bool, set = set_noop, required = ["valid"], }
     get_weapon_def_id { check = check_weapon_defs_i32, set = set_noop, required = ["weaponDefID"], }
     get_weapon_def_range { check = check_weapon_defs_f32, set = set_noop, required = ["value"], }
+    get_weapon_def_salvo { check = check_weapon_def_salvo, set = set_noop, required = ["salvoSize", "salvoDelay"], }
     get_weapon_def_damage { check = check_weapon_defs_f32, set = set_noop, required = ["value"], }
     get_weapon_def_custom_param { check = check_weapon_defs_string, set = set_noop, required = ["value"], }
     get_weapon_def_custom_param_keys { check = check_weapon_defs_keys, set = set_noop, required = ["keys"], }

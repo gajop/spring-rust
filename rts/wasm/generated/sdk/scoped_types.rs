@@ -8082,6 +8082,15 @@ pub mod weapon_defs {
         pub range: f32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWeaponDefSalvoQuery {
+        pub weapon_def_id: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWeaponDefSalvoResult {
+        pub salvo_size: i32,
+        pub salvo_delay: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct ValidWeaponDefIDQuery {
         pub weapon_def_id: i32,
     }
@@ -8127,6 +8136,11 @@ pub mod weapon_defs {
     pub struct GetWeaponDefProjectileParamsValue {
         pub projectiles: i32,
         pub spray_angle: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWeaponDefSalvoValue {
+        pub salvo_size: i32,
+        pub salvo_delay: f32,
     }
 }
 pub mod game {

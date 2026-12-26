@@ -47,6 +47,7 @@ public:
 	 * Do not call this if you just want to play another file (for performance).
 	 */
 	void StreamStop() override;
+	void StreamClearQueue() override;
 	void StreamPause() override;
 	float StreamGetTime() override;
 	float StreamGetPlayTime() override;

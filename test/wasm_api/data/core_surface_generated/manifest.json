@@ -2212,7 +2212,7 @@
           "results": []
         }
       ],
-      "callout_count": 803,
+      "callout_count": 788,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -3626,6 +3626,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "ValidWeaponDefID",
           "module": "weapon_defs",
           "signature": "i32->i64"
@@ -4499,78 +4505,6 @@
           "function": "SetUnitGroup",
           "module": "selection",
           "signature": "i32,i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "GetSoundStreamPlayTime",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed",
-          "function": "LoadSoundDef",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "PauseSoundStream",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed-mixed-fixed",
-          "function": "PlaySoundFile",
-          "module": "sound",
-          "signature": "f32,i32,i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed-mixed-fixed",
-          "function": "PlaySoundLoop",
-          "module": "sound",
-          "signature": "f32,i32,f32,f32,i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed",
-          "function": "PlaySoundStream",
-          "module": "sound",
-          "signature": "f32,i32,i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed",
-          "function": "PreloadSoundItem",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "variable-input-nested-adapted",
-          "function": "SetSoundEffectParams",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "SetSoundLoop",
-          "module": "sound",
-          "signature": "i32,f32,i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "SetSoundStreamVolume",
-          "module": "sound",
-          "signature": "f32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "StopSoundLoop",
-          "module": "sound",
-          "signature": "i32,f32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "StopSoundStream",
-          "module": "sound",
-          "signature": "i32->i64"
         },
         {
           "class": "handwritten-reviewed",
@@ -7007,35 +6941,11 @@
           "function": "SetSeed",
           "module": "synced_random",
           "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "NextFloat",
-          "module": "unsynced_random",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "NextInt",
-          "module": "unsynced_random",
-          "signature": "i32,i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "NextIntUpTo",
-          "module": "unsynced_random",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "SetSeed",
-          "module": "unsynced_random",
-          "signature": "i32->i64"
         }
       ],
       "canonical_callin_count": 122,
       "environment": "rules-synced",
-      "surface_count": 978
+      "surface_count": 963
     },
     {
       "alias_callin_count": 50,
@@ -8842,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1243,
+      "callout_count": 1248,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -10367,6 +10277,12 @@
           "function": "GetWeaponDefRange",
           "module": "weapon_defs",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -16279,6 +16195,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetLoadPlayer",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "GetLoadStage",
           "module": "loading",
@@ -16287,6 +16209,12 @@
         {
           "class": "fixed",
           "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetStartWait",
           "module": "loading",
           "signature": "i32,i32->i32"
         },
@@ -16301,11 +16229,23 @@
           "function": "SetLoadStage",
           "module": "loading",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "ShowWorld",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "VoteStart",
+          "module": "loading",
+          "signature": "i32->i32"
         }
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1395
+      "surface_count": 1400
     },
     {
       "alias_callin_count": 53,
@@ -18505,7 +18445,7 @@
           "results": []
         }
       ],
-      "callout_count": 803,
+      "callout_count": 788,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -19919,6 +19859,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "ValidWeaponDefID",
           "module": "weapon_defs",
           "signature": "i32->i64"
@@ -20792,78 +20738,6 @@
           "function": "SetUnitGroup",
           "module": "selection",
           "signature": "i32,i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "GetSoundStreamPlayTime",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed",
-          "function": "LoadSoundDef",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "PauseSoundStream",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed-mixed-fixed",
-          "function": "PlaySoundFile",
-          "module": "sound",
-          "signature": "f32,i32,i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed-mixed-fixed",
-          "function": "PlaySoundLoop",
-          "module": "sound",
-          "signature": "f32,i32,f32,f32,i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed",
-          "function": "PlaySoundStream",
-          "module": "sound",
-          "signature": "f32,i32,i32->i64"
-        },
-        {
-          "class": "variable-input-borrowed",
-          "function": "PreloadSoundItem",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "variable-input-nested-adapted",
-          "function": "SetSoundEffectParams",
-          "module": "sound",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "SetSoundLoop",
-          "module": "sound",
-          "signature": "i32,f32,i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "SetSoundStreamVolume",
-          "module": "sound",
-          "signature": "f32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "StopSoundLoop",
-          "module": "sound",
-          "signature": "i32,f32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "StopSoundStream",
-          "module": "sound",
-          "signature": "i32->i64"
         },
         {
           "class": "handwritten-reviewed",
@@ -23300,35 +23174,11 @@
           "function": "SetSeed",
           "module": "synced_random",
           "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "NextFloat",
-          "module": "unsynced_random",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "NextInt",
-          "module": "unsynced_random",
-          "signature": "i32,i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "NextIntUpTo",
-          "module": "unsynced_random",
-          "signature": "i32->i64"
-        },
-        {
-          "class": "fixed",
-          "function": "SetSeed",
-          "module": "unsynced_random",
-          "signature": "i32->i64"
         }
       ],
       "canonical_callin_count": 121,
       "environment": "gaia-synced",
-      "surface_count": 977
+      "surface_count": 962
     },
     {
       "alias_callin_count": 50,
@@ -25135,7 +24985,7 @@
           ]
         }
       ],
-      "callout_count": 1243,
+      "callout_count": 1248,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -26660,6 +26510,12 @@
           "function": "GetWeaponDefRange",
           "module": "weapon_defs",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -32572,6 +32428,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetLoadPlayer",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "GetLoadStage",
           "module": "loading",
@@ -32580,6 +32442,12 @@
         {
           "class": "fixed",
           "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetStartWait",
           "module": "loading",
           "signature": "i32,i32->i32"
         },
@@ -32594,11 +32462,23 @@
           "function": "SetLoadStage",
           "module": "loading",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "ShowWorld",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "VoteStart",
+          "module": "loading",
+          "signature": "i32->i32"
         }
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1395
+      "surface_count": 1400
     },
     {
       "alias_callin_count": 50,
@@ -34299,7 +34179,7 @@
           ]
         }
       ],
-      "callout_count": 1246,
+      "callout_count": 1251,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -35824,6 +35704,12 @@
           "function": "GetWeaponDefRange",
           "module": "weapon_defs",
           "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "GetWeaponDefSalvo",
+          "module": "weapon_defs",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -41754,6 +41640,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetLoadPlayer",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "GetLoadStage",
           "module": "loading",
@@ -41762,6 +41654,12 @@
         {
           "class": "fixed",
           "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetStartWait",
           "module": "loading",
           "signature": "i32,i32->i32"
         },
@@ -41776,11 +41674,23 @@
           "function": "SetLoadStage",
           "module": "loading",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "ShowWorld",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "VoteStart",
+          "module": "loading",
+          "signature": "i32->i32"
         }
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1389
+      "surface_count": 1394
     },
     {
       "alias_callin_count": 24,
@@ -46265,7 +46175,7 @@
           "results": []
         }
       ],
-      "callout_count": 434,
+      "callout_count": 438,
       "callouts": [
         {
           "class": "fixed",
@@ -48848,6 +48758,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-output-caller-owned",
+          "function": "GetLoadPlayer",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "GetLoadStage",
           "module": "loading",
@@ -48856,6 +48772,12 @@
         {
           "class": "fixed",
           "function": "GetLoadState",
+          "module": "loading",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetStartWait",
           "module": "loading",
           "signature": "i32,i32->i32"
         },
@@ -48870,16 +48792,28 @@
           "function": "SetLoadStage",
           "module": "loading",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "ShowWorld",
+          "module": "loading",
+          "signature": "i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "VoteStart",
+          "module": "loading",
+          "signature": "i32->i32"
         }
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 459
+      "surface_count": 463
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1484,
+  "unique_executable_callouts": 1489,
   "version": 2
 }

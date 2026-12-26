@@ -27,6 +27,7 @@ public:
 	void StreamPlay(const std::string& path, float volume = 1.0f, bool enqueue = false) override {}
 
 	void StreamStop() override {}
+	void StreamClearQueue() override {}
 	void StreamPause() override {}
 	float StreamGetTime() override { return 0.f; }
 	float StreamGetPlayTime() override { return 0.f; }

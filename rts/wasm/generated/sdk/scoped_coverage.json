@@ -1486,5 +1486,6 @@
   "weapon_defs.GetWeaponDefName": "generated",
   "weapon_defs.GetWeaponDefProjectileParams": "generated",
   "weapon_defs.GetWeaponDefRange": "generated",
+  "weapon_defs.GetWeaponDefSalvo": "generated",
   "weapon_defs.ValidWeaponDefID": "generated"
 }

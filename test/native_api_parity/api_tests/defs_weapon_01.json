@@ -89,6 +89,19 @@
       "lua_runtime": {"table": "WeaponDefs", "key": "fixture.weaponDefID", "returns": [{"field": "value", "path": ["range"]}]}
     },
     {
+      "id": "get_weapon_def_salvo",
+      "context": "synced_gadget",
+      "kind": "readonly",
+      "requires": ["unit"],
+      "lua": {"set": [], "get": ["WeaponDefs"]},
+      "native": {"set": [], "get": ["WeaponDefs.get_weapon_def_salvo"]},
+      "compare": {"mode": "fields", "epsilon": 0.0001, "fields": ["salvoSize", "salvoDelay"]},
+      "report": {"lua_setter": "n/a", "native_setter": "n/a", "lua_getter": "`WeaponDefs`", "native_getter": "`WeaponDefs.get_weapon_def_salvo`", "fields": "`salvoSize`, `salvoDelay`"},
+      "rust": {"check": "check_weapon_def_salvo", "set": "set_noop"},
+      "params": {"weaponDefID": {"type": "i32", "fixture": "weaponDefID"}},
+      "lua_runtime": {"table": "WeaponDefs", "key": "fixture.weaponDefID", "returns": [{"field": "salvoSize", "path": ["salvoSize"]}, {"field": "salvoDelay", "path": ["salvoDelay"]}]}
+    },
+    {
       "id": "get_weapon_def_damage",
       "context": "synced_gadget",
       "kind": "readonly",

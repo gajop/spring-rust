@@ -7895,7 +7895,8 @@ pub(crate) mod feature_defs {
 }
 pub(crate) mod weapon_defs {
     use crate::types::weapon_defs::{
-        GetWeaponDefByIDValue, GetWeaponDefProjectileParamsValue, WeaponDefInfo,
+        GetWeaponDefByIDValue, GetWeaponDefProjectileParamsValue, GetWeaponDefSalvoValue,
+        WeaponDefInfo,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -8157,6 +8158,34 @@ pub(crate) mod weapon_defs {
             check_error(result.error)?;
         }
         Ok((result.range) as _)
+    }
+    pub(crate) fn get_weapon_def_salvo(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::WeaponDefsApi>,
+        weapon_def_id: i32,
+    ) -> Result<GetWeaponDefSalvoValue> {
+        let native_weapon_def_id = (weapon_def_id) as _;
+        let query = sys::GetWeaponDefSalvoQuery {
+            weaponDefID: native_weapon_def_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetWeaponDefSalvo
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetWeaponDefSalvoResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetWeaponDefSalvoValue {
+            salvo_size: (result.salvoSize) as _,
+            salvo_delay: (result.salvoDelay) as _,
+        })
     }
     pub(crate) fn valid_weapon_def_id(
         _engine: &crate::Backend<'_>,

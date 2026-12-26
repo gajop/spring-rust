@@ -1,11 +1,11 @@
 {
-  "total": 1488,
-  "executable_total": 1488,
+  "total": 1489,
+  "executable_total": 1489,
   "verified_total": 0,
-  "production_import_total": 1175,
+  "production_import_total": 1176,
   "by_class": {
     "dynamic-output-caller-owned": 90,
-    "fixed": 894,
+    "fixed": 895,
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
@@ -4098,6 +4098,22 @@
     },
     {
       "module": "weapon_defs",
+      "function": "GetWeaponDefSalvo",
+      "import_module": "spring:weapon-defs",
+      "import_name": "get-weapon-def-salvo",
+      "class": "fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": true,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 31,
+      "production_visibility_environment_mask": 31,
+      "production_environment_mask": 31,
+      "reason": null
+    },
+    {
+      "module": "weapon_defs",
       "function": "ValidWeaponDefID",
       "import_module": "spring:weapon-defs",
       "import_name": "valid-weapon-def-id",
@@ -7628,7 +7644,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7660,7 +7676,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7676,7 +7692,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7692,7 +7708,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7708,7 +7724,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7724,7 +7740,7 @@
       "production_import_allowed": false,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": "withheld from production Core import registry by capability policy"
     },
@@ -7740,7 +7756,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7756,7 +7772,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7772,7 +7788,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7788,7 +7804,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7804,7 +7820,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -7820,7 +7836,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 127,
+      "production_visibility_environment_mask": 122,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -22940,7 +22956,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -22956,7 +22972,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -22972,7 +22988,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
@@ -22988,7 +23004,7 @@
       "production_import_allowed": true,
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
-      "production_visibility_environment_mask": 31,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },
