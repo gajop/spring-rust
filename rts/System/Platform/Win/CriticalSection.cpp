@@ -1,7 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "CriticalSection.h"
-#include <algorithm>
 
 
 CriticalSection::CriticalSection() noexcept
@@ -35,39 +34,28 @@ void CriticalSection::unlock()
 
 
 
-win_signal::win_signal() noexcept
-: sleepers(false)
+void win_signal::wait(std::uint32_t ticket)
 {
-	event = CreateEvent(NULL, true, false, NULL);
-}
-
-win_signal::~win_signal()
-{
-	CloseHandle(event);
-}
-
-void win_signal::wait()
-{
-	wait_for(spring_notime);
-}
-
-void win_signal::wait_for(spring_time t)
-{
+	AcquireSRWLockExclusive(&lock);
 	++sleepers;
-
-	const DWORD timeout_milliseconds = t.toMilliSecsi();
-	DWORD dwWaitResult;
-	do {
-		dwWaitResult = WaitForSingleObject(event, timeout_milliseconds);
-	} while (dwWaitResult != WAIT_OBJECT_0 && dwWaitResult != WAIT_TIMEOUT);
-
+	while (count.load() == ticket)
+		SleepConditionVariableSRW(&changed, &lock, INFINITE, 0);
 	--sleepers;
+	ReleaseSRWLockExclusive(&lock);
 }
 
-void win_signal::notify_all(const int min_sleepers)
+void win_signal::notify(int threads)
 {
-	if (sleepers.load() < std::max(1, min_sleepers))
-		return;
+	AcquireSRWLockExclusive(&lock);
+	count.fetch_add(1);
+	const int asleep = sleepers;
+	ReleaseSRWLockExclusive(&lock);
 
-	PulseEvent(event);
+	if (threads >= asleep) {
+		if (asleep > 0)
+			WakeAllConditionVariable(&changed);
+		return;
+	}
+	for (int i = 0; i < threads; ++i)
+		WakeConditionVariable(&changed);
 }

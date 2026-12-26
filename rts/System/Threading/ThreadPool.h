@@ -30,13 +30,12 @@ namespace ThreadPool {
 	static inline void SetInMultiThreadedSection(const bool ignored) {}
 	static inline int GetMaxThreads() { return 1; }
 	static inline int GetNumThreads() { return 1; }
-	static inline void NotifyWorkerThreads(bool force, bool async) {}
 	static inline bool HasThreads() { return false; }
 
 	static constexpr int MAX_THREADS = 1;
 }
 
-template <typename F>
+template <bool everyThread = false, typename F>
 static inline void for_mt(int start, int end, int step, F&& f)
 {
 	for (int i = start; i < end; i += step) {
@@ -141,9 +140,44 @@ namespace ThreadPool {
 	bool HasThreads();
 	int GetMaxThreads();
 	int GetNumThreads();
-	void NotifyWorkerThreads(bool force, bool async);
+
+	// Hands `entries` shares of a loop to whichever workers are free and wakes that many.
+	void PushSlices(ITaskGroup* taskGroup, int entries);
+	// Wakes the callers that sleep until their loop is finished.
+	void NotifyJoiners();
 
 	static constexpr int MAX_THREADS = 32;
+	// The queue of loops' shares, beside the global one [0] and one per worker.
+	static constexpr int SLICE_QUEUE = MAX_THREADS;
+
+	// What one parallel loop in the code has cost lately, over all threads. A loop that takes less
+	// time than waking the workers for it runs on its caller. The choice changes only which threads
+	// do the work, as the number of cores does: never what a loop computes.
+	class LoopCost {
+	public:
+		// Two or more wake-ups and the wait for the last worker come to about this much.
+		static constexpr int64_t WORTH_WAKING_NS = 50000;
+
+		bool RunsOnCaller(int items) const {
+			const int64_t seen = seenItems.load(std::memory_order_relaxed);
+			// never measured: as before
+			return seen > 0 && busyNs.load(std::memory_order_relaxed) / seen * items < WORTH_WAKING_NS;
+		}
+		void AddItems(int items) {
+			// halved now and then, so the average follows the match
+			if ((runs.fetch_add(1, std::memory_order_relaxed) & 15) == 15) {
+				seenItems.store(seenItems.load(std::memory_order_relaxed) / 2, std::memory_order_relaxed);
+				busyNs.store(busyNs.load(std::memory_order_relaxed) / 2, std::memory_order_relaxed);
+			}
+			seenItems.fetch_add(items, std::memory_order_relaxed);
+		}
+		void AddTime(int64_t ns) { busyNs.fetch_add(ns, std::memory_order_relaxed); }
+
+	private:
+		std::atomic<int64_t> busyNs{0};
+		std::atomic<int64_t> seenItems{0};
+		std::atomic<uint32_t> runs{0};
+	};
 }
 
 
@@ -196,6 +230,9 @@ public:
 		const spring_time t1 = spring_now();
 		const spring_time dt = t1 - t0;
 
+		if (loopCost != nullptr)
+			loopCost->AddTime(dt.toNanoSecsi());
+
 		if (IsSliceTask()) {
 			// inTaskQueue would be set to false prematurely by the
 			// first slice to finish, let it be handled by WFF which
@@ -233,7 +270,7 @@ public:
 	}
 	// Slice groups are published to multiple worker queues. A completed
 	// callback does not mean every queue has released its raw group pointer.
-	void AddQueueEntry() { outstandingQueueEntries.fetch_add(1, std::memory_order_relaxed); }
+	void AddQueueEntries(int count) { outstandingQueueEntries.fetch_add(count, std::memory_order_relaxed); }
 	void FinishQueueEntry() {
 		assert(outstandingQueueEntries.load() > 0);
 		outstandingQueueEntries.fetch_sub(1, std::memory_order_release);
@@ -263,6 +300,15 @@ public:
 	}
 
 	void UpdateId() { id = lastId.fetch_add(1); }
+	void SetLoopCost(ThreadPool::LoopCost* cost) { loopCost = cost; }
+
+	// A caller about to sleep until the group is finished, and the thread that finishes the last
+	// item. Sequentially consistent: the caller sees the group finished, or the thread sees the caller.
+	void ExpectJoiner() { joiner.store(true); }
+	void FinishItem() {
+		if (remainingTasks.fetch_sub(1) == 1 && joiner.load())
+			ThreadPool::NotifyJoiners();
+	}
 	void SetTimeStamp(const spring_time t) { ts = t.toNanoSecsi(); }
 
 	// A pooled group finished without draining its queue entries: no longer in use, and
@@ -278,6 +324,8 @@ public:
 		remainingTasks.store(0);
 		wantedThread.store(0);
 		taskPoolMask.store(((1 * pooled) << 0) + ((1 * inuse) << 1));
+		joiner.store(false);
+		loopCost = nullptr;
 
 		inTaskQueue.store(queued);
 		execLoopDone.store(false);
@@ -297,6 +345,8 @@ private:
 	bool simulationTask = false;
 	#endif
 	std::atomic_int outstandingQueueEntries{0};
+	std::atomic_bool joiner{false};
+	ThreadPool::LoopCost* loopCost = nullptr;
 	static std::atomic_uint lastId;
 
 	std::atomic<uint32_t> id;
@@ -740,7 +790,7 @@ public:
 
 		if (i < to) {
 			func(i);
-			remainingTasks -= 1;
+			FinishItem();
 			return true;
 		}
 
@@ -776,7 +826,7 @@ public:
 
 		if (i < this->to) {
 			this->func(i);
-			this->remainingTasks -= 1;
+			this->FinishItem();
 			return (tid == 0); // If the main thread is doing this, then the activity is no longer a background task.
 		}
 
@@ -835,17 +885,39 @@ struct TaskPool {
 };
 
 
-template <typename F>
+// `everyThread`: the items wait for each other (a barrier), so each needs a thread of its own.
+template <bool everyThread = false, typename F>
 static inline void for_mt(int start, int end, int step, F&& f)
 {
 	MultithreadedSection mtSection;
 
-	if (!ThreadPool::HasThreads() || ((end - start) < step)) {
+	static ThreadPool::LoopCost cost;
+	const int items = (end > start) ? (end - start + step - 1) / step : 0;
+
+	if (!ThreadPool::HasThreads() || items <= 1) {
 		for (int i = start; i < end; i += step) {
 			f(i);
 		}
 	}
 	else {
+		if (!everyThread && cost.RunsOnCaller(items)) {
+			// Its last runs were short. One that is not gives the workers what is left of it.
+			const spring_time t0 = spring_now();
+			int64_t ns = 0;
+			int done = 0;
+			for (int batch = 1; done < items && ns < ThreadPool::LoopCost::WORTH_WAKING_NS; batch *= 2) {
+				for (const int until = done + std::min(batch, items - done); done < until; ++done, start += step) {
+					f(start);
+				}
+				ns = (spring_now() - t0).toNanoSecsi();
+			}
+			cost.AddItems(done);
+			cost.AddTime(ns);
+
+			if (done == items)
+				return;
+		}
+
 		SCOPED_MT_TIMER("ThreadPool::AddTask");
 
 		// static, so TaskGroup's are recycled
@@ -854,18 +926,15 @@ static inline void for_mt(int start, int end, int step, F&& f)
 
 		taskGroup->Enqueue(start, end, step, f);
 		taskGroup->UpdateId();
+		taskGroup->SetLoopCost(&cost);
+		const int shared = (end - start + step - 1) / step;
+		cost.AddItems(shared);
 
 		assert(taskGroup->IsInJobQueue());
 
-		#if 0
-		ThreadPool::PushTaskGroup(taskGroup);
-		#else
-		// store the group in all worker queues s.t. each executes a slice
-		for (size_t i = 1; i < ThreadPool::GetNumThreads(); ++i) {
-			taskGroup->wantedThread.store(i);
-			ThreadPool::PushTaskGroup(taskGroup);
-		}
-		#endif
+		// a share for each worker that can find an item beside this thread
+		if (shared > 1)
+			ThreadPool::PushSlices(taskGroup.get(), std::min(shared - 1, ThreadPool::GetNumThreads() - 1));
 
 		// make calling thread also run ExecuteLoop; return once the work is done, not once
 		// every worker (one may be busy with a long background task) has dequeued its entry
@@ -913,11 +982,8 @@ static inline auto for_mt_background(int start, int end, int step, F&& f)
 
 		assert(taskGroup->IsInJobQueue());
 
-		// store the group in all worker queues s.t. each executes a slice
-		for (size_t i = 1; i < ThreadPool::GetNumThreads(); ++i) {
-			taskGroup->wantedThread.store(i);
-			ThreadPool::PushTaskGroup(taskGroup);
-		}
+		const int items = (end - start + step - 1) / step;
+		ThreadPool::PushSlices(taskGroup.get(), std::min(items, ThreadPool::GetNumThreads() - 1));
 
 		// This will not wait for the task group to finish.
 		return taskGroup;
@@ -1074,11 +1140,6 @@ namespace ThreadPool {
 		// auto task = std::make_shared<AsyncTask<F, Args...>>(std::forward<F>(f), std::forward<Args>(args)...);
 		auto task = new AsyncTask<F, Args...>(std::forward<F>(f), std::forward<Args>(args)...);
 		auto fut = task->GetFuture();
-
-		// minor hack: assume AsyncTask's will cause (heavy) disk IO
-		// although these can never block the main thread, the async
-		// workers might still be handed an uneven work distribution
-		task->wantedThread.store(1 + task->GetId() % (ThreadPool::GetNumThreads() - 1));
 
 		ThreadPool::PushTaskGroup(task);
 		return fut;
