@@ -1345,15 +1345,26 @@ static void PopDebugGroup(const GfxEmptyQuery*, GfxEmptyResult* result)
 
 // The driver compiles programs on its own threads (GL_KHR_parallel_shader_compile, or its ARB
 // form): a program started in the background is then asked for its status only when finished.
+//
+// As many threads as the driver likes, but on NVIDIA: its driver starts one for each processor and
+// keeps the working memory of every one that compiled (16.5 MiB each, driver 595) until the process
+// ends, also after the programs are deleted and the threads have gone: 330 MiB on 20 processors.
+// Four gave the shortest waits for a match's programs in three rounds against 2 and 20, on a busy
+// machine; 2 and 20 did not differ clearly.
+static GLuint ShaderCompilerThreads()
+{
+	return globalRendering->haveNvidia ? 4u : 0xFFFFFFFFu;
+}
+
 static bool ParallelShaderCompile()
 {
 	static const bool available = [] {
 		if (GLAD_GL_KHR_parallel_shader_compile && IS_GL_FUNCTION_AVAILABLE(glMaxShaderCompilerThreadsKHR)) {
-			glMaxShaderCompilerThreadsKHR(0xFFFFFFFFu); // as many threads as the driver likes
+			glMaxShaderCompilerThreadsKHR(ShaderCompilerThreads());
 			return true;
 		}
 		if (GLAD_GL_ARB_parallel_shader_compile && IS_GL_FUNCTION_AVAILABLE(glMaxShaderCompilerThreadsARB)) {
-			glMaxShaderCompilerThreadsARB(0xFFFFFFFFu);
+			glMaxShaderCompilerThreadsARB(ShaderCompilerThreads());
 			return true;
 		}
 		return false;

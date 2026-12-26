@@ -45,6 +45,8 @@ public:
 private:
 	struct ImageData;
 
+	void Release() noexcept;
+
 	bool LoadDummyImage();
 	bool LoadCursorImage(const std::string& name, ImageData& image);
 	bool Build(const std::string& name);
