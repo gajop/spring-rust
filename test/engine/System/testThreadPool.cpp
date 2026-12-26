@@ -182,15 +182,15 @@ TEST_CASE("a loop is shared out only when it costs more than waking the workers"
 		});
 	};
 	int away = 0;
-	for (int i = 0; i < 50; ++i) { loop(); away += (i >= 10 && onWorkers.load() > 0); }
-	CHECK(away < 20); // not none: a thread that loses its processor for a while looks like a long loop
+	for (int i = 0; i < 2000; ++i) { loop(); away += (onWorkers.load() > 0); }
+	CHECK(away < 1000); // not none: a thread that loses its processor for a while looks like a long loop
 	// grown: shared out again after one run
 	workMicros = 1000;
 	loop();
 	int shared = 0;
 	for (int i = 0; i < 20; ++i) { loop(); shared += onWorkers.load(); }
 	CHECK(shared > 0);
-	CHECK(ran.load() == 71 * 8);
+	CHECK(ran.load() == 2021 * 8);
 	// one long run after many short ones: the workers get the rest of that very run
 	shared = 0;
 	for (int i = 0; i < 5; ++i) {
@@ -201,7 +201,7 @@ TEST_CASE("a loop is shared out only when it costs more than waking the workers"
 		shared += onWorkers.load();
 	}
 	CHECK(shared > 0);
-	CHECK(ran.load() == (71 + 505) * 8);
+	CHECK(ran.load() == (2021 + 505) * 8);
 }
 
 TEST_CASE("background completion publishes plain results before pool reuse", "[background-publication]")
