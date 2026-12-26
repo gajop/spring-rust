@@ -117,7 +117,9 @@ void FrameLimiter::Wait(const std::function<bool()>& pump)
 void FrameLimiter::Skip()
 {
 	current = {};
-	pacer.Begin(0, Now());
+	const std::int64_t now = Now();
+	pacer.Begin(0, now);
+	pacer.Active(now); // what follows loading is new to look at, however long that took
 }
 
 void FrameLimiter::NoteEvent(const SDL_Event& event)
