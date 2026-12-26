@@ -511,14 +511,15 @@ PacketType CBaseNetProtocol::SendSetAllied(uint8_t playerNum, uint8_t whichAllyT
 }
 
 
-PacketType CBaseNetProtocol::SendCreateNewPlayer(uint8_t playerNum, bool spectator, uint8_t teamNum, const std::string& playerName )
+PacketType CBaseNetProtocol::SendCreateNewPlayer(uint8_t playerNum, bool spectator, uint8_t teamNum, const std::string& playerName, bool fromDemo)
 {
-	const uint32_t payloadSize = sizeof(playerNum) + sizeof(spectator) + sizeof(teamNum) + (playerName.size() + 1);
+	const uint32_t payloadSize = sizeof(playerNum) + sizeof(uint8_t) + sizeof(teamNum) + (playerName.size() + 1);
 	const uint32_t headerSize = sizeof(uint8_t) + sizeof(uint16_t);
 	const uint32_t packetSize = headerSize + payloadSize;
+	const uint8_t flags = (spectator ? NEW_PLAYER_SPECTATOR : 0) | (fromDemo ? NEW_PLAYER_FROM_DEMO : 0);
 
 	PackPacket* packet = new PackPacket(packetSize, NETMSG_CREATE_NEWPLAYER);
-	*packet << static_cast<uint16_t>(packetSize) << playerNum << (uint8_t)spectator << teamNum << playerName;
+	*packet << static_cast<uint16_t>(packetSize) << playerNum << flags << teamNum << playerName;
 	return PacketType(packet);
 
 }

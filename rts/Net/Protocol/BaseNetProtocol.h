@@ -113,7 +113,10 @@ public:
 
 	PacketType SendSetAllied(uint8_t playerNum, uint8_t whichAllyTeam, uint8_t state);
 
-	PacketType SendCreateNewPlayer( uint8_t playerNum, bool spectator, uint8_t teamNum, const std::string& playerName);
+	// what NETMSG_CREATE_NEWPLAYER says of the player besides its team
+	static constexpr uint8_t NEW_PLAYER_SPECTATOR = 1;
+	static constexpr uint8_t NEW_PLAYER_FROM_DEMO = 2;
+	PacketType SendCreateNewPlayer( uint8_t playerNum, bool spectator, uint8_t teamNum, const std::string& playerName, bool fromDemo = false);
 
 	PacketType SendClientData(uint8_t playerNum, const std::vector<uint8_t>& data);
 

@@ -477,20 +477,21 @@ void CPreGame::UpdateClientNet()
 					std::string name;
 
 					uint8_t playerNum;
-					uint8_t spectator;
+					uint8_t flags;
 					uint8_t team;
 
 					// since the >> operator uses dest size to extract data from
 					// the packet, we need to use temp variables of the same
 					// size of the packet before converting to dest variable
 					pckt >> playerNum;
-					pckt >> spectator;
+					pckt >> flags;
 					pckt >> team;
 					pckt >> name;
 
 					CPlayer player;
 					player.name = name;
-					player.spectator = spectator;
+					player.spectator = (flags & CBaseNetProtocol::NEW_PLAYER_SPECTATOR) != 0;
+					player.isFromDemo = (flags & CBaseNetProtocol::NEW_PLAYER_FROM_DEMO) != 0;
 					player.team = team;
 					player.playerNum = playerNum;
 

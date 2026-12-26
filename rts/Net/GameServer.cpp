@@ -511,19 +511,20 @@ bool CGameServer::SendDemoData(int targetFrameNum)
 			case NETMSG_CREATE_NEWPLAYER: {
 				try {
 					netcode::UnpackPacket pckt(rpkt, 3);
-					unsigned char spectator, team, playerNum;
+					unsigned char flags, team, playerNum;
 					std::string name;
 					pckt >> playerNum;
-					pckt >> spectator;
+					pckt >> flags;
 					pckt >> team;
 					pckt >> name;
-					AddAdditionalUser(name, "", true, (bool)spectator, (int)team, playerNum); // even though this is a demo, keep the players vector properly updated
+					const bool spectator = (flags & CBaseNetProtocol::NEW_PLAYER_SPECTATOR) != 0;
+					AddAdditionalUser(name, "", true, spectator, (int)team, playerNum); // even though this is a demo, keep the players vector properly updated
+					// one of the match's own players, unlike those who watch the demo: the synced code sees them
+					Broadcast(CBaseNetProtocol::Get().SendCreateNewPlayer(playerNum, spectator, team, name, true));
 				} catch (const netcode::UnpackPacketException& ex) {
 					Message(spring::format("Warning: Discarding invalid new player packet in demo: %s", ex.what()));
 					continue;
 				}
-
-				Broadcast(rpkt);
 				break;
 			}
 

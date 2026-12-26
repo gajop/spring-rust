@@ -88,7 +88,7 @@ enum NETMSG {
 
 	NETMSG_REQUEST_TEAMSTAT = 72, // uint8_t teamNum, uint16_t statFrameNum                   # used by LadderBot #
 
-	NETMSG_CREATE_NEWPLAYER = 75, // uint8_t playerNum, uint8_t spectator, uint8_t teamNum, std::string playerName #used for players not preset in script.txt#
+	NETMSG_CREATE_NEWPLAYER = 75, // uint8_t playerNum, uint8_t flags (1: spectator, 2: from the demo being played), uint8_t teamNum, std::string playerName #used for players not preset in script.txt#
 
 	NETMSG_AICOMMAND_TRACKED= 76,  // uint8_t playerNum; uint8_t aiID; int16_t unitID; int32_t id; uint8_t options; int32_t aiCommandId, std::vector<float> params;
 
