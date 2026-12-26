@@ -1947,8 +1947,13 @@ static void NativeSetFeatureAlwaysUpdateMatrix(const SetFeatureAlwaysUpdateMatri
 	result->error = nullptr;
 	result->success = false;
 
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		result->error = &NOT_AVAILABLE_ERROR;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindFeature(query->featureID) == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderFeatureAlwaysUpdateMat(query->featureID, query->enable);
+		result->success = true;
 		return;
 	}
 	CFeature* feature = featureHandler.GetFeature(query->featureID);
