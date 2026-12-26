@@ -807,24 +807,26 @@ bool WriteWhole(const std::string& path, const char* data, std::size_t size)
 	return ok && !ec;
 }
 
-void StoreCompiled(wasmtime_module_t* module, const std::string& path, const std::string& note)
+// Whether `path` now holds the module's code.
+bool StoreCompiled(wasmtime_module_t* module, const std::string& path, const std::string& note)
 {
 	if (path.empty())
-		return;
+		return false;
 	std::error_code ec;
 	// The note first: code found without its note is not used.
 	if (note.empty())
 		std::filesystem::remove(NotePath(path), ec);
 	else if (!WriteWhole(NotePath(path), note.data(), note.size()))
-		return;
+		return false;
 	wasm_byte_vec_t blob;
 	if (wasmtime_error_t* failure = wasmtime_module_serialize(module, &blob)) {
 		wasmtime_error_delete(failure);
-		return;
+		return false;
 	}
-	WriteWhole(path, reinterpret_cast<const char*>(blob.data), blob.size);
+	const bool stored = WriteWhole(path, reinterpret_cast<const char*>(blob.data), blob.size);
 	wasm_byte_vec_delete(&blob);
 	TrimCompiled(std::filesystem::path(path).parent_path());
+	return stored;
 }
 
 SharedCompilation& Shared()
@@ -853,7 +855,9 @@ wasm_engine_t* SharedEngine(const std::string& key, const WasmRuntimeConfig& con
 
 struct CachedRewrite {
 	bool ok = false;
-	std::shared_ptr<const std::vector<std::uint8_t>> bytes;
+	// Held by whoever compiles them, not here: a module's host asks for kept code
+	// (WasmRuntime::FindCompiled) before it needs the bytes again.
+	std::weak_ptr<const std::vector<std::uint8_t>> bytes;
 	std::string error;
 	recoil::wasm::NanSinkStats stats;
 	double milliseconds = 0;
@@ -901,15 +905,18 @@ void* WasmRuntime::PrepareSyncedModule(const std::vector<std::uint8_t>& original
 		return nullptr;
 	if (nanCanonicalization != WasmNanCanonicalization::Sinks)
 		return backendState->engine;
-	// The rewrite is a pure function of the bytes; reloading a module (a new
-	// match in the same process, job programs) reuses it.
+	// The rewrite is a pure function of the bytes: a load finds it here while an earlier one
+	// still holds the bytes, and a module the rewrite does not model is not tried twice.
 	static std::mutex cacheMutex;
 	static std::map<std::string, std::shared_ptr<const CachedRewrite>> cache;
 	std::shared_ptr<const CachedRewrite> entry;
 	{
 		std::lock_guard<std::mutex> lock(cacheMutex);
-		if (const auto it = cache.find(sha512); it != cache.end())
-			entry = it->second;
+		if (const auto it = cache.find(sha512); it != cache.end()) {
+			rewritten = it->second->bytes.lock();
+			if (rewritten != nullptr || !it->second->ok)
+				entry = it->second;
+		}
 	}
 	if (entry == nullptr) {
 		auto fresh = std::make_shared<CachedRewrite>();
@@ -918,16 +925,17 @@ void* WasmRuntime::PrepareSyncedModule(const std::vector<std::uint8_t>& original
 		fresh->ok = recoil::wasm::CanonicalizeNanAtSinks(original, bytes, &fresh->stats, fresh->error);
 		fresh->milliseconds = std::chrono::duration<double, std::milli>(
 			std::chrono::steady_clock::now() - start).count();
-		if (fresh->ok)
-			fresh->bytes = std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes));
+		if (fresh->ok) {
+			rewritten = std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes));
+			fresh->bytes = rewritten;
+		}
 		entry = fresh;
 		std::lock_guard<std::mutex> lock(cacheMutex);
 		if (cache.size() >= 16)
 			cache.clear();
-		cache.emplace(sha512, entry);
+		cache.insert_or_assign(sha512, entry);
 	}
 	if (entry->ok) {
-		rewritten = entry->bytes;
 		char text[160];
 		std::snprintf(text, sizeof(text), "NaN canonicalization at sinks (%s): %u checks for %u float "
 			"results, rewritten in %.1f ms", recoil::wasm::NAN_SINKS_VERSION, entry->stats.Inserted(),
@@ -1035,7 +1043,18 @@ void* WasmRuntime::CompileModule(void* engine, const std::vector<std::uint8_t>& 
 	wasmtime_module_t* module = compile();
 	if (module == nullptr)
 		return nullptr;
-	StoreCompiled(module, DiskCachePath(config.compiledCacheDir, config.compiledCacheBuild, engineKey, source), note);
+	// Freshly compiled code is private memory, 100 MiB for a game's modules, and the process keeps
+	// it for the next match. The file just written holds the same code: mapped, as an earlier run's
+	// is, only the pages that run are resident, and the system can drop them.
+	const std::string stored = DiskCachePath(config.compiledCacheDir, config.compiledCacheBuild, engineKey, source);
+	if (StoreCompiled(module, stored, note)) {
+		std::string storedNote;
+		wasmtime_module_t* mapped = LoadCompiled(static_cast<wasm_engine_t*>(engine), stored, storedNote);
+		if (mapped != nullptr && storedNote == note)
+			std::swap(module, mapped);
+		if (mapped != nullptr)
+			wasmtime_module_delete(mapped);
+	}
 	auto& shared = Shared();
 	std::lock_guard<std::mutex> lock(shared.mutex);
 	for (auto it = shared.modules.begin(); it != shared.modules.end(); ++it) {

@@ -23,6 +23,7 @@ constexpr int ROUND_UP = FE_UPWARD;
 constexpr int ROUND_DOWN = FE_DOWNWARD;
 constexpr int ROUND_ZERO = FE_TOWARDZERO;
 } // namespace
+#include <filesystem>
 #include <fstream>
 #include <new>
 #include <set>
@@ -144,6 +145,14 @@ std::shared_ptr<WasmJobProgram> Program(WasmRuntime& runtime)
 	INFO(error);
 	REQUIRE(program);
 	return program;
+}
+
+// The fixture as a module of its own: a custom section named `name` changes only its identity.
+std::vector<std::uint8_t> FixtureNamed(char name)
+{
+	auto bytes = ReadFixture();
+	bytes.insert(bytes.end(), {0, 2, 1, static_cast<std::uint8_t>(name)});
+	return bytes;
 }
 
 struct StopThreads {
@@ -1425,6 +1434,62 @@ TEST_CASE("Synced inspection detects hidden globals and table changes without me
 		std::vector<std::uint8_t> unsupported;
 		CHECK_FALSE(inspector.Snapshot(unsupported, error));
 		CHECK(error.find("nonportable reference") != std::string::npos);
+	}
+}
+
+TEST_CASE("Compiled code is used from the cache file it was just written to", "[compiled-cache]")
+{
+	namespace fs = std::filesystem;
+	struct Directory {
+		// one name in this build: Windows keeps a mapped file until the process ends, so the next run clears it
+		fs::path path = fs::path(WASM_TEST_DIRECTORY) / "wasm-compiled-cache-test";
+		Directory() { std::error_code ec; fs::remove_all(path, ec); fs::create_directories(path); }
+		~Directory() { std::error_code ec; fs::remove_all(path, ec); }
+	} directory;
+	const auto compile = [](const fs::path& cache, char name) {
+		auto config = FixtureConfig();
+		config.compiledCacheDir = cache.string();
+		WasmRuntime runtime(config);
+		std::string error;
+		auto program = WasmJobProgram::Compile(runtime, FixtureNamed(name), error);
+		INFO(error);
+		REQUIRE(program);
+		return program;
+	};
+	const auto run = [](WasmJobProgram& program) {
+		for (const auto mode: {WasmJobInstanceMode::Fresh, WasmJobInstanceMode::Reuse, WasmJobInstanceMode::Pooled}) {
+			const auto result = program.Run("work", Input(7, 28), nullptr, 16, mode);
+			INFO(result.diagnostic);
+			REQUIRE(result.status == WasmJobStatus::Ok);
+			CHECK(Word(result.bytes, 0) == Work(7, 28));
+		}
+	};
+
+	SECTION("a file is written, mapped, and may go while the code runs")
+	{
+		auto program = compile(directory.path, 'a');
+		std::vector<fs::path> files;
+		for (const auto& entry: fs::directory_iterator(directory.path))
+			files.push_back(entry.path());
+		REQUIRE(files.size() == 1); // no temporary file left either
+	#ifdef __linux__
+		std::ifstream maps("/proc/self/maps");
+		const std::string mapped((std::istreambuf_iterator<char>(maps)), {});
+		CHECK(mapped.find(files.front().filename().string()) != std::string::npos);
+		REQUIRE(fs::remove(files.front()));
+	#endif
+		run(*program);
+		// the next load in this process: the code it kept, so no file is written again
+		run(*compile(directory.path, 'a'));
+	#ifdef __linux__
+		CHECK(fs::is_empty(directory.path));
+	#endif
+	}
+	SECTION("without a directory it can write, the code just compiled")
+	{
+		const fs::path file = directory.path / "file";
+		std::ofstream(file) << "not a directory";
+		run(*compile(file, 'b'));
 	}
 }
 

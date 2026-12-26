@@ -170,7 +170,8 @@ endmacro()
 		"-DTHREADPOOL -DUNITSYNC -DNOT_USING_CREG -DNOT_USING_STREFLOP" Catch2Wasm)
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/wasm)
 	target_compile_definitions(test_${test_name} PRIVATE
-		WASM_JOB_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/wasm_api/data/synced_jobs/worker.wat")
+		WASM_JOB_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/wasm_api/data/synced_jobs/worker.wat"
+		WASM_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}")
 	if(UNIX AND NOT APPLE AND CMAKE_CXX_FLAGS MATCHES "sanitize=thread")
 		# The prebuilt Rust compiler's Rayon synchronization is uninstrumented.
 		# Also model the uninstrumented VM allocator's address reuse with a
