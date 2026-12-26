@@ -610,6 +610,15 @@ WasmNanCanonicalization NanCanonicalizationFromEnvironment()
 	return WasmNanCanonicalization::Sinks;
 }
 
+std::string NanCanonicalizationName(WasmNanCanonicalization mode)
+{
+	switch (mode) {
+		case WasmNanCanonicalization::Sinks: return recoil::wasm::NAN_SINKS_VERSION;
+		case WasmNanCanonicalization::All: return "all";
+		default: return "none";
+	}
+}
+
 #if defined(RECOIL_WASMTIME_AVAILABLE)
 wasm_engine_t* NewEngine(const WasmRuntimeConfig& config, bool canonicalizeAll, bool pooledJobs = false)
 {
@@ -1244,6 +1253,11 @@ bool WasmRuntime::CanDeserializeAot(std::string_view moduleHash,
 	return false;
 }
 
+std::string WasmNanCanonicalizationSetting()
+{
+	return NanCanonicalizationName(NanCanonicalizationFromEnvironment());
+}
+
 std::string WasmRuntime::ConfigurationIdentity() const
 {
 	return "wasmtime=" + std::string(RECOIL_WASMTIME_VERSION) +
@@ -1263,9 +1277,7 @@ std::string WasmRuntime::ConfigurationIdentity() const
 		";threads=" + std::to_string(config.allowThreads ? 1 : 0) +
 		";simd=" + std::to_string(config.allowSimd ? 1 : 0) +
 		";relaxed-simd=" + std::to_string(config.allowRelaxedSimd ? 1 : 0) +
-		";nan-canonicalization=" + std::string(
-			nanCanonicalization == WasmNanCanonicalization::Sinks ? recoil::wasm::NAN_SINKS_VERSION :
-			nanCanonicalization == WasmNanCanonicalization::All ? "all" : "none") +
+		";nan-canonicalization=" + NanCanonicalizationName(nanCanonicalization) +
 		";wasi=" + std::to_string(config.allowWasi ? 1 : 0) +
 		";aot=" + std::to_string(config.allowAotDeserialization ? 1 : 0)
 #if defined(UNIT_TEST)

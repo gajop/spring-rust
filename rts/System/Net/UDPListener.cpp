@@ -119,28 +119,18 @@ void UDPListener::Update(int loopSleepTime) {
 		::select(1, &rset, nullptr, nullptr, &to);
 	}
 
-	size_t bytesAvailable = 0;
+	const spring_time startTime = spring_gettime();
+	ip::udp::endpoint udpEndPoint;
+	size_t bytesReceived = 0;
 
-	while ((bytesAvailable = socket->available()) > 0) {
-		recvBuffer.clear();
-		recvBuffer.resize(bytesAvailable, 0);
-
-		ip::udp::endpoint udpEndPoint;
-		asio::ip::udp::socket::message_flags msgFlags = 0;
-		asio::error_code err;
-
-		const size_t bytesReceived = socket->receive_from(asio::buffer(recvBuffer), udpEndPoint, msgFlags, err);
+	while ((spring_gettime() - startTime) <= spring_msecs(MAX_RECEIVE_TIME) && ReceiveDatagram(*socket, recvBuffer, udpEndPoint, bytesReceived)) {
+		if (bytesReceived < Packet::headerSize)
+			continue;
 
 		const auto ci = connMap.find(udpEndPoint);
 
 		// known connection but expired
 		if (ci != connMap.end() && ci->second.expired())
-			continue;
-
-		if (CheckErrorCode(err))
-			break;
-
-		if (bytesReceived < Packet::headerSize)
 			continue;
 
 		Packet data(&recvBuffer[0], bytesReceived);
@@ -153,7 +143,7 @@ void UDPListener::Update(int loopSleepTime) {
 
 		// unknown connection but still have the packet, maybe a new client wants to connect from sender's address
 		if (acceptNewConnections && data.lastContinuous == -1 && data.nakType == 0)	{
-			if (!data.chunks.empty() && (*data.chunks.begin())->chunkNumber == 0) {
+			if (waiting.size() < MAX_WAITING && !data.chunks.empty() && (*data.chunks.begin())->chunkNumber == 0) {
 				std::shared_ptr<UDPConnection> incoming(new UDPConnection(socket, udpEndPoint));
 				waiting.push(incoming);
 				connMap[udpEndPoint] = incoming;
@@ -168,6 +158,9 @@ void UDPListener::Update(int loopSleepTime) {
 		const std::string& senderIP = senderAddr.to_string();
 
 		if (dropMap.find(senderIP) == dropMap.end()) {
+			if (dropMap.size() >= MAX_DROPPED_ADDRESSES)
+				continue;
+
 			LOG_L(L_DEBUG, "[UDPListener::%s] dropping packet from unknown IP: [%s]:%i", __func__, senderIP.c_str(), udpEndPoint.port());
 			dropMap[senderIP] = 0;
 		} else {

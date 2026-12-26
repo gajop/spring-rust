@@ -239,6 +239,7 @@ PacketType CBaseNetProtocol::SendAttemptConnect(
 	const std::string& passwd,
 	const std::string& version,
 	const std::string& platform,
+	const std::string& syncSettings,
 	int32_t netloss,
 	bool reconnect
 ) {
@@ -249,7 +250,8 @@ PacketType CBaseNetProtocol::SendAttemptConnect(
 		(name.size() + 1) +
 		(passwd.size() + 1) +
 		(version.size() + 1) +
-		(platform.size() + 1);
+		(platform.size() + 1) +
+		(syncSettings.size() + 1);
 	const uint32_t headerSize = sizeof(uint8_t) + sizeof(uint16_t);
 	const uint32_t packetSize = headerSize + payloadSize;
 
@@ -262,6 +264,8 @@ PacketType CBaseNetProtocol::SendAttemptConnect(
 	*packet << platform;
 	*packet << uint8_t(reconnect);
 	*packet << uint8_t(netloss);
+	// last: what an engine without it reads has not moved
+	*packet << syncSettings;
 
 	return PacketType(packet);
 }
@@ -336,13 +340,15 @@ PacketType CBaseNetProtocol::SendMapErase(uint8_t playerNum, uint32_t x, uint32_
 }
 
 
-PacketType CBaseNetProtocol::SendMapDrawPoint(uint8_t playerNum, uint32_t x, uint32_t z, const std::string& label, bool fromLua)
+PacketType CBaseNetProtocol::SendMapDrawPoint(uint8_t playerNum, uint32_t x, uint32_t z, const std::string& fullLabel, bool fromLua)
 {
 	constexpr uint8_t drawType = MAPDRAW_POINT;
 
-	const uint32_t payloadSize = sizeof(playerNum) + sizeof(drawType) + sizeof(x) + sizeof(z) + sizeof(fromLua) + (label.size() + 1);
 	const uint32_t headerSize = sizeof(uint8_t) + sizeof(uint8_t);
-	const uint32_t packetSize = headerSize + payloadSize;
+	const uint32_t fixedSize = headerSize + sizeof(playerNum) + sizeof(drawType) + sizeof(x) + sizeof(z) + sizeof(fromLua) + 1;
+	// the length of the whole message is one byte
+	const std::string label = fullLabel.substr(0, UINT8_MAX - fixedSize);
+	const uint32_t packetSize = fixedSize + label.size();
 
 	PackPacket* packet = new PackPacket(packetSize, NETMSG_MAPDRAW);
 	*packet <<

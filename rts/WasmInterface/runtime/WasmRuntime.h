@@ -97,6 +97,8 @@ enum class WasmNanCanonicalization : std::uint8_t {
 	// Diagnostic only, never for a match: NaN bits may differ between x86 and ARM.
 	None,
 };
+// This process's, as ConfigurationIdentity() names it.
+std::string WasmNanCanonicalizationSetting();
 
 struct WasmModuleIdentity {
 	std::string sha512;

@@ -6,6 +6,7 @@
 #include <asio/ip/udp.hpp>
 #include <memory>
 #include <deque>
+#include <map>
 
 #include "Connection.h"
 #include "System/Misc/SpringTime.h"
@@ -115,11 +116,26 @@ public:
 
 
 	/**
-	 * @brief strip and parse header data and add data to waitingPackets
+	 * @brief strip and parse header data and add data to waitingChunks
 	 * UDPConnection takes the ownership of the packet and will delete it
 	 * in this function.
 	 */
 	void ProcessRawPacket(Packet& packet);
+
+	/**
+	 * What one side may have on its way at once: a sender starts no more chunks before the oldest
+	 * is acknowledged, a receiver keeps none further ahead than twice that of the one it waits for.
+	 * Bounds what the other side can make this one store, whatever numbers it sends.
+	 */
+	static constexpr int MAX_CHUNKS_UNDERWAY = 8192;
+	static constexpr int MAX_CHUNKS_AHEAD = MAX_CHUNKS_UNDERWAY * 2;
+	/// Bytes that belong to no message until the connection counts as failed: a sender checks its
+	/// messages before they go out, so the first one already means a broken or hostile program.
+	static constexpr unsigned MAX_INVALID_BYTES = 256;
+
+	std::string GetFailure() const override { return failure; }
+	/// chunks made of what was sent so far
+	unsigned int GetSentChunks() const { return currentPacketChunkNum; }
 
 	int GetReconnectSecs() const { return reconnectTime; }
 
@@ -152,13 +168,17 @@ private:
 	void RequestResend(ChunkPtr ptr, bool noSort);
 	void SendPacket(Packet& pkt);
 
-	void UpdateWaitingPackets();
+	/// Counts what is wrong with the other side's packets; true for the first few, which are logged.
+	bool LogBadPacket();
+
 	void UpdateResendRequests();
 
 private:
 	spring_time lastChunkCreatedTime;
 	spring_time lastPacketSendTime;
 	spring_time lastPacketRecvTime;
+	/// When the other side last acknowledged a chunk, or had none left to acknowledge.
+	spring_time lastAckTime;
 
 	spring_time lastUnackResentTime;
 	spring_time lastNakTime;
@@ -186,8 +206,9 @@ private:
 	/// outgoing stuff (pure data without header) waiting to be sent
 	std::deque< std::shared_ptr<const RawPacket> > outgoingData;
 	/// packets we have received but not yet read
-	std::vector< std::pair<int, RawPacket> > waitingPackets;
-	spring::unordered_set<int> incomingChunkNums;
+	std::map<std::int32_t, ChunkPtr> waitingChunks;
+	/// The furthest chunk that came too far ahead to be kept: it was sent, so those before it are asked for.
+	std::int32_t lastRefusedChunk;
 
 
 	/// Newly created and not yet sent
@@ -204,7 +225,6 @@ private:
 
 	std::vector<std::uint8_t> sendBuffer;
 	std::vector<std::uint8_t> recvBuffer;
-	std::vector<std::uint8_t> waitBuffer;
 
 	std::vector<int> droppedPackets;
 
@@ -222,7 +242,8 @@ private:
 	/// Our socket
 	std::shared_ptr<asio::ip::udp::socket> mySocket;
 
-	RawPacket fragmentBuffer;
+	/// The start of a message whose rest has not arrived
+	std::vector<std::uint8_t> fragmentBuffer;
 
 	// Traffic statistics and stuff
 	#ifdef ENABLE_DEBUG_STATS
@@ -236,6 +257,10 @@ private:
 	unsigned int numTotalGetDataCalls;
 	#endif
 	unsigned int currentPacketChunkNum;
+
+	unsigned int numBadPackets;
+	unsigned int numInvalidBytes;
+	std::string failure;
 
 	/// packets that are resent
 	unsigned int resentChunks;

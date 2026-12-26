@@ -58,6 +58,9 @@ public:
 	virtual bool CheckTimeout(int seconds = 0, bool initial = false) const = 0;
 
 	virtual void ReconnectTo(CConnection& conn) = 0;
+	/// Why the other side cannot be talked to any further, whatever it still sends; empty while it can.
+	virtual std::string GetFailure() const { return {}; }
+
 	virtual bool CanReconnect() const = 0;
 	virtual bool NeedsReconnect() = 0;
 
