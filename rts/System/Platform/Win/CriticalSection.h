@@ -8,6 +8,9 @@
 #include <windows.h>
 #include <atomic>
 #include <cstdint>
+#include <algorithm>
+
+#include "System/Misc/SpringTime.h" // files that include ThreadPool.h rely on what this brings
 
 
 class CriticalSection

@@ -8,6 +8,9 @@
 #include <atomic>
 #include <condition_variable>
 #include <cstdint>
+#include <algorithm>
+
+#include "System/Misc/SpringTime.h" // files that include ThreadPool.h rely on what this brings
 
 
 // Sleeps threads until there is work, without polling. A thread takes a ticket, looks for work, and
