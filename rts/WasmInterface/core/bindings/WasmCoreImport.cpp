@@ -139,6 +139,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		return name == "set-auto-show-metal" || name == "load-cmd-colors-config" || name == "set-unit-def-icon" ||
 			name == "set-feature-fade" || name == "set-projectile-lua-draw" || name == "set-unit-no-draw" ||
 			name == "set-feature-no-draw" || name == "set-feature-always-update-matrix" ||
+			name == "set-unit-engine-draw-mask" || name == "set-feature-engine-draw-mask" ||
 			name == "preload-unit-def-model" || name == "preload-feature-def-model" ||
 			name == "upload-queued-models" || name == "set-active-command" || name == "set-draw-ground" ||
 			name == "set-draw-sky" || name == "set-draw-water" || name == "set-atmosphere" ||
