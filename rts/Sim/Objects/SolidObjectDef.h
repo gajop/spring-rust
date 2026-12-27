@@ -75,6 +75,7 @@ public:
 	mutable S3DModel* model;
 
 	CollisionVolume collisionVolume;
+	bool closedCollisionMesh = false; ///< its mesh is a closed surface, and tested as one
 	CollisionVolume selectionVolume;
 
 	SolidObjectDecalDef decalDef;
@@ -86,7 +87,6 @@ public:
 
 private:
 	std::string collisionMeshPath;
-	bool closedCollisionMesh = false; // tested as a closed surface
 	mutable std::optional<const CollisionMesh*> collisionMesh;
 };
 
