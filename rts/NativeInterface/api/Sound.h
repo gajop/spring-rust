@@ -110,11 +110,12 @@ struct StopSoundLoopResult { const Error* error; bool stopped; };
 
 // Starts `oggFile`, from the game's or the menu's archives, in place of the stream that plays: that one is silent after `fadeOut` seconds while
 // this one reaches its volume in `fadeIn`, both evenly however long a frame takes. The file that plays
-// already goes on from where it is. `repeat` begins it again at its end, without a gap. `keep` lets it
+// already goes on from where it is, if it repeats or not as asked here, else begins anew. `repeat` begins it again at its end, without a gap. `keep` lets it
 // go on when the engine reloads (SystemControl.Reload and what else starts or leaves a match), so that
 // a menu's music plays through the loading and a match's back into the menu; without it the sound ends
 // there, as it always did. The volume set with SetSoundStreamVolume then stays too. `success` is false
-// when the file does not play; what played before goes on.
+// when the file does not play; what played before goes on, unless the one sound source there is
+// (MaxSounds=1) was its own.
 struct FadeToSoundStreamQuery {
 	const char* oggFile;
 	float volume;
