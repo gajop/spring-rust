@@ -139,8 +139,9 @@ std::string CLuaMenuController::FailureMessage() const
 
 std::string CLuaMenuController::StoppedMessage() const
 {
-	// a Lua menu beside the module goes on without it
-	const std::string reason = (m_wasmEnv != nullptr && luaMenu == nullptr) ? m_wasmEnv->StoppedReason() : "";
+	// A Lua menu beside the module goes on without it, but not in front of a game: there the module alone
+	// draws and takes input.
+	const std::string reason = (m_wasmEnv != nullptr && (luaMenu == nullptr || gameBehindMenu)) ? m_wasmEnv->StoppedReason() : "";
 	if (reason.empty())
 		return "";
 	// what happened and what to do first, the technical part last
@@ -389,7 +390,7 @@ void CLuaMenuController::UpdateWasmMenu()
 		return;
 	m_wasmEnv->Update();
 	// a Lua menu goes on without it, and gets the input
-	if (luaMenu != nullptr)
+	if (luaMenu != nullptr && !gameBehindMenu)
 		m_wasmEnv->RetireStoppedNativeModule();
 	EndAfterMenuFault();
 }
