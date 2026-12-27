@@ -225,7 +225,10 @@ void CSoundSource::DropAsync()
 
 	IAudioChannel* channel = asyncPlayItem.channel;
 	asyncPlayItem = {};
-	channel->SoundSourceFinished(this);
+
+	// it may still play another sound of that channel
+	if (channel != curChannel)
+		channel->SoundSourceFinished(this);
 }
 
 void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, float3 velocity, float volume, bool relative)
@@ -321,6 +324,10 @@ void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, flo
 
 void CSoundSource::PlayAsync(IAudioChannel* channel, size_t id, float3 pos, float3 velocity, float volume, float priority, bool relative)
 {
+	// the channel of a sound this one comes before counts it no more
+	if (asyncPlayItem.channel != channel)
+		DropAsync();
+
 	asyncPlayItem.channel  = channel;
 	asyncPlayItem.id       = id;
 
@@ -478,9 +485,9 @@ bool CSoundSource::IsStreaming() const
 	return curStream && !curStream->IsFinished();
 }
 
-bool CSoundSource::PlaysStream(const std::string& file) const
+bool CSoundSource::PlaysStream(const std::string& file, bool repeat) const
 {
-	return IsStreaming() && !curStream->IsPaused() && !streamFade.ending && streamFade.fromArchive && streamFade.file == file;
+	return IsStreaming() && !curStream->IsPaused() && !streamFade.ending && streamFade.fromArchive && streamFade.file == file && curStream->Repeats() == repeat;
 }
 
 bool CSoundSource::PausesStream() const
@@ -488,10 +495,9 @@ bool CSoundSource::PausesStream() const
 	return curStream && curStream->IsPaused();
 }
 
-void CSoundSource::SetStream(float volume, bool repeat, bool keep)
+void CSoundSource::SetStream(float volume, bool keep)
 {
 	curVolume = volume;
-	curStream->SetRepeat(repeat);
 	streamFade.keep = keep;
 	UpdateVolume();
 }
@@ -554,9 +560,16 @@ void CSoundSource::StreamPause()
 	if (!curStream)
 		return;
 
-	if (curStream->TogglePause())
+	if (curStream->TogglePause()) {
 		alSourcePause(id);
-	else
+		return;
+	}
+
+	// one that had played all it had goes on, or ends, with the stream's next update
+	ALint state = AL_STOPPED;
+	alGetSourcei(id, AL_SOURCE_STATE, &state);
+
+	if (state == AL_PAUSED)
 		alSourcePlay(id);
 }
 

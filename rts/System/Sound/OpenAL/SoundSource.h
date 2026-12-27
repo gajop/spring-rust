@@ -68,14 +68,14 @@ public:
 	void PlayStream(IAudioChannel* channel, const std::string& file, float volume, const StreamStart& start = {});
 	/// silent and over after this many seconds
 	void FadeOutStream(float seconds);
-	/// `file`, out of an archive, plays here as a stream and is not on its way out
-	bool PlaysStream(const std::string& file) const;
+	/// `file`, out of an archive, plays here as a stream, repeating or not, and is not on its way out
+	bool PlaysStream(const std::string& file, bool repeat) const;
 	/// false once the file has ended, or if it did not start
 	bool IsStreaming() const;
 	bool HasStream() const { return (curStream != nullptr); }
 	bool KeepsStream() const { return HasStream() && streamFade.keep; }
 	bool PausesStream() const;
-	void SetStream(float volume, bool repeat, bool keep);
+	void SetStream(float volume, bool keep);
 	void StreamStop();
 	void StreamPause();
 	float GetStreamTime();

@@ -242,17 +242,26 @@ bool AudioChannel::StreamFadeTo(const std::string& filepath, float volume, float
 	if (!enabled)
 		return false;
 
-	if (curStreamSrc != nullptr && curStreamSrc->PlaysStream(filepath)) {
-		curStreamSrc->SetStream(volume, repeat, keep);
+	if (curStreamSrc != nullptr && curStreamSrc->PlaysStream(filepath, repeat)) {
+		curStreamSrc->SetStream(volume, keep);
 		return true;
 	}
 
 	CSoundSource* oldSrc = curStreamSrc;
 	CSoundSource* newSrc = sound->GetNextBestSource(); // may return 0 if no sources available
 
-	// one that streams is all there is: what plays there must not end for a file that may not play
-	if (newSrc == nullptr || newSrc->HasStream())
+	// streams on every source there is: one of this channel's makes room, on its way out if any is
+	if (newSrc != nullptr && newSrc->HasStream()) {
+		const auto fading = std::find_if(curSources.begin(), curSources.end(), [&](const CSoundSource* src) {
+			return src->HasStream() && src != oldSrc;
+		});
+		newSrc = (fading != curSources.end()) ? *fading : oldSrc;
+	}
+
+	if (newSrc == nullptr)
 		return false;
+	if (newSrc == oldSrc)
+		oldSrc = nullptr;
 
 	// the end of either must not start the queue's next stream meanwhile (SoundSourceFinished)
 	curStreamSrc = nullptr;

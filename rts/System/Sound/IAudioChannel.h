@@ -76,7 +76,9 @@ public:
 	 * @brief Start a file in place of the stream that plays, the two crossing over
 	 *
 	 * The sound thread moves the fades and repeats the file, however long a frame takes.
-	 * The file that plays already goes on from where it is. It has to be in an archive.
+	 * The file that plays already goes on from where it is, unless it repeats and shall not or the
+	 * other way round. It has to be in an archive. Without a second sound source for it, it takes
+	 * the one of the stream that plays, which ends at once.
 	 *
 	 * @param fadeOut seconds until the stream that plays is silent
 	 * @param fadeIn seconds until this one reaches its volume

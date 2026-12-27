@@ -39,7 +39,7 @@ public:
 	float GetTotalTime() const { return totalTime; }
 
 	bool TogglePause();
-	void SetRepeat(bool state);
+	bool Repeats() const { return repeat; }
 	bool IsPaused() const { return paused; }
 	bool Valid() const { return source != 0; }
 	/// the source has played all there was (Update lets go of it then), or never began
@@ -54,11 +54,11 @@ private:
 	void ReleaseBuffers();
 
 	/**
-	 * @brief Decode next part of the stream and queue it for playing
-	 * @return whether it is the end of the stream
-	 *   (check for IsPlaying() whether the complete stream was played)
+	 * @brief Take buffers that have been played from the front of the queue, and queue each again
+	 *   with the next part of the stream while there is more
+	 * @return how many it queued again
 	 */
-	bool UpdateBuffers();
+	int RefillBuffers(int played);
 
 	static constexpr unsigned int NUM_BUFFERS = 2;
 

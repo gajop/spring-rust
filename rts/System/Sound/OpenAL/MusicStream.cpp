@@ -177,13 +177,6 @@ float MusicStream::GetPlayTime() const
 	return repeat ? std::fmod(played, totalTime) : std::min(played, totalTime);
 }
 
-void MusicStream::SetRepeat(bool state)
-{
-	// this time round, not all of them
-	msecsPlayed = spring_time::fromMilliSecs(GetPlayTime() * 1000.0f);
-	repeat = state;
-}
-
 // returns true if we're still playing
 bool MusicStream::IsPlaying()
 {
@@ -202,29 +195,27 @@ bool MusicStream::TogglePause()
 }
 
 
-// pop the processed buffers from the queue,
+// pop the played buffers from the queue,
 // refill them, and push them back in line
-bool MusicStream::UpdateBuffers()
+int MusicStream::RefillBuffers(int played)
 {
-	int buffersProcessed = 0;
-	bool active = true;
+	int refilled = 0;
 
-	alGetSourcei(source, AL_BUFFERS_PROCESSED, &buffersProcessed);
-
-	while (buffersProcessed-- > 0) {
+	while (played-- > 0) {
 		ALuint buffer;
 
 		alSourceUnqueueBuffers(source, 1, &buffer);
-		CheckError("[MusicStream::UpdateBuffers][1]");
+		CheckError("[MusicStream::RefillBuffers][1]");
 
 		// false if we've reached end of stream
-		if ((active = DecodeStream(buffer))) {
+		if (DecodeStream(buffer)) {
 			alSourceQueueBuffers(source, 1, &buffer);
-			CheckError("[MusicStream::UpdateBuffers][2]");
+			CheckError("[MusicStream::RefillBuffers][2]");
+			refilled += 1;
 		}
 	}
 
-	return (active && CheckError("[MusicStream::UpdateBuffers][3]"));
+	return refilled;
 }
 
 
@@ -236,17 +227,24 @@ void MusicStream::Update()
 	const spring_time tick = spring_gettime();
 
 	if (!paused) {
+		ALint buffersPlayed = 0;
+		alGetSourcei(source, AL_BUFFERS_PROCESSED, &buffersPlayed);
+		int buffersRefilled = RefillBuffers(buffersPlayed);
+
 		// releasing buffers is only allowed once the source has actually
 		// stopped playing, since it might still be reading from the last
 		// decoded chunk
-		UpdateBuffers();
 		if (!IsPlaying()) {
 			ALint buffersQueued = 0;
 			alGetSourcei(source, AL_BUFFERS_QUEUED, &buffersQueued);
 
+			// it may have stopped only now: all but what was refilled has been played too, and
+			// would be heard twice
+			buffersRefilled += RefillBuffers(buffersQueued - buffersRefilled);
+
 			// nothing left is the end; else this thread was held up for longer than was queued,
 			// and what was silent has not been played
-			if (buffersQueued == 0) {
+			if (buffersRefilled == 0) {
 				ReleaseBuffers();
 			} else {
 				alSourcePlay(source);
