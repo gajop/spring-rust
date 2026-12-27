@@ -1697,7 +1697,7 @@
       ]
     }
   ],
-  "callout_count": 1255,
+  "callout_count": 1256,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -4326,6 +4326,12 @@
       "function": "SetUnitGroup",
       "module": "selection",
       "signature": "i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "FadeToSoundStream",
+      "module": "sound",
+      "signature": "f32,f32,f32,i32,i32,i32->i64"
     },
     {
       "class": "dynamic-output-caller-owned",
@@ -9232,5 +9238,5 @@
   ],
   "canonical_callin_count": 93,
   "environment": "ui",
-  "surface_count": 1398
+  "surface_count": 1399
 }

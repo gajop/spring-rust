@@ -14715,6 +14715,48 @@ pub(crate) mod sound {
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
     use super::{Inputs, read_string, read_slice, check_error};
+    pub(crate) fn fade_to_sound_stream(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        ogg_file: &str,
+        volume: f32,
+        fade_out: f32,
+        fade_in: f32,
+        repeat: bool,
+        keep: bool,
+    ) -> Result<bool> {
+        let storage_ogg_file = std::ffi::CString::new(ogg_file)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_ogg_file = storage_ogg_file.as_ptr() as _;
+        let native_volume = (volume) as _;
+        let native_fade_out = (fade_out) as _;
+        let native_fade_in = (fade_in) as _;
+        let native_repeat = (repeat) as _;
+        let native_keep = (keep) as _;
+        let query = sys::FadeToSoundStreamQuery {
+            oggFile: native_ogg_file,
+            volume: native_volume,
+            fadeOut: native_fade_out,
+            fadeIn: native_fade_in,
+            repeat: native_repeat,
+            keep: native_keep,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .FadeToSoundStream
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::FadeToSoundStreamResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn get_sound_devices(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::SoundApi>,

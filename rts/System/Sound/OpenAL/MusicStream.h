@@ -29,16 +29,21 @@ public:
 	MusicStream(MusicStream&& rhs) = delete;
 	MusicStream& operator=(MusicStream&& rhs) = delete;
 
-	void Play(const std::string& path, float volume, ALuint src);
+	/// @param vfsModes where the file may come from
+	/// @param repeat begin again at the end, without a gap
+	void Play(const std::string& path, const char* vfsModes, ALuint src, bool repeat);
 	void Stop();
 	void Update();
 
-	float GetPlayTime() const { return (msecsPlayed.toSecsf()); }
+	float GetPlayTime() const;
 	float GetTotalTime() const { return totalTime; }
 
 	bool TogglePause();
+	bool Repeats() const { return repeat; }
+	bool IsPaused() const { return paused; }
 	bool Valid() const { return source != 0; }
-	bool IsFinished() { return !Valid() || (GetPlayTime() >= GetTotalTime()); }
+	/// the source has played all there was (Update lets go of it then), or never began
+	bool IsFinished() const { return !Valid(); }
 
 private:
 	bool IsPlaying();
@@ -49,11 +54,11 @@ private:
 	void ReleaseBuffers();
 
 	/**
-	 * @brief Decode next part of the stream and queue it for playing
-	 * @return whether it is the end of the stream
-	 *   (check for IsPlaying() whether the complete stream was played)
+	 * @brief Take buffers that have been played from the front of the queue, and queue each again
+	 *   with the next part of the stream while there is more
+	 * @return how many it queued again
 	 */
-	bool UpdateBuffers();
+	int RefillBuffers(int played);
 
 	static constexpr unsigned int NUM_BUFFERS = 2;
 
@@ -65,6 +70,7 @@ private:
 
 	bool stopped;
 	bool paused;
+	bool repeat = false;
 
 	spring_time msecsPlayed;
 	spring_time lastTick;

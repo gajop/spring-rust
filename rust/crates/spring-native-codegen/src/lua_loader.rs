@@ -269,6 +269,12 @@ impl LuaLoaderMatrix {
             result.insert(Environment::Menu);
         }
 
+        // A stream may outlast the menu, the loading or the match that started it, so all of them can
+        // start one. Lua's PlaySoundStream, which menu and intro have, cannot do that.
+        if module == "sound" && function == "FadeToSoundStream" {
+            result.extend([Environment::Menu, Environment::Intro]);
+        }
+
         // What a sound call answers depends on this player's sound device, settings and camera, and
         // the unsynced generator draws other numbers on each client: no simulation code may ask.
         if matches!(module, "sound" | "unsynced_random") {

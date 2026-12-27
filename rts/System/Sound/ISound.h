@@ -30,6 +30,12 @@ public:
 	virtual ~ISound() {}
 	virtual void Init() {}
 	virtual void Kill() {}
+	/**
+	 * Ends what belongs to the game being left and forgets its sounds, as Kill and Init do, but
+	 * leaves the device open and the music playing.
+	 * @return false if no stream is to be kept (IAudioChannel::StreamFadeTo); nothing is done then
+	 */
+	virtual bool KeepStream() { return false; }
 
 	virtual bool HasSoundItem(const std::string& name) const = 0;
 	virtual bool PreloadSoundItem(const std::string& name) = 0;

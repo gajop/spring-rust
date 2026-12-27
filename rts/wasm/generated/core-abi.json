@@ -20144,6 +20144,31 @@
     },
     {
       "module": "sound",
+      "function": "FadeToSoundStream",
+      "import_module": "spring:sound",
+      "import_name": "fade-to-sound-stream",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "f32",
+        "f32",
+        "f32",
+        "i32",
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "f32,f32,f32,i32,i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
       "function": "GetSoundDevices",
       "import_module": "spring:sound",
       "import_name": "get-sound-devices",
@@ -33245,7 +33270,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1262,
+  "automatic_count": 1263,
   "manual_count": 214,
   "unsupported_count": 17
 }

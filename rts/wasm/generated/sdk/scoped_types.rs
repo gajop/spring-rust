@@ -10973,6 +10973,19 @@ pub mod selection {
 pub mod sound {
     use alloc::string::String;
     use alloc::vec::Vec;
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct FadeToSoundStreamQuery {
+        pub ogg_file: String,
+        pub volume: f32,
+        pub fade_out: f32,
+        pub fade_in: f32,
+        pub repeat: bool,
+        pub keep: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct FadeToSoundStreamResult {
+        pub success: bool,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetSoundDevicesQuery {
         pub unused: u8,

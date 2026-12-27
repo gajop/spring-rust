@@ -17,6 +17,15 @@ class IAudioChannel;
 class SoundItem;
 class MusicStream;
 
+/// how IAudioChannel::StreamFadeTo starts a stream; by default as StreamPlay does
+struct StreamStart {
+	float fadeIn = 0.0f;
+	bool repeat = false;
+	bool keep = false;
+	/// not from anywhere on the disk
+	bool archivesOnly = false;
+};
+
 /**
  * @brief One soundsource which can play some sounds
  *
@@ -36,6 +45,8 @@ public:
 
 	void Update();
 	void Delete();
+	/// stops, forgets what it was to play and lets go of its sound's buffer and effects
+	void Reset();
 
 	void UpdateVolume();
 	bool IsValid() const { return (id != 0); };
@@ -54,7 +65,17 @@ public:
 	bool SetLoop(int loop, const float3& pos, const float3& velocity, float volume);
 	bool StopLoop(int loop, float fadeOut);
 
-	void PlayStream(IAudioChannel* channel, const std::string& file, float volume);
+	void PlayStream(IAudioChannel* channel, const std::string& file, float volume, const StreamStart& start = {});
+	/// silent and over after this many seconds
+	void FadeOutStream(float seconds);
+	/// `file`, out of an archive, plays here as a stream, repeating or not, and is not on its way out
+	bool PlaysStream(const std::string& file, bool repeat) const;
+	/// false once the file has ended, or if it did not start
+	bool IsStreaming() const;
+	bool HasStream() const { return (curStream != nullptr); }
+	bool KeepsStream() const { return HasStream() && streamFade.keep; }
+	bool PausesStream() const;
+	void SetStream(float volume, bool keep);
 	void StreamStop();
 	void StreamPause();
 	float GetStreamTime();
@@ -84,6 +105,24 @@ private:
 		float3 velocity;
 	};
 
+	struct StreamFade {
+		std::string file;
+
+		float level = 1.0f; ///< 0 silent, 1 its volume
+		float fade = 0.0f; ///< seconds from one to the other
+		spring_time lastUpdate;
+
+		bool ending = false;
+		bool keep = false;
+		bool fromArchive = false;
+
+		/// two streams that cross over stay as loud together as each alone
+		float Gain() const;
+	};
+
+	void UpdateStreamFade();
+	/// forgets the sound it was to play next
+	void DropAsync();
 	void UpdateLoop();
 	void EndLoop(Loop& l, float fadeOut);
 
@@ -131,6 +170,7 @@ private:
 
 	IAudioChannel* curChannel = nullptr;
 	std::unique_ptr <MusicStream> curStream;
+	StreamFade streamFade;
 
 	float curVolume = 1.0f;
 	spring_time loopStop {1e9};

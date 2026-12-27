@@ -8752,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1252,
+      "callout_count": 1253,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -11381,6 +11381,12 @@
           "function": "SetUnitGroup",
           "module": "selection",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "FadeToSoundStream",
+          "module": "sound",
+          "signature": "f32,f32,f32,i32,i32,i32->i64"
         },
         {
           "class": "dynamic-output-caller-owned",
@@ -16269,7 +16275,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1404
+      "surface_count": 1405
     },
     {
       "alias_callin_count": 53,
@@ -25009,7 +25015,7 @@
           ]
         }
       ],
-      "callout_count": 1252,
+      "callout_count": 1253,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -27638,6 +27644,12 @@
           "function": "SetUnitGroup",
           "module": "selection",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "FadeToSoundStream",
+          "module": "sound",
+          "signature": "f32,f32,f32,i32,i32,i32->i64"
         },
         {
           "class": "dynamic-output-caller-owned",
@@ -32526,7 +32538,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1404
+      "surface_count": 1405
     },
     {
       "alias_callin_count": 50,
@@ -34227,7 +34239,7 @@
           ]
         }
       ],
-      "callout_count": 1255,
+      "callout_count": 1256,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -36856,6 +36868,12 @@
           "function": "SetUnitGroup",
           "module": "selection",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "FadeToSoundStream",
+          "module": "sound",
+          "signature": "f32,f32,f32,i32,i32,i32->i64"
         },
         {
           "class": "dynamic-output-caller-owned",
@@ -41762,7 +41780,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1398
+      "surface_count": 1399
     },
     {
       "alias_callin_count": 24,
@@ -42330,7 +42348,7 @@
           "results": []
         }
       ],
-      "callout_count": 609,
+      "callout_count": 610,
       "callouts": [
         {
           "class": "fixed",
@@ -42691,6 +42709,12 @@
           "function": "SetTeamColor",
           "module": "display",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "FadeToSoundStream",
+          "module": "sound",
+          "signature": "f32,f32,f32,i32,i32,i32->i64"
         },
         {
           "class": "fixed",
@@ -45989,7 +46013,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 659
+      "surface_count": 660
     },
     {
       "alias_callin_count": 19,
@@ -46265,7 +46289,7 @@
           "results": []
         }
       ],
-      "callout_count": 438,
+      "callout_count": 439,
       "callouts": [
         {
           "class": "fixed",
@@ -46734,6 +46758,12 @@
           "function": "SetTeamColor",
           "module": "display",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "FadeToSoundStream",
+          "module": "sound",
+          "signature": "f32,f32,f32,i32,i32,i32->i64"
         },
         {
           "class": "fixed",
@@ -48898,12 +48928,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 463
+      "surface_count": 464
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1493,
+  "unique_executable_callouts": 1494,
   "version": 2
 }

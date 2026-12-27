@@ -4,12 +4,14 @@
 
 #include <algorithm>
 #include <climits>
+#include <cmath>
 #include <alc.h>
 
 #include "ALShared.h"
 #include "EFX.h"
 #include "System/Sound/IAudioChannel.h"
 #include "MusicStream.h"
+#include "System/FileSystem/VFSModes.h"
 #include "System/Sound/SoundLog.h"
 #include "SoundBuffer.h"
 #include "SoundItem.h"
@@ -37,6 +39,7 @@ void CSoundSource::swap(CSoundSource& r)
 	std::swap(id, r.id);
 	std::swap(curChannel, r.curChannel);
 	std::swap(curStream, r.curStream);
+	std::swap(streamFade, r.streamFade);
 	std::swap(curVolume, r.curVolume);
 	std::swap(loopStop, r.loopStop);
 	std::swap(in3D, r.in3D);
@@ -111,6 +114,7 @@ void CSoundSource::Update()
 			Stop();
 		} else {
 			curStream->Update();
+			UpdateStreamFade();
 			CheckError("CSoundSource::Update");
 		}
 	}
@@ -123,14 +127,22 @@ void CSoundSource::Update()
 	}
 }
 
-void CSoundSource::Delete()
+void CSoundSource::Reset()
 {
 	if (efxEnabled) {
 		alSource3i(id, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL);
 		alSourcei(id, AL_DIRECT_FILTER, AL_FILTER_NULL);
+		efxEnabled = false;
 	}
 
 	Stop();
+	alSourcei(id, AL_BUFFER, AL_NONE);
+	asyncPlayItem = {};
+}
+
+void CSoundSource::Delete()
+{
+	Reset();
 	alDeleteSources(1, &id);
 	CheckError("CSoundSource::Delete");
 }
@@ -196,6 +208,7 @@ void CSoundSource::Stop()
 	}
 
 	curStream.reset();
+	streamFade = {};
 
 	if (curChannel != nullptr) {
 		IAudioChannel* oldChannel = curChannel;
@@ -203,6 +216,19 @@ void CSoundSource::Stop()
 		oldChannel->SoundSourceFinished(this);
 	}
 	CheckError("CSoundSource::Stop");
+}
+
+void CSoundSource::DropAsync()
+{
+	if (asyncPlayItem.id == 0)
+		return;
+
+	IAudioChannel* channel = asyncPlayItem.channel;
+	asyncPlayItem = {};
+
+	// it may still play another sound of that channel
+	if (channel != curChannel)
+		channel->SoundSourceFinished(this);
 }
 
 void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, float3 velocity, float volume, bool relative)
@@ -298,6 +324,10 @@ void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, flo
 
 void CSoundSource::PlayAsync(IAudioChannel* channel, size_t id, float3 pos, float3 velocity, float volume, float priority, bool relative)
 {
+	// the channel of a sound this one comes before counts it no more
+	if (asyncPlayItem.channel != channel)
+		DropAsync();
+
 	asyncPlayItem.channel  = channel;
 	asyncPlayItem.id       = id;
 
@@ -410,10 +440,73 @@ void CSoundSource::UpdateLoop()
 }
 
 
-void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, float volume)
+float CSoundSource::StreamFade::Gain() const
+{
+	return std::sin(level * math::HALFPI);
+}
+
+void CSoundSource::UpdateStreamFade()
+{
+	const spring_time now = spring_gettime();
+	const float seconds = (now - streamFade.lastUpdate).toSecsf();
+	streamFade.lastUpdate = now;
+
+	if (curStream->IsPaused() || (!streamFade.ending && streamFade.level >= 1.0f))
+		return;
+
+	const float step = (streamFade.fade > 0.0f) ? (seconds / streamFade.fade) : 1.0f;
+	streamFade.level = std::clamp(streamFade.level + (streamFade.ending ? -step : step), 0.0f, 1.0f);
+
+	if (streamFade.ending && streamFade.level <= 0.0f)
+		Stop();
+	else
+		UpdateVolume();
+}
+
+void CSoundSource::FadeOutStream(float seconds)
+{
+	if (!curStream)
+		return;
+
+	// nobody hears a paused one, and it would never end
+	if (seconds <= 0.0f || curStream->IsPaused()) {
+		Stop();
+		return;
+	}
+
+	streamFade.fade = seconds;
+	streamFade.ending = true;
+	// begins now, as the stream that takes over does: opening that one took a while
+	streamFade.lastUpdate = spring_gettime();
+}
+
+bool CSoundSource::IsStreaming() const
+{
+	return curStream && !curStream->IsFinished();
+}
+
+bool CSoundSource::PlaysStream(const std::string& file, bool repeat) const
+{
+	return IsStreaming() && !curStream->IsPaused() && !streamFade.ending && streamFade.fromArchive && streamFade.file == file && curStream->Repeats() == repeat;
+}
+
+bool CSoundSource::PausesStream() const
+{
+	return curStream && curStream->IsPaused();
+}
+
+void CSoundSource::SetStream(float volume, bool keep)
+{
+	curVolume = volume;
+	streamFade.keep = keep;
+	UpdateVolume();
+}
+
+void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, float volume, const StreamStart& start)
 {
 	// stop any current playback
 	Stop();
+	DropAsync();
 
 	if (!curStream)
 		curStream = std::make_unique <MusicStream> ();
@@ -423,6 +516,12 @@ void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, f
 	curVolume = volume;
 	in3D = false;
 
+	streamFade.file = file;
+	streamFade.level = (start.fadeIn > 0.0f) ? 0.0f : 1.0f;
+	streamFade.fade = start.fadeIn;
+	streamFade.keep = start.keep;
+	streamFade.fromArchive = start.archivesOnly;
+
 	if (efxEnabled) {
 		alSource3i(id, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL);
 		alSourcei(id, AL_DIRECT_FILTER, AL_FILTER_NULL);
@@ -430,7 +529,7 @@ void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, f
 	}
 
 	alSource3f(id, AL_POSITION,       0.0f, 0.0f, 0.0f);
-	alSourcef(id, AL_GAIN,            volume * channel->volume);
+	alSourcef(id, AL_GAIN,            volume * channel->volume * streamFade.Gain());
 	alSourcef(id, AL_PITCH,           globalPitch);
 	alSource3f(id, AL_VELOCITY,       0.0f,  0.0f,  0.0f);
 	alSource3f(id, AL_DIRECTION,      0.0f,  0.0f,  0.0f);
@@ -441,8 +540,10 @@ void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, f
 
 	// COggStreams only appends buffers, giving errors when a buffer of another format is still assigned
 	alSourcei(id, AL_BUFFER, AL_NONE);
-	curStream->Play(file, volume, id);
+	curStream->Play(file, start.archivesOnly ? SPRING_VFS_ZIP : SPRING_VFS_RAW_FIRST, id, start.repeat);
 	curStream->Update();
+	// opening the file took a while
+	streamFade.lastUpdate = spring_gettime();
 	CheckError("CSoundSource::Update");
 }
 
@@ -459,9 +560,16 @@ void CSoundSource::StreamPause()
 	if (!curStream)
 		return;
 
-	if (curStream->TogglePause())
+	if (curStream->TogglePause()) {
 		alSourcePause(id);
-	else
+		return;
+	}
+
+	// one that had played all it had goes on, or ends, with the stream's next update
+	ALint state = AL_STOPPED;
+	alGetSourcei(id, AL_SOURCE_STATE, &state);
+
+	if (state == AL_PAUSED)
 		alSourcePlay(id);
 }
 
@@ -487,7 +595,7 @@ void CSoundSource::UpdateVolume()
 		return;
 
 	if (curStream) {
-		alSourcef(id, AL_GAIN, curVolume * curChannel->volume);
+		alSourcef(id, AL_GAIN, curVolume * curChannel->volume * streamFade.Gain());
 		return;
 	}
 	if (curPlayingItem.id != 0) {

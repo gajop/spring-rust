@@ -48,6 +48,14 @@ public:
 	 */
 	void StreamStop() override;
 	void StreamClearQueue() override;
+	bool StreamFadeTo(const std::string& path, float volume, float fadeOut, float fadeIn, bool repeat, bool keep) override;
+	bool StreamKept() override;
+
+	/// end the streams on their way out, or those of them that are paused, which would never end
+	void StopFadingStreams(bool pausedOnly);
+
+	/// as new, but for the streams it plays (ISound::KeepStream)
+	void ForgetSamples();
 	void StreamPause() override;
 	float StreamGetTime() override;
 	float StreamGetPlayTime() override;

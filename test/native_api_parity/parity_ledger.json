@@ -10564,6 +10564,27 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "sound.FadeToSoundStream": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua's PlaySoundStream neither fades nor repeats, and what it plays ends when the engine reloads.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "sound.StopSoundLoop": {
       "level": "exempt",
       "reason": "No Lua equivalent: acts on a loop number, which only PlaySoundLoop gives.",
@@ -31581,6 +31602,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 67
+    "exempt": 68
   }
 }

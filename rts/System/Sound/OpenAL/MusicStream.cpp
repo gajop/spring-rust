@@ -6,6 +6,8 @@
 #include "ALShared.h"
 #include "VorbisShared.h"
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <string_view>
 #include <variant>
@@ -29,14 +31,16 @@ MusicStream::~MusicStream()
 }
 
 // open a music stream from a given file and start playing it
-void MusicStream::Play(const std::string& path, float volume, ALuint src)
+void MusicStream::Play(const std::string& path, const char* vfsModes, ALuint src, bool repeat)
 {
 	// we're already playing another stream
 	if (!stopped)
 		return;
 
+	this->repeat = repeat;
+
 	fileBuffer.Close();
-	fileBuffer.Open(path);
+	fileBuffer.Open(path, vfsModes);
 
 	if (!fileBuffer.FileExists()) {
 		LOG_L(L_ERROR, "[MusicStream::Play] File doesn't exist: %s", path.c_str());
@@ -163,6 +167,16 @@ bool MusicStream::StartPlaying()
 }
 
 
+float MusicStream::GetPlayTime() const
+{
+	const float played = msecsPlayed.toSecsf();
+
+	if (totalTime <= 0.0f)
+		return played;
+
+	return repeat ? std::fmod(played, totalTime) : std::min(played, totalTime);
+}
+
 // returns true if we're still playing
 bool MusicStream::IsPlaying()
 {
@@ -181,29 +195,27 @@ bool MusicStream::TogglePause()
 }
 
 
-// pop the processed buffers from the queue,
+// pop the played buffers from the queue,
 // refill them, and push them back in line
-bool MusicStream::UpdateBuffers()
+int MusicStream::RefillBuffers(int played)
 {
-	int buffersProcessed = 0;
-	bool active = true;
+	int refilled = 0;
 
-	alGetSourcei(source, AL_BUFFERS_PROCESSED, &buffersProcessed);
-
-	while (buffersProcessed-- > 0) {
+	while (played-- > 0) {
 		ALuint buffer;
 
 		alSourceUnqueueBuffers(source, 1, &buffer);
-		CheckError("[MusicStream::UpdateBuffers][1]");
+		CheckError("[MusicStream::RefillBuffers][1]");
 
 		// false if we've reached end of stream
-		if ((active = DecodeStream(buffer))) {
+		if (DecodeStream(buffer)) {
 			alSourceQueueBuffers(source, 1, &buffer);
-			CheckError("[MusicStream::UpdateBuffers][2]");
+			CheckError("[MusicStream::RefillBuffers][2]");
+			refilled += 1;
 		}
 	}
 
-	return (active && CheckError("[MusicStream::UpdateBuffers][3]"));
+	return refilled;
 }
 
 
@@ -215,12 +227,30 @@ void MusicStream::Update()
 	const spring_time tick = spring_gettime();
 
 	if (!paused) {
+		ALint buffersPlayed = 0;
+		alGetSourcei(source, AL_BUFFERS_PROCESSED, &buffersPlayed);
+		int buffersRefilled = RefillBuffers(buffersPlayed);
+
 		// releasing buffers is only allowed once the source has actually
 		// stopped playing, since it might still be reading from the last
 		// decoded chunk
-		UpdateBuffers();
-		if (!IsPlaying())
-			ReleaseBuffers();
+		if (!IsPlaying()) {
+			ALint buffersQueued = 0;
+			alGetSourcei(source, AL_BUFFERS_QUEUED, &buffersQueued);
+
+			// it may have stopped only now: all but what was refilled has been played too, and
+			// would be heard twice
+			buffersRefilled += RefillBuffers(buffersQueued - buffersRefilled);
+
+			// nothing left is the end; else this thread was held up for longer than was queued,
+			// and what was silent has not been played
+			if (buffersRefilled == 0) {
+				ReleaseBuffers();
+			} else {
+				alSourcePlay(source);
+				lastTick = tick;
+			}
+		}
 
 		msecsPlayed += (tick - lastTick);
 	}
@@ -237,6 +267,8 @@ bool MusicStream::DecodeStream(ALuint buffer)
 	int size = 0;
 	int section = 0;
 	int result = 0;
+	// a file without a single sample would begin again for ever
+	bool rewound = false;
 
 	while (size < static_cast<int>(pcmDecodeBuffer.size())) {
 		result = std::visit([&](auto&& d) {
@@ -245,11 +277,17 @@ bool MusicStream::DecodeStream(ALuint buffer)
 
 		if (result > 0) {
 			size += result;
+			rewound = false;
 			continue;
 		}
 
 		if (result < 0) {
 			LOG_L(L_WARNING, "Error reading Ogg stream (%s)", ErrorString(result).c_str());
+			continue;
+		}
+
+		if (repeat && !rewound && std::visit([](auto&& d) { return d.Rewind(); }, decoder)) {
+			rewound = true;
 			continue;
 		}
 

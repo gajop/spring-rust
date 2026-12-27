@@ -1809,6 +1809,69 @@ wasm_trap_t* CoreBorrowed_selection_select_unit_array(void* environment, wasmtim
     return nullptr;
 }
 
+wasm_trap_t* CoreBorrowed_sound_fade_to_sound_stream(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->soundApi == nullptr ||
+        state->native->soundApi->FadeToSoundStream == nullptr)
+        return Trap("FadeToSoundStream borrowed Core binding is unavailable");
+    if (slots == nullptr || slotCount != 6u)
+        return Trap("FadeToSoundStream borrowed Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("FadeToSoundStream");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 7u, budgetError);
+    if (!guard.Ok()) return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[5].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 8u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    FadeToSoundStreamQuery query{};
+    std::uint32_t oggFilePointer = 0;
+    std::uint32_t oggFileCount = 0;
+    if (!reader.U32(oggFilePointer) || !reader.U32(oggFileCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    if (oggFileCount == std::numeric_limits<std::uint32_t>::max()) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::span<const std::uint8_t> oggFileBytes;
+    if (!state->memory.View(oggFilePointer, static_cast<std::size_t>(oggFileCount) + 1u, oggFileBytes)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    if (oggFileBytes[oggFileCount] != 0) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    query.oggFile = reinterpret_cast<const char*>(oggFileBytes.data());
+    query.volume = slots[0].f32;
+    query.fadeOut = slots[1].f32;
+    query.fadeIn = slots[2].f32;
+    query.repeat = slots[3].i32 != 0;
+    query.keep = slots[4].i32 != 0;
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    FadeToSoundStreamResult result{};
+    state->native->soundApi->FadeToSoundStream(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreBorrowed_sound_load_sound_def(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -16031,6 +16094,13 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_F32, WASM_F32, WASM_F32, WASM_I32, WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGeneratedBorrowed(linker, "spring:sound", "fade-to-sound-stream",
+                MakeFuncType(params, 6, results, 1), CoreBorrowed_sound_fade_to_sound_stream, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGeneratedBorrowed(linker, "spring:sound", "load-sound-def",
@@ -17168,6 +17238,6 @@ bool RegisterGeneratedBorrowedImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(233u >= 0u, "generated borrowed Core callback count");
+static_assert(234u >= 0u, "generated borrowed Core callback count");
 
 } // namespace recoil::wasm::core::generated

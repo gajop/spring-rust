@@ -73,6 +73,11 @@ bool OggDecoder::LoadData(const uint8_t* mem, size_t len)
 	return true;
 }
 
+bool OggDecoder::Rewind()
+{
+	return ov_pcm_seek(&ovFile, 0) == 0;
+}
+
 int OggDecoder::GetChannels() const
 {
 	return vorbisInfo->channels;

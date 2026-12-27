@@ -3,6 +3,7 @@
 #include "Sound.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <cmath>
 #include <alext.h>
@@ -24,6 +25,7 @@
 
 #include "System/Sound/ISoundChannels.h"
 #include "System/Sound/SoundLog.h"
+#include "AudioChannel.h"
 #include "SoundSource.h"
 #include "SoundBuffer.h"
 #include "SoundItem.h"
@@ -72,6 +74,83 @@ CSound::~CSound()
 }
 
 
+/// how long what plays takes to end before the device closes or the game is left
+static constexpr int FADE_MS = 400;
+
+static void SetSampleVolumes()
+{
+	Channels::General->SetVolume(configHandler->GetInt("snd_volgeneral") * 0.01f);
+	Channels::UnitReply->SetVolume(configHandler->GetInt("snd_volunitreply") * 0.01f);
+	Channels::Battle->SetVolume(configHandler->GetInt("snd_volbattle") * 0.01f);
+	Channels::UserInterface->SetVolume(configHandler->GetInt("snd_volui") * 0.01f);
+}
+
+void CSound::ForgetSounds()
+{
+	SoundBuffer::Initialise();
+
+	soundMap.clear();
+	soundMap.reserve(256);
+	preloadSet.clear();
+	preloadSet.reserve(16);
+	failureSet.clear();
+
+	defaultItemNameMap.clear();
+	soundItemDefsMap.clear();
+
+	// sources are cleared and reserved by GenSources
+	soundItems.clear();
+	soundItems.reserve(1024);
+	soundItems.emplace_back();
+}
+
+bool CSound::KeepStream()
+{
+	if (soundThreadQuit || !canLoadDefs || !Channels::BGMusic->StreamKept())
+		return false;
+
+	Channels::BGMusic->StreamClearQueue();
+	FadeOutSamples();
+
+	// the sound thread waits for this too, and then has no listener to place over the map being deleted
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+
+	// ended meanwhile
+	if (!Channels::BGMusic->StreamKept())
+		return false;
+
+	LOG("[Sound::%s] the music goes on", __func__);
+	updateListener = false;
+
+	for (CSoundSource& source: soundSources) {
+		if (!source.KeepsStream())
+			source.Reset();
+	}
+
+	SoundBuffer::Deinitialise();
+	ForgetSounds();
+
+	const bool musicEnabled = Channels::BGMusic->IsEnabled();
+
+	for (IAudioChannel* channel: {Channels::BGMusic, Channels::General, Channels::Battle, Channels::UnitReply, Channels::UserInterface}) {
+		// a null channel keeps no stream: these are the real ones
+		static_cast<AudioChannel*>(channel)->ForgetSamples();
+	}
+
+	SetSampleVolumes();
+	if (!musicEnabled)
+		Channels::BGMusic->SetVolume(configHandler->GetInt("snd_volmusic") * 0.01f);
+
+	efx.Kill();
+	efx.ResetState();
+	efx.Init(curDevice);
+
+	mute = false;
+	alListenerf(AL_GAIN, appIsIconified ? 0.0f : masterVolume);
+	CheckError("[Sound::KeepStream]");
+	return true;
+}
+
 void CSound::Init()
 {
 	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
@@ -94,31 +173,13 @@ void CSound::Init()
 		canLoadDefs = false;
 	}
 	{
-		Channels::General->SetVolume(configHandler->GetInt("snd_volgeneral") * 0.01f);
-		Channels::UnitReply->SetVolume(configHandler->GetInt("snd_volunitreply") * 0.01f);
+		SetSampleVolumes();
 		Channels::UnitReply->SetMaxConcurrent(1);
 		Channels::UnitReply->SetMaxEmits(1);
-		Channels::Battle->SetVolume(configHandler->GetInt("snd_volbattle") * 0.01f);
-		Channels::UserInterface->SetVolume(configHandler->GetInt("snd_volui") * 0.01f);
 		Channels::BGMusic->SetVolume(configHandler->GetInt("snd_volmusic") * 0.01f);
 	}
-	{
-		SoundBuffer::Initialise();
 
-		soundMap.clear();
-		soundMap.reserve(256);
-		preloadSet.clear();
-		preloadSet.reserve(16);
-		failureSet.clear();
-
-		defaultItemNameMap.clear();
-		soundItemDefsMap.clear();
-
-		// sources are cleared and reserved by GenSources
-		soundItems.clear();
-		soundItems.reserve(1024);
-		soundItems.emplace_back();
-	}
+	ForgetSounds();
 
 	soundThread = Threading::CreateNewThread(std::bind(&CSound::UpdateThread, this, configHandler->GetInt("MaxSounds")));
 }
@@ -805,26 +866,54 @@ void CSound::InitThread(int cfgMaxSounds)
 }
 
 // what still plays, music above all, would otherwise end with a click
-void CSound::FadeOut()
+template<typename F> void CSound::Fade(F&& setLevel)
 {
 	static constexpr int STEPS = 20;
-	static constexpr int FADE_MS = 400;
 
 	// SDL takes whole blocks: the fade has to span two, and the silent one after it to be played
 	const int blockMs = sdlOutput ? sdlBlockMs : 0;
 	const int stepMs = std::max(FADE_MS, blockMs * 2) / STEPS;
 
+	for (int i = STEPS - 1; i >= 0; i--) {
+		setLevel(float(i) / STEPS);
+		spring::this_thread::sleep_for(std::chrono::milliseconds(stepMs));
+	}
+	spring::this_thread::sleep_for(std::chrono::milliseconds(blockMs));
+}
+
+void CSound::FadeOutSamples()
+{
+	{
+		std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+		if (mute || appIsIconified || std::none_of(soundSources.begin(), soundSources.end(), [](const CSoundSource& src) { return !src.KeepsStream() && src.IsPlaying(true); }))
+			return;
+
+		// one on its way out that is not to be kept
+		for (CSoundSource& source: soundSources) {
+			if (source.HasStream() && !source.KeepsStream())
+				source.FadeOutStream(FADE_MS * 0.001f);
+		}
+	}
+
+	const std::array channels = {Channels::General, Channels::Battle, Channels::UnitReply, Channels::UserInterface};
+	std::array<float, channels.size()> volumes;
+	std::transform(channels.begin(), channels.end(), volumes.begin(), [](const IAudioChannel* channel) { return channel->GetVolume(); });
+
+	Fade([&](float level) {
+		for (size_t i = 0; i < channels.size(); i++)
+			channels[i]->SetVolume(volumes[i] * level);
+	});
+}
+
+void CSound::FadeOut()
+{
 	{
 		std::lock_guard<spring::recursive_mutex> lck(soundMutex);
 		if (mute || appIsIconified || std::none_of(soundSources.begin(), soundSources.end(), [](const CSoundSource& src) { return src.IsPlaying(true); }))
 			return;
 	}
 
-	for (int i = STEPS - 1; i >= 0; i--) {
-		alListenerf(AL_GAIN, masterVolume * i / STEPS);
-		spring::this_thread::sleep_for(std::chrono::milliseconds(stepMs));
-	}
-	spring::this_thread::sleep_for(std::chrono::milliseconds(blockMs));
+	Fade([&](float level) { alListenerf(AL_GAIN, masterVolume * level); });
 }
 
 __FORCE_ALIGN_STACK__

@@ -490,6 +490,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"selection", "SelectUnit", 31u, false, false, LoweringStatus::automatic},
 	{"selection", "SelectUnitArray", 31u, false, false, LoweringStatus::annotated},
 	{"selection", "SetUnitGroup", 31u, false, false, LoweringStatus::automatic},
+	{"sound", "FadeToSoundStream", 122u, false, false, LoweringStatus::automatic},
 	{"sound", "GetSoundDevices", 26u, false, false, LoweringStatus::annotated},
 	{"sound", "GetSoundEffectParams", 122u, false, false, LoweringStatus::automatic},
 	{"sound", "GetSoundStreamPlayTime", 26u, false, false, LoweringStatus::automatic},

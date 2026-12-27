@@ -180,8 +180,8 @@
     },
     {
       "name": "sound_generated.rs",
-      "sha256": "b0400f608671f9be636fd5ba0cefddb4586378b4591c64d204f32a7f8c9cd3ea",
-      "bytes": 10794
+      "sha256": "5542f2f2a938d4b2c970a97ba298ecef47b273c2e20ded414a6cb37bc81a2348",
+      "bytes": 11733
     },
     {
       "name": "synced_ctrl_generated.rs",

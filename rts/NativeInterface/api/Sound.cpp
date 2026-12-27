@@ -262,6 +262,16 @@ static void NativeStopSoundLoop(const StopSoundLoopQuery* query, StopSoundLoopRe
 	result->stopped = sound->StopLoop(query->loop, query->fadeOut);
 }
 
+static void NativeFadeToSoundStream(const FadeToSoundStreamQuery* query, FadeToSoundStreamResult* result) {
+	result->error = nullptr;
+	result->success = false;
+
+	if (!IsReady()) { result->error = &NOT_READY_ERROR; return; }
+	if (query->oggFile == nullptr || query->oggFile[0] == '\0') { result->error = &INVALID_SOUND_ERROR; return; }
+
+	result->success = Channels::BGMusic->StreamFadeTo(query->oggFile, std::max(query->volume, 0.0f), std::max(query->fadeOut, 0.0f), std::max(query->fadeIn, 0.0f), query->repeat, query->keep);
+}
+
 } // namespace
 
 const SoundApi SOUND_API = {
@@ -280,4 +290,5 @@ const SoundApi SOUND_API = {
 	.PlaySoundLoop = NativePlaySoundLoop,
 	.SetSoundLoop = NativeSetSoundLoop,
 	.StopSoundLoop = NativeStopSoundLoop,
+	.FadeToSoundStream = NativeFadeToSoundStream,
 };

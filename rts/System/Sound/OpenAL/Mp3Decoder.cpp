@@ -31,6 +31,11 @@ float Mp3Decoder::GetTotalTime()
 	return 1.0f * drmp3_get_pcm_frame_count(&data) / data.sampleRate; 
 }
 
+bool Mp3Decoder::Rewind()
+{
+	return drmp3_seek_to_pcm_frame(&data, 0);
+}
+
 bool Mp3Decoder::LoadData(const uint8_t* mem, size_t len)
 {
 	if (!drmp3_init_memory(&data, mem, len, nullptr)) {
