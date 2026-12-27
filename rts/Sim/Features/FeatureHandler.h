@@ -72,6 +72,8 @@ public:
 
 	const spring::unordered_set<int>& GetActiveFeatureIDs() const { SimRenderBridge::CheckSimAccess(); return activeFeatureIDs; }
 	const std::vector<CFeature*>& GetLosOccluders() const { SimRenderBridge::CheckSimAccess(); return losOccluders; }
+	/// All that is solid to shots, those that hide units included.
+	const std::vector<CFeature*>& GetSolidCover() const { SimRenderBridge::CheckSimAccess(); return solidCovers; }
 
 private:
 	bool CanAddFeature(int id) const {
@@ -95,6 +97,7 @@ private:
 	std::vector<CFeature*> features;
 	std::vector<CFeature*> updateFeatures;
 	std::vector<CFeature*> losOccluders;
+	std::vector<CFeature*> solidCovers;
 	/// Features whose transform changed since the last previous-frame save (by ID; not saved).
 	std::vector<int> restlessIDs;
 };

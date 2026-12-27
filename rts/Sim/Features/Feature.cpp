@@ -118,7 +118,7 @@ void CFeature::PostLoad()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	// Collision volumes serialise their bounds, while the mesh belongs to the definition cache.
-	if (def->occludesLos)
+	if (def->solidCover)
 		collisionVolume.SetMesh(def->GetCollisionMesh());
 	ShapeChanged();
 	eventHandler.RenderFeaturePreCreated(this);
@@ -546,7 +546,7 @@ bool CFeature::RestSkips()
 
 void CFeature::ShapeChanged()
 {
-	if (def != nullptr && def->occludesLos)
+	if (def != nullptr && def->solidCover)
 		solidCover.Changed();
 }
 
@@ -564,7 +564,7 @@ void CFeature::TransformChanged(bool synced, bool moved)
 void CFeature::UpdateTransform(const float3& p, bool synced)
 {
 	const CMatrix44f made = ComposeMatrix(p);
-	const bool moved = synced && def != nullptr && def->occludesLos && !std::equal(made.m, made.m + 16, transMatrix[synced].m);
+	const bool moved = synced && def != nullptr && def->solidCover && !std::equal(made.m, made.m + 16, transMatrix[synced].m);
 	transMatrix[synced] = made;
 	TransformChanged(synced, moved);
 

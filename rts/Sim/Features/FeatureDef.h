@@ -36,8 +36,10 @@ struct FeatureDef: public SolidObjectDef
 	bool burnable;
 	bool floating;
 	bool geoThermal;
-	/// Its collision shape blocks optical unit visibility and weapons opting into cover.
+	/// Its collision shape hides units behind it. It is solid cover too, whatever `solidCover` says.
 	bool occludesLos = false;
+	/// Its collision shape is solid to shots: weapons with `avoidCover` hold fire at what is behind it.
+	bool solidCover = false;
 };
 
 #endif

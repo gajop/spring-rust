@@ -255,7 +255,7 @@ float TraceRay(
 					//   for collisions with projectiles so we can skip it here
 					if (!f->HasCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS))
 						continue;
-					if (f->def->occludesLos)
+					if (f->def->solidCover)
 						continue;
 
 					if (CCollisionHandler::DetectHit(f, f->GetTransformMatrix(true), pos, pos + dir * traceLength, &cq, true)) {
@@ -274,7 +274,7 @@ float TraceRay(
 			}
 
 			// These are solid, and can reach outside the quads that hold them.
-			if (!featureHandler.GetLosOccluders().empty()) {
+			if (!featureHandler.GetSolidCover().empty()) {
 				const float3 end = pos + dir * traceLength;
 				const CSolidCover::Hit hit = solidCover.FirstHit(pos, end, CSolidObject::CSTATE_BIT_QUADMAPRAYS);
 				const float len = (hit.feature == nullptr || hit.inside) ? 0.0f : std::max(0.0f, dir.dot(hit.pos - pos));

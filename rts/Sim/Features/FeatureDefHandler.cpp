@@ -108,7 +108,8 @@ FeatureDef* CFeatureDefHandler::CreateFeatureDef(const LuaTable& fdTable, const 
 	fd.geoThermal    =  fdTable.GetBool("geoThermal",      false);
 	fd.floating      =  fdTable.GetBool("floating",        false);
 	fd.occludesLos   =  fdTable.GetBool("occludesLos",     false);
-	fd.closedCollisionMesh = fd.occludesLos;
+	fd.solidCover    =  fdTable.GetBool("solidCover",      false) || fd.occludesLos;
+	fd.closedCollisionMesh = fd.solidCover;
 
 	fd.cost.metal    = fdTable.GetFloat("metal",  0.0f);
 	fd.cost.energy   = fdTable.GetFloat("energy", 0.0f);

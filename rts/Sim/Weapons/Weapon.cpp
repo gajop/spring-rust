@@ -1231,7 +1231,7 @@ bool CWeapon::TestRange(const float3& tgtPos, const SWeaponTarget& trg) const
 bool CWeapon::ChecksCover() const
 {
 	return weaponDef->avoidCover && (collisionFlags & Collision::NOFEATURES) == 0 &&
-		!featureHandler.GetLosOccluders().empty();
+		!featureHandler.GetSolidCover().empty();
 }
 
 unsigned CWeapon::CoverBit() const

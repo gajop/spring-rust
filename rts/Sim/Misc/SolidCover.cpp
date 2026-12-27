@@ -170,7 +170,7 @@ void CSolidCover::Refresh()
 	RECOIL_DETAILED_TRACY_ZONE;
 	std::vector<BoundsTree::Box> boxes;
 	rocks.clear();
-	for (CFeature* feature: featureHandler.GetLosOccluders()) {
+	for (CFeature* feature: featureHandler.GetSolidCover()) {
 		// The volume's sphere holds every hit, except in a piece tree, which can reach anywhere.
 		float3 low(-EVERYWHERE, -EVERYWHERE, -EVERYWHERE);
 		float3 high = -low;
@@ -282,7 +282,7 @@ template<typename Visit>
 bool CSolidCover::Find(const float3& from, const float3& to, const Visit& visit) const
 {
 	if (!Arranged()) {
-		const auto& marked = featureHandler.GetLosOccluders();
+		const auto& marked = featureHandler.GetSolidCover();
 		return std::any_of(marked.begin(), marked.end(), visit);
 	}
 	const SightSweep line(from, to, to);
@@ -340,7 +340,7 @@ bool CSolidCover::Blocks(const std::vector<float3>& path, unsigned bit) const
 		return bit != 0 && Holds(feature, path[0]);
 	};
 	if (!Arranged()) {
-		const auto& marked = featureHandler.GetLosOccluders();
+		const auto& marked = featureHandler.GetSolidCover();
 		return std::any_of(marked.begin(), marked.end(), blocks);
 	}
 	return tree.Find([&](const float3& from, const float3& to) {
@@ -375,7 +375,7 @@ bool CSolidCover::Beside(const float3& pos) const
 bool CSolidCover::Near(const float3& pos, float distance) const
 {
 	if (!Arranged()) {
-		const auto& marked = featureHandler.GetLosOccluders();
+		const auto& marked = featureHandler.GetSolidCover();
 		return std::any_of(marked.begin(), marked.end(), [&](const CFeature* f) { return WithinReach(f, pos, distance); });
 	}
 	const float reach = distance + SightSweep::MARGIN;

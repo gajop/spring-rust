@@ -28,6 +28,7 @@ CR_REG_METADATA(CFeatureHandler, (
 	CR_MEMBER(features),
 	CR_MEMBER(updateFeatures),
 	CR_MEMBER(losOccluders),
+	CR_MEMBER(solidCovers),
 	CR_IGNORED(restlessIDs)
 ))
 
@@ -63,6 +64,7 @@ void CFeatureHandler::Kill() {
 	features.clear();
 	updateFeatures.clear();
 	losOccluders.clear();
+	solidCovers.clear();
 }
 
 
@@ -150,8 +152,10 @@ bool CFeatureHandler::AddFeature(CFeature* feature)
 	assert(CanAddFeature(feature->id));
 
 	InsertActiveFeature(feature);
-	if (feature->def->occludesLos) {
+	if (feature->def->occludesLos)
 		losOccluders.push_back(feature);
+	if (feature->def->solidCover) {
+		solidCovers.push_back(feature);
 		solidCover.Changed();
 	}
 	SetFeatureUpdateable(feature);
@@ -293,8 +297,10 @@ bool CFeatureHandler::UpdateFeature(CFeature* feature)
 		activeFeatureIDs.erase(feature->id);
 
 		features[feature->id] = nullptr;
-		if (feature->def->occludesLos) {
+		if (feature->def->occludesLos)
 			std::erase(losOccluders, feature);
+		if (feature->def->solidCover) {
+			std::erase(solidCovers, feature);
 			solidCover.Changed();
 		}
 

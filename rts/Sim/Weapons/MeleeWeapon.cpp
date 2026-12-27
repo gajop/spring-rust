@@ -37,7 +37,7 @@ void CMeleeWeapon::FireImpl(const bool scriptCall)
 		return;
 
 	// where a shot would hit what stands between, a blow is lost
-	if ((collisionFlags & Collision::NOFEATURES) == 0 && !featureHandler.GetLosOccluders().empty() && Misses(weaponMuzzlePos, currentTarget.unit))
+	if ((collisionFlags & Collision::NOFEATURES) == 0 && !featureHandler.GetSolidCover().empty() && Misses(weaponMuzzlePos, currentTarget.unit))
 		return;
 
 	// the heavier the unit, the more impulse it does

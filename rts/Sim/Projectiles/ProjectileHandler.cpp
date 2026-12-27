@@ -179,7 +179,7 @@ static bool CoverStops(const CProjectile* p)
 
 static bool MeetsCover(const CProjectile* p)
 {
-	return !featureHandler.GetLosOccluders().empty() && CoverStops(p);
+	return !featureHandler.GetSolidCover().empty() && CoverStops(p);
 }
 
 template<bool synced>
@@ -244,7 +244,7 @@ void CProjectileHandler::UpdateProjectilesImpl()
 				p->PreUpdate();
 				p->Update();
 			}
-			if (!featureHandler.GetLosOccluders().empty()) {
+			if (!featureHandler.GetSolidCover().empty()) {
 				// gravity or a guide turned the step, it was put elsewhere before, or cover moved or came
 				if (p->coverStep != CProjectile::COVER_CLEAR || solidCover.Changes() != coverChecked
 						|| !p->preFrameTra.t.same(p->coverFrom) || !p->pos.same(p->coverTo))
@@ -650,7 +650,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 	static std::vector<CFeature*> tempFeatures;
 	static std::vector<CPlasmaRepulser*> tempRepulsers;
 
-	if (synced && !featureHandler.GetLosOccluders().empty())
+	if (synced && !featureHandler.GetSolidCover().empty())
 		solidCover.Refresh();
 	if (synced)
 		coverChecked = solidCover.Changes();
@@ -663,7 +663,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		if ( p->deleteMe) continue;
 
 		const bool stops = synced && CoverStops(p);
-		const bool meetsCover = stops && !featureHandler.GetLosOccluders().empty();
+		const bool meetsCover = stops && !featureHandler.GetSolidCover().empty();
 		p->coverStep = CProjectile::COVER_NONE;
 
 		float3 ppos0 = p->pos;
@@ -675,7 +675,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		CSolidCover::Hit cover;
 		const auto clip = [&]() {
 			spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileFeatureCollision, true);
-			std::erase_if(tempFeatures, [](const CFeature* feature) { return feature->def->occludesLos; });
+			std::erase_if(tempFeatures, [](const CFeature* feature) { return feature->def->solidCover; });
 			cover = solidCover.FirstHit(ppos0, ppos1, CSolidObject::CSTATE_BIT_PROJECTILES);
 			if (cover.feature != nullptr)
 				ppos1 = cover.pos;
@@ -701,7 +701,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		}
 
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileShieldCollision, true); CheckShieldCollisions (p, tempRepulsers, ppos0, ppos1); } tempRepulsers.clear();
-		if (stops && p->checkCol && !featureHandler.GetLosOccluders().empty()) {
+		if (stops && p->checkCol && !featureHandler.GetSolidCover().empty()) {
 			// A shield can have turned it: from here it goes another way. One that is guided was given
 			// a new direction, and takes it. Only a starburst still does in its last frame.
 			now = p->speed;
