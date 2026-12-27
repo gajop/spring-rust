@@ -973,7 +973,7 @@ std::int64_t ReadFeaturesDirect(const FeatureReadPlan& plan, const std::uint8_t*
 	for (std::uint32_t i = 0; i < count; ++i) {
 		std::int32_t id;
 		std::memcpy(&id, ids + std::size_t(i) * 4, 4);
-		const auto* live = snap->FindFeature(id);
+		const auto* live = WasmUiVisibility::FindFeatureSnap(*snap, id, false);
 		const auto* f = live != nullptr ? live : WasmUiVisibility::FindFeatureSnap(*snap, id, true);
 		std::uint32_t bits = 0;
 		for (std::uint32_t r = 0; r < plan.requested; ++r) {
