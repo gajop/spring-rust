@@ -27,6 +27,9 @@ public:
 	bool LoadManifest(const std::string& manifestPath);
 	bool TryLoadNativeDLL(const std::string& pathStem, bool intro = false);
 	void RestoreWasmAfterNativeFault(const std::string& manifestPath);
+	/// Takes a native module that stopped out of the events and input; its library stays loaded.
+	/// Main thread, outside its callins.
+	void RetireStoppedNativeModule();
 	void DrawNativeLoadScreen();
 	void NativeLoadProgress(const std::string& message, bool replaceLastLine);
 

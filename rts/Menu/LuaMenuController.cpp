@@ -388,6 +388,9 @@ void CLuaMenuController::UpdateWasmMenu()
 	if (m_wasmEnv == nullptr)
 		return;
 	m_wasmEnv->Update();
+	// a Lua menu goes on without it, and gets the input
+	if (luaMenu != nullptr)
+		m_wasmEnv->RetireStoppedNativeModule();
 	EndAfterMenuFault();
 }
 

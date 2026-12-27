@@ -322,6 +322,14 @@ void WasmStandaloneEnvironment::ActivateGame()
 		m_eventClient->ActivateGame();
 }
 
+void WasmStandaloneEnvironment::RetireStoppedNativeModule()
+{
+	if (!m_nativeModuleLoaded || !m_eventClient || !m_eventClient->HasNativeFault())
+		return;
+	m_stoppedReason = m_eventClient->NativeFault();
+	RemoveEventClient();
+}
+
 void WasmStandaloneEnvironment::Update()
 {
 	// A native module that stopped is not called again: its documents would stay in front and take input.
