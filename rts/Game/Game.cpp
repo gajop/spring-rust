@@ -626,8 +626,10 @@ void CGame::UpdateLoading()
 			}
 		} break;
 		case loading::Phase::Waiting: {
-			// Asked by a module, maybe by the screen itself: it goes here, outside its draw.
-			if (loading::TakeShowWorldRequest() && loadingScreen != nullptr) {
+			// Asked by a module, maybe by the screen itself: it goes here, outside its draw. An
+			// intro that stopped can no longer ask, and its notice must not hide who is waited for.
+			const bool asked = loading::TakeShowWorldRequest();
+			if (loadingScreen != nullptr && (asked || !loadingScreen->StoppedReason().empty())) {
 				LOG("[Game::%s] the world shows while the match waits for players", __func__);
 				ReleaseLoadingScreen();
 			}

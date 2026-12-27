@@ -143,8 +143,9 @@ std::string CLuaMenuController::StoppedMessage() const
 	const std::string reason = (m_wasmEnv != nullptr && luaMenu == nullptr) ? m_wasmEnv->StoppedReason() : "";
 	if (reason.empty())
 		return "";
-	return "The menu \"" + menuArchive + "\" stopped and the program closed.\n\n" + reason +
-		"\n\nLog: " + logOutput.GetFilePath();
+	// what happened and what to do first, the technical part last
+	return "The menu stopped working and the program closed. You can start it again.\n\nLog: " +
+		logOutput.GetFilePath() + "\n\n" + menuArchive + ": " + reason;
 }
 
 void CLuaMenuController::ResizeEvent()
