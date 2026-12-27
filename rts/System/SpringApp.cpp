@@ -111,6 +111,9 @@
 #include "System/Log/DefaultFilter.h"
 #include "System/LogOutput.h"
 #include "System/Platform/errorhandler.h"
+#ifndef HEADLESS
+#include "System/Platform/MessageBox.h"
+#endif
 #include "System/Platform/ConsoleInit.hpp"
 #include "System/Platform/CrashHandler.h"
 #include "System/Platform/Threading.h"
@@ -1041,7 +1044,8 @@ int SpringApp::Run()
 	// note: exceptions thrown by other threads are *not* caught here
 	// ErrorMsgBox sets threadError if called from any non-main thread
 	try {
-		if ((gu->globalQuit = !Init() || gu->globalQuit))
+		// a menu that stopped while it started has set its own code
+		if ((gu->globalQuit = !Init() || gu->globalQuit) && spring::exitCode == spring::EXIT_CODE_SUCCESS)
 			spring::exitCode = spring::EXIT_CODE_NOINIT;
 
 		while (!gu->globalQuit) {
@@ -1087,9 +1091,20 @@ int SpringApp::Run()
 		ErrorMessageBox(tempError.message, tempError.caption, threadError->flags);
 	}
 
+	// read before Kill, shown after it: no window, fullscreen or grabbed mouse is left to cover it
+	const std::string menuStopped = luaMenuController != nullptr ? luaMenuController->StoppedMessage() : "";
+	// stopped behind a match that the player then left to the system
+	if (!menuStopped.empty() && spring::exitCode == spring::EXIT_CODE_SUCCESS)
+		spring::exitCode = spring::EXIT_CODE_FAILURE;
+
 	try {
 		Kill(true);
 	} CATCH_SPRING_ERRORS
+
+#ifndef HEADLESS
+	if (!menuStopped.empty())
+		Platform::MsgBox(menuStopped.c_str(), "The menu stopped", MBF_OK | MBF_EXCL);
+#endif
 
 	// no exception from main, but a thread might have thrown *during* ::Kill
 	// do not attempt to call Kill a second time, just show the error message

@@ -2891,6 +2891,19 @@ public:
 
 
 
+class ClearConsoleActionExecutor : public IUnsyncedActionExecutor {
+public:
+	ClearConsoleActionExecutor() : IUnsyncedActionExecutor("ClearConsole", "Clears the lines the in-game console shows; the log keeps them") {
+	}
+
+	bool Execute(const UnsyncedAction& action) const final {
+		infoConsole->ClearShown();
+		return true;
+	}
+};
+
+
+
 class EndGraphActionExecutor : public IUnsyncedActionExecutor {
 public:
 	EndGraphActionExecutor() : IUnsyncedActionExecutor("EndGraph", "Enables/Disables the statistics graphs shown at the end of the game") {
@@ -4296,6 +4309,7 @@ void UnsyncedGameCommands::AddDefaultActionExecutors()
 	AddActionExecutor(AllocActionExecutor<ResBarActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<ToolTipActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<ConsoleActionExecutor>());
+	AddActionExecutor(AllocActionExecutor<ClearConsoleActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<EndGraphActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<FPSHudActionExecutor>());
 	AddActionExecutor(AllocActionExecutor<DebugDrawAIActionExecutor>());

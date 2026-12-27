@@ -17,10 +17,10 @@ namespace Platform {
  * X clone of the Windows' MessageBox() function, using the commandline
  * dialog creation tools zenity, kdialog or xmessage as a workhorse.
  *
- * If DESKTOP_SESSION is set to "gnome" or "kde", it attempts to use
- * zenity (Gnome) or kdialog (KDE).
+ * In a GNOME or KDE session it attempts to use zenity (GNOME) or
+ * kdialog (KDE).
  *
- * If DESKTOP_SESSION is not set, or if executing zenity or kdialog failed,
+ * In any other session, or if executing zenity or kdialog failed,
  * it attempts to use the generic (but ugly!) xmessage.
  *
  * As a last resort (if forking failed, none of the above mentioned programs
@@ -61,7 +61,10 @@ void MsgBoxNative(const char* message, const char* caption, unsigned int flags)
 		case 0: {
 			// child process
 			const char* kde   = getenv("KDE_FULL_SESSION");
-			const char* gnome = getenv("GNOME_DESKTOP_SESSION_ID");
+			// GNOME_DESKTOP_SESSION_ID is gone from current GNOME sessions
+			const char* desktop = getenv("XDG_CURRENT_DESKTOP");
+			const bool gnome = getenv("GNOME_DESKTOP_SESSION_ID") != nullptr ||
+				(desktop != nullptr && strstr(desktop, "GNOME") != nullptr);
 			const char* type = "--error";
 
 			if (gnome) {
@@ -77,7 +80,8 @@ void MsgBoxNative(const char* message, const char* caption, unsigned int flags)
 				else if (flags & MBF_INFO) {
 					type = "--info";
 				}
-				execlp("zenity", "zenity", "--title", cap, type, "--text", msg, (char*)nullptr);
+				// the text is plain: a '<' or '&' in it is no markup
+				execlp("zenity", "zenity", "--title", cap, type, "--no-markup", "--text", msg, (char*)nullptr);
 			}
 			if (kde && strstr(kde, "true")) {
 				if (flags & MBF_CRASH) {

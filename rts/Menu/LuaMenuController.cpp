@@ -20,6 +20,7 @@
 #include "System/SafeUtil.h"
 #include "System/Log/ILog.h"
 #include "System/LogOutput.h"
+#include "System/SpringExitCode.h"
 #include "WasmInterface/core/host/WasmCoreCallinId.h"
 #include "WasmInterface/runtime/WasmEnvironment.h"
 #include "WasmInterface/standalone/WasmStandaloneEnvironment.h"
@@ -102,6 +103,9 @@ bool CLuaMenuController::Activate(const std::string& msg)
 
 	RmlGui::SetMenuActive(true);
 
+	// The menu's module may have stopped during the match, where its frame does not run.
+	if (EndAfterMenuFault())
+		return true;
 	// LuaMenu might have failed to load, making the controller deadweight
 	if (luaMenu == nullptr && !HasWasmMenu())
 		return false;
@@ -133,6 +137,18 @@ std::string CLuaMenuController::FailureMessage() const
 	return message;
 }
 
+std::string CLuaMenuController::StoppedMessage() const
+{
+	// A Lua menu beside the module goes on without it, but not in front of a game: there the module alone
+	// draws and takes input.
+	const std::string reason = (m_wasmEnv != nullptr && (luaMenu == nullptr || gameBehindMenu)) ? m_wasmEnv->StoppedReason() : "";
+	if (reason.empty())
+		return "";
+	// what happened and what to do first, the technical part last
+	return "The menu stopped working and the program closed. You can start it again.\n\nLog: " +
+		logOutput.GetFilePath() + "\n\n" + menuArchive + ": " + reason;
+}
+
 void CLuaMenuController::ResizeEvent()
 {
 	eventHandler.ViewResize();
@@ -142,6 +158,9 @@ bool CLuaMenuController::Update()
 {
 	ZoneScoped;
 
+	// The module may have stopped since the last frame's update, in its draw or an input event.
+	if (EndAfterMenuFault())
+		return false;
 	// we should not become the active controller unless this holds (see ::Activate)
 	assert(luaMenu != nullptr || HasWasmMenu());
 
@@ -150,13 +169,13 @@ bool CLuaMenuController::Update()
 	mouse->Update();
 	mouse->UpdateCursors();
 	eventHandler.Update();
-	if (m_wasmEnv)
-		m_wasmEnv->Update();
+	UpdateWasmMenu();
 	RmlGui::Update();
 	// calls IsAbove
 	mouse->GetCurrentTooltip();
 
-	return true;
+	// nothing to draw with a menu that stopped just now
+	return !EndAfterMenuFault() && !gu->globalQuit;
 }
 
 bool CLuaMenuController::Draw()
@@ -252,8 +271,7 @@ void CLuaMenuController::UpdateInFrontOfGame()
 {
 	// eventHandler.Update() (the game's) already delivers the menu module's Update callin;
 	// the menu's own Wasm system still needs its frame (jobs, deferred work).
-	if (m_wasmEnv)
-		m_wasmEnv->Update();
+	UpdateWasmMenu();
 }
 
 void CLuaMenuController::KeyPressedInFrontOfGame(int keyCode, int scanCode, bool isRepeat)
@@ -296,7 +314,7 @@ void CLuaMenuController::FrameWhileGameLoads()
 
 	mouse->Update();
 	mouse->UpdateCursors();
-	m_wasmEnv->Update();
+	UpdateWasmMenu();
 	m_wasmEnv->UpdateCallin();
 	RmlGui::Update();
 
@@ -364,6 +382,29 @@ void CLuaMenuController::InitWasmMenu()
 	if (!m_wasmEnv->TryLoadNativeDLL("WasmMenu/NativeMenu"))
 		m_wasmEnv->LoadManifest("WasmMenu/manifest.json");
 	m_wasmEnv->EnsureEventClient();
+}
+
+void CLuaMenuController::UpdateWasmMenu()
+{
+	if (m_wasmEnv == nullptr)
+		return;
+	m_wasmEnv->Update();
+	// a Lua menu goes on without it, and gets the input
+	if (luaMenu != nullptr && !gameBehindMenu)
+		m_wasmEnv->RetireStoppedNativeModule();
+	EndAfterMenuFault();
+}
+
+bool CLuaMenuController::EndAfterMenuFault()
+{
+	if (StoppedMessage().empty())
+		return false;
+	if (!gu->globalQuit) {
+		LOG_L(L_ERROR, "Ending the program after a menu module fault");
+		spring::exitCode = spring::EXIT_CODE_FAILURE;
+		gu->globalQuit = true;
+	}
+	return true;
 }
 
 bool CLuaMenuController::HasWasmMenu() const

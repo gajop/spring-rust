@@ -626,8 +626,10 @@ void CGame::UpdateLoading()
 			}
 		} break;
 		case loading::Phase::Waiting: {
-			// Asked by a module, maybe by the screen itself: it goes here, outside its draw.
-			if (loading::TakeShowWorldRequest() && loadingScreen != nullptr) {
+			// Asked by a module, maybe by the screen itself: it goes here, outside its draw. An
+			// intro that stopped can no longer ask, and its notice must not hide who is waited for.
+			const bool asked = loading::TakeShowWorldRequest();
+			if (loadingScreen != nullptr && (asked || !loadingScreen->StoppedReason().empty())) {
 				LOG("[Game::%s] the world shows while the match waits for players", __func__);
 				ReleaseLoadingScreen();
 			}
@@ -656,6 +658,11 @@ void CGame::DrawLoadingScreen()
 		return;
 	// The world, when a module asked for it this frame (its warm-up draws), is under the screen.
 	loadingScreen->Update();
+	// empty while an intro still runs
+	if (!loadingScreen->StoppedReason().empty()) {
+		CLoadScreen::DrawIntroStopped("");
+		return;
+	}
 	ClearScreen();
 	CLoadScreen::DrawWasmIntro(*loadingScreen);
 }
