@@ -32,6 +32,7 @@ public:
 
 	void Init() override;
 	void Kill() override;
+	bool KeepStream() override;
 
 	bool HasSoundItem(const std::string& name) const override;
 	bool PreloadSoundItem(const std::string& name) override;
@@ -77,6 +78,10 @@ private:
 private:
 	void Cleanup();
 	void FadeOut();
+	void FadeOutSamples();
+	/// moves whatever `setLevel` sets from its full level to silence, as long as SDL's blocks need
+	template<typename F> void Fade(F&& setLevel);
+	void ForgetSounds();
 	void OpenOpenALDevice(const std::string& deviceName);
 	bool OpenSdlDevice(const std::string& deviceName, SDL_AudioSpec& obtainedSpec);
 	void ReopenSdlDevice();

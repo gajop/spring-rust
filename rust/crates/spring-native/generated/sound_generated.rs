@@ -258,4 +258,25 @@ impl<'a> Sound<'a> {
         }
     }
 
+    pub fn fade_to_sound_stream(&self, ogg_file: &str, volume: f32, fade_out: f32, fade_in: f32, repeat: bool, keep: bool) -> Result<bool, Error> {
+        unsafe {
+            let ogg_file_cstr = std::ffi::CString::new(ogg_file).map_err(|_| Error::invalid_argument("ogg_file"))?;
+            let query = sys::FadeToSoundStreamQuery {
+                oggFile: ogg_file_cstr.as_ptr(),
+                volume,
+                fadeOut: fade_out,
+                fadeIn: fade_in,
+                repeat,
+                keep,
+            };
+            let mut result = MaybeUninit::<sys::FadeToSoundStreamResult>::zeroed();
+            let func = self.api.FadeToSoundStream.expect("FadeToSoundStream function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
 }

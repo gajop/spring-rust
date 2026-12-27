@@ -1325,11 +1325,11 @@ pub mod selection {
 pub mod sound {
     pub use spring_sdk_internal::generated::owned::sound::{
         AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,
-        Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
-        Float4Result, FloatArray, FloatResult, GetSoundDevicesQuery,
-        GetSoundDevicesResult, GetSoundEffectParamsQuery, GetSoundEffectParamsResult,
-        GetSoundStreamPlayTimeQuery, GetSoundStreamPlayTimeResult,
-        GetSoundStreamTimeQuery, GetSoundStreamTimeResult,
+        Error, FadeToSoundStreamQuery, FadeToSoundStreamResult, Float2, Float2Result,
+        Float3, Float3Array, Float3Result, Float4, Float4Result, FloatArray, FloatResult,
+        GetSoundDevicesQuery, GetSoundDevicesResult, GetSoundEffectParamsQuery,
+        GetSoundEffectParamsResult, GetSoundStreamPlayTimeQuery,
+        GetSoundStreamPlayTimeResult, GetSoundStreamTimeQuery, GetSoundStreamTimeResult,
         GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult,
         GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,
         GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2,

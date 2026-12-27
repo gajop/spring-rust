@@ -3,6 +3,7 @@
 #include "ISound.h"
 
 #include <cstring> //memset
+#include <utility>
 
 #ifndef   NO_SOUND
 #include "OpenAL/Sound.h"
@@ -52,8 +53,14 @@ alignas(NullAudioChannel) static std::byte audioChannelMem[5][sizeof(NullAudioCh
 
 ISound* ISound::singleton = nullptr;
 
+// Shutdown(true) left the sound system running for a stream that goes on: Initialize(true) has nothing to do
+static bool streamKept = false;
+
 void ISound::Initialize(bool reload, bool forceNullSound)
 {
+	if (std::exchange(streamKept, false) && reload && !forceNullSound)
+		return;
+
 #ifndef NO_SOUND
 	if (!IsNullAudio() && !forceNullSound) {
 		Channels::BGMusic       = new (audioChannelMem[0]) AudioChannel();
@@ -104,6 +111,9 @@ void ISound::Initialize(bool reload, bool forceNullSound)
 
 void ISound::Shutdown(bool reload)
 {
+	if (reload && singleton != nullptr && !IsNullAudio() && (streamKept = singleton->KeepStream()))
+		return;
+
 	// kill thread before setting singleton pointer to null
 	if (singleton != nullptr)
 		singleton->Kill();

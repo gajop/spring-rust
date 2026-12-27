@@ -28,6 +28,8 @@ public:
 
 	void StreamStop() override {}
 	void StreamClearQueue() override {}
+	bool StreamFadeTo(const std::string& path, float volume, float fadeOut, float fadeIn, bool repeat, bool keep) override { return false; }
+	bool StreamKept() override { return false; }
 	void StreamPause() override {}
 	float StreamGetTime() override { return 0.f; }
 	float StreamGetPlayTime() override { return 0.f; }

@@ -80,7 +80,7 @@ pub(crate) fn production_import_allowed(module: &str, function: &str) -> bool {
 
         // Most sound APIs operate on engine/VFS-owned sound items. Streaming is
         // different: MusicStream opens the guest-supplied path through the
-        // RAW_FIRST CFileHandler default.
+        // RAW_FIRST CFileHandler default. FadeToSoundStream opens archives only.
         "sound" => function != "PlaySoundStream",
 
         // Gfx is mostly GPU-local state. Deny only calls proven to cross the
@@ -229,6 +229,7 @@ mod tests {
         ));
         assert!(!production_import_allowed("sound", "PlaySoundStream"));
         assert!(production_import_allowed("sound", "PlaySoundFile"));
+        assert!(production_import_allowed("sound", "FadeToSoundStream"));
     }
 
     #[test]

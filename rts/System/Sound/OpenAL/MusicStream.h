@@ -29,16 +29,20 @@ public:
 	MusicStream(MusicStream&& rhs) = delete;
 	MusicStream& operator=(MusicStream&& rhs) = delete;
 
-	void Play(const std::string& path, float volume, ALuint src);
+	/// @param vfsModes where the file may come from
+	/// @param repeat begin again at the end, without a gap
+	void Play(const std::string& path, const char* vfsModes, ALuint src, bool repeat);
 	void Stop();
 	void Update();
 
-	float GetPlayTime() const { return (msecsPlayed.toSecsf()); }
+	float GetPlayTime() const;
 	float GetTotalTime() const { return totalTime; }
 
 	bool TogglePause();
+	void SetRepeat(bool state) { repeat = state; }
+	bool IsPaused() const { return paused; }
 	bool Valid() const { return source != 0; }
-	bool IsFinished() { return !Valid() || (GetPlayTime() >= GetTotalTime()); }
+	bool IsFinished() { return !Valid() || (!repeat && GetPlayTime() >= GetTotalTime()); }
 
 private:
 	bool IsPlaying();
@@ -65,6 +69,7 @@ private:
 
 	bool stopped;
 	bool paused;
+	bool repeat = false;
 
 	spring_time msecsPlayed;
 	spring_time lastTick;

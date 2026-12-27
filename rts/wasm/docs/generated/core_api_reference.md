@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1493
+- callouts: 1494
 
 ## Modules
 
@@ -35,7 +35,7 @@
 | `debug_input` | 7 |
 | `display` | 29 |
 | `selection` | 16 |
-| `sound` | 15 |
+| `sound` | 16 |
 | `messages` | 21 |
 | `config` | 9 |
 | `tracing` | 7 |
@@ -682,6 +682,7 @@
 
 | callout | signature | rules-synced | rules-unsynced | gaia-synced | gaia-unsynced | ui | sync | transport | mutating |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
+| `FadeToSoundStream` | f32,f32,f32,i32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `GetSoundDevices` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GetSoundEffectParams` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetSoundStreamPlayTime` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |

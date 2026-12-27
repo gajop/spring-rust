@@ -899,6 +899,7 @@
   "selection.SelectUnit": "generated",
   "selection.SelectUnitArray": "generated",
   "selection.SetUnitGroup": "generated",
+  "sound.FadeToSoundStream": "generated",
   "sound.GetSoundDevices": "generated",
   "sound.GetSoundEffectParams": "generated",
   "sound.GetSoundStreamPlayTime": "generated",

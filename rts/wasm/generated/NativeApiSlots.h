@@ -567,6 +567,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 	}
 	{
 		auto* table0 = visitor.Own(api.soundApi);
+		visitor.template Function<&SoundApi::FadeToSoundStream>("spring:sound", "fade-to-sound-stream", table0);
 		visitor.template Function<&SoundApi::GetSoundDevices>("spring:sound", "get-sound-devices", table0);
 		visitor.template Function<&SoundApi::GetSoundEffectParams>("spring:sound", "get-sound-effect-params", table0);
 		visitor.template Function<&SoundApi::GetSoundStreamPlayTime>("spring:sound", "get-sound-stream-play-time", table0);

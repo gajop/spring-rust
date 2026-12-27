@@ -910,6 +910,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:selection", "select-unit", "i32,i32->i64", 31u, Strategy::direct},
 	{"spring:selection", "select-unit-array", "i32,i32->i64", 31u, Strategy::manual},
 	{"spring:selection", "set-unit-group", "i32,i32->i64", 31u, Strategy::direct},
+	{"spring:sound", "fade-to-sound-stream", "f32,f32,f32,i32,i32,i32->i64", 122u, Strategy::variableInput},
 	{"spring:sound", "get-sound-devices", "i32,i32->i32", 26u, Strategy::manual},
 	{"spring:sound", "get-sound-effect-params", "i32->i64", 122u, Strategy::direct},
 	{"spring:sound", "get-sound-stream-play-time", "i32->i64", 26u, Strategy::direct},

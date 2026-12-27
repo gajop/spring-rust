@@ -71,6 +71,22 @@ public:
 	virtual void StreamStop() = 0;
 	/// forget the streams that wait for the one playing to end
 	virtual void StreamClearQueue() = 0;
+
+	/**
+	 * @brief Start a file in place of the stream that plays, the two crossing over
+	 *
+	 * The sound thread moves the fades and repeats the file, however long a frame takes.
+	 * The file that plays already goes on from where it is. It has to be in an archive.
+	 *
+	 * @param fadeOut seconds until the stream that plays is silent
+	 * @param fadeIn seconds until this one reaches its volume
+	 * @param repeat begin again at its end, without a gap
+	 * @param keep go on while the engine reloads (ISound::Shutdown(true))
+	 * @return false if it does not play; the other then goes on
+	 */
+	virtual bool StreamFadeTo(const std::string& path, float volume, float fadeOut, float fadeIn, bool repeat, bool keep) = 0;
+	/// a stream plays that goes on while the engine reloads
+	virtual bool StreamKept() = 0;
 	virtual void StreamPause() = 0;
 	virtual float StreamGetTime() = 0;
 	virtual float StreamGetPlayTime() = 0;

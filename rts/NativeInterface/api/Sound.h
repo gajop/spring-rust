@@ -108,6 +108,23 @@ struct SetSoundLoopResult { const Error* error; bool playing; };
 struct StopSoundLoopQuery { int loop; float fadeOut; };
 struct StopSoundLoopResult { const Error* error; bool stopped; };
 
+// Starts `oggFile`, from the game's or the menu's archives, in place of the stream that plays: that one is silent after `fadeOut` seconds while
+// this one reaches its volume in `fadeIn`, both evenly however long a frame takes. The file that plays
+// already goes on from where it is. `repeat` begins it again at its end, without a gap. `keep` lets it
+// go on when the engine reloads (SystemControl.Reload and what else starts or leaves a match), so that
+// a menu's music plays through the loading and a match's back into the menu; without it the sound ends
+// there, as it always did. The volume set with SetSoundStreamVolume then stays too. `success` is false
+// when the file does not play; what played before goes on.
+struct FadeToSoundStreamQuery {
+	const char* oggFile;
+	float volume;
+	float fadeOut;
+	float fadeIn;
+	bool repeat;
+	bool keep;
+};
+struct FadeToSoundStreamResult { const Error* error; bool success; };
+
 // API structure
 struct SoundApi {
 	void (*PlaySoundFile)(const PlaySoundFileQuery* query, PlaySoundFileResult* result);
@@ -125,6 +142,7 @@ struct SoundApi {
 	void (*PlaySoundLoop)(const PlaySoundLoopQuery* query, PlaySoundLoopResult* result);
 	void (*SetSoundLoop)(const SetSoundLoopQuery* query, SetSoundLoopResult* result);
 	void (*StopSoundLoop)(const StopSoundLoopQuery* query, StopSoundLoopResult* result);
+	void (*FadeToSoundStream)(const FadeToSoundStreamQuery* query, FadeToSoundStreamResult* result);
 };
 
 extern const SoundApi SOUND_API;

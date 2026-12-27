@@ -272,7 +272,7 @@
       "results": []
     }
   ],
-  "callout_count": 438,
+  "callout_count": 439,
   "callouts": [
     {
       "class": "fixed",
@@ -741,6 +741,12 @@
       "function": "SetTeamColor",
       "module": "display",
       "signature": "i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "FadeToSoundStream",
+      "module": "sound",
+      "signature": "f32,f32,f32,i32,i32,i32->i64"
     },
     {
       "class": "fixed",
@@ -2905,5 +2911,5 @@
   ],
   "canonical_callin_count": 6,
   "environment": "intro",
-  "surface_count": 463
+  "surface_count": 464
 }

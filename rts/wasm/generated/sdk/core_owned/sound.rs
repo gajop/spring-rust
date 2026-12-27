@@ -1,6 +1,21 @@
     pub mod sound {
         use super::{Result, String, Vec};
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct FadeToSoundStreamQuery {
+            pub ogg_file: String,
+            pub volume: f32,
+            pub fade_out: f32,
+            pub fade_in: f32,
+            pub repeat: bool,
+            pub keep: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct FadeToSoundStreamResult {
+            pub success: bool,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetSoundDevicesQuery {
             pub unused: u8,
@@ -168,6 +183,16 @@
         }
 
         pub use super::types::{AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef, Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4, Float4Result, FloatArray, FloatResult, GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult, GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery, GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2, Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand, NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult, NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool, ProjectileTargetRef, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult, SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array, UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams};
+
+        #[inline]
+        pub fn fade_to_sound_stream(ogg_file: &str, volume: f32, fade_out: f32, fade_in: f32, repeat: bool, keep: bool) -> Result<bool> {
+            let mut __core_string_0_scratch = [0u8; 256];
+            let __core_string_0_buf = match super::write_cstr(ogg_file, &mut __core_string_0_scratch) {
+                Some(s) => super::CStrBuf::Stack(s),
+                None => super::CStrBuf::Heap(super::str_to_cstr_heap(ogg_file)?),
+            };
+            crate::generated::borrowed::sound::fade_to_sound_stream(__core_string_0_buf.as_cstr(), volume, fade_out, fade_in, repeat, keep)
+        }
 
         #[inline]
         pub fn get_sound_devices(unused: u8) -> Result<Vec<String>> {

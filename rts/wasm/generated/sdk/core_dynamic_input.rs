@@ -1607,6 +1607,11 @@ Err(unreachable!())
         mod raw {
             #[link(wasm_import_module = "spring:sound")]
 unsafe extern "C" {
+#[link_name = "fade-to-sound-stream"]
+pub safe fn fade_to_sound_stream(p0: f32, p1: f32, p2: f32, p3: i32, p4: i32, p5: i32) -> i64;
+}
+            #[link(wasm_import_module = "spring:sound")]
+unsafe extern "C" {
 #[link_name = "load-sound-def"]
 pub safe fn load_sound_def(p0: i32) -> i64;
 }
@@ -1636,6 +1641,31 @@ unsafe extern "C" {
 pub safe fn set_sound_effect_params(p0: i32) -> i64;
 }
         }
+
+        #[inline]
+pub fn fade_to_sound_stream(p0: f32, p1: f32, p2: f32, p3: i32, p4: i32, blob0: &[u8]) -> crate::Result<bool> {
+#[cfg(target_arch = "wasm32")]
+{
+let mut descriptor = [0u32; 2];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+let descriptor_ptr = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+crate::unpack_bool(raw::fade_to_sound_stream(p0, p1, p2, p3, p4, descriptor_ptr))
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (p0, p1, p2, p3, p4, blob0);
+Err(unreachable!())
+}
+}
 
         #[inline]
 pub fn load_sound_def(blob0: &[u8]) -> crate::Result<bool> {
@@ -10211,5 +10241,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 299;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 300;
 }
