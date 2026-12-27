@@ -765,6 +765,7 @@ ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
 	ps.luaDraw = p->luaDraw;
 	ps.alwaysVisible = p->alwaysVisible;
 	ps.useAirLos = p->useAirLos;
+	ps.ended = p->deleteMe;
 	ps.drawRadius = p->GetDrawRadius();
 	ps.pos = p->pos;
 	ps.oldPos = p->preFrameTra.t; // where the drawer interpolates from (CProjectile::GetDrawPos)

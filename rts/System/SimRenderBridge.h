@@ -388,6 +388,7 @@ struct ProjectileSnap {
 	bool intercepted = false;
 	bool alwaysVisible = false;
 	bool useAirLos = false;
+	bool ended = false; // goes with the next frame
 
 	float drawRadius = 0.0f;
 	float3 pos = ZeroVector;

@@ -671,7 +671,7 @@ static void NativeGetAllProjectiles(const GetAllProjectilesQuery* query, GetAllP
 		projectileIDs.clear();
 		projectileIDs.reserve(snap->projectiles.size());
 		for (const auto& p : snap->projectiles) {
-			if (!p.synced) continue;
+			if (!p.synced || p.ended) continue;
 			if (!WasmUiVisibility::IsProjectileVisible(p, *snap)) continue;
 			if (p.weapon && query->options.excludeWeaponProjectiles) continue;
 			if (p.piece && query->options.excludePieceProjectiles) continue;
