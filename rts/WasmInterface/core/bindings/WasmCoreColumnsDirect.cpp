@@ -973,12 +973,13 @@ std::int64_t ReadFeaturesDirect(const FeatureReadPlan& plan, const std::uint8_t*
 	for (std::uint32_t i = 0; i < count; ++i) {
 		std::int32_t id;
 		std::memcpy(&id, ids + std::size_t(i) * 4, 4);
-		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, id, true);
+		const auto* live = snap->FindFeature(id);
+		const auto* f = live != nullptr ? live : WasmUiVisibility::FindFeatureSnap(*snap, id, true);
 		std::uint32_t bits = 0;
 		for (std::uint32_t r = 0; r < plan.requested; ++r) {
 			const Planes at{out + std::size_t(plan.firstPlane[r]) * count * 4, count};
 			if (plan.properties[r] == FeatureColumn::Valid) {
-				at.I32(0, i, f != nullptr ? 1 : 0);
+				at.I32(0, i, live != nullptr ? 1 : 0);
 				bits |= 1u << static_cast<std::uint32_t>(FeatureColumn::Valid);
 				continue;
 			}
@@ -998,7 +999,7 @@ std::int64_t ReadFeaturesDirect(const FeatureReadPlan& plan, const std::uint8_t*
 					at.F32(2, i, f->speed.z);
 					break;
 				case FeatureColumn::Transform: {
-					const CMatrix44f m = SimRenderBridge::GetRenderFeatureTransform(f->id, f != snap->FindFeature(f->id));
+					const CMatrix44f m = SimRenderBridge::GetRenderFeatureTransform(f->id, live == nullptr);
 					for (std::uint32_t c = 0; c < 16; ++c)
 						at.F32(c, i, m[c]);
 					break;
