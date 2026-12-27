@@ -1386,14 +1386,14 @@ bool RenderSnapshot::InJammer(const float3& pos, int allyTeam) const
 
 bool RenderSnapshot::InAirLos(const UnitSnap& unit, int allyTeam) const
 {
-	if (globalLos.Contains(allyTeam))
-		return true;
 	if (const auto* event = EventOf(unit); event != nullptr) {
 		for (std::size_t i = 0; i < event->units.size(); ++i) {
 			if (event->units[i].get() == &unit)
 				return event->inAirLos[i].Contains(allyTeam);
 		}
 	}
+	if (globalLos.Contains(allyTeam))
+		return true;
 	return airLosMap.InSight(unit.pos, allyTeam)
 		&& std::ranges::find(coveredInAir, int2(unit.id, allyTeam)) == coveredInAir.end();
 }

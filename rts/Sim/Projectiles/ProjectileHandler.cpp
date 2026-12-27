@@ -236,7 +236,7 @@ void CProjectileHandler::UpdateProjectilesImpl()
 
 			MAPPOS_SANITY_CHECK(p->pos);
 			// put elsewhere since, it did not cross what lies between, but starts from there
-			const bool elsewhere = p->coverStep != CProjectile::COVER_NONE && !p->pos.same(p->coverFrom);
+			const bool elsewhere = p->coverStep == CProjectile::COVER_CLEAR && !p->pos.same(p->coverFrom);
 			if (elsewhere)
 				p->coverFrom = p->coverTo = p->pos;
 			{
@@ -244,7 +244,9 @@ void CProjectileHandler::UpdateProjectilesImpl()
 				p->PreUpdate();
 				p->Update();
 			}
-			if (p->coverStep != CProjectile::COVER_NONE) {
+			if (p->coverStep == CProjectile::COVER_MET) {
+				p->coverStep = CProjectile::COVER_NONE;
+			} else if (p->coverStep == CProjectile::COVER_CLEAR) {
 				p->coverStep = (!elsewhere && p->pos.same(p->coverTo)) ? CProjectile::COVER_NONE : CProjectile::COVER_TAKEN;
 				p->coverTo = p->pos;
 			}
@@ -574,12 +576,12 @@ static void HitCover(CProjectile* p, const CSolidCover::Hit& hit)
 
 bool CProjectileHandler::EndedAtCover(CProjectile* p) const
 {
-	if (p->coverStep == CProjectile::COVER_NONE || !MeetsCover(p))
+	if (p->coverStep == CProjectile::COVER_MET || !MeetsCover(p))
 		return false;
-	// All of it, though a part was checked: gravity turns a step, and cover can have moved since.
-	p->coverStep = CProjectile::COVER_NONE;
+	// All of it, though it was checked: gravity turns a step, and cover can have moved or come since.
+	p->coverStep = CProjectile::COVER_MET;
 	solidCover.Refresh();
-	const CSolidCover::Hit hit = solidCover.FirstHit(p->coverFrom, p->pos, CSolidObject::CSTATE_BIT_PROJECTILES);
+	const CSolidCover::Hit hit = solidCover.FirstHit(p->preFrameTra.t, p->pos, CSolidObject::CSTATE_BIT_PROJECTILES);
 	if (hit.feature == nullptr)
 		return false;
 	HitCover(p, hit);
@@ -725,7 +727,9 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 				clip();
 				leave(now);
 			}
-			if (p->checkCol && !met && cover.feature == nullptr) {
+			if (met || cover.feature != nullptr) {
+				p->coverStep = CProjectile::COVER_MET;
+			} else if (p->checkCol) {
 				p->coverStep = CProjectile::COVER_CLEAR;
 				p->coverFrom = ppos0;
 				p->coverTo = ppos0 + now;

@@ -327,22 +327,25 @@ void CWeaponProjectile::UpdateInterception()
 		return poOwner->weapons[po->weaponNum];
 	};
 
+	const auto intercept = [&]() {
+		// It has ended already, or does at solid cover it met on the way here.
+		if (po->deleteMe || (po->coverStep == COVER_TAKEN && projectileHandler.EndedAtCover(po)))
+			return;
+		if (auto* weapon = GetWeapon(po); weapon)
+			po->Collision(weapon);
+		else
+			po->Collision();
+		Collision();
+	};
+
 	if (hitscan) {
 		if (ClosestPointOnLine(startPos, targetPos, po->pos).SqDistance(po->pos) < Square(weaponDef->collisionSize)) {
-			if (auto* weapon = GetWeapon(po); weapon)
-				po->Collision(weapon);
-			else
-				po->Collision();
-			Collision();
+			intercept();
 		}
 	} else {
 		// FIXME: if (pos.SqDistance(po->pos) < Square(weaponDef->collisionSize)) {
 		if (pos.SqDistance(po->pos) < Square(damages->damageAreaOfEffect)) {
-			if (auto* weapon = GetWeapon(po); weapon)
-				po->Collision(weapon);
-			else
-				po->Collision();
-			Collision();
+			intercept();
 		}
 	}
 }
