@@ -115,7 +115,8 @@ struct SLosShade
 	struct Run { size_t start; unsigned length; }; // a fine map can have more squares than an int counts
 	std::vector<Run> covered; // the squares any of them can cover
 	std::vector<Run> rim; // those of them that not all of them cover whole
-	std::vector<SightShadow> shadows;
+	std::vector<SightShadow> shadows; // but for those on the rim
+	std::vector<SightShadow> rimShadows; // by cell
 };
 
 
@@ -204,6 +205,9 @@ private:
 
 	bool Shaded() const { return !shadowMaps.empty(); }
 	bool SeenByLine(const float3& point, int allyTeam) const;
+	bool SeenFromRim(const float3& point, int2 shaded, int layer, int allyTeam) const;
+	/// Whether all that share a shade cover the whole of a square of the shades, so far from theirs.
+	bool CoversWhole(int radius, int2 away) const;
 	/// Whether shades can have larger squares than the map: not where the ground shapes what is covered.
 	bool SharesShades() const;
 	int ShadeStep(float narrowest) const;
@@ -212,6 +216,7 @@ private:
 	void EnterShade(SLosInstance* li);
 	void LeaveShade(SLosInstance* li);
 	void DropUnused();
+	void ListViewers();
 	void Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShade& shade) const;
 	void Cast(const SLosShade::Key& key, SLosShade& shade);
 	const std::vector<SightShadow>& PartOf(size_t solid, const SLosShade::Key& key, float distance, int radius);
@@ -261,7 +266,12 @@ private:
 	// Seen is what fewer of them than cover the square have hidden. Empty without solid cover.
 	std::vector<SightShadowMap> shadowMaps;
 	std::vector<std::vector<uint16_t>> shadeCover; // how many cover each square, by ally-team
-	std::vector<std::vector<uint16_t>> shadeRim; // and how many have it on their rim
+	// The same for the rims alone, of which only the instances can tell who covers what.
+	std::vector<SightShadowMap> rimShadowMaps;
+	std::vector<std::vector<uint16_t>> shadeRim;
+	// Close together in memory: who looks from where, by ally-team, while shades have rims.
+	struct Viewer { int2 square; int radius; const SLosInstance* instance; };
+	std::vector<std::vector<Viewer>> viewers;
 	std::map<SLosShade::Key, SLosShade> shades;
 	std::vector<SLosShade::Key> unused; // may have lost their last user
 	// What one solid hides from one place, kept for whoever looks from about there again. What is

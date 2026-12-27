@@ -69,7 +69,7 @@ public:
 	int GetCurrentParticles() const;
 
 	/// For a synced one about to end where it is: whether solid cover in the step it just took ended it
-	/// there first.
+	/// there first. One that goes through all the same has hit it, and will not again on this step.
 	bool EndedAtCover(CProjectile* p) const;
 
 	void AddProjectile(CProjectile* p);

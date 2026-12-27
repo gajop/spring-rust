@@ -574,15 +574,16 @@ static void HitCover(CProjectile* p, const CSolidCover::Hit& hit)
 
 bool CProjectileHandler::EndedAtCover(CProjectile* p) const
 {
-	// The step it was checked on, or none that was.
-	if (p->coverStep == CProjectile::COVER_NONE || p->pos.same(p->coverTo) || !MeetsCover(p))
+	if (p->coverStep == CProjectile::COVER_NONE || !MeetsCover(p))
 		return false;
-	solidCover.Refresh(); // something earlier in this frame can have changed it
+	// All of it, though a part was checked: gravity turns a step, and cover can have moved since.
+	p->coverStep = CProjectile::COVER_NONE;
+	solidCover.Refresh();
 	const CSolidCover::Hit hit = solidCover.FirstHit(p->coverFrom, p->pos, CSolidObject::CSTATE_BIT_PROJECTILES);
 	if (hit.feature == nullptr)
 		return false;
 	HitCover(p, hit);
-	return !p->checkCol;
+	return p->deleteMe;
 }
 
 

@@ -148,7 +148,8 @@ void CollisionMesh::BuildNode(uint32_t node, uint32_t first, uint32_t count, std
 		cents[i] = centres[order[i]];
 	}
 	std::copy(tris.begin(), tris.end(), triangles.begin() + first);
-	std::copy(ends.begin(), ends.end(), corners.begin() + first);
+	if (!ends.empty())
+		std::copy(ends.begin(), ends.end(), corners.begin() + first);
 	std::copy(cents.begin(), cents.end(), centres.begin() + first);
 
 	// left child follows its parent; the right child's index is stored in the parent

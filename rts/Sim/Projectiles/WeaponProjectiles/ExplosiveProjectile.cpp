@@ -52,7 +52,9 @@ void CExplosiveProjectile::Update()
 	CProjectile::Update();
 
 	if (--ttl == 0) {
-		if (!projectileHandler.EndedAtCover(this))
+		if (projectileHandler.EndedAtCover(this))
+			return;
+		if (!deleteMe) // by another earlier in this frame
 			Collision();
 	} else {
 		if (ttl > 0)
@@ -72,7 +74,8 @@ void CExplosiveProjectile::Update()
 	curTime = std::min(curTime, 1.0f);
 
 	if (weaponDef->noExplode && TraveledRange()) {
-		CProjectile::Collision();
+		if (!projectileHandler.EndedAtCover(this))
+			CProjectile::Collision();
 		return;
 	}
 
