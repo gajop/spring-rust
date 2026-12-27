@@ -863,7 +863,7 @@ bool LuaObjectDrawer::AddShadowMaterialObject(CSolidObject* obj, LuaObjType objT
 	const float      length  = ShadowCasters::LevelLength(obj, objType);
 
 	if (length >= 0.0f) {
-		const bool added = matData->AddObjectForLength(obj, objType, matType, length);
+		const bool added = matData->AddObjectAtLOD(obj, objType, matType, ShadowCasters::Level(*matData, obj->pos, objType, length));
 		ShadowCasters::CountLevel(matData->GetCurrentLOD());
 		return added;
 	}

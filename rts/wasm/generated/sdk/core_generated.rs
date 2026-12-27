@@ -10649,6 +10649,11 @@ pub mod unsynced_ctrl {
         }
         #[link(wasm_import_module = "spring:unsynced-ctrl")]
         unsafe extern "C" {
+            #[link_name = "set-feature-min-pixels"]
+            pub safe fn core_set_feature_min_pixels(p0: i32, p1: f32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:unsynced-ctrl")]
+        unsafe extern "C" {
             #[link_name = "set-feature-no-draw"]
             pub safe fn core_set_feature_no_draw(p0: i32, p1: i32) -> i64;
         }
@@ -11660,6 +11665,28 @@ pub mod unsynced_ctrl {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (feature_id, lua_draw);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn set_feature_min_pixels(feature_id: i32, min_pixels: f32) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_set_feature_min_pixels(feature_id, min_pixels) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (feature_id, min_pixels);
             Err(unreachable!())
         }
     }

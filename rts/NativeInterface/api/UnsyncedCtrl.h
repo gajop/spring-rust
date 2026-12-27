@@ -379,6 +379,13 @@ struct ShowLoadProgressResult { const Error* error; bool success; };
 struct UploadQueuedModelsQuery { uint32_t maxModels; };
 struct UploadQueuedModelsResult { const Error* error; uint32_t uploaded; uint32_t remaining; };
 
+// NEW (no Lua equivalent): the feature is drawn in no pass, its shadow and reflection included,
+// while its model's diameter covers fewer than `minPixels` pixels of the player's view. It then
+// costs no draw at all, so a game can keep thousands of small ones (debris) in view at any
+// distance with SetFeatureFade off. 0, the default, draws it at any size.
+struct SetFeatureMinPixelsQuery { int32_t featureID; float minPixels; };
+struct SetFeatureMinPixelsResult { const Error* error; bool success; };
+
 struct UnsyncedCtrlApi {
 	void (*SetUnitNoDraw)(const SetUnitNoDrawQuery* query, SetUnitNoDrawResult* result);
 	void (*SetUnitEngineDrawMask)(const SetUnitEngineDrawMaskQuery* query, SetUnitEngineDrawMaskResult* result);
@@ -473,6 +480,7 @@ struct UnsyncedCtrlApi {
 	void (*StopTrackingUnits)(const StopTrackingUnitsQuery* query, StopTrackingUnitsResult* result);
 	void (*ShowLoadProgress)(const ShowLoadProgressQuery* query, ShowLoadProgressResult* result);
 	void (*UploadQueuedModels)(const UploadQueuedModelsQuery* query, UploadQueuedModelsResult* result);
+	void (*SetFeatureMinPixels)(const SetFeatureMinPixelsQuery* query, SetFeatureMinPixelsResult* result);
 };
 
 extern const UnsyncedCtrlApi UNSYNCED_CTRL_API;

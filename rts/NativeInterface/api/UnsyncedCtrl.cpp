@@ -2244,6 +2244,34 @@ static void NativeUploadQueuedModels(const UploadQueuedModelsQuery* query, Uploa
 	result->uploaded = modelLoader.UploadQueuedModels(query->maxModels, result->remaining);
 }
 
+static void NativeSetFeatureMinPixels(const SetFeatureMinPixelsQuery* query, SetFeatureMinPixelsResult* result)
+{
+	result->error = nullptr;
+	result->success = false;
+
+	// not a number: as if 0
+	const float minPixels = (query->minPixels > 0.0f) ? query->minPixels : 0.0f;
+
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		if (snap->FindFeature(query->featureID) == nullptr) {
+			result->error = &INVALID_UNIT_ERROR;
+			return;
+		}
+		SimRenderBridge::SetRenderFeatureMinPixels(query->featureID, minPixels);
+		result->success = true;
+		return;
+	}
+
+	CFeature* feature = featureHandler.GetFeature(query->featureID);
+	if (feature == nullptr) {
+		result->error = &INVALID_UNIT_ERROR;
+		return;
+	}
+
+	feature->minDrawPixels = minPixels;
+	result->success = true;
+}
+
 const UnsyncedCtrlApi UNSYNCED_CTRL_API = {
 	.SetUnitNoDraw = NativeSetUnitNoDraw,
 	.SetUnitEngineDrawMask = NativeSetUnitEngineDrawMask,
@@ -2336,4 +2364,5 @@ const UnsyncedCtrlApi UNSYNCED_CTRL_API = {
 	.StopTrackingUnits = NativeStopTrackingUnits,
 	.ShowLoadProgress = NativeShowLoadProgress,
 	.UploadQueuedModels = NativeUploadQueuedModels,
+	.SetFeatureMinPixels = NativeSetFeatureMinPixels,
 };

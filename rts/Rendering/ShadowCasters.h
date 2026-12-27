@@ -5,6 +5,7 @@
 #include "System/float3.h"
 
 class CSolidObject;
+struct LuaObjectMaterialData;
 
 // Which models cast in the shadow pass, and at which level of detail. Each part is a config key,
 // off by default, read once per shadow pass:
@@ -42,6 +43,12 @@ namespace ShadowCasters {
 	// With ShadowCasterLOD, the length per texel that chooses `obj`'s level; otherwise < 0.
 	float LevelLength(const CSolidObject* obj, int objType);
 	float LevelLengthSnapshot(const float3& pos, int objType);
+
+	// The level an object at `pos` casts at, for that length: the shadow material's last at the
+	// most. An object whose view material is past that level casts at the level it is drawn at, if
+	// that level has a shadow material: the shadow then fits the mesh it falls on, and a small
+	// object does not cast with thousands more triangles than it shows.
+	unsigned int Level(const LuaObjectMaterialData& matData, const float3& pos, int objType, float length);
 
 	// Counts the level a Lua-material caster was drawn at (stats only).
 	void CountLevel(unsigned int level);

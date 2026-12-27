@@ -92,6 +92,11 @@ void CFeatureDrawerData::ConfigNotify(const std::string& key, const std::string&
 
 DrawFlags CFeatureDrawerData::UpdateDrawAlpha(CFeature* f, const CCamera* playerCam) const
 {
+	// too small on screen for any pass
+	if (f->minDrawPixels > 0.0f && 2.0f * f->GetDrawRadius() < f->minDrawPixels * playerCam->GetLPPScale() * playerCam->ProjectedDistance(f->drawMidPos)) {
+		f->drawAlpha = 0.0f;
+		return DrawFlags::SO_NODRAW_FLAG;
+	}
 	// special case for non-fading features
 	if (!f->alphaFade) {
 		f->drawAlpha = 1.0f;

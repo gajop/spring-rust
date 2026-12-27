@@ -29994,6 +29994,29 @@
     },
     {
       "module": "unsynced_ctrl",
+      "function": "SetFeatureMinPixels",
+      "import_module": "spring:unsynced-ctrl",
+      "import_name": "set-feature-min-pixels",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "f32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,f32->i64",
+      "notes": [
+        "what this client draws: simulation code must not depend on it"
+      ]
+    },
+    {
+      "module": "unsynced_ctrl",
       "function": "SetFeatureNoDraw",
       "import_module": "spring:unsynced-ctrl",
       "import_name": "set-feature-no-draw",
@@ -33222,7 +33245,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1261,
+  "automatic_count": 1262,
   "manual_count": 214,
   "unsupported_count": 17
 }

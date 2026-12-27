@@ -124,6 +124,7 @@ public:
 	bool inUpdateQue = false;
 	bool deleteMe = false;
 	bool alphaFade = true; // unsynced
+	float minDrawPixels = 0.0f; // unsynced: not drawn while smaller than this on screen
 
 	float drawAlpha = 1.0f; // unsynced
 	float resurrectProgress = 0.0f;
