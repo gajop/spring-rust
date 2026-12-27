@@ -21,6 +21,11 @@ namespace {
 	void* currentOwner = nullptr;
 }
 
+bool RmlGui::DrawWithFrame(const Rml::Context*)
+{
+	return false;
+}
+
 bool RmlGui::PullContextToFront(Rml::Context*)
 {
 	return false;
