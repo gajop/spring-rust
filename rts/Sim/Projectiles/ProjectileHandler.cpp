@@ -228,6 +228,9 @@ void CProjectileHandler::UpdateProjectilesImpl()
 			CProjectile* p = pc[i];
 			assert(p != nullptr);
 
+			if (p->deleteMe) // ended by another earlier in this loop
+				continue;
+
 			// it sets off once it was checked for solid cover in its way
 			if (p->unchecked) {
 				p->unchecked = false;
@@ -661,7 +664,6 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 
 		const bool stops = synced && CoverStops(p);
 		const bool meetsCover = stops && !featureHandler.GetLosOccluders().empty();
-		int struck = -1; // the solid feature it is in, once hit
 		p->coverStep = CProjectile::COVER_NONE;
 
 		float3 ppos0 = p->pos;
@@ -683,11 +685,9 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		const auto leave = [&](const float3& step) {
 			if (!cover.inside)
 				return;
-			met = true;
-			if (cover.feature->id != struck) {
-				struck = cover.feature->id;
+			if (!met)
 				HitCover(p, cover);
-			}
+			met = true;
 			cover = {};
 			ppos1 = ppos0 + step;
 		};
@@ -727,7 +727,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileUnitCollision, true); CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1); } tempUnits.clear();
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileFeatureCollision, true); CheckFeatureCollisions(p, tempFeatures , ppos0, ppos1); } tempFeatures.clear();
 
-		if (cover.feature != nullptr && cover.feature->id != struck && p->checkCol)
+		if (cover.feature != nullptr && !met && p->checkCol)
 			HitCover(p, cover);
 	}
 	checked |= synced;

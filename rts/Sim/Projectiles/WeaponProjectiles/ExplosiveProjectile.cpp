@@ -54,8 +54,7 @@ void CExplosiveProjectile::Update()
 	if (--ttl == 0) {
 		if (projectileHandler.EndedAtCover(this))
 			return;
-		if (!deleteMe) // by another earlier in this frame
-			Collision();
+		Collision();
 	} else {
 		if (ttl > 0)
 			explGenHandler.GenExplosion(

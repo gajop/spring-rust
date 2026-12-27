@@ -691,7 +691,7 @@ static void NativeGetAllProjectiles(const GetAllProjectilesQuery* query, GetAllP
 	projectileIDs.reserve(projectiles.size());
 
 	for (const CProjectile* proj : projectiles) {
-		if (proj == nullptr)
+		if (proj == nullptr || proj->deleteMe) // one that has ended goes with the next frame
 			continue;
 		if (!WasmUiVisibility::IsProjectileVisible(proj))
 			continue;
