@@ -559,6 +559,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:unsynced-ctrl", "set-feature-engine-draw-mask", "i32,i32->i64", 31u},
     {"spring:unsynced-ctrl", "set-feature-fade", "i32,i32->i64", 31u},
     {"spring:unsynced-ctrl", "set-feature-lua-draw", "i32,i32->i64", 31u},
+    {"spring:unsynced-ctrl", "set-feature-min-pixels", "i32,f32->i64", 26u},
     {"spring:unsynced-ctrl", "set-feature-no-draw", "i32,i32->i64", 31u},
     {"spring:unsynced-ctrl", "set-feature-palette-index", "i32,i32->i64", 31u},
     {"spring:unsynced-ctrl", "set-last-message-position", "i32->i64", 31u},

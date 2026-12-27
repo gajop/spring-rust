@@ -11,6 +11,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GlobalUnsynced.h"
+#include "Lua/LuaObjectMaterial.h"
 #include "Rendering/Env/ISky.h"
 #include "Rendering/LuaObjectDrawer.h"
 #include "Rendering/ShadowHandler.h"
@@ -24,7 +25,7 @@
 #include "System/SimRenderBridge.h"
 #include "System/SafeUtil.h"
 
-CONFIG(bool, ShadowCasterLOD).defaultValue(false).description("Shadow-pass models take the level of detail that matches the length one shadow-map texel covers (times LODScaleShadow), or one screen pixel at the model (times LODScale) where coarser. Off: the shadow camera's projected distance.");
+CONFIG(bool, ShadowCasterLOD).defaultValue(false).description("Shadow-pass models take the level of detail that matches the length one shadow-map texel covers (times LODScaleShadow), or one screen pixel at the model (times LODScale) where coarser. No simpler than the shadow material's last level, unless the model is drawn at a simpler one that has a shadow material: then that one. Off: the shadow camera's projected distance.");
 CONFIG(float, ShadowCasterMinTexels).defaultValue(0.0f).minimumValue(0.0f).description("Models whose diameter spans fewer shadow-map texels than this cast no shadow.");
 CONFIG(float, ShadowReceiverMinPixels).defaultValue(0.0f).minimumValue(0.0f).description("Models whose projected diameter spans fewer screen pixels than this do not demand shadows as receivers.");
 CONFIG(bool, ShadowCasterReceivers).defaultValue(false).description("A model casts only if it is in the player's view or its shadow reaches a unit or feature in the player's view. For games whose models are the only shadow receivers: the map loses the shadows of models left out, and on void/non-ground maps with zero visible model receivers the shadow pass is skipped after clearing the shadow map once.");
@@ -298,6 +299,13 @@ bool ShadowCasters::WantedSnapshot(const float3& drawMidPos, float drawRadius, b
 	return false;
 }
 
+// The length one screen pixel covers at `pos`: what chooses the level drawn in the player's view.
+static float ViewLength(const float3& pos, int objType)
+{
+	const CCamera* cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	return std::max(cam->ProjectedDistance(pos), 0.0f) * cam->GetLPPScale() * LuaObjectDrawer::GetLODScale(objType);
+}
+
 float ShadowCasters::LevelLength(const CSolidObject* obj, int objType)
 {
 	return LevelLengthSnapshot(obj->pos, objType);
@@ -307,9 +315,18 @@ float ShadowCasters::LevelLengthSnapshot(const float3& pos, int objType)
 {
 	if (!s.levels)
 		return -1.0f;
-	const CCamera* cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
-	const float pixel = std::max(cam->ProjectedDistance(pos), 0.0f) * cam->GetLPPScale() * LuaObjectDrawer::GetLODScale(objType);
-	return std::max(s.texel * LuaObjectDrawer::GetLODScaleShadow(objType), pixel);
+	return std::max(s.texel * LuaObjectDrawer::GetLODScaleShadow(objType), ViewLength(pos, objType));
+}
+
+unsigned int ShadowCasters::Level(const LuaObjectMaterialData& matData, const float3& pos, int objType, float length)
+{
+	const LuaObjectMaterial* shadowMat = matData.GetLuaMaterial(LUAMAT_SHADOW);
+	const unsigned int last = shadowMat->GetLastLOD();
+	const unsigned int level = matData.CalcLODForLength(length, last);
+	if (level < last)
+		return level;
+	const unsigned int viewLevel = matData.CalcLODForLength(ViewLength(pos, objType), matData.GetLuaMaterial(LUAMAT_OPAQUE)->GetLastLOD());
+	return (viewLevel > level && shadowMat->IsActive(viewLevel)) ? viewLevel : level;
 }
 
 void ShadowCasters::CountLevel(unsigned int level)

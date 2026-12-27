@@ -2142,6 +2142,15 @@ pub mod shared {
         pub success: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetFeatureMinPixelsQuery {
+        pub feature_id: i32,
+        pub min_pixels: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetFeatureMinPixelsResult {
+        pub success: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetFeatureMoveCtrlQuery {
         pub feature_id: i32,
         pub enable: bool,
@@ -11875,13 +11884,14 @@ pub mod unsynced_ctrl {
         SetFeatureAlwaysUpdateMatrixQuery, SetFeatureAlwaysUpdateMatrixResult,
         SetFeatureEngineDrawMaskQuery, SetFeatureEngineDrawMaskResult,
         SetFeatureFadeQuery, SetFeatureFadeResult, SetFeatureLuaDrawQuery,
-        SetFeatureLuaDrawResult, SetFeatureNoDrawQuery, SetFeatureNoDrawResult,
-        SetFeaturePaletteIndexQuery, SetFeaturePaletteIndexResult,
-        SetLastMessagePositionQuery, SetLastMessagePositionResult, SetLosViewColorsQuery,
-        SetLosViewColorsResult, SetMapRenderingParamsQuery, SetMapRenderingParamsResult,
-        SetMapShaderQuery, SetMapShaderResult, SetMapShadingTextureQuery,
-        SetMapShadingTextureResult, SetMiniMapRotationQuery, SetMiniMapRotationResult,
-        SetMouseCursorQuery, SetMouseCursorResult, SetNanoProjectileParamsQuery,
+        SetFeatureLuaDrawResult, SetFeatureMinPixelsQuery, SetFeatureMinPixelsResult,
+        SetFeatureNoDrawQuery, SetFeatureNoDrawResult, SetFeaturePaletteIndexQuery,
+        SetFeaturePaletteIndexResult, SetLastMessagePositionQuery,
+        SetLastMessagePositionResult, SetLosViewColorsQuery, SetLosViewColorsResult,
+        SetMapRenderingParamsQuery, SetMapRenderingParamsResult, SetMapShaderQuery,
+        SetMapShaderResult, SetMapShadingTextureQuery, SetMapShadingTextureResult,
+        SetMiniMapRotationQuery, SetMiniMapRotationResult, SetMouseCursorQuery,
+        SetMouseCursorResult, SetNanoProjectileParamsQuery,
         SetNanoProjectileParamsResult, SetProjectileLuaDrawQuery,
         SetProjectileLuaDrawResult, SetSeedQuery, SetSeedResult,
         SetShockFrontFactorsOptions, SetShockFrontFactorsQuery,
@@ -18196,6 +18206,7 @@ pub mod unsynced_random {
         pub stop_tracking_units: u32,
         pub show_load_progress: u32,
         pub upload_queued_models: u32,
+        pub set_feature_min_pixels: u32,
     }
     pub use super::shared::{
         AssignMouseCursorQuery, AssignMouseCursorResult, AtmosphereParams, BoolResult,
@@ -18245,13 +18256,14 @@ pub mod unsynced_random {
         SetFeatureAlwaysUpdateMatrixQuery, SetFeatureAlwaysUpdateMatrixResult,
         SetFeatureEngineDrawMaskQuery, SetFeatureEngineDrawMaskResult,
         SetFeatureFadeQuery, SetFeatureFadeResult, SetFeatureLuaDrawQuery,
-        SetFeatureLuaDrawResult, SetFeatureNoDrawQuery, SetFeatureNoDrawResult,
-        SetFeaturePaletteIndexQuery, SetFeaturePaletteIndexResult,
-        SetLastMessagePositionQuery, SetLastMessagePositionResult, SetLosViewColorsQuery,
-        SetLosViewColorsResult, SetMapRenderingParamsQuery, SetMapRenderingParamsResult,
-        SetMapShaderQuery, SetMapShaderResult, SetMapShadingTextureQuery,
-        SetMapShadingTextureResult, SetMiniMapRotationQuery, SetMiniMapRotationResult,
-        SetMouseCursorQuery, SetMouseCursorResult, SetNanoProjectileParamsQuery,
+        SetFeatureLuaDrawResult, SetFeatureMinPixelsQuery, SetFeatureMinPixelsResult,
+        SetFeatureNoDrawQuery, SetFeatureNoDrawResult, SetFeaturePaletteIndexQuery,
+        SetFeaturePaletteIndexResult, SetLastMessagePositionQuery,
+        SetLastMessagePositionResult, SetLosViewColorsQuery, SetLosViewColorsResult,
+        SetMapRenderingParamsQuery, SetMapRenderingParamsResult, SetMapShaderQuery,
+        SetMapShaderResult, SetMapShadingTextureQuery, SetMapShadingTextureResult,
+        SetMiniMapRotationQuery, SetMiniMapRotationResult, SetMouseCursorQuery,
+        SetMouseCursorResult, SetNanoProjectileParamsQuery,
         SetNanoProjectileParamsResult, SetProjectileLuaDrawQuery,
         SetProjectileLuaDrawResult, SetSeedQuery, SetSeedResult,
         SetShockFrontFactorsOptions, SetShockFrontFactorsQuery,

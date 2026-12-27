@@ -43,6 +43,7 @@ CR_REG_METADATA(CFeature, (
 	CR_MEMBER(inUpdateQue),
 	CR_MEMBER(deleteMe),
 	CR_MEMBER(alphaFade),
+	CR_IGNORED(minDrawPixels),
 
 	CR_MEMBER(drawAlpha),
 	CR_MEMBER(resurrectProgress),

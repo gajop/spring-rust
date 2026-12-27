@@ -1532,4 +1532,20 @@ impl<'a> UnsyncedCtrl<'a> {
         }
     }
 
+    pub fn set_feature_min_pixels(&self, feature_id: i32, min_pixels: f32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::SetFeatureMinPixelsQuery {
+                featureID: feature_id,
+                minPixels: min_pixels,
+            };
+            let mut result = MaybeUninit::<sys::SetFeatureMinPixelsResult>::zeroed();
+            let func = self.api.SetFeatureMinPixels.expect("SetFeatureMinPixels function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.success
+            })
+        }
+    }
+
 }

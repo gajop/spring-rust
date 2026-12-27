@@ -18031,6 +18031,34 @@ pub(crate) mod unsynced_ctrl {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn set_feature_min_pixels(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::UnsyncedCtrlApi>,
+        feature_id: i32,
+        min_pixels: f32,
+    ) -> Result<bool> {
+        let native_feature_id = (feature_id) as _;
+        let native_min_pixels = (min_pixels) as _;
+        let query = sys::SetFeatureMinPixelsQuery {
+            featureID: native_feature_id,
+            minPixels: native_min_pixels,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetFeatureMinPixels
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::SetFeatureMinPixelsResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.success) as _)
+    }
     pub(crate) fn set_feature_no_draw(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::UnsyncedCtrlApi>,

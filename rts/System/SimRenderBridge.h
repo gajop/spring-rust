@@ -315,6 +315,7 @@ struct FeatureSnap {
 	bool isInVoid = false;
 	bool isInWater = false;
 	bool noFade = false;
+	float minDrawPixels = 0.0f;
 	bool noSelect = false;
 	bool luaDraw = false;
 	bool alwaysUpdateMat = false;
@@ -935,6 +936,8 @@ void SetRenderFeatureTransform(int featureId, const CMatrix44f& transform);
 CMatrix44f GetRenderFeatureTransform(int featureId, bool dying);
 void SetRenderFeatureFade(std::int32_t featureId, bool allowFade);
 bool GetRenderFeatureFade(std::int32_t featureId, bool fallback);
+void SetRenderFeatureMinPixels(std::int32_t featureId, float minPixels);
+float GetRenderFeatureMinPixels(std::int32_t featureId, float fallback);
 void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw);
 bool GetRenderProjectileLuaDraw(std::int32_t projId, bool fallback);
 

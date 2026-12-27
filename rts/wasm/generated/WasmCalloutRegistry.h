@@ -597,6 +597,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"unsynced_ctrl", "SetFeatureEngineDrawMask", 31u, false, false, LoweringStatus::automatic},
 	{"unsynced_ctrl", "SetFeatureFade", 31u, false, false, LoweringStatus::automatic},
 	{"unsynced_ctrl", "SetFeatureLuaDraw", 31u, false, false, LoweringStatus::automatic},
+	{"unsynced_ctrl", "SetFeatureMinPixels", 26u, false, false, LoweringStatus::automatic},
 	{"unsynced_ctrl", "SetFeatureNoDraw", 31u, false, false, LoweringStatus::automatic},
 	{"unsynced_ctrl", "SetFeaturePaletteIndex", 31u, false, false, LoweringStatus::automatic},
 	{"unsynced_ctrl", "SetLastMessagePosition", 31u, false, false, LoweringStatus::automatic},

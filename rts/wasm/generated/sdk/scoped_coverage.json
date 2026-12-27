@@ -1343,6 +1343,7 @@
   "unsynced_ctrl.SetFeatureEngineDrawMask": "generated",
   "unsynced_ctrl.SetFeatureFade": "generated",
   "unsynced_ctrl.SetFeatureLuaDraw": "generated",
+  "unsynced_ctrl.SetFeatureMinPixels": "generated",
   "unsynced_ctrl.SetFeatureNoDraw": "generated",
   "unsynced_ctrl.SetFeaturePaletteIndex": "generated",
   "unsynced_ctrl.SetLastMessagePosition": "generated",
