@@ -174,7 +174,7 @@ bool CLuaMenuController::Update()
 	mouse->GetCurrentTooltip();
 
 	// nothing to draw with a menu that stopped just now
-	return !gu->globalQuit;
+	return !EndAfterMenuFault() && !gu->globalQuit;
 }
 
 bool CLuaMenuController::Draw()

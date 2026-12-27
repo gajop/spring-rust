@@ -324,6 +324,9 @@ void WasmStandaloneEnvironment::ActivateGame()
 
 void WasmStandaloneEnvironment::Update()
 {
+	// A native module that stopped is not called again: its documents would stay in front and take input.
+	if (m_nativeModuleLoaded && m_eventClient && m_eventClient->HasNativeFault())
+		NativeRmlUi::ClearOwnerContexts(m_eventClient->ContextOwner(), RemoveNativeRmlContext);
 	if (!m_wasmSystem)
 		return;
 	m_wasmSystem->Update();

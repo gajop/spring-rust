@@ -1093,6 +1093,9 @@ int SpringApp::Run()
 
 	// read before Kill, shown after it: no window, fullscreen or grabbed mouse is left to cover it
 	const std::string menuStopped = luaMenuController != nullptr ? luaMenuController->StoppedMessage() : "";
+	// stopped behind a match that the player then left to the system
+	if (!menuStopped.empty() && spring::exitCode == spring::EXIT_CODE_SUCCESS)
+		spring::exitCode = spring::EXIT_CODE_FAILURE;
 
 	try {
 		Kill(true);
