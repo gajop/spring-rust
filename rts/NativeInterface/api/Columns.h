@@ -143,6 +143,30 @@ struct ColumnsCusOperationsQuery {
 	int32_t* statuses;
 };
 
+// read-projectiles: every property in `fields` (bit n for ProjectileColumn n) of
+// every projectile in `ids`, each property's planes in increasing property order;
+// `found` (or null) a u32 per entry with bit n set where property n was read.
+struct ColumnsReadProjectilesQuery {
+	uint32_t fields;
+	const int32_t* ids;
+	uint32_t count;
+	uint32_t* out;
+	uint32_t outCount;
+	uint32_t* found;
+};
+
+// read-features: every property in `fields` (bit n for FeatureColumn n) of every
+// feature in `ids`, each property's planes in increasing property order; `found`
+// (or null) a u32 per entry with bit n set where property n was read.
+struct ColumnsReadFeaturesQuery {
+	uint32_t fields;
+	const int32_t* ids;
+	uint32_t count;
+	uint32_t* out;
+	uint32_t outCount;
+	uint32_t* found;
+};
+
 struct ColumnsApi {
 	void (*GetUnits)(const ColumnsUnitsQuery* query, ColumnsResult* result);
 	void (*SetUnits)(const ColumnsUnitsQuery* query, ColumnsResult* result);
@@ -153,6 +177,8 @@ struct ColumnsApi {
 	void (*NearestEnemies)(const ColumnsNearestEnemiesQuery* query, ColumnsResult* result);
 	void (*UnitsChanged)(const ColumnsUnitsChangedQuery* query, ColumnsResult* result);
 	void (*CusOperations)(const ColumnsCusOperationsQuery* query, ColumnsResult* result);
+	void (*ReadProjectiles)(const ColumnsReadProjectilesQuery* query, ColumnsResult* result);
+	void (*ReadFeatures)(const ColumnsReadFeaturesQuery* query, ColumnsResult* result);
 };
 
 extern const ColumnsApi COLUMNS_API;

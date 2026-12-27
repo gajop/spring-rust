@@ -62,6 +62,28 @@ enum class UnitColumn : std::int32_t {
 };
 
 constexpr std::int32_t LAST_PROPERTY = 28;
+
+// Projectile property numbers are the ABI; never renumber them.
+enum class ProjectileColumn : std::int32_t {
+	Position = 1,     // f32 x3: GetProjectilePosition
+	Velocity = 2,     // f32 x3: GetProjectileVelocity
+	ViewPosition = 3, // f32 x3: GetProjectileViewPosition
+	TimeToLive = 4,   // f32: GetProjectileTimeToLive
+};
+constexpr std::int32_t LAST_PROJECTILE_PROPERTY = 4;
+
+// Feature property numbers are the ABI; never renumber them.
+enum class FeatureColumn : std::int32_t {
+	Valid = 1,     // i32 0/1: ValidFeatureID (always found)
+	Position = 2,  // f32 x3: GetFeaturePosition
+	Velocity = 3,  // f32 x3: GetFeatureVelocity
+	Transform = 4, // f32 x16: GetFeatureTransformMatrix
+};
+constexpr std::int32_t LAST_FEATURE_PROPERTY = 4;
+
+struct ReadPlan;
+struct ProjectileReadPlan;
+struct FeatureReadPlan;
 constexpr std::uint32_t QUEUE_ENTRY_VALUES = 10;
 constexpr std::uint32_t QUEUE_ENTRY_PARAMS = 6;
 constexpr std::int32_t MAX_QUEUE_ENTRIES = 8;
@@ -143,6 +165,14 @@ struct Direct {
 		std::uint32_t capacity, std::uint32_t& count, std::uint64_t& next);
 	// CUnitChangeLog::Span: the entries `changed` would walk, at most.
 	std::uint64_t (*changedSpan)(std::uint64_t cursor, std::uint32_t mask);
+	// Render-snapshot bulk reads when SimRenderBridge::RenderSnapshotPtr() is active:
+	// returns entry count when handled directly, or -1 to fall back to per-entry native calls.
+	std::int64_t (*readUnitsSnap)(const ReadPlan& plan, const std::uint8_t* ids, std::uint32_t count,
+		std::uint8_t* out, std::uint8_t* found);
+	std::int64_t (*readProjectiles)(const ProjectileReadPlan& plan, const std::uint8_t* ids, std::uint32_t count,
+		std::uint8_t* out, std::uint8_t* found);
+	std::int64_t (*readFeatures)(const FeatureReadPlan& plan, const std::uint8_t* ids, std::uint32_t count,
+		std::uint8_t* out, std::uint8_t* found);
 	DENSE_UNIT_STATE_ONLY(
 	// read-units of only the properties in MIRRORED_FIELDS, from the dense unit
 	// planes (Sim/Units/DenseUnitState.h) where they hold them: the same values
@@ -219,6 +249,29 @@ struct ReadPlan {
 };
 // false: a field the read refuses (unknown, set only, a command queue with per-entry args, none)
 bool PlanRead(std::uint32_t fields, bool perEntryArgs, std::int32_t arg, ReadPlan& plan);
+
+struct ProjectileReadPlan {
+	std::uint32_t fields = 0;
+	std::array<ProjectileColumn, LAST_PROJECTILE_PROPERTY> properties{};
+	std::array<std::uint32_t, LAST_PROJECTILE_PROPERTY> firstPlane{};
+	std::uint32_t requested = 0;
+	std::uint32_t planes = 0;
+};
+bool PlanProjectiles(std::uint32_t fields, ProjectileReadPlan& plan);
+
+struct FeatureReadPlan {
+	std::uint32_t fields = 0;
+	std::array<FeatureColumn, LAST_FEATURE_PROPERTY> properties{};
+	std::array<std::uint32_t, LAST_FEATURE_PROPERTY> firstPlane{};
+	std::uint32_t requested = 0;
+	std::uint32_t planes = 0;
+};
+bool PlanFeatures(std::uint32_t fields, FeatureReadPlan& plan);
+
+std::uint32_t ReadProjectiles(const NativeInterface& native, const ProjectileReadPlan& plan,
+	const std::uint8_t* ids, std::uint32_t count, std::uint8_t* out, std::uint8_t* found);
+std::uint32_t ReadFeatures(const NativeInterface& native, const FeatureReadPlan& plan,
+	const std::uint8_t* ids, std::uint32_t count, std::uint8_t* out, std::uint8_t* found);
 
 std::uint32_t GetUnits(const NativeInterface& native, UnitColumn property, const std::uint8_t* ids,
 	std::uint32_t count, const std::uint8_t* args, std::int32_t arg, std::uint8_t* planes, std::uint8_t* found);

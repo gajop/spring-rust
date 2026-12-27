@@ -22,7 +22,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		// units-changed: a module that is not synced (as one drawing is) never reaches the log,
 		// it is told the history is lost (WasmCoreColumnsCore.cpp UnitsChanged)
 		return name == "get-units" || name == "get-units-rules-param" || name == "read-units" ||
-			name == "units-changed";
+			name == "units-changed" || name == "read-projectiles" || name == "read-features";
 	if (module == "spring:fault")
 		return true;
 	// A module that is not synced (as one drawing is) has a job queue of its own: submitted, sealed
