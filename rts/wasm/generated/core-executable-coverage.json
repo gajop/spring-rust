@@ -1,11 +1,11 @@
 {
-  "total": 1496,
-  "executable_total": 1496,
+  "total": 1497,
+  "executable_total": 1497,
   "verified_total": 0,
-  "production_import_total": 1183,
+  "production_import_total": 1184,
   "by_class": {
     "dynamic-output-caller-owned": 90,
-    "fixed": 901,
+    "fixed": 902,
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
@@ -7277,6 +7277,22 @@
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
       "production_visibility_environment_mask": 122,
+      "production_environment_mask": 26,
+      "reason": null
+    },
+    {
+      "module": "display",
+      "function": "GetWindowState",
+      "import_module": "spring:display",
+      "import_name": "get-window-state",
+      "class": "fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": true,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 26,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },

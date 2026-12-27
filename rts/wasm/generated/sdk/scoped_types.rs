@@ -10633,6 +10633,15 @@ pub mod display {
         pub geom: ViewGeometry,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWindowStateQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWindowStateResult {
+        pub focused: bool,
+        pub minimized: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct HaveAdvShadingFullResult {
         pub enabled: bool,
         pub ground_enabled: bool,
@@ -10783,6 +10792,11 @@ pub mod display {
     pub struct GetWaterModeValue {
         pub mode: i32,
         pub name: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWindowStateValue {
+        pub focused: bool,
+        pub minimized: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct HaveAdvShadingFullValue {

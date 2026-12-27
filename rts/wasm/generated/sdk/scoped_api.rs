@@ -11523,6 +11523,23 @@ pub mod display {
         }
     }
     impl<E: crate::capabilities::Local> Display<'_, E> {
+        pub fn get_window_state(&self) -> Result<GetWindowStateValue> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                { spring_sdk_internal::generated::owned::display::get_window_state(0) }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::display::get_window_state(
+                        &self._engine,
+                        self._native_api,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Local> Display<'_, E> {
         pub fn have_adv_shading(&self) -> Result<bool> {
             self._engine.check()?;
             let result = {

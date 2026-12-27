@@ -13510,8 +13510,8 @@ pub(crate) mod display {
     use crate::types::display::{
         Float3, GetDrawFrameValue, GetFrameRateLimitValue, GetGameSpeedValue,
         GetLosViewColorsValue, GetMiniMapDualScreenValue, GetScreenGeometryFullValue,
-        GetVSyncValue, GetWaterModeValue, HaveAdvShadingFullValue, MinimapGeometry,
-        TeamColor, ViewGeometry,
+        GetVSyncValue, GetWaterModeValue, GetWindowStateValue, HaveAdvShadingFullValue,
+        MinimapGeometry, TeamColor, ViewGeometry,
     };
     use alloc::string::String;
     use crate::{Result, ApiError, ErrorCode};
@@ -14037,6 +14037,31 @@ pub(crate) mod display {
             check_error(result.error)?;
         }
         from_view_geometry(&(result.geom))
+    }
+    pub(crate) fn get_window_state(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::DisplayApi>,
+    ) -> Result<GetWindowStateValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetWindowStateQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetWindowState
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetWindowStateResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetWindowStateValue {
+            focused: (result.focused) as _,
+            minimized: (result.minimized) as _,
+        })
     }
     pub(crate) fn have_adv_shading(
         _engine: &crate::Backend<'_>,

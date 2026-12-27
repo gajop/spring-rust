@@ -31636,6 +31636,25 @@
       ],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "display.GetWindowState": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: whether the window is in front depends on the machine's desktop; unsynced only.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {

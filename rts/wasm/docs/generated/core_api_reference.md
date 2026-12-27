@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1496
+- callouts: 1497
 
 ## Modules
 
@@ -33,7 +33,7 @@
 | `camera` | 10 |
 | `input` | 20 |
 | `debug_input` | 7 |
-| `display` | 30 |
+| `display` | 31 |
 | `selection` | 16 |
 | `sound` | 16 |
 | `messages` | 21 |
@@ -649,6 +649,7 @@
 | `GetViewGeometry` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetWaterMode` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
 | `GetWindowGeometry` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetWindowState` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `HaveAdvShading` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `HaveAdvShadingFull` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `HaveShadows` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |

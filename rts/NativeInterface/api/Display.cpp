@@ -596,6 +596,14 @@ static void NativeSetWorldResolution(const SetWorldResolutionQuery* query, SetWo
 	WorldResolution::SetScale(query->scale);
 }
 
+static void NativeGetWindowState(const GetWindowStateQuery* /*query*/, GetWindowStateResult* result)
+{
+	SDL_Window* window = globalRendering->GetWindow();
+	result->error = nullptr;
+	result->focused = window == nullptr || (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+	result->minimized = !globalRendering->active;
+}
+
 } // namespace
 
 const DisplayApi DISPLAY_API = {
@@ -635,4 +643,5 @@ const DisplayApi DISPLAY_API = {
 	.GetFrameRateLimit = NativeGetFrameRateLimit,
 	.SetRestFrameRates = NativeSetRestFrameRates,
 	.SetWorldResolution = NativeSetWorldResolution,
+	.GetWindowState = NativeGetWindowState,
 };

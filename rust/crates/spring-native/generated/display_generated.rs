@@ -497,4 +497,21 @@ impl<'a> Display<'a> {
         }
     }
 
+    pub fn get_window_state(&self) -> Result<(bool, bool), Error> {
+        unsafe {
+            let query = sys::GetWindowStateQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::GetWindowStateResult>::zeroed();
+            let func = self.api.GetWindowState.expect("GetWindowState function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.focused,
+                result.minimized,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
 }

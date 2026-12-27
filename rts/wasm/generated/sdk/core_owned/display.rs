@@ -221,6 +221,17 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetWindowStateQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetWindowStateResult {
+            pub focused: bool,
+            pub minimized: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct HaveAdvShadingFullResult {
             pub enabled: bool,
             pub ground_enabled: bool,
@@ -397,6 +408,12 @@
         pub struct GetWaterModeValue {
             pub mode: i32,
             pub name: String,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetWindowStateValue {
+            pub focused: bool,
+            pub minimized: bool,
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -597,6 +614,15 @@
         pub fn get_window_geometry(unused: u8) -> Result<ViewGeometry> {
             let value = crate::generated::display::get_window_geometry(unused)?;
             Ok(ViewGeometry { view_size_x: value.view_size_x, view_size_y: value.view_size_y, view_pos_x: value.view_pos_x, view_pos_y: value.view_pos_y })
+        }
+
+        #[inline]
+        pub fn get_window_state(unused: u8) -> Result<GetWindowStateValue> {
+            let value = crate::generated::display::get_window_state(unused)?;
+            Ok(GetWindowStateValue {
+                focused: value.0,
+                minimized: value.1
+            })
         }
 
         #[inline]

@@ -48,6 +48,7 @@
   "display.GetViewGeometry": "generated",
   "display.GetWaterMode": "generated",
   "display.GetWindowGeometry": "generated",
+  "display.GetWindowState": "generated",
   "display.HaveAdvShading": "generated",
   "display.HaveAdvShadingFull": "generated",
   "display.HaveShadows": "generated",

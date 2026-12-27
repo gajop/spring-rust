@@ -447,6 +447,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:display", "get-view-geometry", "i32,i32->i32", 122u},
     {"spring:display", "get-water-mode", "i32,i32->i32", 26u},
     {"spring:display", "get-window-geometry", "i32,i32->i32", 122u},
+    {"spring:display", "get-window-state", "i32,i32->i32", 26u},
     {"spring:display", "have-adv-shading", "i32->i64", 26u},
     {"spring:display", "have-adv-shading-full", "i32,i32->i32", 26u},
     {"spring:display", "have-shadows", "i32->i64", 26u},

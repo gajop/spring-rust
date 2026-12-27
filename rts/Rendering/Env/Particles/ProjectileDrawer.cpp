@@ -573,7 +573,7 @@ const S3DModel* SelectProjectileLodModel(const S3DModel* model, const float3& dr
 	const CCamera* camPlayer = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 	if (camPlayer == nullptr)
 		return model;
-	const float lodMinRadiusPerDepth = lodPixels / (globalRendering->viewSizeY * 0.5f / std::max(camPlayer->GetTanHalfFov(), 1e-4f));
+	const float lodMinRadiusPerDepth = lodPixels * camPlayer->GetLPPScale();
 	if (const auto it = g_projectileLodModels.find(model); it != g_projectileLodModels.end()) {
 		if (it->second.crossRadius < lodMinRadiusPerDepth * std::max(camPlayer->ProjectedDistance(drawPos), 0.0f))
 			return it->second.model;
@@ -811,7 +811,7 @@ ProjectileCulling FrameCulling()
 	const CCamera* camPlayer = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
 	const float minPixels = configHandler->GetFloat("ProjectileModelMinPixels");
 	// Pixels a radius of one elmo covers at one elmo of depth: half the view's height over tan(fov/2).
-	const float pixelsPerRadius = globalRendering->viewSizeY * 0.5f / std::max(camPlayer->GetTanHalfFov(), 1e-4f);
+	const float pixelsPerRadius = 1.0f / std::max(camPlayer->GetLPPScale(), 1e-9f);
 	const float shadowMinTexels = configHandler->GetFloat("ShadowCasterMinTexels");
 	const float shadowMinRadius = (shadowMinTexels > 0.0f)
 		? (0.5f * shadowMinTexels * shadowHandler.GetTexelWorldSize())
@@ -1372,7 +1372,7 @@ void CProjectileDrawer::DrawModelBins(int modelType, uint8_t passMask) const
 	if (lodPixels > 0.0f)
 		EnsureProjectileLodModels();
 	const float lodMinRadiusPerDepth = (lodPixels > 0.0f && !g_projectileLodModels.empty() && camPlayer != nullptr)
-		? (lodPixels / (globalRendering->viewSizeY * 0.5f / std::max(camPlayer->GetTanHalfFov(), 1e-4f)))
+		? (lodPixels * camPlayer->GetLPPScale())
 		: 0.0f;
 	const auto selectModel = [&](const S3DModel* model, const float3& drawPos) -> const S3DModel* {
 		if (lodMinRadiusPerDepth > 0.0f) {

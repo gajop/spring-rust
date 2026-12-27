@@ -467,6 +467,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"display", "GetViewGeometry", 122u, false, false, LoweringStatus::automatic},
 	{"display", "GetWaterMode", 26u, false, false, LoweringStatus::automatic},
 	{"display", "GetWindowGeometry", 122u, false, false, LoweringStatus::automatic},
+	{"display", "GetWindowState", 26u, false, false, LoweringStatus::automatic},
 	{"display", "HaveAdvShading", 26u, false, false, LoweringStatus::automatic},
 	{"display", "HaveAdvShadingFull", 26u, false, false, LoweringStatus::automatic},
 	{"display", "HaveShadows", 26u, false, false, LoweringStatus::automatic},

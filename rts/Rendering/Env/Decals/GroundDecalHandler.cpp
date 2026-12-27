@@ -945,6 +945,8 @@ void CGroundDecalHandler::Draw()
 
 	decalShader->SetUniform("infoTexIntensityMul", float(infoTextureHandler->InMetalMode()) + 1.0f);
 	decalShader->SetUniform("curAdjustedFrame", preparedDecalFrame);
+	// the view may be smaller while the world is drawn (WorldResolution)
+	decalShader->SetUniform("screenSizeInverse", globalRendering->pixelX, globalRendering->pixelY);
 	if (shadowHandler.ShadowsLoaded())
 		decalShader->SetUniformMatrix4x4("shadowMatrix", false, shadowHandler.GetShadowMatrixRaw());
 

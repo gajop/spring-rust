@@ -8685,6 +8685,11 @@ pub mod display {
         }
         #[link(wasm_import_module = "spring:display")]
         unsafe extern "C" {
+            #[link_name = "get-window-state"]
+            pub safe fn core_get_window_state(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:display")]
+        unsafe extern "C" {
             #[link_name = "have-adv-shading"]
             pub safe fn core_have_adv_shading(p0: i32) -> i64;
         }
@@ -9120,6 +9125,30 @@ pub mod display {
             }
             let mut cursor = 0usize;
             let value = { let core_value = ViewGeometry { view_size_x: super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, view_size_y: super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, view_pos_x: super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, view_pos_y: super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))? }; super::__core_wire::align(&wire, &mut cursor, 4).ok_or(ApiError::new(ErrorCode::Internal as i32))?; core_value };
+            if !super::__core_wire::finish(&wire, &mut cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn get_window_state(unused: u8) -> Result<(bool, bool)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 8];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_get_window_state(unused as i32, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::boolean(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
             if !super::__core_wire::finish(&wire, &mut cursor, 4) {
                 return Err(ApiError::new(ErrorCode::Internal as i32));
             }

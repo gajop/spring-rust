@@ -1697,7 +1697,7 @@
       ]
     }
   ],
-  "callout_count": 1258,
+  "callout_count": 1259,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -4186,6 +4186,12 @@
     {
       "class": "fixed",
       "function": "GetWindowGeometry",
+      "module": "display",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetWindowState",
       "module": "display",
       "signature": "i32,i32->i32"
     },
@@ -9250,5 +9256,5 @@
   ],
   "canonical_callin_count": 93,
   "environment": "ui",
-  "surface_count": 1401
+  "surface_count": 1402
 }

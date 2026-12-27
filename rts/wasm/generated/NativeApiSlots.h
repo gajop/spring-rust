@@ -538,6 +538,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&DisplayApi::GetViewGeometry>("spring:display", "get-view-geometry", table0);
 		visitor.template Function<&DisplayApi::GetWaterMode>("spring:display", "get-water-mode", table0);
 		visitor.template Function<&DisplayApi::GetWindowGeometry>("spring:display", "get-window-geometry", table0);
+		visitor.template Function<&DisplayApi::GetWindowState>("spring:display", "get-window-state", table0);
 		visitor.template Function<&DisplayApi::HaveAdvShading>("spring:display", "have-adv-shading", table0);
 		visitor.template Function<&DisplayApi::HaveAdvShadingFull>("spring:display", "have-adv-shading-full", table0);
 		visitor.template Function<&DisplayApi::HaveShadows>("spring:display", "have-shadows", table0);

@@ -649,6 +649,7 @@ struct NativeApiMutants {
 		if (module=="display" && function=="GetViewGeometry") { table35.GetViewGeometry=noop ? Noop<GetViewGeometryQuery,GetViewGeometryResult> : Zero<GetViewGeometryQuery,GetViewGeometryResult>; return true; }
 		if (module=="display" && function=="GetWaterMode") { table35.GetWaterMode=noop ? Noop<GetWaterModeQuery,GetWaterModeResult> : Zero<GetWaterModeQuery,GetWaterModeResult>; return true; }
 		if (module=="display" && function=="GetWindowGeometry") { table35.GetWindowGeometry=noop ? Noop<GetWindowGeometryQuery,GetWindowGeometryResult> : Zero<GetWindowGeometryQuery,GetWindowGeometryResult>; return true; }
+		if (module=="display" && function=="GetWindowState") { table35.GetWindowState=noop ? Noop<GetWindowStateQuery,GetWindowStateResult> : Zero<GetWindowStateQuery,GetWindowStateResult>; return true; }
 		if (module=="display" && function=="HaveAdvShading") { table35.HaveAdvShading=noop ? Noop<HaveAdvShadingQuery,HaveAdvShadingResult> : Zero<HaveAdvShadingQuery,HaveAdvShadingResult>; return true; }
 		if (module=="display" && function=="HaveAdvShadingFull") { table35.HaveAdvShadingFull=noop ? Noop<HaveAdvShadingQuery,HaveAdvShadingFullResult> : Zero<HaveAdvShadingQuery,HaveAdvShadingFullResult>; return true; }
 		if (module=="display" && function=="HaveShadows") { table35.HaveShadows=noop ? Noop<HaveShadowsQuery,HaveShadowsResult> : Zero<HaveShadowsQuery,HaveShadowsResult>; return true; }
@@ -1693,5 +1694,5 @@ struct NativeApiMutants {
 		if (module=="loading" && function=="VoteStart") { table60.VoteStart=noop ? Noop<VoteStartQuery,VoteStartResult> : Zero<VoteStartQuery,VoteStartResult>; return true; }
 		return false;
 	}
-	static constexpr unsigned FunctionCount=1496;
+	static constexpr unsigned FunctionCount=1497;
 };

@@ -298,9 +298,18 @@ struct SetWorldResolutionQuery {
 	// view has in DrawGenesis, and lays it over the screen in DrawScreenEffects. In DrawGenesis and
 	// while the world is drawn the view (GetViewGeometry, GetViewSizes) has the smaller size;
 	// all else, icons and interface too, has the full one. Models keep the level of detail they have
-	// at the full size. Ends with the game.
+	// at the full size. The engine's bump water and the uniform buffer's viewGeometry are made for the
+	// full size only. Ends with the game.
 	float scale;
 };
+struct GetWindowStateQuery { uint8_t _unused; };
+struct GetWindowStateResult {
+	const Error* error;
+	// The window has the keyboard: it is in front.
+	bool focused;
+	bool minimized;
+};
+
 struct SetWorldResolutionResult {
 	const Error* error;
 };
@@ -438,6 +447,9 @@ struct DisplayApi {
 	void (*SetRestFrameRates)(const SetRestFrameRatesQuery* query, SetRestFrameRatesResult* result);
 
 	void (*SetWorldResolution)(const SetWorldResolutionQuery* query, SetWorldResolutionResult* result);
+	// Whether the player sees the game and works in it (API 1.41+): a system may slow a program
+	// behind others down, and a minimized one is hardly drawn.
+	void (*GetWindowState)(const GetWindowStateQuery* query, GetWindowStateResult* result);
 };
 
 extern const DisplayApi DISPLAY_API;

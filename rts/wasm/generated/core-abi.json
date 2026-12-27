@@ -1141,6 +1141,32 @@
     },
     {
       "module": "display",
+      "function": "GetWindowState",
+      "import_module": "spring:display",
+      "import_name": "get-window-state",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "display",
       "function": "HaveAdvShading",
       "import_module": "spring:display",
       "import_name": "have-adv-shading",
@@ -33318,7 +33344,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1265,
+  "automatic_count": 1266,
   "manual_count": 214,
   "unsupported_count": 17
 }
