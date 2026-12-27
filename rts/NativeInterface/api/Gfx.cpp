@@ -5851,15 +5851,34 @@ static const LocalModelPiece* ObjectPiece(const CSolidObject* obj, int32_t piece
 	return lmp;
 }
 
+// The same contract while the simulation runs beside drawing: a piece of the snapshot, by one-based ID.
+static const SimRenderBridge::PieceSnap* SnapPiece(const SimRenderBridge::RenderSnapshot& snap, uint32_t offset, uint32_t count, int32_t pieceID, GfxEmptyResult* result)
+{
+	if (pieceID <= 0 || static_cast<uint32_t>(pieceID) > count) {
+		result->error = &NOT_FOUND_ERROR;
+		return nullptr;
+	}
+	return &snap.pieces[offset + pieceID - 1];
+}
+
+static void DrawModelPiece(const S3DModelPiece* piece, GfxEmptyResult* result)
+{
+	if (piece == nullptr) {
+		result->error = &NOT_FOUND_ERROR;
+		return;
+	}
+	S3DModelHelpers::BindLegacyAttrVBOs();
+	piece->DrawElements();
+	S3DModelHelpers::UnbindLegacyAttrVBOs();
+}
+
 static void DrawObjectPiece(const CSolidObject* obj, int32_t pieceID, GfxEmptyResult* result)
 {
 	const LocalModelPiece* lmp = ObjectPiece(obj, pieceID, result);
 	if (lmp == nullptr)
 		return;
 
-	S3DModelHelpers::BindLegacyAttrVBOs();
-	lmp->original->DrawElements();
-	S3DModelHelpers::UnbindLegacyAttrVBOs();
+	DrawModelPiece(lmp->original, result);
 }
 
 static void MultObjectPieceMatrix(const CSolidObject* obj, int32_t pieceID, GfxEmptyResult* result)
@@ -5988,8 +6007,14 @@ static void UnitMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 static void UnitPiece(const GfxObjectPieceQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		result->error = &NOT_READY_ERROR;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->objectID, WasmUiVisibility::UnitAccess::InLos);
+		if (u == nullptr) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		if (const SimRenderBridge::PieceSnap* piece = SnapPiece(*snap, u->pieceOffset, u->pieceCount, query->pieceID, result))
+			DrawModelPiece(piece->original, result);
 		return;
 	}
 	DrawObjectPiece(unitHandler.GetUnit(query->objectID), query->pieceID, result);
@@ -6000,11 +6025,12 @@ static void UnitPieceMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult* re
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, query->objectID, WasmUiVisibility::UnitAccess::InLos);
-		if (u == nullptr || query->pieceID < 0 || static_cast<std::uint32_t>(query->pieceID) >= u->pieceCount) {
+		if (u == nullptr) {
 			result->error = &NOT_FOUND_ERROR;
 			return;
 		}
-		glMultMatrixf(snap->pieces[u->pieceOffset + query->pieceID].GetModelSpaceMatrix());
+		if (const SimRenderBridge::PieceSnap* piece = SnapPiece(*snap, u->pieceOffset, u->pieceCount, query->pieceID, result))
+			glMultMatrixf(piece->GetModelSpaceMatrix());
 		return;
 	}
 	MultObjectPieceMatrix(unitHandler.GetUnit(query->objectID), query->pieceID, result);
@@ -6107,8 +6133,14 @@ static void FeatureMultMatrix(const GfxIntQuery* query, GfxEmptyResult* result)
 static void FeaturePiece(const GfxObjectPieceQuery* query, GfxEmptyResult* result)
 {
 	result->error = nullptr;
-	if (SimRenderBridge::RenderSnapshotPtr() != nullptr) {
-		result->error = &NOT_READY_ERROR;
+	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
+		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->objectID);
+		if (f == nullptr) {
+			result->error = &NOT_FOUND_ERROR;
+			return;
+		}
+		if (const SimRenderBridge::PieceSnap* piece = SnapPiece(*snap, f->pieceOffset, f->pieceCount, query->pieceID, result))
+			DrawModelPiece(piece->original, result);
 		return;
 	}
 	DrawObjectPiece(featureHandler.GetFeature(query->objectID), query->pieceID, result);
@@ -6119,11 +6151,12 @@ static void FeaturePieceMatrix(const GfxObjectPieceQuery* query, GfxEmptyResult*
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const auto* f = WasmUiVisibility::FindFeatureSnap(*snap, query->objectID);
-		if (f == nullptr || query->pieceID < 0 || static_cast<std::uint32_t>(query->pieceID) >= f->pieceCount) {
+		if (f == nullptr) {
 			result->error = &NOT_FOUND_ERROR;
 			return;
 		}
-		glMultMatrixf(snap->pieces[f->pieceOffset + query->pieceID].GetModelSpaceMatrix());
+		if (const SimRenderBridge::PieceSnap* piece = SnapPiece(*snap, f->pieceOffset, f->pieceCount, query->pieceID, result))
+			glMultMatrixf(piece->GetModelSpaceMatrix());
 		return;
 	}
 	MultObjectPieceMatrix(featureHandler.GetFeature(query->objectID), query->pieceID, result);
