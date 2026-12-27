@@ -157,6 +157,9 @@ bool CLuaMenuController::Update()
 {
 	ZoneScoped;
 
+	// The module may have stopped since the last frame's update, in its draw or an input event.
+	if (EndAfterMenuFault())
+		return false;
 	// we should not become the active controller unless this holds (see ::Activate)
 	assert(luaMenu != nullptr || HasWasmMenu());
 
@@ -170,7 +173,8 @@ bool CLuaMenuController::Update()
 	// calls IsAbove
 	mouse->GetCurrentTooltip();
 
-	return true;
+	// nothing to draw with a menu that stopped just now
+	return !gu->globalQuit;
 }
 
 bool CLuaMenuController::Draw()
@@ -391,7 +395,6 @@ bool CLuaMenuController::EndAfterMenuFault()
 {
 	if (StoppedMessage().empty())
 		return false;
-	// a native module's fault has already asked to quit (HandleNativeCallError)
 	if (!gu->globalQuit) {
 		LOG_L(L_ERROR, "Ending the program after a menu module fault");
 		spring::exitCode = spring::EXIT_CODE_FAILURE;

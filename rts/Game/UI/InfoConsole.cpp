@@ -206,6 +206,15 @@ void CInfoConsole::PushNewLinesToEventHandler()
 }
 
 
+void CInfoConsole::ClearShown()
+{
+	std::lock_guard<decltype(infoConsoleMutex)> scoped_lock(infoConsoleMutex);
+
+	infoLines.clear();
+	tmpInfoLines.clear();
+}
+
+
 void CInfoConsole::GetRawLines(std::vector<RawLine>& lines)
 {
 	RECOIL_DETAILED_TRACY_ZONE;

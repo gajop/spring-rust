@@ -57,7 +57,6 @@
 #include "System/Platform/SharedLib.h"
 #include "System/Rectangle.h"
 #include "System/SimRenderBridge.h"
-#include "System/SpringExitCode.h"
 #include "System/Platform/Threading.h"
 #include "System/Threading/ThreadPool.h"
 #include "System/float3.h"
@@ -219,12 +218,11 @@ namespace {
 	m_nativeFault = name + ": " + (error.message != nullptr ? error.message : "");
 	LOG_L(L_ERROR, "Native %s callin %s failed: %s",
 		m_nativeScope != nullptr ? m_nativeScope : "game", callin, error.message);
-	if (!m_initialized || m_shuttingDown || gu == nullptr)
+	// A menu's fault ends the program once the menu is in front, not the match it is behind
+	// (CLuaMenuController::EndAfterMenuFault).
+	if (!m_initialized || m_shuttingDown || m_menuModule || gu == nullptr)
 		return;
-	if (m_menuModule) {
-		spring::exitCode = spring::EXIT_CODE_FAILURE;
-		gu->globalQuit = true;
-	} else if (auto* system = NativeInterfaceSystem::s_instance) {
+	if (auto* system = NativeInterfaceSystem::s_instance) {
 		system->ReportNativeFault(*this);
 	}
 }

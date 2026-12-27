@@ -28,6 +28,8 @@ public:
 	void Update() override;
 	void Draw() override;
 	void PushNewLinesToEventHandler();
+	// Takes the lines on screen away; the log and what GetRawLines copies stay.
+	void ClearShown();
 
 	void RecordLogMessage(int level, const std::string& section, const std::string& message) override;
 
