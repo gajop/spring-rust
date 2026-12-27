@@ -131,9 +131,9 @@ public:
 	bool blockPreciseCol = false;
 	bool unchecked = false;        // made after this frame's check for collisions
 
-	// The step that was checked for solid cover and clear of it; once taken, the one that was taken
-	// instead and is still to be checked. Met: it hit some on that step, and goes through all the same.
-	enum CoverStep: uint8_t { COVER_NONE, COVER_CLEAR, COVER_TAKEN, COVER_MET };
+	// The step ahead, once checked for solid cover: clear of it from coverFrom to coverTo, or met it
+	// and goes through all the same. Only a step taken otherwise is checked again.
+	enum CoverStep: uint8_t { COVER_NONE, COVER_CLEAR, COVER_MET };
 	uint8_t coverStep = COVER_NONE;
 	float3 coverFrom, coverTo;
 

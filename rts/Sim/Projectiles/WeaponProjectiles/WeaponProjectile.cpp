@@ -328,8 +328,7 @@ void CWeaponProjectile::UpdateInterception()
 	};
 
 	const auto intercept = [&]() {
-		// It has ended already, or does at solid cover it met on the way here.
-		if (po->deleteMe || (po->coverStep == COVER_TAKEN && projectileHandler.EndedAtCover(po)))
+		if (po->deleteMe) // it has ended already
 			return;
 		if (auto* weapon = GetWeapon(po); weapon)
 			po->Collision(weapon);

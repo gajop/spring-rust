@@ -68,8 +68,8 @@ public:
 
 	int GetCurrentParticles() const;
 
-	/// For a synced one about to end where it is: whether solid cover in the step it just took ended it
-	/// there first. One that goes through all the same has hit it, and will not again on this step.
+	/// For a synced one that just took a step: whether solid cover on its way ended it there. One that
+	/// goes through all the same has hit it, and will not again on this step.
 	bool EndedAtCover(CProjectile* p) const;
 
 	void AddProjectile(CProjectile* p);
@@ -128,6 +128,8 @@ private:
 
 	/// Whether this frame's check of the synced ones for collisions is over.
 	bool checked = false;
+	/// How solid cover stood at that check (CSolidCover::Changes).
+	unsigned coverChecked = 0;
 
 	static uint32_t UnsyncedRandInt(uint32_t N);
 	static uint32_t   SyncedRandInt(uint32_t N);

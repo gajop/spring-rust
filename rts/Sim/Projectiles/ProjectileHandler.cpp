@@ -58,6 +58,7 @@ CR_BIND(CProjectileHandler, )
 CR_REG_METADATA(CProjectileHandler, (
 	CR_MEMBER(projectiles),
 	CR_IGNORED(checked),
+	CR_IGNORED(coverChecked), // another number only means that steps are checked again
 	CR_MEMBER_UN(flyingPieces),
 	CR_MEMBER_UN(groundFlashes),
 	CR_MEMBER_UN(resortFlyingPieces),
@@ -235,20 +236,17 @@ void CProjectileHandler::UpdateProjectilesImpl()
 			}
 
 			MAPPOS_SANITY_CHECK(p->pos);
-			// put elsewhere since, it did not cross what lies between, but starts from there
-			const bool elsewhere = p->coverStep == CProjectile::COVER_CLEAR && !p->pos.same(p->coverFrom);
-			if (elsewhere)
-				p->coverFrom = p->coverTo = p->pos;
 			{
 				spring::frame_stage::Measure move(spring::frame_stage::Stage::ProjectileMove, true);
 				p->PreUpdate();
 				p->Update();
 			}
-			if (p->coverStep == CProjectile::COVER_MET) {
+			if (!featureHandler.GetLosOccluders().empty()) {
+				// gravity or a guide turned the step, it was put elsewhere before, or cover moved or came
+				if (p->coverStep != CProjectile::COVER_CLEAR || solidCover.Changes() != coverChecked
+						|| !p->preFrameTra.t.same(p->coverFrom) || !p->pos.same(p->coverTo))
+					EndedAtCover(p);
 				p->coverStep = CProjectile::COVER_NONE;
-			} else if (p->coverStep == CProjectile::COVER_CLEAR) {
-				p->coverStep = (!elsewhere && p->pos.same(p->coverTo)) ? CProjectile::COVER_NONE : CProjectile::COVER_TAKEN;
-				p->coverTo = p->pos;
 			}
 			{
 				spring::frame_stage::Measure quad(spring::frame_stage::Stage::ProjectileQuadField, true);
@@ -578,7 +576,6 @@ bool CProjectileHandler::EndedAtCover(CProjectile* p) const
 {
 	if (p->coverStep == CProjectile::COVER_MET || !MeetsCover(p))
 		return false;
-	// All of it, though it was checked: gravity turns a step, and cover can have moved or come since.
 	p->coverStep = CProjectile::COVER_MET;
 	solidCover.Refresh();
 	const CSolidCover::Hit hit = solidCover.FirstHit(p->preFrameTra.t, p->pos, CSolidObject::CSTATE_BIT_PROJECTILES);
@@ -652,6 +649,8 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 
 	if (synced && !featureHandler.GetLosOccluders().empty())
 		solidCover.Refresh();
+	if (synced)
+		coverChecked = solidCover.Changes();
 
 	//can't use iterators here, because instructions inside the loop modify projectiles[synced]
 	for (size_t i = 0; i < projectiles[synced].size(); ++i) {
@@ -662,18 +661,8 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 
 		const bool stops = synced && CoverStops(p);
 		const bool meetsCover = stops && !featureHandler.GetLosOccluders().empty();
-		int struck = -1; // the solid feature that it already hit in this frame
-		const bool taken = (p->coverStep == CProjectile::COVER_TAKEN);
+		int struck = -1; // the solid feature it is in, once hit
 		p->coverStep = CProjectile::COVER_NONE;
-		if (taken && meetsCover) {
-			const CSolidCover::Hit passed = solidCover.FirstHit(p->coverFrom, p->coverTo, CSolidObject::CSTATE_BIT_PROJECTILES);
-			if (passed.feature != nullptr) {
-				struck = passed.feature->id;
-				HitCover(p, passed);
-				if (!p->checkCol || p->deleteMe)
-					continue;
-			}
-		}
 
 		float3 ppos0 = p->pos;
 		float3 ppos1 = ppos0 + p->speed;
@@ -738,7 +727,7 @@ void CProjectileHandler::CheckUnitFeatureCollisions(bool synced)
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileUnitCollision, true); CheckUnitCollisions   (p, tempUnits    , ppos0, ppos1); } tempUnits.clear();
 		{ spring::frame_stage::Measure measure(spring::frame_stage::Stage::ProjectileFeatureCollision, true); CheckFeatureCollisions(p, tempFeatures , ppos0, ppos1); } tempFeatures.clear();
 
-		if (cover.feature != nullptr && p->checkCol)
+		if (cover.feature != nullptr && cover.feature->id != struck && p->checkCol)
 			HitCover(p, cover);
 	}
 	checked |= synced;
