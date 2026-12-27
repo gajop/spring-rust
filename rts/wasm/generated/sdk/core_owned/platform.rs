@@ -27,6 +27,17 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetProcessorSpeedQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetProcessorSpeedResult {
+            pub speed: f32,
+            pub age: f32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct IsHeadlessQuery {
             pub unused: u8,
         }
@@ -55,6 +66,12 @@
             pub hour: i32,
             pub minute: i32,
             pub second: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetProcessorSpeedValue {
+            pub speed: f32,
+            pub age: f32,
         }
 
         #[inline]
@@ -98,6 +115,15 @@
                 hour: value.3,
                 minute: value.4,
                 second: value.5
+            })
+        }
+
+        #[inline]
+        pub fn get_processor_speed(unused: u8) -> Result<GetProcessorSpeedValue> {
+            let value = crate::generated::platform::get_processor_speed(unused)?;
+            Ok(GetProcessorSpeedValue {
+                speed: value.0,
+                age: value.1
             })
         }
 

@@ -414,6 +414,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		auto* table0 = visitor.Own(api.platform);
 		visitor.template Function<&PlatformApi::GetArchitecture>("spring:platform", "get-architecture", table0);
 		visitor.template Function<&PlatformApi::GetLocalTime>("spring:platform", "get-local-time", table0);
+		visitor.template Function<&PlatformApi::GetProcessorSpeed>("spring:platform", "get-processor-speed", table0);
 		visitor.template Function<&PlatformApi::IsHeadless>("spring:platform", "is-headless", table0);
 	}
 	{
@@ -545,6 +546,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&DisplayApi::IsSphereInView>("spring:display", "is-sphere-in-view", table0);
 		visitor.template Function<&DisplayApi::SetRestFrameRates>("spring:display", "set-rest-frame-rates", table0);
 		visitor.template Function<&DisplayApi::SetTeamColor>("spring:display", "set-team-color", table0);
+		visitor.template Function<&DisplayApi::SetWorldResolution>("spring:display", "set-world-resolution", table0);
 	}
 	{
 		auto* table0 = visitor.Own(api.selection);

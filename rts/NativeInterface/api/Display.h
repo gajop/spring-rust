@@ -291,6 +291,19 @@ struct SetRestFrameRatesResult {
 	const Error* error;
 };
 
+struct SetWorldResolutionQuery {
+	// From the next frame, the world is drawn at this share of the view's width and height, 0.25 to
+	// 1 (the view's own size, as at first). It needs a render target bound in DrawGenesis, and is
+	// drawn at the full size in a frame without one: the module makes that target in the size the
+	// view has in DrawGenesis, and lays it over the screen in DrawScreenEffects. In DrawGenesis and
+	// while the world is drawn the view (GetViewGeometry, GetViewSizes) has the smaller size;
+	// all else, icons and interface too, has the full one. Ends with the game.
+	float scale;
+};
+struct SetWorldResolutionResult {
+	const Error* error;
+};
+
 // API structure
 struct DisplayApi {
 	void (*GetNumDisplays)(
@@ -422,6 +435,8 @@ struct DisplayApi {
 	// menu's module has its own, which hold while the menu is in front, and a game's end with the game.
 	// Without effect while the player's `FrameRateLimit` is 0.
 	void (*SetRestFrameRates)(const SetRestFrameRatesQuery* query, SetRestFrameRatesResult* result);
+
+	void (*SetWorldResolution)(const SetWorldResolutionQuery* query, SetWorldResolutionResult* result);
 };
 
 extern const DisplayApi DISPLAY_API;

@@ -31597,11 +31597,50 @@
       ],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "platform.GetProcessorSpeed": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: the processor's current speed differs between machines and moments; unsynced only.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "display.SetWorldResolution": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua cannot have the engine draw the world smaller than the view.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 68
+    "exempt": 70
   }
 }

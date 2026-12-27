@@ -1310,6 +1310,26 @@
       "notes": []
     },
     {
+      "module": "display",
+      "function": "SetWorldResolution",
+      "import_module": "spring:display",
+      "import_name": "set-world-resolution",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "f32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "f32->i32",
+      "notes": []
+    },
+    {
       "module": "effects_control",
       "function": "SpawnCEG",
       "import_module": "spring:effects-control",
@@ -13994,6 +14014,34 @@
       "signature": "i32,i32->i32",
       "notes": [
         "the local clock differs between machines: simulation code must not depend on it"
+      ]
+    },
+    {
+      "module": "platform",
+      "function": "GetProcessorSpeed",
+      "import_module": "spring:platform",
+      "import_name": "get-processor-speed",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "this machine alone: simulation code must not depend on it"
       ]
     },
     {
@@ -33270,7 +33318,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1263,
+  "automatic_count": 1265,
   "manual_count": 214,
   "unsupported_count": 17
 }

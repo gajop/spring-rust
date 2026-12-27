@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1494
+- callouts: 1496
 
 ## Modules
 
@@ -27,13 +27,13 @@
 | `encoding` | 6 |
 | `metal_map` | 4 |
 | `path_finder` | 10 |
-| `platform` | 3 |
+| `platform` | 4 |
 | `rules_params` | 15 |
 | `move_ctrl` | 31 |
 | `camera` | 10 |
 | `input` | 20 |
 | `debug_input` | 7 |
-| `display` | 29 |
+| `display` | 30 |
 | `selection` | 16 |
 | `sound` | 16 |
 | `messages` | 21 |
@@ -513,6 +513,7 @@
 | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | ---: |
 | `GetArchitecture` | i32,i32->i32 | x | x | x | x | x | synced-visible | variable-output-caller-owned |
 | `GetLocalTime` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `GetProcessorSpeed` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `IsHeadless` | i32->i64 | x | x | x | x | x | synced-visible | fixed |
 
 ## `rules_params`
@@ -656,6 +657,7 @@
 | `IsSphereInView` | f32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetRestFrameRates` | i32,f32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `SetTeamColor` | i32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `SetWorldResolution` | f32->i32 |  | x |  | x | x | unsynced-only | fixed |
 
 ## `selection`
 

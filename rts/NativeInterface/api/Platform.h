@@ -22,11 +22,26 @@ struct IsHeadlessResult { const Error* error; bool isHeadless; };
 struct GetLocalTimeQuery { uint8_t _unused; };
 struct GetLocalTimeResult { const Error* error; int32_t year; int32_t month; int32_t day; int32_t hour; int32_t minute; int32_t second; };
 
+// NEW (Lua has no counterpart): the processor's current speed, to tell a computer that is being held
+// back (heat, power, a battery) from one that has too much to do. Not for synced code.
+struct GetProcessorSpeedQuery { uint8_t _unused; };
+struct GetProcessorSpeedResult {
+	const Error* error;
+	// Its speed as a share of its rated one: above 1 while it boosts. 0: not known on this system,
+	// or not measured yet. Linux: the fastest core's now; Windows: the average over all cores' busy
+	// time since the measurement before.
+	float speed;
+	// Seconds since it was measured. Asking has the next measurement made, at most one a second and
+	// never on the caller's time, so ask again and again to follow it.
+	float age;
+};
+
 struct PlatformApi {
 	void (*GetArchitecture)(const GetArchitectureQuery* query, GetArchitectureResult* result);
 	void (*IsHeadless)(const IsHeadlessQuery* query, IsHeadlessResult* result);
 	// NEW (no Spring Lua call; Lua uses os.date) — see GetLocalTimeQuery above.
 	void (*GetLocalTime)(const GetLocalTimeQuery* query, GetLocalTimeResult* result);
+	void (*GetProcessorSpeed)(const GetProcessorSpeedQuery* query, GetProcessorSpeedResult* result);
 };
 
 extern const PlatformApi PLATFORM_API;

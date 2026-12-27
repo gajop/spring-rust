@@ -4,6 +4,7 @@
 
 #include "Game/GameVersion.h"
 #include "System/Platform/Misc.h"
+#include "System/Platform/ProcessorSpeed.h"
 
 #include <ctime>
 
@@ -43,10 +44,19 @@ static void NativeGetLocalTime(const GetLocalTimeQuery*, GetLocalTimeResult* res
 	result->second = local.tm_sec;
 }
 
+static void NativeGetProcessorSpeed(const GetProcessorSpeedQuery*, GetProcessorSpeedResult* result)
+{
+	const Platform::ProcessorSpeed speed = Platform::GetProcessorSpeed();
+	result->error = nullptr;
+	result->speed = speed.share;
+	result->age = speed.age;
+}
+
 } // namespace
 
 const PlatformApi PLATFORM_API = {
 	.GetArchitecture = NativeGetArchitecture,
 	.IsHeadless = NativeIsHeadless,
 	.GetLocalTime = NativeGetLocalTime,
+	.GetProcessorSpeed = NativeGetProcessorSpeed,
 };

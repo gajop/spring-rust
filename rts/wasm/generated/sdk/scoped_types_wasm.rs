@@ -938,6 +938,7 @@ pub mod platform {
         Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
         Float4Result, FloatArray, FloatResult, GetArchitectureQuery,
         GetArchitectureResult, GetLocalTimeQuery, GetLocalTimeResult, GetLocalTimeValue,
+        GetProcessorSpeedQuery, GetProcessorSpeedResult, GetProcessorSpeedValue,
         GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult,
         GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery,
         GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2,
@@ -1273,9 +1274,10 @@ pub mod display {
         NextFloatQuery, NextFloatResult, NextIntQuery, NextIntResult, NextIntUpToQuery,
         NextIntUpToResult, NumberOrBool, ProjectileTargetRef, ResourcePack, RgbColor,
         SetRestFrameRatesQuery, SetRestFrameRatesResult, SetSeedQuery, SetSeedResult,
-        SetTeamColorQuery, SetTeamColorResult, SoundEffectParams, StringArray,
-        StringResult, SunLightingParams, TeamColor, UInt32Array, UInt32Result,
-        UnitCostOverrides, UnitHealthValue, UnitTargetRef, ViewGeometry, WaterParams,
+        SetTeamColorQuery, SetTeamColorResult, SetWorldResolutionQuery,
+        SetWorldResolutionResult, SoundEffectParams, StringArray, StringResult,
+        SunLightingParams, TeamColor, UInt32Array, UInt32Result, UnitCostOverrides,
+        UnitHealthValue, UnitTargetRef, ViewGeometry, WaterParams,
     };
 }
 pub mod selection {

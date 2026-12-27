@@ -2,6 +2,7 @@
 
 #include "System/FrameStageProfile.h"
 #include "Rendering/FrameLimiter.h"
+#include "Rendering/WorldResolution.h"
 #include "Rendering/GL/myGL.h"
 
 #include <Rml/Backends/RmlUi_Backend.h>
@@ -362,6 +363,7 @@ CGame::~CGame()
 	KillRendering();
 	RenderProfile::Reset();
 	FrameLimiter::SetRest(false, {});
+	WorldResolution::SetScale(1.0f);
 	KillInterface();
 	KillSimulation();
 
@@ -2132,6 +2134,8 @@ bool CGame::Draw() {
 	if (drawWorld) {
 		SCOPED_TIMER("Draw::DrawGenesis");
 		RenderProfile::Scope renderProfile(RenderProfile::Pass::Genesis);
+		WorldResolution::BeginFrame();
+		const WorldResolution::Scope worldResolution(true);
 		eventHandler.DrawGenesis();
 	}
 
@@ -2198,9 +2202,12 @@ bool CGame::Draw() {
 			nativeInterfaceSystem->WasmWorldFBO() : 0;
 		if (wasmWorldFBO == 0)
 			FBO::Unbind();
-		camera->LoadViewport();
+		{
+			const WorldResolution::Scope worldResolution(wasmWorldFBO != 0);
+			camera->LoadViewport();
 
-		worldDrawer.Draw(wasmWorldFBO);
+			worldDrawer.Draw(wasmWorldFBO);
+		}
 		if (wasmWorldFBO != 0)
 			FBO::Unbind();
 		worldDrawer.ResetMVPMatrices();

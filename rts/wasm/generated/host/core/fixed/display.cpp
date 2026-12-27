@@ -1113,6 +1113,34 @@ wasm_trap_t* Core_display_set_team_color(void* environment, wasmtime_caller_t* c
     return nullptr;
 }
 
+wasm_trap_t* Core_display_set_world_resolution(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->display == nullptr ||
+        state->native->display->SetWorldResolution == nullptr)
+        return Trap("SetWorldResolution generated Core binding is unavailable");
+    if (1 != 0 && (slots == nullptr || slotCount != 1))
+        return Trap("SetWorldResolution generated Core ABI signature mismatch");
+    if (1 == 0 && slotCount != 0)
+        return Trap("SetWorldResolution generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetWorldResolution");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    SetWorldResolutionQuery query{};
+    query.scale = slots[0].f32;
+    SetWorldResolutionResult result{};
+    state->native->display->SetWorldResolution(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i32 = errorCode;
+    return nullptr;
+}
+
 
 } // namespace
 
@@ -1297,10 +1325,17 @@ bool RegisterGeneratedImports_display(wasmtime_linker_t* linker, HostState* stat
                 MakeFuncType(params, 2, results, 1), Core_display_set_team_color, state, error))
             return false;
     }
+    {
+        const wasm_valkind_t params[] = {WASM_F32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:display", "set-world-resolution",
+                MakeFuncType(params, 1, results, 1), Core_display_set_world_resolution, state, error))
+            return false;
+    }
 
     return true;
 }
 
-static_assert(25 >= 0, "generated Core Wasm callback count");
+static_assert(26 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

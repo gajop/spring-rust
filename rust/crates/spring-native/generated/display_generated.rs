@@ -484,4 +484,17 @@ impl<'a> Display<'a> {
         }
     }
 
+    pub fn set_world_resolution(&self, scale: f32) -> Result<(), Error> {
+        unsafe {
+            let query = sys::SetWorldResolutionQuery {
+                scale,
+            };
+            let mut result = MaybeUninit::<sys::SetWorldResolutionResult>::zeroed();
+            let func = self.api.SetWorldResolution.expect("SetWorldResolution function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, ())
+        }
+    }
+
 }

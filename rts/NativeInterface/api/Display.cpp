@@ -10,6 +10,7 @@
 #include "Game/Camera.h"
 #include "NativeInterface/ModuleCaller.h"
 #include "Rendering/FrameLimiter.h"
+#include "Rendering/WorldResolution.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/VerticalSync.h"
 #include "Rendering/Env/IWater.h"
@@ -52,6 +53,10 @@ static const Error OVERLAP_ERROR = {
 static const Error REST_RATES_ERROR = {
 	.code = native_error::InvalidArgument,
 	.message = "Frame rates and seconds must not be negative"
+};
+static const Error WORLD_RESOLUTION_ERROR = {
+	.code = native_error::InvalidArgument,
+	.message = "the world's resolution is a share from 0.25 to 1"
 };
 
 static const char* CopyToScratch(const std::string& str)
@@ -581,6 +586,16 @@ static void NativeSetRestFrameRates(const SetRestFrameRatesQuery* query, SetRest
 	FrameLimiter::SetRest(CalledByMenuModule(), {query->idle, query->idleSeconds, query->background});
 }
 
+static void NativeSetWorldResolution(const SetWorldResolutionQuery* query, SetWorldResolutionResult* result)
+{
+	if (!(query->scale >= WorldResolution::MIN_SCALE && query->scale <= 1.0f)) {
+		result->error = &WORLD_RESOLUTION_ERROR;
+		return;
+	}
+	result->error = nullptr;
+	WorldResolution::SetScale(query->scale);
+}
+
 } // namespace
 
 const DisplayApi DISPLAY_API = {
@@ -619,4 +634,5 @@ const DisplayApi DISPLAY_API = {
 	.GetVSync = NativeGetVSync,
 	.GetFrameRateLimit = NativeGetFrameRateLimit,
 	.SetRestFrameRates = NativeSetRestFrameRates,
+	.SetWorldResolution = NativeSetWorldResolution,
 };

@@ -70,6 +70,7 @@ private:
 	std::array<SourceFormat, 2> sourceFormats = {};
 	/// The first blit into a (re)made copy is checked for a GL error.
 	std::array<bool, 2> unverified = {};
+	std::array<std::array<int, 2>, 2> sizes = {};
 	std::array<bool, 2> failed = {};
 	std::array<uint32_t, 2> copyFormats = {};
 	bool reportedEmpty = false;

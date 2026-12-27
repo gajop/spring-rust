@@ -138,6 +138,10 @@ bool DepthBufferCopy::CopyInto(bool ms, int32_t srcFboID)
 		}
 	}
 
+	// the view has another size while the world is drawn at a lower resolution
+	if (depthFBOs[ms] && (sizes[ms][0] != globalRendering->viewSizeX || sizes[ms][1] != globalRendering->viewSizeY))
+		RecreateTextureAndFBO(ms);
+
 	// let go while no ground was drawn
 	if (!failed[ms] && !depthFBOs[ms])
 		CreateTextureAndFBO(ms);
@@ -261,6 +265,7 @@ void DepthBufferCopy::CreateTextureAndFBO(bool ms)
 	copyFormats[ms] = static_cast<uint32_t>(depthFormat);
 	unverified[ms] = true;
 
+	sizes[ms] = {globalRendering->viewSizeX, globalRendering->viewSizeY};
 	if (target == GL_TEXTURE_2D)
 		glTexImage2D(target, 0, depthFormat, globalRendering->viewSizeX, globalRendering->viewSizeY, 0, dataFormat, dataType, nullptr);
 	else

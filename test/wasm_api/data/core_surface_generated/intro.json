@@ -272,7 +272,7 @@
       "results": []
     }
   ],
-  "callout_count": 439,
+  "callout_count": 440,
   "callouts": [
     {
       "class": "fixed",
@@ -571,6 +571,12 @@
     {
       "class": "fixed",
       "function": "GetLocalTime",
+      "module": "platform",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetProcessorSpeed",
       "module": "platform",
       "signature": "i32,i32->i32"
     },
@@ -2911,5 +2917,5 @@
   ],
   "canonical_callin_count": 6,
   "environment": "intro",
-  "surface_count": 464
+  "surface_count": 465
 }

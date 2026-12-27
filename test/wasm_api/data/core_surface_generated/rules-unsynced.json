@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1253,
+  "callout_count": 1255,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -3865,6 +3865,12 @@
     },
     {
       "class": "fixed",
+      "function": "GetProcessorSpeed",
+      "module": "platform",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "IsHeadless",
       "module": "platform",
       "signature": "i32->i64"
@@ -4336,6 +4342,12 @@
       "function": "SetTeamColor",
       "module": "display",
       "signature": "i32,i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "SetWorldResolution",
+      "module": "display",
+      "signature": "f32->i32"
     },
     {
       "class": "fixed",
@@ -9326,5 +9338,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "rules-unsynced",
-  "surface_count": 1405
+  "surface_count": 1407
 }

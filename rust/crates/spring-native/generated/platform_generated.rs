@@ -59,4 +59,21 @@ impl<'a> Platform<'a> {
         }
     }
 
+    pub fn get_processor_speed(&self) -> Result<(f32, f32), Error> {
+        unsafe {
+            let query = sys::GetProcessorSpeedQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::GetProcessorSpeedResult>::zeroed();
+            let func = self.api.GetProcessorSpeed.expect("GetProcessorSpeed function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                result.speed,
+                result.age,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
 }

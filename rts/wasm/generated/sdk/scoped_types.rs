@@ -9288,6 +9288,15 @@ pub mod platform {
         pub second: i32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetProcessorSpeedQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetProcessorSpeedResult {
+        pub speed: f32,
+        pub age: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct IsHeadlessQuery {
         pub unused: u8,
     }
@@ -9317,6 +9326,11 @@ pub mod platform {
         pub hour: i32,
         pub minute: i32,
         pub second: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetProcessorSpeedValue {
+        pub speed: f32,
+        pub age: f32,
     }
 }
 pub mod rules_params {
@@ -10691,6 +10705,12 @@ pub mod display {
     pub struct SetTeamColorResult {
         pub success: bool,
     }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetWorldResolutionQuery {
+        pub scale: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetWorldResolutionResult {}
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct TeamColor {
         pub r: f32,

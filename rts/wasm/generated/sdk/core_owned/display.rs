@@ -311,6 +311,15 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetWorldResolutionQuery {
+            pub scale: f32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetWorldResolutionResult {
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct TeamColor {
             pub r: f32,
             pub g: f32,
@@ -639,6 +648,12 @@
         pub fn set_team_color(team_id: i32, color: TeamColor) -> Result<bool> {
             let value = crate::generated::display::set_team_color(team_id, crate::generated::display::TeamColor { r: color.r, g: color.g, b: color.b, a: color.a })?;
             Ok(value)
+        }
+
+        #[inline]
+        pub fn set_world_resolution(scale: f32) -> Result<()> {
+            crate::generated::display::set_world_resolution(scale)?;
+            Ok(())
         }
 
     }

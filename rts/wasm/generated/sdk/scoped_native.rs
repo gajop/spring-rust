@@ -10816,7 +10816,7 @@ pub(crate) mod path_finder {
     }
 }
 pub(crate) mod platform {
-    use crate::types::platform::GetLocalTimeValue;
+    use crate::types::platform::{GetLocalTimeValue, GetProcessorSpeedValue};
     use alloc::string::String;
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
@@ -10870,6 +10870,33 @@ pub(crate) mod platform {
             hour: (result.hour) as _,
             minute: (result.minute) as _,
             second: (result.second) as _,
+        })
+    }
+    pub(crate) fn get_processor_speed(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::PlatformApi>,
+    ) -> Result<GetProcessorSpeedValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetProcessorSpeedQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetProcessorSpeed
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetProcessorSpeedResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetProcessorSpeedValue {
+            speed: (result.speed) as _,
+            age: (result.age) as _,
         })
     }
     pub(crate) fn is_headless(
@@ -14215,6 +14242,31 @@ pub(crate) mod display {
             check_error(result.error)?;
         }
         Ok((result.success) as _)
+    }
+    pub(crate) fn set_world_resolution(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::DisplayApi>,
+        scale: f32,
+    ) -> Result<()> {
+        let native_scale = (scale) as _;
+        let query = sys::SetWorldResolutionQuery {
+            scale: native_scale,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetWorldResolution
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::SetWorldResolutionResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
     }
     fn to_float3(value: &Float3, _inputs: &mut Inputs) -> Result<sys::Float3> {
         let native_x = value.x as _;

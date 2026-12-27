@@ -8752,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1253,
+      "callout_count": 1255,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -10814,6 +10814,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetProcessorSpeed",
+          "module": "platform",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "IsHeadless",
           "module": "platform",
           "signature": "i32->i64"
@@ -11285,6 +11291,12 @@
           "function": "SetTeamColor",
           "module": "display",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetWorldResolution",
+          "module": "display",
+          "signature": "f32->i32"
         },
         {
           "class": "fixed",
@@ -16275,7 +16287,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1405
+      "surface_count": 1407
     },
     {
       "alias_callin_count": 53,
@@ -25015,7 +25027,7 @@
           ]
         }
       ],
-      "callout_count": 1253,
+      "callout_count": 1255,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -27077,6 +27089,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetProcessorSpeed",
+          "module": "platform",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "IsHeadless",
           "module": "platform",
           "signature": "i32->i64"
@@ -27548,6 +27566,12 @@
           "function": "SetTeamColor",
           "module": "display",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetWorldResolution",
+          "module": "display",
+          "signature": "f32->i32"
         },
         {
           "class": "fixed",
@@ -32538,7 +32562,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1405
+      "surface_count": 1407
     },
     {
       "alias_callin_count": 50,
@@ -34239,7 +34263,7 @@
           ]
         }
       ],
-      "callout_count": 1256,
+      "callout_count": 1258,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -36301,6 +36325,12 @@
         },
         {
           "class": "fixed",
+          "function": "GetProcessorSpeed",
+          "module": "platform",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "IsHeadless",
           "module": "platform",
           "signature": "i32->i64"
@@ -36772,6 +36802,12 @@
           "function": "SetTeamColor",
           "module": "display",
           "signature": "i32,i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "SetWorldResolution",
+          "module": "display",
+          "signature": "f32->i32"
         },
         {
           "class": "fixed",
@@ -41780,7 +41816,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1399
+      "surface_count": 1401
     },
     {
       "alias_callin_count": 24,
@@ -42348,7 +42384,7 @@
           "results": []
         }
       ],
-      "callout_count": 610,
+      "callout_count": 611,
       "callouts": [
         {
           "class": "fixed",
@@ -42509,6 +42545,12 @@
         {
           "class": "fixed",
           "function": "GetLocalTime",
+          "module": "platform",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetProcessorSpeed",
           "module": "platform",
           "signature": "i32,i32->i32"
         },
@@ -46013,7 +46055,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 660
+      "surface_count": 661
     },
     {
       "alias_callin_count": 19,
@@ -46289,7 +46331,7 @@
           "results": []
         }
       ],
-      "callout_count": 439,
+      "callout_count": 440,
       "callouts": [
         {
           "class": "fixed",
@@ -46588,6 +46630,12 @@
         {
           "class": "fixed",
           "function": "GetLocalTime",
+          "module": "platform",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetProcessorSpeed",
           "module": "platform",
           "signature": "i32,i32->i32"
         },
@@ -48928,12 +48976,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 464
+      "surface_count": 465
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1494,
+  "unique_executable_callouts": 1496,
   "version": 2
 }

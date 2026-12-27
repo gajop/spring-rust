@@ -6915,6 +6915,11 @@ pub mod platform {
         }
         #[link(wasm_import_module = "spring:platform")]
         unsafe extern "C" {
+            #[link_name = "get-processor-speed"]
+            pub safe fn core_get_processor_speed(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:platform")]
+        unsafe extern "C" {
             #[link_name = "is-headless"]
             pub safe fn core_is_headless(p0: i32) -> i64;
         }
@@ -6932,6 +6937,30 @@ pub mod platform {
             }
             let mut cursor = 0usize;
             let value = (super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::i32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
+            if !super::__core_wire::finish(&wire, &mut cursor, 4) {
+                return Err(ApiError::new(ErrorCode::Internal as i32));
+            }
+            Ok(value)
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn get_processor_speed(unused: u8) -> Result<(f32, f32)> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let mut wire = [0u8; 8];
+            let output_pointer = crate::wasm_output_ptr(&mut wire)?;
+            let status = raw::core_get_processor_speed(unused as i32, output_pointer);
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            let mut cursor = 0usize;
+            let value = (super::__core_wire::f32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?, super::__core_wire::f32(&wire, &mut cursor).ok_or(ApiError::new(ErrorCode::Internal as i32))?);
             if !super::__core_wire::finish(&wire, &mut cursor, 4) {
                 return Err(ApiError::new(ErrorCode::Internal as i32));
             }
@@ -8694,6 +8723,11 @@ pub mod display {
             #[link_name = "set-team-color"]
             pub safe fn core_set_team_color(p0: i32, p1: i32) -> i64;
         }
+        #[link(wasm_import_module = "spring:display")]
+        unsafe extern "C" {
+            #[link_name = "set-world-resolution"]
+            pub safe fn core_set_world_resolution(p0: f32) -> i32;
+        }
     }
 
     #[inline]
@@ -9299,6 +9333,20 @@ pub mod display {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (team_id, color);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn set_world_resolution(scale: f32) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_set_world_resolution(scale);
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (scale,);
             Err(unreachable!())
         }
     }
