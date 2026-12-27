@@ -11,6 +11,7 @@
 #include "Map/ReadMap.h"
 #include "Rendering/GL/myGL.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/WorldResolution.h"
 #include "System/SpringMath.h"
 #include "System/float3.h"
 #include "System/Matrix44f.h"
@@ -148,7 +149,8 @@ void CCamera::CopyStateReflect(const CCamera* cam)
 void CCamera::Update(const UpdateParams& p)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	lppScale = (2.0f * tanHalfFov) * globalRendering->pixelY;
+	// in the window's pixels: a world drawn smaller keeps its models' levels of detail
+	lppScale = (2.0f * tanHalfFov) * globalRendering->pixelY * WorldResolution::PixelShare();
 	aspectRatio = globalRendering->aspectRatio;
 
 	// should be set before UpdateMatrices

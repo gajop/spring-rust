@@ -297,7 +297,8 @@ struct SetWorldResolutionQuery {
 	// drawn at the full size in a frame without one: the module makes that target in the size the
 	// view has in DrawGenesis, and lays it over the screen in DrawScreenEffects. In DrawGenesis and
 	// while the world is drawn the view (GetViewGeometry, GetViewSizes) has the smaller size;
-	// all else, icons and interface too, has the full one. Ends with the game.
+	// all else, icons and interface too, has the full one. Models keep the level of detail they have
+	// at the full size. Ends with the game.
 	float scale;
 };
 struct SetWorldResolutionResult {

@@ -13,6 +13,9 @@ namespace WorldResolution {
 	float GetScale();
 	void BeginFrame();
 
+	// The world's pixels in one of the view's: below 1 inside a Scope, else 1.
+	float PixelShare();
+
 	// While it lives, the view has the world's size (GlobalRendering's viewSize and pixel, and the
 	// camera's viewport). Does nothing when `active` is false or the frame's scale is 1.
 	class Scope {
