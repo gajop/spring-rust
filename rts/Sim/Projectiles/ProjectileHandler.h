@@ -68,6 +68,10 @@ public:
 
 	int GetCurrentParticles() const;
 
+	/// For a synced one about to end where it is: whether solid cover in the step it just took ended it
+	/// there first.
+	bool EndedAtCover(CProjectile* p) const;
+
 	void AddProjectile(CProjectile* p);
 	void AddGroundFlash(CGroundFlash* flash) { groundFlashes.push_back(flash); }
 	void AddFlyingPiece(

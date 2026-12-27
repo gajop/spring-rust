@@ -52,7 +52,8 @@ void CExplosiveProjectile::Update()
 	CProjectile::Update();
 
 	if (--ttl == 0) {
-		Collision();
+		if (!projectileHandler.EndedAtCover(this))
+			Collision();
 	} else {
 		if (ttl > 0)
 			explGenHandler.GenExplosion(

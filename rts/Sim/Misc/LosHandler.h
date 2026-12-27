@@ -114,6 +114,7 @@ struct SLosShade
 	int users = 0; // instances that count
 	struct Run { size_t start; unsigned length; }; // a fine map can have more squares than an int counts
 	std::vector<Run> covered; // the squares any of them can cover
+	std::vector<Run> rim; // those of them that not all of them cover whole
 	std::vector<SightShadow> shadows;
 };
 
@@ -260,6 +261,7 @@ private:
 	// Seen is what fewer of them than cover the square have hidden. Empty without solid cover.
 	std::vector<SightShadowMap> shadowMaps;
 	std::vector<std::vector<uint16_t>> shadeCover; // how many cover each square, by ally-team
+	std::vector<std::vector<uint16_t>> shadeRim; // and how many have it on their rim
 	std::map<SLosShade::Key, SLosShade> shades;
 	std::vector<SLosShade::Key> unused; // may have lost their last user
 	// What one solid hides from one place, kept for whoever looks from about there again. What is

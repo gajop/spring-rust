@@ -12,13 +12,14 @@ static std::atomic<uint64_t> numTests{0};
 
 static constexpr uint32_t LEAF_TRIANGLES = 4;
 
-CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const std::vector<uint32_t>& indices)
+CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const std::vector<uint32_t>& indices, bool closed)
 {
 	CollisionMesh mesh;
 	std::vector<float3> centres;
 
 	mesh.triangles.reserve(indices.size() / 3);
-	mesh.corners.reserve(indices.size() / 3);
+	if (closed)
+		mesh.corners.reserve(indices.size() / 3);
 	centres.reserve(indices.size() / 3);
 
 	for (size_t i = 0; i + 2 < indices.size(); i += 3) {
@@ -33,7 +34,8 @@ CollisionMesh CollisionMesh::Build(const std::vector<float3>& vertices, const st
 			continue;
 
 		mesh.triangles.push_back({a, e1, e2});
-		mesh.corners.push_back({a, b, c});
+		if (closed)
+			mesh.corners.push_back({a, b, c});
 		centres.push_back((a + b + c) / 3.0f);
 	}
 
@@ -137,11 +139,12 @@ void CollisionMesh::BuildNode(uint32_t node, uint32_t first, uint32_t count, std
 	}
 
 	std::vector<Triangle> tris(count);
-	std::vector<std::array<float3, 3>> ends(count);
+	std::vector<std::array<float3, 3>> ends(corners.empty() ? 0 : count);
 	std::vector<float3> cents(count);
 	for (uint32_t i = 0; i < count; i++) {
 		tris[i] = triangles[order[i]];
-		ends[i] = corners[order[i]];
+		if (!ends.empty())
+			ends[i] = corners[order[i]];
 		cents[i] = centres[order[i]];
 	}
 	std::copy(tris.begin(), tris.end(), triangles.begin() + first);
@@ -236,6 +239,7 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 
 	if (nodes.empty())
 		return false;
+	closed = closed && !corners.empty();
 
 	// The boxes are of rounded corners and tested in floats: a little larger, they miss nothing.
 	float3 pad;
@@ -370,7 +374,7 @@ bool CollisionMesh::Intersect(const float3& p0, const float3& p1, Hit* hit, bool
 
 bool CollisionMesh::Contains(const float3& point) const
 {
-	if (nodes.empty())
+	if (corners.empty())
 		return false;
 	const float gap = BoxGap();
 	for (int a = 0; a < 3; a++) {

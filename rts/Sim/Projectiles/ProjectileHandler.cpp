@@ -238,7 +238,7 @@ void CProjectileHandler::UpdateProjectilesImpl()
 			// put elsewhere since, it did not cross what lies between, but starts from there
 			const bool elsewhere = p->coverStep != CProjectile::COVER_NONE && !p->pos.same(p->coverFrom);
 			if (elsewhere)
-				p->coverFrom = p->pos;
+				p->coverFrom = p->coverTo = p->pos;
 			{
 				spring::frame_stage::Measure move(spring::frame_stage::Stage::ProjectileMove, true);
 				p->PreUpdate();
@@ -570,6 +570,19 @@ static void HitCover(CProjectile* p, const CSolidCover::Hit& hit)
 	// What stops there and fades away stays there.
 	if (p->checkCol || p->speed.SqLength() != 0.0f)
 		p->SetPosition(pos);
+}
+
+bool CProjectileHandler::EndedAtCover(CProjectile* p) const
+{
+	// The step it was checked on, or none that was.
+	if (p->coverStep == CProjectile::COVER_NONE || p->pos.same(p->coverTo) || !MeetsCover(p))
+		return false;
+	solidCover.Refresh(); // something earlier in this frame can have changed it
+	const CSolidCover::Hit hit = solidCover.FirstHit(p->coverFrom, p->pos, CSolidObject::CSTATE_BIT_PROJECTILES);
+	if (hit.feature == nullptr)
+		return false;
+	HitCover(p, hit);
+	return !p->checkCol;
 }
 
 

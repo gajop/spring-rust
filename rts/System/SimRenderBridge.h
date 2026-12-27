@@ -76,6 +76,7 @@ struct DeferredWasmEvent {
 	// Each event unit's parameter and weapon ranges point into these arrays.
 	std::vector<RulesParamSnap> unitRulesParams;
 	std::vector<WeaponSnap> unitWeapons;
+	std::vector<int2> coveredInAir; // as RenderSnapshot::coveredInAir
 	std::shared_ptr<const FeatureSnap> feature;
 	std::optional<AllyTeamMask> positionVisible;
 	float3 visiblePosition;
@@ -817,6 +818,13 @@ struct RenderSnapshot {
 	std::span<const RulesParamSnap> GetUnitRulesParams(const UnitSnap& unit) const {
 		const auto* event = EventOf(unit);
 		return std::span(event != nullptr ? event->unitRulesParams : unitRulesParams).subspan(unit.rulesParamOffset, unit.rulesParamCount);
+	}
+
+	/// Whether solid cover hides it from the ally team's air sight.
+	bool CoveredInAir(const UnitSnap& unit, int allyTeam) const {
+		const auto* event = EventOf(unit);
+		const auto& covered = event != nullptr ? event->coveredInAir : coveredInAir;
+		return std::ranges::find(covered, int2(unit.id, allyTeam)) != covered.end();
 	}
 
 	std::span<const WeaponSnap> GetUnitWeapons(const UnitSnap& unit) const {

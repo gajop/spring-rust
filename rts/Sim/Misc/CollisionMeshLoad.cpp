@@ -10,19 +10,21 @@
 #include "System/Log/ILog.h"
 
 namespace {
-	std::unordered_map<std::string, std::unique_ptr<CollisionMesh>> cache;
+	std::unordered_map<std::string, std::unique_ptr<CollisionMesh>> caches[2]; // [1]: those tested as closed
 }
 
 void CollisionMesh::ClearCache()
 {
-	cache.clear();
+	for (auto& cache: caches)
+		cache.clear();
 }
 
-const CollisionMesh* CollisionMesh::Load(const std::string& path)
+const CollisionMesh* CollisionMesh::Load(const std::string& path, bool closed)
 {
 	if (path.empty())
 		return nullptr;
 
+	auto& cache = caches[closed];
 	const auto it = cache.find(path);
 	if (it != cache.end())
 		return it->second.get();
@@ -69,7 +71,7 @@ const CollisionMesh* CollisionMesh::Load(const std::string& path)
 		}
 	}
 
-	slot = std::make_unique<CollisionMesh>(Build(vertices, indices));
+	slot = std::make_unique<CollisionMesh>(Build(vertices, indices, closed));
 	slot->path = path;
 
 	LOG("[CollisionMesh] %s: %u triangles, %u nodes, bounds (%.1f %.1f %.1f) .. (%.1f %.1f %.1f)",

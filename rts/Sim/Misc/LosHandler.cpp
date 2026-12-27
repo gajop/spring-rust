@@ -169,6 +169,7 @@ void ILosType::Kill()
 	unused.clear();
 	ForgetParts();
 	shadeCover.clear();
+	shadeRim.clear();
 	shadowMaps.clear();
 	shadeStep = 0;
 	layers = {};
@@ -238,8 +239,12 @@ bool ILosType::InClearSight(const float3& point, int allyTeam) const
 	// Only an instance from before there were solids covers it.
 	if (covering == 0)
 		return SeenByLine(point, allyTeam);
-	if (shadowMaps[allyTeam].Hiding(SightShadowMap::Cell(shaded.x, shaded.y, shadeSize.x), layers.Of(point.y)) >= covering)
+	const int hiding = shadowMaps[allyTeam].Hiding(SightShadowMap::Cell(shaded.x, shaded.y, shadeSize.x), layers.Of(point.y));
+	if (hiding >= covering)
 		return false;
+	// Those that do not hide it may all have it on their rim, and be too far away to see it.
+	if (hiding > 0 && covering - hiding <= shadeRim[allyTeam][size_t(shaded.y) * shadeSize.x + shaded.x])
+		return SeenByLine(point, allyTeam);
 	return !beside[size_t(square.y) * size.x + square.x] || !solidCover.Beside(point) || SeenByLine(point, allyTeam);
 }
 
@@ -273,28 +278,36 @@ bool ILosType::CountsHold() const
 	for (SightShadowMap& map: maps)
 		map.Init(shadeSize.x, shadeSize.y);
 	std::vector<std::vector<uint16_t>> cover(shadeCover.size(), std::vector<uint16_t>(size_t(shadeSize.x) * shadeSize.y, 0));
+	auto rim = cover;
+	const auto count = [](std::vector<uint16_t>& counts, const std::vector<SLosShade::Run>& runs) {
+		for (const auto& run: runs) {
+			for (unsigned i = 0; i < run.length; ++i)
+				++counts[run.start + i];
+		}
+	};
 	for (const auto& [key, shade]: shades) {
 		const auto used = users.find(&shade);
 		if (used == users.end() || used->second != shade.users)
 			return false;
 		maps[key.allyteam].Count(shade.shadows, 1);
-		for (const auto& run: shade.covered) {
-			for (unsigned i = 0; i < run.length; ++i)
-				++cover[key.allyteam][run.start + i];
-		}
+		count(cover[key.allyteam], shade.covered);
+		count(rim[key.allyteam], shade.rim);
 	}
-	return maps == shadowMaps && cover == shadeCover;
+	return maps == shadowMaps && cover == shadeCover && rim == shadeRim;
 }
 
 
 void ILosType::CountShade(const SLosShade::Key& key, const SLosShade& shade, int amount)
 {
 	shadowMaps[key.allyteam].Count(shade.shadows, amount);
-	auto& cover = shadeCover[key.allyteam];
-	for (const auto& run: shade.covered) {
-		for (unsigned i = 0; i < run.length; ++i)
-			cover[run.start + i] += amount;
-	}
+	const auto count = [amount](std::vector<uint16_t>& counts, const std::vector<SLosShade::Run>& runs) {
+		for (const auto& run: runs) {
+			for (unsigned i = 0; i < run.length; ++i)
+				counts[run.start + i] += amount;
+		}
+	};
+	count(shadeCover[key.allyteam], shade.covered);
+	count(shadeRim[key.allyteam], shade.rim);
 }
 
 
@@ -350,14 +363,16 @@ SLosShade::Key ILosType::ShadeKey(const SLosInstance& li) const
 void ILosType::Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShade& shade) const
 {
 	shade.covered.clear();
+	shade.rim.clear();
 	if (!SharesShades()) {
 		for (const auto& run: li.squares) // the shade is of this instance alone
 			shade.covered.push_back({size_t(run.start), run.length});
 		return;
 	}
-	// The nearest that a square of the one can be to a square of the other.
+	// The nearest and the farthest that a square of the one can be to a square of the other.
 	const int inner = (1 << shadeStep) - 1;
 	const auto nearest = [&](int away) { return std::max((std::abs(away) << shadeStep) - inner, 0); };
+	const auto farthest = [&](int away) { return (std::abs(away) << shadeStep) + inner; };
 	// Farther than this there is no map, also for one that is off it.
 	const int reach = (std::min(key.radius, 2 * (size.x + size.y)) >> shadeStep) + 2;
 	for (int z = std::max(key.place.y - reach, 0); z <= std::min(key.place.y + reach, shadeSize.y - 1); ++z) {
@@ -368,8 +383,23 @@ void ILosType::Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShad
 			++first;
 		while (last > first && !covers(last))
 			--last;
-		if (first <= last)
-			shade.covered.push_back({size_t(z) * shadeSize.x + first, unsigned(last - first + 1)});
+		if (first > last)
+			continue;
+		const size_t row = size_t(z) * shadeSize.x;
+		shade.covered.push_back({row + first, unsigned(last - first + 1)});
+		if (shadeStep == 0)
+			continue;
+		const auto whole = [&](int x) { return CLosMap::CircleContains(key.radius, {farthest(x - key.place.x), farthest(z - key.place.y)}); };
+		int from = first;
+		int to = last;
+		while (from <= last && !whole(from))
+			++from;
+		while (to > from && !whole(to))
+			--to;
+		if (from > first)
+			shade.rim.push_back({row + first, unsigned(from - first)});
+		if (from <= last && to < last)
+			shade.rim.push_back({row + to + 1, unsigned(last - to)});
 	}
 }
 
@@ -577,6 +607,7 @@ void ILosType::UpdateSolids()
 		shades.clear();
 		ForgetParts();
 		shadeCover.clear();
+		shadeRim.clear();
 		shadowMaps.clear();
 		return;
 	}
@@ -628,6 +659,7 @@ void ILosType::UpdateSolids()
 	shadeSize = {((size.x - 1) >> step) + 1, ((size.y - 1) >> step) + 1};
 	shades.clear();
 	shadeCover.assign(losMaps.size(), std::vector<uint16_t>(size_t(shadeSize.x) * shadeSize.y, 0));
+	shadeRim = shadeCover;
 	shadowMaps.clear();
 	shadowMaps.resize(losMaps.size());
 	for (SightShadowMap& map: shadowMaps)

@@ -138,7 +138,7 @@ const CollisionMesh* SolidObjectDef::GetCollisionMesh() const
 	if (collisionMeshPath.empty())
 		return nullptr;
 	if (!collisionMesh.has_value())
-		collisionMesh = CollisionMesh::Load(collisionMeshPath);
+		collisionMesh = CollisionMesh::Load(collisionMeshPath, closedCollisionMesh);
 	return *collisionMesh;
 }
 

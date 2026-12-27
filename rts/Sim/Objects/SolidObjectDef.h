@@ -86,6 +86,7 @@ public:
 
 private:
 	std::string collisionMeshPath;
+	bool closedCollisionMesh = false; // tested as a closed surface
 	mutable std::optional<const CollisionMesh*> collisionMesh;
 };
 

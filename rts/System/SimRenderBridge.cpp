@@ -633,6 +633,16 @@ void CaptureUnitSnap(const CUnit* u, int numAllyTeams, UnitSnap& us)
 	us.drawMidPos = u->midPos;
 }
 
+void CaptureCoveredInAir(const CUnit* unit, std::vector<int2>& covered)
+{
+	if (losHandler == nullptr || !unit->useAirLos || featureHandler.GetLosOccluders().empty())
+		return;
+	for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at) {
+		if (losHandler->CoveredInAir(unit, at))
+			covered.emplace_back(unit->id, at);
+	}
+}
+
 void CaptureWeapons(const CUnit* u, std::span<WeaponSnap> weapons)
 {
 	for (std::size_t i = 0; i < u->weapons.size(); ++i) {
@@ -1200,12 +1210,8 @@ void CaptureSnapshotImpl(CGame* gamePtr, RenderSnapshot& out CENSUS_PARAM)
 		CaptureLosType(losHandler->airLos, out.airLosMap);
 		out.coveredInAir.clear();
 		if (!featureHandler.GetLosOccluders().empty()) {
-			for (const CUnit* unit: unitHandler.GetActiveUnits()) {
-				for (int at = 0; unit->useAirLos && at < teamHandler.ActiveAllyTeams(); ++at) {
-					if (losHandler->CoveredInAir(unit, at))
-						out.coveredInAir.emplace_back(unit->id, at);
-				}
-			}
+			for (const CUnit* unit: unitHandler.GetActiveUnits())
+				CaptureCoveredInAir(unit, out.coveredInAir);
 		}
 		CENSUS_NEXT(Radar);
 		CaptureLosType(losHandler->radar, out.radarMap);
@@ -2213,6 +2219,7 @@ void CaptureDeferredEventObjects(int unitId, int otherUnitId, int attackerId, in
 			captured->weaponCount = static_cast<std::uint32_t>(unit->weapons.size());
 			event.unitWeapons.resize(captured->weaponOffset + captured->weaponCount);
 			CaptureWeapons(unit, std::span(event.unitWeapons).subspan(captured->weaponOffset));
+			CaptureCoveredInAir(unit, event.coveredInAir);
 			event.units[i] = std::move(captured);
 		}
 	}

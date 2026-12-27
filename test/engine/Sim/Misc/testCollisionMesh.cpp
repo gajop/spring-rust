@@ -878,3 +878,21 @@ TEST_CASE("The layers of the sight map take in every solid and far more")
 		}
 	}
 }
+
+TEST_CASE("A mesh not built as closed keeps no exact corners, and is hit all the same")
+{
+	const CollisionMesh closed = Cube(8.0f);
+	const std::vector<float3> all = closed.GetCorners();
+	std::vector<uint32_t> order(all.size());
+	for (uint32_t i = 0; i < order.size(); ++i)
+		order[i] = i;
+	const CollisionMesh open = CollisionMesh::Build(all, order, false);
+	CHECK(open.GetCorners().empty());
+	CHECK(open.NumTriangles() == closed.NumTriangles());
+	CHECK_FALSE(open.Contains({4, 4, 4}));
+	for (const bool asClosed: {false, true}) {
+		CollisionMesh::Hit hit;
+		REQUIRE(open.Intersect({4, 3, -8}, {4, 3, 8}, &hit, asClosed));
+		CHECK(hit.t == Catch::Approx(0.5f));
+	}
+}
