@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1492
+- callouts: 1493
 
 ## Modules
 
@@ -40,7 +40,7 @@
 | `config` | 9 |
 | `tracing` | 7 |
 | `utils` | 7 |
-| `unsynced_ctrl` | 90 |
+| `unsynced_ctrl` | 91 |
 | `gfx` | 254 |
 | `lights` | 7 |
 | `icons` | 6 |
@@ -814,6 +814,7 @@
 | `SetFeatureEngineDrawMask` | i32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `SetFeatureFade` | i32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `SetFeatureLuaDraw` | i32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
+| `SetFeatureMinPixels` | i32,f32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `SetFeatureNoDraw` | i32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `SetFeaturePaletteIndex` | i32,i32->i64 | x | x | x | x | x | synced-visible | fixed |
 | `SetLastMessagePosition` | i32->i64 | x | x | x | x | x | synced-visible | fixed |

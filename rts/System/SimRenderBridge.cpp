@@ -337,6 +337,7 @@ spring::unordered_map<std::int32_t, bool> g_featureAlwaysUpdateMat;
 spring::unordered_map<int, CMatrix44f> g_featureTransforms;
 spring::unordered_map<int, CMatrix44f> g_dyingFeatureTransforms;
 spring::unordered_map<std::int32_t, bool> g_featureFade;
+spring::unordered_map<std::int32_t, float> g_featureMinPixels;
 spring::unordered_map<std::int32_t, std::uint16_t> g_featurePaletteIndex;
 spring::unordered_map<std::int32_t, bool> g_projectileLuaDraw;
 // [objId] -> [lodIdx][pieceIdx] -> GL display list ID or LocalModelPiece::HIDE_LOD_GEOMETRY
@@ -707,6 +708,7 @@ void CaptureFeatureSnap(const CFeature* f, int numAllyTeams, FeatureSnap& fs)
 	fs.noDraw = f->noDraw;
 	fs.isInVoid = f->IsInVoid();
 	fs.noFade = !f->alphaFade;
+	fs.minDrawPixels = f->minDrawPixels;
 	fs.noSelect = f->noSelect;
 	fs.blocking = f->HasPhysicalStateBit(CSolidObject::PSTATE_BIT_BLOCKING);
 	fs.crushable = f->crushable;
@@ -2646,6 +2648,18 @@ bool GetRenderFeatureFade(std::int32_t featureId, bool fallback)
 	return (it != g_featureFade.end()) ? it->second : fallback;
 }
 
+void SetRenderFeatureMinPixels(std::int32_t featureId, float minPixels)
+{
+	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
+		return;
+	g_featureMinPixels[featureId] = minPixels;
+}
+float GetRenderFeatureMinPixels(std::int32_t featureId, float fallback)
+{
+	auto it = g_featureMinPixels.find(featureId);
+	return (it != g_featureMinPixels.end()) ? it->second : fallback;
+}
+
 void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw)
 {
 	if (renderSnapshot != nullptr && renderSnapshot->FindProjectile(projId) == nullptr)
@@ -2908,6 +2922,7 @@ void OnRenderFeatureDestroyed(std::int32_t featureId)
 	g_featureAlwaysUpdateMat.erase(featureId);
 	g_featureTransforms.erase(featureId);
 	g_featureFade.erase(featureId);
+	g_featureMinPixels.erase(featureId);
 	g_featurePaletteIndex.erase(featureId);
 	g_featurePieceLists.erase(featureId);
 }
@@ -2941,6 +2956,7 @@ void ClearRenderTables()
 	g_featureTransforms.clear();
 	g_dyingFeatureTransforms.clear();
 	g_featureFade.clear();
+	g_featureMinPixels.clear();
 	g_featurePaletteIndex.clear();
 	g_projectileLuaDraw.clear();
 	g_unitPieceLists.clear();

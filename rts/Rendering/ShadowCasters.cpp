@@ -11,6 +11,7 @@
 #include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/GlobalUnsynced.h"
+#include "Lua/LuaObjectMaterial.h"
 #include "Rendering/Env/ISky.h"
 #include "Rendering/LuaObjectDrawer.h"
 #include "Rendering/ShadowHandler.h"
@@ -298,6 +299,13 @@ bool ShadowCasters::WantedSnapshot(const float3& drawMidPos, float drawRadius, b
 	return false;
 }
 
+// The length one screen pixel covers at `pos`: what chooses the level drawn in the player's view.
+static float ViewLength(const float3& pos, int objType)
+{
+	const CCamera* cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
+	return std::max(cam->ProjectedDistance(pos), 0.0f) * cam->GetLPPScale() * LuaObjectDrawer::GetLODScale(objType);
+}
+
 float ShadowCasters::LevelLength(const CSolidObject* obj, int objType)
 {
 	return LevelLengthSnapshot(obj->pos, objType);
@@ -307,9 +315,18 @@ float ShadowCasters::LevelLengthSnapshot(const float3& pos, int objType)
 {
 	if (!s.levels)
 		return -1.0f;
-	const CCamera* cam = CCameraHandler::GetCamera(CCamera::CAMTYPE_PLAYER);
-	const float pixel = std::max(cam->ProjectedDistance(pos), 0.0f) * cam->GetLPPScale() * LuaObjectDrawer::GetLODScale(objType);
-	return std::max(s.texel * LuaObjectDrawer::GetLODScaleShadow(objType), pixel);
+	return std::max(s.texel * LuaObjectDrawer::GetLODScaleShadow(objType), ViewLength(pos, objType));
+}
+
+unsigned int ShadowCasters::Level(const LuaObjectMaterialData& matData, const float3& pos, int objType, float length)
+{
+	const LuaObjectMaterial* shadowMat = matData.GetLuaMaterial(LUAMAT_SHADOW);
+	const unsigned int last = shadowMat->GetLastLOD();
+	const unsigned int level = matData.CalcLODForLength(length, last);
+	if (level < last)
+		return level;
+	const unsigned int viewLevel = matData.CalcLODForLength(ViewLength(pos, objType), matData.GetLuaMaterial(LUAMAT_OPAQUE)->GetLastLOD());
+	return (viewLevel > level && shadowMat->IsActive(viewLevel)) ? viewLevel : level;
 }
 
 void ShadowCasters::CountLevel(unsigned int level)

@@ -870,8 +870,9 @@ void DrawBinnedUnits(
 		if (matData != nullptr && matData->Enabled()) {
 			const auto* objMat = matData->GetLuaMaterial(matType);
 			const float shadowLen = shadowPass ? ShadowCasters::LevelLengthSnapshot(u.pos, LUAOBJ_UNIT) : -1.0f;
-			const float lodLen = (shadowLen >= 0.0f) ? shadowLen : (camera->ProjectedDistance(u.pos) * lodScale);
-			const unsigned int lod = matData->CalcLODForLength(lodLen, objMat->GetLastLOD());
+			const unsigned int lod = (shadowLen >= 0.0f)
+				? ShadowCasters::Level(*matData, u.pos, LUAOBJ_UNIT, shadowLen)
+				: matData->CalcLODForLength(camera->ProjectedDistance(u.pos) * lodScale, objMat->GetLastLOD());
 			matData->SetCurrentLOD(lod);
 			u.currentLod = lod;
 			if (shadowPass)
@@ -1024,8 +1025,9 @@ void DrawBinnedFeatures(
 		if (matData != nullptr && matData->Enabled()) {
 			const auto* objMat = matData->GetLuaMaterial(matType);
 			const float shadowLen = shadowPass ? ShadowCasters::LevelLengthSnapshot(f.pos, LUAOBJ_FEATURE) : -1.0f;
-			const float lodLen = (shadowLen >= 0.0f) ? shadowLen : (camera->ProjectedDistance(f.pos) * lodScale);
-			const unsigned int lod = matData->CalcLODForLength(lodLen, objMat->GetLastLOD());
+			const unsigned int lod = (shadowLen >= 0.0f)
+				? ShadowCasters::Level(*matData, f.pos, LUAOBJ_FEATURE, shadowLen)
+				: matData->CalcLODForLength(camera->ProjectedDistance(f.pos) * lodScale, objMat->GetLastLOD());
 			matData->SetCurrentLOD(lod);
 			f.currentLod = lod;
 			if (shadowPass)
@@ -1236,6 +1238,7 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 	const float featureDrawDistance = g_cfgFeatureDrawDist;
 	const float featureFadeDistance = std::min(g_cfgFeatureFadeDist, featureDrawDistance);
 	const float3 playerCamPos = camera->GetPos();
+	const float unitsPerPixel = camera->GetLPPScale(); // at distance 1
 
 	for_mt_chunk(0, snap.features.size(), [&](int index) {
 		const auto& f = snap.features[index];
@@ -1244,8 +1247,11 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 		f.drawMidPos = f.drawPos + f.modelMidOffset;
 		f.inView = camera->InView(f.drawMidPos, f.drawRadius);
 
+		const float minPixels = SimRenderBridge::GetRenderFeatureMinPixels(f.id, f.minDrawPixels);
 		const bool allowFade = SimRenderBridge::GetRenderFeatureFade(f.id, !f.noFade);
-		if (!allowFade) {
+		if (minPixels > 0.0f && 2.0f * f.drawRadius < minPixels * unitsPerPixel * camera->ProjectedDistance(f.drawMidPos)) {
+			f.drawAlpha = 0.0f; // in no pass
+		} else if (!allowFade) {
 			f.drawAlpha = 1.0f;
 		} else {
 			const float camDist = (f.drawPos - playerCamPos).Length();

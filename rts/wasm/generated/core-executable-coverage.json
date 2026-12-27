@@ -1,11 +1,11 @@
 {
-  "total": 1492,
-  "executable_total": 1492,
+  "total": 1493,
+  "executable_total": 1493,
   "verified_total": 0,
-  "production_import_total": 1179,
+  "production_import_total": 1180,
   "by_class": {
     "dynamic-output-caller-owned": 90,
-    "fixed": 898,
+    "fixed": 899,
     "fixed-option": 15,
     "handwritten-reviewed": 71,
     "variable-input-adapted": 4,
@@ -9357,6 +9357,22 @@
       "production_process_safe": true,
       "production_sync_environment_mask": 26,
       "production_visibility_environment_mask": 31,
+      "production_environment_mask": 26,
+      "reason": null
+    },
+    {
+      "module": "unsynced_ctrl",
+      "function": "SetFeatureMinPixels",
+      "import_module": "spring:unsynced-ctrl",
+      "import_name": "set-feature-min-pixels",
+      "class": "fixed",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": true,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 26,
+      "production_visibility_environment_mask": 26,
       "production_environment_mask": 26,
       "reason": null
     },

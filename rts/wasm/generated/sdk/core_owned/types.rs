@@ -2546,6 +2546,17 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetFeatureMinPixelsQuery {
+            pub feature_id: i32,
+            pub min_pixels: f32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct SetFeatureMinPixelsResult {
+            pub success: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct SetFeatureMoveCtrlQuery {
             pub feature_id: i32,
             pub enable: bool,

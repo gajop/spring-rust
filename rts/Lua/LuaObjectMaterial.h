@@ -228,13 +228,13 @@ public:
 		return false;
 	}
 
-	// As AddObjectForLOD, with the length per pixel (or texel) given outright.
-	bool AddObjectForLength(CSolidObject* o, LuaObjType objType, LuaMatType matType, float length) {
+	// As AddObjectForLOD, with the level given outright.
+	bool AddObjectAtLOD(CSolidObject* o, LuaObjType objType, LuaMatType matType, unsigned int lod) {
 		if (!Enabled())
 			return false;
 
 		LuaObjectMaterial* objMat = GetLuaMaterial(matType);
-		LuaObjectLODMaterial* lodMat = objMat->GetMaterial(SetCurrentLOD(CalcLODForLength(length, objMat->GetLastLOD())));
+		LuaObjectLODMaterial* lodMat = objMat->GetMaterial(SetCurrentLOD(lod));
 
 		if ((lodMat != nullptr) && lodMat->IsActive()) {
 			switch (objType) {

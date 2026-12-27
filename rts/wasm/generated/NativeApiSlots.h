@@ -689,6 +689,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&UnsyncedCtrlApi::SetFeatureEngineDrawMask>("spring:unsynced-ctrl", "set-feature-engine-draw-mask", table0);
 		visitor.template Function<&UnsyncedCtrlApi::SetFeatureFade>("spring:unsynced-ctrl", "set-feature-fade", table0);
 		visitor.template Function<&UnsyncedCtrlApi::SetFeatureLuaDraw>("spring:unsynced-ctrl", "set-feature-lua-draw", table0);
+		visitor.template Function<&UnsyncedCtrlApi::SetFeatureMinPixels>("spring:unsynced-ctrl", "set-feature-min-pixels", table0);
 		visitor.template Function<&UnsyncedCtrlApi::SetFeatureNoDraw>("spring:unsynced-ctrl", "set-feature-no-draw", table0);
 		visitor.template Function<&UnsyncedCtrlApi::SetFeaturePaletteIndex>("spring:unsynced-ctrl", "set-feature-palette-index", table0);
 		visitor.template Function<&UnsyncedCtrlApi::SetLastMessagePosition>("spring:unsynced-ctrl", "set-last-message-position", table0);
