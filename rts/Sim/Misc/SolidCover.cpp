@@ -87,9 +87,10 @@ bool Holds(const CFeature* feature, const float3& pos)
 		&& mesh->Contains(feature->GetTransformMatrixRef(true).InvertAffine().Mul(pos));
 }
 
+// What only stops shots hides nothing.
 bool Meets(const CFeature* feature, unsigned bit)
 {
-	return bit == 0 || feature->HasCollidableStateBit(bit);
+	return bit == 0 ? feature->def->occludesLos : feature->HasCollidableStateBit(bit);
 }
 
 void KeepNearest(CSolidCover::Hit& nearest, CFeature* feature, const float3& from, const float3& to)
