@@ -1955,7 +1955,7 @@ bool LuaUtils::IsProjectileVisible(lua_State* L, const CProjectile* pro)
 		return CLuaHandle::GetHandleFullRead(L);
 
 	return !((CLuaHandle::GetHandleReadAllyTeam(L) != pro->GetAllyteamID()) &&
-		(!losHandler->InLos(pro->pos, CLuaHandle::GetHandleReadAllyTeam(L))));
+		(!losHandler->InLos(pro, CLuaHandle::GetHandleReadAllyTeam(L))));
 }
 
 void LuaUtils::PushAttackerDef(lua_State* L, const CUnit* const attacker)

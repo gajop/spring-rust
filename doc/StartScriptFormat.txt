@@ -36,6 +36,7 @@
 	                    // (Spring.RequestStartPosition(x, y, z, true) or the native RequestStartPosition;
 	                    // the position is ignored), so a game can finish its own warm-up first.
 	                    // The game starts when every playing player is ready, as with StartPosType 2.
+	StartWaitSeconds=0;  // optional, default 0: the match waits for every connected player. Above 0, it starts without players who have not loaded once it has waited this long with a loaded player on two sides (or on the only side), and players who have loaded can vote to start sooner or to call it off: more than half of those who have loaded or whose loading still runs. Until the start the server ignores orders (a skirmish AI's too), shares, pause and speed
 
 	DemoFile=demo.sdfz; // if set this game is a multiplayer demo replay
 	SaveFile=save.ssf;  // if set this game is a continuation of a saved game

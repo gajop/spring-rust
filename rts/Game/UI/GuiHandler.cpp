@@ -1344,6 +1344,13 @@ void CGuiHandler::MouseRelease(int x, int y, int button, const float3& cameraPos
 	if (c.GetID() == CMD_FAILED) {
 		// failed indicates we should not finish the current command
 		Channels::UserInterface->PlaySample(failedSound, 5);
+
+		// but a right-click's default command was never chosen by the player: left active (its
+		// target moved off the cursor before the release), it would take every left drag from
+		// the selection box until cancelled
+		if (button == SDL_BUTTON_RIGHT)
+			SetActiveCommandIndex(-1);
+
 		return;
 	}
 

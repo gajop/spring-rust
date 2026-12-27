@@ -408,10 +408,14 @@ bool GameControllerTextInput::ProcessKeyPressAction(const Action& action) {
 }
 
 
-bool GameControllerTextInput::ConsumePressedKey(int keyCode, int scanCode, const std::vector<Action>& actions) {
+bool GameControllerTextInput::ConsumePressedKey(int keyCode, int scanCode, bool isRepeat, const std::vector<Action>& actions) {
 	RECOIL_DETAILED_TRACY_ZONE;
+	if (!isRepeat || !userWriting)
+		std::erase(typedKeys, keyCode);
 	if (!userWriting)
 		return false;
+	if (!isRepeat)
+		typedKeys.push_back(keyCode);
 
 	for (const Action& action: actions) {
 		if (!ProcessKeyPressAction(action))
@@ -426,13 +430,8 @@ bool GameControllerTextInput::ConsumePressedKey(int keyCode, int scanCode, const
 }
 
 
-bool GameControllerTextInput::ConsumeReleasedKey(int keyCode, int scanCode) const {
+bool GameControllerTextInput::ConsumeReleasedKey(int keyCode, int scanCode) {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (!userWriting)
-		return false;
-	if (keyCodes.IsPrintable(keyCode))
-		return true;
-
-	return (keyCode == SDLK_RETURN || keyCode == SDLK_BACKSPACE || keyCode == SDLK_DELETE || keyCode == SDLK_HOME || keyCode == SDLK_END || keyCode == SDLK_RIGHT || keyCode == SDLK_LEFT);
+	return (std::erase(typedKeys, keyCode) > 0);
 }
 

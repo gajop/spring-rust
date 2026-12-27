@@ -5692,6 +5692,28 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "weapon_defs.GetWeaponDefSalvo": {
+      "level": "exempt",
+      "reason": "Read-only WeaponDef data, Lua's WeaponDefs[id].salvoSize and salvoDelay (LuaWeaponDefs.cpp). Reviewed exemption: no function can reach verified while the parity runs record no Wasm-compared environments. The native parity fixture compares it with WeaponDefs[id] on the fixture weapon (get_weapon_def_salvo).",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [
+        "get_weapon_def_salvo"
+      ],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "weapon_defs.ValidWeaponDefID": {
       "level": "untested",
       "grandfathered": true,
@@ -10496,6 +10518,69 @@
       "killed_mutants": [],
       "required_mutants": [
         "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "sound.PlaySoundLoop": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: Lua's PlaySoundFile gives no handle, so a sound it starts can neither follow its source nor be stopped.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "sound.SetSoundLoop": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: acts on a loop number, which only PlaySoundLoop gives.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "sound.StopSoundLoop": {
+      "level": "exempt",
+      "reason": "No Lua equivalent: acts on a loop number, which only PlaySoundLoop gives.",
+      "required_environments": [
+        "rules-synced",
+        "rules-unsynced",
+        "gaia-synced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
       ],
       "required_returns_mapped": false,
       "runs": []
@@ -31241,6 +31326,82 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "loading.GetLoadPlayer": {
+      "level": "exempt",
+      "reason": "Reads where another player's loading stands, as the server tells while a match of several players starts. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.GetStartWait": {
+      "level": "exempt",
+      "reason": "Reads what the start of a match of several players still waits for, as the server tells. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.VoteStart": {
+      "level": "exempt",
+      "reason": "Sends this player's vote on starting a match without the players who have not loaded. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.ShowWorld": {
+      "level": "exempt",
+      "reason": "Ends the loading screen while this client waits for others. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "loading.GetLoadStage": {
       "level": "exempt",
       "reason": "Reads a named loading count reported by the engine or a module. LuaIntro reads free-text load messages and has no structured counterpart.",
@@ -31263,6 +31424,25 @@
     "loading.RequestWorldDraw": {
       "level": "exempt",
       "reason": "Asks for the world to be drawn hidden under the loading screen in this loading frame, for a module's warm-up draws. Lua games have no LoadFrame and no structured counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "loading.DrawBootScreen": {
+      "level": "exempt",
+      "reason": "Draws the engine's boot screen (a picture and shader named by a setting) for a game's loading screen to draw on. Lua has no counterpart: a Lua loading screen draws its own pictures.",
       "required_environments": [
         "rules-unsynced",
         "gaia-unsynced",
@@ -31318,11 +31498,69 @@
       ],
       "required_returns_mapped": false,
       "runs": []
+    },
+    "display.GetVSync": {
+      "level": "exempt",
+      "reason": "VSync as the graphics driver took it, beside the setting. Lua reads the setting alone (Spring.GetConfigInt) and cannot tell that the driver refused it.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "display.GetFrameRateLimit": {
+      "level": "exempt",
+      "reason": "The limit of drawn frames in force (FrameRateLimit, SetRestFrameRates) and the display's refresh rate. Lua has no counterpart.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "display.SetRestFrameRates": {
+      "level": "exempt",
+      "reason": "Lower limits of drawn frames while there is no input or the window is not in front. Lua has no counterpart: it can only refuse a menu's frames one by one (AllowDraw).",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
     }
   },
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 54
+    "exempt": 66
   }
 }

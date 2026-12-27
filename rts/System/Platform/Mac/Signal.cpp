@@ -1,37 +1,21 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Signal.h"
-#include <chrono>
-#include <algorithm>
 
-void mac_signal::wait()
+void mac_signal::wait(std::uint32_t ticket)
 {
-	sleepers++;
-	{
-		std::unique_lock<std::mutex> lk(mtx);
-		cv.wait(lk);
-	}
-	sleepers--;
+	std::unique_lock<std::mutex> lk(mtx);
+	cv.wait(lk, [&] { return count.load() != ticket; });
 }
 
 
-void mac_signal::wait_for(spring_time t)
+void mac_signal::notify(int threads)
 {
-	sleepers++;
 	{
-		std::chrono::nanoseconds ns(t.toNanoSecsi());
-		std::unique_lock<std::mutex> lk(mtx);
-		cv.wait_for(lk, ns);
+		std::lock_guard<std::mutex> lk(mtx);
+		count.fetch_add(1);
 	}
-	sleepers--;
-}
-
-
-void mac_signal::notify_all(const int min_sleepers)
-{
-	if (sleepers.load() < std::max(1, min_sleepers))
-		return;
-
-	cv.notify_all();
+	for (int i = 0; i < threads; ++i)
+		cv.notify_one();
 }
 

@@ -7,7 +7,10 @@
 #include "System/Net/LocalConnection.h"
 
 #include "NetProtocol.h"
+#include "Net/SyncSettings.h"
 #include "Game/ClientSetup.h"
+#include "Game/GameSetup.h"
+#include "Game/LoadingState.h"
 #include "Game/GlobalUnsynced.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "System/LoadSave/DemoRecorder.h"
@@ -66,7 +69,7 @@ void CNetProtocol::InitClient(std::shared_ptr<ClientSetup> clientSetup, const st
 
 	serverConnPtr = new (serverConnMem) netcode::UDPConnection(configHandler->GetInt("SourcePort"), clientSetup->hostIP, clientSetup->hostPort);
 	serverConnPtr->Unmute();
-	serverConnPtr->SendData(CBaseNetProtocol::Get().SendAttemptConnect(userName, userPasswd, clientVersion, clientPlatform, globalConfig.networkLossFactor));
+	serverConnPtr->SendData(CBaseNetProtocol::Get().SendAttemptConnect(userName, userPasswd, clientVersion, clientPlatform, PackSyncSettings(LocalSyncSettings()), globalConfig.networkLossFactor));
 	serverConnPtr->Flush(true);
 
 	LOG("[NetProto::%s] connecting to IP %s on port %i using name %s", __func__, clientSetup->hostIP.c_str(), clientSetup->hostPort, userName.c_str());
@@ -88,7 +91,7 @@ void CNetProtocol::AttemptReconnect(const std::string& myVersion, const std::str
 	netcode::UDPConnection conn(*serverConnPtr);
 
 	conn.Unmute();
-	conn.SendData(CBaseNetProtocol::Get().SendAttemptConnect(userName, userPasswd, myVersion, myPlatform, globalConfig.networkLossFactor, true));
+	conn.SendData(CBaseNetProtocol::Get().SendAttemptConnect(userName, userPasswd, myVersion, myPlatform, PackSyncSettings(LocalSyncSettings()), globalConfig.networkLossFactor, true));
 	conn.Flush(true);
 
 	LOG("[NetProto::%s] reconnecting to server... %ds", __func__, dynamic_cast<decltype(conn)*>(serverConnPtr)->GetReconnectSecs());
@@ -150,7 +153,8 @@ std::shared_ptr<const netcode::RawPacket> CNetProtocol::GetData(int frameNum)
 	if (ret->data[0] == NETMSG_GAMEDATA)
 		return ret;
 
-	if (demoRecordPtr->IsValid())
+	// about this load alone, not the match
+	if (demoRecordPtr->IsValid() && ret->data[0] != NETMSG_LOAD_STATUS && ret->data[0] != NETMSG_START_WAIT)
 		demoRecordPtr->SaveToDemo(ret->data, ret->length, GetPacketTime(frameNum));
 
 	return ret;
@@ -198,9 +202,25 @@ void CNetProtocol::UpdateLoop()
 	Threading::SetThreadName("heartbeat");
 
 	while (keepUpdating) {
+		ReportLoading();
 		Update();
 		spring_msecs(100).sleep();
 	}
+}
+
+void CNetProtocol::ReportLoading()
+{
+	const spring_time now = spring_gettime();
+	if (now - lastLoadReport < spring_msecs(500) || loading::GetPhase() == loading::Phase::Started)
+		return;
+	// only other players wait for this one; a demo's start is in the demo
+	if (gameSetup == nullptr || gameSetup->hostDemo || gameSetup->GetPlayerStartingDataCont().size() < 2)
+		return;
+	lastLoadReport = now;
+
+	LoadReport report;
+	const uint32_t beat = loading::GetReport(report);
+	Send(CBaseNetProtocol::Get().SendLoadReport(gu->myPlayerNum, report, beat));
 }
 
 void CNetProtocol::Update()

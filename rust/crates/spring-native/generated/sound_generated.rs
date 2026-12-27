@@ -202,4 +202,60 @@ impl<'a> Sound<'a> {
         }
     }
 
+    pub fn play_sound_loop(&self, sound_file: &str, volume: f32, pos: sys::Float3, velocity: sys::Float3, channel: i32, fade_in: f32, keep_alive: f32) -> Result<i32, Error> {
+        unsafe {
+            let sound_file_cstr = std::ffi::CString::new(sound_file).map_err(|_| Error::invalid_argument("sound_file"))?;
+            let query = sys::PlaySoundLoopQuery {
+                soundFile: sound_file_cstr.as_ptr(),
+                volume,
+                pos,
+                velocity,
+                channel,
+                fadeIn: fade_in,
+                keepAlive: keep_alive,
+            };
+            let mut result = MaybeUninit::<sys::PlaySoundLoopResult>::zeroed();
+            let func = self.api.PlaySoundLoop.expect("PlaySoundLoop function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.loop_
+            })
+        }
+    }
+
+    pub fn set_sound_loop(&self, r#loop: i32, volume: f32, pos: sys::Float3, velocity: sys::Float3) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::SetSoundLoopQuery {
+                loop_: r#loop,
+                volume,
+                pos,
+                velocity,
+            };
+            let mut result = MaybeUninit::<sys::SetSoundLoopResult>::zeroed();
+            let func = self.api.SetSoundLoop.expect("SetSoundLoop function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.playing
+            })
+        }
+    }
+
+    pub fn stop_sound_loop(&self, r#loop: i32, fade_out: f32) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::StopSoundLoopQuery {
+                loop_: r#loop,
+                fadeOut: fade_out,
+            };
+            let mut result = MaybeUninit::<sys::StopSoundLoopResult>::zeroed();
+            let func = self.api.StopSoundLoop.expect("StopSoundLoop function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.stopped
+            })
+        }
+    }
+
 }

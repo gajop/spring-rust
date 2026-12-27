@@ -6076,6 +6076,74 @@ wasm_trap_t* CoreVariableOutput_unit_rendering_get_visible_units(void* environme
     return nullptr;
 }
 
+wasm_trap_t* CoreVariableOutput_loading_get_load_player(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->loading == nullptr ||
+        state->native->loading->GetLoadPlayer == nullptr)
+        return Trap("GetLoadPlayer generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 2)
+        return Trap("GetLoadPlayer generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetLoadPlayer");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t outputDescriptor = static_cast<std::uint32_t>(slots[1].i32);
+    std::span<std::uint8_t> outputWire;
+    if (!state->memory.MutableView(outputDescriptor, 52u, outputWire)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    WireReader stepControl(std::span<const std::uint8_t>(outputWire.data() + 0u, 12));
+    std::uint32_t stepPointer = 0;
+    std::uint32_t stepCapacity = 0;
+    std::uint32_t stepIgnoredLength = 0;
+    if (!stepControl.U32(stepPointer) || !stepControl.U32(stepCapacity) ||
+        !stepControl.U32(stepIgnoredLength) || !stepControl.Finish(4)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    if (!state->memory.Contains(stepPointer, stepCapacity)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+
+    GetLoadPlayerQuery query{};
+    query.playerID = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.playerID)>>>(slots[0].i32);
+    GetLoadPlayerResult result{};
+    state->native->loading->GetLoadPlayer(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    bool outputTooSmall = false;
+    const std::size_t stepRequiredSize = result.step == nullptr ? 0u : std::char_traits<char>::length(result.step);
+    if (stepRequiredSize > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    const std::uint32_t stepRequired = static_cast<std::uint32_t>(stepRequiredSize);
+    if (!WriteCoreU32(outputWire, 8u, stepRequired)) return Trap("generated Core output descriptor changed unexpectedly");
+    outputTooSmall = outputTooSmall || stepCapacity < stepRequired;
+    if (outputTooSmall) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    if (stepRequired != 0 && !state->memory.Write(stepPointer, result.step, stepRequired)) return Trap("generated Core variable output range changed unexpectedly");
+    std::span<std::uint8_t> fixedWire = outputWire.subspan(12u, 40u);
+    WireWriter writer(fixedWire);
+    if (!writer.Bool(result.known)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.connection)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.connections)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.phase)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.done)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.total)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.heardMs)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.aliveMs)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.changedMs)) return Trap("generated Core wire overflow");
+    if (!writer.U32(result.vote)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u)) return Trap("generated Core fixed output layout mismatch");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 
 } // namespace
 
@@ -6744,10 +6812,17 @@ bool RegisterGeneratedVariableOutputImports(wasmtime_linker_t* linker, HostState
                 MakeFuncType(params, 4, results, 1), CoreVariableOutput_unit_rendering_get_visible_units, state, error))
             return false;
     }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGeneratedVariableOutput(linker, "spring:loading", "get-load-player",
+                MakeFuncType(params, 2, results, 1), CoreVariableOutput_loading_get_load_player, state, error))
+            return false;
+    }
 
     return true;
 }
 
-static_assert(94 >= 0, "generated variable-output Core callback count");
+static_assert(95 >= 0, "generated variable-output Core callback count");
 
 } // namespace recoil::wasm::core::generated

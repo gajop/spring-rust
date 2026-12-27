@@ -36,12 +36,17 @@ static spring::mutex m;
 static constexpr int NUM_RUNS = 5000;
 static           int NUM_THREADS = 0;
 
-TEST_CASE("background barrier drains a blocked worker queue", "[background-queue-drain]")
+TEST_CASE("waiting for background work does not wait for a blocked worker", "[background-queue-drain]")
 {
 	if (ThreadPool::GetMaxThreads() < 2) return;
 	struct StopThreads { ~StopThreads() { ThreadPool::SetThreadCount(1); } } stopThreads;
 	ThreadPool::SetThreadCount(2);
-	std::atomic<bool> blocked{false}, release{false}, waited{false};
+	std::atomic<bool> blocked{false}, release{false};
+	// before the threads stop, also when a check fails
+	struct Release {
+		std::atomic<bool>& flag;
+		~Release() { flag.store(true); flag.notify_all(); }
+	} releaseAtEnd{release};
 	auto* blocker = new SyncTask<std::function<void()>>(std::function<void()>([&] {
 		blocked.store(true);
 		blocked.notify_all();
@@ -51,21 +56,25 @@ TEST_CASE("background barrier drains a blocked worker queue", "[background-queue
 	ThreadPool::PushTaskGroup(blocker);
 	blocked.wait(false);
 
-	// The waiter can finish all work itself, but the blocked worker still has
-	// this group's raw pointer queued. Reuse must wait for that entry to drain.
-	auto group = for_mt_background(0, 2, [](const int) {});
-	std::thread waiter([&] {
-		wait_for_mt_background(group);
-		waited.store(true);
-	});
-	while (group->inTaskQueue.load()) std::this_thread::yield();
+	// The waiter finishes all work itself, and does not wait for the blocked worker, which still
+	// has this group's raw pointer queued: no other work gets the group until that entry is gone.
+	const auto start = [] { return for_mt_background(0, 2, [](const int) {}); };
+	auto group = start();
+	std::thread waiter([&] { wait_for_mt_background(group); });
+	waiter.join();
 	CHECK(group->IsFinished());
 	CHECK(group->IsInJobQueue());
-	CHECK_FALSE(waited.load());
+	// the pool's 255 others, each left queued in turn, and then none: never the first again
+	for (int i = 1; i < 256; ++i) {
+		auto other = start();
+		REQUIRE(other);
+		CHECK(other != group);
+		wait_for_mt_background(other);
+	}
+	CHECK_FALSE(start());
 	release.store(true);
 	release.notify_all();
-	waiter.join();
-	CHECK(waited.load());
+	while (group->IsInJobQueue()) std::this_thread::yield();
 }
 
 TEST_CASE("background work past the pool's held groups runs on the caller", "[background-exhausted]")
@@ -91,7 +100,8 @@ TEST_CASE("background work past the pool's held groups runs on the caller", "[ba
 	for (auto& group: held)
 		wait_for_mt_background(group);
 	CHECK(heldCalls.load() == 2 * 256);
-	// joined groups go back to the pool
+	// joined groups go back to the pool, each once the worker has dequeued it
+	while (held.front()->IsInJobQueue()) std::this_thread::yield();
 	auto again = start(&extraCalls);
 	CHECK(again);
 	wait_for_mt_background(again);
@@ -110,6 +120,88 @@ TEST_CASE("background work past the pool's held groups runs on the caller", "[ba
 	for (auto& group: taken)
 		group->ResetState(false, true, false);
 	CHECK(waiting.get());
+}
+
+TEST_CASE("work pushed while the workers fall asleep is never left lying", "[wake]")
+{
+	if (ThreadPool::GetMaxThreads() < 3) return;
+	struct StopThreads { ~StopThreads() { ThreadPool::SetThreadCount(1); } } stopThreads;
+	ThreadPool::SetThreadCount(3);
+	// Nobody but a woken worker runs an async task, and an idle worker does not look again by
+	// itself: a missed wake-up leaves the future waiting. The pauses land the push around the
+	// moment the workers go to sleep.
+	for (int i = 0; i < 20000; ++i) {
+		auto done = ThreadPool::Enqueue([i] { return i; });
+		REQUIRE(done.wait_for(std::chrono::seconds(20)) == std::future_status::ready);
+		CHECK(done.get() == i);
+		for (std::atomic<int> pause{0}; pause.load(std::memory_order_relaxed) < (i % 64) * 16; pause.fetch_add(1, std::memory_order_relaxed));
+	}
+	// the same for a task that names its worker, among others that do not
+	for (int i = 0; i < 5000; ++i) {
+		auto* named = new SyncTask<std::function<int()>>(std::function<int()>([] { return ThreadPool::GetThreadNum(); }));
+		auto ranOn = named->GetFuture();
+		named->wantedThread.store(1 + i % 2);
+		ThreadPool::PushTaskGroup(named);
+		REQUIRE(ranOn.wait_for(std::chrono::seconds(20)) == std::future_status::ready);
+		CHECK(ranOn.get() == 1 + i % 2);
+	}
+}
+
+TEST_CASE("a caller asleep at the end of its loop wakes when the last item ends", "[join]")
+{
+	if (ThreadPool::GetMaxThreads() < 3) return;
+	struct StopThreads { ~StopThreads() { ThreadPool::SetThreadCount(1); } } stopThreads;
+	ThreadPool::SetThreadCount(3);
+	for (int round = 0; round < 300; ++round) {
+		// long items on the workers, around the time the caller spins before it sleeps
+		std::array<int, 3> results{};
+		for_mt<true>(0, 3, 1, [&](const int i) {
+			const auto end = spring_now() + spring_time::fromMicroSecs((ThreadPool::GetThreadNum() == 0) ? 0 : round);
+			while (spring_now() < end);
+			results[i] = i + 1;
+		});
+		CHECK(results == std::array{1, 2, 3});
+	}
+}
+
+TEST_CASE("a loop is shared out only when it costs more than waking the workers", "[loop-cost]")
+{
+	if (ThreadPool::GetMaxThreads() < 3) return;
+	struct StopThreads { ~StopThreads() { ThreadPool::SetThreadCount(1); } } stopThreads;
+	ThreadPool::SetThreadCount(3);
+	std::atomic<int> onWorkers{0};
+	std::atomic<int> ran{0};
+	int workMicros = 0;
+	const auto loop = [&] {
+		onWorkers = 0;
+		for_mt(0, 8, [&](const int) {
+			const auto end = spring_now() + spring_time::fromMicroSecs(workMicros);
+			while (spring_now() < end);
+			onWorkers += (ThreadPool::GetThreadNum() != 0);
+			ran += 1;
+		});
+	};
+	int away = 0;
+	for (int i = 0; i < 2000; ++i) { loop(); away += (onWorkers.load() > 0); }
+	CHECK(away < 1000); // not none: a thread that loses its processor for a while looks like a long loop
+	// grown: shared out again after one run
+	workMicros = 1000;
+	loop();
+	int shared = 0;
+	for (int i = 0; i < 20; ++i) { loop(); shared += onWorkers.load(); }
+	CHECK(shared > 0);
+	CHECK(ran.load() == 2021 * 8);
+	// one long run after many short ones: the workers get the rest of that very run
+	shared = 0;
+	for (int i = 0; i < 5; ++i) {
+		workMicros = 0;
+		for (int j = 0; j < 100; ++j) loop();
+		workMicros = 2000;
+		loop();
+		shared += onWorkers.load();
+	}
+	CHECK(shared > 0);
+	CHECK(ran.load() == (2021 + 505) * 8);
 }
 
 TEST_CASE("background completion publishes plain results before pool reuse", "[background-publication]")
@@ -136,7 +228,9 @@ TEST_CASE("background completion publishes plain results before pool reuse", "[b
 			if (threads > 1) {
 				while (completed.load(std::memory_order_relaxed) == 0)
 					std::this_thread::yield();
-				wait_for_mt_background(group);
+				// none: every group still queued by a worker without a core, the work ran here
+				if (group)
+					wait_for_mt_background(group);
 			}
 			REQUIRE(results == expected);
 		}

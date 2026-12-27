@@ -2,6 +2,9 @@
 
 #include "Socket.h"
 
+#include <chrono>
+#include <mutex>
+
 #include "lib/streflop/streflop_cond.h"
 
 #include "System/Log/ILog.h"
@@ -13,6 +16,28 @@ namespace netcode
 
 asio::io_service netservice;
 
+// A failing network fails for every packet: the same error is told once in ten seconds.
+static void LogNetworkError(const asio::error_code& err)
+{
+	static std::mutex mutex;
+	static int lastError = 0;
+	static unsigned numUntold = 0;
+	static std::chrono::steady_clock::time_point lastTime;
+
+	const std::lock_guard<std::mutex> lock(mutex);
+	const auto now = std::chrono::steady_clock::now();
+
+	if (err.value() == lastError && (now - lastTime) < std::chrono::seconds(10)) {
+		++numUntold;
+		return;
+	}
+
+	LOG_L(L_WARNING, "Network error %i: %s (%u more since the last one told)", err.value(), err.message().c_str(), numUntold);
+	lastError = err.value();
+	lastTime = now;
+	numUntold = 0;
+}
+
 bool CheckErrorCode(asio::error_code& err)
 {
 	// connection reset can happen when host did not start up
@@ -21,10 +46,33 @@ bool CheckErrorCode(asio::error_code& err)
 		err.value() == asio::error::try_again) { // this should only ever happen with async sockets, but testing indicates it happens anyway...
 		return false;
 	} else {
-		LOG_L(L_WARNING, "Network error %i: %s", err.value(),
-				err.message().c_str());
+		LogNetworkError(err);
 		return true;
 	}
+}
+
+bool ReceiveDatagram(asio::ip::udp::socket& socket, std::vector<std::uint8_t>& buffer,
+		asio::ip::udp::endpoint& sender, std::size_t& numBytes)
+{
+	buffer.resize(MAX_DATAGRAM_SIZE);
+
+	asio::error_code err;
+	numBytes = socket.receive_from(asio::buffer(buffer), sender, 0, err);
+
+	if (!err)
+		return true;
+
+	numBytes = 0;
+
+	if (err == asio::error::would_block || err == asio::error::try_again || err == asio::error::interrupted)
+		return false;
+
+	// about a datagram sent earlier, or (Windows) one larger than the buffer; the next may be fine
+	if (err == asio::error::connection_reset || err == asio::error::connection_refused || err == asio::error::message_size)
+		return true;
+
+	LogNetworkError(err);
+	return false;
 }
 
 asio::ip::udp::endpoint ResolveAddr(const std::string& host, int port, asio::error_code* err)

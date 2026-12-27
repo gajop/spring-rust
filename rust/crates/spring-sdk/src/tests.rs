@@ -1856,3 +1856,37 @@ fn columns_read_unit_mass_and_current_command_on_native() {
         })
         .unwrap();
 }
+
+#[cfg(not(target_arch = "wasm32"))]
+#[test]
+fn threads_start_on_the_hosts_short_lived_thread() {
+    use core::ffi::c_void;
+    type Entry = unsafe extern "C" fn(*mut c_void);
+    unsafe extern "C" fn host(entry: Entry, state: *mut c_void) -> bool {
+        let state = state.expose_provenance();
+        std::thread::spawn(move || unsafe { entry(core::ptr::with_exposed_provenance_mut(state)) })
+            .join()
+            .is_ok()
+    }
+    unsafe extern "C" fn refuses(_: Entry, _: *mut c_void) -> bool {
+        false
+    }
+
+    let here = std::thread::current().id();
+    let (starter, worker) = module::run_bootstrap(host, || {
+        (
+            std::thread::current().id(),
+            std::thread::spawn(|| std::thread::current().id()),
+        )
+    })
+    .unwrap();
+    assert_ne!(starter, here);
+    assert_ne!(worker.join().unwrap(), here);
+    assert!(module::run_bootstrap(host, || panic!("start panics")).is_err());
+    assert!(module::run_bootstrap(refuses, || ()).is_err());
+    // No host lends a thread in a test: the caller's own does.
+    assert_eq!(
+        module::start_threads(|| std::thread::current().id()).unwrap(),
+        here
+    );
+}

@@ -162,6 +162,56 @@ wasm_trap_t* Core_display_get_fps(void* environment, wasmtime_caller_t* caller,
     return nullptr;
 }
 
+wasm_trap_t* Core_display_get_frame_rate_limit(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->display == nullptr ||
+        state->native->display->GetFrameRateLimit == nullptr)
+        return Trap("GetFrameRateLimit generated Core binding is unavailable");
+    if (2 != 0 && (slots == nullptr || slotCount != 2))
+        return Trap("GetFrameRateLimit generated Core ABI signature mismatch");
+    if (2 == 0 && slotCount != 0)
+        return Trap("GetFrameRateLimit generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetFrameRateLimit");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
+    if (!state->memory.Contains(output, 12u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    GetFrameRateLimitQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    GetFrameRateLimitResult result{};
+    state->native->display->GetFrameRateLimit(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) {
+        slots[0].i32 = errorCode;
+        return nullptr;
+    }
+    std::array<std::uint8_t, 12> wire{};
+    WireWriter writer(wire);
+    if (!writer.I32(result.limit)) return Trap("generated Core wire overflow");
+    if (!writer.Bool(result.resting)) return Trap("generated Core wire overflow");
+    if (!writer.I32(result.screenRate)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u))
+        return Trap("generated Core wire layout mismatch for GetFrameRateLimit");
+    if (!state->memory.Write(output, wire.data(), wire.size()))
+        return Trap("generated Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* Core_display_get_frame_time_offset(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -602,6 +652,55 @@ wasm_trap_t* Core_display_get_team_orig_color(void* environment, wasmtime_caller
     return nullptr;
 }
 
+wasm_trap_t* Core_display_get_v_sync(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->display == nullptr ||
+        state->native->display->GetVSync == nullptr)
+        return Trap("GetVSync generated Core binding is unavailable");
+    if (2 != 0 && (slots == nullptr || slotCount != 2))
+        return Trap("GetVSync generated Core ABI signature mismatch");
+    if (2 == 0 && slotCount != 0)
+        return Trap("GetVSync generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetVSync");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t output = static_cast<std::uint32_t>(slots[1].i32);
+    if (!state->memory.Contains(output, 8u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+
+    GetVSyncQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+    GetVSyncResult result{};
+    state->native->display->GetVSync(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) {
+        slots[0].i32 = errorCode;
+        return nullptr;
+    }
+    std::array<std::uint8_t, 8> wire{};
+    WireWriter writer(wire);
+    if (!writer.I32(result.setting)) return Trap("generated Core wire overflow");
+    if (!writer.I32(result.inUse)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(4u))
+        return Trap("generated Core wire layout mismatch for GetVSync");
+    if (!state->memory.Write(output, wire.data(), wire.size()))
+        return Trap("generated Core output range changed unexpectedly");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* Core_display_get_view_geometry(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -936,6 +1035,36 @@ wasm_trap_t* Core_display_is_sphere_in_view(void* environment, wasmtime_caller_t
     return nullptr;
 }
 
+wasm_trap_t* Core_display_set_rest_frame_rates(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->display == nullptr ||
+        state->native->display->SetRestFrameRates == nullptr)
+        return Trap("SetRestFrameRates generated Core binding is unavailable");
+    if (3 != 0 && (slots == nullptr || slotCount != 3))
+        return Trap("SetRestFrameRates generated Core ABI signature mismatch");
+    if (3 == 0 && slotCount != 0)
+        return Trap("SetRestFrameRates generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetRestFrameRates");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 4u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    SetRestFrameRatesQuery query{};
+    query.idle = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.idle)>>>(slots[0].i32);
+    query.idleSeconds = slots[1].f32;
+    query.background = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.background)>>>(slots[2].i32);
+    SetRestFrameRatesResult result{};
+    state->native->display->SetRestFrameRates(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i32 = errorCode;
+    return nullptr;
+}
+
 wasm_trap_t* Core_display_set_team_color(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -1015,6 +1144,13 @@ bool RegisterGeneratedImports_display(wasmtime_linker_t* linker, HostState* stat
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:display", "get-frame-rate-limit",
+                MakeFuncType(params, 2, results, 1), Core_display_get_frame_rate_limit, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGenerated(linker, "spring:display", "get-frame-time-offset",
@@ -1087,6 +1223,13 @@ bool RegisterGeneratedImports_display(wasmtime_linker_t* linker, HostState* stat
     {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:display", "get-v-sync",
+                MakeFuncType(params, 2, results, 1), Core_display_get_v_sync, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGenerated(linker, "spring:display", "get-view-geometry",
                 MakeFuncType(params, 2, results, 1), Core_display_get_view_geometry, state, error))
             return false;
@@ -1141,6 +1284,13 @@ bool RegisterGeneratedImports_display(wasmtime_linker_t* linker, HostState* stat
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_F32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGenerated(linker, "spring:display", "set-rest-frame-rates",
+                MakeFuncType(params, 3, results, 1), Core_display_set_rest_frame_rates, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGenerated(linker, "spring:display", "set-team-color",
@@ -1151,6 +1301,6 @@ bool RegisterGeneratedImports_display(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(22 >= 0, "generated Core Wasm callback count");
+static_assert(25 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

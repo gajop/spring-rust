@@ -3906,6 +3906,18 @@ fn probe_get_weapon_def_range(fixture: &super::Fixture) -> String {
     format!("WASM_API|get_weapon_def_range|{fields}")
 }
 
+fn probe_get_weapon_def_salvo(fixture: &super::Fixture) -> String {
+    let result = crate::bindings::recoil::spring_api::weapon_defs::get_weapon_def_salvo((fixture.weapon_def_id) as i32);
+    let fields = match result {
+        Ok(value) => {
+            let output_fields: Vec<String> = vec![encode_i32("salvoSize", value.salvo_size), encode_f32("salvoDelay", value.salvo_delay)];
+            output_fields.join("|")
+        }
+        Err(error) => format!("__error|i|{}", error.code),
+    };
+    format!("WASM_API|get_weapon_def_salvo|{fields}")
+}
+
 fn probe_get_weapon_def_damage(fixture: &super::Fixture) -> String {
     let result = crate::bindings::recoil::spring_api::weapon_defs::get_weapon_def_damage((fixture.weapon_def_id) as i32);
     let fields = match result {
@@ -6322,6 +6334,7 @@ pub fn run(fixture: &super::Fixture, mut emit: impl FnMut(String)) {
     emit(probe_valid_weapon_def_id(fixture));
     emit(probe_get_weapon_def_id(fixture));
     emit(probe_get_weapon_def_range(fixture));
+    emit(probe_get_weapon_def_salvo(fixture));
     emit(probe_get_weapon_def_damage(fixture));
     emit(probe_get_weapon_def_custom_param(fixture));
     emit(probe_get_weapon_def_custom_param_keys(fixture));

@@ -8,7 +8,10 @@
 #include "Sim/Misc/GlobalSynced.h"
 #include "Game/UI/MiniMap.h"
 #include "Game/Camera.h"
+#include "NativeInterface/ModuleCaller.h"
+#include "Rendering/FrameLimiter.h"
 #include "Rendering/GlobalRendering.h"
+#include "Rendering/VerticalSync.h"
 #include "Rendering/Env/IWater.h"
 #include "Rendering/Map/InfoTexture/IInfoTextureHandler.h"
 #include "Sim/Misc/TeamHandler.h"
@@ -44,6 +47,11 @@ static const Error NOT_READY_ERROR = {
 static const Error OVERLAP_ERROR = {
 	.code = native_error::NotAvailable,
 	.message = "Not available while the simulation runs beside drawing"
+};
+
+static const Error REST_RATES_ERROR = {
+	.code = native_error::InvalidArgument,
+	.message = "Frame rates and seconds must not be negative"
 };
 
 static const char* CopyToScratch(const std::string& str)
@@ -547,6 +555,32 @@ static void NativeSetTeamColor(const SetTeamColorQuery* query, SetTeamColorResul
 	result->success = true;
 }
 
+static void NativeGetVSync(const GetVSyncQuery* /*query*/, GetVSyncResult* result)
+{
+	result->error = nullptr;
+	result->setting = verticalSync->GetInterval();
+	result->inUse = verticalSync->GetIntervalInUse();
+}
+
+static void NativeGetFrameRateLimit(const GetFrameRateLimitQuery* /*query*/, GetFrameRateLimitResult* result)
+{
+	const FramePacer::Limit limit = FrameLimiter::Current();
+	result->error = nullptr;
+	result->limit = limit.rate;
+	result->resting = limit.resting;
+	result->screenRate = FrameLimiter::ScreenRate();
+}
+
+static void NativeSetRestFrameRates(const SetRestFrameRatesQuery* query, SetRestFrameRatesResult* result)
+{
+	if (query->idle < 0 || query->background < 0 || !(query->idleSeconds >= 0.0f && query->idleSeconds <= 86400.0f)) {
+		result->error = &REST_RATES_ERROR;
+		return;
+	}
+	result->error = nullptr;
+	FrameLimiter::SetRest(CalledByMenuModule(), {query->idle, query->idleSeconds, query->background});
+}
+
 } // namespace
 
 const DisplayApi DISPLAY_API = {
@@ -582,4 +616,7 @@ const DisplayApi DISPLAY_API = {
 	.SetTeamColor = NativeSetTeamColor,
 	.GetScreenGeometryFull = NativeGetScreenGeometryFull,
 	.HaveAdvShadingFull = NativeHaveAdvShadingFull,
+	.GetVSync = NativeGetVSync,
+	.GetFrameRateLimit = NativeGetFrameRateLimit,
+	.SetRestFrameRates = NativeSetRestFrameRates,
 };

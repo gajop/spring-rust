@@ -145,6 +145,58 @@ wasm_trap_t* Core_sound_pause_sound_stream(void* environment, wasmtime_caller_t*
     return nullptr;
 }
 
+wasm_trap_t* Core_sound_set_sound_loop(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->soundApi == nullptr ||
+        state->native->soundApi->SetSoundLoop == nullptr)
+        return Trap("SetSoundLoop generated Core binding is unavailable");
+    if (3 != 0 && (slots == nullptr || slotCount != 3))
+        return Trap("SetSoundLoop generated Core ABI signature mismatch");
+    if (3 == 0 && slotCount != 0)
+        return Trap("SetSoundLoop generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("SetSoundLoop");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 4u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t input = static_cast<std::uint32_t>(slots[2].i32);
+    std::span<const std::uint8_t> inputWire;
+    if (!state->memory.View(input, 24u, inputWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(inputWire);
+
+    SetSoundLoopQuery query{};
+    query.loop = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.loop)>>>(slots[0].i32);
+    query.volume = slots[1].f32;
+    if (!reader.F32(query.pos.x)) return Trap("generated Core wire underflow");
+    if (!reader.F32(query.pos.y)) return Trap("generated Core wire underflow");
+    if (!reader.F32(query.pos.z)) return Trap("generated Core wire underflow");
+    if (!reader.Align(4u)) return Trap("generated Core record alignment overflow");
+    if (!reader.F32(query.velocity.x)) return Trap("generated Core wire underflow");
+    if (!reader.F32(query.velocity.y)) return Trap("generated Core wire underflow");
+    if (!reader.F32(query.velocity.z)) return Trap("generated Core wire underflow");
+    if (!reader.Align(4u)) return Trap("generated Core record alignment overflow");
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    SetSoundLoopResult result{};
+    state->native->soundApi->SetSoundLoop(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.playing ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* Core_sound_set_sound_stream_volume(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -170,6 +222,35 @@ wasm_trap_t* Core_sound_set_sound_stream_volume(void* environment, wasmtime_call
     state->native->soundApi->SetSoundStreamVolume(&query, &result);
     const std::int32_t errorCode = NativeErrorCode(result.error);
     slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
+wasm_trap_t* Core_sound_stop_sound_loop(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->soundApi == nullptr ||
+        state->native->soundApi->StopSoundLoop == nullptr)
+        return Trap("StopSoundLoop generated Core binding is unavailable");
+    if (2 != 0 && (slots == nullptr || slotCount != 2))
+        return Trap("StopSoundLoop generated Core ABI signature mismatch");
+    if (2 == 0 && slotCount != 0)
+        return Trap("StopSoundLoop generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("StopSoundLoop");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    StopSoundLoopQuery query{};
+    query.loop = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.loop)>>>(slots[0].i32);
+    query.fadeOut = slots[1].f32;
+    StopSoundLoopResult result{};
+    state->native->soundApi->StopSoundLoop(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.stopped ? 1u : 0u), errorCode));
     return nullptr;
 }
 
@@ -239,10 +320,24 @@ bool RegisterGeneratedImports_sound(wasmtime_linker_t* linker, HostState* state,
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_F32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:sound", "set-sound-loop",
+                MakeFuncType(params, 3, results, 1), Core_sound_set_sound_loop, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_F32};
         const wasm_valkind_t results[] = {WASM_I64};
         if (!DefineGenerated(linker, "spring:sound", "set-sound-stream-volume",
                 MakeFuncType(params, 1, results, 1), Core_sound_set_sound_stream_volume, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_F32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:sound", "stop-sound-loop",
+                MakeFuncType(params, 2, results, 1), Core_sound_stop_sound_loop, state, error))
             return false;
     }
     {
@@ -256,6 +351,6 @@ bool RegisterGeneratedImports_sound(wasmtime_linker_t* linker, HostState* state,
     return true;
 }
 
-static_assert(6 >= 0, "generated Core Wasm callback count");
+static_assert(8 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

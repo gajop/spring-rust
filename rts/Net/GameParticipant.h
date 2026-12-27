@@ -7,6 +7,8 @@
 
 #include "Game/Players/PlayerBase.h"
 #include "Game/Players/PlayerStatistics.h"
+#include "Net/LoadReport.h"
+#include "Net/StartVote.h"
 #include "System/Net/LoopbackConnection.h"
 #include "System/UnorderedMap.hpp"
 #include "System/Misc/SpringTime.h"
@@ -51,6 +53,25 @@ public:
 	PlayerStatistics lastStats;
 
 	spring_time disconnectDelay;
+
+	/// what the player reported of its loading since it connected (NETMSG_LOAD_REPORT)
+	PlayerLoading loading;
+	std::uint8_t connections = 0;
+	/// before the match starts, once loaded (NETMSG_START_VOTE)
+	StartVote startVote = StartVote::None;
+
+	/// packets of this connection the server could not take (ClientPacketCheck.h), since `firstBadPacket`
+	unsigned badPackets = 0;
+	spring_time firstBadPacket;
+	/// when the host was last told that it did what it may not (CGameServer::WarnOf)
+	spring_time lastWarning;
+	/// how often it was removed for them, over all its connections
+	unsigned timesRemoved = 0;
+	/// the last of its sync checksums passed on to everybody
+	int lastSyncEcho = -1;
+	bool sentClientData = false;
+
+	PlayerLoadStatus LoadStatus(spring_time now) const;
 
 	struct ClientLinkData {
 		ClientLinkData(bool connect = true) {

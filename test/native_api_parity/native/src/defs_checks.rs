@@ -454,6 +454,21 @@ impl NativeApiParity {
         self.same_if_present(label, message, "value", native)
     }
 
+    pub(crate) fn check_weapon_def_salvo(
+        &mut self,
+        message: &Value,
+        label: &str,
+    ) -> Result<(), String> {
+        let weapon_def_id = i32_field(message, "weaponDefID")?;
+        let (salvo_size, salvo_delay) = self
+            .interface
+            .weapon_defs()
+            .get_weapon_def_salvo(weapon_def_id)
+            .map_err(|err| format!("get_weapon_def_salvo({weapon_def_id}) failed: {err:?}"))?;
+        self.same_i32_if_present(label, message, "salvoSize", salvo_size)?;
+        self.same_if_present(label, message, "salvoDelay", salvo_delay)
+    }
+
     pub(crate) fn check_weapon_defs_keys(
         &mut self,
         message: &Value,

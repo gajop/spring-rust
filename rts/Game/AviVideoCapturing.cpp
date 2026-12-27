@@ -26,7 +26,7 @@ void AviVideoCapturing::StopCapturing()
 		return;
 
 	capturing = false;
-	allowRecord = false;
+	SetAllowRecord(false);
 
 	spring::SafeDelete(aviGenerator);
 }
@@ -35,7 +35,7 @@ void AviVideoCapturing::StopCapturing()
 void AviVideoCapturing::StartCapturing()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (allowRecord) {
+	if (AllowRecord()) {
 		LOG_L(L_WARNING, "Video capturing is already running.");
 		return;
 	}
@@ -57,7 +57,7 @@ void AviVideoCapturing::StartCapturing()
 	}
 
 	capturing = true;
-	allowRecord = true;
+	SetAllowRecord(true);
 
 	const int videoSizeX = (globalRendering->viewSizeX / 4) * 4;
 	const int videoSizeY = (globalRendering->viewSizeY / 4) * 4;
@@ -69,7 +69,7 @@ void AviVideoCapturing::StartCapturing()
 
 	if (!aviGenerator->InitEngine()) {
 		capturing = false;
-		allowRecord = false;
+		SetAllowRecord(false);
 
 		LOG_L(L_ERROR, "%s", aviGenerator->GetLastErrorMessage().c_str());
 		spring::SafeDelete(aviGenerator);

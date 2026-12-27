@@ -6,6 +6,7 @@
 #include "System/Log/ILog.h"
 #include "System/Net/Socket.h"
 
+#include <algorithm>
 #include <cstring>
 #include <vector>
 #include <cinttypes>
@@ -279,13 +280,15 @@ void AutohostInterface::SendStartPlaying(const unsigned char* gameID, const std:
 
 void AutohostInterface::SendGameOver(uchar playerNum, const std::vector<uchar>& winningAllyTeams)
 {
-	const unsigned char msgsize = 1 + 1 + 1 + (winningAllyTeams.size() * sizeof(uchar));
+	// the size is one byte of the message
+	const size_t numWinners = std::min(winningAllyTeams.size(), size_t(255 - 3));
+	const unsigned char msgsize = 1 + 1 + 1 + (numWinners * sizeof(uchar));
 	std::vector<std::uint8_t> buffer(msgsize);
 	buffer[0] = SERVER_GAMEOVER;
 	buffer[1] = msgsize;
 	buffer[2] = playerNum;
 
-	for (unsigned int i = 0; i < winningAllyTeams.size(); i++) {
+	for (unsigned int i = 0; i < numWinners; i++) {
 		buffer[3 + i] = winningAllyTeams[i];
 	}
 	Send(asio::buffer(buffer));
@@ -386,17 +389,18 @@ void AutohostInterface::Send(const std::uint8_t* msg, size_t msgSize)
 
 std::string AutohostInterface::GetChatMessage()
 {
-	if (autohost.is_open()) {
-		size_t bytes_avail = 0;
+	if (!autohost.is_open())
+		return "";
 
-		if ((bytes_avail = autohost.available()) > 0) {
-			std::vector<std::uint8_t> buffer(bytes_avail+1, 0);
-			/*const size_t bytesReceived = */autohost.receive(asio::buffer(buffer));
-			return std::string((char*)(&buffer[0]));
-		}
-	}
+	ip::udp::endpoint sender;
+	size_t numBytes = 0;
 
-	return "";
+	// an autohost that is away for a while (its socket refuses) may come back
+	if (!netcode::ReceiveDatagram(autohost, recvBuffer, sender, numBytes))
+		return "";
+
+	const auto end = recvBuffer.begin() + numBytes;
+	return std::string(recvBuffer.begin(), std::find(recvBuffer.begin(), end, 0));
 }
 
 void AutohostInterface::Send(asio::mutable_buffers_1 buffer)

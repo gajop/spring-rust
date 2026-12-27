@@ -240,7 +240,7 @@ bool IsProjectileVisible(const CProjectile* projectile)
 	if (ReadAllyTeam() < 0)
 		return false;
 	return projectile->GetAllyteamID() == ReadAllyTeam() ||
-		(losHandler != nullptr && losHandler->InLos(projectile->pos, ReadAllyTeam()));
+		(losHandler != nullptr && losHandler->InLos(projectile, ReadAllyTeam()));
 }
 
 const CProjectile* FindProjectile(int projectileID)
@@ -437,11 +437,7 @@ bool IsProjectileVisible(const SimRenderBridge::ProjectileSnap& projectile, cons
 	const int at = ReadAllyTeam();
 	if (at < 0)
 		return false;
-	if (projectile.allyTeam == at)
-		return true;
-	if (snap.globalLos.Contains(at))
-		return true;
-	return snap.losMap.InSight(projectile.pos, at);
+	return snap.SeesProjectile(projectile, at);
 }
 
 const SimRenderBridge::ProjectileSnap* FindProjectileSnap(const SimRenderBridge::RenderSnapshot& snap, int projectileID)

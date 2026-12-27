@@ -28,4 +28,20 @@ public:
 private:
 	Answer* previous;
 };
+
+// Takes a module's answer into this thread's lists. False, with nothing written, outside the
+// callin (on any other thread too) and for lists of another length.
+inline bool Give(const std::uint8_t* allowed, std::size_t allowedCount, const float* priorities, std::size_t priorityCount)
+{
+	Answer* answer = current;
+	if (answer == nullptr || allowedCount != answer->count || priorityCount != answer->count ||
+		(answer->count != 0 && (allowed == nullptr || priorities == nullptr)))
+		return false;
+	for (std::size_t i = 0; i < answer->count; ++i) {
+		answer->allowed[i] = answer->allowed[i] && allowed[i] != 0;
+		answer->priorities[i] = priorities[i];
+	}
+	answer->answered = true;
+	return true;
+}
 } // namespace weapon_targets

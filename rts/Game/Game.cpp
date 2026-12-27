@@ -1,11 +1,13 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "System/FrameStageProfile.h"
+#include "Rendering/FrameLimiter.h"
 #include "Rendering/GL/myGL.h"
 
 #include <Rml/Backends/RmlUi_Backend.h>
 #include <RmlUi/Core.h>
 #include "Game.h"
+#include "VideoSubframes.h"
 #include "Menu/LuaMenuController.h"
 
 #include "Rendering/RenderProfile.h"
@@ -52,6 +54,7 @@
 #include "Rendering/CommandDrawer.h"
 #include "Rendering/LineDrawer.h"
 #include "Rendering/Env/NanoParticles/NanoParticleSystem.h"
+#include "Rendering/BootScreen.h"
 #include "Rendering/GlobalRendering.h"
 #include "Rendering/DebugDrawerAI.h"
 #include "Rendering/HUDDrawer.h"
@@ -137,6 +140,7 @@
 #include "System/creg/SerializeLuaState.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
+#include "System/FrameStall.h"
 #include "System/Sync/FPUCheck.h"
 #include "System/SafeUtil.h"
 #include "System/SpringExitCode.h"
@@ -198,8 +202,6 @@ CR_BIND(CGame, (std::string(""), std::string(""), nullptr))
 
 CR_REG_METADATA(CGame, (
 	CR_MEMBER(lastSimFrame),
-	CR_IGNORED(videoSubframe),
-	CR_IGNORED(videoSubframeFrame),
 	CR_IGNORED(lastNumQueuedSimFrames),
 	CR_IGNORED(numDrawFrames),
 
@@ -275,6 +277,9 @@ CR_REG_METADATA(CGame, (
 
 
 
+/// Which of a simulation frame's draws a recording is at; each game starts its own.
+static VideoSubframes videoSubframes;
+
 CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILoadSaveHandler* saveFile)
 	: frameStartTime(spring_gettime())
 	, lastSimFrameTime(spring_gettime())
@@ -290,6 +295,7 @@ CGame::CGame(const std::string& mapFileName, const std::string& modFileName, ILo
 	, saveFileHandler(saveFile)
 {
 	game = this;
+	videoSubframes = {};
 
 	memset(gameID, 0, sizeof(gameID));
 
@@ -343,6 +349,7 @@ CGame::~CGame()
 {
 	// Quit while loading: the Intro's screen goes before the rendering it draws with.
 	loadingScreen.reset();
+	BootScreen::EndDraw();
 	loading::SetPhase(loading::Phase::Started);
 	recoil::return_freed_at_once(false);
 
@@ -354,6 +361,7 @@ CGame::~CGame()
 	KillMisc();
 	KillRendering();
 	RenderProfile::Reset();
+	FrameLimiter::SetRest(false, {});
 	KillInterface();
 	KillSimulation();
 
@@ -579,6 +587,8 @@ void CGame::UpdateLoading()
 		ReleaseLoadingScreen();
 		return;
 	}
+	loading::Beat();
+	clientNet->ReportLoading();
 	switch (loading::GetPhase()) {
 		case loading::Phase::Preparing: {
 			preparingFrames += 1;
@@ -615,6 +625,13 @@ void CGame::UpdateLoading()
 				ReleaseLoadingScreen();
 			}
 		} break;
+		case loading::Phase::Waiting: {
+			// Asked by a module, maybe by the screen itself: it goes here, outside its draw.
+			if (loading::TakeShowWorldRequest() && loadingScreen != nullptr) {
+				LOG("[Game::%s] the world shows while the match waits for players", __func__);
+				ReleaseLoadingScreen();
+			}
+		} break;
 		case loading::Phase::Started: {
 			// StartPlaying set it, inside the synced section: the screen goes here, outside.
 			ReleaseLoadingScreen();
@@ -629,6 +646,7 @@ void CGame::ReleaseLoadingScreen()
 	if (loadingScreen == nullptr)
 		return;
 	loadingScreen.reset();
+	BootScreen::EndDraw();
 	CLoadScreen::SuspendGameInput(false);
 }
 
@@ -2048,34 +2066,31 @@ bool CGame::Draw() {
 
 	const auto* activeSnap = SimRenderBridge::RenderSnapshotPtr();
 	const int drawSimFrame = (activeSnap != nullptr) ? activeSnap->frameNum : gs->frameNum;
-	if (!videoCapturing->AllowRecord())
-		videoSubframeFrame = -1;
-	if (activeSnap != nullptr && playing && gameServer != nullptr && videoCapturing->AllowRecord() &&
-		!activeSnap->paused) {
+	const bool recording = videoCapturing->AllowRecord();
+	// Recording that input started after this frame's draw clock was chosen: the recorder's offset.
+	if (recording) {
+		overlapDrawClock = false;
+		FrameStall::SimPaused();
+	}
+	if (!recording || (activeSnap != nullptr && playing && gameServer != nullptr)) {
 		// VideoCapturingSubframes: the same simulation frame is drawn N times, at time offsets
 		// 0, 1/N, ..., before the next one is asked for.
 		// Counted on its own sim frame, not lastSimFrame: recording that starts between two draws
 		// of a frame still draws all its offsets from 0.
-		// Read when a recording starts and kept for it: a count changed part way would skip or
-		// repeat offsets.
-		static int subframes = 1;
-		const bool starting = videoSubframeFrame == -1;
-		if (starting)
-			subframes = std::max(1, configHandler->GetInt("VideoCapturingSubframes"));
-		if (videoSubframeFrame != drawSimFrame) {
-			videoSubframeFrame = drawSimFrame;
-			videoSubframe = 0;
-			// From 0, and at the start of any recording: one sample a frame does not keep the
-			// offset an earlier recording stopped at.
-			if (subframes > 1 || starting)
-				videoCapturing->SetTimeOffset(0.0f);
-		} else if (videoSubframe + 1 < subframes) {
-			videoSubframe++;
-			videoCapturing->SetTimeOffset(float(videoSubframe) / float(subframes));
-		} else {
+		const unsigned int starts = videoCapturing->RecordStarts();
+		const VideoSubframes::Output next = videoSubframes.Next({
+			.recording = recording,
+			.starts = starts,
+			.paused = activeSnap != nullptr && activeSnap->paused,
+			.frame = drawSimFrame,
+			.count = (recording && videoSubframes.Starting(starts)) ? configHandler->GetInt("VideoCapturingSubframes") : 1,
+		});
+		if (next.advance) {
 			gameServer->AdvanceVideoFrame(drawSimFrame);
 			return false;
 		}
+		if (next.setOffset)
+			videoCapturing->SetTimeOffset(next.offset);
 	}
 	spring::game_perf::Frame perfFrame("draw", drawSimFrame);
 	const spring_time currentTimePreUpdate = spring_gettime();
@@ -2216,6 +2231,7 @@ bool CGame::Draw() {
 				hudDrawer->Draw(gu->GetMyPlayer()->fpsController.GetControllee());
 			}
 			debugDrawerAI->Draw();
+			RmlGui::AwaitFrame();
 			DrawInputReceivers();
 			DrawInterfaceWidgets();
 		}
@@ -2449,6 +2465,7 @@ void CGame::SimFrame() {
 
 	// note: starts at -1, first actual frame is 0
 	gs->frameNum += 1;
+	FrameStall::BeginSim(gs->frameNum, gs->paused ? 0.0f : gs->speedFactor); // paused: a single step
 	if (SimRenderBridge::IsSimThread())
 		log_framePrefixer_setConcurrentFrame(gs->frameNum);
 	spring::game_perf::Frame perfFrame("sim", gs->frameNum);
@@ -2596,6 +2613,7 @@ void CGame::SimFrame() {
 
 	eventHandler.DbgTimingInfo(TIMING_SIM, lastFrameTime, lastSimFrameTime);
 
+	FrameStall::EndSim(gs->frameNum);
 	FrameMarkEnd(tracingSimFrameName);
 	simWork.Finish(gs->frameNum);
 

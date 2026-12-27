@@ -67,8 +67,9 @@ public:
 
 	bool CheckHandlePasteCommand(const std::string& rawLine);
 
-	bool ConsumePressedKey(int keyCode, int scanCode, const std::vector<Action>& actions);
-	bool ConsumeReleasedKey(int keyCode, int scanCode) const;
+	bool ConsumePressedKey(int keyCode, int scanCode, bool isRepeat, const std::vector<Action>& actions);
+	/// true for a key whose press was typed; one held since before is released as usual
+	bool ConsumeReleasedKey(int keyCode, int scanCode);
 
 private:
 	void PasteClipboard();
@@ -100,6 +101,10 @@ public:
 	std::string userInputPrefix;
 	std::string userPrompt;
 	std::string editText;
+
+private:
+	/// keys down whose press was consumed
+	std::vector<int> typedKeys;
 };
 
 extern GameControllerTextInput gameTextInput;

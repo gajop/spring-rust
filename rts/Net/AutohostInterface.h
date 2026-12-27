@@ -4,6 +4,7 @@
 #define AUTOHOST_INTERFACE_H
 
 #include <string>
+#include <vector>
 #include <cinttypes>
 #include <asio/ip/udp.hpp>
 
@@ -58,6 +59,8 @@ public:
 
 private:
 	void Send(asio::mutable_buffers_1 sendBuffer);
+
+	std::vector<std::uint8_t> recvBuffer;
 
 	/**
 	 * Tries to bind a socket for communication with a UDP server.

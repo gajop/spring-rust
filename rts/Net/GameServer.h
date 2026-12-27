@@ -15,6 +15,7 @@
 #include <set>
 #include <vector>
 
+#include "StartVote.h"
 #include "Game/GameData.h"
 #include "Sim/Misc/GlobalConstants.h"
 #include "Sim/Misc/TeamBase.h"
@@ -78,7 +79,7 @@ public:
 
 	static void Reload(const std::shared_ptr<const CGameSetup> newGameSetup);
 
-	void AddLocalClient(const std::string& myName, const std::string& myVersion, const std::string& myPlatform);
+	void AddLocalClient(const std::string& myName, const std::string& myVersion, const std::string& myPlatform, const std::string& mySyncSettings);
 	void AddAutohostInterface(const std::string& autohostIP, const int autohostPort);
 
 	void Initialize();
@@ -138,7 +139,12 @@ private:
 	/**
 	 * @brief kick the specified player from the battle
 	 */
-	void KickPlayer(int playerNum);
+	void KickPlayer(int playerNum, const std::string& reason = "");
+	/// A packet that cannot be what an intact client sends (ClientPacketCheck.h): it is not used,
+	/// the host reads why, and whoever keeps sending them is removed. False once it is.
+	bool BadPacket(GameParticipant& player, const std::string& wrong);
+	/// Tells the host and the player itself of something it may not do, five times a second at most.
+	void WarnOf(GameParticipant& player, const std::string& message);
 	/**
 	 * @brief force the specified player to spectate
 	 */
@@ -151,25 +157,39 @@ private:
 
 	bool CheckPlayerPassword(const int playerNum, const std::string& pw) const;
 
+	/// What in a client's settings differs from those of refClientVersion's (SyncSettings.h), in words.
+	std::string CompareSyncSettings(const std::string& clientSettings) const;
+
 	unsigned BindConnection(
 		std::shared_ptr<netcode::CConnection> clientLink,
 		std::string clientName,
 		const std::string& clientPassword,
 		const std::string& clientVersion,
 		const std::string& clientPlatform,
+		const std::string& clientSyncSettings,
 		bool isLocal,
 		bool reconnect = false,
 		int netloss = 0
 	);
 
 	void CheckForGameStart(bool forced = false);
+	/// tells every client where each player's loading stands, once a second until the start,
+	/// and with StartWaitSeconds while any still loads after it
+	void SendLoadStatus();
+	/// with StartWaitSeconds: whether the match starts, without some or not at all (StartVote.h)
+	StartDecision CountStartWait();
+	/// Players see the match before it starts: no order, share, pause or speed reaches it until then.
+	bool HeldForPlayers() const;
 	void StartGame(bool forced);
 	void UpdateLoop();
 	void Update();
 	void ProcessPacket(const unsigned playerNum, std::shared_ptr<const netcode::RawPacket> packet);
 	void CheckSync();
 	void HandleConnectionAttempts();
-	bool ValidateAICommandTeam(uint8_t aiID, int cmdID, const netcode::RawPacket& packet, const GameParticipant& player);
+	/// Counts a refused connection attempt from an address; true for the first few, which are logged
+	/// (and answered, if they made any sense at all).
+	bool AnswerRejected(const std::string& address);
+	bool ValidateAICommandTeam(uint8_t aiID, int cmdID, const netcode::RawPacket& packet, GameParticipant& player);
 	void ServerReadNet();
 
 	void LagProtection();
@@ -228,9 +248,13 @@ private:
 	std::array<                            bool , MAX_PLAYERS> aiControlFlags; // blocks NETMSG_AI_CREATED (aicontrol)
 
 	// std::map<asio::ip::udp::endpoint, int> rejectedConnections;
-	std::map<std::string, int> rejectedConnections;
+	/// How many refusals of an address are still answered and logged, as of when; more come back with time.
+	struct RejectedAddress { float left; spring_time time; bool told; };
+	std::map<std::string, RejectedAddress> rejectedConnections;
 
 	std::pair<std::string, std::string> refClientVersion;
+	/// of the same client
+	std::string refSyncSettings;
 
 	std::deque< std::shared_ptr<const netcode::RawPacket> > packetCache;
 
@@ -242,9 +266,16 @@ private:
 	/////////////////// game status variables ///////////////////
 	spring_time serverStartTime = spring_gettime();
 	spring_time readyTime = spring_notime;
+	/// since when the match may start without the missing
+	spring_time startableSince = spring_notime;
+	StartWait startWait;
+	bool startsWithout = false;
+	/// SendLoadStatus tells at least once more, the match running
+	bool toldLate = false;
 
 	spring_time lastNewFrameTick = spring_notime;
 	spring_time lastPlayerInfo = spring_notime;
+	spring_time lastLoadStatus = spring_notime;
 	spring_time lastUpdate = spring_notime;
 	spring_time lastBandwidthUpdate = spring_notime;
 

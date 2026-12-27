@@ -7,6 +7,9 @@
 #include <asio/ip/udp.hpp>
 #include <asio/ip/tcp.hpp>
 
+#include <cstdint>
+#include <vector>
+
 
 namespace netcode
 {
@@ -18,6 +21,19 @@ extern asio::io_service netservice;
  * @returns true if a network error occurred, false otherwise
  */
 bool CheckErrorCode(asio::error_code& err);
+
+/// The most a datagram can hold: a buffer of this size never cuts one off.
+static constexpr std::size_t MAX_DATAGRAM_SIZE = 65536;
+
+/**
+ * Takes the next datagram off a non-blocking socket. An empty datagram and one the network
+ * reported undeliverable count too (0 bytes): available() cannot tell an empty one from none
+ * and would leave it, and everything behind it, waiting for good.
+ * @param buffer grown to MAX_DATAGRAM_SIZE
+ * @returns false when none waits or the socket failed (the failure is logged)
+ */
+bool ReceiveDatagram(asio::ip::udp::socket& socket, std::vector<std::uint8_t>& buffer,
+		asio::ip::udp::endpoint& sender, std::size_t& numBytes);
 
 /**
  * Resolves a host name or IP plus port number into a boost UDP end-point,

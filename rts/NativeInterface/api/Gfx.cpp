@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "System/MemoryOverride.hpp"
 #include "System/FrameStageProfile.h"
 
 #include "Gfx.h"
@@ -189,6 +190,25 @@ struct NativeVBOAttribute {
 	GLsizei strideSizeInBytes = 4 * sizeof(float);
 };
 
+// What a module wrote to a buffer, zero where it wrote nothing. The allocator hands out large blocks
+// already zeroed, and their pages cost nothing until written; filling them here instead stopped the
+// drawing for 80-200 ms when a module made its 36 MiB of buffers mid-match (#116).
+class ZeroedBytes {
+public:
+	ZeroedBytes() = default;
+	explicit ZeroedBytes(size_t size) : bytes(static_cast<uint8_t*>(recoil::calloc(size, 1))), count(bytes ? size : 0) {}
+
+	uint8_t* data() { return bytes.get(); }
+	const uint8_t* data() const { return bytes.get(); }
+	size_t size() const { return count; }
+	bool empty() const { return count == 0; }
+	void clear() { bytes.reset(); count = 0; }
+private:
+	struct Free { void operator()(uint8_t* p) const { recoil::free(p); } };
+	std::unique_ptr<uint8_t, Free> bytes;
+	size_t count = 0;
+};
+
 struct NativeVBO {
 	std::unique_ptr<VBO> owned;
 	VBO* vbo = nullptr;
@@ -201,7 +221,7 @@ struct NativeVBO {
 	uint32_t bufferSizeInBytes = 0;
 	uint32_t primitiveRestartIndex = ~0u;
 	std::vector<NativeVBOAttribute> attributes;
-	std::vector<uint8_t> shadow;
+	ZeroedBytes shadow;
 	bool menuOwned = CalledByMenuModule();
 };
 
@@ -1325,15 +1345,26 @@ static void PopDebugGroup(const GfxEmptyQuery*, GfxEmptyResult* result)
 
 // The driver compiles programs on its own threads (GL_KHR_parallel_shader_compile, or its ARB
 // form): a program started in the background is then asked for its status only when finished.
+//
+// As many threads as the driver likes, but on NVIDIA: its driver starts one for each processor and
+// keeps the working memory of every one that compiled (16.5 MiB each, driver 595) until the process
+// ends, also after the programs are deleted and the threads have gone: 330 MiB on 20 processors.
+// Four gave the shortest waits for a match's programs in three rounds against 2 and 20, on a busy
+// machine; 2 and 20 did not differ clearly.
+static GLuint ShaderCompilerThreads()
+{
+	return globalRendering->haveNvidia ? 4u : 0xFFFFFFFFu;
+}
+
 static bool ParallelShaderCompile()
 {
 	static const bool available = [] {
 		if (GLAD_GL_KHR_parallel_shader_compile && IS_GL_FUNCTION_AVAILABLE(glMaxShaderCompilerThreadsKHR)) {
-			glMaxShaderCompilerThreadsKHR(0xFFFFFFFFu); // as many threads as the driver likes
+			glMaxShaderCompilerThreadsKHR(ShaderCompilerThreads());
 			return true;
 		}
 		if (GLAD_GL_ARB_parallel_shader_compile && IS_GL_FUNCTION_AVAILABLE(glMaxShaderCompilerThreadsARB)) {
-			glMaxShaderCompilerThreadsARB(0xFFFFFFFFu);
+			glMaxShaderCompilerThreadsARB(ShaderCompilerThreads());
 			return true;
 		}
 		return false;
@@ -3372,7 +3403,7 @@ static void DefineVBO(const GfxVBODefineQuery* query, GfxEmptyResult* result)
 	vbo->vbo->Bind(vbo->target);
 	vbo->vbo->New(vbo->bufferSizeInBytes, vbo->freqUpdated ? GL_STREAM_DRAW : GL_STATIC_DRAW);
 	vbo->vbo->Unbind();
-	vbo->shadow.assign(vbo->bufferSizeInBytes, 0);
+	vbo->shadow = ZeroedBytes(vbo->bufferSizeInBytes);
 	vbo->defined = true;
 }
 
@@ -3639,6 +3670,11 @@ static void DownloadVBO(const GfxVBODownloadQuery* query, GfxVBODownloadResult* 
 	const size_t bufferSize = static_cast<size_t>(elementCount) * vbo->elemSizeInBytes;
 	const uint8_t* source = nullptr;
 	if (query->forceGPURead) {
+		// a headless engine keeps no model buffers, though it counts what they would hold
+		if (bufferOffset + bufferSize > vbo->vbo->GetSize()) {
+			result->error = &OPERATION_FAILED_ERROR;
+			return;
+		}
 		vbo->vbo->Bind(vbo->target);
 		source = vbo->vbo->MapBuffer(bufferOffset, bufferSize, GL_MAP_READ_BIT);
 		if (source == nullptr) {

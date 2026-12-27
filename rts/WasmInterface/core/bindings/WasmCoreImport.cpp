@@ -2,6 +2,8 @@
 
 #include "WasmCoreBindings.h"
 
+#include "NativeInterface/ApiCallRecord.h"
+
 #include <string_view>
 
 namespace recoil::wasm::core {
@@ -27,6 +29,11 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	// and delivered on this thread, at its Update (WasmCoreHost.cpp SubmitJob, RunJobBatch). Its
 	// workers run in the thread pool, which drawing already uses beside the simulation.
 	if (module == "spring:jobs")
+		return true;
+	// Loading's phase and counts have a lock or are atomic (LoadingState.cpp), and the boot scene is
+	// drawn by this thread. A match whose loading ran out of time starts with some of it left, so
+	// drawing asks where loading stands beside the simulation.
+	if (module == "spring:loading")
 		return true;
 	// They only check that the module's memory holds what it passes.
 	if (module == "spring:benchmark")
@@ -69,11 +76,13 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	// overlapping game's server. drop-current-callin marks the calling module's own plan; this
 	// thread rebuilds its subscriber lists once no callin runs on it (WasmCoreHost::DropCallin).
 	// get-start-script: the setup text does not change once the game is set up.
+	// answer-weapon-targets: the target search's lists belong to the thread that runs the callin
+	// (weapon_targets::current); on this thread there are none, and it answers "not answered".
 	if (module == "spring:system-control")
 		return name == "is-replay" || name == "get-start-script" || name == "get-menu-name" || name == "get-game-state" || name == "quit" ||
 			name == "reload" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
 			name == "restart" || name == "start" || name == "get-game-name" || name == "get-replay-file-path" ||
-			name == "drop-current-callin";
+			name == "drop-current-callin" || name == "answer-weapon-targets";
 	if (module == "spring:teams")
 		return name == "are-teams-allied" || name == "get-ally-team-list" || name == "get-player-list" ||
 			name == "get-player-info" || name == "get-team-info" || name == "get-team-list" ||
@@ -124,7 +133,8 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	if (module == "spring:sound")
 		return name == "play-sound-file" || name == "load-sound-def" || name == "play-sound-stream" ||
 			name == "stop-sound-stream" || name == "pause-sound-stream" || name == "set-sound-stream-volume" ||
-			name == "get-sound-stream-time" || name == "get-sound-effect-params" || name == "set-sound-effect-params";
+			name == "get-sound-stream-time" || name == "get-sound-effect-params" || name == "set-sound-effect-params" ||
+			name == "play-sound-loop" || name == "set-sound-loop" || name == "stop-sound-loop";
 	if (module == "spring:unsynced-ctrl")
 		return name == "set-auto-show-metal" || name == "load-cmd-colors-config" || name == "set-unit-def-icon" ||
 			name == "set-feature-fade" || name == "set-projectile-lua-draw" || name == "set-unit-no-draw" ||
@@ -188,6 +198,43 @@ struct RenderThreadImport {
 	}
 };
 
+// An import whose calls are recorded (SPRING_API_CALLS), around the one above or the call itself.
+struct RecordedImport {
+	void* environment;
+	wasmtime_func_unchecked_callback_t callback;
+	void (*finalizer)(void*);
+	api_calls::Call* call;
+	// Where the status is in the result: the whole of an i32, the upper half of an i64 (PackU32).
+	// The few that return a plain value (a timer) are recorded with what stands there.
+	wasm_valkind_t result;
+
+	static wasm_trap_t* Call(void* self, wasmtime_caller_t* caller, wasmtime_val_raw_t* slots, std::size_t count)
+	{
+		const auto& import = *static_cast<const RecordedImport*>(self);
+		api_calls::ImportScope scope(import.call);
+		wasm_trap_t* const trap = import.callback(import.environment, caller, slots, count);
+		if (trap != nullptr) {
+			wasm_message_t message{};
+			wasm_trap_message(trap, &message);
+			scope.Trapped(std::string(message.data, message.size));
+			wasm_byte_vec_delete(&message);
+		} else if (import.result == WASM_I32) {
+			scope.Answered(slots[0].i32);
+		} else if (import.result == WASM_I64) {
+			scope.Answered(UnpackStatus(static_cast<std::uint64_t>(slots[0].i64)));
+		}
+		return trap;
+	}
+
+	static void Delete(void* self)
+	{
+		auto* import = static_cast<RecordedImport*>(self);
+		if (import->finalizer != nullptr)
+			import->finalizer(import->environment);
+		delete import;
+	}
+};
+
 } // namespace
 
 wasmtime_error_t* DefineCoreImport(wasmtime_linker_t* linker,
@@ -196,16 +243,26 @@ wasmtime_error_t* DefineCoreImport(wasmtime_linker_t* linker,
 {
 	const std::string_view module(moduleName, moduleLength);
 	const std::string_view function(name, nameLength);
-	if (!state->restrictRenderAccess || CanImportOnRenderThread(module, function)) {
-		return wasmtime_linker_define_func_unchecked(linker, moduleName, moduleLength,
-			name, nameLength, type, callback, state, nullptr);
+	const bool refused = state->restrictRenderAccess && !CanImportOnRenderThread(module, function);
+	void* environment = state;
+	void (*finalizer)(void*) = nullptr;
+	if (refused) {
+		environment = new RenderThreadImport{state, callback,
+			"SimRenderOverlap refused " + std::string(module) + "/" + std::string(function) +
+				" on the render thread"};
+		callback = RenderThreadImport::Call;
+		finalizer = RenderThreadImport::Delete;
 	}
-
-	auto* import = new RenderThreadImport{state, callback,
-		"SimRenderOverlap refused " + std::string(module) + "/" + std::string(function) +
-			" on the render thread"};
+	if (api_calls::OutputPath() != nullptr) {
+		const wasm_valtype_vec_t* const results = wasm_functype_results(type);
+		environment = new RecordedImport{environment, callback, finalizer,
+			api_calls::AddImport(WasmEnvironmentMatrix::Name(state->environment), module, function, refused),
+			results->size == 0 ? static_cast<wasm_valkind_t>(WASM_F32) : wasm_valtype_kind(results->data[0])};
+		callback = RecordedImport::Call;
+		finalizer = RecordedImport::Delete;
+	}
 	return wasmtime_linker_define_func_unchecked(linker, moduleName, moduleLength,
-		name, nameLength, type, RenderThreadImport::Call, import, RenderThreadImport::Delete);
+		name, nameLength, type, callback, environment, finalizer);
 }
 
 #endif

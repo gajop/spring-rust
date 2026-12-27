@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "System/TimeProfiler.h"
+#include "System/FrameStallSpans.h"
 #include "System/GlobalRNG.h"
 #include "System/StringHash.h"
 #include "System/Log/ILog.h"
@@ -24,6 +25,15 @@ using HashNamMutexType = spring::mutex; //spring::spinlock
 static ProfileMutexType profileMutex;
 static HashNamMutexType hashToNameMutex;
 static spring::unordered_map<unsigned, std::string> hashToName;
+
+// The registered name, empty when there is none.
+static std::string TimerName(unsigned nameHash)
+{
+	std::lock_guard<HashNamMutexType> lock(hashToNameMutex);
+	const auto iter = hashToName.find(nameHash);
+	return iter != hashToName.end() ? iter->second : std::string();
+}
+
 static thread_local spring::unordered_map<unsigned, int> timerRefCounters;
 
 static CGlobalUnsyncedRNG profileColorRNG;
@@ -109,7 +119,10 @@ ScopedTimer::~ScopedTimer()
 	assert(iter->second > 0);
 
 	if (--(iter->second) == 0) {
-		CTimeProfiler::GetInstance().AddTime(nameHash, startTime, GetDuration(), autoShowGraph, specialTimer, false);
+		const spring_time duration = GetDuration();
+		if (FrameStall::watching && duration.toMilliSecsf() >= FrameStall::MIN_SPAN_MS)
+			FrameStall::AddSpan(TimerName(nameHash), startTime, duration);
+		CTimeProfiler::GetInstance().AddTime(nameHash, startTime, duration, autoShowGraph, specialTimer, false);
 	}
 }
 

@@ -11,6 +11,8 @@
 
 #include "Game/GameVersion.h"
 #include "NetMessageTypes.h"
+#include "Net/LoadReport.h"
+#include "Net/StartVote.h"
 
 #if (!defined(DEDICATED) && !defined(UNITSYNC) && !defined(BUILDING_AI) && !defined(UNIT_TEST))
 #define CLIENT_NETLOG(p, l, m) clientNet->Send(CBaseNetProtocol::Get().SendLogMsg((p), (l), (m)))
@@ -65,7 +67,8 @@ public:
 	PacketType SendLuaDrawTime(uint8_t playerNum, int32_t mSec);
 	PacketType SendDirectControl(uint8_t playerNum);
 	PacketType SendDirectControlUpdate(uint8_t playerNum, uint8_t status, int16_t heading, int16_t pitch);
-	PacketType SendAttemptConnect(const std::string& name, const std::string& passwd, const std::string& version, const std::string& platform, int32_t netloss, bool reconnect = false);
+	/// `syncSettings` as PackSyncSettings writes them
+	PacketType SendAttemptConnect(const std::string& name, const std::string& passwd, const std::string& version, const std::string& platform, const std::string& syncSettings, int32_t netloss, bool reconnect = false);
 	PacketType SendRejectConnect(const std::string& reason);
 	PacketType SendShare(uint8_t playerNum, uint8_t shareTeam, uint8_t bShareUnits, float shareMetal, float shareEnergy);
 	PacketType SendSetShare(uint8_t playerNum, uint8_t myTeam, float metalShareFraction, float energyShareFraction);
@@ -82,6 +85,11 @@ public:
 	PacketType SendLuaMsg(uint8_t playerNum, uint16_t script, uint8_t mode, const std::vector<uint8_t>& rawData);
 	PacketType SendCurrentFrameProgress(int32_t frameNum);
 	PacketType SendPing(uint8_t playerNum, uint8_t pingTag, float localTime);
+	/// `beat` counts the loading's signs of life
+	PacketType SendLoadReport(uint8_t playerNum, const LoadReport& report, uint32_t beat);
+	PacketType SendLoadStatus(uint8_t playerNum, const PlayerLoadStatus& status);
+	PacketType SendStartVote(uint8_t playerNum, StartVote vote);
+	PacketType SendStartWait(const StartWait& wait);
 
 	PacketType SendPlayerStat(uint8_t playerNum, const PlayerStatistics& currentStats);
 	PacketType SendTeamStat(uint8_t teamNum, const TeamStatistics& currentStats);
@@ -106,7 +114,10 @@ public:
 
 	PacketType SendSetAllied(uint8_t playerNum, uint8_t whichAllyTeam, uint8_t state);
 
-	PacketType SendCreateNewPlayer( uint8_t playerNum, bool spectator, uint8_t teamNum, const std::string& playerName);
+	// what NETMSG_CREATE_NEWPLAYER says of the player besides its team
+	static constexpr uint8_t NEW_PLAYER_SPECTATOR = 1;
+	static constexpr uint8_t NEW_PLAYER_FROM_DEMO = 2;
+	PacketType SendCreateNewPlayer( uint8_t playerNum, bool spectator, uint8_t teamNum, const std::string& playerName, bool fromDemo = false);
 
 	PacketType SendClientData(uint8_t playerNum, const std::vector<uint8_t>& data);
 

@@ -25,8 +25,8 @@
     },
     {
       "name": "display_generated.rs",
-      "sha256": "5158f2b206dc997983a23202d02bfb71de5647d4835276c5166d92e43f5a4df0",
-      "bytes": 16854
+      "sha256": "034d8ac927fe08ab644d596ade7365fa8cca78ac2f91e45524262a847bdbc67a",
+      "bytes": 18790
     },
     {
       "name": "effects_control_generated.rs",
@@ -90,8 +90,8 @@
     },
     {
       "name": "loading_generated.rs",
-      "sha256": "a8585b83158080af259bc88b39361d7a5005f5a046441509e84b239596da4911",
-      "bytes": 2862
+      "sha256": "ce2dde9ab6635dc4bb398f1c44f417d8f90c47af4df06fb02dc93a5f4b0a7677",
+      "bytes": 6776
     },
     {
       "name": "los_generated.rs",
@@ -180,8 +180,8 @@
     },
     {
       "name": "sound_generated.rs",
-      "sha256": "1083bf9cc5aa8302b17c94b29c31dcdb4dac64245e86a3d6067fd168e568de8a",
-      "bytes": 8486
+      "sha256": "b0400f608671f9be636fd5ba0cefddb4586378b4591c64d204f32a7f8c9cd3ea",
+      "bytes": 10794
     },
     {
       "name": "synced_ctrl_generated.rs",
@@ -290,8 +290,8 @@
     },
     {
       "name": "weapon_defs_generated.rs",
-      "sha256": "7123bf4eab62b1e6fc09e4d9bd0f1e49d06b857515d50cc57f8f94194c1ff94e",
-      "bytes": 8643
+      "sha256": "e2701c4c4c33651f82c3f7454f14fd7efcdcc821079da2de5b933d1a28478b40",
+      "bytes": 9334
     }
   ]
 }

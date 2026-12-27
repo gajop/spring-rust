@@ -2,6 +2,7 @@
 
 #include <optional>
 
+#include "lib/streflop/streflop_cond.h"
 #include "System/SimRenderBridge.h"
 
 #include <algorithm>
@@ -645,12 +646,15 @@ void CaptureWeapons(const CUnit* u, std::span<WeaponSnap> weapons)
 			}
 			const SWeaponTarget& tgt = w->GetCurrentTarget();
 			ws.targetPos = w->GetCurrentTargetPos();
+			ws.aimFromPos = w->aimFromPos;
+			ws.weaponMuzzlePos = w->weaponMuzzlePos;
+			ws.weaponDir = w->GetPointingDir();
 			switch (tgt.type) {
 				case Target_Pos:
-					ws.targetType = 1;
+					ws.targetType = 2;
 					break;
 				case Target_Unit:
-					ws.targetType = 2;
+					ws.targetType = 1;
 					ws.targetId = (tgt.unit != nullptr) ? tgt.unit->id : -1;
 					break;
 				case Target_Intercept:
@@ -759,6 +763,9 @@ ProjectileSnap CaptureProjectileSnap(const CProjectile* p)
 	ps.weapon = p->weapon;
 	ps.piece = p->piece;
 	ps.luaDraw = p->luaDraw;
+	ps.alwaysVisible = p->alwaysVisible;
+	ps.useAirLos = p->useAirLos;
+	ps.drawRadius = p->GetDrawRadius();
 	ps.pos = p->pos;
 	ps.oldPos = p->preFrameTra.t; // where the drawer interpolates from (CProjectile::GetDrawPos)
 	ps.speed = p->speed;
@@ -1281,6 +1288,8 @@ void SimThreadMain(CGame* gamePtr)
 {
 	isSimThread = true;
 	Threading::SetThreadName("SimThread");
+	// A new thread on Windows starts with the system's float mode, not its parent's as on Linux.
+	streflop::streflop_init<streflop::Simple>();
 	good_fpu_control_registers("SimThread");
 
 	std::unique_lock lock(g_simMutex);
@@ -1739,7 +1748,7 @@ float GuiTraceRaySnapshot(
 			cv.InitSphere(std::max(ir, 1.0f));
 		}
 
-		const CMatrix44f mat(pickPos, u.rightdir, u.updir, u.frontdir);
+		const CMatrix44f mat(pickPos, -u.rightdir, u.updir, u.frontdir);
 		float ingressDist = 0.0f;
 		float egressDist = 0.0f;
 		if (IntersectObjectVolume(snap, u, cv, mat, start, dir, p1, ingressDist, egressDist)) {
@@ -1763,7 +1772,7 @@ float GuiTraceRaySnapshot(
 			continue;
 
 		const float boundR = std::max(f.drawRadius, f.radius) * 1.5f + 4.0f;
-		const float3 toCenter = f.midPos - start;
+		const float3 toCenter = f.pos + f.modelMidOffset - start;
 		const float proj = toCenter.dot(dir);
 		if (proj < -boundR || proj > guiRayLength + boundR)
 			continue;
@@ -1771,7 +1780,7 @@ float GuiTraceRaySnapshot(
 		if (perpSq > boundR * boundR)
 			continue;
 
-		const CMatrix44f mat(f.pos, f.rightdir, f.updir, f.frontdir);
+		const CMatrix44f mat(f.pos, -f.rightdir, f.updir, f.frontdir);
 		float ingressDist = 0.0f;
 		float egressDist = 0.0f;
 		if (IntersectObjectVolume(snap, f, f.selectionVolume, mat, start, dir, p1, ingressDist, egressDist)) {
@@ -2200,6 +2209,10 @@ void CaptureDeferredEventObjects(int unitId, int otherUnitId, int attackerId, in
 			captured->rulesParamOffset = static_cast<std::uint32_t>(event.unitRulesParams.size());
 			CopyRulesParams(unit->modParams, event.unitRulesParams);
 			captured->rulesParamCount = static_cast<std::uint32_t>(event.unitRulesParams.size()) - captured->rulesParamOffset;
+			captured->weaponOffset = static_cast<std::uint32_t>(event.unitWeapons.size());
+			captured->weaponCount = static_cast<std::uint32_t>(unit->weapons.size());
+			event.unitWeapons.resize(captured->weaponOffset + captured->weaponCount);
+			CaptureWeapons(unit, std::span(event.unitWeapons).subspan(captured->weaponOffset));
 			event.units[i] = std::move(captured);
 		}
 	}
@@ -2230,7 +2243,7 @@ void QueueDeferredProjectileEvent(std::uint32_t callinOrdinal, const void* query
 	ProjectileEventSnap event;
 	event.projectile = CaptureProjectileSnap(p);
 	for (int at = 0; at < teamHandler.ActiveAllyTeams(); ++at)
-		event.visible[at] = at == p->GetAllyteamID() || (losHandler != nullptr && losHandler->InLos(p->pos, at));
+		event.visible[at] = at == p->GetAllyteamID() || (losHandler != nullptr && losHandler->InLos(p, at));
 	QueueDeferredWasmEvent(callinOrdinal, query, querySize, &event, sizeof(event));
 }
 

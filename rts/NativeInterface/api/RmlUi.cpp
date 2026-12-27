@@ -1089,7 +1089,8 @@ static void NativeContextRender(const RmlContextHandleQuery* query, RmlContextBo
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
-	result->success = context->Render();
+	// Drawn once where the interface's own frame is about to draw it too.
+	result->success = RmlGui::DrawWithFrame(context) || context->Render();
 }
 
 static void NativeContextUnloadAllDocuments(const RmlContextHandleQuery* query, RmlContextBoolResult* result)

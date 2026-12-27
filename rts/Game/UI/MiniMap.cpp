@@ -2056,8 +2056,7 @@ void CMiniMap::DrawUnitRanges() const
 				if (unit->sonarRadius) DrawCircle(rb, unit->pos, cmdColors.rangeSonar, unit->sonarRadius);
 				if (unit->jammerRadius) DrawCircle(rb, unit->pos, cmdColors.rangeJammer, unit->jammerRadius);
 			}
-			for (std::uint32_t i = 0; i < unit->weaponCount; ++i) {
-				const auto& weapon = snapshot->unitWeapons[unit->weaponOffset + i];
+			for (const auto& weapon : snapshot->GetUnitWeapons(*unit)) {
 				if (weapon.interceptionCoverage > 0.0f)
 					DrawCircle(rb, unit->pos, weapon.interceptorAvailable ? cmdColors.rangeInterceptorOn : cmdColors.rangeInterceptorOff, weapon.interceptionCoverage);
 			}

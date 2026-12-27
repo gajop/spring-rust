@@ -245,6 +245,19 @@ static void NativeGetWeaponDefProjectileParams(const GetWeaponDefProjectileParam
 	result->sprayAngle = wd->sprayAngle;
 }
 
+static void NativeGetWeaponDefSalvo(const GetWeaponDefSalvoQuery* query, GetWeaponDefSalvoResult* result) {
+	result->error = nullptr;
+	result->salvoSize = 0;
+	result->salvoDelay = 0.0f;
+	const WeaponDef* wd = weaponDefHandler->GetWeaponDefByID(query->weaponDefID);
+	if (wd == nullptr) {
+		result->error = &INVALID_WEAPONDEF_ERROR;
+		return;
+	}
+	result->salvoSize = wd->salvosize;
+	result->salvoDelay = wd->salvodelay;
+}
+
 } // namespace
 
 const WeaponDefsApi WEAPON_DEFS_API = {
@@ -259,4 +272,5 @@ const WeaponDefsApi WEAPON_DEFS_API = {
 	.GetWeaponDefCustomParam = NativeGetWeaponDefCustomParam,
 	.GetWeaponDefCustomParamKeys = NativeGetWeaponDefCustomParamKeys,
 	.GetWeaponDefProjectileParams = NativeGetWeaponDefProjectileParams,
+	.GetWeaponDefSalvo = NativeGetWeaponDefSalvo,
 };

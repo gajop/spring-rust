@@ -258,6 +258,22 @@ impl LuaLoaderMatrix {
         if module == "game" && function == "GetGameFrame" {
             result.insert(Environment::Menu);
         }
+        // The menu's settings show whether VSync is on, and a menu draws fewer frames at rest. Lua
+        // has none of these, so no Lua loader registers them for the menu.
+        if module == "display"
+            && matches!(
+                function,
+                "GetVSync" | "GetFrameRateLimit" | "SetRestFrameRates"
+            )
+        {
+            result.insert(Environment::Menu);
+        }
+
+        // What a sound call answers depends on this player's sound device, settings and camera, and
+        // the unsynced generator draws other numbers on each client: no simulation code may ask.
+        if matches!(module, "sound" | "unsynced_random") {
+            result.retain(|environment| !environment.is_synced());
+        }
 
         if mutating {
             result.retain(|environment| environment.is_synced());
@@ -638,6 +654,23 @@ mod tests {
             false,
         );
         assert!(!create_unit.contains(&Environment::Ui));
+
+        // Registered by a Lua provider synced gadgets have too, and known to no provider.
+        for (header, module, function) in [
+            ("Sound.h", "sound", "PlaySoundFile"),
+            ("Sound.h", "sound", "PlaySoundLoop"),
+            ("UnsyncedCtrl.h", "unsynced_random", "NextInt"),
+        ] {
+            let header = root.join("rts/NativeInterface/api").join(header);
+            let local = matrix.environments_for_function(&header, module, function, false, false);
+            assert!(
+                !local.iter().any(|e| e.is_synced()),
+                "{function}: {local:?}"
+            );
+            assert!(
+                local.contains(&Environment::RulesUnsynced) && local.contains(&Environment::Ui)
+            );
+        }
 
         let file_path = matrix.environments_for_function(
             &root.join("rts/NativeInterface/api/VFS.h"),

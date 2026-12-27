@@ -56,6 +56,12 @@ public:
 	 */
 	void Update(int loopSleepTime = 0);
 
+	/// Strangers waiting to be accepted at once, and addresses remembered as dropped: more are ignored.
+	static constexpr size_t MAX_WAITING = 64;
+	static constexpr size_t MAX_DROPPED_ADDRESSES = 1024;
+	/// Milliseconds one Update spends on what has arrived, so that a flood cannot keep its caller.
+	static constexpr int MAX_RECEIVE_TIME = 10;
+
 	/**
 	 * Set if we are accepting new connections
 	 * or drop all data from unconnected addresses.

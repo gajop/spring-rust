@@ -64,6 +64,7 @@ struct LocalPerspective {
 struct UnitSnap;
 struct FeatureSnap;
 struct RulesParamSnap;
+struct WeaponSnap;
 
 struct DeferredWasmEvent {
 	std::uint32_t callinOrdinal = 0;
@@ -72,8 +73,9 @@ struct DeferredWasmEvent {
 	int frameNum = -1;
 	LocalPerspective perspective;
 	std::array<std::shared_ptr<const UnitSnap>, 3> units;
-	// Each event unit's parameter range points into this array.
+	// Each event unit's parameter and weapon ranges point into these arrays.
 	std::vector<RulesParamSnap> unitRulesParams;
+	std::vector<WeaponSnap> unitWeapons;
 	std::shared_ptr<const FeatureSnap> feature;
 	std::optional<AllyTeamMask> positionVisible;
 	float3 visiblePosition;
@@ -141,9 +143,12 @@ struct BuildQueueSnap {
 };
 
 struct WeaponSnap {
-	std::uint8_t targetType = 0; // 0=none, 1=ground, 2=unit, 3=projectile
+	std::uint8_t targetType = 0; // as UnitWeaponTarget: 0=none, 1=unit, 2=ground, 3=intercept
 	std::int32_t targetId = -1;
 	float3 targetPos = ZeroVector;
+	float3 aimFromPos = ZeroVector;
+	float3 weaponMuzzlePos = ZeroVector;
+	float3 weaponDir = ZeroVector; // CWeapon::GetPointingDir
 	float interceptionCoverage = 0.0f;
 	bool interceptorAvailable = false;
 };
@@ -380,7 +385,10 @@ struct ProjectileSnap {
 	bool piece = false;
 	bool luaDraw = false;
 	bool intercepted = false;
+	bool alwaysVisible = false;
+	bool useAirLos = false;
 
+	float drawRadius = 0.0f;
 	float3 pos = ZeroVector;
 	float3 oldPos = ZeroVector;
 	float3 speed = ZeroVector;
@@ -624,6 +632,14 @@ struct RenderSnapshot {
 	bool separateJammers = false;
 
 	bool InRadar(const float3& pos, int allyTeam) const;
+	// its own side's shot, or one in sight as CLosHandler::InLos has it
+	bool SeesProjectile(const ProjectileSnap& p, int allyTeam) const
+	{
+		if (p.allyTeam == allyTeam || p.alwaysVisible || globalLos.Contains(allyTeam))
+			return true;
+		const LosMapSnap& map = p.useAirLos ? airLosMap : losMap;
+		return map.InSight(p.pos, allyTeam) || map.InSight(p.pos + p.speed, allyTeam);
+	}
 	bool InJammer(const float3& pos, int allyTeam) const;
 	bool HasGeothermalSpot(const float3& pos, int footprintX, int footprintZ) const
 	{
@@ -789,14 +805,23 @@ struct RenderSnapshot {
 		return (idx >= 0) ? &projectiles[idx] : nullptr;
 	}
 
+	/// The event being replayed, if `unit` is one it captured.
+	static const DeferredWasmEvent* EventOf(const UnitSnap& unit) {
+		const auto* event = GetReplayEvent();
+		if (event == nullptr)
+			return nullptr;
+		const bool captured = std::ranges::any_of(event->units, [&](const auto& other) { return other.get() == &unit; });
+		return captured ? event : nullptr;
+	}
+
 	std::span<const RulesParamSnap> GetUnitRulesParams(const UnitSnap& unit) const {
-		if (const auto* event = GetReplayEvent()) {
-			for (const auto& captured : event->units) {
-				if (captured.get() == &unit)
-					return std::span(event->unitRulesParams).subspan(unit.rulesParamOffset, unit.rulesParamCount);
-			}
-		}
-		return std::span(unitRulesParams).subspan(unit.rulesParamOffset, unit.rulesParamCount);
+		const auto* event = EventOf(unit);
+		return std::span(event != nullptr ? event->unitRulesParams : unitRulesParams).subspan(unit.rulesParamOffset, unit.rulesParamCount);
+	}
+
+	std::span<const WeaponSnap> GetUnitWeapons(const UnitSnap& unit) const {
+		const auto* event = EventOf(unit);
+		return std::span(event != nullptr ? event->unitWeapons : unitWeapons).subspan(unit.weaponOffset, unit.weaponCount);
 	}
 
 	const RulesParamSnap* FindUnitRulesParam(const UnitSnap& unit, std::string_view name) const {

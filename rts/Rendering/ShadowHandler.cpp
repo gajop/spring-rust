@@ -44,6 +44,8 @@
 CONFIG(int, Shadows).defaultValue(2).headlessValue(-1).minimumValue(-1).safemodeValue(-1).description("Sets whether shadows are rendered.\n-1:=forceoff, 0:=off, 1:=full, 2:=fast (skip terrain)"); //FIXME document bitmask
 CONFIG(int, ShadowMapSize).defaultValue(CShadowHandler::DEF_SHADOWMAP_SIZE).minimumValue(32).description("Sets the resolution of shadows. Higher numbers increase quality at the cost of performance.");
 CONFIG(int, ShadowProjectionMode).defaultValue(CShadowHandler::SHADOWPROMODE_CAM_CENTER).minimumValue(CShadowHandler::SHADOWPROMODE_MAP_CENTER).maximumValue(CShadowHandler::SHADOWPROMODE_RECEIVERS_STABLE).description("How the shadow map is fitted.\n0:=whole map, 1:=camera frustum, 2:=whichever is smaller, 3:=camera frustum with axes fixed to the light, center snapped to whole texels and size in steps (edges do not crawl as the camera moves), 4:=visible 3D receivers with light-fixed axes, texel-snapped center and stepped size (tightest fit for space/non-terrain maps). Applies live.");
+CONFIG(float, ShadowReceiverMinShare).defaultValue(0.0f).minimumValue(0.0f).maximumValue(1.0f).description("For ShadowProjectionMode 4: models whose projected diameter is under this share of the largest one in view do not widen the shadow map, so one large model far behind does not blur the shadows on a near one. They are lit where they lie outside the map. 0: every receiver widens it.");
+CONFIG(float, ShadowReceiverKeepHeight).defaultValue(0.1f).minimumValue(0.0f).maximumValue(1.0f).description("With ShadowReceiverMinShare: a model whose projected diameter is at least this share of the view's height always widens the shadow map, however large another one is.");
 CONFIG(bool, ShadowColorMode).defaultValue(true).description("Whether the colorbuffer of shadowmap FBO is RGB vs greyscale(to conserve some VRAM)");
 
 CShadowHandler shadowHandler;
@@ -1038,6 +1040,7 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 	const float3 zDir = lightViewMat.GetZ();
 
 	const float minRecvPixels = std::max(configHandler->GetFloat("ShadowReceiverMinPixels"), 0.0f);
+	const float minRecvShare = std::clamp(configHandler->GetFloat("ShadowReceiverMinShare"), 0.0f, 1.0f);
 	const float camLpp = playerCam->GetLPPScale();
 	const bool fullView = gu->spectatingFullView;
 	const int myAllyTeam = gu->myAllyTeam;
@@ -1047,10 +1050,26 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 	float2 zbounds = {std::numeric_limits<float>::max(), -std::numeric_limits<float>::max()};
 	bool any = false;
 
+	// receivers in view with their projected diameters in pixels, only kept while a share is asked for
+	struct FitReceiver { float3 pos; float radius; float pixels; };
+	static std::vector<FitReceiver> fitReceivers;
+	fitReceivers.clear();
+	float mostPixels = 0.0f;
+
 	auto addZ = [&](const float3& p, float r) {
 		const float z = p.dot(zDir);
 		zbounds.x = std::min(zbounds.x, z - r);
 		zbounds.y = std::max(zbounds.y, z + r);
+	};
+
+	auto addBounds = [&](const float3& p, float r) {
+		const float x = p.dot(xDir);
+		const float y = p.dot(yDir);
+		xbounds.x = std::min(xbounds.x, x - r);
+		xbounds.y = std::max(xbounds.y, x + r);
+		ybounds.x = std::min(ybounds.x, y - r);
+		ybounds.y = std::max(ybounds.y, y + r);
+		any = true;
 	};
 
 	auto addReceiver = [&](const float3& p, float r) {
@@ -1061,13 +1080,15 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 			if (2.0f * r < minRecvPixels * pixel)
 				return;
 		}
-		const float x = p.dot(xDir);
-		const float y = p.dot(yDir);
-		xbounds.x = std::min(xbounds.x, x - r);
-		xbounds.y = std::max(xbounds.y, x + r);
-		ybounds.x = std::min(ybounds.x, y - r);
-		ybounds.y = std::max(ybounds.y, y + r);
-		any = true;
+		if (minRecvShare > 0.0f) {
+			// one that overfills the view counts as filling it
+			const float pixel = std::max(playerCam->ProjectedDistance(p) * camLpp, 1e-4f);
+			const float pixels = std::min(2.0f * r / pixel, float(globalRendering->viewSizeY));
+			fitReceivers.push_back({p, r, pixels});
+			mostPixels = std::max(mostPixels, pixels);
+			return;
+		}
+		addBounds(p, r);
 	};
 
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
@@ -1107,6 +1128,23 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 				continue;
 			addReceiver(f->drawMidPos, r);
 		}
+	}
+
+	if (!fitReceivers.empty()) {
+		// A receiver counts from the cutoff on, and once the map holds it until it falls a fifth
+		// below: one that hovers at the cutoff does not resize the map back and forth.
+		constexpr float LEAVE_SHARE = 0.8f;
+		const float cutoff = std::min(minRecvShare * mostPixels, configHandler->GetFloat("ShadowReceiverKeepHeight") * globalRendering->viewSizeY);
+		const auto addFrom = [&](float pixels) {
+			xbounds = ybounds = {std::numeric_limits<float>::max(), -std::numeric_limits<float>::max()};
+			for (const FitReceiver& receiver: fitReceivers) {
+				if (receiver.pixels >= pixels)
+					addBounds(receiver.pos, receiver.radius);
+			}
+		};
+		addFrom(LEAVE_SHARE * cutoff);
+		if (std::max(xbounds.y - xbounds.x, ybounds.y - ybounds.x) * (1.0f + 4.0f / std::max(float(shadowMapSize), 1.0f)) > stableProjDiameter)
+			addFrom(cutoff);
 	}
 
 	if (!any)

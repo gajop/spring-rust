@@ -177,8 +177,11 @@ void S3DModelVAO::ProcessVertices(const S3DModel* model, int lodSkip)
 	for (size_t i = 0; i < model->pieceObjects.size(); ++i) {
 		auto* modelPiece = model->pieceObjects[i];
 		modelPiece->vertIndex = static_cast<uint32_t>(vertEnd);
-		if (skipped[i])
-			continue; // a level left out: no vertices on the GPU, and no indices (below)
+		if (skipped[i]) {
+			// a level left out: no vertices on the GPU, and no indices (below)
+			modelPiece->ReleaseVertices();
+			continue;
+		}
 		const size_t count = modelPiece->GetVerticesVec().size();
 		if (count == 0)
 			continue;
@@ -290,6 +293,7 @@ CONFIG(bool, ModelBufferSparse)
 static constexpr size_t SPARSE_VERT_BYTES = size_t(2) << 30;
 static constexpr size_t SPARSE_INDX_BYTES = size_t(1) << 30;
 
+#ifndef HEADLESS
 // Makes `vbo` hold at least `usedBytes`. A buffer that is not yet there is made sparse when it can be;
 // `reinitVAO` says the buffer's id changed.
 static void GrowModelVBO(VBO& vbo, size_t usedBytes, size_t sparseBytes, bool& reinitVAO, bool& sparseFailed)
@@ -317,10 +321,11 @@ static void GrowModelVBO(VBO& vbo, size_t usedBytes, size_t sparseBytes, bool& r
 	reinitVAO |= (reqSize > vbo.GetSize());
 	vbo.Resize(reqSize, GL_STATIC_DRAW); //noop if size hasn't changed, will copy data if changed
 }
+#endif
 
 // After a model's indices are in the GPU buffer, nothing reads their CPU copy (offset to the
 // model's place in the buffer): it is dropped, so main memory does not hold every model's indices
-// twice. Vertices have no such copy: the pieces' own go up.
+// twice. Vertices have no such copy: the pieces' own go up, and are released there.
 template<typename T>
 static void DropUploaded(std::vector<T>& data, size_t keepCapacity)
 {
@@ -332,6 +337,26 @@ static void DropUploaded(std::vector<T>& data, size_t keepCapacity)
 	}
 }
 
+#ifdef HEADLESS
+// Nothing draws: a buffer here is ordinary memory, which held every model a second time and was
+// copied whole whenever a model met in a match made it grow. The models' places and counts are kept as
+// ever; reading the buffers back fails.
+void S3DModelVAO::UploadVBOs()
+{
+	RECOIL_DETAILED_TRACY_ZONE;
+	for (const auto& [piece, at]: vertPending)
+		piece->ReleaseVertices();
+
+	vertPending.clear();
+	vertUploadSize = vertEnd;
+	indxBase += indxData.size();
+	indxUploadSize = indxBase;
+	DropUploaded(indxData, INDX_SIZE0);
+
+	if (vao.GetIdRaw() == 0)
+		CreateVAO();
+}
+#else
 void S3DModelVAO::UploadVBOs()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -344,6 +369,7 @@ void S3DModelVAO::UploadVBOs()
 		for (const auto& [piece, at]: vertPending) {
 			const auto& verts = piece->GetVerticesVec();
 			vertVBO.SetBufferSubData(at * sizeof(SVertexData), verts.size() * sizeof(SVertexData), verts.data());
+			piece->ReleaseVertices();
 		}
 		vertVBO.Unbind();
 		vertPending.clear();
@@ -363,14 +389,13 @@ void S3DModelVAO::UploadVBOs()
 	if (reinitVAO)
 		CreateVAO();
 
-	#ifndef HEADLESS
 	// names the model buffers in GL debuggers and `debuginfo gpumemory`
 	if (glObjectLabel != nullptr) {
 		glObjectLabel(GL_BUFFER, vertVBO.GetId(), -1, vertVBO.IsSparse() ? "models: vertices (sparse)" : "models: vertices");
 		glObjectLabel(GL_BUFFER, indxVBO.GetId(), -1, indxVBO.IsSparse() ? "models: indices (sparse)" : "models: indices");
 	}
-	#endif
 }
+#endif
 
 void S3DModelVAO::Init()
 {

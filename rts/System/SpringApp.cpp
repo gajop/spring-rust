@@ -26,20 +26,24 @@
 
 
 #include "Rendering/BootScreen.h"
+#include "Rendering/FrameLimiter.h"
 #include "Rendering/GL/myGL.h"
 #include "System/SpringApp.h"
+#include "Game/LoadingState.h"
 #include "System/SimRenderBridge.h"
 #include "System/SimRenderTiming.h"
 #ifndef HEADLESS
 #include "aGui/Gui.h"
 #endif
 #include "ExternalAI/AILibraryManager.h"
+#include "Game/Camera.h"
 #include "Game/CameraHandler.h"
 #include "Game/ClientSetup.h"
 #include "Game/GameSetup.h"
 #include "Game/GameVersion.h"
 #include "Game/GameController.h"
 #include "Game/Game.h"
+#include "Game/IVideoCapturing.h"
 #include "System/LoadSave/DemoRecorder.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/PreGame.h"
@@ -55,6 +59,7 @@
 #include "Menu/LuaMenuController.h"
 #include "NativeInterface/GfxLifecycle.h"
 #include "Menu/SelectMenu.h"
+#include "NativeInterface/ApiCallRecord.h"
 #include "Net/GameServer.h"
 #include "Net/Protocol/NetProtocol.h" // clientNet
 #include "Rendering/GlobalRendering.h"
@@ -78,6 +83,7 @@
 #include "System/ScopedResource.h"
 #include "System/EventHandler.h"
 #include "System/Exceptions.h"
+#include "System/FrameStall.h"
 #include "System/GlobalConfig.h"
 #include "System/SpringMath.h"
 #include "System/MsgStrings.h"
@@ -801,6 +807,10 @@ void SpringApp::Reload(const std::string script)
 {
 	LOG("[SpringApp::%s][1]", __func__);
 
+	// The picture of this match's boot and loading screens, before either shows.
+	if (!script.empty())
+		BootScreen::Next();
+
 	// Into a match hosted here: a moving picture until its loading screen is drawn. Behind the
 	// menu, the menu stays in front instead.
 	if (!script.empty() && BootScreen::Available()) {
@@ -987,6 +997,35 @@ bool SpringApp::Update()
 }
 
 
+// Holds the next frame back to the frame rate limit (FrameRateLimit).
+static void WaitForNextFrame()
+{
+#ifndef HEADLESS
+	const bool inMenu = game == nullptr && luaMenuController != nullptr && activeController == luaMenuController;
+	const loading::Phase phase = loading::GetPhase();
+	const bool inGame = game != nullptr && activeController == game &&
+		(phase == loading::Phase::Started || phase == loading::Phase::Waiting);
+	// loading goes as fast as it can, and a recording draws the frames it asks for
+	if (gu->globalReload || !(inMenu || inGame) || videoCapturing->AllowRecord()) {
+		FrameLimiter::Skip();
+		return;
+	}
+	if (inGame && !CLuaMenuController::GameBehindMenu())
+		FrameLimiter::NoteView(&camera->GetPos().x, &camera->GetDir().x);
+	if (!inGame || SimRenderBridge::IsRunning()) {
+		FrameLimiter::Wait(nullptr);
+		return;
+	}
+	// The network and the simulation run on this thread: they go on between drawn frames.
+	FrameLimiter::Wait([] {
+		configHandler->Update();
+		gu->globalQuit = (!activeController->Update() || gu->globalQuit);
+		return !gu->globalQuit && !gu->globalReload && game != nullptr && activeController == game && !SimRenderBridge::IsRunning();
+	});
+#endif
+}
+
+
 /**
  * Executes the application
  * (contains main game loop)
@@ -1007,6 +1046,10 @@ int SpringApp::Run()
 
 		while (!gu->globalQuit) {
 			Watchdog::ClearTimer(WDT_MAIN);
+			WaitForNextFrame();
+			// Loading has its own report and may take as long as it likes.
+			const bool timed = !gu->globalReload && loading::GetPhase() == loading::Phase::Started;
+			FrameStall::BeginDraw();
 			SimRenderBridge::TimingInterval mainWork("main",
 				game != nullptr && activeController == game && SimRenderBridge::CollectIntervals());
 			const auto previousDraw = mainWork.Active() ? globalRendering->drawFrame : 0u;
@@ -1028,6 +1071,7 @@ int SpringApp::Run()
 					mainWork.Finish(snapshot != nullptr ? snapshot->frameNum : gs->frameNum, globalRendering->drawFrame);
 				}
 			}
+			FrameStall::EndDraw(timed && loading::GetPhase() == loading::Phase::Started);
 		}
 	} CATCH_SPRING_ERRORS
 
@@ -1127,6 +1171,7 @@ void SpringApp::Kill(bool fromRun)
 	spring::SafeDelete(luaMenuController);
 	RmlGui::Shutdown();
 	LuaMemPool::KillStatic();
+	recoil::api_calls::Write();
 
 	LOG("[SpringApp::%s][4] font=%p", __func__, font.get());
 	#ifndef HEADLESS
@@ -1192,6 +1237,7 @@ static void RequestQuit()
 
 bool SpringApp::MainEventHandler(const SDL_Event& event)
 {
+	FrameLimiter::NoteEvent(event);
 	switch (event.type) {
 		case SDL_WINDOWEVENT: {
 			switch (event.window.event) {

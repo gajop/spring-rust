@@ -4,12 +4,339 @@
 
 #include "System/Config/ConfigHandler.h"
 
+#ifndef HEADLESS
+#include "Rendering/GL/myGL.h"
+#include "System/FileSystem/FileSystem.h"
+#include "System/Log/ILog.h"
+#include "System/Misc/SpringTime.h"
+#include "System/Platform/Misc.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+#endif
+
 CONFIG(std::string, BootScreen).defaultValue("").description("Directory (absolute, or from where the engine is started) with the pictures and shader (picture*.dds, boot.glsl) shown from the moment the window opens until the menu or loading screen is drawn. Empty: none.");
+
+#ifdef HEADLESS
+
+namespace BootScreen {
+	void Next() {}
+	bool Draw(float&) { return false; }
+	void EndDraw() {}
+}
+
+#else
+
+// What is shown: a picture of the directory, the game's shader and the time since the showing
+// began. The boot screen's own window draws it, and so does a loading screen that asks (Draw), on
+// every platform.
+namespace {
+	const char* const VERTEX = R"(#version 330
+void main() {
+	vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+	gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
+}
+)";
+	// What a game's boot.glsl can use. `picture` fills the window and keeps its shape; the point
+	// is in the window, 0..1 from its top left.
+	const char* const HEADER = R"(#version 330
+uniform float u_time;          // seconds since this showing began
+uniform vec2 u_size;           // the window, pixels
+uniform vec2 u_picture_size;   // 0 without a picture
+uniform sampler2D u_picture;
+out vec4 finalColor;
+uniform vec2 u_origin;         // its lower left corner, in the frame drawn into
+vec2 point() { return vec2(gl_FragCoord.x - u_origin.x, u_size.y - gl_FragCoord.y + u_origin.y) / u_size; }
+vec4 picture(vec2 at) {
+	if (u_picture_size.x <= 0.0) return vec4(vec3(0.03, 0.05, 0.09) * (1.3 - length(at - 0.5)), 1.0);
+	float window = u_size.x / u_size.y, image = u_picture_size.x / u_picture_size.y;
+	vec2 fill = (window > image) ? vec2(1.0, image / window) : vec2(window / image, 1.0);
+	return texture(u_picture, (at - 0.5) * fill + 0.5);
+}
+#define main game_main
+#line 1
+)";
+	// The fades: what was on the window before, or what comes after, over the game's picture.
+	const char* const FOOTER = R"(
+#undef main
+uniform sampler2D u_cover;
+uniform float u_covered;
+void main() {
+	game_main();
+	finalColor = vec4(mix(finalColor.rgb, texture(u_cover, gl_FragCoord.xy / u_size).rgb, u_covered), 1.0);
+}
+)";
+	const char* const PLAIN = R"(
+void main() {
+	float breath = 0.5 - 0.5 * cos(u_time * 2.6);
+	finalColor = vec4(picture(point()).rgb * mix(0.6, 1.0, breath), 1.0);
+}
+)";
+
+	struct Scene {
+		std::string directory;
+		std::string picture; // this showing's, a file there; empty without any
+		std::atomic<std::int64_t> began{0}; // when u_time was 0, in microseconds of spring_gettime
+		bool taken = false; // the window's back buffer holds this scene, drawn by the game
+	};
+	// Never destroyed, as the window's state below, whose thread reads it.
+	Scene& scene = *new Scene;
+
+	float SecondsSinceBegan(spring_time now)
+	{
+		return static_cast<float>((now.toMicroSecsi() - scene.began.load(std::memory_order_relaxed)) * 1e-6);
+	}
+
+	// Main thread, before anything draws.
+	void FindScene()
+	{
+		scene.directory = configHandler->GetString("BootScreen");
+		// The engine leaves the directory it was started in before this.
+		if (!scene.directory.empty() && !FileSystem::IsAbsolutePath(scene.directory))
+			scene.directory = Platform::GetOrigCWD() + scene.directory;
+	}
+
+	std::string ReadFile(const std::string& name)
+	{
+		std::ifstream file(std::filesystem::path(scene.directory) / name, std::ios::binary);
+		return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
+	}
+
+	// One of the directory's pictures by chance, another than the last. Main thread.
+	void ChoosePicture()
+	{
+		scene.began = spring_gettime().toMicroSecsi();
+		if (scene.directory.empty())
+			return;
+		std::vector<std::string> names;
+		std::error_code error;
+		for (std::filesystem::directory_iterator i(scene.directory, error), end; !error && i != end; i.increment(error)) {
+			const std::string name = i->path().filename().string();
+			if (name.starts_with("picture") && name.ends_with(".dds") && name != scene.picture)
+				names.push_back(name);
+		}
+		if (names.empty())
+			return;
+		std::sort(names.begin(), names.end());
+		// The engine's own random numbers are not seeded yet at the first.
+		scene.picture = names[std::chrono::system_clock::now().time_since_epoch() / std::chrono::microseconds(1) / 7 % names.size()];
+	}
+
+	// This showing's picture, as a compressed texture takes it.
+	struct Picture {
+		std::string data;
+		GLenum format = 0; // 0: none
+		size_t x = 0, y = 0, start = 0, bytes = 0;
+	};
+
+	Picture ReadPicture()
+	{
+		Picture picture;
+		if (scene.picture.empty())
+			return picture;
+		picture.data = ReadFile(scene.picture);
+		const std::string& data = picture.data;
+
+		const auto word = [&](size_t at) { std::uint32_t w = 0; std::memcpy(&w, data.data() + at, 4); return w; };
+		constexpr std::uint32_t DX10 = 0x30315844, DXT1 = 0x31545844;
+		size_t block = 16;
+		picture.start = 128;
+		if (data.size() > 148 && data.compare(0, 4, "DDS ") == 0) {
+			if (word(84) == DXT1) {
+				picture.format = GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
+				block = 8;
+			} else if (word(84) == DX10 && (word(128) == 98 || word(128) == 99)) {
+				picture.format = GL_COMPRESSED_RGBA_BPTC_UNORM;
+				picture.start = 148;
+			}
+		}
+		if (picture.format != 0) {
+			picture.y = word(12);
+			picture.x = word(16);
+		}
+		picture.bytes = ((picture.x + 3) / 4) * ((picture.y + 3) / 4) * block;
+		if (picture.x == 0 || picture.y == 0 || picture.x > 16384 || picture.y > 16384 || data.size() < picture.start + picture.bytes) {
+			LOG_L(L_WARNING, "[BootScreen] %s/%s is not a BC1 or BC7 picture", scene.directory.c_str(), scene.picture.c_str());
+			return {};
+		}
+		return picture;
+	}
+
+	// The scene in the engine's own context, for Draw.
+	struct Drawn {
+		std::string picture; // the one uploaded
+		GLuint program = 0, texture = 0;
+		GLint x = 0, y = 0;
+		bool failed = false;
+	};
+	Drawn drawn;
+
+	GLuint LinkScene(const std::string& body)
+	{
+		const std::string fragment = HEADER + body + "\n#undef main\nvoid main() { game_main(); finalColor.a = 1.0; }\n";
+		const GLuint program = glCreateProgram();
+		GLuint last = 0;
+		for (const auto& [kind, text]: {std::pair{GL_VERTEX_SHADER, VERTEX}, std::pair{GL_FRAGMENT_SHADER, fragment.c_str()}}) {
+			last = glCreateShader(kind);
+			glShaderSource(last, 1, &text, nullptr);
+			glCompileShader(last);
+			glAttachShader(program, last);
+			glDeleteShader(last); // with the program
+		}
+		glLinkProgram(program);
+		GLint linked = 0;
+		glGetProgramiv(program, GL_LINK_STATUS, &linked);
+		if (linked != 0)
+			return program;
+		char log[1024] = {0};
+		glGetShaderInfoLog(last, sizeof(log) - 1, nullptr, log);
+		LOG_L(L_WARNING, "[BootScreen] the shader does not compile in the game's window: %s", log);
+		glDeleteProgram(program);
+		return 0;
+	}
+
+	// The program and this showing's picture, made at the first draw. Texture unit 0 is active.
+	bool PrepareDrawn()
+	{
+		if (drawn.failed)
+			return false;
+		if (drawn.program == 0) {
+			const std::string own = ReadFile("boot.glsl");
+			if (!own.empty())
+				drawn.program = LinkScene(own);
+			if (drawn.program == 0)
+				drawn.program = LinkScene(PLAIN);
+			if (drawn.program == 0) {
+				drawn.failed = true;
+				return false;
+			}
+			glUseProgram(drawn.program);
+			glUniform1i(glGetUniformLocation(drawn.program, "u_picture"), 0);
+		}
+		if (drawn.texture != 0 && drawn.picture == scene.picture)
+			return drawn.x != 0;
+
+		const Picture picture = ReadPicture();
+		if (drawn.texture == 0)
+			glGenTextures(1, &drawn.texture);
+		drawn.picture = scene.picture;
+		drawn.x = drawn.y = 0; // until it is uploaded: without its ship the game shows its own
+		if (picture.format == 0)
+			return false;
+		glBindTexture(GL_TEXTURE_2D, drawn.texture);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+		GLint unpackBuffer = 0;
+		glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpackBuffer);
+		glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+		// an earlier error is not this picture's (bounded: a lost context reports one for ever)
+		for (int i = 0; i < 8 && glGetError() != GL_NO_ERROR; i++) {}
+		glCompressedTexImage2D(GL_TEXTURE_2D, 0, picture.format, picture.x, picture.y, 0, picture.bytes, picture.data.data() + picture.start);
+		const GLenum error = glGetError();
+		glBindBuffer(GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
+		if (error != GL_NO_ERROR) {
+			LOG_L(L_WARNING, "[BootScreen] %s cannot be drawn in the game's window: error 0x%x", scene.picture.c_str(), error);
+			return false;
+		}
+		drawn.x = picture.x;
+		drawn.y = picture.y;
+		LOG("[BootScreen] the game draws %s", scene.picture.c_str());
+		return true;
+	}
+}
+
+namespace BootScreen {
+	bool Draw(float& seconds)
+	{
+		if (scene.picture.empty())
+			return false;
+
+		GLint program = 0, unit = 0, texture = 0, vertices = 0, viewport[4] = {0};
+		glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+		glGetIntegerv(GL_ACTIVE_TEXTURE, &unit);
+		glGetIntegerv(GL_VERTEX_ARRAY_BINDING, &vertices);
+		glGetIntegerv(GL_VIEWPORT, viewport);
+		glActiveTexture(GL_TEXTURE0);
+		glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+
+		const bool ready = PrepareDrawn();
+		if (ready) {
+			constexpr GLenum OFF[] = {GL_BLEND, GL_DEPTH_TEST, GL_STENCIL_TEST, GL_CULL_FACE, GL_SCISSOR_TEST};
+			GLboolean enabled[std::size(OFF)];
+			GLint polygonMode[2] = {GL_FILL, GL_FILL};
+			glGetIntegerv(GL_POLYGON_MODE, polygonMode);
+			for (size_t i = 0; i < std::size(OFF); i++) {
+				enabled[i] = glIsEnabled(OFF[i]);
+				glDisable(OFF[i]);
+			}
+			glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+
+			seconds = SecondsSinceBegan(spring_gettime());
+			glUseProgram(drawn.program);
+			glBindTexture(GL_TEXTURE_2D, drawn.texture);
+			glUniform1f(glGetUniformLocation(drawn.program, "u_time"), seconds);
+			glUniform2f(glGetUniformLocation(drawn.program, "u_size"), viewport[2], viewport[3]);
+			glUniform2f(glGetUniformLocation(drawn.program, "u_origin"), viewport[0], viewport[1]);
+			glUniform2f(glGetUniformLocation(drawn.program, "u_picture_size"), drawn.x, drawn.y);
+			// made anew: the contexts that load and draw a game share no vertex arrays
+			GLuint none = 0;
+			glGenVertexArrays(1, &none);
+			glBindVertexArray(none);
+			glDrawArrays(GL_TRIANGLES, 0, 3);
+			glBindVertexArray(vertices);
+			glDeleteVertexArrays(1, &none);
+
+			glPolygonMode(GL_FRONT_AND_BACK, polygonMode[0]);
+			for (size_t i = 0; i < std::size(OFF); i++) {
+				if (enabled[i])
+					glEnable(OFF[i]);
+			}
+			scene.taken = true;
+		}
+
+		glBindTexture(GL_TEXTURE_2D, texture);
+		glActiveTexture(unit);
+		glUseProgram(program);
+		return ready;
+	}
+
+	void EndDraw()
+	{
+		if (drawn.program != 0)
+			glDeleteProgram(drawn.program);
+		if (drawn.texture != 0)
+			glDeleteTextures(1, &drawn.texture);
+		drawn = {};
+		scene.taken = false;
+	}
+}
+
+#endif
 
 #if defined(HEADLESS) || defined(_WIN32) || defined(__APPLE__)
 
 namespace BootScreen {
+#ifdef HEADLESS
 	void Start() {}
+#else
+	void Start()
+	{
+		FindScene();
+		ChoosePicture();
+	}
+	void Next() { ChoosePicture(); }
+#endif
 	void WaitForPicture() {}
 	void Attach(SDL_Window*) {}
 	bool Available() { return false; }
@@ -17,16 +344,15 @@ namespace BootScreen {
 	bool Active() { return false; }
 	void Finish() {}
 	void Retire() {}
+#ifdef HEADLESS
 	void Kill() {}
+#else
+	void Kill() { drawn = {}; } // its context goes
+#endif
 }
 
 #else
 
-#include "Rendering/GL/myGL.h"
-#include "System/FileSystem/FileSystem.h"
-#include "System/Log/ILog.h"
-#include "System/Misc/SpringTime.h"
-#include "System/Platform/Misc.h"
 #include "System/Platform/Threading.h"
 
 #include <SDL.h>
@@ -35,21 +361,11 @@ namespace BootScreen {
 #include <X11/Xutil.h>
 #include <dlfcn.h>
 
-#include <algorithm>
-#include <atomic>
-#include <chrono>
 #include <condition_variable>
-#include <cstdint>
 #include <cstdlib>
-#include <cstring>
-#include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <mutex>
-#include <string>
 #include <thread>
 #include <type_traits>
-#include <vector>
 
 namespace {
 	constexpr auto FIRST_PICTURE_LIMIT = std::chrono::milliseconds(300);
@@ -118,50 +434,7 @@ namespace {
 		}
 	};
 
-	const char* const VERTEX = R"(#version 330
-void main() {
-	vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
-	gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
-}
-)";
-	// What a game's boot.glsl can use. `picture` fills the window and keeps its shape; the point
-	// is in the window, 0..1 from its top left.
-	const char* const HEADER = R"(#version 330
-uniform float u_time;          // seconds since this showing began
-uniform vec2 u_size;           // the window, pixels
-uniform vec2 u_picture_size;   // 0 without a picture
-uniform sampler2D u_picture;
-out vec4 finalColor;
-vec2 point() { return vec2(gl_FragCoord.x, u_size.y - gl_FragCoord.y) / u_size; }
-vec4 picture(vec2 at) {
-	if (u_picture_size.x <= 0.0) return vec4(vec3(0.03, 0.05, 0.09) * (1.3 - length(at - 0.5)), 1.0);
-	float window = u_size.x / u_size.y, image = u_picture_size.x / u_picture_size.y;
-	vec2 fill = (window > image) ? vec2(1.0, image / window) : vec2(window / image, 1.0);
-	return texture(u_picture, (at - 0.5) * fill + 0.5);
-}
-#define main game_main
-#line 1
-)";
-	// The fades: what was on the window before, or what comes after, over the game's picture.
-	const char* const FOOTER = R"(
-#undef main
-uniform sampler2D u_cover;
-uniform float u_covered;
-void main() {
-	game_main();
-	finalColor = vec4(mix(finalColor.rgb, texture(u_cover, gl_FragCoord.xy / u_size).rgb, u_covered), 1.0);
-}
-)";
-	const char* const PLAIN = R"(
-void main() {
-	float breath = 0.5 - 0.5 * cos(u_time * 2.6);
-	finalColor = vec4(picture(point()).rgb * mix(0.6, 1.0, breath), 1.0);
-}
-)";
-
 	struct Screen {
-		std::string directory;
-		std::string picture; // this showing's, a file there
 		int x = 0, y = 0, width = 0, height = 0; // on the desktop, until there is a parent
 
 		std::thread thread;
@@ -170,6 +443,7 @@ void main() {
 		std::atomic<bool> stop{false}, running{false};
 		std::atomic<bool> drawn{false}; // a frame of this showing is on screen
 		std::atomic<bool> fade{false}; // to the frame in `cover`
+		std::atomic<bool> cut{false}; // no fade: the game draws this same scene now, at this time
 		std::atomic<bool> faded{false}; // and it is all that shows
 		std::atomic<bool> failed{false}; // nothing to show, now or later
 		bool usable = false, active = false, ending = false; // main thread only
@@ -230,56 +504,12 @@ void main() {
 		return !screen.xError;
 	}
 
-	std::string ReadFile(const std::string& name)
-	{
-		std::ifstream file(screen.directory + "/" + name, std::ios::binary);
-		return {std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()};
-	}
-
-	// One of the directory's pictures by chance, another than the last. Main thread.
-	void ChoosePicture()
-	{
-		std::vector<std::string> names;
-		std::error_code error;
-		for (std::filesystem::directory_iterator i(screen.directory, error), end; !error && i != end; i.increment(error)) {
-			const std::string name = i->path().filename().string();
-			if (name.starts_with("picture") && name.ends_with(".dds") && name != screen.picture)
-				names.push_back(name);
-		}
-		if (names.empty())
-			return;
-		std::sort(names.begin(), names.end());
-		// The engine's own random numbers are not seeded yet at the first.
-		screen.picture = names[std::chrono::system_clock::now().time_since_epoch() / std::chrono::microseconds(1) / 7 % names.size()];
-	}
-
 	void UploadPicture()
 	{
 		screen.pictureX = screen.pictureY = 0;
-		if (screen.picture.empty())
+		const Picture picture = ReadPicture();
+		if (picture.format == 0)
 			return;
-		const std::string data = ReadFile(screen.picture);
-
-		const auto word = [&](size_t at) { std::uint32_t w = 0; std::memcpy(&w, data.data() + at, 4); return w; };
-		constexpr std::uint32_t DX10 = 0x30315844, DXT1 = 0x31545844;
-		size_t start = 128;
-		GLenum format = 0;
-		size_t block = 16;
-		if (data.size() > 148 && data.compare(0, 4, "DDS ") == 0) {
-			if (word(84) == DXT1) {
-				format = GL_COMPRESSED_RGB_S3TC_DXT1_EXT;
-				block = 8;
-			} else if (word(84) == DX10 && (word(128) == 98 || word(128) == 99)) {
-				format = GL_COMPRESSED_RGBA_BPTC_UNORM;
-				start = 148;
-			}
-		}
-		const size_t y = (format != 0) ? word(12) : 0, x = (format != 0) ? word(16) : 0;
-		const size_t bytes = ((x + 3) / 4) * ((y + 3) / 4) * block;
-		if (x == 0 || y == 0 || x > 16384 || y > 16384 || data.size() < start + bytes) {
-			LOG_L(L_WARNING, "[BootScreen] %s/%s is not a BC1 or BC7 picture", screen.directory.c_str(), screen.picture.c_str());
-			return;
-		}
 
 		const Api& gl = screen.gl;
 		if (screen.pictureTexture == 0)
@@ -290,10 +520,10 @@ void main() {
 		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 		gl.glTexParameteri_(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-		gl.glCompressedTexImage2D_(GL_TEXTURE_2D, 0, format, x, y, 0, bytes, data.data() + start);
+		gl.glCompressedTexImage2D_(GL_TEXTURE_2D, 0, picture.format, picture.x, picture.y, 0, picture.bytes, picture.data.data() + picture.start);
 		if (gl.glGetError_() == GL_NO_ERROR) {
-			screen.pictureX = x;
-			screen.pictureY = y;
+			screen.pictureX = picture.x;
+			screen.pictureY = picture.y;
 		}
 	}
 
@@ -558,6 +788,8 @@ void main() {
 		if (drawing)
 			UploadCover(screen.cover.empty());
 		const spring_time shown = spring_gettime();
+		if (drawing)
+			scene.began = shown.toMicroSecsi();
 		spring_time fading;
 		bool leaving = false;
 		spring_time last = begun;
@@ -582,13 +814,16 @@ void main() {
 			float covered = 1.0f - std::min((at - shown).toSecsf() / FADE_IN, 1.0f);
 			if (covered <= 0.0f && !leaving && screen.fade.load(std::memory_order_acquire)) {
 				leaving = true;
-				UploadCover(screen.cover.empty());
+				if (screen.cut)
+					screen.faded = true;
+				else
+					UploadCover(screen.cover.empty());
 				fading = spring_gettime();
 			}
-			if (leaving)
+			if (leaving && !screen.cut)
 				covered = std::clamp((at - fading).toSecsf() / FADE_OUT, 0.0f, 1.0f);
 			gl.glViewport_(0, 0, screen.width, screen.height);
-			gl.glUniform1f_(screen.time, (at - shown).toSecsf());
+			gl.glUniform1f_(screen.time, SecondsSinceBegan(at));
 			gl.glUniform1f_(screen.covered, covered * covered * (3.0f - 2.0f * covered));
 			gl.glUniform2f_(screen.size, screen.width, screen.height);
 			gl.glUniform2f_(screen.pictureSize, screen.pictureX, screen.pictureY);
@@ -654,12 +889,10 @@ void main() {
 namespace BootScreen {
 	void Start()
 	{
-		screen.directory = configHandler->GetString("BootScreen");
-		if (screen.directory.empty())
+		FindScene();
+		if (scene.directory.empty())
 			return;
-		// The engine leaves the directory it was started in before this.
-		if (!FileSystem::IsAbsolutePath(screen.directory))
-			screen.directory = Platform::GetOrigCWD() + screen.directory;
+		ChoosePicture();
 		// SDL picks X11 when there is a display, unless told otherwise.
 		const char* driver = std::getenv("SDL_VIDEODRIVER");
 		if (std::getenv("DISPLAY") == nullptr || (driver != nullptr && driver[0] != 0 && std::strcmp(driver, "x11") != 0))
@@ -703,6 +936,12 @@ namespace BootScreen {
 
 	bool Available() { return screen.usable; }
 
+	void Next()
+	{
+		if (!screen.active)
+			ChoosePicture();
+	}
+
 	void Show()
 	{
 		if (!screen.usable || screen.active)
@@ -717,9 +956,9 @@ namespace BootScreen {
 		} else if (screen.engineWindow != nullptr) {
 			Capture(GL_FRONT);
 		}
-		ChoosePicture();
+		scene.taken = false;
 		screen.active = true;
-		screen.stop = screen.drawn = screen.fade = screen.faded = false;
+		screen.stop = screen.drawn = screen.fade = screen.faded = screen.cut = false;
 		screen.running = true;
 		screen.thread = std::thread(Run);
 	}
@@ -736,8 +975,12 @@ namespace BootScreen {
 			Close();
 			return;
 		}
-		// Only the thread's start reads the cover otherwise, and it has drawn since.
-		Capture(GL_BACK);
+		// A game that draws the scene itself goes on where this leaves off: no fade, which would
+		// show one of its frames held still. Otherwise to its first frame. Only the thread's start
+		// reads the cover otherwise, and it has drawn since.
+		screen.cut = scene.taken;
+		if (!scene.taken)
+			Capture(GL_BACK);
 		screen.fade.store(true, std::memory_order_release);
 	}
 
@@ -750,6 +993,7 @@ namespace BootScreen {
 	void Kill()
 	{
 		Close();
+		drawn = {}; // its context goes
 		if (screen.context != nullptr)
 			screen.gl.glXDestroyContext(screen.display, screen.context);
 		if (screen.display != nullptr)

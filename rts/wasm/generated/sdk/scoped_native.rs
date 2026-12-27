@@ -7895,7 +7895,8 @@ pub(crate) mod feature_defs {
 }
 pub(crate) mod weapon_defs {
     use crate::types::weapon_defs::{
-        GetWeaponDefByIDValue, GetWeaponDefProjectileParamsValue, WeaponDefInfo,
+        GetWeaponDefByIDValue, GetWeaponDefProjectileParamsValue, GetWeaponDefSalvoValue,
+        WeaponDefInfo,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -8157,6 +8158,34 @@ pub(crate) mod weapon_defs {
             check_error(result.error)?;
         }
         Ok((result.range) as _)
+    }
+    pub(crate) fn get_weapon_def_salvo(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::WeaponDefsApi>,
+        weapon_def_id: i32,
+    ) -> Result<GetWeaponDefSalvoValue> {
+        let native_weapon_def_id = (weapon_def_id) as _;
+        let query = sys::GetWeaponDefSalvoQuery {
+            weaponDefID: native_weapon_def_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetWeaponDefSalvo
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetWeaponDefSalvoResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetWeaponDefSalvoValue {
+            salvo_size: (result.salvoSize) as _,
+            salvo_delay: (result.salvoDelay) as _,
+        })
     }
     pub(crate) fn valid_weapon_def_id(
         _engine: &crate::Backend<'_>,
@@ -13452,9 +13481,10 @@ pub(crate) mod debug_input {
 }
 pub(crate) mod display {
     use crate::types::display::{
-        Float3, GetDrawFrameValue, GetGameSpeedValue, GetLosViewColorsValue,
-        GetMiniMapDualScreenValue, GetScreenGeometryFullValue, GetWaterModeValue,
-        HaveAdvShadingFullValue, MinimapGeometry, TeamColor, ViewGeometry,
+        Float3, GetDrawFrameValue, GetFrameRateLimitValue, GetGameSpeedValue,
+        GetLosViewColorsValue, GetMiniMapDualScreenValue, GetScreenGeometryFullValue,
+        GetVSyncValue, GetWaterModeValue, HaveAdvShadingFullValue, MinimapGeometry,
+        TeamColor, ViewGeometry,
     };
     use alloc::string::String;
     use crate::{Result, ApiError, ErrorCode};
@@ -13528,6 +13558,34 @@ pub(crate) mod display {
             check_error(result.error)?;
         }
         Ok((result.fps) as _)
+    }
+    pub(crate) fn get_frame_rate_limit(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::DisplayApi>,
+    ) -> Result<GetFrameRateLimitValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetFrameRateLimitQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetFrameRateLimit
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetFrameRateLimitResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetFrameRateLimitValue {
+            limit: (result.limit) as _,
+            resting: (result.resting) as _,
+            screen_rate: (result.screenRate) as _,
+        })
     }
     pub(crate) fn get_frame_time_offset(
         _engine: &crate::Backend<'_>,
@@ -13859,6 +13917,29 @@ pub(crate) mod display {
         }
         from_team_color(&(result.color))
     }
+    pub(crate) fn get_v_sync(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::DisplayApi>,
+    ) -> Result<GetVSyncValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetVSyncQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table.GetVSync.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetVSyncResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetVSyncValue {
+            setting: (result.setting) as _,
+            in_use: (result.inUse) as _,
+        })
+    }
     pub(crate) fn get_view_geometry(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::DisplayApi>,
@@ -14076,6 +14157,37 @@ pub(crate) mod display {
             check_error(result.error)?;
         }
         Ok((result.inView) as _)
+    }
+    pub(crate) fn set_rest_frame_rates(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::DisplayApi>,
+        idle: i32,
+        idle_seconds: f32,
+        background: i32,
+    ) -> Result<()> {
+        let native_idle = (idle) as _;
+        let native_idle_seconds = (idle_seconds) as _;
+        let native_background = (background) as _;
+        let query = sys::SetRestFrameRatesQuery {
+            idle: native_idle,
+            idleSeconds: native_idle_seconds,
+            background: native_background,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetRestFrameRates
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::SetRestFrameRatesResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
     }
     pub(crate) fn set_team_color(
         _engine: &crate::Backend<'_>,
@@ -14785,6 +14897,50 @@ pub(crate) mod sound {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn play_sound_loop(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        sound_file: &str,
+        volume: f32,
+        pos: Float3,
+        velocity: Float3,
+        channel: i32,
+        fade_in: f32,
+        keep_alive: f32,
+    ) -> Result<i32> {
+        let mut inputs = Inputs::default();
+        let storage_sound_file = std::ffi::CString::new(sound_file)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_sound_file = storage_sound_file.as_ptr() as _;
+        let native_volume = (volume) as _;
+        let native_pos = to_float3(&(pos), &mut inputs)?;
+        let native_velocity = to_float3(&(velocity), &mut inputs)?;
+        let native_channel = (channel) as _;
+        let native_fade_in = (fade_in) as _;
+        let native_keep_alive = (keep_alive) as _;
+        let query = sys::PlaySoundLoopQuery {
+            soundFile: native_sound_file,
+            volume: native_volume,
+            pos: native_pos,
+            velocity: native_velocity,
+            channel: native_channel,
+            fadeIn: native_fade_in,
+            keepAlive: native_keep_alive,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .PlaySoundLoop
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::PlaySoundLoopResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.loop_) as _)
+    }
     pub(crate) fn play_sound_stream(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::SoundApi>,
@@ -14867,6 +15023,39 @@ pub(crate) mod sound {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn set_sound_loop(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        loop_: i32,
+        volume: f32,
+        pos: Float3,
+        velocity: Float3,
+    ) -> Result<bool> {
+        let mut inputs = Inputs::default();
+        let native_loop_ = (loop_) as _;
+        let native_volume = (volume) as _;
+        let native_pos = to_float3(&(pos), &mut inputs)?;
+        let native_velocity = to_float3(&(velocity), &mut inputs)?;
+        let query = sys::SetSoundLoopQuery {
+            loop_: native_loop_,
+            volume: native_volume,
+            pos: native_pos,
+            velocity: native_velocity,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .SetSoundLoop
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::SetSoundLoopResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.playing) as _)
+    }
     pub(crate) fn set_sound_stream_volume(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::SoundApi>,
@@ -14891,6 +15080,32 @@ pub(crate) mod sound {
             check_error(result.error)?;
         }
         Ok((result.success) as _)
+    }
+    pub(crate) fn stop_sound_loop(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        loop_: i32,
+        fade_out: f32,
+    ) -> Result<bool> {
+        let native_loop_ = (loop_) as _;
+        let native_fade_out = (fade_out) as _;
+        let query = sys::StopSoundLoopQuery {
+            loop_: native_loop_,
+            fadeOut: native_fade_out,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .StopSoundLoop
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::StopSoundLoopResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.stopped) as _)
     }
     pub(crate) fn stop_sound_stream(
         _engine: &crate::Backend<'_>,
@@ -47045,10 +47260,73 @@ pub(crate) mod object_rendering {
     }
 }
 pub(crate) mod loading {
-    use crate::types::loading::{GetLoadStageValue, GetLoadStateValue};
+    use crate::types::loading::{
+        DrawBootScreenValue, GetLoadPlayerValue, GetLoadStageValue, GetLoadStateValue,
+        GetStartWaitValue,
+    };
     use crate::{Result, ApiError, ErrorCode};
     use spring_native_sys as sys;
-    use super::check_error;
+    use super::{read_string, check_error};
+    pub(crate) fn draw_boot_screen(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<DrawBootScreenValue> {
+        let native_unused = 0 as _;
+        let query = sys::DrawBootScreenQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .DrawBootScreen
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::DrawBootScreenResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(DrawBootScreenValue {
+            drawn: (result.drawn) as _,
+            seconds: (result.seconds) as _,
+        })
+    }
+    pub(crate) fn get_load_player(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+        player_id: i32,
+    ) -> Result<GetLoadPlayerValue> {
+        let native_player_id = (player_id) as _;
+        let query = sys::GetLoadPlayerQuery {
+            playerID: native_player_id,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetLoadPlayer
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetLoadPlayerResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetLoadPlayerValue {
+            known: (result.known) as _,
+            connection: (result.connection) as _,
+            connections: (result.connections) as _,
+            phase: (result.phase) as _,
+            done: (result.done) as _,
+            total: (result.total) as _,
+            heard_ms: (result.heardMs) as _,
+            alive_ms: (result.aliveMs) as _,
+            changed_ms: (result.changedMs) as _,
+            vote: (result.vote) as _,
+            step: unsafe { read_string(result.step, None)? },
+        })
+    }
     pub(crate) fn get_load_stage(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::LoadingApi>,
@@ -47105,6 +47383,37 @@ pub(crate) mod loading {
             elapsed_micros: (result.elapsedMicros) as _,
         })
     }
+    pub(crate) fn get_start_wait(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<GetStartWaitValue> {
+        let native_unused = 0 as _;
+        let query = sys::GetStartWaitQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetStartWait
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetStartWaitResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetStartWaitValue {
+            known: (result.known) as _,
+            players: (result.players) as _,
+            ready: (result.ready) as _,
+            votes_start: (result.votesStart) as _,
+            votes_cancel: (result.votesCancel) as _,
+            needed: (result.needed) as _,
+            can_start: (result.canStart) as _,
+            left_ms: (result.leftMs) as _,
+        })
+    }
     pub(crate) fn request_world_draw(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::LoadingApi>,
@@ -47149,6 +47458,47 @@ pub(crate) mod loading {
             .SetLoadStage
             .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
         let mut result = core::mem::MaybeUninit::<sys::SetLoadStageResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn show_world(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+    ) -> Result<()> {
+        let native_unused = 0 as _;
+        let query = sys::ShowWorldQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table.ShowWorld.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::ShowWorldResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
+    pub(crate) fn vote_start(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::LoadingApi>,
+        vote: u32,
+    ) -> Result<()> {
+        let native_vote = (vote) as _;
+        let query = sys::VoteStartQuery {
+            vote: native_vote,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table.VoteStart.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::VoteStartResult>::zeroed();
         unsafe {
             call(&query, result.as_mut_ptr());
         }

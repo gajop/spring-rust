@@ -555,6 +555,8 @@ return {
 
 		"get_weapon_def_range",
 
+		"get_weapon_def_salvo",
+
 		"get_weapon_def_damage",
 
 		"get_weapon_def_custom_param",

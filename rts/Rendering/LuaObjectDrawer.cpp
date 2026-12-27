@@ -385,6 +385,7 @@ void LuaObjectDrawer::ReadLODScales(LuaObjType objType)
 	LODScaleShadow    [objType] = GetLODFloat("LODScaleShadow");
 	LODScaleReflection[objType] = GetLODFloat("LODScaleReflection");
 	LODScaleRefraction[objType] = GetLODFloat("LODScaleRefraction");
+	ShadowCasters::Reset();
 }
 
 void LuaObjectDrawer::SetDrawPassGlobalLODFactor(LuaObjType objType)

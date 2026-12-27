@@ -57,6 +57,7 @@
 #include "Sim/Misc/CustomColorPalette.h"
 #include "Sim/Misc/QuadField.h"
 #include "Sim/Projectiles/Projectile.h"
+#include "Sim/Projectiles/ProjectileHandler.h"
 #include "Sim/Units/Unit.h"
 #include "Sim/Units/UnitHandler.h"
 #include "Sim/Units/UnitDefHandler.h"
@@ -2034,7 +2035,7 @@ class CVisUnitQuadDrawer: public CWorldObjectQuadDrawer<CUnit> {
 public:
 	void CollectVisible() {
 		ResetState();
-		if (visibleobjects::CollectSpatial(*this, unitHandler.GetActiveUnits().size()))
+		if (visibleobjects::CollectSpatial(*this, unitHandler.GetActiveUnits().size(), visibleobjects::UnitHeights))
 			return;
 		ResetState();
 		AddObjectList(&unitHandler.GetActiveUnits());
@@ -2052,7 +2053,7 @@ class CVisFeatureQuadDrawer: public CWorldObjectQuadDrawer<CFeature> {
 public:
 	void CollectVisible() {
 		ResetState();
-		if (visibleobjects::CollectSpatial(*this, featureHandler.GetActiveFeatureIDs().size()))
+		if (visibleobjects::CollectSpatial(*this, featureHandler.GetActiveFeatureIDs().size(), visibleobjects::FeatureHeights))
 			return;
 		ResetState();
 		activeObjects.clear();
@@ -2071,17 +2072,6 @@ private:
 	ObjectList activeObjects;
 
 };
-
-class CVisProjectileQuadDrawer: public CWorldObjectQuadDrawer<CProjectile> {
-public:
-	void DrawQuad(int x, int y) override {
-		const CQuadField::Quad& q = quadField.GetQuadAt(x, y);
-		const ObjectList* o = &q.projectiles;
-
-		AddObjectList(o);
-	}
-};
-
 
 /***
  *
@@ -2285,54 +2275,28 @@ int LuaUnsyncedRead::GetVisibleProjectiles(lua_State* L)
 		}
 	}
 
-	static CVisProjectileQuadDrawer projQuadIter;
-
 	/*const bool addSyncedProjectiles =*/ luaL_optboolean(L, 2, true);
 	const bool addWeaponProjectiles = luaL_optboolean(L, 3, true);
 	const bool addPieceProjectiles = luaL_optboolean(L, 4, true);
 
+	lua_newtable(L);
 
-	projQuadIter.ResetState();
-	readMap->GridVisibility(nullptr, &projQuadIter, 1e9, CQuadField::BASE_QUAD_SIZE / SQUARE_SIZE);
-
-	// Even though we're in unsynced it's ok to use gs->tempNum since its exact value
-	// doesn't matter
-	const int tempNum = gs->GetTempNum();
-	lua_createtable(L, projQuadIter.GetObjectCount(), 0);
-
+	// Every shot is tested: a shot is filed under one ground square, far from which its
+	// draw radius can still reach into view. Synced ones only, the SyncedRead projectile
+	// Get* functions interpret all ID's as synced.
 	unsigned int count = 0;
-	for (auto visProjectileList: projQuadIter.GetObjectLists()) {
-		for (CProjectile* p: *visProjectileList) {
-			if (p->tempNum == tempNum)
-				continue;
+	for (const CProjectile* p: projectileHandler.GetActiveProjectiles(true)) {
+		if (!addWeaponProjectiles && p->weapon)
+			continue;
+		if (!addPieceProjectiles && p->piece)
+			continue;
+		if (!camera->InView(p->pos, p->GetDrawRadius()))
+			continue;
+		if (allyTeamID >= 0 && p->GetAllyteamID() != allyTeamID && !losHandler->InLos(p, allyTeamID))
+			continue;
 
-			p->tempNum = tempNum;
-
-
-			if (allyTeamID >= 0 && !losHandler->InLos(p, allyTeamID))
-				continue;
-
-			if (!camera->InView(p->pos, p->GetDrawRadius()))
-				continue;
-
-			#if 1
-			// filter out unsynced projectiles, the SyncedRead
-			// projecile Get* functions accept only synced ID's
-			// (specifically they interpret all ID's as synced)
-			if (!p->synced)
-				continue;
-			#else
-			if (!addSyncedProjectiles && p->synced)
-				continue;
-			#endif
-			if (!addWeaponProjectiles && p->weapon)
-				continue;
-			if (!addPieceProjectiles && p->piece)
-				continue;
-
-			lua_pushnumber(L, p->id);
-			lua_rawseti(L, -2, ++count);
-		}
+		lua_pushnumber(L, p->id);
+		lua_rawseti(L, -2, ++count);
 	}
 
 	return 1;

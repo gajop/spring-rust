@@ -176,6 +176,7 @@ void CWorldDrawer::InitPost() const
 		if (preloadMode) {
 			{
 				auto lock = CLoadLock::GetUniqueLock();
+				auto modelsLock = CModelsLock::GetScopedLock();
 				mv.UploadVBOs();
 			}
 			LoadingPump::Pump();

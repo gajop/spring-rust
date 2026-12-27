@@ -2,6 +2,7 @@
 
 #include "Sound.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cmath>
 #include <alext.h>
@@ -270,6 +271,24 @@ CSoundSource* CSound::GetNextBestSource(bool lock)
 	}
 
 	return bestSrc;
+}
+
+bool CSound::SetLoop(int loop, const float3& pos, const float3& velocity, float volume)
+{
+	if (loop == 0)
+		return false;
+
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+	return std::any_of(soundSources.begin(), soundSources.end(), [&](CSoundSource& src) { return src.SetLoop(loop, pos, velocity, volume); });
+}
+
+bool CSound::StopLoop(int loop, float fadeOut)
+{
+	if (loop == 0)
+		return false;
+
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+	return std::any_of(soundSources.begin(), soundSources.end(), [&](CSoundSource& src) { return src.StopLoop(loop, fadeOut); });
 }
 
 void CSound::PitchAdjust(const float newPitch)
@@ -597,6 +616,7 @@ bool CSound::OpenSdlDevice(const std::string& deviceName, SDL_AudioSpec& obtaine
 		return false;
 	}
 
+	sdlBlockMs = (obtainedSpec.samples * 1000) / std::max(obtainedSpec.freq, 1) + 1;
 	return true;
 }
 
@@ -784,6 +804,29 @@ void CSound::InitThread(int cfgMaxSounds)
 #endif
 }
 
+// what still plays, music above all, would otherwise end with a click
+void CSound::FadeOut()
+{
+	static constexpr int STEPS = 20;
+	static constexpr int FADE_MS = 400;
+
+	// SDL takes whole blocks: the fade has to span two, and the silent one after it to be played
+	const int blockMs = sdlOutput ? sdlBlockMs : 0;
+	const int stepMs = std::max(FADE_MS, blockMs * 2) / STEPS;
+
+	{
+		std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+		if (mute || appIsIconified || std::none_of(soundSources.begin(), soundSources.end(), [](const CSoundSource& src) { return src.IsPlaying(true); }))
+			return;
+	}
+
+	for (int i = STEPS - 1; i >= 0; i--) {
+		alListenerf(AL_GAIN, masterVolume * i / STEPS);
+		spring::this_thread::sleep_for(std::chrono::milliseconds(stepMs));
+	}
+	spring::this_thread::sleep_for(std::chrono::milliseconds(blockMs));
+}
+
 __FORCE_ALIGN_STACK__
 void CSound::UpdateThread(int cfgMaxSounds)
 {
@@ -813,7 +856,14 @@ void CSound::UpdateThread(int cfgMaxSounds)
 	{
 		Watchdog::DeregisterThread(WDT_AUDIO);
 
+		FadeOut();
+
 		LOG("[Sound::%s][3] #sources=%u #items=%u", __func__, uint32_t(soundSources.size()), uint32_t(soundItems.size()));
+
+		// a source that ends starts its channel's next queued stream: not on one being destroyed
+		for (IAudioChannel* channel: {Channels::BGMusic, Channels::General, Channels::Battle, Channels::UnitReply, Channels::UserInterface}) {
+			channel->StreamClearQueue();
+		}
 
 		// destruct items before context cleanup
 		soundSources.clear();

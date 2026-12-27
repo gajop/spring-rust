@@ -1617,6 +1617,11 @@ pub safe fn play_sound_file(p0: f32, p1: i32, p2: i32) -> i64;
 }
             #[link(wasm_import_module = "spring:sound")]
 unsafe extern "C" {
+#[link_name = "play-sound-loop"]
+pub safe fn play_sound_loop(p0: f32, p1: i32, p2: f32, p3: f32, p4: i32) -> i64;
+}
+            #[link(wasm_import_module = "spring:sound")]
+unsafe extern "C" {
 #[link_name = "play-sound-stream"]
 pub safe fn play_sound_stream(p0: f32, p1: i32, p2: i32) -> i64;
 }
@@ -1692,6 +1697,45 @@ crate::unpack_bool(raw::play_sound_file(p0, p1, descriptor_ptr))
 #[cfg(not(target_arch = "wasm32"))]
 {
 let _ = (p0, p1, blob0, blob1, blob2);
+Err(unreachable!())
+}
+}
+
+        #[inline]
+pub fn play_sound_loop(p0: f32, p1: i32, p2: f32, p3: f32, blob0: &[u8], blob1: &[u8], blob2: &[u8]) -> crate::Result<i32> {
+#[cfg(target_arch = "wasm32")]
+{
+let mut descriptor = [0u32; 6];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+            let (blob1_ptr, blob1_len) =
+match crate::wasm_slice_parts(blob1) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[2] = blob1_ptr as u32;
+descriptor[3] = blob1_len as u32;
+            let (blob2_ptr, blob2_len) =
+match crate::wasm_slice_parts(blob2) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[4] = blob2_ptr as u32;
+descriptor[5] = blob2_len as u32;
+let descriptor_ptr = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+crate::unpack_i32(raw::play_sound_loop(p0, p1, p2, p3, descriptor_ptr))
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (p0, p1, p2, p3, blob0, blob1, blob2);
 Err(unreachable!())
 }
 }
@@ -10167,5 +10211,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 298;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 299;
 }

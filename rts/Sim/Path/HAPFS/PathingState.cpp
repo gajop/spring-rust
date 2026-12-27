@@ -242,7 +242,7 @@ void PathingState::InitEstimator(const std::string& peFileName, const std::strin
 		// note: only really needed if numExtraThreads > 0
 		spring::barrier pathBarrier(numThreads);
 
-		for_mt(0, numThreads, [this, &pathBarrier](int i) {
+		for_mt<true>(0, numThreads, 1, [this, &pathBarrier](int i) {
 			CalcOffsetsAndPathCosts(ThreadPool::GetThreadNum(), &pathBarrier);
 		});
 

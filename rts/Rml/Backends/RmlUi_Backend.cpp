@@ -71,6 +71,7 @@
 #include "RmlUi_VFSFileInterface.h"
 #ifndef HEADLESS
 #include "Rml/Fonts/FontEngineSelect.h"
+#include "Rendering/GL/FBO.h"
 #endif
 #include "System/Config/ConfigHandler.h"
 #include "System/Input/InputHandler.h"
@@ -158,6 +159,9 @@ public:
 	CRmlInputReceiver inputReceiver;
 
 	bool initialized = false;
+	// Between AwaitFrame and RenderFrame: the contexts modules asked to have drawn (DrawWithFrame).
+	bool frame_awaited = false;
+	std::vector<const Rml::Context*> asked_for;
 	// SetMenuOverLoadingGame
 	bool menu_over_loading_game = false;
 	// SetInputSuspended
@@ -798,6 +802,7 @@ void RmlGui::OnContextDestroy(Rml::Context* context)
 	state->native_contexts.erase(context);
 	state->context_owners.erase(context);
 	state->contexts_to_remove.erase(context);
+	std::erase(state->asked_for, context);
 	if (context == state->debug_context) {
 		state->debug_context = nullptr;
 	}
@@ -1015,12 +1020,38 @@ void RmlGui::Update()
 	state->pending_deletes.clear();
 }
 
+void RmlGui::AwaitFrame()
+{
+	if (!RmlInitialized())
+		return;
+	state->frame_awaited = true;
+	state->asked_for.clear();
+}
+
+bool RmlGui::DrawWithFrame(const Rml::Context* context)
+{
+	if (!RmlInitialized() || !state->frame_awaited || IsInterfaceHidden() || !IsContextActive(context))
+		return false;
+	if (std::ranges::find(state->contexts, context) == state->contexts.end())
+		return false;
+#ifndef HEADLESS
+	// Into a texture of the module's own: not what RenderFrame draws.
+	if (FBO::GetCurrentBoundFBO() != 0)
+		return false;
+#endif
+	if (std::ranges::find(state->asked_for, context) == state->asked_for.end())
+		state->asked_for.push_back(context);
+	return true;
+}
+
 void RmlGui::RenderFrame()
 {
 	ZoneScopedN("RmlGui Draw");
-	if (!RmlInitialized() || IsInterfaceHidden()) {
+	if (!RmlInitialized())
 		return;
-	}
+	state->frame_awaited = false;
+	if (IsInterfaceHidden())
+		return;
 
 #ifndef HEADLESS
 	if (state->contexts.empty())
@@ -1047,8 +1078,20 @@ void RmlGui::RenderFrame()
 		state->render_interface.SetPointer(mouse->lastx, mouse->lasty);
 	RmlGui::BeginFrame();
 	// render back-to-front so that index 0 is atop index 1 and so on
+	bool drawn = false;
+	bool twice = false;
 	for (size_t i = state->contexts.size(); i-- > 0; ) {
 		if (i < state->contexts.size() && IsContextActive(state->contexts[i])) {
+			const bool asked = std::ranges::find(state->asked_for, state->contexts[i]) != state->asked_for.end();
+			// What a module asked for as well is laid over the screen differently: a layer of its own.
+			if (drawn && asked != twice) {
+				RmlGui::PresentFrame();
+				RmlGui::BeginFrame();
+			}
+			drawn = true;
+			twice = asked;
+			if (twice)
+				state->render_interface.LayTwice();
 			ScopedContextOwner ownerScope(state->contexts[i]);
 			state->contexts[i]->Render();
 		}

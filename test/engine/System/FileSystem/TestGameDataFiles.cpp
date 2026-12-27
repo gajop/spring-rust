@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -12,6 +13,11 @@
 
 #ifndef _WIN32
 	#include <sys/stat.h>
+#else
+	#ifndef NOMINMAX
+		#define NOMINMAX
+	#endif
+	#include <windows.h>
 #endif
 
 #include "System/FileSystem/GameDataFiles.h"
@@ -38,7 +44,16 @@ struct Disk {
 		fs::create_directories(outside);
 		std::ofstream(outside / "canary.txt") << "canary";
 	}
-	~Disk() { std::error_code ignored; fs::remove_all(top, ignored); }
+	~Disk()
+	{
+#ifdef _WIN32
+		// MinGW's `remove_all` stops at a link; `rd` takes the link away, not what it points to.
+		std::system(("rd /s /q \"" + top.string() + "\" >nul 2>&1").c_str());
+#else
+		std::error_code ignored;
+		fs::remove_all(top, ignored);
+#endif
+	}
 	Sandbox sandbox(bool readOnly = false) const { return Sandbox(write.string(), "testgame", readOnly, limits); }
 	Status put(std::string_view path, std::string_view text = "x") const { return sandbox().Write(path, text.data(), text.size()); }
 	std::size_t writeDirEntries() const {
@@ -64,6 +79,30 @@ std::string ReadText(const fs::path& path)
 	return text.str();
 }
 
+#ifdef _WIN32
+bool IsLink(const fs::path& path)
+{
+	const DWORD attributes = GetFileAttributesW(path.c_str());
+	return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
+}
+
+/// Not `std::filesystem`: MinGW's makes no symlinks and does not see them. Made and seen to be a
+/// link, since Wine answers yes and makes none. The flag is for accounts with Developer Mode on.
+bool MakeLink(const fs::path& target, const fs::path& link, bool directory)
+{
+	constexpr DWORD ALLOW_UNPRIVILEGED = 0x2;
+	return CreateSymbolicLinkW(link.c_str(), target.c_str(), (directory ? SYMBOLIC_LINK_FLAG_DIRECTORY : 0) | ALLOW_UNPRIVILEGED) && IsLink(link);
+}
+
+/// A directory junction: the reparse point any account may make, symlink right or not.
+bool MakeJunction(const fs::path& target, const fs::path& link)
+{
+	const std::string command = "mklink /J \"" + link.string() + "\" \"" + target.string() + "\" >nul 2>&1";
+	return std::system(command.c_str()) == 0 && IsLink(link);
+}
+#else
+bool IsLink(const fs::path& path) { return fs::is_symlink(path); }
+
 bool MakeLink(const fs::path& target, const fs::path& link, bool directory)
 {
 	std::error_code error;
@@ -73,6 +112,7 @@ bool MakeLink(const fs::path& target, const fs::path& link, bool directory)
 		fs::create_symlink(target, link, error);
 	return !error;
 }
+#endif
 
 /// Every refused text path: lexical, before anything on disk is looked at.
 const std::vector<std::string_view> HOSTILE_FILE_PATHS = {
@@ -399,7 +439,7 @@ TEST_CASE("GameDataRefusesLinks")
 		CHECK(sandbox.List("link", entries) == Status::Link);
 		CHECK(sandbox.Delete("link/canary.txt") == Status::Link);
 		CHECK(sandbox.Delete("link") == Status::Link);
-		CHECK(fs::is_symlink(disk.game / "link"));
+		CHECK(IsLink(disk.game / "link"));
 
 		fs::create_directories(disk.game / "a" / "b");
 		REQUIRE(MakeLink(disk.outside, disk.game / "a" / "b" / "link", true));
@@ -411,7 +451,7 @@ TEST_CASE("GameDataRefusesLinks")
 		CHECK(disk.put("file.txt", "overwritten") == Status::Link);
 		CHECK(sandbox.Read("file.txt", bytes) != Status::Ok);
 		CHECK(sandbox.Delete("file.txt") == Status::Link);
-		CHECK(fs::is_symlink(disk.game / "file.txt"));
+		CHECK(IsLink(disk.game / "file.txt"));
 	}
 	SECTION("a dangling link at the file, or at a temporary file's name") {
 		REQUIRE(MakeLink(disk.outside / "new.txt", disk.game / "file.txt", false));
@@ -436,6 +476,53 @@ TEST_CASE("GameDataRefusesLinks")
 	CHECK_FALSE(fs::exists(disk.outside / "c"));
 	CHECK_FALSE(fs::exists(disk.outside / "new.txt"));
 }
+
+#ifdef _WIN32
+TEST_CASE("GameDataRefusesJunctions")
+{
+	const Disk disk;
+	std::vector<std::uint8_t> bytes;
+	std::vector<Entry> entries;
+	const Sandbox sandbox = disk.sandbox();
+	fs::create_directories(disk.game);
+	if (!MakeJunction(disk.outside, disk.game / "probe"))
+		SKIP("this system does not make junctions");
+	// `RemoveDirectoryW` takes the junction away, never what it points to.
+	REQUIRE(RemoveDirectoryW((disk.game / "probe").c_str()));
+
+	SECTION("the root") {
+		fs::remove_all(disk.write / ROOT);
+		REQUIRE(MakeJunction(disk.outside, disk.write / ROOT));
+		CHECK(disk.put("x.txt") == Status::Link);
+		CHECK(sandbox.Read("canary.txt", bytes) == Status::Link);
+		CHECK(sandbox.List("", entries) == Status::Link);
+		CHECK(sandbox.Delete("x.txt") == Status::Link);
+		RemoveDirectoryW((disk.write / ROOT).c_str());
+	}
+	SECTION("the id directory") {
+		fs::remove_all(disk.game);
+		REQUIRE(MakeJunction(disk.outside, disk.game));
+		CHECK(disk.put("x.txt") == Status::Link);
+		CHECK(sandbox.Read("canary.txt", bytes) == Status::Link);
+		CHECK(sandbox.Delete("canary.txt") == Status::Link);
+		CHECK(sandbox.List("", entries) == Status::Link);
+		RemoveDirectoryW(disk.game.c_str());
+	}
+	SECTION("a folder on the way") {
+		REQUIRE(MakeJunction(disk.outside, disk.game / "link"));
+		CHECK(disk.put("link/x.txt") == Status::Link);
+		CHECK(sandbox.Read("link/canary.txt", bytes) == Status::Link);
+		CHECK(sandbox.List("link", entries) == Status::Link);
+		CHECK(sandbox.Delete("link/canary.txt") == Status::Link);
+		CHECK(disk.put("real.txt") == Status::Ok);
+		CHECK(sandbox.List("", entries) == Status::Ok);
+		REQUIRE(entries.size() == 1);
+		CHECK(entries[0].name == "real.txt");
+		RemoveDirectoryW((disk.game / "link").c_str());
+	}
+	CHECK(disk.canaryIntact());
+}
+#endif
 
 // ---- Output files: append-only streams in <write dir>/game-output/<id>/.
 

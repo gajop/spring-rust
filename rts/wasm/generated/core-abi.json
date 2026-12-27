@@ -710,6 +710,32 @@
     },
     {
       "module": "display",
+      "function": "GetFrameRateLimit",
+      "import_module": "spring:display",
+      "import_name": "get-frame-rate-limit",
+      "environment_mask": 58,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 12,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "display",
       "function": "GetFrameTimeOffset",
       "import_module": "spring:display",
       "import_name": "get-frame-time-offset",
@@ -1016,6 +1042,32 @@
     },
     {
       "module": "display",
+      "function": "GetVSync",
+      "import_module": "spring:display",
+      "import_name": "get-v-sync",
+      "environment_mask": 58,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "display",
       "function": "GetViewGeometry",
       "import_module": "spring:display",
       "import_name": "get-view-geometry",
@@ -1212,6 +1264,28 @@
         "i64"
       ],
       "signature": "f32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "display",
+      "function": "SetRestFrameRates",
+      "import_module": "spring:display",
+      "import_name": "set-rest-frame-rates",
+      "environment_mask": 58,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "f32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,f32,i32->i32",
       "notes": []
     },
     {
@@ -11232,6 +11306,53 @@
     },
     {
       "module": "loading",
+      "function": "DrawBootScreen",
+      "import_module": "spring:loading",
+      "import_name": "draw-boot-screen",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "GetLoadPlayer",
+      "import_module": "spring:loading",
+      "import_name": "get-load-player",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
       "function": "GetLoadStage",
       "import_module": "spring:loading",
       "import_name": "get-load-stage",
@@ -11269,6 +11390,32 @@
       "result_strategy": {
         "fixed-output-buffer": {
           "bytes": 24,
+          "alignment": 8
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "GetStartWait",
+      "import_module": "spring:loading",
+      "import_name": "get-start-wait",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 40,
           "alignment": 8
         }
       },
@@ -11322,6 +11469,46 @@
         "i32"
       ],
       "signature": "i32,i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "ShowWorld",
+      "import_module": "spring:loading",
+      "import_name": "show-world",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32->i32",
+      "notes": []
+    },
+    {
+      "module": "loading",
+      "function": "VoteStart",
+      "import_module": "spring:loading",
+      "import_name": "vote-start",
+      "environment_mask": 90,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32->i32",
       "notes": []
     },
     {
@@ -20003,7 +20190,7 @@
       "function": "GetSoundStreamPlayTime",
       "import_module": "spring:sound",
       "import_name": "get-sound-stream-play-time",
-      "environment_mask": 31,
+      "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -20043,7 +20230,7 @@
       "function": "LoadSoundDef",
       "import_module": "spring:sound",
       "import_name": "load-sound-def",
-      "environment_mask": 127,
+      "environment_mask": 122,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -20063,7 +20250,7 @@
       "function": "PauseSoundStream",
       "import_module": "spring:sound",
       "import_name": "pause-sound-stream",
-      "environment_mask": 127,
+      "environment_mask": 122,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -20083,7 +20270,7 @@
       "function": "PlaySoundFile",
       "import_module": "spring:sound",
       "import_name": "play-sound-file",
-      "environment_mask": 127,
+      "environment_mask": 122,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -20102,10 +20289,34 @@
     },
     {
       "module": "sound",
+      "function": "PlaySoundLoop",
+      "import_module": "spring:sound",
+      "import_name": "play-sound-loop",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "f32",
+        "i32",
+        "f32",
+        "f32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "f32,i32,f32,f32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
       "function": "PlaySoundStream",
       "import_module": "spring:sound",
       "import_name": "play-sound-stream",
-      "environment_mask": 127,
+      "environment_mask": 122,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -20127,7 +20338,7 @@
       "function": "PreloadSoundItem",
       "import_module": "spring:sound",
       "import_name": "preload-sound-item",
-      "environment_mask": 31,
+      "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -20147,7 +20358,7 @@
       "function": "SetSoundEffectParams",
       "import_module": "spring:sound",
       "import_name": "set-sound-effect-params",
-      "environment_mask": 127,
+      "environment_mask": 122,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -20164,10 +20375,32 @@
     },
     {
       "module": "sound",
+      "function": "SetSoundLoop",
+      "import_module": "spring:sound",
+      "import_name": "set-sound-loop",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "fixed-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "f32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,f32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
       "function": "SetSoundStreamVolume",
       "import_module": "spring:sound",
       "import_name": "set-sound-stream-volume",
-      "environment_mask": 127,
+      "environment_mask": 122,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -20184,10 +20417,31 @@
     },
     {
       "module": "sound",
+      "function": "StopSoundLoop",
+      "import_module": "spring:sound",
+      "import_name": "stop-sound-loop",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "f32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,f32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
       "function": "StopSoundStream",
       "import_module": "spring:sound",
       "import_name": "stop-sound-stream",
-      "environment_mask": 127,
+      "environment_mask": 122,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -30630,7 +30884,7 @@
       "function": "NextFloat",
       "import_module": "spring:unsynced-random",
       "import_name": "next-float",
-      "environment_mask": 31,
+      "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -30650,7 +30904,7 @@
       "function": "NextInt",
       "import_module": "spring:unsynced-random",
       "import_name": "next-int",
-      "environment_mask": 31,
+      "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -30671,7 +30925,7 @@
       "function": "NextIntUpTo",
       "import_module": "spring:unsynced-random",
       "import_name": "next-int-up-to",
-      "environment_mask": 31,
+      "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -30691,7 +30945,7 @@
       "function": "SetSeed",
       "import_module": "spring:unsynced-random",
       "import_name": "set-seed",
-      "environment_mask": 31,
+      "environment_mask": 26,
       "mutating": false,
       "visibility_sensitive": false,
       "source_status": "automatic",
@@ -32923,6 +33177,32 @@
     },
     {
       "module": "weapon_defs",
+      "function": "GetWeaponDefSalvo",
+      "import_module": "spring:weapon-defs",
+      "import_name": "get-weapon-def-salvo",
+      "environment_mask": 31,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": {
+        "fixed-output-buffer": {
+          "bytes": 8,
+          "alignment": 4
+        }
+      },
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "weapon_defs",
       "function": "ValidWeaponDefID",
       "import_module": "spring:weapon-defs",
       "import_name": "valid-weapon-def-id",
@@ -32942,7 +33222,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1249,
+  "automatic_count": 1261,
   "manual_count": 214,
   "unsupported_count": 17
 }

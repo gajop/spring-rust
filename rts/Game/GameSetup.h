@@ -53,6 +53,7 @@ public:
 
 		gameStartDelay = gs.gameStartDelay;
 		waitForReady = gs.waitForReady;
+		startWaitSeconds = gs.startWaitSeconds;
 
 		numDemoPlayers = gs.numDemoPlayers;
 		maxUnitsPerTeam = gs.maxUnitsPerTeam;
@@ -228,6 +229,16 @@ public:
 	 * Default: false.
 	 */
 	bool waitForReady;
+
+	/**
+	 * How long a match of several players waits for those who have not loaded, in
+	 * seconds from when it could start without them: two sides have a player who
+	 * is ready, or all players are on one side. Those who are ready can vote to
+	 * start sooner or to call the match off (StartVote.h). Who loads later joins
+	 * the running match.
+	 * Default: 0, the match waits for every connected player.
+	 */
+	unsigned int startWaitSeconds;
 
 	int numDemoPlayers;
 	int maxUnitsPerTeam;

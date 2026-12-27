@@ -2,7 +2,8 @@
 
 `blank_map_terrain=null` opts into bounded visibility-query planning and automatic
 object-grid storage. Ordinary terrain maps retain their original grid traversal,
-ordered row clipping, per-object filters and dense storage.
+ordered row clipping, per-object filters and dense storage, and look across the heights the units and features are at. Shots are
+always scanned: each is filed under one square, far from which it can reach into view.
 
 Two independent runtime settings control null maps:
 
@@ -39,9 +40,11 @@ SDL_VIDEODRIVER=offscreen python3 test/visible_object_queries/run.py --terrain b
 
 The rendered fixture creates a small fixed population, pauses simulation,
 suppresses unit meshes and compares sorted IDs across all query modes in the
-same frame. It checks unit/feature visibility and screen rectangles in close and
-wide views, requires nonempty results, and checks that an empty groundFX atlas
-does not emit an allocation error. Sensor grids are coarse for the large-map
+same frame. It checks unit/feature/projectile visibility and screen rectangles in close
+and wide views, that a listed shot can be looked up, also a shell in air sight only (at the default map size),
+then units and shots around a level camera high above the ground,
+requires nonempty results, and checks that an empty groundFX atlas does not emit an
+allocation error. Sensor grids are coarse for the large-map
 case. This is a correctness check, not a fleet/FPS benchmark. An interrupted or
 timed-out run terminates its own engine. On systems without SDL offscreen GL,
 use `xvfb-run -a` instead.

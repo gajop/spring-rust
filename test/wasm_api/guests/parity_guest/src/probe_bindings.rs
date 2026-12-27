@@ -94,7 +94,7 @@ pub(crate) mod bindings {
             pub(crate) use spring::owned::utils::{Float3, TestMoveOrderOptions, closest_build_pos, get_cegid, get_unit_def_dimensions, pos2_build_pos, test_build_order, test_move_order};
         }
         pub(crate) mod weapon_defs {
-            pub(crate) use spring::owned::weapon_defs::{get_weapon_def_by_id, get_weapon_def_count, get_weapon_def_custom_param, get_weapon_def_custom_param_keys, get_weapon_def_damage, get_weapon_def_i_ds, get_weapon_def_id, get_weapon_def_name, get_weapon_def_range, valid_weapon_def_id};
+            pub(crate) use spring::owned::weapon_defs::{get_weapon_def_by_id, get_weapon_def_count, get_weapon_def_custom_param, get_weapon_def_custom_param_keys, get_weapon_def_damage, get_weapon_def_i_ds, get_weapon_def_id, get_weapon_def_name, get_weapon_def_range, get_weapon_def_salvo, valid_weapon_def_id};
         }
         }
     }

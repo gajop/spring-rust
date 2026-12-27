@@ -18,6 +18,7 @@
 #include "NativeInterface/api/RmlUi.h"
 #include "Game/LoadingState.h"
 #include "Sim/Units/Scripts/UnitScriptEngine.h"
+#include "System/FrameStallSpans.h"
 #include "System/Log/ILog.h"
 #include "System/SimRenderBridge.h"
 #include "System/Misc/SpringTime.h"
@@ -48,7 +49,8 @@ bool DispatchCoreModule(const recoil::wasm::core::WasmCoreDispatchPlan* plan,
 		spring::benchmark_callins::Stage::ModuleDispatch);
 	// While the game prepares the match, a long call is a stall of its loading screen: name it.
 	const bool preparing = loading::GetPhase() == loading::Phase::Preparing;
-	const spring_time began = preparing ? spring_gettime() : spring_notime;
+	const bool watching = FrameStall::watchingCallins;
+	const spring_time began = (preparing || watching) ? spring_gettime() : spring_notime;
 	const bool dispatched = WasmCoreHost::Dispatch(plan, query, result, error);
 	if (preparing) {
 		constexpr int SLOW_MS = 50;
@@ -57,6 +59,12 @@ bool DispatchCoreModule(const recoil::wasm::core::WasmCoreDispatchPlan* plan,
 			LOG("[loading] %s in %s took %d ms: the loading screen was not drawn meanwhile",
 				std::string(CallinName(callin)).c_str(),
 				std::string(WasmCoreHost::ModuleName(recoil::wasm::core::PlanHost(plan))).c_str(), took);
+	}
+	if (watching) {
+		const spring_time took = spring_gettime() - began;
+		if (took.toMilliSecsf() >= FrameStall::MIN_SPAN_MS)
+			FrameStall::AddSpan(std::string(CallinName(callin)) + " in " +
+				std::string(WasmCoreHost::ModuleName(recoil::wasm::core::PlanHost(plan))), began, took);
 	}
 	if (dispatched) {
 		spring::benchmark_callins::End(dispatchStage);

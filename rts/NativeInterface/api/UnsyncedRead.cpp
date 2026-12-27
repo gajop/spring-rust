@@ -188,7 +188,7 @@ class CVisUnitQuadDrawer: public CWorldObjectQuadDrawer<CUnit> {
 public:
 	void CollectVisible() {
 		ResetState();
-		if (visibleobjects::CollectSpatial(*this, unitHandler.GetActiveUnits().size()))
+		if (visibleobjects::CollectSpatial(*this, unitHandler.GetActiveUnits().size(), visibleobjects::UnitHeights))
 			return;
 		ResetState();
 		AddObjectList(&unitHandler.GetActiveUnits());
@@ -206,7 +206,12 @@ public:
 	{
 		ResetState();
 		snap = &snapshot;
-		const bool spatial = visibleobjects::CollectSpatial(*this, snap->units.size());
+		const bool spatial = visibleobjects::CollectSpatial(*this, snap->units.size(), [this] {
+			visibleobjects::HeightSpan span;
+			for (const auto& unit: snap->units)
+				span.Add(unit.drawMidPos.y, unit.drawRadius);
+			return span;
+		});
 		snap = nullptr;
 		return spatial;
 	}
@@ -257,7 +262,7 @@ class CVisFeatureQuadDrawer: public CWorldObjectQuadDrawer<CFeature> {
 public:
 	void CollectVisible() {
 		ResetState();
-		if (visibleobjects::CollectSpatial(*this, featureHandler.GetActiveFeatureIDs().size()))
+		if (visibleobjects::CollectSpatial(*this, featureHandler.GetActiveFeatureIDs().size(), visibleobjects::FeatureHeights))
 			return;
 		ResetState();
 		activeObjects.clear();
@@ -273,14 +278,6 @@ public:
 private:
 	ObjectList activeObjects;
 
-};
-
-class CVisProjectileQuadDrawer: public CWorldObjectQuadDrawer<CProjectile> {
-public:
-	void DrawQuad(int x, int y) override {
-		const CQuadField::Quad& q = quadField.GetQuadAt(x, y);
-		AddObjectList(&q.projectiles);
-	}
 };
 
 // Allegiance constants (LuaUtils::UnitAllegiance)
@@ -1128,11 +1125,9 @@ static void NativeGetVisibleProjectiles(const GetVisibleProjectilesQuery* query,
 				continue;
 			if (!includePiece && p.piece)
 				continue;
-			if (!fullView) {
-				if (!snap->globalLos.Contains(allyTeamID) && !snap->losMap.InSight(p.pos, allyTeamID))
-					continue;
-			}
-			if (!camera->InView(p.pos, 32.0f))
+			if (!camera->InView(p.pos, p.drawRadius))
+				continue;
+			if (!fullView && allyTeamID >= 0 && !snap->SeesProjectile(p, allyTeamID))
 				continue;
 			visibleIDs.push_back(p.id);
 		}
@@ -1140,35 +1135,20 @@ static void NativeGetVisibleProjectiles(const GetVisibleProjectilesQuery* query,
 		result->count = visibleIDs.size();
 		return;
 	}
-	static CVisProjectileQuadDrawer projIter;
-	projIter.ResetState();
-	readMap->GridVisibility(nullptr, &projIter, 1e9, CQuadField::BASE_QUAD_SIZE / SQUARE_SIZE);
 
+	// Every shot is tested: a shot is filed under one ground square, far from which its
+	// draw radius can still reach into view.
 	visibleIDs.clear();
-	const int tempNum = gs != nullptr ? gs->GetTempNum() : 0;
-
-	for (auto visProjectileList : projIter.GetObjectLists()) {
-		for (CProjectile* p : *visProjectileList) {
-			if (p->tempNum == tempNum)
-				continue;
-			p->tempNum = tempNum;
-
-			if (!p->synced)
-				continue;
-
-			if (!fullView && allyTeamID >= 0 && !losHandler->InLos(p, allyTeamID))
-				continue;
-
-			if (!camera->InView(p->pos, p->GetDrawRadius()))
-				continue;
-
-			if (!includeWeapon && p->weapon)
-				continue;
-			if (!includePiece && p->piece)
-				continue;
-
-			visibleIDs.push_back(p->id);
-		}
+	for (const CProjectile* p : projectileHandler.GetActiveProjectiles(true)) {
+		if (!includeWeapon && p->weapon)
+			continue;
+		if (!includePiece && p->piece)
+			continue;
+		if (!camera->InView(p->pos, p->GetDrawRadius()))
+			continue;
+		if (!fullView && allyTeamID >= 0 && p->GetAllyteamID() != allyTeamID && !losHandler->InLos(p, allyTeamID))
+			continue;
+		visibleIDs.push_back(p->id);
 	}
 
 	result->projectileIDs = visibleIDs.empty() ? nullptr : visibleIDs.data();

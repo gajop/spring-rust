@@ -20,7 +20,14 @@ public:
 
 	virtual void RenderFrame() = 0;
 
-	void SetAllowRecord(bool enable) { allowRecord.store(enable, std::memory_order_relaxed); }
+	void SetAllowRecord(bool enable)
+	{
+		// One step, so enabling twice at once from two threads is one start.
+		unsigned int now = recordTurns.load(std::memory_order_relaxed);
+		while ((now % 2 == 1) != enable && !recordTurns.compare_exchange_weak(now, now + 1, std::memory_order_relaxed)) {}
+	}
+	/// Times recording was allowed anew: tells a recording stopped and started between two draws.
+	unsigned int RecordStarts() const { return (recordTurns.load(std::memory_order_relaxed) + 1) / 2; }
 
 	void SetLastFrameTime(float time) { lastFrameTime = time; }
 	void SetTimeOffset(float offset) { timeOffset = offset; }
@@ -41,15 +48,16 @@ public:
 	 * @return	true if a video is currently being captured
 	 */
 	bool IsCapturing() const { return capturing; }
-	bool AllowRecord() const { return allowRecord.load(std::memory_order_relaxed); }
+	bool AllowRecord() const { return recordTurns.load(std::memory_order_relaxed) % 2 == 1; }
 
 protected:
 	virtual void StartCapturing() {}
 	virtual void StopCapturing() {}
 
 protected:
-	// (can also be) set by Lua; regulates framerate and timing interpolation
-	std::atomic<bool> allowRecord{false};
+	// (can also be) set by Lua; regulates framerate and timing interpolation.
+	// Times recording was allowed or stopped: odd while it is allowed.
+	std::atomic<unsigned int> recordTurns{0};
 	// internal state
 	bool capturing = false;
 

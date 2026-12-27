@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <cstdlib>
 #include <string>
 
 #include "VerticalSync.h"
@@ -23,6 +24,7 @@ CONFIG(int, VSync).
 	description(
 		"Synchronize buffer swaps with vertical blanking interval."
 		" Modes are -N (adaptive), +N (standard), or 0 (disabled)."
+		" Where the driver refuses adaptive, the standard mode of the same interval is used."
 	);
 
 CVerticalSync* CVerticalSync::GetInstance()
@@ -50,7 +52,8 @@ void CVerticalSync::ConfigNotify(const std::string& key, const std::string& valu
 void CVerticalSync::Toggle()
 {
 	// no-arg switch, select smallest interval
-	switch (std::clamp(SDL_GL_GetSwapInterval(), -1, 1)) {
+	// (the one asked for, which the driver may have replaced: see SetInterval)
+	switch (std::clamp(interval, -1, 1)) {
 		case -1: { SetInterval( 0); } break;
 		case  0: { SetInterval(+1); } break;
 		case +1: { SetInterval(-1); } break;
@@ -68,22 +71,26 @@ void CVerticalSync::SetInterval(int i)
 
 	configHandler->Set("VSync", interval = i);
 
+	inUse = 0;
+
 	#if defined HEADLESS
 	return;
 	#endif
 
-	// adaptive (delay swap iff frame-rate > vblank-rate)
+	// adaptive (delay swap iff frame-rate > vblank-rate); drivers may not offer it
 	if (interval < 0 && SDL_GL_SetSwapInterval(interval) == 0) {
+		inUse = interval;
 		LOG("[VSync::%s] interval=%d (adaptive)", __func__, interval);
 		return;
 	}
 	// standard (<interval> vblanks per swap)
-	if (interval > 0 && SDL_GL_SetSwapInterval(interval) == 0) {
-		LOG("[VSync::%s] interval=%d (standard)", __func__, interval);
+	if (interval != 0 && SDL_GL_SetSwapInterval(std::abs(interval)) == 0) {
+		inUse = std::abs(interval);
+		LOG("[VSync::%s] interval=%d (standard%s)", __func__, interval, (interval < 0) ? ", the driver refuses adaptive" : "");
 		return;
 	}
 
 	// disabled (never wait for vblank)
 	SDL_GL_SetSwapInterval(0);
-	LOG("[VSync::%s] interval=%d (disabled)", __func__, interval);
+	LOG("[VSync::%s] interval=%d (disabled%s)", __func__, interval, (interval != 0) ? ", the driver refuses VSync" : "");
 }

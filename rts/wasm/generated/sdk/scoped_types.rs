@@ -8082,6 +8082,15 @@ pub mod weapon_defs {
         pub range: f32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWeaponDefSalvoQuery {
+        pub weapon_def_id: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWeaponDefSalvoResult {
+        pub salvo_size: i32,
+        pub salvo_delay: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct ValidWeaponDefIDQuery {
         pub weapon_def_id: i32,
     }
@@ -8127,6 +8136,11 @@ pub mod weapon_defs {
     pub struct GetWeaponDefProjectileParamsValue {
         pub projectiles: i32,
         pub spray_angle: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetWeaponDefSalvoValue {
+        pub salvo_size: i32,
+        pub salvo_delay: f32,
     }
 }
 pub mod game {
@@ -10443,6 +10457,16 @@ pub mod display {
         pub fps: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetFrameRateLimitQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetFrameRateLimitResult {
+        pub limit: i32,
+        pub resting: bool,
+        pub screen_rate: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetFrameTimeOffsetQuery {
         pub unused: u8,
     }
@@ -10552,6 +10576,15 @@ pub mod display {
         pub color: TeamColor,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncResult {
+        pub setting: i32,
+        pub in_use: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetViewGeometryQuery {
         pub unused: u8,
     }
@@ -10633,6 +10666,14 @@ pub mod display {
         pub maximized: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetRestFrameRatesQuery {
+        pub idle: i32,
+        pub idle_seconds: f32,
+        pub background: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetRestFrameRatesResult {}
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetTeamColorQuery {
         pub team_id: i32,
         pub color: TeamColor,
@@ -10675,6 +10716,12 @@ pub mod display {
         pub high16: u32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetFrameRateLimitValue {
+        pub limit: i32,
+        pub resting: bool,
+        pub screen_rate: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetGameSpeedValue {
         pub wanted_speed: f32,
         pub speed: f32,
@@ -10697,6 +10744,11 @@ pub mod display {
     pub struct GetScreenGeometryFullValue {
         pub geom: ViewGeometry,
         pub usable: Option<ViewGeometry>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetVSyncValue {
+        pub setting: i32,
+        pub in_use: i32,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetWaterModeValue {
@@ -10973,6 +11025,20 @@ pub mod sound {
         pub success: bool,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct PlaySoundLoopQuery {
+        pub sound_file: String,
+        pub volume: f32,
+        pub pos: Float3,
+        pub velocity: Float3,
+        pub channel: i32,
+        pub fade_in: f32,
+        pub keep_alive: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct PlaySoundLoopResult {
+        pub loop_: i32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
     pub struct PlaySoundStreamQuery {
         pub ogg_file: String,
         pub volume: f32,
@@ -10999,12 +11065,32 @@ pub mod sound {
         pub success: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetSoundLoopQuery {
+        pub loop_: i32,
+        pub volume: f32,
+        pub pos: Float3,
+        pub velocity: Float3,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct SetSoundLoopResult {
+        pub playing: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetSoundStreamVolumeQuery {
         pub volume: f32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetSoundStreamVolumeResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct StopSoundLoopQuery {
+        pub loop_: i32,
+        pub fade_out: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct StopSoundLoopResult {
+        pub stopped: bool,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct StopSoundStreamQuery {
@@ -18507,11 +18593,52 @@ pub mod loading {
     use alloc::string::String;
     #[repr(i32)]
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum LoadPlayerConnection {
+        LoadPlayerConnected = 1,
+        LoadPlayerLost = 2,
+        LoadPlayerNeverConnected = 0,
+    }
+    #[repr(i32)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub enum LoadingPhase {
         LoadingPhasePreparing = 1,
         LoadingPhaseStarted = 3,
         LoadingPhaseWaiting = 2,
         LoadingPhaseWorld = 0,
+    }
+    #[repr(i32)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum StartWaitVote {
+        StartWaitVoteCancel = 2,
+        StartWaitVoteNone = 0,
+        StartWaitVoteStart = 1,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DrawBootScreenQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DrawBootScreenResult {
+        pub drawn: bool,
+        pub seconds: f32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetLoadPlayerQuery {
+        pub player_id: i32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetLoadPlayerResult {
+        pub known: bool,
+        pub connection: u32,
+        pub connections: u32,
+        pub phase: u32,
+        pub done: u32,
+        pub total: u32,
+        pub heard_ms: u32,
+        pub alive_ms: u32,
+        pub changed_ms: u32,
+        pub vote: u32,
+        pub step: String,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct GetLoadStageQuery {
@@ -18535,6 +18662,21 @@ pub mod loading {
         pub elapsed_micros: u64,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetStartWaitQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetStartWaitResult {
+        pub known: bool,
+        pub players: u32,
+        pub ready: u32,
+        pub votes_start: u32,
+        pub votes_cancel: u32,
+        pub needed: u32,
+        pub can_start: bool,
+        pub left_ms: i64,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct RequestWorldDrawQuery {
         pub unused: u8,
     }
@@ -18548,6 +18690,18 @@ pub mod loading {
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct SetLoadStageResult {}
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct ShowWorldQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct ShowWorldResult {}
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct VoteStartQuery {
+        pub vote: u32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct VoteStartResult {}
     pub use super::shared::{
         AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,
         Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4,
@@ -18563,6 +18717,25 @@ pub mod loading {
         UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
     };
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct DrawBootScreenValue {
+        pub drawn: bool,
+        pub seconds: f32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetLoadPlayerValue {
+        pub known: bool,
+        pub connection: u32,
+        pub connections: u32,
+        pub phase: u32,
+        pub done: u32,
+        pub total: u32,
+        pub heard_ms: u32,
+        pub alive_ms: u32,
+        pub changed_ms: u32,
+        pub vote: u32,
+        pub step: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetLoadStageValue {
         pub known: bool,
         pub done: u32,
@@ -18574,5 +18747,16 @@ pub mod loading {
         pub world_done: u32,
         pub world_total: u32,
         pub elapsed_micros: u64,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetStartWaitValue {
+        pub known: bool,
+        pub players: u32,
+        pub ready: u32,
+        pub votes_start: u32,
+        pub votes_cancel: u32,
+        pub needed: u32,
+        pub can_start: bool,
+        pub left_ms: i64,
     }
 }

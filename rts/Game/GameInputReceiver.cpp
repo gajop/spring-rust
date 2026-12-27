@@ -44,7 +44,7 @@ bool CGameInputReceiver::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 
 	lastActionList = keyBindings.GetActionList(curKeyCodeChain, curScanCodeChain);
 
-	if (gameTextInput.ConsumePressedKey(keyCode, scanCode, lastActionList))
+	if (gameTextInput.ConsumePressedKey(keyCode, scanCode, isRepeat, lastActionList))
 		return false;
 
 	// Native modules own their modal input (for example Chonsole completion)

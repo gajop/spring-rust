@@ -15,6 +15,7 @@
 #include "Game/GlobalUnsynced.h"
 
 CONFIG(std::string, WasmSyncLog).defaultValue("").description("Per-frame engine and synced Wasm state JSONL log; empty disables logging.");
+CONFIG(int, WasmSyncLogInterval).defaultValue(1).minimumValue(1).description("Frames between two hashes of the modules' whole memory in WasmSyncLog; the rows between carry the checksums alone.");
 CONFIG(int, WasmSyncDumpFrame).defaultValue(-1).description("Diagnostic frame at which to dump synced Wasm memories beside WasmSyncLog.");
 CONFIG(int, WasmSyncStopFrame).defaultValue(-1).description("Exit after logging this simulation frame; -1 disables the diagnostic limit.");
 
@@ -74,7 +75,9 @@ void WasmSyncVerification::EndFrame(int frame)
 	if (!log.is_open() && !dump)
 		return;
 #endif
-	const auto states = WasmCoreHost::SyncedStates(mixMemory || log.is_open() || dump);
+	// What the log has of the modules' memory, on every machine for the same frames.
+	const bool logMemory = log.is_open() && (frame % configHandler->GetInt("WasmSyncLogInterval")) == 0;
+	const auto states = WasmCoreHost::SyncedStates(mixMemory || logMemory || dump);
 #ifdef SYNCCHECK
 	const unsigned engineChecksum = CSyncChecker::GetChecksum();
 	const unsigned simChecksum = CSyncChecker::GetEngineChecksum();
@@ -118,11 +121,12 @@ void WasmSyncVerification::EndFrame(int frame)
 				<< ",\"identity\":" << JsonString(state.identity)
 				<< ",\"environment\":" << JsonString(WasmEnvironmentMatrix::Name(state.environment))
 				<< ",\"bytes\":" << state.memoryBytes << ",\"hash\":\""
-				<< std::hex << std::setw(16) << std::setfill('0') << state.memoryHash << std::dec
+				<< std::hex << std::setw(16) << std::setfill('0') << (logMemory ? state.memoryHash : 0) << std::dec
 				<< "\",\"state_bytes\":" << state.stateBytes
-				<< ",\"state_hash\":\"" << std::hex << std::setw(16) << state.stateHash << std::dec
+				<< ",\"state_hash\":\"" << std::hex << std::setw(16) << (logMemory ? state.stateHash : 0) << std::dec
 				<< "\",\"jobs_hash\":\"" << std::hex << std::setw(16) << state.jobsHash << std::dec
-				<< "\",\"faulted\":" << (state.faulted ? "true" : "false") << '}';
+				<< "\",\"scanned\":" << (logMemory ? "true" : "false")
+				<< ",\"faulted\":" << (state.faulted ? "true" : "false") << '}';
 			if (dump && !WasmCoreHost::DumpSyncedMemory(state.name,
 					path + ".frame-" + std::to_string(frame) + ".module-" + std::to_string(i) + ".bin"))
 				throw std::runtime_error("Cannot dump synced Wasm memory: " + state.name);

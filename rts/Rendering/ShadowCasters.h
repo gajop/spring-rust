@@ -27,6 +27,8 @@ namespace ShadowCasters {
 	// ShadowCasterReceivers, gathers the units and features in the player's view.
 	void Begin();
 	void End();
+	// Clears cached config sync state when drawers reinitialize LOD scales on a new match.
+	void Reset();
 
 	// Whether receiver-based culling is active and at least one 3D receiver is in view.
 	bool ReceiversActive();

@@ -41,6 +41,9 @@ public:
 	SoundItem* GetSoundItem(size_t id) override;
 	CSoundSource* GetNextBestSource(bool lock = true) override;
 
+	bool SetLoop(int loop, const float3& pos, const float3& velocity, float volume) override;
+	bool StopLoop(int loop, float fadeOut) override;
+
 	void NewFrame() override;
 	void UpdateListener(const float3& position, const float3& direction, const float3& up) override;
 
@@ -73,6 +76,7 @@ private:
 
 private:
 	void Cleanup();
+	void FadeOut();
 	void OpenOpenALDevice(const std::string& deviceName);
 	bool OpenSdlDevice(const std::string& deviceName, SDL_AudioSpec& obtainedSpec);
 	void ReopenSdlDevice();
@@ -97,6 +101,8 @@ private:
 	bool hasAlcSoftLoopBack = false;
 	// OpenAL renders into the loopback device and SDL plays it
 	bool sdlOutput = false;
+	// how long SDL plays between two requests for more
+	int sdlBlockMs = 0;
 
 	std::string selectedDeviceName = "";
 

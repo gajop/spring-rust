@@ -170,7 +170,8 @@ endmacro()
 		"-DTHREADPOOL -DUNITSYNC -DNOT_USING_CREG -DNOT_USING_STREFLOP" Catch2Wasm)
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/wasm)
 	target_compile_definitions(test_${test_name} PRIVATE
-		WASM_JOB_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/wasm_api/data/synced_jobs/worker.wat")
+		WASM_JOB_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/wasm_api/data/synced_jobs/worker.wat"
+		WASM_TEST_DIRECTORY="${CMAKE_CURRENT_BINARY_DIR}")
 	if(UNIX AND NOT APPLE AND CMAKE_CXX_FLAGS MATCHES "sanitize=thread")
 		# The prebuilt Rust compiler's Rayon synchronization is uninstrumented.
 		# Also model the uninstrumented VM allocator's address reuse with a
@@ -210,6 +211,7 @@ endmacro()
 	set(test_name WasmColumns)
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/WasmInterface/TestWasmColumns.cpp"
+		"${ENGINE_SOURCE_DIR}/NativeInterface/ApiCallRecord.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreColumnsBindings.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreColumnsCore.cpp"
 		"${ENGINE_SOURCE_DIR}/WasmInterface/core/bindings/WasmCoreImport.cpp"
@@ -219,7 +221,7 @@ endmacro()
 		"${ENGINE_SOURCE_DIR}/WasmInterface/runtime/WasmResources.cpp"
 		${test_Common_sources}
 	)
-	add_spring_test(${test_name} "${test_src}" "recoil-wasmtime;${WINMM_LIBRARY}"
+	add_spring_test(${test_name} "${test_src}" "recoil-wasmtime;prd::jsoncpp;${WINMM_LIBRARY}"
 		"-DNOT_USING_CREG -DNOT_USING_STREFLOP" Catch2Wasm)
 	target_include_directories(test_${test_name} PRIVATE ${ENGINE_SOURCE_DIR}/wasm)
 
@@ -266,6 +268,7 @@ if(NOT DEFINED ENV{CI})
 	set(test_name UDPListener)
 	set(test_src
 		"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Net/TestUDPListener.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Net/TestUDPBadData.cpp"
 		"${ENGINE_SOURCE_DIR}/Game/GameVersion.cpp"
 		"${ENGINE_SOURCE_DIR}/Net/Protocol/BaseNetProtocol.cpp"
 		"${ENGINE_SOURCE_DIR}/System/CRC.cpp"
@@ -645,10 +648,77 @@ endif()
 	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
 
 ################################################################################
+### What a slow frame's report says
+	set(test_name FrameStall)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/testFrameStall.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
+### The frame rate limit's schedule
+	set(test_name FramePacer)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Rendering/testFramePacer.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
+### Where a player's loading stands, for those who wait for it
+	set(test_name LoadReport)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Net/testLoadReport.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/LoadingState.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Misc/SpringTime.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
+### What a server takes from a client: bad packets, and settings that differ from the host's
+	set(test_name ClientInput)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Net/testClientPacketCheck.cpp"
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Net/testSyncSettings.cpp"
+			"${ENGINE_SOURCE_DIR}/Net/ClientPacketCheck.cpp"
+			"${ENGINE_SOURCE_DIR}/Net/SyncSettings.cpp"
+			"${ENGINE_SOURCE_DIR}/Net/Protocol/BaseNetProtocol.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/GameVersion.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/Players/PlayerStatistics.cpp"
+			"${ENGINE_SOURCE_DIR}/Sim/Misc/TeamStatistics.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Misc/SpringTime.cpp"
+			${sources_engine_System_Threading}
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "engineSystemNet;${REALTIME_LIBRARY};${WINMM_LIBRARY};${WS2_32_LIBRARY}"
+		"-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+	add_dependencies(test_ClientInput generateVersionFiles)
+
+################################################################################
+### When a match starts without players who have not loaded
+	set(test_name StartVote)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Net/testStartVote.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
 ### Draw clock
 	set(test_name SimRenderClock)
 	set(test_src
 			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/testSimRenderClock.cpp"
+			${test_Common_sources}
+		)
+	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
+
+################################################################################
+### Recording's draws of one simulation frame
+	set(test_name VideoSubframes)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/Game/testVideoSubframes.cpp"
 			${test_Common_sources}
 		)
 	add_spring_test(${test_name} "${test_src}" "" "-DNOT_USING_CREG -DNOT_USING_STREFLOP -DBUILDING_AI")
