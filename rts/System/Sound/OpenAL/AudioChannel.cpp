@@ -221,14 +221,18 @@ void AudioChannel::StreamPlay(const std::string& filepath, float volume, bool en
 
 	curStreamSrc = streamSrc;
 	curSources.insert(streamSrc);
+	StopFadingStreams(true);
 }
 
 void AudioChannel::StreamPause()
 {
 	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
 
-	if (curStreamSrc != nullptr)
-		curStreamSrc->StreamPause();
+	// two that cross over stop and go on together
+	for (CSoundSource* src: curSources) {
+		if (src->HasStream())
+			src->StreamPause();
+	}
 }
 
 bool AudioChannel::StreamFadeTo(const std::string& filepath, float volume, float fadeOut, float fadeIn, bool repeat, bool keep)
@@ -246,7 +250,8 @@ bool AudioChannel::StreamFadeTo(const std::string& filepath, float volume, float
 	CSoundSource* oldSrc = curStreamSrc;
 	CSoundSource* newSrc = sound->GetNextBestSource(); // may return 0 if no sources available
 
-	if (newSrc == nullptr)
+	// one that streams is all there is: what plays there must not end for a file that may not play
+	if (newSrc == nullptr || newSrc->HasStream())
 		return false;
 
 	// the end of either must not start the queue's next stream meanwhile (SoundSourceFinished)
@@ -255,16 +260,16 @@ bool AudioChannel::StreamFadeTo(const std::string& filepath, float volume, float
 
 	if (!newSrc->IsStreaming()) {
 		newSrc->Stop();
-		// they are one where the only source there is plays the stream
-		curStreamSrc = (oldSrc != newSrc) ? oldSrc : nullptr;
+		curStreamSrc = oldSrc;
 		return false;
 	}
 
-	if (oldSrc != nullptr && oldSrc != newSrc)
+	if (oldSrc != nullptr)
 		oldSrc->FadeOutStream(fadeOut);
 
 	curStreamSrc = newSrc;
 	curSources.insert(newSrc);
+	StopFadingStreams(true);
 	return true;
 }
 
@@ -292,17 +297,26 @@ void AudioChannel::ForgetSamples()
 	enabled = true;
 }
 
-void AudioChannel::StreamStop()
+void AudioChannel::StopFadingStreams(bool pausedOnly)
 {
 	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
 
-	// those on their way out too; ending one takes it out of curSources
+	// ending one takes it out of curSources
 	std::vector<CSoundSource*> fading;
-	std::copy_if(curSources.begin(), curSources.end(), std::back_inserter(fading), [&](const CSoundSource* src) { return src->HasStream() && src != curStreamSrc; });
+	std::copy_if(curSources.begin(), curSources.end(), std::back_inserter(fading), [&](const CSoundSource* src) {
+		return src->HasStream() && src != curStreamSrc && (!pausedOnly || src->PausesStream());
+	});
 
 	for (CSoundSource* src: fading) {
 		src->StreamStop();
 	}
+}
+
+void AudioChannel::StreamStop()
+{
+	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+
+	StopFadingStreams(false);
 
 	if (curStreamSrc != nullptr)
 		curStreamSrc->StreamStop();

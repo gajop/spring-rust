@@ -6,6 +6,7 @@
 #include "ALShared.h"
 #include "VorbisShared.h"
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <string_view>
@@ -169,7 +170,18 @@ bool MusicStream::StartPlaying()
 float MusicStream::GetPlayTime() const
 {
 	const float played = msecsPlayed.toSecsf();
-	return (repeat && totalTime > 0.0f) ? std::fmod(played, totalTime) : played;
+
+	if (totalTime <= 0.0f)
+		return played;
+
+	return repeat ? std::fmod(played, totalTime) : std::min(played, totalTime);
+}
+
+void MusicStream::SetRepeat(bool state)
+{
+	// this time round, not all of them
+	msecsPlayed = spring_time::fromMilliSecs(GetPlayTime() * 1000.0f);
+	repeat = state;
 }
 
 // returns true if we're still playing
@@ -232,11 +244,14 @@ void MusicStream::Update()
 			ALint buffersQueued = 0;
 			alGetSourcei(source, AL_BUFFERS_QUEUED, &buffersQueued);
 
-			// nothing left is the end; else this thread was held up for longer than was queued
-			if (buffersQueued == 0)
+			// nothing left is the end; else this thread was held up for longer than was queued,
+			// and what was silent has not been played
+			if (buffersQueued == 0) {
 				ReleaseBuffers();
-			else
+			} else {
 				alSourcePlay(source);
+				lastTick = tick;
+			}
 		}
 
 		msecsPlayed += (tick - lastTick);

@@ -39,10 +39,11 @@ public:
 	float GetTotalTime() const { return totalTime; }
 
 	bool TogglePause();
-	void SetRepeat(bool state) { repeat = state; }
+	void SetRepeat(bool state);
 	bool IsPaused() const { return paused; }
 	bool Valid() const { return source != 0; }
-	bool IsFinished() { return !Valid() || (!repeat && GetPlayTime() >= GetTotalTime()); }
+	/// the source has played all there was (Update lets go of it then), or never began
+	bool IsFinished() const { return !Valid(); }
 
 private:
 	bool IsPlaying();

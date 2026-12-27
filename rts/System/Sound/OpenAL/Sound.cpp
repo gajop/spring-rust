@@ -74,6 +74,9 @@ CSound::~CSound()
 }
 
 
+/// how long what plays takes to end before the device closes or the game is left
+static constexpr int FADE_MS = 400;
+
 static void SetSampleVolumes()
 {
 	Channels::General->SetVolume(configHandler->GetInt("snd_volgeneral") * 0.01f);
@@ -106,15 +109,21 @@ bool CSound::KeepStream()
 	if (soundThreadQuit || !canLoadDefs || !Channels::BGMusic->StreamKept())
 		return false;
 
-	LOG("[Sound::%s] the music goes on", __func__);
+	Channels::BGMusic->StreamClearQueue();
 	FadeOutSamples();
 
 	// the sound thread waits for this too, and then has no listener to place over the map being deleted
 	std::lock_guard<spring::recursive_mutex> lck(soundMutex);
+
+	// ended meanwhile
+	if (!Channels::BGMusic->StreamKept())
+		return false;
+
+	LOG("[Sound::%s] the music goes on", __func__);
 	updateListener = false;
 
 	for (CSoundSource& source: soundSources) {
-		if (!source.HasStream())
+		if (!source.KeepsStream())
 			source.Reset();
 	}
 
@@ -860,7 +869,6 @@ void CSound::InitThread(int cfgMaxSounds)
 template<typename F> void CSound::Fade(F&& setLevel)
 {
 	static constexpr int STEPS = 20;
-	static constexpr int FADE_MS = 400;
 
 	// SDL takes whole blocks: the fade has to span two, and the silent one after it to be played
 	const int blockMs = sdlOutput ? sdlBlockMs : 0;
@@ -877,8 +885,14 @@ void CSound::FadeOutSamples()
 {
 	{
 		std::lock_guard<spring::recursive_mutex> lck(soundMutex);
-		if (mute || appIsIconified || std::none_of(soundSources.begin(), soundSources.end(), [](const CSoundSource& src) { return !src.HasStream() && src.IsPlaying(true); }))
+		if (mute || appIsIconified || std::none_of(soundSources.begin(), soundSources.end(), [](const CSoundSource& src) { return !src.KeepsStream() && src.IsPlaying(true); }))
 			return;
+
+		// one on its way out that is not to be kept
+		for (CSoundSource& source: soundSources) {
+			if (source.HasStream() && !source.KeepsStream())
+				source.FadeOutStream(FADE_MS * 0.001f);
+		}
 	}
 
 	const std::array channels = {Channels::General, Channels::Battle, Channels::UnitReply, Channels::UserInterface};

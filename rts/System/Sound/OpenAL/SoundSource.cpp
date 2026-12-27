@@ -218,6 +218,16 @@ void CSoundSource::Stop()
 	CheckError("CSoundSource::Stop");
 }
 
+void CSoundSource::DropAsync()
+{
+	if (asyncPlayItem.id == 0)
+		return;
+
+	IAudioChannel* channel = asyncPlayItem.channel;
+	asyncPlayItem = {};
+	channel->SoundSourceFinished(this);
+}
+
 void CSoundSource::Play(IAudioChannel* channel, SoundItem* item, float3 pos, float3 velocity, float volume, bool relative)
 {
 	assert(!curStream);
@@ -459,6 +469,8 @@ void CSoundSource::FadeOutStream(float seconds)
 
 	streamFade.fade = seconds;
 	streamFade.ending = true;
+	// begins now, as the stream that takes over does: opening that one took a while
+	streamFade.lastUpdate = spring_gettime();
 }
 
 bool CSoundSource::IsStreaming() const
@@ -468,7 +480,12 @@ bool CSoundSource::IsStreaming() const
 
 bool CSoundSource::PlaysStream(const std::string& file) const
 {
-	return IsStreaming() && !curStream->IsPaused() && !streamFade.ending && streamFade.file == file;
+	return IsStreaming() && !curStream->IsPaused() && !streamFade.ending && streamFade.fromArchive && streamFade.file == file;
+}
+
+bool CSoundSource::PausesStream() const
+{
+	return curStream && curStream->IsPaused();
 }
 
 void CSoundSource::SetStream(float volume, bool repeat, bool keep)
@@ -483,6 +500,7 @@ void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, f
 {
 	// stop any current playback
 	Stop();
+	DropAsync();
 
 	if (!curStream)
 		curStream = std::make_unique <MusicStream> ();
@@ -496,6 +514,7 @@ void CSoundSource::PlayStream(IAudioChannel* channel, const std::string& file, f
 	streamFade.level = (start.fadeIn > 0.0f) ? 0.0f : 1.0f;
 	streamFade.fade = start.fadeIn;
 	streamFade.keep = start.keep;
+	streamFade.fromArchive = start.archivesOnly;
 
 	if (efxEnabled) {
 		alSource3i(id, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL);
