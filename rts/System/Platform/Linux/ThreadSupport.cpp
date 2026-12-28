@@ -213,6 +213,9 @@ SuspendResult ThreadControls::Suspend()
 		LOG_L(L_ERROR, "[ThreadControls::%s] cannot suspend if a thread's running flag is set to false, refusing to use pthread_kill", __func__);
 		return Threading::THREADERR_NOT_RUNNING;
 	}
+	// It may have ended since it was looked up; its handle is no longer one to signal.
+	if (GetLinuxThreadState(thread_id) == LTS_UNKNOWN)
+		return Threading::THREADERR_NOT_RUNNING;
 
 	mutSuspend.lock();
 
@@ -223,6 +226,7 @@ SuspendResult ThreadControls::Suspend()
 
 	if (err != 0) {
 		LOG_L(L_ERROR, "[ThreadControls::%s] error while trying to send signal to suspend thread: %s", __func__, strerror(err));
+		mutSuspend.unlock();
 		return Threading::THREADERR_MISC;
 	}
 
