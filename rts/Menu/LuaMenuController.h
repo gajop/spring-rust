@@ -4,6 +4,7 @@
 #define LUA_MENU_CONTROLLER
 
 #include <memory>
+#include <utility>
 #include "Game/GameController.h"
 #include "System/Misc/SpringTime.h"
 
@@ -21,6 +22,9 @@ public:
 	bool Activate(const std::string& msg);
 
 	static bool ActivateInstance(const std::string& msg);
+	/// What the menu is told (ActivateMenu) when the reload that ends the present game opens it.
+	static void SetReturnMessage(const std::string& msg) { returnMessage = msg; }
+	static std::string TakeReturnMessage() { return std::exchange(returnMessage, {}); }
 	/// Names the menu, why its modules did not load, and the infolog.
 	std::string FailureMessage() const;
 	/// After the menu's module stopped on a fault: names the menu, the reason and the infolog.
@@ -45,6 +49,8 @@ public:
 	static const std::string& ActiveGameDataId();
 
 	bool HasWasmMenu() const;
+	/// Whether there is a menu to go back to.
+	bool HasMenu() const;
 	void DispatchWasmActivateGame();
 
 	/// The menu stays in front of the game being set up, loaded or run and takes the window's
@@ -91,6 +97,7 @@ private:
 	void DispatchWasmActivateMenu(const std::string& msg);
 	bool WasmAllowDraw();
 
+	static inline std::string returnMessage;
 	static inline bool gameBehindMenu = false;
 	/// The menu was in front of the game that SpringApp::Reload ended: the presses it holds are its own.
 	static inline bool menuWasInFront = false;

@@ -9033,6 +9033,97 @@ slots[0].i32 = 0;
 return nullptr;
 }
 
+wasm_trap_t* CoreDynamicOutput_vfs_get_replays(void* environment, wasmtime_caller_t* caller,
+wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+auto* state = static_cast<HostState*>(environment);
+if (state == nullptr || state->native == nullptr || state->native->vfs == nullptr ||
+state->native->vfs->GetReplays == nullptr)
+return Trap("GetReplays dynamic-output Core binding is unavailable");
+if (slots == nullptr || slotCount != 2u)
+return Trap("GetReplays dynamic-output Core ABI signature mismatch");
+
+std::string budgetError;
+static const unsigned hostId = spring::frame_stage::HostId("GetReplays");
+spring::frame_stage::nextHost = hostId;
+ImportGuard guard(state, 3u, budgetError);
+if (!guard.Ok()) return Trap(budgetError);
+
+std::string memoryError;
+if (!EnsureMemory(state, caller, memoryError)) return Trap(memoryError);
+const std::uint32_t descriptorOffset = static_cast<std::uint32_t>(slots[1].i32);
+std::span<std::uint8_t> descriptor;
+if (!state->memory.MutableView(descriptorOffset, 12u, descriptor)) {
+slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+return nullptr;
+}
+WireReader control(std::span<const std::uint8_t>(descriptor.data(), descriptor.size()));
+std::uint32_t outputPointer = 0, outputCapacity = 0, ignoredRequired = 0;
+if (!control.U32(outputPointer) || !control.U32(outputCapacity) ||
+!control.U32(ignoredRequired) || !control.Finish(4)) {
+slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+return nullptr;
+}
+if (outputCapacity != 0 && !state->memory.Contains(outputPointer, outputCapacity)) {
+slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+return nullptr;
+}
+
+GetReplaysQuery query{};
+    query._unused = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query._unused)>>>(slots[0].i32);
+GetReplaysResult result{};
+state->native->vfs->GetReplays(&query, &result);
+const std::int32_t errorCode = NativeErrorCode(result.error);
+if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+
+auto encode = [&](auto& writer) -> bool {
+        {
+            std::uint32_t coreCount = 0;
+            if (!NormalizeDynamicCount(result.count, coreCount)) return false;
+            if (coreCount != 0 && result.replays == nullptr) return false;
+            if (!writer.U32(coreCount)) return false;
+            for (std::uint32_t coreDynamicIndex2 = 0; coreDynamicIndex2 < coreCount; ++coreDynamicIndex2) {
+                {
+                    const std::string_view coreText = result.replays[coreDynamicIndex2] == nullptr ? std::string_view{} : std::string_view(result.replays[coreDynamicIndex2]);
+                    if (coreText.size() > std::numeric_limits<std::uint32_t>::max()) return false;
+                    if (!writer.U32(static_cast<std::uint32_t>(coreText.size()))) return false;
+                    if (!coreText.empty() && !writer.Bytes(std::span<const std::uint8_t>(reinterpret_cast<const std::uint8_t*>(coreText.data()), coreText.size()))) return false;
+                }
+            }
+        }
+return writer.Align(8u);
+};
+DynamicSizeWriter sizer;
+if (!encode(sizer)) {
+slots[0].i32 = static_cast<std::int32_t>(Status::OperationFailed);
+return nullptr;
+}
+const std::size_t requiredSize = sizer.Offset();
+if (requiredSize > std::numeric_limits<std::uint32_t>::max() ||
+!CheckResultBytes(state, requiredSize)) {
+slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow);
+return nullptr;
+}
+const std::uint32_t required = static_cast<std::uint32_t>(requiredSize);
+if (!WriteDynamicRequired(descriptor, required))
+return Trap("dynamic Core output descriptor changed unexpectedly");
+if (outputCapacity < required) {
+slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow);
+return nullptr;
+}
+if (!guard.Charge(requiredSize)) return Trap(budgetError);
+if (requiredSize != 0) {
+std::span<std::uint8_t> payload;
+if (!state->memory.MutableView(outputPointer, requiredSize, payload))
+return Trap("dynamic Core output range changed unexpectedly");
+WireWriter writer(payload);
+if (!encode(writer) || writer.Offset() != requiredSize)
+return Trap("dynamic Core output size/write mismatch");
+}
+slots[0].i32 = 0;
+return nullptr;
+}
+
 wasm_trap_t* CoreDynamicOutput_vfs_list_dir(void* environment, wasmtime_caller_t* caller,
 wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -10188,6 +10279,13 @@ bool RegisterGeneratedDynamicOutputImports(wasmtime_linker_t* linker, HostState*
             return false;
     }
     {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGeneratedDynamicOutput(linker, "spring:vfs", "get-replays",
+                MakeFuncType(params, 2, results, 1), CoreDynamicOutput_vfs_get_replays, state, error))
+            return false;
+    }
+    {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGeneratedDynamicOutput(linker, "spring:vfs", "list-dir",
@@ -10219,6 +10317,6 @@ bool RegisterGeneratedDynamicOutputImports(wasmtime_linker_t* linker, HostState*
     return true;
 }
 
-static_assert(90u >= 0u, "generated dynamic-output Core callback count");
+static_assert(91u >= 0u, "generated dynamic-output Core callback count");
 
 } // namespace recoil::wasm::core::generated

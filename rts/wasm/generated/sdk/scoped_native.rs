@@ -36357,7 +36357,8 @@ pub(crate) mod rml_ui {
 pub(crate) mod vfs {
     use crate::types::vfs::{
         AIInfoEntry, ArchiveInfoEntry, DirEntry, FileInfo, GetArchiveChecksumValue,
-        GetFileInfoValue, GetMapSquareTextureInfoValue, ReadLuaTableValue,
+        GetFileInfoValue, GetMapSquareTextureInfoValue, GetReplayInfoValue,
+        ReadLuaTableValue,
     };
     use alloc::vec::Vec;
     use alloc::string::String;
@@ -37443,6 +37444,64 @@ pub(crate) mod vfs {
             check_error(result.error)?;
         }
         Ok(unsafe { read_string(result.archiveName, None)? })
+    }
+    pub(crate) fn get_replay_info(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::VFSApi>,
+        path: &str,
+    ) -> Result<GetReplayInfoValue> {
+        let storage_path = std::ffi::CString::new(path)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_path = storage_path.as_ptr() as _;
+        let query = sys::GetReplayInfoQuery {
+            path: native_path,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetReplayInfo
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetReplayInfoResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(GetReplayInfoValue {
+            start_script: unsafe { read_string(result.startScript, None)? },
+            engine_version: unsafe { read_string(result.engineVersion, None)? },
+            game_checksum: unsafe { read_string(result.gameChecksum, None)? },
+            start_time: (result.startTime) as _,
+            game_seconds: (result.gameSeconds) as _,
+            same_engine: (result.sameEngine) as _,
+            has_match: (result.hasMatch) as _,
+        })
+    }
+    pub(crate) fn get_replays(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::VFSApi>,
+    ) -> Result<Vec<String>> {
+        let native_unused = 0 as _;
+        let query = sys::GetReplaysQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetReplays
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetReplaysResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        unsafe { read_slice(result.replays, result.count as usize)? }
+            .iter()
+            .map(|item| -> Result<_> { Ok(unsafe { read_string(*item, None)? }) })
+            .collect::<Result<Vec<_>>>()
     }
     pub(crate) fn has_archive(
         _engine: &crate::Backend<'_>,

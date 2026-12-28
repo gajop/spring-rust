@@ -1697,7 +1697,7 @@
       ]
     }
   ],
-  "callout_count": 1256,
+  "callout_count": 1258,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -8600,6 +8600,18 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "GetReplayInfo",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "dynamic-output-caller-owned",
+      "function": "GetReplays",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "variable-input-borrowed",
       "function": "HasArchive",
       "module": "vfs",
@@ -9238,5 +9250,5 @@
   ],
   "canonical_callin_count": 93,
   "environment": "ui",
-  "surface_count": 1399
+  "surface_count": 1401
 }

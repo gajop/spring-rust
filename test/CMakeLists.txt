@@ -586,6 +586,22 @@ endif()
 
 	add_spring_test(${test_name} "${test_src}" "${test_libs}" "")
 
+################################################################################
+### ReplayInfo
+	set(test_name ReplayInfo)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/LoadSave/testReplayInfo.cpp"
+			"${ENGINE_SOURCE_DIR}/System/LoadSave/ReplayInfo.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/GameData.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Net/PackPacket.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Net/RawPacket.cpp"
+			"${ENGINE_SOURCE_DIR}/System/StringUtil.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Sync/SHA512.cpp"
+			${test_Common_sources}
+		)
+
+	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+
 	if    (NOT NO_CREG)
 ################################################################################
 ### CREG

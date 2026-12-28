@@ -132,6 +132,7 @@ void CPreGame::LoadDemoFile(const std::string& demo)
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(clientSetup->isHost);
 	wantDemo &= configHandler->GetBool("DemoFromDemo");
+	playsReplay = true;
 
 	ReadDataFromDemo(demo);
 }
@@ -165,6 +166,20 @@ void CPreGame::LeaveRejectedSave()
 
 	spring::exitCode = spring::EXIT_CODE_BADSAVE;
 	gu->globalQuit = true;
+}
+
+bool CPreGame::LeaveFailedReplay(const std::string& reason)
+{
+	if (!playsReplay || luaMenuController == nullptr || !luaMenuController->HasMenu())
+		return false;
+
+	LOG_L(L_ERROR, "[PreGame::%s] the replay cannot be played: %s", __func__, reason.c_str());
+
+	// A server, archives and the replay's setup may be in place already: all of it goes in a reload.
+	CLuaMenuController::SetReturnMessage(reason);
+	gameSetup->reloadScript.clear();
+	gu->globalReload = true;
+	return true;
 }
 
 int CPreGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
@@ -795,7 +810,13 @@ bool CPreGame::HasPendingAsyncTask()
 	if (pendingTask.wait_for(0ms) != std::future_status::ready)
 		return true;
 
-	TakeWorkerResult();
+	try {
+		TakeWorkerResult();
+	} catch (const std::exception& ex) {
+		if (!LeaveFailedReplay(ex.what()))
+			throw;
+		return true; // nothing more is to be done here: the reload comes next
+	}
 	return false;
 }
 

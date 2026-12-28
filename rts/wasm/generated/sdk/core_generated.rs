@@ -21332,6 +21332,11 @@ pub mod vfs {
         }
         #[link(wasm_import_module = "spring:vfs")]
         unsafe extern "C" {
+            #[link_name = "get-replay-info"]
+            pub safe fn core_get_replay_info(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:vfs")]
+        unsafe extern "C" {
             #[link_name = "load-file"]
             pub safe fn core_load_file(p0: i32, p1: i32) -> i32;
         }

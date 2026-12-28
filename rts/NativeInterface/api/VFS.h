@@ -287,6 +287,30 @@ struct GameOutputWriteResult { const Error* error; bool success; };
 struct GameOutputCloseQuery { uint32_t handle; };
 struct GameOutputCloseResult { const Error* error; bool success; };
 
+// NEW (no Lua equivalent: Lua lists the folder and unpacks the files itself): the replays this
+// engine has recorded, as paths a start script's `DemoFile` takes ("demos/<name>"), newest first.
+// They are listed by name, which begins with the time; nothing is opened.
+struct GetReplaysQuery { uint8_t _unused; };
+struct GetReplaysResult { const Error* error; const char** replays; uint32_t count; };
+
+// What one of them says of its match, from the start of its file. `startScript` is the script the
+// match was played with, `engineVersion` the engine that recorded it and `sameEngine` whether that is
+// this one; `gameChecksum` compares with GetArchiveChecksum's `completeChecksum` of the script's
+// GameType. `startTime` is in seconds since 1970, UTC. `gameSeconds` is the match's length, 0 when
+// the recording was cut short; `hasMatch` is false when nothing was recorded after the set-up.
+// An error for a path GetReplays does not give, and for a damaged file or another format.
+struct GetReplayInfoQuery { const char* path; };
+struct GetReplayInfoResult {
+	const Error* error;
+	const char* startScript;
+	const char* engineVersion;
+	const char* gameChecksum;
+	int64_t startTime;
+	int32_t gameSeconds;
+	bool sameEngine;
+	bool hasMatch;
+};
+
 // API structure
 struct VFSApi {
 	void (*FileExists)(const FileExistsQuery* query, FileExistsResult* result);
@@ -357,6 +381,9 @@ struct VFSApi {
 	void (*ReadLuaTable)(const ReadLuaTableQuery* query, ReadLuaTableResult* result);
 	void (*GameDataWriteStart)(const GameDataWriteStartQuery* query, GameDataWriteStartResult* result);
 	void (*GameDataWriteDone)(const GameDataWriteDoneQuery* query, GameDataWriteDoneResult* result);
+	// NEW (no Lua equivalent) — see GetReplaysQuery above.
+	void (*GetReplays)(const GetReplaysQuery* query, GetReplaysResult* result);
+	void (*GetReplayInfo)(const GetReplayInfoQuery* query, GetReplayInfoResult* result);
 };
 
 extern const VFSApi VFS_API;

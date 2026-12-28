@@ -2998,6 +2998,122 @@ wasm_trap_t* CoreVariableIo_vfs_get_name_from_rapid_tag(void* environment, wasmt
     return nullptr;
 }
 
+wasm_trap_t* CoreVariableIo_vfs_get_replay_info(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->vfs == nullptr ||
+        state->native->vfs->GetReplayInfo == nullptr)
+        return Trap("GetReplayInfo generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 2)
+        return Trap("GetReplayInfo generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetReplayInfo");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t inputDescriptor = static_cast<std::uint32_t>(slots[0].i32);
+    const std::uint32_t outputDescriptor = static_cast<std::uint32_t>(slots[1].i32);
+    std::span<const std::uint8_t> inputWire;
+    std::span<std::uint8_t> outputWire;
+    if (!state->memory.View(inputDescriptor, 8u, inputWire) ||
+        !state->memory.MutableView(outputDescriptor, 64u, outputWire)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    WireReader reader(inputWire);
+    WireReader startScriptControl(std::span<const std::uint8_t>(outputWire.data() + 0u, 12));
+    std::uint32_t startScriptPointer = 0;
+    std::uint32_t startScriptCapacity = 0;
+    std::uint32_t startScriptIgnoredLength = 0;
+    if (!startScriptControl.U32(startScriptPointer) || !startScriptControl.U32(startScriptCapacity) ||
+        !startScriptControl.U32(startScriptIgnoredLength) || !startScriptControl.Finish(4)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    if (!state->memory.Contains(startScriptPointer, startScriptCapacity)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+    WireReader engineVersionControl(std::span<const std::uint8_t>(outputWire.data() + 12u, 12));
+    std::uint32_t engineVersionPointer = 0;
+    std::uint32_t engineVersionCapacity = 0;
+    std::uint32_t engineVersionIgnoredLength = 0;
+    if (!engineVersionControl.U32(engineVersionPointer) || !engineVersionControl.U32(engineVersionCapacity) ||
+        !engineVersionControl.U32(engineVersionIgnoredLength) || !engineVersionControl.Finish(4)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    if (!state->memory.Contains(engineVersionPointer, engineVersionCapacity)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+    WireReader gameChecksumControl(std::span<const std::uint8_t>(outputWire.data() + 24u, 12));
+    std::uint32_t gameChecksumPointer = 0;
+    std::uint32_t gameChecksumCapacity = 0;
+    std::uint32_t gameChecksumIgnoredLength = 0;
+    if (!gameChecksumControl.U32(gameChecksumPointer) || !gameChecksumControl.U32(gameChecksumCapacity) ||
+        !gameChecksumControl.U32(gameChecksumIgnoredLength) || !gameChecksumControl.Finish(4)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    if (!state->memory.Contains(gameChecksumPointer, gameChecksumCapacity)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+
+    GetReplayInfoQuery query{};
+    std::uint32_t pathInputPointer = 0;
+    std::uint32_t pathInputCount = 0;
+    if (!reader.U32(pathInputPointer) || !reader.U32(pathInputCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> pathInputWire;
+    if (!state->memory.View(pathInputPointer, pathInputCount, pathInputWire)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+    WireReader pathInputReader(pathInputWire);
+    std::string pathInputStorage;
+    { std::uint32_t coreLength = 0; if (!pathInputReader.U32(coreLength)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; } std::span<const std::uint8_t> coreBytes; if (!pathInputReader.Bytes(coreLength, coreBytes)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; } pathInputStorage.assign(reinterpret_cast<const char*>(coreBytes.data()), coreBytes.size()); }
+    query.path = pathInputStorage.c_str();
+    if (!reader.Finish(4u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    GetReplayInfoResult result{};
+    state->native->vfs->GetReplayInfo(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    bool outputTooSmall = false;
+    const std::size_t startScriptRequiredSize = result.startScript == nullptr ? 0u : std::char_traits<char>::length(result.startScript);
+    if (startScriptRequiredSize > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    const std::uint32_t startScriptRequired = static_cast<std::uint32_t>(startScriptRequiredSize);
+    if (!WriteCoreU32(outputWire, 8u, startScriptRequired))
+        return Trap("generated Core output descriptor changed unexpectedly");
+    outputTooSmall = outputTooSmall || startScriptCapacity < startScriptRequired;
+    const std::size_t engineVersionRequiredSize = result.engineVersion == nullptr ? 0u : std::char_traits<char>::length(result.engineVersion);
+    if (engineVersionRequiredSize > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    const std::uint32_t engineVersionRequired = static_cast<std::uint32_t>(engineVersionRequiredSize);
+    if (!WriteCoreU32(outputWire, 20u, engineVersionRequired))
+        return Trap("generated Core output descriptor changed unexpectedly");
+    outputTooSmall = outputTooSmall || engineVersionCapacity < engineVersionRequired;
+    const std::size_t gameChecksumRequiredSize = result.gameChecksum == nullptr ? 0u : std::char_traits<char>::length(result.gameChecksum);
+    if (gameChecksumRequiredSize > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    const std::uint32_t gameChecksumRequired = static_cast<std::uint32_t>(gameChecksumRequiredSize);
+    if (!WriteCoreU32(outputWire, 32u, gameChecksumRequired))
+        return Trap("generated Core output descriptor changed unexpectedly");
+    outputTooSmall = outputTooSmall || gameChecksumCapacity < gameChecksumRequired;
+    if (outputTooSmall) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    if (startScriptRequired != 0 && !state->memory.Write(startScriptPointer, result.startScript, startScriptRequired)) return Trap("generated Core variable output range changed unexpectedly");
+    if (engineVersionRequired != 0 && !state->memory.Write(engineVersionPointer, result.engineVersion, engineVersionRequired)) return Trap("generated Core variable output range changed unexpectedly");
+    if (gameChecksumRequired != 0 && !state->memory.Write(gameChecksumPointer, result.gameChecksum, gameChecksumRequired)) return Trap("generated Core variable output range changed unexpectedly");
+    std::span<std::uint8_t> fixedWire = outputWire.subspan(40u, 24u);
+    WireWriter writer(fixedWire);
+    if (!writer.I64(result.startTime)) return Trap("generated Core wire overflow");
+    if (!writer.I32(result.gameSeconds)) return Trap("generated Core wire overflow");
+    if (!writer.Bool(result.sameEngine)) return Trap("generated Core wire overflow");
+    if (!writer.Bool(result.hasMatch)) return Trap("generated Core wire overflow");
+    if (!writer.Finish(8u)) return Trap("generated Core fixed output layout mismatch");
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* CoreVariableIo_vfs_load_file(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -5489,6 +5605,13 @@ bool RegisterGeneratedVariableIoImports(wasmtime_linker_t* linker, HostState* st
     {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGeneratedVariableIo(linker, "spring:vfs", "get-replay-info",
+                MakeFuncType(params, 2, results, 1), CoreVariableIo_vfs_get_replay_info, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGeneratedVariableIo(linker, "spring:vfs", "load-file",
                 MakeFuncType(params, 2, results, 1), CoreVariableIo_vfs_load_file, state, error))
             return false;
@@ -5651,6 +5774,6 @@ bool RegisterGeneratedVariableIoImports(wasmtime_linker_t* linker, HostState* st
     return true;
 }
 
-static_assert(57 >= 0, "generated variable-I/O Core callback count");
+static_assert(58 >= 0, "generated variable-I/O Core callback count");
 
 } // namespace recoil::wasm::core::generated

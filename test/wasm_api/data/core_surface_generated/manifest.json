@@ -8752,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1253,
+      "callout_count": 1255,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -15643,6 +15643,18 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayInfo",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "dynamic-output-caller-owned",
+          "function": "GetReplays",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "HasArchive",
           "module": "vfs",
@@ -16275,7 +16287,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1405
+      "surface_count": 1407
     },
     {
       "alias_callin_count": 53,
@@ -25015,7 +25027,7 @@
           ]
         }
       ],
-      "callout_count": 1253,
+      "callout_count": 1255,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -31906,6 +31918,18 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayInfo",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "dynamic-output-caller-owned",
+          "function": "GetReplays",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "HasArchive",
           "module": "vfs",
@@ -32538,7 +32562,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1405
+      "surface_count": 1407
     },
     {
       "alias_callin_count": 50,
@@ -34239,7 +34263,7 @@
           ]
         }
       ],
-      "callout_count": 1256,
+      "callout_count": 1258,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -41142,6 +41166,18 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayInfo",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "dynamic-output-caller-owned",
+          "function": "GetReplays",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "HasArchive",
           "module": "vfs",
@@ -41780,7 +41816,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1399
+      "surface_count": 1401
     },
     {
       "alias_callin_count": 24,
@@ -42348,7 +42384,7 @@
           "results": []
         }
       ],
-      "callout_count": 610,
+      "callout_count": 612,
       "callouts": [
         {
           "class": "fixed",
@@ -45843,6 +45879,18 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayInfo",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "dynamic-output-caller-owned",
+          "function": "GetReplays",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "HasArchive",
           "module": "vfs",
@@ -46013,7 +46061,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 660
+      "surface_count": 662
     },
     {
       "alias_callin_count": 19,
@@ -46289,7 +46337,7 @@
           "results": []
         }
       ],
-      "callout_count": 439,
+      "callout_count": 441,
       "callouts": [
         {
           "class": "fixed",
@@ -48716,6 +48764,18 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayInfo",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "dynamic-output-caller-owned",
+          "function": "GetReplays",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "variable-input-borrowed",
           "function": "HasArchive",
           "module": "vfs",
@@ -48928,12 +48988,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 464
+      "surface_count": 466
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1494,
+  "unique_executable_callouts": 1496,
   "version": 2
 }

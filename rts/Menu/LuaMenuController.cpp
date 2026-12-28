@@ -407,6 +407,11 @@ bool CLuaMenuController::EndAfterMenuFault()
 	return true;
 }
 
+bool CLuaMenuController::HasMenu() const
+{
+	return Valid() && (luaMenu != nullptr || HasWasmMenu());
+}
+
 bool CLuaMenuController::HasWasmMenu() const
 {
 	return m_wasmEnv && (m_wasmEnv->HasModules(WasmEnvironment::Menu) ||

@@ -85,6 +85,8 @@ private:
 	void TakeWorkerResult();
 	/// Back to the menu, or out of the process without one.
 	void LeaveRejectedSave();
+	/// A replay that could not be set up: back to the menu, told why. False without a menu.
+	bool LeaveFailedReplay(const std::string& reason);
 private:
 	/**
 	@brief GameData we received from server
@@ -108,6 +110,8 @@ private:
 	bool wantDemo;
 	/// set by the thread: the save cannot be loaded
 	bool saveRejected = false;
+	/// set by the thread: what is set up is a replay
+	bool playsReplay = false;
 };
 
 extern CPreGame* pregame;
