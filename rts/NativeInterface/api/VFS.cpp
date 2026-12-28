@@ -42,6 +42,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <nowide/utf/convert.hpp>
 #include <functional>
 #include <fstream>
 #include <algorithm>
@@ -537,8 +538,15 @@ static void NativeGetReplays(const GetReplaysQuery*, GetReplaysResult* result) {
 	std::sort(paths.begin(), paths.end(), std::greater<>());
 	paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
 
-	for (const std::string& path: paths)
+	for (const std::string& path: paths) {
+		// Nothing in it: a recording still being written, or one of a match that crashed. A caller's
+		// strings are UTF-8.
+		if (FileSystem::GetFileSize(dataDirsAccess.LocateFile(path)) <= 0)
+			continue;
+		if (nowide::utf::convert_string<char>(path.data(), path.data() + path.size()) != path)
+			continue;
 		pointers.push_back(path.c_str());
+	}
 
 	result->error = nullptr;
 	result->replays = pointers.data();

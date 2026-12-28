@@ -22,8 +22,9 @@ public:
 	bool Activate(const std::string& msg);
 
 	static bool ActivateInstance(const std::string& msg);
-	/// What the menu is told (ActivateMenu) when the reload that ends the present game opens it.
-	static void SetReturnMessage(const std::string& msg) { returnMessage = msg; }
+	/// End the present game by a reload that opens the menu, which is told `msg` (ActivateMenu).
+	/// False without a menu.
+	static bool ReloadIntoMenu(const std::string& msg);
 	static std::string TakeReturnMessage() { return std::exchange(returnMessage, {}); }
 	/// Names the menu, why its modules did not load, and the infolog.
 	std::string FailureMessage() const;

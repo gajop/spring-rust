@@ -2,6 +2,7 @@
 
 #include "LuaMenuController.h"
 
+#include "Game/GameSetup.h"
 #include "Game/GlobalUnsynced.h"
 #include "Game/UI/InfoConsole.h"
 #include "Game/UI/MouseHandler.h"
@@ -404,6 +405,17 @@ bool CLuaMenuController::EndAfterMenuFault()
 		spring::exitCode = spring::EXIT_CODE_FAILURE;
 		gu->globalQuit = true;
 	}
+	return true;
+}
+
+bool CLuaMenuController::ReloadIntoMenu(const std::string& msg)
+{
+	if (luaMenuController == nullptr || !luaMenuController->HasMenu())
+		return false;
+
+	returnMessage = msg;
+	gameSetup->reloadScript.clear();
+	gu->globalReload = true;
 	return true;
 }
 

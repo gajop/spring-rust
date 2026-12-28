@@ -269,6 +269,8 @@ private:
 	spring_time readySince;
 	int preparingFrames = 0;
 	std::atomic<bool> loadDone = {false};
+	/// Why this replay leaves for the menu once its loading screen is gone; empty: it plays.
+	std::string leaveReason;
 	std::atomic<bool> deferredLoad = {false};
 	std::atomic<bool> gameOver = {false};
 

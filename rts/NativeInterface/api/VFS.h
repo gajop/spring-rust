@@ -289,7 +289,8 @@ struct GameOutputCloseResult { const Error* error; bool success; };
 
 // NEW (no Lua equivalent: Lua lists the folder and unpacks the files itself): the replays this
 // engine has recorded, as paths a start script's `DemoFile` takes ("demos/<name>"), newest first.
-// They are listed by name, which begins with the time; nothing is opened.
+// They are listed by name, which begins with the time; nothing is opened. An empty file (one still
+// being written) is left out.
 struct GetReplaysQuery { uint8_t _unused; };
 struct GetReplaysResult { const Error* error; const char** replays; uint32_t count; };
 

@@ -12,6 +12,7 @@
 #include "demofile.h"
 #include "Game/GameData.h"
 #include "Net/Protocol/BaseNetProtocol.h"
+#include "Sim/Misc/GlobalConstants.h"
 #include "System/Net/RawPacket.h"
 #include "System/Sync/SHA512.hpp"
 
@@ -42,7 +43,11 @@ bool ReadReplayInfo(const std::string& path, ReplayInfo& info)
 		return false;
 	if (header.scriptSize <= 0 || header.scriptSize > MAX_SCRIPT_SIZE)
 		return false;
+	// What a playback makes room for, and how far it reads.
+	if (header.numPlayers < 0 || header.numPlayers > MAX_PLAYERS || header.demoStreamSize < 0)
+		return false;
 
+	// The playback goes by the script in the game data, below.
 	std::string script(header.scriptSize, '\0');
 	if (!ReadWhole(file.get(), script.data(), script.size()))
 		return false;
@@ -66,11 +71,11 @@ bool ReadReplayInfo(const std::string& path, ReplayInfo& info)
 		std::copy_n(data.GetModChecksum(), checksum.size(), checksum.begin());
 		sha512::dump_digest(checksum, hex);
 		info.gameChecksum = hex.data();
+		info.startScript = data.GetSetupText();
 	} catch (const std::exception&) {
 		return false;
 	}
 
-	info.startScript = std::move(script);
 	info.engineVersion.assign(header.versionString, strnlen(header.versionString, sizeof(header.versionString)));
 	info.startTime = static_cast<std::int64_t>(header.unixTime);
 	info.gameSeconds = std::max(header.gameTime, 0);

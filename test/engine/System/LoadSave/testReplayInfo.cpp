@@ -108,11 +108,20 @@ TEST_CASE("ReplayInfo: sizes and formats that cannot be")
 	CHECK(refused([](Replay& r) { r.header.headerSize += 4; }));
 	CHECK(refused([](Replay& r) { r.header.scriptSize = -1; }));
 	CHECK(refused([](Replay& r) { r.header.scriptSize = 0x7fffffff; }));
+	CHECK(refused([](Replay& r) { r.header.numPlayers = -1; }));
+	CHECK(refused([](Replay& r) { r.header.numPlayers = 0x7fffffff; }));
+	CHECK(refused([](Replay& r) { r.header.demoStreamSize = -1; }));
 	CHECK(refused([](Replay& r) { memset(r.stream.data() + 4, 0xff, 4); }));
 	CHECK(refused([](Replay& r) { memset(r.stream.data() + 4, 0, 4); }));
 	CHECK(refused([](Replay& r) { r.stream[8] = 0; }));
 	// the packed script's bytes
 	CHECK(refused([](Replay& r) { memset(r.stream.data() + 14, 0x55, 20); }));
+
+	// the script is the one the playback goes by, whatever the header's copy says
+	Replay other;
+	other.script[1] = 'X';
+	REQUIRE(Read(other.Bytes(), info));
+	CHECK(info.startScript == SCRIPT);
 
 	// a version string with no end stays inside its field
 	Replay replay;
