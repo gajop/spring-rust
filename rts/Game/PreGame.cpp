@@ -810,9 +810,9 @@ bool CPreGame::HasPendingAsyncTask()
 	try {
 		TakeWorkerResult();
 	} catch (const std::exception& ex) {
-		LOG_L(L_ERROR, "[PreGame::%s] %s", __func__, ex.what());
 		if (!LeaveReplay(ex.what()))
 			throw;
+		LOG("[PreGame::%s] the replay cannot be played: %s", __func__, ex.what());
 		return true; // nothing more is to be done here: the reload comes next
 	}
 	return false;
