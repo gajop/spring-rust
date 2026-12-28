@@ -6,7 +6,6 @@
 #include <pthread.h>
 #include <unistd.h>
 #include <csignal>
-#include <fstream>
 #include <thread>
 #include <sys/syscall.h>
 
@@ -30,59 +29,12 @@
 namespace Threading {
 
 
-enum LinuxThreadState {
-	LTS_RUNNING,
-	LTS_SLEEP,
-	LTS_DISK_SLEEP,
-	LTS_STOPPED,
-	LTS_PAGING,
-	LTS_ZOMBIE,
-	LTS_UNKNOWN
-};
-
 /**
  * There is no glibc wrapper for this system call, so you have to write one:
  */
 static int gettid() {
 	return syscall(SYS_gettid);
 }
-
-/**
- * This method requires at least a 2.6 kernel in order to access the file /proc/<pid>/task/<tid>/status.
- *
- * @brief GetLinuxThreadState
- * @param handle
- * @return
- */
-static LinuxThreadState GetLinuxThreadState(int tid)
-{
-	char filename[64];
-	int pid = getpid();
-	snprintf(filename, 64, "/proc/%d/task/%d/status", pid, tid);
-	std::fstream sfile;
-	sfile.open(filename, std::fstream::in);
-	if (sfile.fail()) {
-		LOG_L(L_WARNING, "[%s] could not query %s", __func__, filename);
-		sfile.close();
-		return LTS_UNKNOWN;
-	}
-	char statestr[64];
-	char flags[64];
-	sfile.getline(statestr,64); // first line isn't needed
-	sfile.getline(statestr,64); // second line contains thread running state
-	sscanf(statestr, "State: %s", flags);
-
-	switch (flags[0]) {
-		case 'R': return LTS_RUNNING;
-		case 'S': return LTS_SLEEP;
-		case 'D': return LTS_DISK_SLEEP;
-		case 'T': return LTS_STOPPED;
-		case 'W': return LTS_PAGING;
-		case 'Z': return LTS_ZOMBIE;
-	}
-	return LTS_UNKNOWN;
-}
-
 
 static void ThreadSIGUSR1Handler(int signum, siginfo_t* info, void* pCtx)
 {
@@ -216,7 +168,7 @@ SuspendResult ThreadControls::Suspend()
 		return Threading::THREADERR_NOT_RUNNING;
 	}
 	// It may have ended since it was looked up; its handle is no longer one to signal.
-	if (GetLinuxThreadState(thread_id) == LTS_UNKNOWN)
+	if (syscall(SYS_tgkill, getpid(), thread_id, 0) != 0)
 		return Threading::THREADERR_NOT_RUNNING;
 
 	mutSuspend.lock();
