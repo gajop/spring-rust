@@ -846,6 +846,11 @@ void CGameServer::Update()
 		// <modGameTime>
 		if (demoReader == nullptr || !HasLocalClient() || (serverFrameNum - players[localClientNumber].lastFrameResponse) < GAME_SPEED)
 			modGameTime += (tdif * internalSpeed);
+
+		// A recording holds the time its players took to load. Until its first frame, a silence in it
+		// is cut to its last second. What was said or counted down before the start still plays.
+		if (demoReader != nullptr && serverFrameNum < myGameSetup->startFrame)
+			modGameTime = std::max(modGameTime, demoReader->GetNextDemoReadTime() - 1.0f);
 	}
 
 	if (lastPlayerInfo < (spring_gettime() - playerInfoTime)) {
