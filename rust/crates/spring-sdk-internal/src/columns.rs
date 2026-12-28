@@ -88,6 +88,24 @@ mod raw {
         ) -> i64;
         #[link_name = "cus-operations"]
         pub safe fn cus_operations(records: i32, count: i32, statuses: i32) -> i64;
+        #[link_name = "read-projectiles"]
+        pub safe fn read_projectiles(
+            fields: i32,
+            ids: i32,
+            count: i32,
+            out: i32,
+            out_bytes: i32,
+            found: i32,
+        ) -> i64;
+        #[link_name = "read-features"]
+        pub safe fn read_features(
+            fields: i32,
+            ids: i32,
+            count: i32,
+            out: i32,
+            out_bytes: i32,
+            found: i32,
+        ) -> i64;
     }
 }
 
@@ -380,4 +398,60 @@ pub fn cus_operations(records: &[CusOperation], statuses: Option<&mut [i32]>) ->
     };
     let (records, _) = wasm_slice_parts(records)?;
     unpack(raw::cus_operations(records, count as i32, statuses))
+}
+
+/// Read every property in `fields` (bit n for projectile property n) of every projectile in
+/// `ids` in one engine pass: `planes` holds each property's planes in increasing property order;
+/// `found` (optional) a bit set per entry for every property read. Returns how many entries had any.
+pub fn read_projectiles(
+    fields: u32,
+    ids: &[i32],
+    planes: &mut [u32],
+    found: Option<&mut [u32]>,
+) -> Result<usize> {
+    let count = ids.len();
+    let found = match found {
+        None => 0,
+        Some(found) if found.len() == count => wasm_mut_slice_parts(found)?.0,
+        Some(_) => return Err(ApiError::new(ErrorCode::InvalidArgument as i32)),
+    };
+    let (ids, _) = wasm_slice_parts(ids)?;
+    let bytes = planes.len() * 4;
+    let (out, _) = wasm_mut_slice_parts(planes)?;
+    unpack(raw::read_projectiles(
+        fields as i32,
+        ids,
+        count as i32,
+        out,
+        bytes as i32,
+        found,
+    ))
+}
+
+/// Read every property in `fields` (bit n for feature property n) of every feature in `ids`
+/// in one engine pass: `planes` holds each property's planes in increasing property order;
+/// `found` (optional) a bit set per entry for every property read. Returns how many entries had any.
+pub fn read_features(
+    fields: u32,
+    ids: &[i32],
+    planes: &mut [u32],
+    found: Option<&mut [u32]>,
+) -> Result<usize> {
+    let count = ids.len();
+    let found = match found {
+        None => 0,
+        Some(found) if found.len() == count => wasm_mut_slice_parts(found)?.0,
+        Some(_) => return Err(ApiError::new(ErrorCode::InvalidArgument as i32)),
+    };
+    let (ids, _) = wasm_slice_parts(ids)?;
+    let bytes = planes.len() * 4;
+    let (out, _) = wasm_mut_slice_parts(planes)?;
+    unpack(raw::read_features(
+        fields as i32,
+        ids,
+        count as i32,
+        out,
+        bytes as i32,
+        found,
+    ))
 }

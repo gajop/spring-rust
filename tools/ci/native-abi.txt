@@ -1,8 +1,8 @@
 # Native API table layouts, in slot order (tools/ci/native_abi_order.py --update).
-version: 1.40.0 a77d403390c6fb37
+version: 1.41.0 c5ab9b657a71b85e
 COBScriptApi: CallCOBScript GetCOBScriptID
 CameraApi: GetCameraNames GetCameraState GetCameraPosition GetCameraDirection GetCameraFOV WorldToScreenCoords TraceScreenRay GetPixelDir SetCameraState SetCameraTarget
-ColumnsApi: GetUnits SetUnits ReadUnits FlyUnits GetUnitsRulesParam SetUnitsRulesParam NearestEnemies UnitsChanged CusOperations
+ColumnsApi: GetUnits SetUnits ReadUnits FlyUnits GetUnitsRulesParam SetUnitsRulesParam NearestEnemies UnitsChanged CusOperations ReadProjectiles ReadFeatures
 ConfigApi: GetConfigInt GetConfigFloat GetConfigString GetConfigParams SetConfigInt SetConfigFloat SetConfigString GetLogSections SetLogSectionFilterLevel
 CusApi: Attach Operation AnimationActive
 DebugInputApi: EmulateKey EmulateMouseButton EmulateMouseMove EmulateMouseWheel EmulateTextInput EmulateTextEditing ClearEmulatedInput

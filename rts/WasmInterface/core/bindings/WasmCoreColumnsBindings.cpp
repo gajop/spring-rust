@@ -514,6 +514,94 @@ wasm_trap_t* SetUnitsRulesParam(void* environment, wasmtime_caller_t* caller,
 	return nullptr;
 }
 
+// read-projectiles(fields, ids, count, out, out-bytes, found) -> i64
+wasm_trap_t* ReadProjectiles(void* environment, wasmtime_caller_t* caller,
+	wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
+	Entry entry(environment, caller, slots, slotCount, 6, false);
+	if (entry.trap != nullptr)
+		return entry.trap;
+	HostState* state = entry.state;
+
+	const auto fields = static_cast<std::uint32_t>(slots[0].i32);
+	const auto idsPointer = static_cast<std::uint32_t>(slots[1].i32);
+	const auto count = static_cast<std::uint32_t>(slots[2].i32);
+	const auto outPointer = static_cast<std::uint32_t>(slots[3].i32);
+	const auto outBytes = static_cast<std::uint32_t>(slots[4].i32);
+	const auto foundPointer = static_cast<std::uint32_t>(slots[5].i32);
+
+	columns::ProjectileReadPlan plan;
+	if (count > MAX_ENTRIES || !columns::PlanProjectiles(fields, plan)) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	const std::size_t needed = std::size_t(plan.planes) * count * 4;
+	if (outBytes < needed) {
+		Return(slots, static_cast<std::uint32_t>(needed), Status::BufferOverflow);
+		return nullptr;
+	}
+	std::span<const std::uint8_t> ids;
+	std::span<std::uint8_t> out, found;
+	if (!state->memory.View(idsPointer, std::size_t(count) * 4, ids) ||
+		!state->memory.MutableView(outPointer, needed, out) ||
+		(foundPointer != 0 && !state->memory.MutableView(foundPointer, std::size_t(count) * 4, found))) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	if (!entry.guard.Charge(std::uint64_t(count) * (plan.planes + 1)))
+		return Trap(entry.guard.Error());
+
+	Return(slots, columns::ReadProjectiles(*state->native, plan, Data(ids), count, Data(out),
+		foundPointer != 0 ? Data(found) : nullptr), Status::Ok);
+	return nullptr;
+}
+
+// read-features(fields, ids, count, out, out-bytes, found) -> i64
+wasm_trap_t* ReadFeatures(void* environment, wasmtime_caller_t* caller,
+	wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+	static const unsigned hostId = spring::frame_stage::HostId(__func__);
+	spring::frame_stage::nextHost = hostId;
+	Entry entry(environment, caller, slots, slotCount, 6, false);
+	if (entry.trap != nullptr)
+		return entry.trap;
+	HostState* state = entry.state;
+
+	const auto fields = static_cast<std::uint32_t>(slots[0].i32);
+	const auto idsPointer = static_cast<std::uint32_t>(slots[1].i32);
+	const auto count = static_cast<std::uint32_t>(slots[2].i32);
+	const auto outPointer = static_cast<std::uint32_t>(slots[3].i32);
+	const auto outBytes = static_cast<std::uint32_t>(slots[4].i32);
+	const auto foundPointer = static_cast<std::uint32_t>(slots[5].i32);
+
+	columns::FeatureReadPlan plan;
+	if (count > MAX_ENTRIES || !columns::PlanFeatures(fields, plan)) {
+		Return(slots, 0, Status::InvalidArgument);
+		return nullptr;
+	}
+	const std::size_t needed = std::size_t(plan.planes) * count * 4;
+	if (outBytes < needed) {
+		Return(slots, static_cast<std::uint32_t>(needed), Status::BufferOverflow);
+		return nullptr;
+	}
+	std::span<const std::uint8_t> ids;
+	std::span<std::uint8_t> out, found;
+	if (!state->memory.View(idsPointer, std::size_t(count) * 4, ids) ||
+		!state->memory.MutableView(outPointer, needed, out) ||
+		(foundPointer != 0 && !state->memory.MutableView(foundPointer, std::size_t(count) * 4, found))) {
+		Return(slots, 0, Status::OutOfBounds);
+		return nullptr;
+	}
+	if (!entry.guard.Charge(std::uint64_t(count) * (plan.planes + 1)))
+		return Trap(entry.guard.Error());
+
+	Return(slots, columns::ReadFeatures(*state->native, plan, Data(ids), count, Data(out),
+		foundPointer != 0 ? Data(found) : nullptr), Status::Ok);
+	return nullptr;
+}
+
 bool Define(wasmtime_linker_t* linker, const char* name, std::size_t params,
 	wasmtime_func_unchecked_callback_t callback, HostState* state, std::string& error)
 {
@@ -544,7 +632,9 @@ bool RegisterColumnsImports(wasmtime_linker_t* linker, HostState* state, std::st
 		Define(linker, "nearest-enemies", 5, NearestEnemies, state, error) &&
 		Define(linker, "set-units-rules-param", 7, SetUnitsRulesParam, state, error) &&
 		Define(linker, "units-changed", 5, UnitsChanged, state, error) &&
-		Define(linker, "cus-operations", 3, CusOperations, state, error);
+		Define(linker, "cus-operations", 3, CusOperations, state, error) &&
+		Define(linker, "read-projectiles", 6, ReadProjectiles, state, error) &&
+		Define(linker, "read-features", 6, ReadFeatures, state, error);
 }
 
 #endif
