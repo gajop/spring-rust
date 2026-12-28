@@ -1,12 +1,11 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include <cassert>
-#include <chrono>
 #include <functional>
 #include <pthread.h>
 #include <unistd.h>
 #include <csignal>
-#include <thread>
+#include <fstream>
 #include <sys/syscall.h>
 
 #include "System/Log/ILog.h"
@@ -29,12 +28,59 @@
 namespace Threading {
 
 
+enum LinuxThreadState {
+	LTS_RUNNING,
+	LTS_SLEEP,
+	LTS_DISK_SLEEP,
+	LTS_STOPPED,
+	LTS_PAGING,
+	LTS_ZOMBIE,
+	LTS_UNKNOWN
+};
+
 /**
  * There is no glibc wrapper for this system call, so you have to write one:
  */
 static int gettid() {
 	return syscall(SYS_gettid);
 }
+
+/**
+ * This method requires at least a 2.6 kernel in order to access the file /proc/<pid>/task/<tid>/status.
+ *
+ * @brief GetLinuxThreadState
+ * @param handle
+ * @return
+ */
+static LinuxThreadState GetLinuxThreadState(int tid)
+{
+	char filename[64];
+	int pid = getpid();
+	snprintf(filename, 64, "/proc/%d/task/%d/status", pid, tid);
+	std::fstream sfile;
+	sfile.open(filename, std::fstream::in);
+	if (sfile.fail()) {
+		LOG_L(L_WARNING, "[%s] could not query %s", __func__, filename);
+		sfile.close();
+		return LTS_UNKNOWN;
+	}
+	char statestr[64];
+	char flags[64];
+	sfile.getline(statestr,64); // first line isn't needed
+	sfile.getline(statestr,64); // second line contains thread running state
+	sscanf(statestr, "State: %s", flags);
+
+	switch (flags[0]) {
+		case 'R': return LTS_RUNNING;
+		case 'S': return LTS_SLEEP;
+		case 'D': return LTS_DISK_SLEEP;
+		case 'T': return LTS_STOPPED;
+		case 'W': return LTS_PAGING;
+		case 'Z': return LTS_ZOMBIE;
+	}
+	return LTS_UNKNOWN;
+}
+
 
 static void ThreadSIGUSR1Handler(int signum, siginfo_t* info, void* pCtx)
 {
@@ -173,12 +219,6 @@ SuspendResult ThreadControls::Suspend()
 
 	mutSuspend.lock();
 
-	// A thread that ends takes the mutex first (ThreadStart): one still running here stays.
-	if (!running) {
-		mutSuspend.unlock();
-		return Threading::THREADERR_NOT_RUNNING;
-	}
-
 	LOG_L(L_DEBUG, "[ThreadControls::%s] sending SIGUSR1 to 0x%lx", __func__, handle);
 
 	// Send signal to thread to trigger its handler
@@ -186,23 +226,20 @@ SuspendResult ThreadControls::Suspend()
 
 	if (err != 0) {
 		LOG_L(L_ERROR, "[ThreadControls::%s] error while trying to send signal to suspend thread: %s", __func__, strerror(err));
-		mutSuspend.unlock();
 		return Threading::THREADERR_MISC;
 	}
 
 	// Before leaving this function, we need some kind of guarantee that the stalled thread is suspended, so spinwait until it is guaranteed.
 	// FIXME: this sort of spin-waiting inside the watchdog loop could be avoided by creating another worker thread
 	//        inside SuspendedStacktrace itself to do the work of checking that the stalled thread has been suspended and performing the trace there.
-	// Its handler clears the running flag once its context is saved; before that there is nothing to unwind.
+	LinuxThreadState tstate;
 	constexpr int max_attempts = 40; // 40 attempts * 0.025s = 1 sec max.
 	for (int a = 0; a < max_attempts; a++) {
-		if (!running)
-			return Threading::THREADERR_NONE;
-		std::this_thread::sleep_for(std::chrono::milliseconds(25));
+		if ((tstate = GetLinuxThreadState(thread_id)) == LTS_SLEEP)
+			break;
 	}
 
-	mutSuspend.unlock();
-	return Threading::THREADERR_MISC;
+	return Threading::THREADERR_NONE;
 }
 
 SuspendResult ThreadControls::Resume()
