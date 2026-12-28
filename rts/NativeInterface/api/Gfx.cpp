@@ -22,6 +22,10 @@
 #include <unordered_map>
 #include <vector>
 
+#ifdef __linux__
+#include <sys/mman.h>
+#endif
+
 #include "Game/Camera.h"
 #include "Game/SyncedGameCommands.h"
 #include "Game/UnsyncedGameCommands.h"
@@ -190,13 +194,40 @@ struct NativeVBOAttribute {
 	GLsizei strideSizeInBytes = 4 * sizeof(float);
 };
 
-// What a module wrote to a buffer, zero where it wrote nothing. The allocator hands out large blocks
-// already zeroed, and their pages cost nothing until written; filling them here instead stopped the
-// drawing for 80-200 ms when a module made its 36 MiB of buffers mid-match (#116).
+struct FreeBytes {
+	size_t mapped = 0; // 0: the allocator's
+	void operator()(uint8_t* p) const
+	{
+#ifdef __linux__
+		if (mapped != 0) {
+			munmap(p, mapped);
+			return;
+		}
+#endif
+		recoil::free(p);
+	}
+};
+
+// What a module wrote to a buffer, zero where it wrote nothing. The pages of a large one cost nothing
+// until written: filling them here instead stopped the drawing for 80-200 ms when a module made its
+// 36 MiB of buffers mid-match (#116). They come from the system, not the allocator, which has to
+// clear memory it hands out again: 10 ms for 16 MiB.
 class ZeroedBytes {
 public:
 	ZeroedBytes() = default;
-	explicit ZeroedBytes(size_t size) : bytes(static_cast<uint8_t*>(recoil::calloc(size, 1))), count(bytes ? size : 0) {}
+	explicit ZeroedBytes(size_t size)
+	{
+#ifdef __linux__
+		if (size >= MAPPED_FROM) {
+			void* pages = mmap(nullptr, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+			if (pages != MAP_FAILED)
+				bytes = {static_cast<uint8_t*>(pages), FreeBytes{size}};
+		}
+#endif
+		if (!bytes)
+			bytes = {static_cast<uint8_t*>(recoil::calloc(size, 1)), FreeBytes{}};
+		count = bytes ? size : 0;
+	}
 
 	uint8_t* data() { return bytes.get(); }
 	const uint8_t* data() const { return bytes.get(); }
@@ -204,8 +235,8 @@ public:
 	bool empty() const { return count == 0; }
 	void clear() { bytes.reset(); count = 0; }
 private:
-	struct Free { void operator()(uint8_t* p) const { recoil::free(p); } };
-	std::unique_ptr<uint8_t, Free> bytes;
+	static constexpr size_t MAPPED_FROM = 1 << 20;
+	std::unique_ptr<uint8_t, FreeBytes> bytes;
 	size_t count = 0;
 };
 
