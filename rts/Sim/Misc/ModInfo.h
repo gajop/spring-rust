@@ -191,6 +191,9 @@ public:
 	int airMipLevel;
 	/// miplevel to use for radar, sonar, seismic, jammer, ...
 	int radarMipLevel;
+	/// How high over the ground the los and airlos info textures show what solid cover hides
+	/// (FeatureDef occludesLos). 0: they show how far sensors reach, as if nothing hid anything.
+	float losCoverHeight;
 
 	/// when underwater, units are not in LOS unless also in sonar
 	bool requireSonarUnderWater;

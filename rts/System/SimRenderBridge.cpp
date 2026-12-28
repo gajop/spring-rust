@@ -462,6 +462,10 @@ void CaptureLosType(const ILosType& src, LosMapSnap& dst)
 		const auto& m = src.losMaps[i].GetLosMap();
 		dst.allyMaps[i].assign(m.begin(), m.end());
 	}
+	dst.hidden.resize(n);
+	dst.hiddenStep = src.HiddenStep();
+	for (std::size_t i = 0; i < n; ++i)
+		src.Hidden(i, dst.hidden[i]);
 }
 
 template <typename Object, typename Snap>

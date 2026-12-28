@@ -421,6 +421,8 @@ struct LosMapSnap {
 	int sizeY = 0;
 	float invGridSize = 0.0f;
 	std::vector<std::vector<std::uint16_t>> allyMaps;
+	std::vector<std::vector<std::uint8_t>> hidden; // ILosType::Hidden, by ally team
+	int hiddenStep = 0;
 
 	bool InSight(const float3& p, int allyTeam) const;
 };

@@ -121,6 +121,7 @@ void CModInfo::ResetState()
 	{
 		losMipLevel = 1;
 		airMipLevel = 1;
+		losCoverHeight = 0.0f;
 		radarMipLevel = 2;
 
 		requireSonarUnderWater = true;
@@ -413,6 +414,7 @@ void CModInfo::Init(const std::string& modFileName)
 		losMipLevel = los.GetInt("losMipLevel", losMipLevel);
 		airMipLevel = los.GetInt("airMipLevel", airMipLevel);
 		radarMipLevel = los.GetInt("radarMipLevel", radarMipLevel);
+		losCoverHeight = los.GetFloat("coverHeight", losCoverHeight);
 
 	}
 	{

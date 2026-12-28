@@ -134,8 +134,7 @@ void CAirLosTexture::Update()
 		return;
 	}
 
-	const auto* myAirLos = snapshot != nullptr ? snapshot->airLosMap.allyMaps[gu->myAllyTeam].data()
-		: losHandler->airLos.losMaps[gu->myAllyTeam].GetLosMap().data();
+	const auto* myAirLos = SightCounts(losHandler->airLos, snapshot != nullptr ? &snapshot->airLosMap : nullptr);
 	// Keep the sensor counts on unit 0 until the fullscreen shader has read them.
 	// Restoring the previous binding after uploading would sample an unrelated texture.
 	auto binding = uploadTex.ScopedBind();

@@ -73,6 +73,10 @@ public:
 		const uint32_t in = cell % (SIDE * SIDE);
 		return {int(tile % across * SIDE + in % SIDE), int(tile / across * SIDE + in / SIDE)};
 	}
+	/// How many cells such a map has.
+	static size_t Cells(uint32_t sizeX, uint32_t sizeZ) {
+		return size_t((sizeX + SIDE - 1) / SIDE) * ((sizeZ + SIDE - 1) / SIDE) * SIDE * SIDE;
+	}
 	void Count(const std::vector<SightShadow>& shadows, int amount);
 	int Hiding(uint32_t cell, int layer) const;
 	/// Blocks of squares that hold a shadow.

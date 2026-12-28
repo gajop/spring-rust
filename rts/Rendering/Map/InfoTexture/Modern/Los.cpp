@@ -136,8 +136,7 @@ void CLosTexture::Update()
 	static std::vector<uint8_t> infoTexMem;
 	infoTexMem.resize(texSize.x * texSize.y);
 
-	const auto* myLos = snapshot != nullptr ? snapshot->losMap.allyMaps[gu->myAllyTeam].data()
-		: losHandler->los.losMaps[gu->myAllyTeam].GetLosMap().data();
+	const auto* myLos = SightCounts(losHandler->los, snapshot != nullptr ? &snapshot->losMap : nullptr);
 
 	auto binding = uploadTex.ScopedBind();
 	uploadTex.UploadImage(myLos);

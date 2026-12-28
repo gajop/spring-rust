@@ -151,6 +151,10 @@ public:
 	bool InstanceCovers(const SLosInstance& instance, const float3& pos) const;
 	/// For the audit: whether the counts are what they would be if all were counted afresh.
 	bool CountsHold() const;
+	/// For drawing: the squares of an ally-team's map, `HiddenStep` times doubled, on which solid cover
+	/// hides all that is as high as ModInfo's losCoverHeight. Empty if none is hidden or that is unset.
+	void Hidden(int allyTeam, std::vector<uint8_t>& squares) const;
+	int HiddenStep() const { return shadeStep; }
 
 	/// Whether an instance covers `point` and no solid cover hides it from there. Answers for the
 	/// middle of the point's square and layer, so within one square of the truth; right beside a
@@ -226,6 +230,7 @@ private:
 	float3 MiddleOf(const SLosInstance& li) const { return {(li.basePos.x + 0.5f) * mipDiv, li.eyeHeight, (li.basePos.y + 0.5f) * mipDiv}; }
 	float GetEyeHeight(const CUnit* unit) const;
 	void CountShade(const SLosShade::Key& key, const SLosShade& shade, int amount);
+	void CutShown();
 	void ExpireDelayed();
 	void RaiseDelayed();
 	SLosInstance* AcquireInstance(int radius, int allyteam, int2 basePos, float baseHeight, float eyeHeight, int hash);
@@ -269,6 +274,14 @@ private:
 	// The same for the rims alone, of which only the instances can tell who covers what.
 	std::vector<SightShadowMap> rimShadowMaps;
 	std::vector<std::vector<uint16_t>> shadeRim;
+	// The two shadow maps in the one layer that is drawn, by cell. Empty if none is.
+	struct Shown {
+		std::vector<uint16_t> hiding, rimHiding;
+		bool operator==(const Shown& o) const = default;
+		void Count(const SLosShade& shade, const std::vector<uint8_t>& layers, int amount);
+	};
+	std::vector<Shown> shown;
+	std::vector<uint8_t> shownLayers;
 	// Close together in memory: who looks from where, by ally-team, while shades have rims.
 	struct Viewer { int2 square; int radius; const SLosInstance* instance; };
 	std::vector<std::vector<Viewer>> viewers;

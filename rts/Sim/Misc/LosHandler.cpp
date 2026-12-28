@@ -173,6 +173,8 @@ void ILosType::Kill()
 	shadeRim.clear();
 	shadowMaps.clear();
 	rimShadowMaps.clear();
+	shown.clear();
+	shownLayers.clear();
 	shadeStep = 0;
 	layers = {};
 	solidVersion = 0;
@@ -314,6 +316,7 @@ bool ILosType::CountsHold() const
 	}
 	std::vector<std::vector<uint16_t>> cover(shadeCover.size(), std::vector<uint16_t>(size_t(shadeSize.x) * shadeSize.y, 0));
 	auto rim = cover;
+	std::vector<Shown> drawn(shown.size(), Shown{std::vector<uint16_t>(shownLayers.size(), 0), std::vector<uint16_t>(shownLayers.size(), 0)});
 	const auto count = [](std::vector<uint16_t>& counts, const std::vector<SLosShade::Run>& runs) {
 		for (const auto& run: runs) {
 			for (unsigned i = 0; i < run.length; ++i)
@@ -328,8 +331,10 @@ bool ILosType::CountsHold() const
 		rimMaps[key.allyteam].Count(shade.rimShadows, 1);
 		count(cover[key.allyteam], shade.covered);
 		count(rim[key.allyteam], shade.rim);
+		if (!drawn.empty())
+			drawn[key.allyteam].Count(shade, shownLayers, 1);
 	}
-	return maps == shadowMaps && rimMaps == rimShadowMaps && cover == shadeCover && rim == shadeRim;
+	return maps == shadowMaps && rimMaps == rimShadowMaps && cover == shadeCover && rim == shadeRim && drawn == shown;
 }
 
 
@@ -337,6 +342,8 @@ void ILosType::CountShade(const SLosShade::Key& key, const SLosShade& shade, int
 {
 	shadowMaps[key.allyteam].Count(shade.shadows, amount);
 	rimShadowMaps[key.allyteam].Count(shade.rimShadows, amount);
+	if (!shown.empty())
+		shown[key.allyteam].Count(shade, shownLayers, amount);
 	const auto count = [amount](std::vector<uint16_t>& counts, const std::vector<SLosShade::Run>& runs) {
 		for (const auto& run: runs) {
 			for (unsigned i = 0; i < run.length; ++i)
@@ -345,6 +352,58 @@ void ILosType::CountShade(const SLosShade::Key& key, const SLosShade& shade, int
 	};
 	count(shadeCover[key.allyteam], shade.covered);
 	count(shadeRim[key.allyteam], shade.rim);
+}
+
+void ILosType::Shown::Count(const SLosShade& shade, const std::vector<uint8_t>& layers, int amount)
+{
+	const auto count = [&](std::vector<uint16_t>& counts, const std::vector<SightShadow>& shadows) {
+		for (const SightShadow& shadow: shadows) {
+			if (const int layer = layers[shadow.cell]; layer >= shadow.first && layer < shadow.past)
+				counts[shadow.cell] += amount;
+		}
+	};
+	count(hiding, shade.shadows);
+	count(rimHiding, shade.rimShadows);
+}
+
+// The layer that is drawn over each square, by the ground as it is now.
+void ILosType::CutShown()
+{
+	shown.clear();
+	shownLayers.clear();
+	if (modInfo.losCoverHeight <= 0.0f)
+		return;
+	const size_t cells = SightShadowMap::Cells(shadeSize.x, shadeSize.y);
+	const float square = float(mipDiv << shadeStep);
+	shownLayers.assign(cells, 0);
+	for (int z = 0; z < shadeSize.y; ++z) {
+		for (int x = 0; x < shadeSize.x; ++x) {
+			const float ground = CGround::GetApproximateHeight((x + 0.5f) * square, (z + 0.5f) * square, true);
+			shownLayers[SightShadowMap::Cell(x, z, shadeSize.x)] = layers.Of(ground + modInfo.losCoverHeight);
+		}
+	}
+	shown.resize(losMaps.size());
+	for (Shown& map: shown) {
+		map.hiding.assign(cells, 0);
+		map.rimHiding.assign(cells, 0);
+	}
+}
+
+void ILosType::Hidden(int allyTeam, std::vector<uint8_t>& squares) const
+{
+	squares.clear();
+	if (shown.empty())
+		return;
+	const auto& cover = shadeCover[allyTeam];
+	const auto& rim = shadeRim[allyTeam];
+	const Shown& map = shown[allyTeam];
+	squares.resize(cover.size());
+	for (int z = 0, index = 0; z < shadeSize.y; ++z) {
+		for (int x = 0; x < shadeSize.x; ++x, ++index) {
+			const uint32_t cell = SightShadowMap::Cell(x, z, shadeSize.x);
+			squares[index] = cover[index] != 0 && map.hiding[cell] >= cover[index] - rim[index] && map.rimHiding[cell] >= rim[index];
+		}
+	}
 }
 
 
@@ -667,6 +726,7 @@ void ILosType::UpdateSolids()
 		shadeRim.clear();
 		shadowMaps.clear();
 		rimShadowMaps.clear();
+		shown.clear();
 		return;
 	}
 	float narrowest = INFINITY;
@@ -726,6 +786,7 @@ void ILosType::UpdateSolids()
 		for (SightShadowMap& map: *maps)
 			map.Init(shadeSize.x, shadeSize.y);
 	}
+	CutShown();
 	for (SLosInstance& li: instances) {
 		li.shade = nullptr;
 		if (li.counted)
