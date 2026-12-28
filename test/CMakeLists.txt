@@ -593,14 +593,19 @@ endif()
 			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/LoadSave/testReplayInfo.cpp"
 			"${ENGINE_SOURCE_DIR}/System/LoadSave/ReplayInfo.cpp"
 			"${ENGINE_SOURCE_DIR}/Game/GameData.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/GameVersion.cpp"
 			"${ENGINE_SOURCE_DIR}/System/Net/PackPacket.cpp"
 			"${ENGINE_SOURCE_DIR}/System/Net/RawPacket.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Net/UnpackPacket.cpp"
 			"${ENGINE_SOURCE_DIR}/System/StringUtil.cpp"
 			"${ENGINE_SOURCE_DIR}/System/Sync/SHA512.cpp"
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Nullerrorhandler.cpp"
 			${test_Common_sources}
 		)
 
-	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-DNOT_USING_CREG -DNOT_USING_STREFLOP")
+	# StringUtil leaves its zlib calls, which GameData makes, out of the unit tests.
+	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-UUNIT_TEST -DNOT_USING_CREG -DNOT_USING_STREFLOP")
+	add_dependencies(test_${test_name} generateVersionFiles)
 
 	if    (NOT NO_CREG)
 ################################################################################
