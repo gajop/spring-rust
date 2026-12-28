@@ -38,13 +38,6 @@ namespace Threading {
 	};
 
 
-	// used to indicate the result of a suspend or resume operation
-	enum SuspendResult {
-		THREADERR_NONE,
-		THREADERR_NOT_RUNNING,
-		THREADERR_MISC
-	};
-
 	// generic types & functions to handle OS native threads
 #ifdef _WIN32
 	typedef DWORD     NativeThreadId;
@@ -75,11 +68,10 @@ namespace Threading {
 
 
 	/**
-	 * Creates a new spring::thread whose entry function is wrapped by some boilerplate code that allows for suspend/resume.
-	 * These suspend/resume controls are exposed via the ThreadControls object that is provided by the caller and initialized by the thread.
+	 * Creates a new spring::thread whose entry function is wrapped by some boilerplate code that sets up its ThreadControls.
 	 * The thread is guaranteed to be in a running and initialized state when this function returns.
 	 *
-	 * The threadCtls object is an optional return parameter that gives access to the Suspend/Resume controls under Linux.
+	 * The threadCtls object is an optional return parameter that gives access to the ThreadControls under Linux.
 	 *
 	 */
 	spring::thread CreateNewThread(std::function<void()> taskFunc, std::shared_ptr<Threading::ThreadControls>* threadCtls = nullptr);
@@ -94,22 +86,30 @@ namespace Threading {
 #endif
 
 	/**
-	 * @brief Provides suspend/resume functionality for worker threads.
+	 * @brief How other threads get at a thread's stack (not on Windows).
 	 */
 	class ThreadControls {
 	public:
 		ThreadControls();
 
-		/* These are implemented in System/Platform/<platform>/ThreadSupport.cpp */
-		SuspendResult Suspend();
-		SuspendResult Resume();
+	#ifndef _WIN32
+		enum class Capture { Done, ThreadEnded, NoAnswer };
+		// Writes the calling thread's return addresses, returns their number. It runs in a signal
+		// handler: no allocation, no lock, no log.
+		using StackWalker = int (*)(void** frames, int maxFrames);
+
+		/**
+		 * Has the thread walk its own stack, in a signal handler, and copies the result. The thread
+		 * may end at any time. See System/Platform/Linux/ThreadSupport.cpp
+		 */
+		Capture CaptureStack(StackWalker walker, void** frames, int maxFrames, int& numFrames) const;
+	#endif
 
 		NativeThreadHandle      handle;
-		std::atomic<bool>       running;
 	#ifndef _WIN32
-		spring::mutex            mutSuspend;
+		// for CreateNewThread, to wait until the thread is set up
+		spring::mutex            mutInitialized;
 		spring::condition_variable condInitialized;
-		ucontext_t              ucontext;
 		pid_t                   thread_id;
 	#endif
 	};

@@ -1,15 +1,21 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include <algorithm>
+#include <array>
+#include <atomic>
 #include <cassert>
+#include <cerrno>
+#include <chrono>
+#include <cstring>
 #include <functional>
 #include <pthread.h>
 #include <unistd.h>
 #include <csignal>
-#include <fstream>
 #include <sys/syscall.h>
 
 #include "System/Log/ILog.h"
 #include "System/Platform/Threading.h"
+#include "System/Threading/SpringThreading.h"
 
 
 #define LOG_SECTION_CRASHHANDLER "CrashHandler"
@@ -28,86 +34,63 @@
 namespace Threading {
 
 
-enum LinuxThreadState {
-	LTS_RUNNING,
-	LTS_SLEEP,
-	LTS_DISK_SLEEP,
-	LTS_STOPPED,
-	LTS_PAGING,
-	LTS_ZOMBIE,
-	LTS_UNKNOWN
-};
-
-/**
- * There is no glibc wrapper for this system call, so you have to write one:
- */
-static int gettid() {
-	return syscall(SYS_gettid);
-}
-
-/**
- * This method requires at least a 2.6 kernel in order to access the file /proc/<pid>/task/<tid>/status.
- *
- * @brief GetLinuxThreadState
- * @param handle
- * @return
- */
-static LinuxThreadState GetLinuxThreadState(int tid)
+static pid_t gettid()
 {
-	char filename[64];
-	int pid = getpid();
-	snprintf(filename, 64, "/proc/%d/task/%d/status", pid, tid);
-	std::fstream sfile;
-	sfile.open(filename, std::fstream::in);
-	if (sfile.fail()) {
-		LOG_L(L_WARNING, "[%s] could not query %s", __func__, filename);
-		sfile.close();
-		return LTS_UNKNOWN;
-	}
-	char statestr[64];
-	char flags[64];
-	sfile.getline(statestr,64); // first line isn't needed
-	sfile.getline(statestr,64); // second line contains thread running state
-	sscanf(statestr, "State: %s", flags);
-
-	switch (flags[0]) {
-		case 'R': return LTS_RUNNING;
-		case 'S': return LTS_SLEEP;
-		case 'D': return LTS_DISK_SLEEP;
-		case 'T': return LTS_STOPPED;
-		case 'W': return LTS_PAGING;
-		case 'Z': return LTS_ZOMBIE;
-	}
-	return LTS_UNKNOWN;
+#ifdef __APPLE__
+	// its SYS_gettid is another call
+	uint64_t id = 0;
+	pthread_threadid_np(nullptr, &id);
+	return static_cast<pid_t>(id);
+#else
+	// older glibc has no wrapper
+	return syscall(SYS_gettid);
+#endif
 }
+
+/**
+ * Signals a thread; signal 0 only asks whether it is still there.
+ * @return 0 or an error, ESRCH for a thread that has ended
+ */
+static int SignalThread(const ThreadControls& ctls, int signum)
+{
+#ifdef __linux__
+	// by the kernel's id: the C library gives the pthread_t of a thread that ended to the next one
+	return (syscall(SYS_tgkill, getpid(), ctls.thread_id, signum) == 0) ? 0 : errno;
+#else
+	return pthread_kill(ctls.handle, signum);
+#endif
+}
+
+
+// The one capture under way. Static, since a thread may answer after its caller has given up.
+static struct StackCapture {
+	static constexpr pid_t NONE = 0;
+	static constexpr pid_t ANSWERING = -1;
+	static constexpr pid_t ANSWERED = -2;
+
+	// or the id of the thread asked for its stack
+	std::atomic<pid_t> state = {NONE};
+
+	ThreadControls::StackWalker walker = nullptr;
+	std::array<void*, 128> frames;
+	int numFrames = 0;
+} capture;
+
+static spring::mutex captureMutex;
 
 
 static void ThreadSIGUSR1Handler(int signum, siginfo_t* info, void* pCtx)
 {
-	LOG_L(L_DEBUG, "[%s][1]", __func__);
+	const int interruptedErrno = errno;
+	pid_t asked = gettid();
 
-	// Fill in ucontext_t structure before locking, this allows stack walking...
-	const int err = getcontext(&(localThreadControls->ucontext));
-
-	if (err != 0) {
-		LOG_L(L_ERROR, "[%s] couldn't get thread context within suspend signal handler: %s", __func__, strerror(err));
-		return;
+	// a signal can also come late, after the request was withdrawn
+	if (capture.state.compare_exchange_strong(asked, capture.ANSWERING)) {
+		capture.numFrames = capture.walker(capture.frames.data(), capture.frames.size());
+		capture.state = capture.ANSWERED;
 	}
 
-	// Change the "running" flag to false. Note that we don't own a lock on the suspend mutex, but in order to get here,
-	//   it had to have been locked by some other thread.
-	localThreadControls->running.store(false);
-
-	LOG_L(L_DEBUG, "[%s][2]", __func__);
-
-	// Wait on the mutex. This should block the thread.
-	{
-		localThreadControls->mutSuspend.lock();
-		localThreadControls->running.store(true);
-		localThreadControls->mutSuspend.unlock();
-	}
-
-	LOG_L(L_DEBUG, "[%s][3]", __func__);
+	errno = interruptedErrno;
 }
 
 
@@ -159,14 +142,13 @@ void SetupCurrentThreadControls(std::shared_ptr<ThreadControls>& threadCtls)
 
 		threadCtls->handle = GetCurrentThread();
 		threadCtls->thread_id = gettid();
-		threadCtls->running.store(true);
 	}
 	#endif
 }
 
 
 /**
- * @brief ThreadStart Entry point for wrapped pthread. Allows us to register signal handlers specific to that thread, enabling suspend/resume functionality.
+ * @brief ThreadStart Entry point for wrapped pthread. Allows us to register signal handlers specific to that thread, for CaptureStack.
  * @param ptr Points to a platform-specific ThreadControls object.
  */
 void ThreadStart(
@@ -181,8 +163,8 @@ void ThreadStart(
 		*threadCtls = localThreadControls;
 
 	{
-		// Lock the thread object so that users can't suspend/resume yet.
-		tempCtls->mutSuspend.lock();
+		// Taken once the parent waits.
+		tempCtls->mutInitialized.lock();
 
 		LOG_L(L_DEBUG, "[%s] new thread handle %.4lx", __func__, localThreadControls->handle);
 
@@ -191,62 +173,50 @@ void ThreadStart(
 		// thread.
 		tempCtls->condInitialized.notify_all();
 
-		// Ok, the thread should be ready to run its task now, so unlock the suspend mutex!
-		tempCtls->mutSuspend.unlock();
+		tempCtls->mutInitialized.unlock();
 	}
 
 	// Run the task function...
 	taskFunc();
-
-	// Finish up: change the thread's running state to false.
-	localThreadControls->mutSuspend.lock();
-	localThreadControls->running = false;
-	localThreadControls->mutSuspend.unlock();
 }
 
 
 
-SuspendResult ThreadControls::Suspend()
+ThreadControls::Capture ThreadControls::CaptureStack(StackWalker walker, void** frames, int maxFrames, int& numFrames) const
 {
-	// Return an error if the running flag is false.
-	if (!running) {
-		LOG_L(L_ERROR, "[ThreadControls::%s] cannot suspend if a thread's running flag is set to false, refusing to use pthread_kill", __func__);
-		return Threading::THREADERR_NOT_RUNNING;
-	}
-	// It may have ended since it was looked up; its handle is no longer one to signal.
-	if (syscall(SYS_tgkill, getpid(), thread_id, 0) != 0)
-		return Threading::THREADERR_NOT_RUNNING;
+	constexpr auto pollInterval = std::chrono::milliseconds(1);
+	// a thread that waits for the disk or for a processor of a busy machine takes the signal late
+	constexpr auto maxWait = std::chrono::seconds(5);
 
-	mutSuspend.lock();
+	std::lock_guard<spring::mutex> lock(captureMutex);
 
-	LOG_L(L_DEBUG, "[ThreadControls::%s] sending SIGUSR1 to 0x%lx", __func__, handle);
+	// an earlier thread still is where its caller gave up on it
+	if (capture.state == capture.ANSWERING)
+		return Capture::NoAnswer;
 
-	// Send signal to thread to trigger its handler
-	const int err = pthread_kill(handle, SIGUSR1);
+	capture.walker = walker;
+	capture.state = thread_id;
 
-	if (err != 0) {
-		LOG_L(L_ERROR, "[ThreadControls::%s] error while trying to send signal to suspend thread: %s", __func__, strerror(err));
-		return Threading::THREADERR_MISC;
-	}
+	int err = SignalThread(*this, SIGUSR1);
 
-	// Before leaving this function, we need some kind of guarantee that the stalled thread is suspended, so spinwait until it is guaranteed.
-	// FIXME: this sort of spin-waiting inside the watchdog loop could be avoided by creating another worker thread
-	//        inside SuspendedStacktrace itself to do the work of checking that the stalled thread has been suspended and performing the trace there.
-	LinuxThreadState tstate;
-	constexpr int max_attempts = 40; // 40 attempts * 0.025s = 1 sec max.
-	for (int a = 0; a < max_attempts; a++) {
-		if ((tstate = GetLinuxThreadState(thread_id)) == LTS_SLEEP)
+	for (const auto start = std::chrono::steady_clock::now(); err == 0 && capture.state != capture.ANSWERED; err = SignalThread(*this, 0)) {
+		if (std::chrono::steady_clock::now() - start > maxWait)
 			break;
+
+		spring::this_thread::sleep_for(pollInterval);
 	}
 
-	return Threading::THREADERR_NONE;
-}
+	if (capture.state != capture.ANSWERED) {
+		// fails when the thread is at it by now, and then sets the state itself
+		pid_t asked = thread_id;
+		capture.state.compare_exchange_strong(asked, capture.NONE);
 
-SuspendResult ThreadControls::Resume()
-{
-	mutSuspend.unlock();
+		return (err == ESRCH) ? Capture::ThreadEnded : Capture::NoAnswer;
+	}
 
-	return Threading::THREADERR_NONE;
+	numFrames = std::min(capture.numFrames, maxFrames);
+	std::copy_n(capture.frames.begin(), numFrames, frames);
+	return Capture::Done;
 }
 
 }
