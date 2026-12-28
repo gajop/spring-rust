@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1255,
+  "callout_count": 1256,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -8700,6 +8700,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "GetReplayWinners",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "dynamic-output-caller-owned",
       "function": "GetReplays",
       "module": "vfs",
@@ -9338,5 +9344,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "gaia-unsynced",
-  "surface_count": 1407
+  "surface_count": 1408
 }

@@ -566,18 +566,26 @@ static std::string LocalTimeText(int64_t seconds) {
 	return std::string(text, ok ? std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local) : 0);
 }
 
+/// The file on disk of a path GetReplays gives, and nothing for any other.
+static std::string ReplayFile(const char* given) {
+	const std::string path = (given != nullptr) ? given : "";
+	const std::string name = path.starts_with(REPLAY_DIR) ? path.substr(strlen(REPLAY_DIR)) : "";
+	if (name.empty() || name.find_first_of("/\\:") != std::string::npos || !IsDemoExtension(FileSystem::GetExtensionLowerCase(name)))
+		return "";
+	return dataDirsAccess.LocateFile(path);
+}
+
 static void NativeGetReplayInfo(const GetReplayInfoQuery* query, GetReplayInfoResult* result) {
 	static thread_local ReplayInfo info;
 	static thread_local std::string localTime;
 	*result = {};
 
-	const std::string path = (query->path != nullptr) ? query->path : "";
-	const std::string name = path.starts_with(REPLAY_DIR) ? path.substr(strlen(REPLAY_DIR)) : "";
-	if (name.empty() || name.find_first_of("/\\:") != std::string::npos || !IsDemoExtension(FileSystem::GetExtensionLowerCase(name))) {
+	const std::string file = ReplayFile(query->path);
+	if (file.empty()) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
-	if (!ReadReplayInfo(dataDirsAccess.LocateFile(path), info)) {
+	if (!ReadReplayInfo(file, info)) {
 		result->error = &READ_ERROR;
 		return;
 	}
@@ -592,6 +600,23 @@ static void NativeGetReplayInfo(const GetReplayInfoQuery* query, GetReplayInfoRe
 	result->gameSeconds = info.gameSeconds;
 	result->sameEngine = (info.engineVersion == SpringVersion::GetSync());
 	result->hasMatch = info.hasMatch;
+}
+
+static void NativeGetReplayWinners(const GetReplayWinnersQuery* query, GetReplayWinnersResult* result) {
+	static thread_local std::vector<int32_t> allyTeams;
+	*result = {};
+
+	const std::string file = ReplayFile(query->path);
+	if (file.empty()) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	if (!ReadReplayWinners(file, allyTeams)) {
+		result->error = &READ_ERROR;
+		return;
+	}
+	result->allyTeams = allyTeams.data();
+	result->count = static_cast<uint32_t>(allyTeams.size());
 }
 
 static void NativeScanAllDirs(const ScanAllDirsQuery* query, ScanAllDirsResult* result) {
@@ -1626,4 +1651,5 @@ const VFSApi VFS_API = {
 	.GameDataWriteDone = NativeGameDataWriteDone,
 	.GetReplays = NativeGetReplays,
 	.GetReplayInfo = NativeGetReplayInfo,
+	.GetReplayWinners = NativeGetReplayWinners,
 };

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 /// What a replay's file says of the match in it, read without starting it.
 struct ReplayInfo {
@@ -24,3 +25,8 @@ struct ReplayInfo {
 /// Reads only the start of the file at `path` (a place on disk). False for what is no replay in the
 /// format this engine writes, or is damaged that far.
 bool ReadReplayInfo(const std::string& path, ReplayInfo& info);
+
+/// The alliances that won the match in the replay at `path`: none when it was drawn, left before its
+/// end or the recording cut short. They are written after the match, so this unpacks the whole file.
+/// False as for ReadReplayInfo, and for a file that ends before them.
+bool ReadReplayWinners(const std::string& path, std::vector<int>& allyTeams);

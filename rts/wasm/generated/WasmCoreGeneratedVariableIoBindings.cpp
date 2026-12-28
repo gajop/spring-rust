@@ -3131,6 +3131,96 @@ wasm_trap_t* CoreVariableIo_vfs_get_replay_info(void* environment, wasmtime_call
     return nullptr;
 }
 
+wasm_trap_t* CoreVariableIo_vfs_get_replay_winners(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->vfs == nullptr ||
+        state->native->vfs->GetReplayWinners == nullptr)
+        return Trap("GetReplayWinners generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 2)
+        return Trap("GetReplayWinners generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("GetReplayWinners");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t inputDescriptor = static_cast<std::uint32_t>(slots[0].i32);
+    const std::uint32_t outputDescriptor = static_cast<std::uint32_t>(slots[1].i32);
+    std::span<const std::uint8_t> inputWire;
+    std::span<std::uint8_t> outputWire;
+    if (!state->memory.View(inputDescriptor, 8u, inputWire) ||
+        !state->memory.MutableView(outputDescriptor, 12u, outputWire)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
+        return nullptr;
+    }
+    WireReader reader(inputWire);
+    WireReader allyTeamsControl(std::span<const std::uint8_t>(outputWire.data() + 0u, 12));
+    std::uint32_t allyTeamsPointer = 0;
+    std::uint32_t allyTeamsCapacity = 0;
+    std::uint32_t allyTeamsIgnoredLength = 0;
+    if (!allyTeamsControl.U32(allyTeamsPointer) || !allyTeamsControl.U32(allyTeamsCapacity) ||
+        !allyTeamsControl.U32(allyTeamsIgnoredLength) || !allyTeamsControl.Finish(4)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    const std::uint64_t allyTeamsCapacityBytes = static_cast<std::uint64_t>(allyTeamsCapacity) * 4u;
+    if (allyTeamsCapacityBytes > std::numeric_limits<std::size_t>::max() || !state->memory.Contains(allyTeamsPointer, static_cast<std::size_t>(allyTeamsCapacityBytes))) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+
+    GetReplayWinnersQuery query{};
+    std::uint32_t pathInputPointer = 0;
+    std::uint32_t pathInputCount = 0;
+    if (!reader.U32(pathInputPointer) || !reader.U32(pathInputCount)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    std::span<const std::uint8_t> pathInputWire;
+    if (!state->memory.View(pathInputPointer, pathInputCount, pathInputWire)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+    WireReader pathInputReader(pathInputWire);
+    std::string pathInputStorage;
+    { std::uint32_t coreLength = 0; if (!pathInputReader.U32(coreLength)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; } std::span<const std::uint8_t> coreBytes; if (!pathInputReader.Bytes(coreLength, coreBytes)) { slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument); return nullptr; } pathInputStorage.assign(reinterpret_cast<const char*>(coreBytes.data()), coreBytes.size()); }
+    query.path = pathInputStorage.c_str();
+    if (!reader.Finish(4u)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    GetReplayWinnersResult result{};
+    state->native->vfs->GetReplayWinners(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    if (errorCode != 0) { slots[0].i32 = errorCode; return nullptr; }
+    bool outputTooSmall = false;
+    if (static_cast<std::uint64_t>(result.count) > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    const std::uint32_t allyTeamsRequired = static_cast<std::uint32_t>(result.count);
+    if (allyTeamsRequired != 0 && result.allyTeams == nullptr) { slots[0].i32 = static_cast<std::int32_t>(Status::OperationFailed); return nullptr; }
+    if (!WriteCoreU32(outputWire, 8u, allyTeamsRequired))
+        return Trap("generated Core output descriptor changed unexpectedly");
+    outputTooSmall = outputTooSmall || allyTeamsCapacity < allyTeamsRequired;
+    if (outputTooSmall) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    if (allyTeamsRequired != 0) {
+        const std::size_t allyTeamsBytes = static_cast<std::size_t>(allyTeamsRequired) * 4u;
+        if constexpr (std::endian::native == std::endian::little) {
+            static_assert(sizeof(std::int32_t) == 4u, "generated Core output/native element width mismatch");
+            if (!state->memory.Write(allyTeamsPointer, result.allyTeams, allyTeamsBytes)) return Trap("generated Core variable output range changed unexpectedly");
+        } else {
+            std::span<std::uint8_t> allyTeamsWire;
+            if (!state->memory.MutableView(allyTeamsPointer, allyTeamsBytes, allyTeamsWire)) return Trap("generated Core variable output range changed unexpectedly");
+            WireWriter allyTeamsWriter(allyTeamsWire);
+            for (std::uint32_t coreIndex = 0; coreIndex < allyTeamsRequired; ++coreIndex) {
+            if (!allyTeamsWriter.I32(result.allyTeams[coreIndex])) return Trap("generated Core wire overflow");
+            }
+            if (!allyTeamsWriter.Finish(4u)) return Trap("generated Core list output layout mismatch");
+        }
+    }
+    slots[0].i32 = 0;
+    return nullptr;
+}
+
 wasm_trap_t* CoreVariableIo_vfs_load_file(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -5629,6 +5719,13 @@ bool RegisterGeneratedVariableIoImports(wasmtime_linker_t* linker, HostState* st
     {
         const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
         const wasm_valkind_t results[] = {WASM_I32};
+        if (!DefineGeneratedVariableIo(linker, "spring:vfs", "get-replay-winners",
+                MakeFuncType(params, 2, results, 1), CoreVariableIo_vfs_get_replay_winners, state, error))
+            return false;
+    }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I32};
         if (!DefineGeneratedVariableIo(linker, "spring:vfs", "load-file",
                 MakeFuncType(params, 2, results, 1), CoreVariableIo_vfs_load_file, state, error))
             return false;
@@ -5791,6 +5888,6 @@ bool RegisterGeneratedVariableIoImports(wasmtime_linker_t* linker, HostState* st
     return true;
 }
 
-static_assert(58 >= 0, "generated variable-I/O Core callback count");
+static_assert(59 >= 0, "generated variable-I/O Core callback count");
 
 } // namespace recoil::wasm::core::generated

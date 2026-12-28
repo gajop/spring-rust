@@ -32422,6 +32422,29 @@
     },
     {
       "module": "vfs",
+      "function": "GetReplayWinners",
+      "import_module": "spring:vfs",
+      "import_name": "get-replay-winners",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "annotated",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "a player's local files: simulation code must not depend on what differs between machines"
+      ]
+    },
+    {
+      "module": "vfs",
       "function": "GetReplays",
       "import_module": "spring:vfs",
       "import_name": "get-replays",
@@ -33318,6 +33341,6 @@
     }
   ],
   "automatic_count": 1264,
-  "manual_count": 215,
+  "manual_count": 216,
   "unsupported_count": 17
 }

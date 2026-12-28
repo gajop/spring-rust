@@ -16110,6 +16110,14 @@ pub mod vfs {
         pub same_engine: bool,
         pub has_match: bool,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetReplayWinnersQuery {
+        pub path: String,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetReplayWinnersResult {
+        pub ally_teams: Vec<i32>,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetReplaysQuery {
         pub unused: u8,

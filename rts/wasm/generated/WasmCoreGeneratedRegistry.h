@@ -1140,6 +1140,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:vfs", "get-maps", "i32,i32->i32", 122u},
     {"spring:vfs", "get-name-from-rapid-tag", "i32,i32->i32", 122u},
     {"spring:vfs", "get-replay-info", "i32,i32->i32", 122u},
+    {"spring:vfs", "get-replay-winners", "i32,i32->i32", 122u},
     {"spring:vfs", "get-replays", "i32,i32->i32", 122u},
     {"spring:vfs", "has-archive", "i32->i64", 122u},
     {"spring:vfs", "is-directory", "i32->i64", 127u},

@@ -1323,6 +1323,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&VFSApi::GetMaps>("spring:vfs", "get-maps", table0);
 		visitor.template Function<&VFSApi::GetNameFromRapidTag>("spring:vfs", "get-name-from-rapid-tag", table0);
 		visitor.template Function<&VFSApi::GetReplayInfo>("spring:vfs", "get-replay-info", table0);
+		visitor.template Function<&VFSApi::GetReplayWinners>("spring:vfs", "get-replay-winners", table0);
 		visitor.template Function<&VFSApi::GetReplays>("spring:vfs", "get-replays", table0);
 		visitor.template Function<&VFSApi::HasArchive>("spring:vfs", "has-archive", table0);
 		visitor.template Function<&VFSApi::IsDirectory>("spring:vfs", "is-directory", table0);

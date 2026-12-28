@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 612,
+  "callout_count": 613,
   "callouts": [
     {
       "class": "fixed",
@@ -4065,6 +4065,12 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "GetReplayWinners",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "dynamic-output-caller-owned",
       "function": "GetReplays",
       "module": "vfs",
@@ -4241,5 +4247,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 662
+  "surface_count": 663
 }

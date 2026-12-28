@@ -8752,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1255,
+      "callout_count": 1256,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -15649,6 +15649,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayWinners",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "dynamic-output-caller-owned",
           "function": "GetReplays",
           "module": "vfs",
@@ -16287,7 +16293,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1407
+      "surface_count": 1408
     },
     {
       "alias_callin_count": 53,
@@ -25027,7 +25033,7 @@
           ]
         }
       ],
-      "callout_count": 1255,
+      "callout_count": 1256,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -31924,6 +31930,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayWinners",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "dynamic-output-caller-owned",
           "function": "GetReplays",
           "module": "vfs",
@@ -32562,7 +32574,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1407
+      "surface_count": 1408
     },
     {
       "alias_callin_count": 50,
@@ -34263,7 +34275,7 @@
           ]
         }
       ],
-      "callout_count": 1258,
+      "callout_count": 1259,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -41172,6 +41184,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayWinners",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "dynamic-output-caller-owned",
           "function": "GetReplays",
           "module": "vfs",
@@ -41816,7 +41834,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1401
+      "surface_count": 1402
     },
     {
       "alias_callin_count": 24,
@@ -42384,7 +42402,7 @@
           "results": []
         }
       ],
-      "callout_count": 612,
+      "callout_count": 613,
       "callouts": [
         {
           "class": "fixed",
@@ -45885,6 +45903,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayWinners",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "dynamic-output-caller-owned",
           "function": "GetReplays",
           "module": "vfs",
@@ -46061,7 +46085,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 662
+      "surface_count": 663
     },
     {
       "alias_callin_count": 19,
@@ -46337,7 +46361,7 @@
           "results": []
         }
       ],
-      "callout_count": 441,
+      "callout_count": 442,
       "callouts": [
         {
           "class": "fixed",
@@ -48770,6 +48794,12 @@
           "signature": "i32,i32->i32"
         },
         {
+          "class": "variable-io-borrowed-input-caller-owned-output",
+          "function": "GetReplayWinners",
+          "module": "vfs",
+          "signature": "i32,i32->i32"
+        },
+        {
           "class": "dynamic-output-caller-owned",
           "function": "GetReplays",
           "module": "vfs",
@@ -48988,12 +49018,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 466
+      "surface_count": 467
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1496,
+  "unique_executable_callouts": 1497,
   "version": 2
 }

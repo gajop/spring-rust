@@ -4,6 +4,7 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <zlib.h>
 
@@ -54,7 +55,8 @@ struct Replay {
 	}
 };
 
-static bool Read(const std::string& bytes, ReplayInfo& info)
+template<typename F>
+static bool Write(const std::string& bytes, F read)
 {
 	const spring::test::TempDirectory directory{"recoil-replay-"};
 	const std::string path = (directory.Path() / "replay.sdfz").string();
@@ -63,7 +65,12 @@ static bool Read(const std::string& bytes, ReplayInfo& info)
 	if (!bytes.empty())
 		gzwrite(file, bytes.data(), bytes.size());
 	gzclose(file);
-	return ReadReplayInfo(path, info);
+	return read(path);
+}
+
+static bool Read(const std::string& bytes, ReplayInfo& info)
+{
+	return Write(bytes, [&](const std::string& path) { return ReadReplayInfo(path, info); });
 }
 
 TEST_CASE("ReplayInfo: a replay's match")
@@ -131,4 +138,36 @@ TEST_CASE("ReplayInfo: sizes and formats that cannot be")
 	replay.header.gameTime = -5;
 	REQUIRE(Read(replay.Bytes(), info));
 	CHECK(info.gameSeconds == 0);
+}
+
+TEST_CASE("ReplayInfo: who won stands after the match")
+{
+	std::vector<int> winners = {9};
+	const auto read = [&](const std::string& bytes) {
+		return Write(bytes, [&](const std::string& path) { return ReadReplayWinners(path, winners); });
+	};
+	Replay replay;
+	const std::string match(200000, 'x');
+	replay.Append(match.data(), match.size());
+
+	// cut short: no length of the stream, no winners
+	REQUIRE(read(replay.Bytes()));
+	CHECK(winners.empty());
+
+	replay.header.demoStreamSize = replay.stream.size();
+	REQUIRE(read(replay.Bytes()));
+	CHECK(winners.empty());
+
+	replay.header.winningAllyTeamsSize = 2;
+	const std::string whole = replay.Bytes() + std::string("\x01\x03", 2) + "statistics";
+	REQUIRE(read(whole));
+	CHECK(winners == std::vector<int>{1, 3});
+
+	CHECK_FALSE(read(replay.Bytes() + "\x01"));
+	CHECK(winners.empty());
+	replay.header.winningAllyTeamsSize = -1;
+	CHECK_FALSE(read(replay.Bytes()));
+	replay.header.winningAllyTeamsSize = 0x7fffffff;
+	CHECK_FALSE(read(replay.Bytes()));
+	CHECK_FALSE(ReadReplayWinners("/nowhere/at/all.sdfz", winners));
 }

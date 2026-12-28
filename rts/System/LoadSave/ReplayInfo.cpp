@@ -24,16 +24,16 @@ static bool ReadWhole(gzFile file, void* data, unsigned size)
 	return gzread(file, data, size) == static_cast<int>(size);
 }
 
-bool ReadReplayInfo(const std::string& path, ReplayInfo& info)
+using File = std::unique_ptr<gzFile_s, int (*)(gzFile)>;
+
+static File Open(const std::string& path)
 {
-	info = {};
+	return File(gzopen(path.c_str(), "rb"), gzclose);
+}
 
-	const std::unique_ptr<gzFile_s, int (*)(gzFile)> file(gzopen(path.c_str(), "rb"), gzclose);
-	if (file == nullptr)
-		return false;
-
-	DemoFileHeader header;
-	if (!ReadWhole(file.get(), &header, sizeof(header)))
+static bool ReadHeader(gzFile file, DemoFileHeader& header)
+{
+	if (!ReadWhole(file, &header, sizeof(header)))
 		return false;
 	header.swab();
 
@@ -44,7 +44,16 @@ bool ReadReplayInfo(const std::string& path, ReplayInfo& info)
 	if (header.scriptSize <= 0 || header.scriptSize > MAX_SCRIPT_SIZE)
 		return false;
 	// What a playback makes room for, and how far it reads.
-	if (header.numPlayers < 0 || header.numPlayers > MAX_PLAYERS || header.demoStreamSize < 0)
+	return header.numPlayers >= 0 && header.numPlayers <= MAX_PLAYERS && header.demoStreamSize >= 0;
+}
+
+bool ReadReplayInfo(const std::string& path, ReplayInfo& info)
+{
+	info = {};
+
+	const File file = Open(path);
+	DemoFileHeader header;
+	if (file == nullptr || !ReadHeader(file.get(), header))
 		return false;
 
 	// The playback goes by the script in the game data, below.
@@ -80,5 +89,34 @@ bool ReadReplayInfo(const std::string& path, ReplayInfo& info)
 	info.startTime = static_cast<std::int64_t>(header.unixTime);
 	info.gameSeconds = std::max(header.gameTime, 0);
 	info.hasMatch = ReadWhole(file.get(), &chunk, sizeof(chunk));
+	return true;
+}
+
+bool ReadReplayWinners(const std::string& path, std::vector<int>& allyTeams)
+{
+	allyTeams.clear();
+
+	const File file = Open(path);
+	DemoFileHeader header;
+	if (file == nullptr || !ReadHeader(file.get(), header))
+		return false;
+	// One cut short has neither the stream's length nor winners.
+	if (header.demoStreamSize == 0 || header.winningAllyTeamsSize == 0)
+		return true;
+	if (header.winningAllyTeamsSize < 0 || header.winningAllyTeamsSize > MAX_TEAMS)
+		return false;
+
+	std::vector<std::uint8_t> passed(1 << 16);
+	for (std::int64_t left = std::int64_t{header.scriptSize} + header.demoStreamSize; left > 0; ) {
+		const auto size = static_cast<unsigned>(std::min<std::int64_t>(left, passed.size()));
+		if (!ReadWhole(file.get(), passed.data(), size))
+			return false;
+		left -= size;
+	}
+
+	std::vector<std::uint8_t> winners(header.winningAllyTeamsSize);
+	if (!ReadWhole(file.get(), winners.data(), winners.size()))
+		return false;
+	allyTeams.assign(winners.begin(), winners.end());
 	return true;
 }

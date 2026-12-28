@@ -314,6 +314,12 @@ struct GetReplayInfoResult {
 	bool hasMatch;
 };
 
+// The ally teams that won the match of one of them: none when it was drawn, left before its end or the
+// recording cut short. They stand after the match, so the whole file is unpacked: ask only when
+// they are to be shown. Errors as GetReplayInfo's.
+struct GetReplayWinnersQuery { const char* path; };
+struct GetReplayWinnersResult { const Error* error; int32_t* allyTeams; uint32_t count; };
+
 // API structure
 struct VFSApi {
 	void (*FileExists)(const FileExistsQuery* query, FileExistsResult* result);
@@ -387,6 +393,7 @@ struct VFSApi {
 	// NEW (no Lua equivalent) — see GetReplaysQuery above.
 	void (*GetReplays)(const GetReplaysQuery* query, GetReplaysResult* result);
 	void (*GetReplayInfo)(const GetReplayInfoQuery* query, GetReplayInfoResult* result);
+	void (*GetReplayWinners)(const GetReplayWinnersQuery* query, GetReplayWinnersResult* result);
 };
 
 extern const VFSApi VFS_API;

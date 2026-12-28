@@ -1,6 +1,6 @@
 {
-  "total": 1496,
-  "executable_total": 1496,
+  "total": 1497,
+  "executable_total": 1497,
   "verified_total": 0,
   "production_import_total": 1181,
   "by_class": {
@@ -12,7 +12,7 @@
     "variable-input-borrowed": 214,
     "variable-input-borrowed-mixed-fixed": 20,
     "variable-input-nested-adapted": 29,
-    "variable-io-borrowed-input-caller-owned-output": 58,
+    "variable-io-borrowed-input-caller-owned-output": 59,
     "variable-output-caller-owned": 95
   },
   "executable": [
@@ -19061,6 +19061,22 @@
       "function": "GetReplayInfo",
       "import_module": "spring:vfs",
       "import_name": "get-replay-info",
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "verified": false,
+      "parity_level": "exempt",
+      "grandfathered": false,
+      "production_import_allowed": false,
+      "production_process_safe": true,
+      "production_sync_environment_mask": 122,
+      "production_visibility_environment_mask": 122,
+      "production_environment_mask": 122,
+      "reason": "withheld from production Core import registry by capability policy"
+    },
+    {
+      "module": "vfs",
+      "function": "GetReplayWinners",
+      "import_module": "spring:vfs",
+      "import_name": "get-replay-winners",
       "class": "variable-io-borrowed-input-caller-owned-output",
       "verified": false,
       "parity_level": "exempt",

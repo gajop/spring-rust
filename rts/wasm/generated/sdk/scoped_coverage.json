@@ -1454,6 +1454,7 @@
   "vfs.GetMaps": "generated",
   "vfs.GetNameFromRapidTag": "generated",
   "vfs.GetReplayInfo": "generated",
+  "vfs.GetReplayWinners": "generated",
   "vfs.GetReplays": "generated",
   "vfs.HasArchive": "generated",
   "vfs.IsDirectory": "generated",

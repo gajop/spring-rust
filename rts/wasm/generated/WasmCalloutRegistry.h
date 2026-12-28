@@ -1204,6 +1204,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"vfs", "GetMaps", 122u, false, false, LoweringStatus::annotated},
 	{"vfs", "GetNameFromRapidTag", 122u, false, false, LoweringStatus::automatic},
 	{"vfs", "GetReplayInfo", 122u, false, false, LoweringStatus::automatic},
+	{"vfs", "GetReplayWinners", 122u, false, false, LoweringStatus::annotated},
 	{"vfs", "GetReplays", 122u, false, false, LoweringStatus::annotated},
 	{"vfs", "HasArchive", 122u, false, false, LoweringStatus::automatic},
 	{"vfs", "IsDirectory", 127u, false, false, LoweringStatus::automatic},

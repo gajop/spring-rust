@@ -1499,4 +1499,27 @@ impl<'a> Vfs<'a> {
         }
     }
 
+    pub fn get_replay_winners(&self, path: &str) -> Result<Vec<i32>, Error> {
+        unsafe {
+            let path_cstr = std::ffi::CString::new(path).map_err(|_| Error::invalid_argument("path"))?;
+            let query = sys::GetReplayWinnersQuery {
+                path: path_cstr.as_ptr(),
+            };
+            let mut result = MaybeUninit::<sys::GetReplayWinnersResult>::zeroed();
+            let func = self.api.GetReplayWinners.expect("GetReplayWinners function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                {
+                    let slice = if result.count == 0 || result.allyTeams.is_null() {
+                        &[]
+                    } else {
+                        slice::from_raw_parts(result.allyTeams as *const i32, result.count as usize)
+                    };
+                    slice.to_vec()
+                }
+            })
+        }
+    }
+
 }

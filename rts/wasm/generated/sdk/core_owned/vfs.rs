@@ -409,6 +409,16 @@
             pub has_match: bool,
         }
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct GetReplayWinnersQuery {
+            pub path: String,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct GetReplayWinnersResult {
+            pub ally_teams: Vec<i32>,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetReplaysQuery {
             pub unused: u8,
@@ -1405,6 +1415,33 @@
         #[inline]
         pub fn get_replay_info(p0: i32, p1: i32) -> i32 {
             __core_owned_get_replay_info::call(p0, p1)
+        }
+
+        #[inline]
+        pub fn get_replay_winners(path: &str) -> Result<Vec<i32>> {
+            let __blob0 = { let mut __b = Vec::with_capacity(4 + path.len()); __b.extend_from_slice(&(path.len() as u32).to_le_bytes()); __b.extend_from_slice(path.as_bytes()); __b };
+            // Last result size: repeated queries fit on the first call, so the
+            // native getter does not run a second time just to size the buffer.
+            static __SIZE_HINT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+            let mut __output = alloc::vec![0u8; __SIZE_HINT.load(core::sync::atomic::Ordering::Relaxed)];
+            loop {
+                match crate::generated::dynamic_input::vfs::get_replay_winners(&__blob0, &mut __output) {
+                    Ok(required) => {
+                        __SIZE_HINT.store(required * 4, core::sync::atomic::Ordering::Relaxed);
+                        __output.truncate(required * 4);
+                        let mut __result = Vec::<i32>::with_capacity(required);
+                        let mut __cursor = 0usize;
+                        for _ in 0..required {
+                            __result.push(crate::generated::__core_wire::i32(&__output, &mut __cursor).ok_or(crate::ApiError::new(crate::ErrorCode::Internal as i32))?);
+                        }
+                        return Ok(__result);
+                    }
+                    Err(error) if error.error.code == crate::ErrorCode::BufferOverflow as i32 => {
+                        __output.resize(error.required * 4, 0);
+                    }
+                    Err(error) => return Err(error.error),
+                }
+            }
         }
 
         #[inline]

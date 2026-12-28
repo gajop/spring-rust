@@ -37479,6 +37479,31 @@ pub(crate) mod vfs {
             has_match: (result.hasMatch) as _,
         })
     }
+    pub(crate) fn get_replay_winners(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::VFSApi>,
+        path: &str,
+    ) -> Result<Vec<i32>> {
+        let storage_path = std::ffi::CString::new(path)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_path = storage_path.as_ptr() as _;
+        let query = sys::GetReplayWinnersQuery {
+            path: native_path,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetReplayWinners
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GetReplayWinnersResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(unsafe { read_slice(result.allyTeams, result.count as usize)? }.to_vec())
+    }
     pub(crate) fn get_replays(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::VFSApi>,

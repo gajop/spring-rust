@@ -32300,6 +32300,29 @@ pub mod vfs {
         }
     }
     impl<E: crate::capabilities::Render> Vfs<'_, E> {
+        pub fn get_replay_winners(&self, path: &str) -> Result<Vec<i32>> {
+            self._engine.check()?;
+            if (path).as_bytes().contains(&0) {
+                return Err(
+                    crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32),
+                );
+            }
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                { spring_sdk_internal::generated::owned::vfs::get_replay_winners(path) }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::vfs::get_replay_winners(
+                        &self._engine,
+                        self._native_api,
+                        path,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
+    impl<E: crate::capabilities::Render> Vfs<'_, E> {
         pub fn get_replays(&self) -> Result<Vec<String>> {
             self._engine.check()?;
             let result = {
