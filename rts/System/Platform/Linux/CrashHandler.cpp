@@ -885,7 +885,7 @@ namespace CrashHandler
 			void* iparray[MAX_STACKTRACE_DEPTH];
 
 			if (ctls->Suspend() != Threading::THREADERR_NONE) {
-				LOG_L(L_WARNING, "  The thread is not running any more");
+				LOG_L(L_WARNING, "  The thread could not be suspended");
 				return;
 			}
 			const int numLines = thread_unwind(&ctls->ucontext, iparray, stacktrace);
