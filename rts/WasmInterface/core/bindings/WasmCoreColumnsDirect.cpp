@@ -16,6 +16,8 @@
 #include "Game/GameHelper.h"
 #include "NativeInterface/WasmUiVisibility.h"
 #include "NativeInterface/api/RulesParamsBulk.h"
+#include "Rendering/GlobalRendering.h"
+#include "Sim/Features/Feature.h"
 #include "Sim/Misc/GlobalSynced.h"
 #include "Sim/MoveTypes/ScriptMoveType.h"
 #include "Sim/Projectiles/WeaponProjectiles/WeaponProjectile.h"
@@ -846,6 +848,172 @@ std::uint32_t ReadMirrored(const std::uint8_t* ids, std::uint32_t count, const U
 }
 #endif
 
+constexpr std::uint32_t SNAP_UNIT_FIELDS =
+	(1u << static_cast<std::uint32_t>(UnitColumn::Position)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::MidPosition)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::AimPosition)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::Velocity)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::Vectors)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::AllyTeam)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::Team)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::DefId)) |
+	(1u << static_cast<std::uint32_t>(UnitColumn::Radius));
+
+std::int64_t ReadUnitsSnap(const ReadPlan& plan, const std::uint8_t* ids, std::uint32_t count,
+	std::uint8_t* out, std::uint8_t* found)
+{
+	if (WasmUiVisibility::Active() || (plan.fields & ~SNAP_UNIT_FIELDS) != 0)
+		return -1;
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	if (snap == nullptr)
+		return -1;
+	std::uint32_t any = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		std::int32_t unitID;
+		std::memcpy(&unitID, ids + std::size_t(i) * 4, 4);
+		const auto* u = WasmUiVisibility::FindUnitSnap(*snap, unitID, WasmUiVisibility::UnitAccess::InLos, true);
+		std::uint32_t bits = 0;
+		if (u != nullptr) {
+			for (std::uint32_t r = 0; r < plan.requested; ++r) {
+				const Planes at{out + std::size_t(plan.firstPlane[r]) * count * 4, count};
+				const auto vec = [&](std::uint32_t first, const float3& v) {
+					at.F32(first + 0, i, v.x);
+					at.F32(first + 1, i, v.y);
+					at.F32(first + 2, i, v.z);
+				};
+				bool ok = true;
+				switch (plan.properties[r]) {
+					case UnitColumn::Position: vec(0, u->pos); break;
+					case UnitColumn::MidPosition: vec(0, u->midPos); break;
+					case UnitColumn::AimPosition: vec(0, u->aimPos); break;
+					case UnitColumn::Velocity: vec(0, u->speed); break;
+					case UnitColumn::Vectors:
+						vec(0, u->frontdir);
+						vec(3, u->updir);
+						vec(6, u->rightdir);
+						break;
+					case UnitColumn::AllyTeam: at.I32(0, i, u->allyTeam); break;
+					case UnitColumn::Team: at.I32(0, i, u->team); break;
+					case UnitColumn::DefId:
+						if (u->unitDefId < 0) { ok = false; }
+						else { at.I32(0, i, u->unitDefId); }
+						break;
+					case UnitColumn::Radius: at.F32(0, i, u->radius); break;
+					default: ok = false; break;
+				}
+				if (ok)
+					bits |= 1u << static_cast<std::uint32_t>(plan.properties[r]);
+			}
+		}
+		if (found != nullptr)
+			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
+		any += (bits != 0) ? 1 : 0;
+	}
+	return static_cast<std::int64_t>(any);
+}
+
+std::int64_t ReadProjectilesDirect(const ProjectileReadPlan& plan, const std::uint8_t* ids, std::uint32_t count,
+	std::uint8_t* out, std::uint8_t* found)
+{
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	if (snap == nullptr)
+		return -1;
+	const bool wantView = (plan.fields & (1u << static_cast<std::uint32_t>(ProjectileColumn::ViewPosition))) != 0;
+	if (wantView && globalRendering == nullptr)
+		return -1;
+	const float t = globalRendering != nullptr ? globalRendering->timeOffset : 0.0f;
+	std::uint32_t any = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		std::int32_t id;
+		std::memcpy(&id, ids + std::size_t(i) * 4, 4);
+		const auto* p = WasmUiVisibility::FindProjectileSnap(*snap, id);
+		std::uint32_t bits = 0;
+		if (p != nullptr) {
+			for (std::uint32_t r = 0; r < plan.requested; ++r) {
+				const Planes at{out + std::size_t(plan.firstPlane[r]) * count * 4, count};
+				switch (plan.properties[r]) {
+					case ProjectileColumn::Position:
+						at.F32(0, i, p->pos.x);
+						at.F32(1, i, p->pos.y);
+						at.F32(2, i, p->pos.z);
+						break;
+					case ProjectileColumn::Velocity:
+						at.F32(0, i, p->speed.x);
+						at.F32(1, i, p->speed.y);
+						at.F32(2, i, p->speed.z);
+						break;
+					case ProjectileColumn::ViewPosition: {
+						const float3 drawPos = mix(p->oldPos, p->pos, t);
+						at.F32(0, i, drawPos.x);
+						at.F32(1, i, drawPos.y);
+						at.F32(2, i, drawPos.z);
+						break;
+					}
+					case ProjectileColumn::TimeToLive:
+						at.F32(0, i, static_cast<float>(p->ttl));
+						break;
+				}
+				bits |= 1u << static_cast<std::uint32_t>(plan.properties[r]);
+			}
+		}
+		if (found != nullptr)
+			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
+		any += (bits != 0) ? 1 : 0;
+	}
+	return static_cast<std::int64_t>(any);
+}
+
+std::int64_t ReadFeaturesDirect(const FeatureReadPlan& plan, const std::uint8_t* ids, std::uint32_t count,
+	std::uint8_t* out, std::uint8_t* found)
+{
+	const auto* snap = SimRenderBridge::RenderSnapshotPtr();
+	if (snap == nullptr)
+		return -1;
+	std::uint32_t any = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		std::int32_t id;
+		std::memcpy(&id, ids + std::size_t(i) * 4, 4);
+		const auto* live = WasmUiVisibility::FindFeatureSnap(*snap, id, false);
+		const auto* f = live != nullptr ? live : WasmUiVisibility::FindFeatureSnap(*snap, id, true);
+		std::uint32_t bits = 0;
+		for (std::uint32_t r = 0; r < plan.requested; ++r) {
+			const Planes at{out + std::size_t(plan.firstPlane[r]) * count * 4, count};
+			if (plan.properties[r] == FeatureColumn::Valid) {
+				at.I32(0, i, live != nullptr ? 1 : 0);
+				bits |= 1u << static_cast<std::uint32_t>(FeatureColumn::Valid);
+				continue;
+			}
+			if (f == nullptr)
+				continue;
+			switch (plan.properties[r]) {
+				case FeatureColumn::Valid:
+					break;
+				case FeatureColumn::Position:
+					at.F32(0, i, f->pos.x);
+					at.F32(1, i, f->pos.y);
+					at.F32(2, i, f->pos.z);
+					break;
+				case FeatureColumn::Velocity:
+					at.F32(0, i, f->speed.x);
+					at.F32(1, i, f->speed.y);
+					at.F32(2, i, f->speed.z);
+					break;
+				case FeatureColumn::Transform: {
+					const CMatrix44f m = SimRenderBridge::GetRenderFeatureTransform(f->id, live == nullptr);
+					for (std::uint32_t c = 0; c < 16; ++c)
+						at.F32(c, i, m[c]);
+					break;
+				}
+			}
+			bits |= 1u << static_cast<std::uint32_t>(plan.properties[r]);
+		}
+		if (found != nullptr)
+			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
+		any += (bits != 0) ? 1 : 0;
+	}
+	return static_cast<std::int64_t>(any);
+}
+
 constexpr Direct kDirect{
 	.active = Active,
 	.find = Find,
@@ -860,6 +1028,9 @@ constexpr Direct kDirect{
 	.setRulesParamF32 = recoil::native::SetUnitsRulesParamF32,
 	.changed = Changed,
 	.changedSpan = [](std::uint64_t cursor, std::uint32_t mask) { return unitChangeLog.Span(cursor, mask); },
+	.readUnitsSnap = ReadUnitsSnap,
+	.readProjectiles = ReadProjectilesDirect,
+	.readFeatures = ReadFeaturesDirect,
 	DENSE_UNIT_STATE_ONLY(.readMirrored = ReadMirrored,)
 	DENSE_UNIT_STATE_ONLY(.flyUnits = FlyUnits,)
 };

@@ -482,6 +482,11 @@ std::uint32_t ReadUnits(const NativeInterface& native, const ReadPlan& plan, con
 	if (count != 0)
 		std::memset(out, 0, std::size_t(plan.planes) * count * 4);
 	const Direct* access = DirectNow();
+	if (access == nullptr && direct != nullptr && direct->readUnitsSnap != nullptr) {
+		const std::int64_t done = direct->readUnitsSnap(plan, ids, count, out, found);
+		if (done >= 0)
+			return static_cast<std::uint32_t>(done);
+	}
 	DENSE_UNIT_STATE_ONLY(
 	if (access != nullptr && (plan.fields & ~MIRRORED_FIELDS) == 0)
 		return access->readMirrored(ids, count, plan.properties.data(), plan.firstPlane.data(), plan.requested, out,
@@ -498,6 +503,243 @@ std::uint32_t ReadUnits(const NativeInterface& native, const ReadPlan& plan, con
 		for (std::uint32_t r = 0; r < plan.requested; ++r) {
 			const Planes at{out + std::size_t(plan.firstPlane[r]) * count * 4, count};
 			if (ReadEntry(access, unit, native, plan.properties[r], unitID, unitArg, at, i))
+				bits |= 1u << static_cast<std::uint32_t>(plan.properties[r]);
+		}
+		if (found != nullptr)
+			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
+		any += (bits != 0) ? 1 : 0;
+	}
+	return any;
+}
+
+std::uint32_t ProjectileComponents(std::int32_t property)
+{
+	switch (static_cast<ProjectileColumn>(property)) {
+		case ProjectileColumn::Position:
+		case ProjectileColumn::Velocity:
+		case ProjectileColumn::ViewPosition:
+			return 3;
+		case ProjectileColumn::TimeToLive:
+			return 1;
+	}
+	return 0;
+}
+
+std::uint32_t FeatureComponents(std::int32_t property)
+{
+	switch (static_cast<FeatureColumn>(property)) {
+		case FeatureColumn::Valid:
+			return 1;
+		case FeatureColumn::Position:
+		case FeatureColumn::Velocity:
+			return 3;
+		case FeatureColumn::Transform:
+			return 16;
+	}
+	return 0;
+}
+
+bool PlanProjectiles(std::uint32_t fields, ProjectileReadPlan& plan)
+{
+	plan.requested = 0;
+	plan.planes = 0;
+	const std::uint32_t known = (2u << LAST_PROJECTILE_PROPERTY) - 2u;
+	if ((fields & ~known) != 0)
+		return false;
+	for (std::int32_t property = 1; property <= LAST_PROJECTILE_PROPERTY; ++property) {
+		if ((fields & (1u << property)) == 0)
+			continue;
+		const std::uint32_t components = ProjectileComponents(property);
+		if (components == 0)
+			return false;
+		plan.properties[plan.requested] = static_cast<ProjectileColumn>(property);
+		plan.firstPlane[plan.requested] = plan.planes;
+		++plan.requested;
+		plan.planes += components;
+	}
+	plan.fields = fields;
+	return plan.requested != 0;
+}
+
+bool PlanFeatures(std::uint32_t fields, FeatureReadPlan& plan)
+{
+	plan.requested = 0;
+	plan.planes = 0;
+	const std::uint32_t known = (2u << LAST_FEATURE_PROPERTY) - 2u;
+	if ((fields & ~known) != 0)
+		return false;
+	for (std::int32_t property = 1; property <= LAST_FEATURE_PROPERTY; ++property) {
+		if ((fields & (1u << property)) == 0)
+			continue;
+		const std::uint32_t components = FeatureComponents(property);
+		if (components == 0)
+			return false;
+		plan.properties[plan.requested] = static_cast<FeatureColumn>(property);
+		plan.firstPlane[plan.requested] = plan.planes;
+		++plan.requested;
+		plan.planes += components;
+	}
+	plan.fields = fields;
+	return plan.requested != 0;
+}
+
+std::uint32_t ReadProjectiles(const NativeInterface& native, const ProjectileReadPlan& plan,
+	const std::uint8_t* ids, std::uint32_t count, std::uint8_t* out, std::uint8_t* found)
+{
+	if (count != 0)
+		std::memset(out, 0, std::size_t(plan.planes) * count * 4);
+	if (direct != nullptr && direct->readProjectiles != nullptr) {
+		const std::int64_t done = direct->readProjectiles(plan, ids, count, out, found);
+		if (done >= 0)
+			return static_cast<std::uint32_t>(done);
+	}
+	std::uint32_t any = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		const std::int32_t id = Load(ids, i);
+		std::uint32_t bits = 0;
+		for (std::uint32_t r = 0; r < plan.requested; ++r) {
+			const Planes at{out + std::size_t(plan.firstPlane[r]) * count * 4, count};
+			bool ok = false;
+			switch (plan.properties[r]) {
+				case ProjectileColumn::Position: {
+					if (native.projectiles != nullptr && native.projectiles->GetProjectilePosition != nullptr) {
+						GetProjectilePositionQuery q{id};
+						GetProjectilePositionResult res{};
+						native.projectiles->GetProjectilePosition(&q, &res);
+						if (!Failed(res.error)) {
+							at.F32(0, i, res.position.x);
+							at.F32(1, i, res.position.y);
+							at.F32(2, i, res.position.z);
+							ok = true;
+						}
+					}
+					break;
+				}
+				case ProjectileColumn::Velocity: {
+					if (native.projectiles != nullptr && native.projectiles->GetProjectileVelocity != nullptr) {
+						GetProjectileVelocityQuery q{id};
+						GetProjectileVelocityResult res{};
+						native.projectiles->GetProjectileVelocity(&q, &res);
+						if (!Failed(res.error)) {
+							at.F32(0, i, res.velocity.x);
+							at.F32(1, i, res.velocity.y);
+							at.F32(2, i, res.velocity.z);
+							ok = true;
+						}
+					}
+					break;
+				}
+				case ProjectileColumn::ViewPosition: {
+					if (native.unsyncedRead != nullptr && native.unsyncedRead->unitRendering != nullptr &&
+						native.unsyncedRead->unitRendering->GetProjectileViewPosition != nullptr) {
+						GetProjectileViewPositionQuery q{id};
+						GetProjectileViewPositionResult res{};
+						native.unsyncedRead->unitRendering->GetProjectileViewPosition(&q, &res);
+						if (!Failed(res.error)) {
+							at.F32(0, i, res.position.x);
+							at.F32(1, i, res.position.y);
+							at.F32(2, i, res.position.z);
+							ok = true;
+						}
+					}
+					break;
+				}
+				case ProjectileColumn::TimeToLive: {
+					if (native.projectiles != nullptr && native.projectiles->GetProjectileTimeToLive != nullptr) {
+						GetProjectileTimeToLiveQuery q{id};
+						GetProjectileTimeToLiveResult res{};
+						native.projectiles->GetProjectileTimeToLive(&q, &res);
+						if (!Failed(res.error)) {
+							at.F32(0, i, res.ttl);
+							ok = true;
+						}
+					}
+					break;
+				}
+			}
+			if (ok)
+				bits |= 1u << static_cast<std::uint32_t>(plan.properties[r]);
+		}
+		if (found != nullptr)
+			std::memcpy(found + std::size_t(i) * 4, &bits, 4);
+		any += (bits != 0) ? 1 : 0;
+	}
+	return any;
+}
+
+std::uint32_t ReadFeatures(const NativeInterface& native, const FeatureReadPlan& plan,
+	const std::uint8_t* ids, std::uint32_t count, std::uint8_t* out, std::uint8_t* found)
+{
+	if (count != 0)
+		std::memset(out, 0, std::size_t(plan.planes) * count * 4);
+	if (direct != nullptr && direct->readFeatures != nullptr) {
+		const std::int64_t done = direct->readFeatures(plan, ids, count, out, found);
+		if (done >= 0)
+			return static_cast<std::uint32_t>(done);
+	}
+	std::uint32_t any = 0;
+	for (std::uint32_t i = 0; i < count; ++i) {
+		const std::int32_t id = Load(ids, i);
+		std::uint32_t bits = 0;
+		for (std::uint32_t r = 0; r < plan.requested; ++r) {
+			const Planes at{out + std::size_t(plan.firstPlane[r]) * count * 4, count};
+			bool ok = false;
+			switch (plan.properties[r]) {
+				case FeatureColumn::Valid: {
+					bool valid = false;
+					if (native.features != nullptr && native.features->ValidFeatureID != nullptr) {
+						ValidFeatureIDQuery q{id};
+						ValidFeatureIDResult res{};
+						native.features->ValidFeatureID(&q, &res);
+						valid = !Failed(res.error) && res.valid;
+					}
+					at.I32(0, i, valid ? 1 : 0);
+					ok = true;
+					break;
+				}
+				case FeatureColumn::Position: {
+					if (native.features != nullptr && native.features->GetFeaturePosition != nullptr) {
+						GetFeaturePositionQuery q{id};
+						GetFeaturePositionResult res{};
+						native.features->GetFeaturePosition(&q, &res);
+						if (!Failed(res.error)) {
+							at.F32(0, i, res.position.x);
+							at.F32(1, i, res.position.y);
+							at.F32(2, i, res.position.z);
+							ok = true;
+						}
+					}
+					break;
+				}
+				case FeatureColumn::Velocity: {
+					if (native.features != nullptr && native.features->GetFeatureVelocity != nullptr) {
+						GetFeatureVelocityQuery q{id};
+						GetFeatureVelocityResult res{};
+						native.features->GetFeatureVelocity(&q, &res);
+						if (!Failed(res.error)) {
+							at.F32(0, i, res.velocity.x);
+							at.F32(1, i, res.velocity.y);
+							at.F32(2, i, res.velocity.z);
+							ok = true;
+						}
+					}
+					break;
+				}
+				case FeatureColumn::Transform: {
+					if (native.features != nullptr && native.features->GetFeatureTransformMatrix != nullptr) {
+						GetFeatureTransformMatrixQuery q{id};
+						GetFeatureTransformMatrixResult res{};
+						native.features->GetFeatureTransformMatrix(&q, &res);
+						if (!Failed(res.error)) {
+							for (std::uint32_t c = 0; c < 16; ++c)
+								at.F32(c, i, res.matrix.values[c]);
+							ok = true;
+						}
+					}
+					break;
+				}
+			}
+			if (ok)
 				bits |= 1u << static_cast<std::uint32_t>(plan.properties[r]);
 		}
 		if (found != nullptr)
@@ -949,6 +1191,38 @@ void NativeCusOperations(const ColumnsCusOperationsQuery* query, ColumnsResult* 
 	Answer(result, CusOperations(*nativeHost, Bytes(query->records), query->count, Bytes(query->statuses)));
 }
 
+void NativeReadProjectiles(const ColumnsReadProjectilesQuery* query, ColumnsResult* result)
+{
+	if (nativeHost == nullptr)
+		return Answer(result, 0, &NOT_AVAILABLE);
+	ProjectileReadPlan plan;
+	if (query->count > MAX_ENTRIES || !PlanProjectiles(query->fields, plan))
+		return Answer(result, 0, &INVALID_ARGUMENT);
+	const std::uint64_t needed = std::uint64_t(plan.planes) * query->count;
+	if (query->outCount < needed)
+		return Answer(result, static_cast<std::uint32_t>(needed), &BUFFER_OVERFLOW);
+	if (query->count != 0 && (query->ids == nullptr || query->out == nullptr))
+		return Answer(result, 0, &INVALID_ARGUMENT);
+	Answer(result, ReadProjectiles(*nativeHost, plan, Bytes(query->ids), query->count,
+		Bytes(query->out), Bytes(query->found)));
+}
+
+void NativeReadFeatures(const ColumnsReadFeaturesQuery* query, ColumnsResult* result)
+{
+	if (nativeHost == nullptr)
+		return Answer(result, 0, &NOT_AVAILABLE);
+	FeatureReadPlan plan;
+	if (query->count > MAX_ENTRIES || !PlanFeatures(query->fields, plan))
+		return Answer(result, 0, &INVALID_ARGUMENT);
+	const std::uint64_t needed = std::uint64_t(plan.planes) * query->count;
+	if (query->outCount < needed)
+		return Answer(result, static_cast<std::uint32_t>(needed), &BUFFER_OVERFLOW);
+	if (query->count != 0 && (query->ids == nullptr || query->out == nullptr))
+		return Answer(result, 0, &INVALID_ARGUMENT);
+	Answer(result, ReadFeatures(*nativeHost, plan, Bytes(query->ids), query->count,
+		Bytes(query->out), Bytes(query->found)));
+}
+
 } // namespace
 
 void SetNativeHost(const NativeInterface* native)
@@ -968,4 +1242,6 @@ const ColumnsApi COLUMNS_API = {
 	.NearestEnemies = recoil::wasm::core::columns::NativeNearestEnemies,
 	.UnitsChanged = recoil::wasm::core::columns::NativeUnitsChanged,
 	.CusOperations = recoil::wasm::core::columns::NativeCusOperations,
+	.ReadProjectiles = recoil::wasm::core::columns::NativeReadProjectiles,
+	.ReadFeatures = recoil::wasm::core::columns::NativeReadFeatures,
 };

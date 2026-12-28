@@ -103,6 +103,149 @@ pub enum UnitColumn {
 /// The highest property number.
 pub const LAST_PROPERTY: i32 = UnitColumn::WeaponReloadTime as i32;
 
+/// A projectile property a column carries. The numbers are the engine ABI.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProjectileColumn {
+    /// f32 x3, `get_projectile_position`.
+    Position = 1,
+    /// f32 x3, `get_projectile_velocity`.
+    Velocity = 2,
+    /// f32 x3, `get_projectile_view_position`.
+    ViewPosition = 3,
+    /// f32, `get_projectile_time_to_live`.
+    TimeToLive = 4,
+}
+
+pub const LAST_PROJECTILE_PROPERTY: i32 = ProjectileColumn::TimeToLive as i32;
+
+impl ProjectileColumn {
+    pub const fn from_number(number: i32) -> Option<Self> {
+        Some(match number {
+            1 => Self::Position,
+            2 => Self::Velocity,
+            3 => Self::ViewPosition,
+            4 => Self::TimeToLive,
+            _ => return None,
+        })
+    }
+
+    pub const fn components(self) -> usize {
+        match self {
+            Self::Position | Self::Velocity | Self::ViewPosition => 3,
+            Self::TimeToLive => 1,
+        }
+    }
+}
+
+/// A set of projectile properties for [`Columns::read_projectiles`]: bit n for property n.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProjectileFields(pub u32);
+
+impl ProjectileFields {
+    pub const fn of(properties: &[ProjectileColumn]) -> Self {
+        let mut bits = 0u32;
+        let mut i = 0;
+        while i < properties.len() {
+            bits |= 1 << properties[i] as i32;
+            i += 1;
+        }
+        Self(bits)
+    }
+    pub const fn contains(self, property: ProjectileColumn) -> bool {
+        self.0 & (1 << property as i32) != 0
+    }
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+    pub fn iter(self) -> impl Iterator<Item = ProjectileColumn> {
+        (1..=LAST_PROJECTILE_PROPERTY)
+            .filter(move |&n| self.0 & (1 << n) != 0)
+            .filter_map(ProjectileColumn::from_number)
+    }
+    pub fn planes(self) -> usize {
+        self.iter().map(ProjectileColumn::components).sum()
+    }
+    pub fn first_plane(self, property: ProjectileColumn) -> usize {
+        self.iter()
+            .take_while(|&p| (p as i32) < property as i32)
+            .map(ProjectileColumn::components)
+            .sum()
+    }
+}
+
+/// A feature property a column carries. The numbers are the engine ABI.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FeatureColumn {
+    /// i32 0/1, `valid_feature_id`. Always found.
+    Valid = 1,
+    /// f32 x3, `get_feature_position`.
+    Position = 2,
+    /// f32 x3, `get_feature_velocity`.
+    Velocity = 3,
+    /// f32 x16, `get_feature_transform_matrix`.
+    Transform = 4,
+}
+
+pub const LAST_FEATURE_PROPERTY: i32 = FeatureColumn::Transform as i32;
+
+impl FeatureColumn {
+    pub const fn from_number(number: i32) -> Option<Self> {
+        Some(match number {
+            1 => Self::Valid,
+            2 => Self::Position,
+            3 => Self::Velocity,
+            4 => Self::Transform,
+            _ => return None,
+        })
+    }
+
+    pub const fn components(self) -> usize {
+        match self {
+            Self::Valid => 1,
+            Self::Position | Self::Velocity => 3,
+            Self::Transform => 16,
+        }
+    }
+}
+
+/// A set of feature properties for [`Columns::read_features`]: bit n for property n.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FeatureFields(pub u32);
+
+impl FeatureFields {
+    pub const fn of(properties: &[FeatureColumn]) -> Self {
+        let mut bits = 0u32;
+        let mut i = 0;
+        while i < properties.len() {
+            bits |= 1 << properties[i] as i32;
+            i += 1;
+        }
+        Self(bits)
+    }
+    pub const fn contains(self, property: FeatureColumn) -> bool {
+        self.0 & (1 << property as i32) != 0
+    }
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+    pub fn iter(self) -> impl Iterator<Item = FeatureColumn> {
+        (1..=LAST_FEATURE_PROPERTY)
+            .filter(move |&n| self.0 & (1 << n) != 0)
+            .filter_map(FeatureColumn::from_number)
+    }
+    pub fn planes(self) -> usize {
+        self.iter().map(FeatureColumn::components).sum()
+    }
+    pub fn first_plane(self, property: FeatureColumn) -> usize {
+        self.iter()
+            .take_while(|&p| (p as i32) < property as i32)
+            .map(FeatureColumn::components)
+            .sum()
+    }
+}
+
 /// Queue entries a [`UnitColumn::CommandQueue`] read with `arg` returns at most.
 pub const fn queue_entries(arg: i32) -> usize {
     if arg < 1 {
@@ -840,6 +983,208 @@ impl<E: Game> Columns<'_, '_, E> {
                 for property in fields.iter() {
                     let first = fields.first_plane(property, shared) * count;
                     let ok = self.read_one(property, unit, arg.of(i), &mut out[first..], count, i);
+                    bits |= (ok as u32) << property as i32;
+                }
+                if let Some(found) = found.as_deref_mut() {
+                    found[i] = bits;
+                }
+                any += (bits != 0) as usize;
+            }
+            Ok(any)
+        }
+    }
+
+    /// Read every property in `fields` of every projectile in `projectiles` in one engine pass.
+    pub fn read_projectiles(
+        &self,
+        fields: ProjectileFields,
+        projectiles: &[i32],
+        out: &mut [u32],
+        found: Option<&mut [u32]>,
+    ) -> Result<usize>
+    where
+        E: crate::capabilities::Local,
+    {
+        let count = projectiles.len();
+        if fields.is_empty()
+            || fields.0 & !((2u32 << LAST_PROJECTILE_PROPERTY) - 2) != 0
+            || out.len() != fields.planes() * count
+            || found.as_deref().is_some_and(|f| f.len() != count)
+        {
+            return invalid();
+        }
+        self.0.engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.0
+                .engine
+                .finish(spring_sdk_internal::columns::read_projectiles(
+                    fields.0,
+                    projectiles,
+                    out,
+                    found,
+                ))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.ReadProjectiles) {
+                let query = crate::__sys::ColumnsReadProjectilesQuery {
+                    fields: fields.0,
+                    ids: projectiles.as_ptr(),
+                    count: native::len(count)?,
+                    out: out.as_mut_ptr(),
+                    outCount: native::len(out.len())?,
+                    found: native::ptr_mut(found),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
+            let mut found = found;
+            out.fill(0);
+            let mut any = 0;
+            for (i, &id) in projectiles.iter().enumerate() {
+                let mut bits = 0u32;
+                for property in fields.iter() {
+                    let first = fields.first_plane(property) * count;
+                    let ok = match property {
+                        ProjectileColumn::Position => self
+                            .0
+                            .projectiles()
+                            .get_projectile_position(id)
+                            .map(|p| {
+                                out[first + i] = p.x.to_bits();
+                                out[first + count + i] = p.y.to_bits();
+                                out[first + 2 * count + i] = p.z.to_bits();
+                            })
+                            .is_ok(),
+                        ProjectileColumn::Velocity => self
+                            .0
+                            .projectiles()
+                            .get_projectile_velocity(id)
+                            .map(|v| {
+                                out[first + i] = v.x.to_bits();
+                                out[first + count + i] = v.y.to_bits();
+                                out[first + 2 * count + i] = v.z.to_bits();
+                            })
+                            .is_ok(),
+                        ProjectileColumn::ViewPosition => self
+                            .0
+                            .unit_rendering()
+                            .get_projectile_view_position(id)
+                            .map(|p| {
+                                out[first + i] = p.x.to_bits();
+                                out[first + count + i] = p.y.to_bits();
+                                out[first + 2 * count + i] = p.z.to_bits();
+                            })
+                            .is_ok(),
+                        ProjectileColumn::TimeToLive => self
+                            .0
+                            .projectiles()
+                            .get_projectile_time_to_live(id)
+                            .map(|ttl| out[first + i] = ttl.to_bits())
+                            .is_ok(),
+                    };
+                    bits |= (ok as u32) << property as i32;
+                }
+                if let Some(found) = found.as_deref_mut() {
+                    found[i] = bits;
+                }
+                any += (bits != 0) as usize;
+            }
+            Ok(any)
+        }
+    }
+
+    /// Read every property in `fields` of every feature in `features` in one engine pass.
+    pub fn read_features(
+        &self,
+        fields: FeatureFields,
+        features: &[i32],
+        out: &mut [u32],
+        found: Option<&mut [u32]>,
+    ) -> Result<usize>
+    where
+        E: crate::capabilities::Local,
+    {
+        let count = features.len();
+        if fields.is_empty()
+            || fields.0 & !((2u32 << LAST_FEATURE_PROPERTY) - 2) != 0
+            || out.len() != fields.planes() * count
+            || found.as_deref().is_some_and(|f| f.len() != count)
+        {
+            return invalid();
+        }
+        self.0.engine.check()?;
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.0
+                .engine
+                .finish(spring_sdk_internal::columns::read_features(
+                    fields.0, features, out, found,
+                ))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            if let Some(call) = native::api(&self.0.engine).and_then(|api| api.ReadFeatures) {
+                let query = crate::__sys::ColumnsReadFeaturesQuery {
+                    fields: fields.0,
+                    ids: features.as_ptr(),
+                    count: native::len(count)?,
+                    out: out.as_mut_ptr(),
+                    outCount: native::len(out.len())?,
+                    found: native::ptr_mut(found),
+                };
+                return self
+                    .0
+                    .engine
+                    .finish(native::count(&native::run(call, &query)));
+            }
+            let mut found = found;
+            out.fill(0);
+            let mut any = 0;
+            for (i, &id) in features.iter().enumerate() {
+                let mut bits = 0u32;
+                for property in fields.iter() {
+                    let first = fields.first_plane(property) * count;
+                    let ok = match property {
+                        FeatureColumn::Valid => {
+                            let valid = self.0.features().valid_feature_id(id).unwrap_or(false);
+                            out[first + i] = valid as u32;
+                            true
+                        }
+                        FeatureColumn::Position => self
+                            .0
+                            .features()
+                            .get_feature_position(id)
+                            .map(|p| {
+                                out[first + i] = p.x.to_bits();
+                                out[first + count + i] = p.y.to_bits();
+                                out[first + 2 * count + i] = p.z.to_bits();
+                            })
+                            .is_ok(),
+                        FeatureColumn::Velocity => self
+                            .0
+                            .features()
+                            .get_feature_velocity(id)
+                            .map(|v| {
+                                out[first + i] = v.x.to_bits();
+                                out[first + count + i] = v.y.to_bits();
+                                out[first + 2 * count + i] = v.z.to_bits();
+                            })
+                            .is_ok(),
+                        FeatureColumn::Transform => self
+                            .0
+                            .features()
+                            .get_feature_transform_matrix(id)
+                            .map(|m| {
+                                for (c, &val) in m.values.iter().enumerate() {
+                                    out[first + c * count + i] = val.to_bits();
+                                }
+                            })
+                            .is_ok(),
+                    };
                     bits |= (ok as u32) << property as i32;
                 }
                 if let Some(found) = found.as_deref_mut() {
