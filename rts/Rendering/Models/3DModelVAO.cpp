@@ -32,7 +32,7 @@ CONFIG(int, ModelLodSkip)
 	.defaultValue(0)
 	.minimumValue(0)
 	.maximumValue(8)
-	.description("Leave this many of the finest levels of detail out of the GPU's model buffers. A level is a piece named <name>_lod<k> (level k); a piece <name> beside a <name>_lod2 is level 1. Read when a model loads: a game that leaves levels out must not draw them.");
+	.description("Leave this many of the finest levels of detail out of the GPU's model buffers. A level is a piece named <name>_lod<k> (level k); a piece <name> beside a <name>_lod2 is level 1. Where both <name> and <name>_lod1 are there, <name> is level 1 and <name>_lod<k> level k + 1. Read when a model loads: a game that leaves levels out must not draw them.");
 
 CONFIG(bool, ModelDepthReuseVertices)
 	.defaultValue(false)
@@ -83,10 +83,13 @@ std::vector<bool> SkippedPieces(const S3DModel* model, int skip)
 		if (const auto at = name.rfind("_lod"); at != std::string::npos && at + 4 < name.size()) {
 			char* end = nullptr;
 			const long parsed = std::strtol(name.c_str() + at + 4, &end, 10);
-			if (end != nullptr && *end == '\0' && parsed >= 1)
-				level = int(parsed);
+			if (end != nullptr && *end == '\0' && parsed >= 1) {
+				// Beside a <name> and a <name>_lod1 the numbers count from the level after the finest.
+				const std::string base = name.substr(0, at);
+				level = int(parsed) + int(names.contains(base) && names.contains(base + "_lod1"));
+			}
 		}
-		if (level == 0 && names.contains(name + "_lod2"))
+		if (level == 0 && (names.contains(name + "_lod1") || names.contains(name + "_lod2")))
 			level = 1;
 		skipped[i] = level >= 1 && level <= skip;
 	}
