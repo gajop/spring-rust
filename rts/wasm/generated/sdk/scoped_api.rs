@@ -7864,6 +7864,27 @@ pub mod player {
             self._engine.finish(result)
         }
     }
+    impl<E: crate::capabilities::Local> Player<'_, E> {
+        pub fn get_spectating_full_view(&self) -> Result<bool> {
+            self._engine.check()?;
+            let result = {
+                #[cfg(target_arch = "wasm32")]
+                {
+                    spring_sdk_internal::generated::owned::player::get_spectating_full_view(
+                        0,
+                    )
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    crate::native::player::get_spectating_full_view(
+                        &self._engine,
+                        self._native_api,
+                    )
+                }
+            };
+            self._engine.finish(result)
+        }
+    }
     impl<E: crate::capabilities::Render> Player<'_, E> {
         pub fn get_spectating_state(&self) -> Result<bool> {
             self._engine.check()?;

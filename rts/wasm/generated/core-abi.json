@@ -14148,6 +14148,26 @@
     },
     {
       "module": "player",
+      "function": "GetSpectatingFullView",
+      "import_module": "spring:player",
+      "import_name": "get-spectating-full-view",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "player",
       "function": "GetSpectatingState",
       "import_module": "spring:player",
       "import_name": "get-spectating-state",
@@ -33340,7 +33360,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1264,
+  "automatic_count": 1265,
   "manual_count": 216,
   "unsupported_count": 17
 }

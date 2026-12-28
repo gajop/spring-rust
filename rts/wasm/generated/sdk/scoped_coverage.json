@@ -634,6 +634,7 @@
   "player.GetPlayerRoster": "generated",
   "player.GetPlayerStatistics": "generated",
   "player.GetPlayerTraffic": "generated",
+  "player.GetSpectatingFullView": "generated",
   "player.GetSpectatingState": "generated",
   "profiling.DiffTimers": "generated",
   "profiling.GetDrawSeconds": "generated",

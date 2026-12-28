@@ -61,7 +61,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		return name == "log" || name == "echo" || name == "send-lua-rules-msg" || name == "send-commands" ||
 			name == "get-console-buffer" || name == "is-user-writing";
 	if (module == "spring:player")
-		return name == "get-spectating-state" || name.starts_with("get-local-") ||
+		return name == "get-spectating-state" || name == "get-spectating-full-view" || name.starts_with("get-local-") ||
 			name == "get-player-roster" || name == "get-player-statistics";
 	if (module == "spring:profiling")
 		return name == "get-timer" || name == "get-timer-micros" || name == "diff-timers" ||

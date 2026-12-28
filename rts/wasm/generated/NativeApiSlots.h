@@ -362,6 +362,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&PlayerApi::GetPlayerRoster>("spring:player", "get-player-roster", table0);
 		visitor.template Function<&PlayerApi::GetPlayerStatistics>("spring:player", "get-player-statistics", table0);
 		visitor.template Function<&PlayerApi::GetPlayerTraffic>("spring:player", "get-player-traffic", table0);
+		visitor.template Function<&PlayerApi::GetSpectatingFullView>("spring:player", "get-spectating-full-view", table0);
 		visitor.template Function<&PlayerApi::GetSpectatingState>("spring:player", "get-spectating-state", table0);
 	}
 	{

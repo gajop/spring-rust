@@ -9772,6 +9772,30 @@ pub(crate) mod player {
             .map(|item| -> Result<_> { from_player_traffic(item) })
             .collect::<Result<Vec<_>>>()
     }
+    pub(crate) fn get_spectating_full_view(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::PlayerApi>,
+    ) -> Result<bool> {
+        let native_unused = 0 as _;
+        let query = sys::GetSpectatingFullViewQuery {
+            _unused: native_unused,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .GetSpectatingFullView
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<
+            sys::GetSpectatingFullViewResult,
+        >::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.fullView) as _)
+    }
     pub(crate) fn get_spectating_state(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::PlayerApi>,

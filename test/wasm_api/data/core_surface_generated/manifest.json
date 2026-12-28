@@ -8752,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1256,
+      "callout_count": 1257,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -10613,6 +10613,12 @@
           "function": "GetPlayerTraffic",
           "module": "player",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetSpectatingFullView",
+          "module": "player",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -16293,7 +16299,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1408
+      "surface_count": 1409
     },
     {
       "alias_callin_count": 53,
@@ -25033,7 +25039,7 @@
           ]
         }
       ],
-      "callout_count": 1256,
+      "callout_count": 1257,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -26894,6 +26900,12 @@
           "function": "GetPlayerTraffic",
           "module": "player",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetSpectatingFullView",
+          "module": "player",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -32574,7 +32586,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1408
+      "surface_count": 1409
     },
     {
       "alias_callin_count": 50,
@@ -34275,7 +34287,7 @@
           ]
         }
       ],
-      "callout_count": 1259,
+      "callout_count": 1260,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -36136,6 +36148,12 @@
           "function": "GetPlayerTraffic",
           "module": "player",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "GetSpectatingFullView",
+          "module": "player",
+          "signature": "i32->i64"
         },
         {
           "class": "fixed",
@@ -41834,7 +41852,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1402
+      "surface_count": 1403
     },
     {
       "alias_callin_count": 24,
@@ -49024,6 +49042,6 @@
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1497,
+  "unique_executable_callouts": 1498,
   "version": 2
 }

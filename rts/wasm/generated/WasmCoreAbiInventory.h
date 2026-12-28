@@ -645,6 +645,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:player", "get-player-roster", "i32,i32,i32->i32", 26u, Strategy::manual},
 	{"spring:player", "get-player-statistics", "i32,i32->i32", 26u, Strategy::fixedOutput},
 	{"spring:player", "get-player-traffic", "i32,i32,i32->i32", 26u, Strategy::manual},
+	{"spring:player", "get-spectating-full-view", "i32->i64", 26u, Strategy::direct},
 	{"spring:player", "get-spectating-state", "i32->i64", 122u, Strategy::direct},
 	{"spring:profiling", "diff-timers", "i64,i64,i32->i64", 122u, Strategy::fixedInput},
 	{"spring:profiling", "get-draw-seconds", "i32->i64", 26u, Strategy::direct},

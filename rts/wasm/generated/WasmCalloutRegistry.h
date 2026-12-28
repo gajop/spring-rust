@@ -324,6 +324,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"player", "GetPlayerRoster", 26u, false, false, LoweringStatus::annotated},
 	{"player", "GetPlayerStatistics", 26u, false, false, LoweringStatus::automatic},
 	{"player", "GetPlayerTraffic", 26u, false, false, LoweringStatus::annotated},
+	{"player", "GetSpectatingFullView", 26u, false, false, LoweringStatus::automatic},
 	{"player", "GetSpectatingState", 122u, false, false, LoweringStatus::automatic},
 	{"math_extra", "BitAnd", 127u, false, false, LoweringStatus::automatic},
 	{"math_extra", "BitBits", 127u, false, false, LoweringStatus::annotated},

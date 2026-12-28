@@ -6877,6 +6877,24 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "player.GetSpectatingFullView": {
+      "level": "exempt",
+      "reason": "Lua has it as the second value of Spring.GetSpectatingState, whose own test reads that call; this is the same flag of the viewer's, read alone.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "player.GetSpectatingState": {
       "level": "untested",
       "grandfathered": true,
@@ -31662,6 +31680,6 @@
   "counts": {
     "untested": 1412,
     "exercised": 14,
-    "exempt": 71
+    "exempt": 72
   }
 }

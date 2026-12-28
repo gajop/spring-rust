@@ -145,8 +145,8 @@
     },
     {
       "name": "player_generated.rs",
-      "sha256": "858df60d632ccf4f8ff72390be400b39ede06f59eb50abdf93217df86e4908d4",
-      "bytes": 4961
+      "sha256": "363968e0ffb7b68565634a3b6882cb0cad87368f2993578db571a7fee692b95f",
+      "bytes": 5562
     },
     {
       "name": "profiling_generated.rs",

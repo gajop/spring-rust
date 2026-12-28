@@ -8843,6 +8843,14 @@ pub mod player {
         pub traffic: Vec<PlayerTraffic>,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetSpectatingFullViewQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetSpectatingFullViewResult {
+        pub full_view: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetSpectatingStateQuery {
         pub unused: u8,
     }

@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1256,
+  "callout_count": 1257,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -3664,6 +3664,12 @@
       "function": "GetPlayerTraffic",
       "module": "player",
       "signature": "i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetSpectatingFullView",
+      "module": "player",
+      "signature": "i32->i64"
     },
     {
       "class": "fixed",
@@ -9344,5 +9350,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "rules-unsynced",
-  "surface_count": 1408
+  "surface_count": 1409
 }

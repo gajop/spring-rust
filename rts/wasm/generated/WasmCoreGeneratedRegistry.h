@@ -305,6 +305,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:player", "get-player-roster", "i32,i32,i32->i32", 26u},
     {"spring:player", "get-player-statistics", "i32,i32->i32", 26u},
     {"spring:player", "get-player-traffic", "i32,i32,i32->i32", 26u},
+    {"spring:player", "get-spectating-full-view", "i32->i64", 26u},
     {"spring:player", "get-spectating-state", "i32->i64", 122u},
     {"spring:math-extra", "bit-and", "i32,i32->i64", 127u},
     {"spring:math-extra", "bit-bits", "i32->i64", 127u},
