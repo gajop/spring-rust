@@ -41,6 +41,7 @@
 #include "WasmInterface/jobs/WasmJobThreads.h"
 #include "System/LoadingPump.h"
 #include "System/LoadLock.h"
+#include "System/Platform/Watchdog.h"
 #include "System/SpringHash.h"
 #include "NativeInterface/api/RmlUi.h"
 #include "Rml/Backends/RmlUi_Backend.h"
@@ -769,6 +770,8 @@ bool WasmCoreHost::Load(std::string moduleName, const std::vector<std::uint8_t>&
 		// process (the previous match) or by an earlier run, reuses its compiled code.
 		std::string compileError;
 		backend->module = static_cast<wasmtime_module_t*>(LoadingPump::RunPumped([&] {
+			// The compiler does not say how far it is, so no time in it tells a slow machine from a hang.
+			const Watchdog::ScopedPause pause;
 			// The canonicalizing engine's code is named by its bytes (a rare module).
 			return nanFallback
 				? runtime.CompileModule(engine, *compileBytes, compileError, from)
