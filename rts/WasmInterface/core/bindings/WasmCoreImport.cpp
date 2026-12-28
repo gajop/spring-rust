@@ -78,9 +78,10 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	// get-start-script: the setup text does not change once the game is set up.
 	// answer-weapon-targets: the target search's lists belong to the thread that runs the callin
 	// (weapon_targets::current); on this thread there are none, and it answers "not answered".
+	// get-replay-length: under the server's own lock.
 	if (module == "spring:system-control")
 		return name == "is-replay" || name == "get-start-script" || name == "get-menu-name" || name == "get-game-state" || name == "quit" ||
-			name == "reload" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
+			name == "reload" || name == "get-replay-length" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
 			name == "restart" || name == "start" || name == "get-game-name" || name == "get-replay-file-path" ||
 			name == "drop-current-callin" || name == "answer-weapon-targets";
 	if (module == "spring:teams")
