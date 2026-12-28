@@ -37472,6 +37472,7 @@ pub(crate) mod vfs {
             start_script: unsafe { read_string(result.startScript, None)? },
             engine_version: unsafe { read_string(result.engineVersion, None)? },
             game_checksum: unsafe { read_string(result.gameChecksum, None)? },
+            local_time: unsafe { read_string(result.localTime, None)? },
             start_time: (result.startTime) as _,
             game_seconds: (result.gameSeconds) as _,
             same_engine: (result.sameEngine) as _,

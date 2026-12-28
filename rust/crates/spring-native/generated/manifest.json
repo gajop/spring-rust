@@ -285,8 +285,8 @@
     },
     {
       "name": "vfs_generated.rs",
-      "sha256": "ca9a5582f685c9b45ab69cedfd15d84844a42abe910d89920a795618d21aa063",
-      "bytes": 64392
+      "sha256": "54aa3191edef8cc2adfbb2a7b7948e6b847457b53d52dcf97cd745d767c909be",
+      "bytes": 64671
     },
     {
       "name": "weapon_defs_generated.rs",

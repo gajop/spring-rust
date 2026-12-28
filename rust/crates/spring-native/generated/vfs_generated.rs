@@ -1,5 +1,5 @@
 /// The complete result tuple returned by [`get_replay_info`].
-pub type GetReplayInfoValue = (Option<String>, Option<String>, Option<String>, i64, i32, bool, bool);
+pub type GetReplayInfoValue = (Option<String>, Option<String>, Option<String>, Option<String>, i64, i32, bool, bool);
 
 impl<'a> Vfs<'a> {
     pub fn file_exists(&self, path: &str) -> Result<bool, Error> {
@@ -1481,6 +1481,13 @@ impl<'a> Vfs<'a> {
                         None
                     } else {
                         Some(CStr::from_ptr(result.gameChecksum).to_string_lossy().into_owned())
+                    }
+                },
+                {
+                    if result.localTime.is_null() {
+                        None
+                    } else {
+                        Some(CStr::from_ptr(result.localTime).to_string_lossy().into_owned())
                     }
                 },
                 result.startTime,

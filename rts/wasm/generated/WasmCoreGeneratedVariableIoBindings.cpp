@@ -3023,7 +3023,7 @@ wasm_trap_t* CoreVariableIo_vfs_get_replay_info(void* environment, wasmtime_call
     std::span<const std::uint8_t> inputWire;
     std::span<std::uint8_t> outputWire;
     if (!state->memory.View(inputDescriptor, 8u, inputWire) ||
-        !state->memory.MutableView(outputDescriptor, 64u, outputWire)) {
+        !state->memory.MutableView(outputDescriptor, 72u, outputWire)) {
         slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds);
         return nullptr;
     }
@@ -3058,6 +3058,16 @@ wasm_trap_t* CoreVariableIo_vfs_get_replay_info(void* environment, wasmtime_call
         return nullptr;
     }
     if (!state->memory.Contains(gameChecksumPointer, gameChecksumCapacity)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
+    WireReader localTimeControl(std::span<const std::uint8_t>(outputWire.data() + 36u, 12));
+    std::uint32_t localTimePointer = 0;
+    std::uint32_t localTimeCapacity = 0;
+    std::uint32_t localTimeIgnoredLength = 0;
+    if (!localTimeControl.U32(localTimePointer) || !localTimeControl.U32(localTimeCapacity) ||
+        !localTimeControl.U32(localTimeIgnoredLength) || !localTimeControl.Finish(4)) {
+        slots[0].i32 = static_cast<std::int32_t>(Status::InvalidArgument);
+        return nullptr;
+    }
+    if (!state->memory.Contains(localTimePointer, localTimeCapacity)) { slots[0].i32 = static_cast<std::int32_t>(Status::OutOfBounds); return nullptr; }
 
     GetReplayInfoQuery query{};
     std::uint32_t pathInputPointer = 0;
@@ -3099,11 +3109,18 @@ wasm_trap_t* CoreVariableIo_vfs_get_replay_info(void* environment, wasmtime_call
     if (!WriteCoreU32(outputWire, 32u, gameChecksumRequired))
         return Trap("generated Core output descriptor changed unexpectedly");
     outputTooSmall = outputTooSmall || gameChecksumCapacity < gameChecksumRequired;
+    const std::size_t localTimeRequiredSize = result.localTime == nullptr ? 0u : std::char_traits<char>::length(result.localTime);
+    if (localTimeRequiredSize > std::numeric_limits<std::uint32_t>::max()) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
+    const std::uint32_t localTimeRequired = static_cast<std::uint32_t>(localTimeRequiredSize);
+    if (!WriteCoreU32(outputWire, 44u, localTimeRequired))
+        return Trap("generated Core output descriptor changed unexpectedly");
+    outputTooSmall = outputTooSmall || localTimeCapacity < localTimeRequired;
     if (outputTooSmall) { slots[0].i32 = static_cast<std::int32_t>(Status::BufferOverflow); return nullptr; }
     if (startScriptRequired != 0 && !state->memory.Write(startScriptPointer, result.startScript, startScriptRequired)) return Trap("generated Core variable output range changed unexpectedly");
     if (engineVersionRequired != 0 && !state->memory.Write(engineVersionPointer, result.engineVersion, engineVersionRequired)) return Trap("generated Core variable output range changed unexpectedly");
     if (gameChecksumRequired != 0 && !state->memory.Write(gameChecksumPointer, result.gameChecksum, gameChecksumRequired)) return Trap("generated Core variable output range changed unexpectedly");
-    std::span<std::uint8_t> fixedWire = outputWire.subspan(40u, 24u);
+    if (localTimeRequired != 0 && !state->memory.Write(localTimePointer, result.localTime, localTimeRequired)) return Trap("generated Core variable output range changed unexpectedly");
+    std::span<std::uint8_t> fixedWire = outputWire.subspan(48u, 24u);
     WireWriter writer(fixedWire);
     if (!writer.I64(result.startTime)) return Trap("generated Core wire overflow");
     if (!writer.I32(result.gameSeconds)) return Trap("generated Core wire overflow");

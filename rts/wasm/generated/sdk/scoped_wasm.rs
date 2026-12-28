@@ -3869,7 +3869,8 @@ pub mod vfs {
         let mut out0 = Vec::<u8>::new();
         let mut out1 = Vec::<u8>::new();
         let mut out2 = Vec::<u8>::new();
-        let mut descriptor = [0u8; 64];
+        let mut out3 = Vec::<u8>::new();
+        let mut descriptor = [0u8; 72];
         loop {
             descriptor[0..4].copy_from_slice(&(out0.as_mut_ptr() as u32).to_le_bytes());
             descriptor[4..8].copy_from_slice(&((out0.len()) as u32).to_le_bytes());
@@ -3879,6 +3880,9 @@ pub mod vfs {
             descriptor[24..28]
                 .copy_from_slice(&(out2.as_mut_ptr() as u32).to_le_bytes());
             descriptor[28..32].copy_from_slice(&((out2.len()) as u32).to_le_bytes());
+            descriptor[36..40]
+                .copy_from_slice(&(out3.as_mut_ptr() as u32).to_le_bytes());
+            descriptor[40..44].copy_from_slice(&((out3.len()) as u32).to_le_bytes());
             let status = unsafe {
                 raw(input.bytes.as_ptr() as i32, descriptor.as_mut_ptr() as i32)
             };
@@ -3909,7 +3913,16 @@ pub mod vfs {
                     return Err(ApiError::new(ErrorCode::InvalidState as i32));
                 }
                 out2.truncate(required);
-                let mut reader = super::Reader::new(&descriptor[40..]);
+                let required = (u32::from_le_bytes(
+                    descriptor[44..48].try_into().unwrap(),
+                ) as usize)
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?;
+                if required > out3.len() {
+                    return Err(ApiError::new(ErrorCode::InvalidState as i32));
+                }
+                out3.truncate(required);
+                let mut reader = super::Reader::new(&descriptor[48..]);
                 let value_start_time = {
                     reader.align(8)?;
                     i64::from_le_bytes(reader.take()?) as _
@@ -3930,6 +3943,7 @@ pub mod vfs {
                     start_script: super::decode_string(out0),
                     engine_version: super::decode_string(out1),
                     game_checksum: super::decode_string(out2),
+                    local_time: super::decode_string(out3),
                     start_time: value_start_time,
                     game_seconds: value_game_seconds,
                     same_engine: value_same_engine,
@@ -3958,6 +3972,14 @@ pub mod vfs {
             let required = u32::from_le_bytes(descriptor[32..36].try_into().unwrap())
                 as usize;
             out2.resize(
+                required
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
+                0,
+            );
+            let required = u32::from_le_bytes(descriptor[44..48].try_into().unwrap())
+                as usize;
+            out3.resize(
                 required
                     .checked_mul(1)
                     .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,

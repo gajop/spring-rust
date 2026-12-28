@@ -296,7 +296,8 @@ struct GetReplaysResult { const Error* error; const char** replays; uint32_t cou
 // What one of them says of its match, from the start of its file. `startScript` is the script the
 // match was played with, `engineVersion` the engine that recorded it and `sameEngine` whether that is
 // this one; `gameChecksum` compares with GetArchiveChecksum's `completeChecksum` of the script's
-// GameType. `startTime` is in seconds since 1970, UTC. `gameSeconds` is the match's length, 0 when
+// GameType. `startTime` is in seconds since 1970, UTC, and `localTime` the same moment by this
+// machine's clock, "YYYY-MM-DD HH:MM:SS". `gameSeconds` is the match's length, 0 when
 // the recording was cut short; `hasMatch` is false when nothing was recorded after the set-up.
 // An error for a path GetReplays does not give, and for a damaged file or another format.
 struct GetReplayInfoQuery { const char* path; };
@@ -305,6 +306,7 @@ struct GetReplayInfoResult {
 	const char* startScript;
 	const char* engineVersion;
 	const char* gameChecksum;
+	const char* localTime;
 	int64_t startTime;
 	int32_t gameSeconds;
 	bool sameEngine;

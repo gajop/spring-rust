@@ -41,6 +41,8 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <functional>
 #include <fstream>
 #include <algorithm>
 #include <sys/stat.h>
@@ -543,8 +545,22 @@ static void NativeGetReplays(const GetReplaysQuery*, GetReplaysResult* result) {
 	result->count = static_cast<uint32_t>(pointers.size());
 }
 
+/// "YYYY-MM-DD HH:MM:SS" here at `seconds` since 1970; empty for a time that is none.
+static std::string LocalTimeText(int64_t seconds) {
+	const std::time_t time = static_cast<std::time_t>(seconds);
+	std::tm local = {};
+#ifdef _WIN32
+	const bool ok = localtime_s(&local, &time) == 0;
+#else
+	const bool ok = localtime_r(&time, &local) != nullptr;
+#endif
+	char text[64];
+	return std::string(text, ok ? std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local) : 0);
+}
+
 static void NativeGetReplayInfo(const GetReplayInfoQuery* query, GetReplayInfoResult* result) {
 	static thread_local ReplayInfo info;
+	static thread_local std::string localTime;
 	*result = {};
 
 	const std::string path = (query->path != nullptr) ? query->path : "";
@@ -562,6 +578,8 @@ static void NativeGetReplayInfo(const GetReplayInfoQuery* query, GetReplayInfoRe
 	result->startScript = info.startScript.c_str();
 	result->engineVersion = info.engineVersion.c_str();
 	result->gameChecksum = info.gameChecksum.c_str();
+	localTime = LocalTimeText(info.startTime);
+	result->localTime = localTime.c_str();
 	result->startTime = info.startTime;
 	result->gameSeconds = info.gameSeconds;
 	result->sameEngine = (info.engineVersion == SpringVersion::GetSync());
