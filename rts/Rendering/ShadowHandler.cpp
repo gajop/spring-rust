@@ -50,6 +50,29 @@ CONFIG(bool, ShadowColorMode).defaultValue(true).description("Whether the colorb
 
 CShadowHandler shadowHandler;
 
+namespace {
+bool g_shadowRecvCfgInit = false;
+float g_shadowRecvMinPixels = 0.0f;
+float g_shadowRecvMinShare = 0.0f;
+struct ShadowRecvCfgObserver {
+	void ConfigNotify(const std::string& key, const std::string&) {
+		if (configHandler == nullptr) return;
+		if (key == "ShadowReceiverMinPixels")
+			g_shadowRecvMinPixels = std::max(configHandler->GetFloat("ShadowReceiverMinPixels"), 0.0f);
+		else if (key == "ShadowReceiverMinShare")
+			g_shadowRecvMinShare = std::clamp(configHandler->GetFloat("ShadowReceiverMinShare"), 0.0f, 1.0f);
+	}
+} g_shadowRecvCfgObserver;
+void EnsureShadowRecvCfgCached() {
+	if (g_shadowRecvCfgInit || configHandler == nullptr)
+		return;
+	g_shadowRecvMinPixels = std::max(configHandler->GetFloat("ShadowReceiverMinPixels"), 0.0f);
+	g_shadowRecvMinShare = std::clamp(configHandler->GetFloat("ShadowReceiverMinShare"), 0.0f, 1.0f);
+	configHandler->NotifyOnChange(&g_shadowRecvCfgObserver, {"ShadowReceiverMinPixels", "ShadowReceiverMinShare"});
+	g_shadowRecvCfgInit = true;
+}
+} // namespace
+
 void CShadowHandler::Reload(const char* argv)
 {
 	int nextShadowConfig = (shadowConfig + 1) & 0xF;
@@ -1039,8 +1062,9 @@ float CShadowHandler::GetStableProjectedReceiversDiameter(CCamera* playerCam, co
 	const float3 yDir = lightViewMat.GetY();
 	const float3 zDir = lightViewMat.GetZ();
 
-	const float minRecvPixels = std::max(configHandler->GetFloat("ShadowReceiverMinPixels"), 0.0f);
-	const float minRecvShare = std::clamp(configHandler->GetFloat("ShadowReceiverMinShare"), 0.0f, 1.0f);
+	EnsureShadowRecvCfgCached();
+	const float minRecvPixels = g_shadowRecvMinPixels;
+	const float minRecvShare = g_shadowRecvMinShare;
 	const float camLpp = playerCam->GetLPPScale();
 	const bool fullView = gu->spectatingFullView;
 	const int myAllyTeam = gu->myAllyTeam;
