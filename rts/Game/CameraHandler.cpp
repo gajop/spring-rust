@@ -111,6 +111,10 @@ void CCameraHandler::InitStatic() {
 		cameras[i].SetProjType((i == CCamera::CAMTYPE_SHADOW)? CCamera::PROJTYPE_ORTHO: CCamera::PROJTYPE_PERSP);
 		cameras[i].SetClipCtrlMatrix(CMatrix44f::ClipControl(globalRendering->supportClipSpaceControl));
 	    cameras[i].InitConfigNotify();
+		// the cameras outlive a game: a key held as the last one ended (e.g. Ctrl of
+		// an exit shortcut) was released elsewhere and must not still tilt this one
+		for (int state = CCamera::MOVE_STATE_FWD; state <= CCamera::MOVE_STATE_RTT; state++)
+			cameras[i].SetMovState(state, false);
 	}
 
 	SetActiveCamera(CCamera::CAMTYPE_PLAYER);

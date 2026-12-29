@@ -311,7 +311,7 @@ private:
 
 	uint8_t inViewPlanesMask;
 
-	bool movState[10]; // fwd, back, left, right, up, down, fast, slow, tilt, reset
+	bool movState[11]; // fwd, back, left, right, up, down, fast, slow, tilt, reset, rotate
 	bool rotState[4]; // unused
 };
 
