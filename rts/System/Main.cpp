@@ -27,7 +27,6 @@
 
 #ifdef __linux__
 	#include <malloc.h>
-	#include <sys/prctl.h>
 #endif
 #if defined(USE_MIMALLOC) && USE_MIMALLOC
 	#include <mimalloc.h>
@@ -107,13 +106,6 @@ int main(int argc, char* argv[])
 	// can purge freed 4 KiB pages back to the OS across match reloads instead of
 	// pinning whole 2 MiB slices around a few long-lived menu allocations.
 	mi_option_set(mi_option_allow_thp, 0);
-#ifdef __linux__
-	// The option alone comes too late for the memory mimalloc took before main: it has already
-	// asked for huge pages there, and the kernel then stops a thread that first touches it to
-	// compact memory (drawn frames of 100 ms and more on a fragmented machine). This is what
-	// mimalloc does itself when the option is off as it starts.
-	prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0);
-#endif
 #endif
 #ifdef __linux__
 	// Bound glibc per-thread arenas used by third-party/driver shared libraries so
