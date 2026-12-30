@@ -3540,8 +3540,8 @@ static bool WriteNativeVBOAttribute(
 	}
 }
 
-// Writes parts of a buffer and leaves the rest. With a kept copy: into the copy, then the range that
-// spans them is sent once. Without: each part is sent, parts that follow on from each other as one.
+// Writes parts of a buffer and leaves the rest. With a kept copy: into the copy, which is then sent
+// whole, once. Without: each part is sent, parts that follow on from each other as one.
 // Not through a mapping, which waits for draws that read the buffer. What Write is given has to last
 // until the writer is gone.
 class NativeVBOWriter {
@@ -3560,9 +3560,8 @@ public:
 		const auto* from = static_cast<const uint8_t*>(data);
 		if (vbo.keepUploads) {
 			std::memcpy(vbo.shadow.data() + offset, from, size);
-			begin = bytes == nullptr ? offset : std::min(begin, offset);
-			end = std::max(end, offset + size);
-			bytes = vbo.shadow.data() + begin;
+			bytes = vbo.shadow.data();
+			end = vbo.shadow.size();
 			return;
 		}
 		if (bytes != nullptr && (offset != end || from != bytes + (end - begin)))
@@ -4001,7 +4000,7 @@ static void MatrixDataFromProjectilesVBO(const GfxVBOInstanceDataQuery* query, G
 				return;
 			}
 		}
-	} else if (first->type != GL_FLOAT_VEC4 && first->type != GL_FLOAT_MAT4) {
+	} else if ((first->type != GL_FLOAT_VEC4 && first->type != GL_FLOAT_MAT4) || first->strideSizeInBytes != sizeof(CMatrix44f)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
@@ -4120,8 +4119,12 @@ static void CopyToVBO(const GfxVBOCopyQuery* query, GfxBoolResult* result)
 	result->value = source->vbo->CopyTo(*destination->vbo, static_cast<GLsizeiptr>(query->copySizeInBytes));
 	if (!wasBound)
 		source->vbo->Unbind();
-	// Match LuaVBOImpl::CopyTo: the GPU copy does not update the destination's
-	// CPU shadow. Callers that need the copied bytes must request a GPU read.
+	// As LuaVBOImpl::CopyTo: what the source's kept copy holds goes into the destination's too.
+	if (result->value) {
+		const size_t size = std::min({static_cast<size_t>(query->copySizeInBytes), source->shadow.size(), destination->shadow.size()});
+		if (size > 0)
+			std::memmove(destination->shadow.data(), source->shadow.data(), size);
+	}
 }
 
 static void GetIDVBO(const GfxUIntQuery* query, GfxUIntResult* result)

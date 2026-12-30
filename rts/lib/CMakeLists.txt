@@ -15,7 +15,8 @@ if (USE_MIMALLOC)
 	set(MI_BUILD_SHARED OFF CACHE BOOL "Disable mimalloc shared library" FORCE)
 	set(MI_BUILD_STATIC ON CACHE BOOL "Enable mimalloc static library" FORCE)
 	set(MI_BUILD_OBJECT OFF CACHE BOOL "Disable unused mimalloc object library" FORCE)
-	# No transparent huge pages on Linux (mimalloc's default there asks for them). With the kernel's
+	# No transparent huge pages on Linux, for the whole process and its children (mimalloc asks the
+	# kernel with PR_SET_THP_DISABLE; its default is to ask for them). With the kernel's
 	# usual defrag=madvise the thread that first touches such memory waits while the kernel compacts
 	# memory: drawn frames of 60-200 ms on a fragmented machine. They also keep whole 2 MiB pages
 	# from going back to the system across match reloads. Set here, not in main(): mimalloc
