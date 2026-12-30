@@ -3779,7 +3779,9 @@ pub mod rml_ui {
     }
 }
 pub mod vfs {
-    use crate::types::vfs::{GetArchiveChecksumValue, ReadLuaTableValue};
+    use crate::types::vfs::{
+        GetArchiveChecksumValue, GetReplayInfoValue, ReadLuaTableValue,
+    };
     use alloc::vec::Vec;
     use crate::{Result, ApiError, ErrorCode};
     pub fn get_archive_checksum(archive_name: &str) -> Result<GetArchiveChecksumValue> {
@@ -3844,6 +3846,140 @@ pub mod vfs {
             let required = u32::from_le_bytes(descriptor[20..24].try_into().unwrap())
                 as usize;
             out1.resize(
+                required
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
+                0,
+            );
+        }
+    }
+    pub fn get_replay_info(path: &str) -> Result<GetReplayInfoValue> {
+        #[link(wasm_import_module = "spring:vfs")]
+        unsafe extern "C" {
+            #[link_name = "get-replay-info"]
+            fn raw(p0: i32, p1: i32) -> i32;
+        }
+        let mut input = super::Writer::default();
+        let mut blob0 = super::Writer::default();
+        blob0.u32(path.len() as u32);
+        blob0.bytes.extend_from_slice(path.as_bytes());
+        input.u32(blob0.bytes.as_ptr() as u32);
+        input.u32(blob0.bytes.len() as u32);
+        input.align(4);
+        let mut out0 = Vec::<u8>::new();
+        let mut out1 = Vec::<u8>::new();
+        let mut out2 = Vec::<u8>::new();
+        let mut out3 = Vec::<u8>::new();
+        let mut descriptor = [0u8; 72];
+        loop {
+            descriptor[0..4].copy_from_slice(&(out0.as_mut_ptr() as u32).to_le_bytes());
+            descriptor[4..8].copy_from_slice(&((out0.len()) as u32).to_le_bytes());
+            descriptor[12..16]
+                .copy_from_slice(&(out1.as_mut_ptr() as u32).to_le_bytes());
+            descriptor[16..20].copy_from_slice(&((out1.len()) as u32).to_le_bytes());
+            descriptor[24..28]
+                .copy_from_slice(&(out2.as_mut_ptr() as u32).to_le_bytes());
+            descriptor[28..32].copy_from_slice(&((out2.len()) as u32).to_le_bytes());
+            descriptor[36..40]
+                .copy_from_slice(&(out3.as_mut_ptr() as u32).to_le_bytes());
+            descriptor[40..44].copy_from_slice(&((out3.len()) as u32).to_le_bytes());
+            let status = unsafe {
+                raw(input.bytes.as_ptr() as i32, descriptor.as_mut_ptr() as i32)
+            };
+            if status == 0 {
+                let required = (u32::from_le_bytes(descriptor[8..12].try_into().unwrap())
+                    as usize)
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?;
+                if required > out0.len() {
+                    return Err(ApiError::new(ErrorCode::InvalidState as i32));
+                }
+                out0.truncate(required);
+                let required = (u32::from_le_bytes(
+                    descriptor[20..24].try_into().unwrap(),
+                ) as usize)
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?;
+                if required > out1.len() {
+                    return Err(ApiError::new(ErrorCode::InvalidState as i32));
+                }
+                out1.truncate(required);
+                let required = (u32::from_le_bytes(
+                    descriptor[32..36].try_into().unwrap(),
+                ) as usize)
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?;
+                if required > out2.len() {
+                    return Err(ApiError::new(ErrorCode::InvalidState as i32));
+                }
+                out2.truncate(required);
+                let required = (u32::from_le_bytes(
+                    descriptor[44..48].try_into().unwrap(),
+                ) as usize)
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?;
+                if required > out3.len() {
+                    return Err(ApiError::new(ErrorCode::InvalidState as i32));
+                }
+                out3.truncate(required);
+                let mut reader = super::Reader::new(&descriptor[48..]);
+                let value_start_time = {
+                    reader.align(8)?;
+                    i64::from_le_bytes(reader.take()?) as _
+                };
+                let value_game_seconds = {
+                    reader.align(4)?;
+                    i32::from_le_bytes(reader.take()?) as _
+                };
+                let value_same_engine = {
+                    reader.align(4)?;
+                    reader.bool()?
+                };
+                let value_has_match = {
+                    reader.align(4)?;
+                    reader.bool()?
+                };
+                return Ok(GetReplayInfoValue {
+                    start_script: super::decode_string(out0),
+                    engine_version: super::decode_string(out1),
+                    game_checksum: super::decode_string(out2),
+                    local_time: super::decode_string(out3),
+                    start_time: value_start_time,
+                    game_seconds: value_game_seconds,
+                    same_engine: value_same_engine,
+                    has_match: value_has_match,
+                });
+            }
+            if status != ErrorCode::BufferOverflow as i32 {
+                return Err(ApiError::new(status));
+            }
+            let required = u32::from_le_bytes(descriptor[8..12].try_into().unwrap())
+                as usize;
+            out0.resize(
+                required
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
+                0,
+            );
+            let required = u32::from_le_bytes(descriptor[20..24].try_into().unwrap())
+                as usize;
+            out1.resize(
+                required
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
+                0,
+            );
+            let required = u32::from_le_bytes(descriptor[32..36].try_into().unwrap())
+                as usize;
+            out2.resize(
+                required
+                    .checked_mul(1)
+                    .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,
+                0,
+            );
+            let required = u32::from_le_bytes(descriptor[44..48].try_into().unwrap())
+                as usize;
+            out3.resize(
                 required
                     .checked_mul(1)
                     .ok_or(ApiError::new(ErrorCode::OutOfBounds as i32))?,

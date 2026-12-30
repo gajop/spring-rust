@@ -85,11 +85,11 @@ static void TranslateStackTrace(StackTrace& stacktrace, const int logLevel)
 	LOG_L(L_DEBUG, "[%s][3]", __func__);
 
 	unsigned int numAddrPairs = 0;
-	for (const StackFrame& stackFrame: stacktrace) {
+	for (StackFrame& stackFrame: stacktrace) {
 		if (stackFrame.path.empty()) {
 			StackEntry entry;
 			entry.funcname = stackFrame.symbol;
-			stacktrace[stackFrame.level].entries.push_back(entry);
+			stackFrame.entries.push_back(entry);
 			continue;
 		}
 

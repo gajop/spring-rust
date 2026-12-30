@@ -7274,6 +7274,11 @@ pub safe fn get_name_from_rapid_tag(p0: i32, p1: i32) -> i32;
 }
             #[link(wasm_import_module = "spring:vfs")]
 unsafe extern "C" {
+#[link_name = "get-replay-winners"]
+pub safe fn get_replay_winners(p0: i32, p1: i32) -> i32;
+}
+            #[link(wasm_import_module = "spring:vfs")]
+unsafe extern "C" {
 #[link_name = "has-archive"]
 pub safe fn has_archive(p0: i32) -> i64;
 }
@@ -7939,6 +7944,40 @@ let mut output_descriptor = [output_ptr as u32, output_capacity as u32, 0u32];
 let output_descriptor_ptr = crate::wasm_output_ptr(&mut output_descriptor)
 .map_err(|error| super::VariableResultError { error, required: 0 })?;
 let status = raw::get_name_from_rapid_tag(descriptor_ptr, output_descriptor_ptr);
+let required = output_descriptor[2] as usize;
+if status == 0 { Ok(required) } else { Err(super::VariableResultError { error: crate::ApiError::new(status), required }) }
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (blob0, output);
+Err(super::VariableResultError { error: unreachable!(), required: 0 })
+}
+}
+
+        #[inline]
+pub fn get_replay_winners(blob0: &[u8], output: &mut [u8]) -> core::result::Result<usize, super::VariableResultError> {
+#[cfg(target_arch = "wasm32")]
+{
+if !output.len().is_multiple_of(4usize) || output.len() / 4usize > u32::MAX as usize {
+return Err(super::VariableResultError { error: crate::ApiError::new(crate::ErrorCode::InvalidArgument as i32), required: 0 });
+}
+let mut descriptor = [0u32; 2];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(super::VariableResultError { error: crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32), required: 0 }),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)
+.map_err(|error| super::VariableResultError { error, required: 0 })?;
+let (output_ptr, output_bytes) = crate::wasm_mut_slice_parts(output)
+.map_err(|error| super::VariableResultError { error, required: 0 })?;
+let output_capacity = output_bytes as usize / 4usize;
+let mut output_descriptor = [output_ptr as u32, output_capacity as u32, 0u32];
+let output_descriptor_ptr = crate::wasm_output_ptr(&mut output_descriptor)
+.map_err(|error| super::VariableResultError { error, required: 0 })?;
+let status = raw::get_replay_winners(descriptor_ptr, output_descriptor_ptr);
 let required = output_descriptor[2] as usize;
 if status == 0 { Ok(required) } else { Err(super::VariableResultError { error: crate::ApiError::new(status), required }) }
 }
@@ -10241,5 +10280,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 300;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 301;
 }

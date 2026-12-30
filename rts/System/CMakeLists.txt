@@ -30,6 +30,7 @@ make_global_var(sources_engine_System_common
 		"${CMAKE_CURRENT_SOURCE_DIR}/LoadSave/Demo.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/LoadSave/DemoFileExtension.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/LoadSave/DemoReader.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/LoadSave/ReplayInfo.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/LoadSave/DemoRecorder.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/LoadSave/LoadSaveHandler.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/LoadSave/LuaLoadSaveHandler.cpp"

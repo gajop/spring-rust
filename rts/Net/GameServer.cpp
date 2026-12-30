@@ -554,6 +554,14 @@ bool CGameServer::SendDemoData(int targetFrameNum)
 				// never send these from demos
 				break;
 			}
+			case NETMSG_PLAYERINFO: {
+				// While its players loaded the match said this over and over: no reason to wait (see Update).
+				if (serverFrameNum < myGameSetup->startFrame)
+					modGameTime = std::max(modGameTime, demoReader->GetNextDemoReadTime());
+
+				Broadcast(rpkt);
+				break;
+			}
 			case NETMSG_CCOMMAND: {
 				try {
 					CommandMessage msg(rpkt);
@@ -846,6 +854,11 @@ void CGameServer::Update()
 		// <modGameTime>
 		if (demoReader == nullptr || !HasLocalClient() || (serverFrameNum - players[localClientNumber].lastFrameResponse) < GAME_SPEED)
 			modGameTime += (tdif * internalSpeed);
+
+		// A recording holds the time its players took to load. Until its first frame, a silence in it
+		// is cut to its last second; what players said or did before the start still plays.
+		if (demoReader != nullptr && serverFrameNum < myGameSetup->startFrame)
+			modGameTime = std::max(modGameTime, demoReader->GetNextDemoReadTime() - 1.0f);
 	}
 
 	if (lastPlayerInfo < (spring_gettime() - playerInfoTime)) {

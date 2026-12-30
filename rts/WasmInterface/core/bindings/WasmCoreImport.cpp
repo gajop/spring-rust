@@ -61,7 +61,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 		return name == "log" || name == "echo" || name == "send-lua-rules-msg" || name == "send-commands" ||
 			name == "get-console-buffer" || name == "is-user-writing";
 	if (module == "spring:player")
-		return name == "get-spectating-state" || name.starts_with("get-local-") ||
+		return name == "get-spectating-state" || name == "get-spectating-full-view" || name.starts_with("get-local-") ||
 			name == "get-player-roster" || name == "get-player-statistics";
 	if (module == "spring:profiling")
 		return name == "get-timer" || name == "get-timer-micros" || name == "diff-timers" ||
@@ -78,9 +78,10 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	// get-start-script: the setup text does not change once the game is set up.
 	// answer-weapon-targets: the target search's lists belong to the thread that runs the callin
 	// (weapon_targets::current); on this thread there are none, and it answers "not answered".
+	// get-replay-length: under the server's own lock.
 	if (module == "spring:system-control")
 		return name == "is-replay" || name == "get-start-script" || name == "get-menu-name" || name == "get-game-state" || name == "quit" ||
-			name == "reload" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
+			name == "reload" || name == "get-replay-length" || name == "get-replay-recording-file-path" || name == "request-start-position" ||
 			name == "restart" || name == "start" || name == "get-game-name" || name == "get-replay-file-path" ||
 			name == "drop-current-callin" || name == "answer-weapon-targets";
 	if (module == "spring:teams")
@@ -133,7 +134,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 	if (module == "spring:sound")
 		return name == "play-sound-file" || name == "load-sound-def" || name == "play-sound-stream" ||
 			name == "stop-sound-stream" || name == "pause-sound-stream" || name == "set-sound-stream-volume" ||
-			name == "get-sound-stream-time" || name == "get-sound-effect-params" || name == "set-sound-effect-params" ||
+			name == "get-sound-stream-time" || name == "get-sound-stream-play-time" || name == "get-sound-effect-params" || name == "set-sound-effect-params" ||
 			name == "play-sound-loop" || name == "set-sound-loop" || name == "stop-sound-loop" ||
 			name == "fade-to-sound-stream";
 	if (module == "spring:unsynced-ctrl")

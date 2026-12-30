@@ -62,6 +62,10 @@
 #include "System/Threading/ThreadPool.h"
 #include "System/UnorderedMap.hpp"
 
+CONFIG(bool, SnapshotOpt)
+	.defaultValue(true)
+	.description("Enable snapshot world renderer fast paths (skip GL4 unbinned uploads for custom-material models, identity piece transform fast path, cached depth-prepass uniform locations).");
+
 namespace SnapshotWorldRenderer {
 
 namespace {
@@ -111,13 +115,26 @@ struct FeatureDrawItem {
 	// Cached config values updated via ConfigHandler::NotifyOnChange.
 	bool g_cfgInit = false;
 	bool g_cfgDepthPrepass = false;
+	bool g_cfgSnapshotOpt = true;
 	float g_cfgFeatureDrawDist = 6000.0f;
 	float g_cfgFeatureFadeDist = 4500.0f;
+	struct ShaderBatchInfo {
+		bool acceptsCustom = false;
+		int batchModeLoc = -1;
+		int batchDataLoc = -1;
+		GLint solidLoc = -1;
+		GLint prepassLoc = -1;
+	};
+	// Per-frame cache of GL uniform/attrib lookups per shader program ID (cleared every
+	// CaptureModelPasses and ClearCaches so shader reloads can never see stale entries).
+	spring::unordered_map<GLuint, ShaderBatchInfo> g_shaderBatchCache;
 	struct RenderCfgObserver {
 		void ConfigNotify(const std::string& key, const std::string&) {
 			if (configHandler == nullptr) return;
 			if (key == "ModelDepthPrepass")
 				g_cfgDepthPrepass = configHandler->GetBool("ModelDepthPrepass");
+			else if (key == "SnapshotOpt")
+				g_cfgSnapshotOpt = configHandler->GetBool("SnapshotOpt");
 			else if (key == "FeatureDrawDistance")
 				g_cfgFeatureDrawDist = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
 			else if (key == "FeatureFadeDistance")
@@ -129,10 +146,35 @@ struct FeatureDrawItem {
 		if (g_cfgInit || configHandler == nullptr)
 			return;
 		g_cfgDepthPrepass = configHandler->GetBool("ModelDepthPrepass");
+		g_cfgSnapshotOpt = configHandler->GetBool("SnapshotOpt");
 		g_cfgFeatureDrawDist = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
 		g_cfgFeatureFadeDist = std::max(0.0f, configHandler->GetFloat("FeatureFadeDistance"));
-		configHandler->NotifyOnChange(&g_renderCfgObserver, {"ModelDepthPrepass", "FeatureDrawDistance", "FeatureFadeDistance"});
+		configHandler->NotifyOnChange(&g_renderCfgObserver, {"ModelDepthPrepass", "SnapshotOpt", "FeatureDrawDistance", "FeatureFadeDistance"});
 		g_cfgInit = true;
+	}
+
+	ShaderBatchInfo GetShaderBatchInfo(GLuint progId) {
+		if (!g_cfgSnapshotOpt) {
+			ShaderBatchInfo info;
+			info.acceptsCustom = ModelPieceBatch::AcceptsCustom(progId, info.batchModeLoc, info.batchDataLoc);
+			info.solidLoc = glGetUniformLocation(progId, "recoilDepthPrepassSolid");
+			info.prepassLoc = glGetUniformLocation(progId, "recoilDepthPrepass");
+			return info;
+		}
+		auto [it, inserted] = g_shaderBatchCache.emplace(progId, ShaderBatchInfo{});
+		if (inserted) {
+			it->second.acceptsCustom = ModelPieceBatch::AcceptsCustom(progId, it->second.batchModeLoc, it->second.batchDataLoc);
+			it->second.solidLoc = glGetUniformLocation(progId, "recoilDepthPrepassSolid");
+			it->second.prepassLoc = glGetUniformLocation(progId, "recoilDepthPrepass");
+		}
+		return it->second;
+	}
+
+	inline bool IsIdentityPieceTransform(const Transform& tr) {
+		return tr.t.x == 0.0f && tr.t.y == 0.0f && tr.t.z == 0.0f
+			&& tr.s == 1.0f
+			&& tr.r.x == 0.0f && tr.r.y == 0.0f && tr.r.z == 0.0f
+			&& (tr.r.r == 1.0f || tr.r.r == -1.0f);
 	}
 
 const std::string BATCH_PROGRAM_CLASS = "[SnapshotWorldRenderer]";
@@ -258,13 +300,17 @@ void ForPlainPieces(const SimRenderBridge::RenderSnapshot& snap, const Snapshot&
 {
 	const auto* lists = traits.lists;
 	const CMatrix44f transform = ModelPieceBatch::Place(base, object.drawTransform);
+	const bool fastIdentity = g_cfgSnapshotOpt;
 	for (std::uint32_t i = 0; i < object.pieceCount; ++i) {
 		const auto& p = snap.pieces[object.pieceOffset + i];
 		if (!p.scriptVisible || p.original == nullptr || !p.original->HasGeometryData())
 			continue;
 		if (lists != nullptr && i < lists->size() && (*lists)[i] == LocalModelPiece::HIDE_LOD_GEOMETRY)
 			continue;
-		draw(*p.original, ModelPieceBatch::Place(transform, p.GetModelSpaceMatrix()));
+		if (fastIdentity && IsIdentityPieceTransform(p.currentTransform))
+			draw(*p.original, transform);
+		else
+			draw(*p.original, ModelPieceBatch::Place(transform, p.GetModelSpaceMatrix()));
 	}
 }
 
@@ -366,6 +412,71 @@ void AddToBatch(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& obj
 	if (added)
 		RenderProfile::AddModel(unit ? RenderProfile::ModelKind::Unit : RenderProfile::ModelKind::Feature, object.id, object.currentLod);
 }
+
+#ifndef HEADLESS
+bool HasAllCustomMaterials(const LuaObjectMaterialData* matData, std::uint32_t drawFlag, std::uint32_t engineDrawMask)
+{
+	const std::uint32_t activeEnginePasses = (drawFlag & ~DrawFlags::SO_DRICON_FLAG) & engineDrawMask;
+	if (activeEnginePasses == 0)
+		return true;
+	if (matData == nullptr || !matData->Enabled())
+		return false;
+	const auto covers = [&](LuaMatType type) {
+		const auto* objMat = matData->GetLuaMaterial(type);
+		const unsigned int count = objMat->GetLODCount();
+		if (count == 0)
+			return false;
+		for (unsigned int lod = 0; lod < count; ++lod) {
+			if (!objMat->IsActive(lod))
+				return false;
+		}
+		return true;
+	};
+	if ((activeEnginePasses & DrawFlags::SO_OPAQUE_FLAG) != 0 && !covers(LUAMAT_OPAQUE))
+		return false;
+	if ((activeEnginePasses & DrawFlags::SO_ALPHAF_FLAG) != 0 && !covers(LUAMAT_ALPHA))
+		return false;
+	if ((activeEnginePasses & (DrawFlags::SO_SHOPAQ_FLAG | DrawFlags::SO_SHTRAN_FLAG)) != 0 && !covers(LUAMAT_SHADOW))
+		return false;
+	if ((activeEnginePasses & (DrawFlags::SO_REFLEC_FLAG | DrawFlags::SO_REFRAC_FLAG)) != 0) {
+		if (!covers(LUAMAT_OPAQUE_REFLECT) || !covers(LUAMAT_ALPHA_REFLECT))
+			return false;
+	}
+	return true;
+}
+
+template<typename Snapshot>
+void UploadModelForBatchedGL4(const SimRenderBridge::RenderSnapshot& snap, const Snapshot& object, bool visible, ModelUploads& uploads)
+{
+	auto& entry = uploads[object.id];
+	if (entry == nullptr || entry->model != object.model || entry->lifetime != object.lifetime)
+		entry = std::make_unique<ModelUpload>(object.model, object.lifetime);
+	if (entry->lastPublication != snap.publication) {
+		entry->transforms.UpdateIfChanged(0, object.preFrameTra);
+		entry->transforms.UpdateIfChanged(1, object.currTra);
+		for (std::size_t i = 0; i < object.pieceCount; ++i) {
+			const auto& piece = snap.pieces[object.pieceOffset + i];
+			entry->transforms.UpdateIfChanged(2 * i + 2, piece.scriptVisible ? piece.previousTransform : Transform::Zero());
+			entry->transforms.UpdateIfChanged(2 * i + 3, piece.scriptVisible ? piece.currentTransform : Transform::Zero());
+		}
+		entry->lastPublication = snap.publication;
+	}
+
+	auto& uniform = modelUniformsStorage.Edit(entry->uniforms);
+	uniform.drawFlag = object.drawFlag;
+	if (visible) {
+		uniform.id = object.id;
+		uniform.teamID = object.team;
+		uniform.drawPos = float4{object.drawPos, object.heading * math::PI / SPRING_MAX_HEADING};
+		uniform.speed = float4{object.speed, object.speedMagnitude};
+		uniform.maxHealth = object.maxHealth;
+		uniform.health = object.health;
+	}
+	object.worldTransformOffset = entry->transforms.GetOffset();
+	object.uniformOffset = entry->uniforms;
+	object.bindPoseOffset = transformsUploader.GetElemOffset(object.model);
+}
+#endif
 
 template<typename Snapshot>
 void DrawBatchedModels(const std::vector<const Snapshot*>& objects, const IModelDrawerState& state, bool shadow, bool alpha)
@@ -687,12 +798,11 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 		if (!sh.IsCustomType() || sh.openglID == 0 || bin->HasDrawCall())
 			continue;
 
-		int batchModeLoc = -1;
-		int batchDataLoc = -1;
-		const bool colorMayBatch = ModelPieceBatch::AcceptsCustom(sh.openglID, batchModeLoc, batchDataLoc);
+		const ShaderBatchInfo batchInfo = GetShaderBatchInfo(sh.openglID);
+		const bool colorMayBatch = batchInfo.acceptsCustom;
 
 		const GLint solidLoc = (bin->useCamera && bin->preList == 0 && bin->postList == 0)
-			? glGetUniformLocation(sh.openglID, "recoilDepthPrepassSolid")
+			? batchInfo.solidLoc
 			: -1;
 		if (solidLoc >= 0) {
 			const GLuint zProg = GetSolidDepthPrepassProgram();
@@ -760,7 +870,7 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 			}
 		}
 
-		const GLint loc = glGetUniformLocation(sh.openglID, "recoilDepthPrepass");
+		const GLint loc = batchInfo.prepassLoc;
 		if (loc < 0)
 			continue;
 		if (usingSolid) {
@@ -967,20 +1077,21 @@ void DrawBinnedUnits(
 			continue;
 		if (bin->HasDrawCall() && eventHandler.DrawMaterial(bin))
 			continue;
+		const auto& items = binMap.find(bin)->second;
 		if (shadowPass && bin->shaders[deferredPass].IsEngineType()) {
-			DrawShadowItems(snap, binMap[bin], shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
+			DrawShadowItems(snap, items, shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
 			continue;
 		}
-		int batchModeLoc = -1;
-		int batchDataLoc = -1;
-		if (!shadowPass && !deferredPass && bin->shaders[0].IsCustomType() &&
-		    ModelPieceBatch::AcceptsCustom(bin->shaders[0].openglID, batchModeLoc, batchDataLoc)) {
-			DrawBatchedCustomItems(snap, binMap[bin], bin, batchModeLoc, batchDataLoc, alphaPass, deferredPass);
-			continue;
+		if (!shadowPass && !deferredPass && bin->shaders[0].IsCustomType()) {
+			const ShaderBatchInfo batchInfo = GetShaderBatchInfo(bin->shaders[0].openglID);
+			if (batchInfo.acceptsCustom) {
+				DrawBatchedCustomItems(snap, items, bin, batchInfo.batchModeLoc, batchInfo.batchDataLoc, alphaPass, deferredPass);
+				continue;
+			}
 		}
 		int binTeam = -1;
 		PlainObjectScope scope;
-		for (const auto& item : binMap[bin]) {
+		for (const auto& item : items) {
 			DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, GetDrawTraits(snap, *item.unit, item.lodMat), &scope, binTeam, deferredPass);
 		}
 	}
@@ -1119,20 +1230,21 @@ void DrawBinnedFeatures(
 			continue;
 		if (bin->HasDrawCall() && eventHandler.DrawMaterial(bin))
 			continue;
+		const auto& items = binMap.find(bin)->second;
 		if (shadowPass && bin->shaders[deferredPass].IsEngineType()) {
-			DrawShadowItems(snap, binMap[bin], shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
+			DrawShadowItems(snap, items, shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
 			continue;
 		}
-		int batchModeLoc = -1;
-		int batchDataLoc = -1;
-		if (!shadowPass && !deferredPass && bin->shaders[0].IsCustomType() &&
-		    ModelPieceBatch::AcceptsCustom(bin->shaders[0].openglID, batchModeLoc, batchDataLoc)) {
-			DrawBatchedCustomItems(snap, binMap[bin], bin, batchModeLoc, batchDataLoc, alphaPass, deferredPass);
-			continue;
+		if (!shadowPass && !deferredPass && bin->shaders[0].IsCustomType()) {
+			const ShaderBatchInfo batchInfo = GetShaderBatchInfo(bin->shaders[0].openglID);
+			if (batchInfo.acceptsCustom) {
+				DrawBatchedCustomItems(snap, items, bin, batchInfo.batchModeLoc, batchInfo.batchDataLoc, alphaPass, deferredPass);
+				continue;
+			}
 		}
 		int binTeam = -1;
 		PlainObjectScope scope;
-		for (const auto& item : binMap[bin]) {
+		for (const auto& item : items) {
 			DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, GetDrawTraits(snap, *item.feature, item.lodMat), &scope, binTeam, deferredPass);
 		}
 	}
@@ -1187,7 +1299,7 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 
 	for_mt_chunk(0, snap.units.size(), [&](int index) {
 		const auto& u = snap.units[index];
-		const auto* transporter = snap.FindUnit(u.transporterId);
+		const auto* transporter = (u.transporterId >= 0) ? snap.FindUnit(u.transporterId) : nullptr;
 		u.drawPos = transporter != nullptr
 			? u.preFrameTra.t + (transporter->pos - transporter->preFrameTra.t) * timeOffset
 			: mix(u.preFrameTra.t, u.pos, timeOffset);
@@ -1270,6 +1382,8 @@ void UpdatePoses(const SimRenderBridge::RenderSnapshot& snap, bool force)
 
 void CaptureModelPasses(const SimRenderBridge::RenderSnapshot& snap)
 {
+	EnsureRenderConfigCached();
+	g_shaderBatchCache.clear();
 	const auto* reflectionCamera = IWater::GetWater()->CanDrawReflectionPass()
 		? CCameraHandler::GetCamera(CCamera::CAMTYPE_UWREFL) : nullptr;
 	const auto* shadowCamera = (shadowHandler.shadowGenBits & CShadowHandler::SHADOWGEN_BIT_MODEL) != 0
@@ -1312,47 +1426,35 @@ void CaptureModelPasses(const SimRenderBridge::RenderSnapshot& snap)
 
 #ifndef HEADLESS
 	if (globalRendering->haveGL4) {
-		const auto upload = [&](const auto& object, bool visible, bool force, ModelUploads& uploads) {
+		if (!g_unitUploads.empty())
+			std::erase_if(g_unitUploads, [&](const auto& item) { return snap.FindUnit(item.first) == nullptr; });
+		if (!g_featureUploads.empty())
+			std::erase_if(g_featureUploads, [&](const auto& item) { return snap.FindFeature(item.first) == nullptr; });
+		const bool skipCustom = g_cfgSnapshotOpt;
+		const auto upload = [&](const auto& object, bool visible, bool force,
+		                        const LuaObjectMaterialData* matData, std::uint32_t engineDrawMask,
+		                        ModelUploads& uploads) {
 			object.worldTransformOffset = ~0u;
 			object.uniformOffset = ~0u;
 			object.bindPoseOffset = ~0u;
 			if (object.model == nullptr || (!force && (object.drawFlag & ~DrawFlags::SO_DRICON_FLAG) == 0))
 				return;
-			auto& entry = uploads[object.id];
-			if (entry == nullptr || entry->model != object.model || entry->lifetime != object.lifetime)
-				entry = std::make_unique<ModelUpload>(object.model, object.lifetime);
-			if (entry->lastPublication != snap.publication) {
-				entry->transforms.UpdateIfChanged(0, object.preFrameTra);
-				entry->transforms.UpdateIfChanged(1, object.currTra);
-				for (std::size_t i = 0; i < object.pieceCount; ++i) {
-					const auto& piece = snap.pieces[object.pieceOffset + i];
-					entry->transforms.UpdateIfChanged(2 * i + 2, piece.scriptVisible ? piece.previousTransform : Transform::Zero());
-					entry->transforms.UpdateIfChanged(2 * i + 3, piece.scriptVisible ? piece.currentTransform : Transform::Zero());
-				}
-				entry->lastPublication = snap.publication;
-			}
-
-			auto& uniform = modelUniformsStorage.Edit(entry->uniforms);
-			uniform.drawFlag = object.drawFlag;
-			if (visible) {
-				uniform.id = object.id;
-				uniform.teamID = object.team;
-				uniform.drawPos = float4{object.drawPos, object.heading * math::PI / SPRING_MAX_HEADING};
-				uniform.speed = float4{object.speed, object.speedMagnitude};
-				uniform.maxHealth = object.maxHealth;
-				uniform.health = object.health;
-			}
-			object.worldTransformOffset = entry->transforms.GetOffset();
-			object.uniformOffset = entry->uniforms;
-			object.bindPoseOffset = transformsUploader.GetElemOffset(object.model);
+			if (skipCustom && !force && HasAllCustomMaterials(matData, object.drawFlag, engineDrawMask))
+				return;
+			UploadModelForBatchedGL4(snap, object, visible, uploads);
 		};
-
-		std::erase_if(g_unitUploads, [&](const auto& item) { return snap.FindUnit(item.first) == nullptr; });
-		std::erase_if(g_featureUploads, [&](const auto& item) { return snap.FindFeature(item.first) == nullptr; });
 		for (const auto& u : snap.units)
-			upload(u, UnitVisibleToViewer(u), SimRenderBridge::GetRenderUnitAlwaysUpdateMat(u.id, u.alwaysUpdateMat), g_unitUploads);
+			upload(u, UnitVisibleToViewer(u),
+			       SimRenderBridge::GetRenderUnitAlwaysUpdateMat(u.id, u.alwaysUpdateMat),
+			       skipCustom ? SimRenderBridge::FindUnitMaterial(u.id) : nullptr,
+			       skipCustom ? SimRenderBridge::GetRenderUnitEngineDrawMask(u.id, u.engineDrawMask) : ~0u,
+			       g_unitUploads);
 		for (const auto& f : snap.features)
-			upload(f, FeatureVisibleToViewer(f), SimRenderBridge::GetRenderFeatureAlwaysUpdateMat(f.id, f.alwaysUpdateMat), g_featureUploads);
+			upload(f, FeatureVisibleToViewer(f),
+			       SimRenderBridge::GetRenderFeatureAlwaysUpdateMat(f.id, f.alwaysUpdateMat),
+			       skipCustom ? SimRenderBridge::FindFeatureMaterial(f.id) : nullptr,
+			       skipCustom ? SimRenderBridge::GetRenderFeatureEngineDrawMask(f.id, f.engineDrawMask) : ~0u,
+			       g_featureUploads);
 	}
 #endif
 }
@@ -1446,6 +1548,7 @@ std::size_t ResolveUnitIconIndex(const SimRenderBridge::UnitSnap& u, int allyTea
 void ClearCaches()
 {
 	shaderHandler->ReleaseProgramObjects(BATCH_PROGRAM_CLASS);
+	spring::unordered_map<GLuint, ShaderBatchInfo>().swap(g_shaderBatchCache);
 #ifndef HEADLESS
 	g_unitUploads.clear();
 	g_featureUploads.clear();

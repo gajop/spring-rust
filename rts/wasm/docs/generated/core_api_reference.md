@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1494
+- callouts: 1498
 
 ## Modules
 
@@ -22,7 +22,7 @@
 | `weapon_defs` | 12 |
 | `game` | 34 |
 | `terrain` | 14 |
-| `player` | 7 |
+| `player` | 8 |
 | `math_extra` | 14 |
 | `encoding` | 6 |
 | `metal_map` | 4 |
@@ -49,7 +49,7 @@
 | `system_control` | 25 |
 | `profiling` | 13 |
 | `rml_ui` | 185 |
-| `vfs` | 63 |
+| `vfs` | 66 |
 | `unsynced_read` | 20 |
 | `team_control` | 15 |
 | `unit_control` | 94 |
@@ -451,6 +451,7 @@
 | `GetPlayerRoster` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GetPlayerStatistics` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `GetPlayerTraffic` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-output-caller-owned |
+| `GetSpectatingFullView` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetSpectatingState` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 
 ## `math_extra`
@@ -1465,6 +1466,9 @@
 | `GetMapSquareTextureInfo` | i32,i32->i32 | x | x | x | x | x | synced-visible | fixed |
 | `GetMaps` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `GetNameFromRapidTag` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
+| `GetReplayInfo` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
+| `GetReplayWinners` | i32,i32->i32 |  | x |  | x | x | unsynced-only | variable-io-borrowed-input-caller-owned-output |
+| `GetReplays` | i32,i32->i32 |  | x |  | x | x | unsynced-only | dynamic-output-caller-owned |
 | `HasArchive` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `IsDirectory` | i32->i64 | x | x | x | x | x | synced-visible | variable-input-borrowed |
 | `ListDir` | i32,i32,i32->i32 | x | x | x | x | x | synced-visible | dynamic-output-caller-owned |

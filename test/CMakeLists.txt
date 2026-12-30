@@ -586,6 +586,27 @@ endif()
 
 	add_spring_test(${test_name} "${test_src}" "${test_libs}" "")
 
+################################################################################
+### ReplayInfo
+	set(test_name ReplayInfo)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/LoadSave/testReplayInfo.cpp"
+			"${ENGINE_SOURCE_DIR}/System/LoadSave/ReplayInfo.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/GameData.cpp"
+			"${ENGINE_SOURCE_DIR}/Game/GameVersion.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Net/PackPacket.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Net/RawPacket.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Net/UnpackPacket.cpp"
+			"${ENGINE_SOURCE_DIR}/System/StringUtil.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Sync/SHA512.cpp"
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Nullerrorhandler.cpp"
+			${test_Common_sources}
+		)
+
+	# StringUtil leaves its zlib calls, which GameData makes, out of the unit tests.
+	add_spring_test(${test_name} "${test_src}" "${test_libs}" "-UUNIT_TEST -DNOT_USING_CREG -DNOT_USING_STREFLOP")
+	add_dependencies(test_${test_name} generateVersionFiles)
+
 	if    (NOT NO_CREG)
 ################################################################################
 ### CREG
@@ -1081,6 +1102,23 @@ endif (PNG_FOUND AND ZLIB_FOUND)
 		)
 	add_spring_test(${test_name} "${test_src}" "unitsyncEngine" "${test_flags}")
 	target_include_directories(test_${test_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
+################################################################################
+### WatchdogDump: the stack dump of a hang, on the platforms that signal a thread for its stack
+if (UNIX AND NOT APPLE)
+	find_package_static(Libunwind 1.4.0 REQUIRED)
+	set(test_name WatchdogDump)
+	set(test_src
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/testWatchdogDump.cpp"
+			"${CMAKE_CURRENT_SOURCE_DIR}/engine/System/Nullerrorhandler.cpp"
+			"${ENGINE_SOURCE_DIR}/System/GlobalConfig.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Platform/Watchdog.cpp"
+			"${ENGINE_SOURCE_DIR}/System/Platform/Linux/CrashHandler.cpp"
+			${test_Catch_main}
+		)
+	add_spring_test(${test_name} "${test_src}" "unitsyncEngine;libunwind::libunwind" "${test_flags}")
+	target_include_directories(test_${test_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+endif()
 
 ################################################################################
 ### HeldButtons, DownloadQueue, ActiveQueries: headers alone

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <vector>
 
 #include "Game/GameVersion.h"
 #include "System/Config/ConfigHandler.h"
@@ -32,6 +33,9 @@ namespace Watchdog
 	static spring::mutex wdmutex;
 
 	static unsigned int curorder = 0;
+
+	// how many ScopedPauses live, under wdmutex
+	static unsigned int numPauses = 0;
 
 	struct WatchDogThreadInfo {
 		WatchDogThreadInfo() { ResetThreadInfo(); }
@@ -134,7 +138,7 @@ namespace Watchdog
 			#ifdef _WIN32
 			std::array<Threading::NativeThreadHandle, WDT_COUNT> traceThreads{};
 			#else
-			std::array<std::shared_ptr<Threading::ThreadControls>, WDT_COUNT> traceThreads{};
+			std::vector<CrashHandler::TracedThread> traceThreads;
 			#endif
 
 			{
@@ -146,7 +150,7 @@ namespace Watchdog
 					WatchDogThreadInfo* threadInfo = registeredThreads[i];
 					const spring_time curwdt = threadInfo->timer;
 
-					if (spring_istime(curwdt) && (curtime - curwdt) > hangTimeout) {
+					if (numPauses == 0 && spring_istime(curwdt) && (curtime - curwdt) > hangTimeout) {
 						hangDetected = true;
 						hangThreads[i] = true;
 						threadInfo->timer = curtime;
@@ -160,7 +164,8 @@ namespace Watchdog
 						#ifdef _WIN32
 						traceThreads[i] = registeredThreads[i]->thread.load();
 						#else
-						traceThreads[i] = registeredThreads[i]->ctls;
+						if (registeredThreads[i]->ctls != nullptr)
+							traceThreads.push_back({registeredThreads[i]->ctls, threadNames[i]});
 						#endif
 					}
 				}
@@ -175,17 +180,18 @@ namespace Watchdog
 
 				CrashHandler::PrepareStacktrace(LOG_LEVEL_WARNING);
 
-				// generate traces for all active (including non-hanged) threads
+				// generate traces for all active (including non-hanged) threads; any of them
+				// may have ended since the lock was released
+				#ifdef _WIN32
+				// the handles are the watchdog's own duplicates and are never closed, so that of
+				// an ended thread stays valid: SuspendThread fails on it and Stacktrace says so
 				for (unsigned int i = 0; i < WDT_COUNT; ++i) {
-					if (!traceThreads[i])
-						continue;
-
-					#ifdef _WIN32
-					CrashHandler::Stacktrace(traceThreads[i], threadNames[i], LOG_LEVEL_WARNING);
-					#else
-					CrashHandler::SuspendedStacktrace(traceThreads[i].get(), threadNames[i]);
-					#endif
+					if (traceThreads[i])
+						CrashHandler::Stacktrace(traceThreads[i], threadNames[i], LOG_LEVEL_WARNING);
 				}
+				#else
+				CrashHandler::ThreadStacktraces(traceThreads);
+				#endif
 
 				CrashHandler::CleanupStacktrace(LOG_LEVEL_WARNING);
 			}
@@ -388,6 +394,26 @@ namespace Watchdog
 
 			if (!primary || threadSlots[i].primary)
 				threadInfo->timer = disable ? spring_notime : spring_gettime();
+		}
+	}
+
+
+	ScopedPause::ScopedPause()
+	{
+		std::lock_guard<spring::mutex> lock(wdmutex);
+		++numPauses;
+	}
+
+	ScopedPause::~ScopedPause()
+	{
+		std::lock_guard<spring::mutex> lock(wdmutex);
+
+		if (--numPauses > 0)
+			return;
+
+		for (WatchDogThreadInfo& threadInfo: registeredThreadsData) {
+			if (spring_istime(threadInfo.timer))
+				threadInfo.timer = spring_gettime();
 		}
 	}
 

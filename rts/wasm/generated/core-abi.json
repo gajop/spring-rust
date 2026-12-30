@@ -14148,6 +14148,26 @@
     },
     {
       "module": "player",
+      "function": "GetSpectatingFullView",
+      "import_module": "spring:player",
+      "import_name": "get-spectating-full-view",
+      "environment_mask": 26,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "player",
       "function": "GetSpectatingState",
       "import_module": "spring:player",
       "import_name": "get-spectating-state",
@@ -32399,6 +32419,76 @@
     },
     {
       "module": "vfs",
+      "function": "GetReplayInfo",
+      "import_module": "spring:vfs",
+      "import_name": "get-replay-info",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "a player's local files: simulation code must not depend on what differs between machines"
+      ]
+    },
+    {
+      "module": "vfs",
+      "function": "GetReplayWinners",
+      "import_module": "spring:vfs",
+      "import_name": "get-replay-winners",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "annotated",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "a player's local files: simulation code must not depend on what differs between machines"
+      ]
+    },
+    {
+      "module": "vfs",
+      "function": "GetReplays",
+      "import_module": "spring:vfs",
+      "import_name": "get-replays",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "annotated",
+      "input_strategy": "direct",
+      "result_strategy": "variable-output-buffer",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": [
+        "a player's local files: simulation code must not depend on what differs between machines",
+        "list<string> requires adapted Core pointer-table lowering and cannot use the native borrowed-list fast path"
+      ]
+    },
+    {
+      "module": "vfs",
       "function": "HasArchive",
       "import_module": "spring:vfs",
       "import_name": "has-archive",
@@ -33270,7 +33360,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1263,
-  "manual_count": 214,
+  "automatic_count": 1265,
+  "manual_count": 216,
   "unsupported_count": 17
 }

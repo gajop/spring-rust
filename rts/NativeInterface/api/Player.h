@@ -84,6 +84,15 @@ struct GetSpectatingStateResult {
 	bool spectating;
 };
 
+struct GetSpectatingFullViewQuery {
+	uint8_t _unused;
+};
+
+struct GetSpectatingFullViewResult {
+	const Error* error;
+	bool fullView;
+};
+
 struct GetPlayerRosterQuery {
 	int32_t sortMode;
 	bool showPathingPlayers;
@@ -150,6 +159,13 @@ struct PlayerApi {
 	void (*GetPlayerStatistics)(
 		const GetPlayerStatisticsQuery* query,
 		GetPlayerStatisticsResult* result
+	);
+
+	/** Whether this client spectates and sees every team's units and map, not only what the team it
+	 *  watches sees (the `specfullview` command). Never while it plays. */
+	void (*GetSpectatingFullView)(
+		const GetSpectatingFullViewQuery* query,
+		GetSpectatingFullViewResult* result
 	);
 };
 

@@ -426,11 +426,10 @@ namespace Threading {
 
 
 	ThreadControls::ThreadControls():
-		handle(0),
-		running(false)
+		handle(0)
 	{
 #ifndef _WIN32
-		memset(&ucontext, 0, sizeof(ucontext_t));
+		thread_id = 0;
 #endif
 	}
 
@@ -446,7 +445,7 @@ namespace Threading {
 		// only used as locking mechanism, not installed by thread
 		Threading::ThreadControls tempCtls;
 
-		std::unique_lock<spring::mutex> lock(tempCtls.mutSuspend);
+		std::unique_lock<spring::mutex> lock(tempCtls.mutInitialized);
 		spring::thread localthread(std::bind(Threading::ThreadStart, taskFunc, threadCtls, &tempCtls));
 
 		// wait so that we know the thread is running and fully initialized before returning

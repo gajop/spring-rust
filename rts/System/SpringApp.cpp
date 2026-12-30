@@ -705,7 +705,7 @@ void SpringApp::LoadSpringMenu()
 	const std::string& startScript = (cfgScript.empty() && CFileHandler::FileExists(vfsScript, SPRING_VFS_PWD_ALL))? vfsScript: cfgScript;
 
 	// bypass default menu if we have a valid LuaMenu handler
-	if (CLuaMenuController::ActivateInstance(""))
+	if (CLuaMenuController::ActivateInstance(CLuaMenuController::TakeReturnMessage()))
 		return;
 
 	// a game that names its own menu can refuse the engine's default menu in its place

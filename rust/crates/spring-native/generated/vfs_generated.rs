@@ -1,3 +1,6 @@
+/// The complete result tuple returned by [`get_replay_info`].
+pub type GetReplayInfoValue = (Option<String>, Option<String>, Option<String>, Option<String>, i64, i32, bool, bool);
+
 impl<'a> Vfs<'a> {
     pub fn file_exists(&self, path: &str) -> Result<bool, Error> {
         unsafe {
@@ -1416,6 +1419,105 @@ impl<'a> Vfs<'a> {
             let result = result.assume_init();
             Error::result_or(result.error, {
                 result.done
+            })
+        }
+    }
+
+    pub fn get_replays(&self) -> Result<Vec<String>, Error> {
+        unsafe {
+            let query = sys::GetReplaysQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::GetReplaysResult>::zeroed();
+            let func = self.api.GetReplays.expect("GetReplays function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                {
+                    if result.count == 0 || result.replays.is_null() {
+                        Vec::new()
+                    } else {
+                        let slice = slice::from_raw_parts(result.replays, result.count as usize);
+                        slice.iter().map(|&ptr| {
+                            if ptr.is_null() {
+                                String::new()
+                            } else {
+                                CStr::from_ptr(ptr).to_string_lossy().into_owned()
+                            }
+                        }).collect()
+                    }
+                }
+            })
+        }
+    }
+
+    pub fn get_replay_info(&self, path: &str) -> Result<GetReplayInfoValue, Error> {
+        unsafe {
+            let path_cstr = std::ffi::CString::new(path).map_err(|_| Error::invalid_argument("path"))?;
+            let query = sys::GetReplayInfoQuery {
+                path: path_cstr.as_ptr(),
+            };
+            let mut result = MaybeUninit::<sys::GetReplayInfoResult>::zeroed();
+            let func = self.api.GetReplayInfo.expect("GetReplayInfo function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            let value = (
+                {
+                    if result.startScript.is_null() {
+                        None
+                    } else {
+                        Some(CStr::from_ptr(result.startScript).to_string_lossy().into_owned())
+                    }
+                },
+                {
+                    if result.engineVersion.is_null() {
+                        None
+                    } else {
+                        Some(CStr::from_ptr(result.engineVersion).to_string_lossy().into_owned())
+                    }
+                },
+                {
+                    if result.gameChecksum.is_null() {
+                        None
+                    } else {
+                        Some(CStr::from_ptr(result.gameChecksum).to_string_lossy().into_owned())
+                    }
+                },
+                {
+                    if result.localTime.is_null() {
+                        None
+                    } else {
+                        Some(CStr::from_ptr(result.localTime).to_string_lossy().into_owned())
+                    }
+                },
+                result.startTime,
+                result.gameSeconds,
+                result.sameEngine,
+                result.hasMatch,
+            );
+            Error::result_or(result.error, value)
+        }
+    }
+
+    pub fn get_replay_winners(&self, path: &str) -> Result<Vec<i32>, Error> {
+        unsafe {
+            let path_cstr = std::ffi::CString::new(path).map_err(|_| Error::invalid_argument("path"))?;
+            let query = sys::GetReplayWinnersQuery {
+                path: path_cstr.as_ptr(),
+            };
+            let mut result = MaybeUninit::<sys::GetReplayWinnersResult>::zeroed();
+            let func = self.api.GetReplayWinners.expect("GetReplayWinners function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                {
+                    let slice = if result.count == 0 || result.allyTeams.is_null() {
+                        &[]
+                    } else {
+                        slice::from_raw_parts(result.allyTeams as *const i32, result.count as usize)
+                    };
+                    slice.to_vec()
+                }
             })
         }
     }
