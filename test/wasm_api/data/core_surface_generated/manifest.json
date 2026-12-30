@@ -8752,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1257,
+      "callout_count": 1258,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -13208,6 +13208,12 @@
         },
         {
           "class": "fixed",
+          "function": "KeepUploadsVBO",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "Light",
           "module": "gfx",
           "signature": "i32,i32,i32,i32->i32"
@@ -16299,7 +16305,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1409
+      "surface_count": 1410
     },
     {
       "alias_callin_count": 53,
@@ -25039,7 +25045,7 @@
           ]
         }
       ],
-      "callout_count": 1257,
+      "callout_count": 1258,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -29492,6 +29498,12 @@
           "function": "IsValidFBO",
           "module": "gfx",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "KeepUploadsVBO",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -32586,7 +32598,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1409
+      "surface_count": 1410
     },
     {
       "alias_callin_count": 50,
@@ -34287,7 +34299,7 @@
           ]
         }
       ],
-      "callout_count": 1260,
+      "callout_count": 1261,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -38740,6 +38752,12 @@
           "function": "IsValidFBO",
           "module": "gfx",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "KeepUploadsVBO",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -41852,7 +41870,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1403
+      "surface_count": 1404
     },
     {
       "alias_callin_count": 24,
@@ -42420,7 +42438,7 @@
           "results": []
         }
       ],
-      "callout_count": 613,
+      "callout_count": 614,
       "callouts": [
         {
           "class": "fixed",
@@ -43891,6 +43909,12 @@
           "function": "IsValidFBO",
           "module": "gfx",
           "signature": "i32,i32,i32->i32"
+        },
+        {
+          "class": "fixed",
+          "function": "KeepUploadsVBO",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
         },
         {
           "class": "fixed",
@@ -46103,7 +46127,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 663
+      "surface_count": 664
     },
     {
       "alias_callin_count": 19,
@@ -46379,7 +46403,7 @@
           "results": []
         }
       ],
-      "callout_count": 442,
+      "callout_count": 443,
       "callouts": [
         {
           "class": "fixed",
@@ -47943,6 +47967,12 @@
         },
         {
           "class": "fixed",
+          "function": "KeepUploadsVBO",
+          "module": "gfx",
+          "signature": "i32,i32->i32"
+        },
+        {
+          "class": "fixed",
           "function": "Light",
           "module": "gfx",
           "signature": "i32,i32,i32,i32->i32"
@@ -49036,12 +49066,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 467
+      "surface_count": 468
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1498,
+  "unique_executable_callouts": 1499,
   "version": 2
 }

@@ -273,6 +273,7 @@ struct GfxVBODefineQuery {
 	const GfxVBOAttributeOptions* attributes;
 	uint32_t attributeCount;
 };
+struct GfxVBOKeepUploadsQuery { uint32_t vboID; bool keep; };
 struct GfxVBOInfoQuery { uint32_t vboID; };
 struct GfxVBOInfoResult {
 	const Error* error;
@@ -795,6 +796,19 @@ struct GfxApi {
 	// API 1.33+: submit `drawCount` indexed indirect commands from an SSBO in one
 	// glMultiDrawElementsIndirect call, with `stride` bytes between commands (0 = tightly packed).
 	void (*MultiDrawElementsIndirectVAO)(const GfxVAOMultiDrawElementsIndirectQuery* query, GfxEmptyResult* result);
+
+	// API 1.43+ (no Lua equivalent): whether the engine keeps a copy in main memory of what is
+	// uploaded to a buffer, as large as the buffer. It does unless told not to: DownloadVBO without
+	// forceGPURead reads that copy. A buffer nobody reads that way (geometry, storage for shaders)
+	// does without: call this with keep=false after GetVBO and before DefineVBO, and uploads go
+	// straight to the GPU. What differs then:
+	// - DownloadVBO needs forceGPURead, and fails with OperationFailed without it.
+	// - UploadVBO of one attribute, InstanceDataFrom*VBO and MatrixDataFromProjectilesVBO write only
+	//   the elements they are given, through a mapping, which waits for draws that still read the
+	//   buffer. With the copy, the last two send the whole buffer again. Uploads of whole elements
+	//   never wait.
+	// Fails with InvalidArgument once the buffer is defined.
+	void (*KeepUploadsVBO)(const GfxVBOKeepUploadsQuery* query, GfxEmptyResult* result);
 };
 
 extern const GfxApi GFX_API;

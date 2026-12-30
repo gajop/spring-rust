@@ -272,7 +272,7 @@
       "results": []
     }
   ],
-  "callout_count": 442,
+  "callout_count": 443,
   "callouts": [
     {
       "class": "fixed",
@@ -1836,6 +1836,12 @@
     },
     {
       "class": "fixed",
+      "function": "KeepUploadsVBO",
+      "module": "gfx",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "Light",
       "module": "gfx",
       "signature": "i32,i32,i32,i32->i32"
@@ -2929,5 +2935,5 @@
   ],
   "canonical_callin_count": 6,
   "environment": "intro",
-  "surface_count": 467
+  "surface_count": 468
 }

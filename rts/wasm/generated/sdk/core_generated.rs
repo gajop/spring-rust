@@ -13297,6 +13297,11 @@ pub mod gfx {
         }
         #[link(wasm_import_module = "spring:gfx")]
         unsafe extern "C" {
+            #[link_name = "keep-uploads-vbo"]
+            pub safe fn core_keep_uploads_vbo(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:gfx")]
+        unsafe extern "C" {
             #[link_name = "light"]
             pub safe fn core_light(p0: i32, p1: i32, p2: i32, p3: i32) -> i32;
         }
@@ -15329,6 +15334,20 @@ pub mod gfx {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (fbo_id, target);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn keep_uploads_vbo(vbo_id: u32, keep: bool) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_keep_uploads_vbo(vbo_id as i32, if keep { 1 } else { 0 });
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (vbo_id, keep);
             Err(unreachable!())
         }
     }

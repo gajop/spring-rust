@@ -349,6 +349,7 @@ inline constexpr Candidate kCandidates[] = {
 	{"spring:gfx", "is-fence-signaled", "i32->i64", 122u, Strategy::direct},
 	{"spring:gfx", "is-query-available", "i32->i64", 122u, Strategy::direct},
 	{"spring:gfx", "is-valid-fbo", "i32,i32,i32->i32", 122u, Strategy::fixedOutput},
+	{"spring:gfx", "keep-uploads-vbo", "i32,i32->i32", 122u, Strategy::direct},
 	{"spring:gfx", "light", "i32,i32,i32,i32->i32", 122u, Strategy::fixedInput},
 	{"spring:gfx", "lighting", "i32->i32", 122u, Strategy::direct},
 	{"spring:gfx", "line-stipple", "i32,i32->i32", 122u, Strategy::direct},

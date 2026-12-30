@@ -7576,6 +7576,27 @@
     },
     {
       "module": "gfx",
+      "function": "KeepUploadsVBO",
+      "import_module": "spring:gfx",
+      "import_name": "keep-uploads-vbo",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "status",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i32"
+      ],
+      "signature": "i32,i32->i32",
+      "notes": []
+    },
+    {
+      "module": "gfx",
       "function": "Light",
       "import_module": "spring:gfx",
       "import_name": "light",
@@ -33360,7 +33381,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1265,
+  "automatic_count": 1266,
   "manual_count": 216,
   "unsupported_count": 17
 }

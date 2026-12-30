@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 613,
+  "callout_count": 614,
   "callouts": [
     {
       "class": "fixed",
@@ -2035,6 +2035,12 @@
       "function": "IsValidFBO",
       "module": "gfx",
       "signature": "i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "KeepUploadsVBO",
+      "module": "gfx",
+      "signature": "i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -4247,5 +4253,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 663
+  "surface_count": 664
 }

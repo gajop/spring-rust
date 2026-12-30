@@ -1882,6 +1882,149 @@ impl NativeApiParity {
         compare_result(message, actual, "gl.resource_handles")
     }
 
+    /// KeepUploadsVBO has no Lua counterpart: every write to a buffer whose uploads the engine does
+    /// not keep must leave the GPU with the same bytes as the same write to a buffer whose uploads
+    /// it keeps, and answer the same.
+    fn check_unkept_uploads(
+        &self,
+        unit_def_id: u32,
+        team_id: i32,
+        projectile_id: Option<u32>,
+    ) -> Result<(), String> {
+        let gfx = self.interface.gfx();
+        let attribute =
+            |id: i32, type_: u32, size: i32| spring_native::sys::GfxVBOAttributeOptions {
+                id,
+                type_,
+                size,
+                normalized: false,
+            };
+        let make = |keep: bool, target: u32, elements: i32, attributes: &[_]| {
+            let (vbo, _, _) = gfx
+                .get_vbo(target, false)
+                .map_err(|error| format!("GetVBO failed: {error:?}"))?;
+            if !keep {
+                gfx.keep_uploads_vbo(vbo, false)
+                    .map_err(|error| format!("KeepUploadsVBO failed: {error:?}"))?;
+            }
+            let indices = target == GL_ELEMENT_ARRAY_BUFFER;
+            gfx.define_vbo(
+                vbo,
+                elements,
+                indices,
+                GL_UNSIGNED_INT,
+                false,
+                0,
+                attributes,
+            )
+            .map_err(|error| format!("DefineVBO failed: {error:?}"))?;
+            Ok::<u32, String>(vbo)
+        };
+        let same = |what: &str,
+                    target: u32,
+                    elements: i32,
+                    attributes: &[_],
+                    write: &dyn Fn(u32) -> Result<Vec<u32>, String>| {
+            let mut seen = Vec::new();
+            for keep in [true, false] {
+                let vbo = make(keep, target, elements, attributes)?;
+                let answers =
+                    write(vbo).map_err(|error| format!("{what}, keep={keep}: {error}"))?;
+                let held = gfx
+                    .download_vbo(vbo, -1, 0, elements, true)
+                    .map_err(|error| format!("{what}, keep={keep}: DownloadVBO: {error:?}"))?;
+                let copy = gfx.download_vbo(vbo, -1, 0, elements, false);
+                if copy.is_ok() != keep {
+                    return Err(format!(
+                        "{what}, keep={keep}: a copy to read: {}",
+                        copy.is_ok()
+                    ));
+                }
+                gfx.delete_vbo(vbo)
+                    .map_err(|error| format!("{what}: DeleteVBO: {error:?}"))?;
+                seen.push((answers, held));
+            }
+            if seen[0] != seen[1] {
+                return Err(format!(
+                    "{what}: kept {:?}, not kept {:?}",
+                    seen[0], seen[1]
+                ));
+            }
+            Ok(())
+        };
+        let upload = |vbo: u32, data: &[f32], attribute: i32, at: i32| {
+            gfx.upload_vbo(vbo, data, attribute, at, 0, 0)
+                .map_err(|error| format!("UploadVBO({attribute}, {at}): {error:?}"))
+        };
+        let numbers = |count: usize| (1..=count).map(|n| n as f32).collect::<Vec<f32>>();
+
+        let floats = [attribute(0, GL_FLOAT, 2), attribute(1, GL_FLOAT, 4)];
+        same("floats", GL_ARRAY_BUFFER, 4, &floats, &|vbo| {
+            Ok(vec![
+                upload(vbo, &numbers(24), -1, 0)?,
+                // From the second element, more than fits; then an element and one attribute.
+                upload(vbo, &[7.0; 40], -1, 1)?,
+                upload(vbo, &[8.0; 9], -1, 2)?,
+                // One attribute of two elements: the other keeps its values.
+                upload(vbo, &numbers(8), 1, 1)?,
+            ])
+        })?;
+        let mixed = [attribute(0, GL_FLOAT, 1), attribute(1, GL_UNSIGNED_INT, 2)];
+        same("converted values", GL_ARRAY_BUFFER, 4, &mixed, &|vbo| {
+            Ok(vec![
+                upload(vbo, &numbers(12), -1, 0)?,
+                upload(vbo, &[70.0; 40], -1, 2)?,
+                upload(vbo, &[80.0; 4], -1, 1)?,
+                upload(vbo, &numbers(4), 1, 0)?,
+            ])
+        })?;
+        same("indices", GL_ELEMENT_ARRAY_BUFFER, 8, &[], &|vbo| {
+            Ok(vec![
+                upload(vbo, &numbers(8), -1, 0)?,
+                upload(vbo, &[90.0; 3], -1, 4)?,
+                upload(vbo, &[91.0; 9], -1, 6)?,
+            ])
+        })?;
+        let instances = [attribute(0, GL_FLOAT, 2), attribute(1, GL_UNSIGNED_INT, 4)];
+        same("instance data", GL_ARRAY_BUFFER, 3, &instances, &|vbo| {
+            let filled = upload(vbo, &numbers(18), -1, 0)?;
+            let written = gfx
+                .instance_data_from_unit_defs_vbo(vbo, &[unit_def_id], 1, team_id, 1)
+                .map_err(|error| format!("InstanceDataFromUnitDefsVBO: {error:?}"))?;
+            Ok(vec![filled, written])
+        })?;
+        if let Some(projectile_id) = projectile_id {
+            let rows = [0, 1, 2, 3].map(|row| attribute(row, GL_FLOAT, 4));
+            same("matrix rows", GL_ARRAY_BUFFER, 3, &rows, &|vbo| {
+                let filled = upload(vbo, &numbers(48), -1, 0)?;
+                let written = gfx
+                    .matrix_data_from_projectiles_vbo(vbo, &[projectile_id], 0, -1, 1)
+                    .map_err(|error| format!("MatrixDataFromProjectilesVBO: {error:?}"))?;
+                Ok(vec![filled, written])
+            })?;
+        }
+
+        // Settled once the buffer is defined, and never a way into the engine's own model buffers.
+        let vbo = make(true, GL_ARRAY_BUFFER, 1, &floats)?;
+        if gfx.keep_uploads_vbo(vbo, false).is_ok() {
+            return Err("KeepUploadsVBO took a defined buffer".to_owned());
+        }
+        gfx.delete_vbo(vbo)
+            .map_err(|error| format!("DeleteVBO failed: {error:?}"))?;
+        let (models, _, _) = gfx
+            .get_vbo(GL_ARRAY_BUFFER, false)
+            .map_err(|error| format!("GetVBO(models) failed: {error:?}"))?;
+        gfx.keep_uploads_vbo(models, false)
+            .map_err(|error| format!("KeepUploadsVBO(models) failed: {error:?}"))?;
+        gfx.models_vbo(models)
+            .map_err(|error| format!("ModelsVBO failed: {error:?}"))?;
+        if upload(models, &[0.0; 16], -1, 0).is_ok() {
+            return Err("UploadVBO wrote to the engine's model buffer".to_owned());
+        }
+        gfx.delete_vbo(models)
+            .map_err(|error| format!("DeleteVBO(models) failed: {error:?}"))
+    }
+
     pub(crate) fn check_gl_userdata(&self, message: &Value) -> Result<(), String> {
         let gfx = self.interface.gfx();
         let userdata_fixture = message
@@ -2316,6 +2459,8 @@ impl NativeApiParity {
                 .map_err(|error| format!("DeleteVBO({name}) failed: {error:?}"))?;
         }
         record_void(&mut actual, "VBO.Delete");
+
+        self.check_unkept_uploads(unit_def_id, team_id, projectile_id)?;
 
         compare_result(message, actual, "gl.userdata")
     }

@@ -890,6 +890,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&GfxApi::IsFenceSignaled>("spring:gfx", "is-fence-signaled", table0);
 		visitor.template Function<&GfxApi::IsQueryAvailable>("spring:gfx", "is-query-available", table0);
 		visitor.template Function<&GfxApi::IsValidFBO>("spring:gfx", "is-valid-fbo", table0);
+		visitor.template Function<&GfxApi::KeepUploadsVBO>("spring:gfx", "keep-uploads-vbo", table0);
 		visitor.template Function<&GfxApi::Light>("spring:gfx", "light", table0);
 		visitor.template Function<&GfxApi::Lighting>("spring:gfx", "lighting", table0);
 		visitor.template Function<&GfxApi::LineStipple>("spring:gfx", "line-stipple", table0);

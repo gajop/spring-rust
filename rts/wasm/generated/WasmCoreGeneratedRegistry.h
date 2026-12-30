@@ -750,6 +750,7 @@ inline constexpr ImportDescriptor kImports[] = {
     {"spring:gfx", "is-fence-signaled", "i32->i64", 122u},
     {"spring:gfx", "is-query-available", "i32->i64", 122u},
     {"spring:gfx", "is-valid-fbo", "i32,i32,i32->i32", 122u},
+    {"spring:gfx", "keep-uploads-vbo", "i32,i32->i32", 122u},
     {"spring:gfx", "light", "i32,i32,i32,i32->i32", 122u},
     {"spring:gfx", "lighting", "i32->i32", 122u},
     {"spring:gfx", "line-stipple", "i32,i32->i32", 122u},

@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1257,
+  "callout_count": 1258,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -6259,6 +6259,12 @@
     },
     {
       "class": "fixed",
+      "function": "KeepUploadsVBO",
+      "module": "gfx",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "Light",
       "module": "gfx",
       "signature": "i32,i32,i32,i32->i32"
@@ -9350,5 +9356,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "gaia-unsynced",
-  "surface_count": 1409
+  "surface_count": 1410
 }

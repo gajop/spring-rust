@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1498
+- callouts: 1499
 
 ## Modules
 
@@ -41,7 +41,7 @@
 | `tracing` | 7 |
 | `utils` | 7 |
 | `unsynced_ctrl` | 91 |
-| `gfx` | 254 |
+| `gfx` | 255 |
 | `lights` | 7 |
 | `icons` | 6 |
 | `markers` | 6 |
@@ -1017,6 +1017,7 @@
 | `IsFenceSignaled` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `IsQueryAvailable` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `IsValidFBO` | i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
+| `KeepUploadsVBO` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `Light` | i32,i32,i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `Lighting` | i32->i32 |  | x |  | x | x | unsynced-only | fixed |
 | `LineStipple` | i32,i32->i32 |  | x |  | x | x | unsynced-only | fixed |

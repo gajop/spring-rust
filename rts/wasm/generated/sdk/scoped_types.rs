@@ -13181,6 +13181,11 @@ pub mod gfx {
         pub element_offset: i32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxVBOKeepUploadsQuery {
+        pub vbo_id: u32,
+        pub keep: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxVBOQuery {
         pub target: u32,
         pub freq_updated: bool,

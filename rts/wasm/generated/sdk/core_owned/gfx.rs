@@ -1408,6 +1408,12 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GfxVBOKeepUploadsQuery {
+            pub vbo_id: u32,
+            pub keep: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GfxVBOQuery {
             pub target: u32,
             pub freq_updated: bool,
@@ -3236,6 +3242,12 @@
                 valid: value.0,
                 status: value.1
             })
+        }
+
+        #[inline]
+        pub fn keep_uploads_vbo(vbo_id: u32, keep: bool) -> Result<()> {
+            crate::generated::gfx::keep_uploads_vbo(vbo_id, keep)?;
+            Ok(())
         }
 
         #[inline]

@@ -338,6 +338,7 @@
   "gfx.IsFenceSignaled": "generated",
   "gfx.IsQueryAvailable": "generated",
   "gfx.IsValidFBO": "generated",
+  "gfx.KeepUploadsVBO": "generated",
   "gfx.Light": "generated",
   "gfx.Lighting": "generated",
   "gfx.LineStipple": "generated",

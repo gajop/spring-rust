@@ -795,6 +795,7 @@ inline constexpr CalloutDescriptor kCallouts[] = {
 	{"gfx", "IsFenceSignaled", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "IsQueryAvailable", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "IsValidFBO", 122u, false, false, LoweringStatus::automatic},
+	{"gfx", "KeepUploadsVBO", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "Light", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "Lighting", 122u, false, false, LoweringStatus::automatic},
 	{"gfx", "LineStipple", 122u, false, false, LoweringStatus::automatic},

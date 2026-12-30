@@ -20,6 +20,7 @@
 #include <string_view>
 #include <stdexcept>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "Game/Camera.h"
@@ -197,6 +198,13 @@ class ZeroedBytes {
 public:
 	ZeroedBytes() = default;
 	explicit ZeroedBytes(size_t size) : bytes(static_cast<uint8_t*>(recoil::calloc(size, 1))), count(bytes ? size : 0) {}
+	ZeroedBytes(ZeroedBytes&& other) noexcept : bytes(std::move(other.bytes)), count(std::exchange(other.count, 0)) {}
+	ZeroedBytes& operator=(ZeroedBytes&& other) noexcept
+	{
+		bytes = std::move(other.bytes);
+		count = std::exchange(other.count, 0);
+		return *this;
+	}
 
 	uint8_t* data() { return bytes.get(); }
 	const uint8_t* data() const { return bytes.get(); }
@@ -221,7 +229,11 @@ struct NativeVBO {
 	uint32_t bufferSizeInBytes = 0;
 	uint32_t primitiveRestartIndex = ~0u;
 	std::vector<NativeVBOAttribute> attributes;
-	ZeroedBytes shadow;
+	bool keepUploads = true; // KeepUploadsVBO
+	ZeroedBytes shadow; // what was uploaded, if kept
+
+	// A buffer of the module's own, not the engine's model buffers (ModelsVBO).
+	bool Writable() const { return defined && owned != nullptr && (!keepUploads || shadow.size() == bufferSizeInBytes); }
 	bool menuOwned = CalledByMenuModule();
 };
 
@@ -3399,12 +3411,29 @@ static void DefineVBO(const GfxVBODefineQuery* query, GfxEmptyResult* result)
 		return;
 	}
 	vbo->bufferSizeInBytes = static_cast<uint32_t>(bufferSizeInBytes);
+	if (vbo->keepUploads) {
+		vbo->shadow = ZeroedBytes(vbo->bufferSizeInBytes);
+		if (vbo->shadow.empty()) {
+			result->error = &OPERATION_FAILED_ERROR;
+			return;
+		}
+	}
 
 	vbo->vbo->Bind(vbo->target);
 	vbo->vbo->New(vbo->bufferSizeInBytes, vbo->freqUpdated ? GL_STREAM_DRAW : GL_STATIC_DRAW);
 	vbo->vbo->Unbind();
-	vbo->shadow = ZeroedBytes(vbo->bufferSizeInBytes);
 	vbo->defined = true;
+}
+
+static void KeepUploadsVBO(const GfxVBOKeepUploadsQuery* query, GfxEmptyResult* result)
+{
+	result->error = nullptr;
+	NativeVBO* vbo = GetNativeVBO(query->vboID);
+	if (vbo == nullptr || vbo->defined) {
+		result->error = vbo == nullptr ? &NOT_FOUND_ERROR : &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	vbo->keepUploads = query->keep;
 }
 
 static void GetVBOInfo(const GfxVBOInfoQuery* query, GfxVBOInfoResult* result)
@@ -3511,6 +3540,48 @@ static bool WriteNativeVBOAttribute(
 	}
 }
 
+// Bytes of a buffer to write some of, the rest left as they are: in the kept copy, or else in the
+// buffer itself, mapped.
+class NativeVBOWrite {
+public:
+	NativeVBOWrite(NativeVBO& vbo, size_t offset, size_t size) : vbo(vbo)
+	{
+		if (vbo.keepUploads) {
+			bytes = vbo.shadow.data() + offset;
+			return;
+		}
+		vbo.vbo->Bind(vbo.target);
+		bytes = vbo.vbo->MapBuffer(offset, size, GL_MAP_WRITE_BIT);
+		if (bytes == nullptr) {
+			vbo.vbo->mapped = false;
+			vbo.vbo->Unbind();
+		}
+	}
+	~NativeVBOWrite()
+	{
+		if (vbo.keepUploads || bytes == nullptr)
+			return;
+		vbo.vbo->UnmapBuffer();
+		vbo.vbo->Unbind();
+	}
+	NativeVBOWrite(const NativeVBOWrite&) = delete;
+	NativeVBOWrite& operator=(const NativeVBOWrite&) = delete;
+
+	uint8_t* data() { return bytes; }
+	// Sends the kept copy's `size` bytes from `offset`; a mapped buffer has them already.
+	void Send(size_t offset, size_t size)
+	{
+		if (!vbo.keepUploads)
+			return;
+		vbo.vbo->Bind(vbo.target);
+		vbo.vbo->SetBufferSubData(offset, size, vbo.shadow.data() + offset);
+		vbo.vbo->Unbind();
+	}
+private:
+	NativeVBO& vbo;
+	uint8_t* bytes = nullptr;
+};
+
 static void UploadVBO(const GfxVBOUploadQuery* query, GfxVBOUploadResult* result)
 {
 	result->error = nullptr;
@@ -3540,15 +3611,21 @@ static void UploadVBO(const GfxVBOUploadQuery* query, GfxVBOUploadResult* result
 	const float* data = query->data + dataStart - 1;
 	const size_t dataCount = dataFinish - dataStart + 1;
 	const size_t bufferOffset = static_cast<size_t>(elementOffset) * vbo->elemSizeInBytes;
-	if (bufferOffset >= vbo->bufferSizeInBytes || vbo->shadow.size() < vbo->bufferSizeInBytes) {
+	if (bufferOffset >= vbo->bufferSizeInBytes || !vbo->Writable()) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
 
-	size_t dataIndex = 0;
 	size_t bytesWritten = 0;
-	uint8_t* destination = vbo->shadow.data() + bufferOffset;
 	const size_t destinationSize = vbo->bufferSizeInBytes - bufferOffset;
+	const auto send = [&](const uint8_t* bytes) {
+		if (bytesWritten > 0) {
+			vbo->vbo->Bind(vbo->target);
+			vbo->vbo->SetBufferSubData(bufferOffset, bytesWritten, bytes);
+			vbo->vbo->Unbind();
+		}
+		result->bytesWritten = bytesWritten;
+	};
 	// Every attribute stored as floats, all of them written: the bytes are the input's, in order.
 	// One copy instead of one per value; the same bytes, attribute by attribute, as the loop below
 	// writes (whole elements, then the attributes of a last one that fit).
@@ -3569,24 +3646,43 @@ static void UploadVBO(const GfxVBOUploadQuery* query, GfxVBOUploadResult* result
 				break;
 			floats = next;
 		}
-		std::memcpy(destination, data, floats * sizeof(float));
 		bytesWritten = floats * sizeof(float);
-		dataIndex = dataCount;
-	}
-	while (dataIndex < dataCount) {
-		for (const NativeVBOAttribute& attribute : vbo->attributes) {
-			if (!WriteNativeVBOAttribute(*vbo, data, dataCount, dataIndex, attribute, query->attributeIndex, destination, destinationSize, bytesWritten)) {
-				dataIndex = dataCount;
-				break;
-			}
-		}
+		if (vbo->keepUploads)
+			std::memcpy(vbo->shadow.data() + bufferOffset, data, bytesWritten);
+		send(reinterpret_cast<const uint8_t*>(data));
+		return;
 	}
 
-	if (bytesWritten > 0) {
-		vbo->vbo->Bind(vbo->target);
-		vbo->vbo->SetBufferSubData(bufferOffset, bytesWritten, destination);
-		vbo->vbo->Unbind();
+	const auto write = [&](uint8_t* destination, size_t size) {
+		size_t dataIndex = 0;
+		while (dataIndex < dataCount) {
+			for (const NativeVBOAttribute& attribute : vbo->attributes) {
+				if (!WriteNativeVBOAttribute(*vbo, data, dataCount, dataIndex, attribute, query->attributeIndex, destination, size, bytesWritten))
+					return;
+			}
+		}
+	};
+	if (vbo->keepUploads) {
+		write(vbo->shadow.data() + bufferOffset, destinationSize);
+		send(vbo->shadow.data() + bufferOffset);
+		return;
 	}
+	if (query->attributeIndex < 0) {
+		// Converted here and sent, not written to the mapped buffer: mapping waits for draws that
+		// read it. A value takes four bytes at most.
+		const size_t size = std::min(destinationSize, dataCount * sizeof(uint32_t));
+		const auto converted = std::make_unique_for_overwrite<uint8_t[]>(size);
+		write(converted.get(), size);
+		send(converted.get());
+		return;
+	}
+	// One attribute of each element: the others between them stay.
+	NativeVBOWrite mapped(*vbo, bufferOffset, destinationSize);
+	if (mapped.data() == nullptr) {
+		result->error = &OPERATION_FAILED_ERROR;
+		return;
+	}
+	write(mapped.data(), destinationSize);
 	result->bytesWritten = bytesWritten;
 }
 
@@ -3733,7 +3829,7 @@ static void ClearVBO(const GfxUIntQuery* query, GfxEmptyResult* result)
 static bool UploadNativeVBOBytes(NativeVBO& vbo, int attributeIndex, uint32_t elementOffset, const uint8_t* data, uint32_t elementCount, uint32_t& bytesWritten)
 {
 	bytesWritten = 0;
-	if (data == nullptr || elementCount == 0 || vbo.shadow.empty() || vbo.elemSizeInBytes == 0)
+	if (data == nullptr || elementCount == 0 || !vbo.Writable() || vbo.elemSizeInBytes == 0)
 		return elementCount == 0;
 	if (elementOffset + elementCount > vbo.elementsCount)
 		return false;
@@ -3745,16 +3841,15 @@ static bool UploadNativeVBOBytes(NativeVBO& vbo, int attributeIndex, uint32_t el
 	if (attributeSize != sizeof(SInstanceData) && attributeSize != sizeof(float) * 16)
 		return false;
 
-	for (uint32_t i = 0; i < elementCount; ++i) {
-		const size_t destinationOffset = static_cast<size_t>(elementOffset + i) * vbo.elemSizeInBytes + attrIt->pointer;
-		if (destinationOffset + attributeSize > vbo.shadow.size())
-			return false;
-		std::memcpy(vbo.shadow.data() + destinationOffset, data + static_cast<size_t>(i) * attributeSize, attributeSize);
-	}
+	if (attrIt->pointer + attributeSize > vbo.elemSizeInBytes)
+		return false;
 
-	vbo.vbo->Bind(vbo.target);
-	vbo.vbo->SetBufferSubData(0, vbo.shadow.size(), vbo.shadow.data());
-	vbo.vbo->Unbind();
+	NativeVBOWrite elements(vbo, static_cast<size_t>(elementOffset) * vbo.elemSizeInBytes, static_cast<size_t>(elementCount) * vbo.elemSizeInBytes);
+	if (elements.data() == nullptr)
+		return false;
+	for (uint32_t i = 0; i < elementCount; ++i)
+		std::memcpy(elements.data() + static_cast<size_t>(i) * vbo.elemSizeInBytes + attrIt->pointer, data + static_cast<size_t>(i) * attributeSize, attributeSize);
+	elements.Send(0, vbo.bufferSizeInBytes);
 	bytesWritten = elementCount * vbo.elemSizeInBytes;
 	return true;
 }
@@ -3886,7 +3981,7 @@ static void MatrixDataFromProjectilesVBO(const GfxVBOInstanceDataQuery* query, G
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
-	if (!vbo->defined || query->attributeIndex < 0 || query->elementOffset < 0 || query->ids == nullptr || query->idCount == 0 || static_cast<uint32_t>(query->elementOffset) + query->idCount > vbo->elementsCount) {
+	if (!vbo->Writable() || query->attributeIndex < 0 || query->elementOffset < 0 || query->ids == nullptr || query->idCount == 0 || static_cast<uint64_t>(query->elementOffset) + query->idCount > vbo->elementsCount) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
@@ -3922,24 +4017,23 @@ static void MatrixDataFromProjectilesVBO(const GfxVBOInstanceDataQuery* query, G
 		std::memcpy(matrices.data() + static_cast<size_t>(i) * 16, &matrix, sizeof(CMatrix44f));
 	}
 
+	NativeVBOWrite elements(*vbo, static_cast<size_t>(query->elementOffset) * vbo->elemSizeInBytes, static_cast<size_t>(query->idCount) * vbo->elemSizeInBytes);
+	if (elements.data() == nullptr) {
+		result->error = &OPERATION_FAILED_ERROR;
+		return;
+	}
 	if (first->type == GL_FLOAT) {
 		for (uint32_t i = 0; i < query->idCount; ++i) {
 			for (int row = 0; row < 4; ++row) {
 				const auto it = std::find_if(vbo->attributes.begin(), vbo->attributes.end(), [&](const auto& attr) { return attr.id == query->attributeIndex + row; });
-				const size_t destinationOffset = static_cast<size_t>(query->elementOffset + i) * vbo->elemSizeInBytes + it->pointer;
-				std::memcpy(vbo->shadow.data() + destinationOffset, matrices.data() + static_cast<size_t>(i) * 16 + row * 4, sizeof(float) * 4);
+				std::memcpy(elements.data() + static_cast<size_t>(i) * vbo->elemSizeInBytes + it->pointer, matrices.data() + static_cast<size_t>(i) * 16 + row * 4, sizeof(float) * 4);
 			}
 		}
 	} else {
-		for (uint32_t i = 0; i < query->idCount; ++i) {
-			const size_t destinationOffset = static_cast<size_t>(query->elementOffset + i) * vbo->elemSizeInBytes + first->pointer;
-			std::memcpy(vbo->shadow.data() + destinationOffset, matrices.data() + static_cast<size_t>(i) * 16, sizeof(float) * 16);
-		}
+		for (uint32_t i = 0; i < query->idCount; ++i)
+			std::memcpy(elements.data() + static_cast<size_t>(i) * vbo->elemSizeInBytes + first->pointer, matrices.data() + static_cast<size_t>(i) * 16, sizeof(float) * 16);
 	}
-
-	vbo->vbo->Bind(vbo->target);
-	vbo->vbo->SetBufferSubData(0, vbo->shadow.size(), vbo->shadow.data());
-	vbo->vbo->Unbind();
+	elements.Send(0, vbo->bufferSizeInBytes);
 	result->value = query->idCount * vbo->elemSizeInBytes;
 }
 
@@ -6710,4 +6804,5 @@ const GfxApi GFX_API = {
 	.StartShader = ProfiledHostCall<StartShader>(),
 	.ShaderState = ProfiledHostCall<ShaderState>(),
 	.MultiDrawElementsIndirectVAO = ProfiledHostCall<MultiDrawElementsIndirectVAO>(),
+	.KeepUploadsVBO = ProfiledHostCall<KeepUploadsVBO>(),
 };

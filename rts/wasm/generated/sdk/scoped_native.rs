@@ -24527,6 +24527,32 @@ pub(crate) mod gfx {
             status: (result.status) as _,
         })
     }
+    pub(crate) fn keep_uploads_vbo(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::GfxApi>,
+        vbo_id: u32,
+        keep: bool,
+    ) -> Result<()> {
+        let native_vbo_id = (vbo_id) as _;
+        let native_keep = (keep) as _;
+        let query = sys::GfxVBOKeepUploadsQuery {
+            vboID: native_vbo_id,
+            keep: native_keep,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .KeepUploadsVBO
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::GfxEmptyResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok(())
+    }
     pub(crate) fn light(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::GfxApi>,
