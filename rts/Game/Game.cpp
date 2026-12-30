@@ -1489,11 +1489,14 @@ int CGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 int CGame::KeyReleased(int keyCode, int scanCode)
 {
 	if (CLuaMenuController::GameBehindMenu()) {
+		CGameInputReceiver::ReleaseCameraKey(keyCode, scanCode);
 		luaMenuController->KeyReleasedInFrontOfGame(keyCode, scanCode);
 		return 0;
 	}
-	if (loadingScreen != nullptr)
+	if (loadingScreen != nullptr) {
+		CGameInputReceiver::ReleaseCameraKey(keyCode, scanCode);
 		return 0;
+	}
 	gameInputReceiver.KeyReleased(keyCode, scanCode);
 	return 0;
 }

@@ -77,8 +77,18 @@ bool CGameInputReceiver::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 	return handled;
 }
 
+void CGameInputReceiver::ReleaseCameraKey(int keyCode, int scanCode)
+{
+	for (const Action& action: keyBindings.GetActionList(keyCode, scanCode)) {
+		if (action.command.starts_with("move"))
+			game->ActionReleased(action);
+	}
+}
+
 bool CGameInputReceiver::KeyReleased(int keyCode, int scanCode)
 {
+	ReleaseCameraKey(keyCode, scanCode);
+
 	const auto cancelNativePreDispatch = [] {
 		if (NativeInterfaceSystem::s_instance != nullptr)
 			NativeInterfaceSystem::s_instance->CancelKeyReleasePreDispatch();
