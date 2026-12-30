@@ -1874,6 +1874,17 @@ function gadget:GameFrame(frame)
 		-- surface; objects created during frame one can legitimately predate
 		-- those render-only allocations.
 		renderFixture = Fixture.create()
+		-- The fixture's projectile hits its surroundings within the frame it is made in, and the
+		-- matrix data needs a live one: high above everything instead.
+		local x, z = renderFixture.groundX, renderFixture.groundZ
+		renderFixture.projectileID = Spring.SpawnProjectile(renderFixture.weaponDefID, {
+			pos = {x, Spring.GetGroundHeight(x, z) + 1000, z},
+			speed = {0, 0, 0},
+			["end"] = {x + 128, 96, z + 128},
+			team = renderFixture.teamID,
+			ttl = 10000,
+			gravity = 0,
+		})
 		SendToUnsynced(
 			"native_api_parity_render_fixture",
 			renderFixture.unitID,

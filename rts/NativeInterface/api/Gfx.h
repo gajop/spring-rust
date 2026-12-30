@@ -801,12 +801,9 @@ struct GfxApi {
 	// uploaded to a buffer, as large as the buffer. It does unless told not to: DownloadVBO without
 	// forceGPURead reads that copy. A buffer nobody reads that way (geometry, storage for shaders)
 	// does without: call this with keep=false after GetVBO and before DefineVBO, and uploads go
-	// straight to the GPU. What differs then:
-	// - DownloadVBO needs forceGPURead, and fails with OperationFailed without it.
-	// - UploadVBO of one attribute, InstanceDataFrom*VBO and MatrixDataFromProjectilesVBO write only
-	//   the elements they are given, through a mapping, which waits for draws that still read the
-	//   buffer. With the copy, the last two send the whole buffer again. Uploads of whole elements
-	//   never wait.
+	// straight to the GPU. DownloadVBO then needs forceGPURead, and fails with OperationFailed
+	// without it. A write of one attribute among others in an element (UploadVBO with an attribute,
+	// InstanceDataFrom*VBO, MatrixDataFromProjectilesVBO) goes up an element at a time.
 	// Fails with InvalidArgument once the buffer is defined.
 	void (*KeepUploadsVBO)(const GfxVBOKeepUploadsQuery* query, GfxEmptyResult* result);
 };

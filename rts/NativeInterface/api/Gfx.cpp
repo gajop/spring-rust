@@ -191,9 +191,9 @@ struct NativeVBOAttribute {
 	GLsizei strideSizeInBytes = 4 * sizeof(float);
 };
 
-// What a module wrote to a buffer, zero where it wrote nothing. The allocator hands out large blocks
-// already zeroed, and their pages cost nothing until written; filling them here instead stopped the
-// drawing for 80-200 ms when a module made its 36 MiB of buffers mid-match (#116).
+// What a module wrote to a buffer, zero where it wrote nothing. The allocator's own zeroed memory:
+// new pages come zeroed from the system and cost nothing until written, so only memory handed out
+// again is cleared (#116). KeepUploadsVBO does without.
 class ZeroedBytes {
 public:
 	ZeroedBytes() = default;
@@ -3540,46 +3540,52 @@ static bool WriteNativeVBOAttribute(
 	}
 }
 
-// Bytes of a buffer to write some of, the rest left as they are: in the kept copy, or else in the
-// buffer itself, mapped.
-class NativeVBOWrite {
+// Writes parts of a buffer and leaves the rest. With a kept copy: into the copy, then the range that
+// spans them is sent once. Without: each part is sent, parts that follow on from each other as one.
+// Not through a mapping, which waits for draws that read the buffer. What Write is given has to last
+// until the writer is gone.
+class NativeVBOWriter {
 public:
-	NativeVBOWrite(NativeVBO& vbo, size_t offset, size_t size) : vbo(vbo)
+	explicit NativeVBOWriter(NativeVBO& vbo) : vbo(vbo) { vbo.vbo->Bind(vbo.target); }
+	~NativeVBOWriter()
 	{
-		if (vbo.keepUploads) {
-			bytes = vbo.shadow.data() + offset;
-			return;
-		}
-		vbo.vbo->Bind(vbo.target);
-		bytes = vbo.vbo->MapBuffer(offset, size, GL_MAP_WRITE_BIT);
-		if (bytes == nullptr) {
-			vbo.vbo->mapped = false;
-			vbo.vbo->Unbind();
-		}
-	}
-	~NativeVBOWrite()
-	{
-		if (vbo.keepUploads || bytes == nullptr)
-			return;
-		vbo.vbo->UnmapBuffer();
+		Send();
 		vbo.vbo->Unbind();
 	}
-	NativeVBOWrite(const NativeVBOWrite&) = delete;
-	NativeVBOWrite& operator=(const NativeVBOWrite&) = delete;
+	NativeVBOWriter(const NativeVBOWriter&) = delete;
+	NativeVBOWriter& operator=(const NativeVBOWriter&) = delete;
 
-	uint8_t* data() { return bytes; }
-	// Sends the kept copy's `size` bytes from `offset`; a mapped buffer has them already.
-	void Send(size_t offset, size_t size)
+	void Write(size_t offset, const void* data, size_t size)
 	{
-		if (!vbo.keepUploads)
+		const auto* from = static_cast<const uint8_t*>(data);
+		if (vbo.keepUploads) {
+			std::memcpy(vbo.shadow.data() + offset, from, size);
+			begin = bytes == nullptr ? offset : std::min(begin, offset);
+			end = std::max(end, offset + size);
+			bytes = vbo.shadow.data() + begin;
 			return;
-		vbo.vbo->Bind(vbo.target);
-		vbo.vbo->SetBufferSubData(offset, size, vbo.shadow.data() + offset);
-		vbo.vbo->Unbind();
+		}
+		if (bytes != nullptr && (offset != end || from != bytes + (end - begin)))
+			Send();
+		if (bytes == nullptr) {
+			begin = offset;
+			bytes = from;
+		}
+		end = offset + size;
 	}
 private:
+	void Send()
+	{
+		if (bytes != nullptr)
+			vbo.vbo->SetBufferSubData(begin, end - begin, bytes);
+		bytes = nullptr;
+	}
+
 	NativeVBO& vbo;
-	uint8_t* bytes = nullptr;
+	// what waits to be sent: the buffer's bytes [begin, end), and where they are
+	size_t begin = 0;
+	size_t end = 0;
+	const uint8_t* bytes = nullptr;
 };
 
 static void UploadVBO(const GfxVBOUploadQuery* query, GfxVBOUploadResult* result)
@@ -3653,36 +3659,35 @@ static void UploadVBO(const GfxVBOUploadQuery* query, GfxVBOUploadResult* result
 		return;
 	}
 
-	const auto write = [&](uint8_t* destination, size_t size) {
+	// `written` is told where in `destination` each attribute that took values is.
+	const auto write = [&](uint8_t* destination, size_t size, auto&& written) {
 		size_t dataIndex = 0;
 		while (dataIndex < dataCount) {
 			for (const NativeVBOAttribute& attribute : vbo->attributes) {
+				const size_t at = bytesWritten;
 				if (!WriteNativeVBOAttribute(*vbo, data, dataCount, dataIndex, attribute, query->attributeIndex, destination, size, bytesWritten))
 					return;
+				if (query->attributeIndex == attribute.id)
+					written(at, bytesWritten - at);
 			}
 		}
 	};
+	const auto nothing = [](size_t, size_t) {};
 	if (vbo->keepUploads) {
-		write(vbo->shadow.data() + bufferOffset, destinationSize);
+		write(vbo->shadow.data() + bufferOffset, destinationSize, nothing);
 		send(vbo->shadow.data() + bufferOffset);
 		return;
 	}
+	// A value makes four bytes at most, or moves on by up to an element where one attribute is written.
+	const size_t size = std::min(destinationSize, dataCount * (query->attributeIndex < 0 ? sizeof(uint32_t) : vbo->elemSizeInBytes));
+	const auto converted = std::make_unique_for_overwrite<uint8_t[]>(size);
 	if (query->attributeIndex < 0) {
-		// Converted here and sent, not written to the mapped buffer: mapping waits for draws that
-		// read it. A value takes four bytes at most.
-		const size_t size = std::min(destinationSize, dataCount * sizeof(uint32_t));
-		const auto converted = std::make_unique_for_overwrite<uint8_t[]>(size);
-		write(converted.get(), size);
+		write(converted.get(), size, nothing);
 		send(converted.get());
 		return;
 	}
-	// One attribute of each element: the others between them stay.
-	NativeVBOWrite mapped(*vbo, bufferOffset, destinationSize);
-	if (mapped.data() == nullptr) {
-		result->error = &OPERATION_FAILED_ERROR;
-		return;
-	}
-	write(mapped.data(), destinationSize);
+	NativeVBOWriter writer(*vbo);
+	write(converted.get(), size, [&](size_t at, size_t bytes) { writer.Write(bufferOffset + at, converted.get() + at, bytes); });
 	result->bytesWritten = bytesWritten;
 }
 
@@ -3844,12 +3849,9 @@ static bool UploadNativeVBOBytes(NativeVBO& vbo, int attributeIndex, uint32_t el
 	if (attrIt->pointer + attributeSize > vbo.elemSizeInBytes)
 		return false;
 
-	NativeVBOWrite elements(vbo, static_cast<size_t>(elementOffset) * vbo.elemSizeInBytes, static_cast<size_t>(elementCount) * vbo.elemSizeInBytes);
-	if (elements.data() == nullptr)
-		return false;
+	NativeVBOWriter writer(vbo);
 	for (uint32_t i = 0; i < elementCount; ++i)
-		std::memcpy(elements.data() + static_cast<size_t>(i) * vbo.elemSizeInBytes + attrIt->pointer, data + static_cast<size_t>(i) * attributeSize, attributeSize);
-	elements.Send(0, vbo.bufferSizeInBytes);
+		writer.Write(static_cast<size_t>(elementOffset + i) * vbo.elemSizeInBytes + attrIt->pointer, data + static_cast<size_t>(i) * attributeSize, attributeSize);
 	bytesWritten = elementCount * vbo.elemSizeInBytes;
 	return true;
 }
@@ -4017,23 +4019,19 @@ static void MatrixDataFromProjectilesVBO(const GfxVBOInstanceDataQuery* query, G
 		std::memcpy(matrices.data() + static_cast<size_t>(i) * 16, &matrix, sizeof(CMatrix44f));
 	}
 
-	NativeVBOWrite elements(*vbo, static_cast<size_t>(query->elementOffset) * vbo->elemSizeInBytes, static_cast<size_t>(query->idCount) * vbo->elemSizeInBytes);
-	if (elements.data() == nullptr) {
-		result->error = &OPERATION_FAILED_ERROR;
-		return;
-	}
-	if (first->type == GL_FLOAT) {
-		for (uint32_t i = 0; i < query->idCount; ++i) {
-			for (int row = 0; row < 4; ++row) {
-				const auto it = std::find_if(vbo->attributes.begin(), vbo->attributes.end(), [&](const auto& attr) { return attr.id == query->attributeIndex + row; });
-				std::memcpy(elements.data() + static_cast<size_t>(i) * vbo->elemSizeInBytes + it->pointer, matrices.data() + static_cast<size_t>(i) * 16 + row * 4, sizeof(float) * 4);
-			}
+	NativeVBOWriter writer(*vbo);
+	for (uint32_t i = 0; i < query->idCount; ++i) {
+		const size_t element = static_cast<size_t>(query->elementOffset + i) * vbo->elemSizeInBytes;
+		const float* matrix = matrices.data() + static_cast<size_t>(i) * 16;
+		if (first->type != GL_FLOAT) {
+			writer.Write(element + first->pointer, matrix, sizeof(float) * 16);
+			continue;
 		}
-	} else {
-		for (uint32_t i = 0; i < query->idCount; ++i)
-			std::memcpy(elements.data() + static_cast<size_t>(i) * vbo->elemSizeInBytes + first->pointer, matrices.data() + static_cast<size_t>(i) * 16, sizeof(float) * 16);
+		for (int row = 0; row < 4; ++row) {
+			const auto it = std::find_if(vbo->attributes.begin(), vbo->attributes.end(), [&](const auto& attr) { return attr.id == query->attributeIndex + row; });
+			writer.Write(element + it->pointer, matrix + row * 4, sizeof(float) * 4);
+		}
 	}
-	elements.Send(0, vbo->bufferSizeInBytes);
 	result->value = query->idCount * vbo->elemSizeInBytes;
 }
 
