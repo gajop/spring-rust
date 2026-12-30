@@ -804,8 +804,9 @@ struct GfxApi {
 	// straight to the GPU. DownloadVBO then needs forceGPURead, and fails with OperationFailed
 	// without it. A write of one attribute among others in an element (UploadVBO with an attribute,
 	// InstanceDataFrom*VBO, MatrixDataFromProjectilesVBO) then goes up an element at a time and
-	// leaves the others as the GPU has them, where with the copy they are sent again from it: that
-	// undoes what ClearVBO, CopyToVBO from a buffer without a copy or a shader wrote there.
+	// leaves the rest as the GPU has it. With the copy, that attribute's elements, or for instance
+	// and matrix data the whole buffer, are sent again from it, which undoes what ClearVBO, a shader
+	// or CopyToVBO from a buffer without a copy wrote: the copy does not follow those.
 	// Fails with InvalidArgument once the buffer is defined.
 	void (*KeepUploadsVBO)(const GfxVBOKeepUploadsQuery* query, GfxEmptyResult* result);
 };
