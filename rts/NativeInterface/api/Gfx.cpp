@@ -234,6 +234,8 @@ struct NativeVBO {
 
 	// A buffer of the module's own, not the engine's model buffers (ModelsVBO).
 	bool Writable() const { return defined && owned != nullptr && (!keepUploads || shadow.size() == bufferSizeInBytes); }
+	// Whether these elements are all in the buffer; the sum may pass 32 bits.
+	bool Holds(uint32_t offset, uint32_t count) const { return static_cast<uint64_t>(offset) + count <= elementsCount; }
 	bool menuOwned = CalledByMenuModule();
 };
 
@@ -3280,6 +3282,9 @@ static bool AddNativeVBOAttribute(NativeVBO& vbo, const GfxVBOAttributeOptions& 
 
 	uint32_t nextPointer = vbo.elemSizeInBytes;
 	const uint32_t pointer = AlignNativeVBO(nextPointer, alignment);
+	// No buffer holds a larger element, and past this the sum would wrap.
+	if (pointer + sizeInBytes > static_cast<uint32_t>(std::numeric_limits<int32_t>::max()))
+		return false;
 	vbo.elemSizeInBytes = pointer + sizeInBytes;
 	vbo.attributes.push_back({
 		.id = option.id,
@@ -3761,7 +3766,7 @@ static void DownloadVBO(const GfxVBODownloadQuery* query, GfxVBODownloadResult* 
 
 	const uint32_t elementOffset = std::max(query->elementOffset, 0);
 	const uint32_t elementCount = query->elementCount > 0 ? query->elementCount : vbo->elementsCount;
-	if (elementOffset + elementCount > vbo->elementsCount || vbo->elemSizeInBytes == 0) {
+	if (!vbo->Holds(elementOffset, elementCount) || vbo->elemSizeInBytes == 0) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
@@ -3835,7 +3840,7 @@ static bool UploadNativeVBOBytes(NativeVBO& vbo, int attributeIndex, uint32_t el
 	bytesWritten = 0;
 	if (data == nullptr || elementCount == 0 || !vbo.Writable() || vbo.elemSizeInBytes == 0)
 		return elementCount == 0;
-	if (elementOffset + elementCount > vbo.elementsCount)
+	if (!vbo.Holds(elementOffset, elementCount))
 		return false;
 
 	const auto attrIt = std::find_if(vbo.attributes.begin(), vbo.attributes.end(), [&](const auto& attr) { return attr.id == attributeIndex; });
@@ -3901,7 +3906,7 @@ static void InstanceDataFromObjectsVBO(const GfxVBOInstanceDataQuery* query, Gfx
 	}
 	if (query->idCount == 0)
 		return;
-	if (query->ids == nullptr || static_cast<uint32_t>(query->elementOffset) + query->idCount > vbo->elementsCount) {
+	if (query->ids == nullptr || !vbo->Holds(query->elementOffset, query->idCount)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
@@ -3982,7 +3987,7 @@ static void MatrixDataFromProjectilesVBO(const GfxVBOInstanceDataQuery* query, G
 		result->error = &NOT_FOUND_ERROR;
 		return;
 	}
-	if (!vbo->Writable() || query->attributeIndex < 0 || query->elementOffset < 0 || query->ids == nullptr || query->idCount == 0 || static_cast<uint64_t>(query->elementOffset) + query->idCount > vbo->elementsCount) {
+	if (!vbo->Writable() || query->attributeIndex < 0 || query->elementOffset < 0 || query->ids == nullptr || query->idCount == 0 || !vbo->Holds(query->elementOffset, query->idCount)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
@@ -4050,7 +4055,7 @@ static void BindBufferRangeVBO(const GfxVBOBindRangeQuery* query, GfxIntResult* 
 
 	const uint32_t elementOffset = static_cast<uint32_t>(query->elementOffset);
 	const uint32_t elementCount = query->elementCount > 0 ? static_cast<uint32_t>(query->elementCount) : vbo->elementsCount;
-	if (elementOffset + elementCount > vbo->elementsCount || elementCount == 0) {
+	if (!vbo->Holds(elementOffset, elementCount) || elementCount == 0) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
@@ -4280,7 +4285,7 @@ static void DrawArraysVAO(const GfxVAODrawArraysQuery* query, GfxEmptyResult* re
 	const int32_t drawCount = query->vertexCount >= 0 ? query->vertexCount : static_cast<int32_t>(vertex->elementsCount) - baseIndex;
 	const int32_t instanceCount = std::max(query->instanceCount, 0);
 	const int32_t baseInstance = std::max(query->instanceFirst, 0);
-	if (drawCount <= 0 || (vertex != nullptr && baseIndex + drawCount > static_cast<int32_t>(vertex->elementsCount)) || (instanceCount > 0 && instance != nullptr && baseInstance + instanceCount > static_cast<int32_t>(instance->elementsCount)) || (instanceCount == 0 && baseInstance > 0)) {
+	if (drawCount <= 0 || (vertex != nullptr && !vertex->Holds(baseIndex, drawCount)) || (instanceCount > 0 && instance != nullptr && !instance->Holds(baseInstance, instanceCount)) || (instanceCount == 0 && baseInstance > 0)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}
@@ -4321,7 +4326,7 @@ static void DrawElementsVAO(const GfxVAODrawElementsQuery* query, GfxEmptyResult
 	const int32_t baseVertex = std::max(query->baseVertex, 0);
 	const int32_t instanceCount = std::max(query->instanceCount, 0);
 	const int32_t baseInstance = std::max(query->baseInstance, 0);
-	if (drawCount <= 0 || baseIndex + drawCount > static_cast<int32_t>(index->elementsCount) || (instanceCount > 0 && instance != nullptr && baseInstance + instanceCount > static_cast<int32_t>(instance->elementsCount)) || (instanceCount == 0 && baseInstance > 0)) {
+	if (drawCount <= 0 || !index->Holds(baseIndex, drawCount) || (instanceCount > 0 && instance != nullptr && !instance->Holds(baseInstance, instanceCount)) || (instanceCount == 0 && baseInstance > 0)) {
 		result->error = &INVALID_ARGUMENT_ERROR;
 		return;
 	}

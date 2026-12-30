@@ -2062,6 +2062,24 @@ impl NativeApiParity {
                 .map_err(|error| format!("DeleteVBO failed: {error:?}"))?;
         }
 
+        // A first element and a count whose sum overflows an i32 are past the buffer's end.
+        let vbo = make(true, GL_ARRAY_BUFFER, 1, &floats)?;
+        let (vao, _) = gfx
+            .get_vao()
+            .map_err(|error| format!("GetVAO failed: {error:?}"))?;
+        gfx.attach_vertex_buffer_vao(vao, vbo)
+            .map_err(|error| format!("AttachVertexBufferVAO failed: {error:?}"))?;
+        if gfx
+            .draw_arrays_vao(vao, GL_TRIANGLES, i32::MAX, 1, 0, 0)
+            .is_ok()
+        {
+            return Err("DrawArraysVAO drew past the buffer".to_owned());
+        }
+        gfx.delete_vao(vao)
+            .map_err(|error| format!("DeleteVAO failed: {error:?}"))?;
+        gfx.delete_vbo(vbo)
+            .map_err(|error| format!("DeleteVBO failed: {error:?}"))?;
+
         // Settled once the buffer is defined, and never a way into the engine's own model buffers.
         let vbo = make(true, GL_ARRAY_BUFFER, 1, &floats)?;
         if gfx.keep_uploads_vbo(vbo, false).is_ok() {
