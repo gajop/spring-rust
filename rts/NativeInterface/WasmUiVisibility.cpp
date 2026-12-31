@@ -262,7 +262,7 @@ bool IsPositionVisible(const float3& position)
 		const int at = ReadAllyTeam();
 		if (snap->globalLos.Contains(at))
 			return true;
-		return snap->losMap.InSight(position, at) || snap->airLosMap.InSight(position, at);
+		return snap->losMap.Shows(position, at) || snap->airLosMap.Shows(position, at);
 	}
 	if (losHandler == nullptr)
 		return false;

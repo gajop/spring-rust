@@ -148,13 +148,16 @@ public:
 		assert(allyTeam < losMaps.size());
 		return (losMaps[allyTeam].At(PosToSquare(pos)) != 0);
 	}
+	/// The same for what is no unit, such as a shot or an explosion: not where solid cover hides it. A square
+	/// beside one in clear sight still counts, so what goes off on the near face of a rock does show.
+	bool Shows(const float3& pos, int allyTeam) const;
 	bool InstanceCovers(const SLosInstance& instance, const float3& pos) const;
 	/// For the audit: whether the counts are what they would be if all were counted afresh.
 	bool CountsHold() const;
-	/// For drawing: the squares of an ally-team's map, `HiddenStep` times doubled, on which solid cover
-	/// hides all that is as high as ModInfo's losCoverHeight. Empty if none is hidden or that is unset.
-	void Hidden(int allyTeam, std::vector<uint8_t>& squares) const;
-	int HiddenStep() const { return shadeStep; }
+	/// For drawing: the squares of an ally-team's map on which solid cover hides all that is as high as
+	/// ModInfo's losCoverHeight. None if that is unset. Only rows that changed since `known` was
+	/// last brought up to date are looked at.
+	void Hidden(int allyTeam, HiddenSquares& known) const;
 
 	/// Whether an instance covers `point` and no solid cover hides it from there. Answers for the
 	/// middle of the point's square and layer, so within one square of the truth; right beside a
@@ -284,6 +287,7 @@ private:
 	};
 	std::vector<Shown> shown;
 	std::vector<uint8_t> shownLayers;
+	std::vector<std::vector<uint64_t>> shownStamps; // of the last change in each row, by ally-team
 	// Close together in memory: who looks from where, by ally-team, while shades have rims.
 	struct Viewer { int2 square; int radius; const SLosInstance* instance; };
 	std::vector<std::vector<Viewer>> viewers;
@@ -336,6 +340,9 @@ public:
 	void Init();
 	void Kill();
 
+	/// The ally-team whose maps are drawn; render snapshots hold what is hidden from that one only.
+	std::atomic<int> drawnFor = -1;
+
 	// the Interface
 	bool InLos(const CUnit* unit, int allyTeam) const;
 	bool InLos(const CWorldObject* obj, int allyTeam) const {
@@ -348,13 +355,18 @@ public:
 		// test visibility at two positions, mostly for long beam-projectiles
 		//   slow-moving objects will be visible no earlier or later than before on average
 		//   fast-moving objects will be visible at most one SU before they otherwise would
-		return (los.InSight(obj->pos, allyTeam) || los.InSight(obj->pos + obj->speed, allyTeam));
+		return (los.Shows(obj->pos, allyTeam) || los.Shows(obj->pos + obj->speed, allyTeam));
 	}
 	bool InLos(const float3 pos, int allyTeam) const {
 		SimRenderBridge::CheckSimAccess();
 		if (globalLOS[allyTeam])
 			return true;
-		return los.InSight(pos, allyTeam);
+		return los.Shows(pos, allyTeam);
+	}
+	/// Whether it is within reach of sight, solid cover or not: scenery does not hide itself.
+	bool InReach(const float3 pos, int allyTeam) const {
+		SimRenderBridge::CheckSimAccess();
+		return globalLOS[allyTeam] || los.InSight(pos, allyTeam);
 	}
 
 
@@ -368,13 +380,13 @@ public:
 		if (obj->alwaysVisible || globalLOS[allyTeam])
 			return true;
 
-		return airLos.InSight(obj->pos, allyTeam);
+		return airLos.Shows(obj->pos, allyTeam);
 	}
 	bool InAirLos(const float3 pos, int allyTeam) const {
 		SimRenderBridge::CheckSimAccess();
 		if (globalLOS[allyTeam])
 			return true;
-		return airLos.InSight(pos, allyTeam);
+		return airLos.Shows(pos, allyTeam);
 	}
 
 

@@ -632,8 +632,8 @@ void Renderer::GatherVisibleEnemies(const SimRenderBridge::RenderSnapshot* snaps
 	const ILosType* los = snapshot == nullptr ? &losHandler->los : nullptr;
 	const auto inLos = [&](const float3& pos) {
 		if (snapshot != nullptr)
-			return snapshot->losMap.InSight(pos, allyTeam);
-		return los->losMaps[allyTeam].At(los->PosToSquare(pos)) != 0;
+			return snapshot->losMap.Shows(pos, allyTeam);
+		return los->Shows(pos, allyTeam);
 	};
 	const CCamera::Frustum& frustum = camera->GetFrustum();
 

@@ -2,6 +2,8 @@
 
 #include "System/SimRenderBridge.h"
 
+#include <map>
+
 #include "ModernInfoTexture.h"
 #include "Game/GlobalUnsynced.h"
 #include "Rendering/Shaders/Shader.h"
@@ -41,17 +43,17 @@ void CModernInfoTexture::RunFullScreenPass()
 
 const uint16_t* CModernInfoTexture::SightCounts(const ILosType& live, const SimRenderBridge::LosMapSnap* snap)
 {
-	static std::vector<uint8_t> liveHidden;
+	static std::map<const ILosType*, HiddenSquares> liveHidden;
 	static std::vector<uint16_t> seen;
 	const int ally = gu->myAllyTeam;
+	losHandler->drawnFor = ally; // from the next snapshot on
 	if (snap == nullptr)
-		live.Hidden(ally, liveHidden);
+		live.Hidden(ally, liveHidden[&live]);
 	const uint16_t* counts = snap != nullptr ? snap->allyMaps[ally].data() : live.losMaps[ally].GetLosMap().data();
-	const auto& hidden = snap != nullptr ? snap->hidden[ally] : liveHidden;
-	if (hidden.empty())
+	const auto& [hidden, step, hiddenFrom, stamp] = snap != nullptr ? snap->hidden : liveHidden[&live];
+	if (hidden.empty() || hiddenFrom != ally)
 		return counts;
 
-	const int step = snap != nullptr ? snap->hiddenStep : live.HiddenStep();
 	const int2 size = live.size;
 	const int across = ((size.x - 1) >> step) + 1;
 	seen.assign(counts, counts + size_t(size.x) * size.y);

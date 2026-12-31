@@ -260,6 +260,32 @@ bool ILosType::InClearSight(const float3& point, int allyTeam) const
 }
 
 
+bool ILosType::Shows(const float3& point, int allyTeam) const
+{
+	if (!InSight(point, allyTeam))
+		return false;
+	if (!Shaded() || !layers.Reaches(point.y))
+		return true;
+	const int2 square = PosToSquare(point);
+	const int2 at = ShadeSquare({std::clamp(square.x, 0, size.x - 1), std::clamp(square.y, 0, size.y - 1)});
+	const int layer = layers.Of(point.y);
+	for (const int2 by: {int2(0, 0), int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1)}) {
+		const int2 near = at + by;
+		if (near.x < 0 || near.y < 0 || near.x >= shadeSize.x || near.y >= shadeSize.y)
+			continue;
+		const size_t index = size_t(near.y) * shadeSize.x + near.x;
+		const int covering = shadeCover[allyTeam][index];
+		const int rim = shadeRim[allyTeam][index];
+		if (covering == 0)
+			continue;
+		const uint32_t cell = SightShadowMap::Cell(near.x, near.y, shadeSize.x);
+		if (shadowMaps[allyTeam].Hiding(cell, layer) < covering - rim || (rim > 0 && rimShadowMaps[allyTeam].Hiding(cell, layer) < rim))
+			return true;
+	}
+	return false;
+}
+
+
 bool ILosType::SeenFromRim(const float3& point, int2 shaded, int layer, int allyTeam) const
 {
 	const uint32_t cell = SightShadowMap::Cell(shaded.x, shaded.y, shadeSize.x);
@@ -339,12 +365,19 @@ bool ILosType::CountsHold() const
 }
 
 
+// Goes on from match to match, so that no copy from an earlier one passes for this one's.
+static std::atomic<uint64_t> lastStamp = 0;
+
 void ILosType::CountShade(const SLosShade::Key& key, const SLosShade& shade, int amount)
 {
 	shadowMaps[key.allyteam].Count(shade.shadows, amount);
 	rimShadowMaps[key.allyteam].Count(shade.rimShadows, amount);
-	if (!shown.empty())
+	if (!shown.empty()) {
 		shown[key.allyteam].Count(shade, shownLayers, amount);
+		const uint64_t stamp = ++lastStamp;
+		for (const auto& run: shade.covered)
+			shownStamps[key.allyteam][run.start / shadeSize.x] = stamp;
+	}
 	const auto count = [amount](std::vector<uint16_t>& counts, const std::vector<SLosShade::Run>& runs) {
 		for (const auto& run: runs) {
 			uint16_t* const first = counts.data() + run.start;
@@ -388,21 +421,35 @@ void ILosType::CutShown()
 		map.hiding.assign(cells, 0);
 		map.rimHiding.assign(cells, 0);
 	}
+	shownStamps.assign(losMaps.size(), std::vector<uint64_t>(shadeSize.y, ++lastStamp));
 }
 
-void ILosType::Hidden(int allyTeam, std::vector<uint8_t>& squares) const
+void ILosType::Hidden(int allyTeam, HiddenSquares& known) const
 {
-	squares.clear();
-	if (shown.empty())
+	if (shown.empty()) {
+		known.squares.clear();
 		return;
+	}
 	const auto& cover = shadeCover[allyTeam];
 	const auto& rim = shadeRim[allyTeam];
+	const auto& stamps = shownStamps[allyTeam];
 	const Shown& map = shown[allyTeam];
-	squares.resize(cover.size());
-	for (int z = 0, index = 0; z < shadeSize.y; ++z) {
+	const uint64_t since = (known.allyTeam == allyTeam && known.squares.size() == cover.size()) ? known.stamp : 0;
+	known.allyTeam = allyTeam;
+	known.step = shadeStep;
+	known.stamp = lastStamp;
+	known.squares.resize(cover.size());
+	for (int z = 0; z < shadeSize.y; ++z) {
+		if (stamps[z] <= since)
+			continue;
+		size_t index = size_t(z) * shadeSize.x;
 		for (int x = 0; x < shadeSize.x; ++x, ++index) {
+			const int covering = cover[index];
+			known.squares[index] = 0;
+			if (covering == 0)
+				continue;
 			const uint32_t cell = SightShadowMap::Cell(x, z, shadeSize.x);
-			squares[index] = cover[index] != 0 && map.hiding[cell] >= cover[index] - rim[index] && map.rimHiding[cell] >= rim[index];
+			known.squares[index] = map.hiding[cell] >= covering - rim[index] && map.rimHiding[cell] >= rim[index];
 		}
 	}
 }

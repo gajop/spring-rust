@@ -57,6 +57,14 @@ struct SightShadow {
 	uint8_t first, past;
 };
 
+// What of a sight map an ally-team's own solid cover hides, for drawing: ILosType::Hidden keeps it up to date.
+struct HiddenSquares {
+	std::vector<uint8_t> squares; // 1 where hidden; empty if nothing is
+	int step = 0; // they are this many times doubled
+	int allyTeam = -1;
+	uint64_t stamp = 0; // of the counts it was made from
+};
+
 /// How many observers have each layer of each square hidden. Takes memory only round shadows.
 class SightShadowMap {
 public:

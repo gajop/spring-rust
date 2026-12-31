@@ -47,7 +47,7 @@ static void NativeGetPositionLosState(const GetPositionLosStateQuery* query, Get
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
-		result->state.inLos = gLos || snap->losMap.InSight(position, query->allyTeamID);
+		result->state.inLos = gLos || snap->losMap.Shows(position, query->allyTeamID);
 		result->state.inRadar = snap->InRadar(position, query->allyTeamID);
 		result->state.inJammer = snap->InJammer(position, query->allyTeamID);
 		result->state.inLosOrRadar = result->state.inLos || result->state.inRadar;
@@ -76,7 +76,7 @@ static void NativeIsPosInLos(const IsPosInLosQuery* query, IsPosInLosResult* res
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
-		result->inLos = gLos || snap->losMap.InSight(position, query->allyTeamID);
+		result->inLos = gLos || snap->losMap.Shows(position, query->allyTeamID);
 		return;
 	}
 	result->inLos = losHandler->InLos(position, query->allyTeamID);
@@ -121,7 +121,7 @@ static void NativeIsPosInAirLos(const IsPosInAirLosQuery* query, IsPosInAirLosRe
 	result->error = nullptr;
 	if (const auto* snap = SimRenderBridge::RenderSnapshotPtr()) {
 		const bool gLos = snap->globalLos.Contains(query->allyTeamID);
-		result->inAirLos = gLos || snap->airLosMap.InSight(position, query->allyTeamID);
+		result->inAirLos = gLos || snap->airLosMap.Shows(position, query->allyTeamID);
 		return;
 	}
 	result->inAirLos = losHandler->InAirLos(position, query->allyTeamID);

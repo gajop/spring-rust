@@ -929,7 +929,7 @@ void CProjectileDrawer::UpdateRecordDrawFlags(const SimRenderBridge::RenderSnaps
 				    static_cast<std::size_t>(viewAlly) < snapshot.alliances[ally].size() && snapshot.alliances[ally][viewAlly])
 					return true;
 				const auto& los = record.Has(Flag::UseAirLos) ? snapshot.airLosMap : snapshot.losMap;
-				return los.InSight(record.pos, viewAlly) || los.InSight(record.pos + record.speed, viewAlly);
+				return los.Shows(record.pos, viewAlly) || los.Shows(record.pos + record.speed, viewAlly);
 			}();
 		}
 		if (recordVisible[i] == 0)
@@ -1237,7 +1237,7 @@ void CProjectileDrawer::DrawFlyingPieces(int modelType) const
 		for (const auto& piece : pieces) {
 			if (!gu->spectatingFullView &&
 			    !teamHandler.Ally(ally, snapshot->teams[piece.GetTeam()].allyTeam) &&
-			    !snapshot->globalLos.Contains(ally) && !snapshot->airLosMap.InSight(piece.GetPos(), ally))
+			    !snapshot->globalLos.Contains(ally) && !snapshot->airLosMap.Shows(piece.GetPos(), ally))
 				continue;
 			if (!worldDrawBounds::Contains(piece.GetPos()) || !camera->InView(piece.GetPos(), piece.GetRadius()))
 				continue;
@@ -1977,7 +1977,7 @@ void CProjectileDrawer::DrawGroundFlashes()
 		if (!flash.alwaysVisible && !gu->spectatingFullView) {
 			const int ally = gu->myAllyTeam;
 			const bool visible = snapshot != nullptr
-				? (snapshot->globalLos.Contains(ally) || snapshot->airLosMap.InSight(flash.pos, ally))
+				? (snapshot->globalLos.Contains(ally) || snapshot->airLosMap.Shows(flash.pos, ally))
 				: losHandler->InAirLos(&flash, ally);
 			if (!visible)
 				return;

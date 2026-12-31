@@ -153,13 +153,13 @@ bool CFeature::IsInLosForAllyTeam(int argAllyTeam) const
 	switch (modInfo.featureVisibility) {
 		case CModInfo::FEATURELOS_NONE:
 		default:
-			return losHandler->InLos(pos, argAllyTeam);
+			return losHandler->InReach(pos, argAllyTeam);
 
 		// these next two only make sense when Gaia is enabled
 		case CModInfo::FEATURELOS_GAIAONLY:
-			return (isGaia || losHandler->InLos(pos, argAllyTeam));
+			return (isGaia || losHandler->InReach(pos, argAllyTeam));
 		case CModInfo::FEATURELOS_GAIAALLIED:
-			return (isGaia || allyteam == argAllyTeam || losHandler->InLos(pos, argAllyTeam));
+			return (isGaia || allyteam == argAllyTeam || losHandler->InReach(pos, argAllyTeam));
 
 		case CModInfo::FEATURELOS_ALL:
 			return true;

@@ -23,6 +23,7 @@
 #include "Rendering/Env/NanoParticles/NanoParticleDefs.h"
 #include "Sim/Misc/CollisionVolume.h"
 #include "Sim/Misc/GlobalConstants.h"
+#include "Sim/Misc/SightLayers.h"
 #include "Sim/Misc/TeamStatistics.h"
 #include "Sim/Units/CommandAI/CommandDescription.h"
 #include "System/Matrix44f.h"
@@ -421,10 +422,11 @@ struct LosMapSnap {
 	int sizeY = 0;
 	float invGridSize = 0.0f;
 	std::vector<std::vector<std::uint16_t>> allyMaps;
-	std::vector<std::vector<std::uint8_t>> hidden; // ILosType::Hidden, by ally team
-	int hiddenStep = 0;
+	HiddenSquares hidden; // of the ally team whose map is drawn
 
 	bool InSight(const float3& p, int allyTeam) const;
+	/// ILosType::Shows, by the map that is drawn; as InSight for other ally teams.
+	bool Shows(const float3& p, int allyTeam) const;
 };
 
 struct ProjectileEventSnap {
@@ -643,7 +645,7 @@ struct RenderSnapshot {
 		if (p.allyTeam == allyTeam || p.alwaysVisible || globalLos.Contains(allyTeam))
 			return true;
 		const LosMapSnap& map = p.useAirLos ? airLosMap : losMap;
-		return map.InSight(p.pos, allyTeam) || map.InSight(p.pos + p.speed, allyTeam);
+		return map.Shows(p.pos, allyTeam) || map.Shows(p.pos + p.speed, allyTeam);
 	}
 	bool InJammer(const float3& pos, int allyTeam) const;
 	bool HasGeothermalSpot(const float3& pos, int footprintX, int footprintZ) const

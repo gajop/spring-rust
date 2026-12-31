@@ -636,10 +636,8 @@ void CaptureLosType(const ILosType& src, LosMapSnap& dst)
 		const auto& m = src.losMaps[i].GetLosMap();
 		dst.allyMaps[i].assign(m.begin(), m.end());
 	}
-	dst.hidden.resize(n);
-	dst.hiddenStep = src.HiddenStep();
-	for (std::size_t i = 0; i < n; ++i)
-		src.Hidden(i, dst.hidden[i]);
+	if (const int drawn = losHandler->drawnFor; drawn >= 0 && drawn < int(n))
+		src.Hidden(drawn, dst.hidden);
 }
 
 template <typename Object, typename Snap>
@@ -1655,6 +1653,28 @@ bool LosMapSnap::InSight(const float3& p, int allyTeam) const
 	const auto& map = allyMaps[allyTeam];
 	const std::size_t idx = static_cast<std::size_t>(gz) * static_cast<std::size_t>(sizeX) + static_cast<std::size_t>(gx);
 	return (idx < map.size()) && (map[idx] != 0);
+}
+
+bool LosMapSnap::Shows(const float3& p, int allyTeam) const
+{
+	if (!InSight(p, allyTeam))
+		return false;
+	if (hidden.allyTeam != allyTeam || hidden.squares.empty())
+		return true;
+	const int across = ((sizeX - 1) >> hidden.step) + 1;
+	const int down = ((sizeY - 1) >> hidden.step) + 1;
+	const int atX = std::clamp(static_cast<int>(p.x * invGridSize), 0, sizeX - 1) >> hidden.step;
+	const int atZ = std::clamp(static_cast<int>(p.z * invGridSize), 0, sizeY - 1) >> hidden.step;
+	for (const auto [byX, byZ]: {std::pair(0, 0), std::pair(-1, 0), std::pair(1, 0), std::pair(0, -1), std::pair(0, 1)}) {
+		const int x = atX + byX;
+		const int z = atZ + byZ;
+		if (x < 0 || z < 0 || x >= across || z >= down || hidden.squares[static_cast<std::size_t>(z) * across + x] != 0)
+			continue;
+		const float middle = 0.5f * (1 << hidden.step);
+		if ((byX == 0 && byZ == 0) || InSight(float3((x << hidden.step) + middle, 0.0f, (z << hidden.step) + middle) / invGridSize, allyTeam))
+			return true;
+	}
+	return false;
 }
 
 bool IsEnabled()
