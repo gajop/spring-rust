@@ -4,6 +4,8 @@
 #define _CRASH_HANDLER_H_
 
 #include <string.h>
+#include <memory>
+#include <span>
 #include "Threading.h"
 #include "System/Log/Level.h"
 
@@ -16,15 +18,15 @@ namespace CrashHandler {
 	void CleanupStacktrace(const int logLevel = LOG_LEVEL_ERROR);
 	
 #ifndef _WIN32
+	struct TracedThread {
+		std::shared_ptr<Threading::ThreadControls> controls;
+		const char* name;
+	};
+
 	/*
-	 * The following method breaks the Stacktrace() interface, but it is unavoidable since we need to provide the
-	 *   ucontext_t parameter to thread_unwind (and hence to libunwind) in order to work with the foreign thread.
-	 * The ucontext_t structure is embedded within Threading::ThreadControls under Linux.
-	 *
-	 * Imho this is a better solution than adding yet another optional parameter to the Stacktrace interface because
-	 *   the parameter is specific to the needs of one platform.
+	 * Logs the stacks of other threads, for the Watchdog. They may be running; one that has ended is skipped.
 	 */
-	void SuspendedStacktrace(Threading::ThreadControls* ctls, const char* threadName);
+	void ThreadStacktraces(std::span<const TracedThread> threads);
 #else
 	bool InitImageHlpDll();
 #endif

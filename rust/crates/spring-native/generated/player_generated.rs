@@ -120,4 +120,19 @@ impl<'a> Player<'a> {
         }
     }
 
+    pub fn get_spectating_full_view(&self) -> Result<bool, Error> {
+        unsafe {
+            let query = sys::GetSpectatingFullViewQuery {
+                _unused: 0,
+            };
+            let mut result = MaybeUninit::<sys::GetSpectatingFullViewResult>::zeroed();
+            let func = self.api.GetSpectatingFullView.expect("GetSpectatingFullView function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.fullView
+            })
+        }
+    }
+
 }

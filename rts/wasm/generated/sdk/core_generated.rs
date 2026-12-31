@@ -6175,6 +6175,11 @@ pub mod player {
         }
         #[link(wasm_import_module = "spring:player")]
         unsafe extern "C" {
+            #[link_name = "get-spectating-full-view"]
+            pub safe fn core_get_spectating_full_view(p0: i32) -> i64;
+        }
+        #[link(wasm_import_module = "spring:player")]
+        unsafe extern "C" {
             #[link_name = "get-spectating-state"]
             pub safe fn core_get_spectating_state(p0: i32) -> i64;
         }
@@ -6254,6 +6259,28 @@ pub mod player {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (player_id,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn get_spectating_full_view(unused: u8) -> Result<bool> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_get_spectating_full_view(unused as i32) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            match packed as u32 {
+                0 => Ok(false),
+                1 => Ok(true),
+                _ => Err(ApiError::new(ErrorCode::Internal as i32)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (unused,);
             Err(unreachable!())
         }
     }
@@ -13270,6 +13297,11 @@ pub mod gfx {
         }
         #[link(wasm_import_module = "spring:gfx")]
         unsafe extern "C" {
+            #[link_name = "keep-uploads-vbo"]
+            pub safe fn core_keep_uploads_vbo(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:gfx")]
+        unsafe extern "C" {
             #[link_name = "light"]
             pub safe fn core_light(p0: i32, p1: i32, p2: i32, p3: i32) -> i32;
         }
@@ -15302,6 +15334,20 @@ pub mod gfx {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (fbo_id, target);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn keep_uploads_vbo(vbo_id: u32, keep: bool) -> Result<()> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let status = raw::core_keep_uploads_vbo(vbo_id as i32, if keep { 1 } else { 0 });
+            if status == 0 { Ok(()) } else { Err(ApiError::new(status)) }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (vbo_id, keep);
             Err(unreachable!())
         }
     }
@@ -21329,6 +21375,16 @@ pub mod vfs {
         unsafe extern "C" {
             #[link_name = "get-name-from-rapid-tag"]
             pub safe fn core_get_name_from_rapid_tag(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:vfs")]
+        unsafe extern "C" {
+            #[link_name = "get-replay-info"]
+            pub safe fn core_get_replay_info(p0: i32, p1: i32) -> i32;
+        }
+        #[link(wasm_import_module = "spring:vfs")]
+        unsafe extern "C" {
+            #[link_name = "get-replay-winners"]
+            pub safe fn core_get_replay_winners(p0: i32, p1: i32) -> i32;
         }
         #[link(wasm_import_module = "spring:vfs")]
         unsafe extern "C" {

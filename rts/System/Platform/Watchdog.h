@@ -32,6 +32,18 @@ namespace Watchdog
 	bool DeregisterThread(WatchdogThreadnum num);
 	bool DeregisterCurrentThread();
 	bool HasThread(WatchdogThreadnum num);
+
+	/**
+	 * Nothing counts as a hang while one of these lives, in any thread: for a long step that cannot
+	 * report progress, and that other threads may wait for. Afterwards every running timer starts anew.
+	 */
+	class ScopedPause {
+	public:
+		ScopedPause();
+		~ScopedPause();
+		ScopedPause(const ScopedPause&) = delete;
+		ScopedPause& operator=(const ScopedPause&) = delete;
+	};
 }
 
 #endif // _WATCHDOG_H

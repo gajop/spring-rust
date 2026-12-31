@@ -132,6 +132,7 @@ void CPreGame::LoadDemoFile(const std::string& demo)
 	RECOIL_DETAILED_TRACY_ZONE;
 	assert(clientSetup->isHost);
 	wantDemo &= configHandler->GetBool("DemoFromDemo");
+	playsReplay = true;
 
 	ReadDataFromDemo(demo);
 }
@@ -167,6 +168,12 @@ void CPreGame::LeaveRejectedSave()
 	gu->globalQuit = true;
 }
 
+bool CPreGame::LeaveReplay(const std::string& reason)
+{
+	// A server, archives and the replay's setup may be in place already: all of it goes in a reload.
+	return playsReplay && CLuaMenuController::ReloadIntoMenu(reason);
+}
+
 int CPreGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
@@ -183,6 +190,8 @@ int CPreGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 	}
 
 	FinishWorker();
+	if (LeaveReplay(""))
+		return 0;
 	if (CLuaMenuController::ActivateInstance("[PreGame] User Aborted Loading")) {
 		assert(pregame == this);
 		spring::SafeDelete(pregame);
@@ -641,10 +650,12 @@ void CPreGame::ReadDataFromDemo(const std::string& demoName)
 	{
 		// this does not extract the RNG preseed, use first packet
 		// gameData.reset(new GameData(scanner.GetSetupScript()));
-		gameData.reset(new GameData(std::shared_ptr<netcode::RawPacket>(scanner.GetData(0.0f))));
-		assert(gameData->GetSetupText() == scanner.GetSetupScript());
+		const std::shared_ptr<netcode::RawPacket> packet(scanner.GetData(0.0f));
+		if (packet == nullptr || packet->length == 0 || packet->data[0] != NETMSG_GAMEDATA)
+			throw content_error("Demo does not begin with its game data");
+		gameData.reset(new GameData(packet));
 
-		if (CGameSetup::LoadReceivedScript(gameData->GetSetupText(), true)) {
+		if (CGameSetup::LoadReceivedScript(gameData->GetSetupText(), false)) {
 			StartServerForDemo(demoName);
 		} else {
 			throw content_error("Demo contains incorrect script");
@@ -677,7 +688,8 @@ void CPreGame::GameDataReceived(std::shared_ptr<const netcode::RawPacket> packet
 	// contains an extra player
 	gameSetup->ResetState();
 
-	if (CGameSetup::LoadReceivedScript(gameData->GetSetupText(), clientSetup->isHost)) {
+	// _script.txt stays the last match played, not one watched
+	if (CGameSetup::LoadReceivedScript(gameData->GetSetupText(), clientSetup->isHost && !playsReplay)) {
 		assert(gameSetup->ScriptLoaded());
 		// as in StartServer: the text received is the script's own
 		gameSetup->onlyLocal |= CLuaMenuController::GameBehindMenu();
@@ -795,7 +807,14 @@ bool CPreGame::HasPendingAsyncTask()
 	if (pendingTask.wait_for(0ms) != std::future_status::ready)
 		return true;
 
-	TakeWorkerResult();
+	try {
+		TakeWorkerResult();
+	} catch (const std::exception& ex) {
+		if (!LeaveReplay(ex.what()))
+			throw;
+		LOG("[PreGame::%s] the replay cannot be played: %s", __func__, ex.what());
+		return true; // nothing more is to be done here: the reload comes next
+	}
 	return false;
 }
 

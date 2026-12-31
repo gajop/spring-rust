@@ -8843,6 +8843,14 @@ pub mod player {
         pub traffic: Vec<PlayerTraffic>,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetSpectatingFullViewQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetSpectatingFullViewResult {
+        pub full_view: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GetSpectatingStateQuery {
         pub unused: u8,
     }
@@ -13173,6 +13181,11 @@ pub mod gfx {
         pub element_offset: i32,
     }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GfxVBOKeepUploadsQuery {
+        pub vbo_id: u32,
+        pub keep: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct GfxVBOQuery {
         pub target: u32,
         pub freq_updated: bool,
@@ -16096,6 +16109,37 @@ pub mod vfs {
         pub archive_name: String,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetReplayInfoQuery {
+        pub path: String,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetReplayInfoResult {
+        pub start_script: String,
+        pub engine_version: String,
+        pub game_checksum: String,
+        pub local_time: String,
+        pub start_time: i64,
+        pub game_seconds: i32,
+        pub same_engine: bool,
+        pub has_match: bool,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetReplayWinnersQuery {
+        pub path: String,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetReplayWinnersResult {
+        pub ally_teams: Vec<i32>,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct GetReplaysQuery {
+        pub unused: u8,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetReplaysResult {
+        pub replays: Vec<String>,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
     pub struct HasArchiveQuery {
         pub archive_name: String,
     }
@@ -16377,6 +16421,17 @@ pub mod vfs {
         pub square_size: i32,
         pub num_squares_x: i32,
         pub num_squares_z: i32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct GetReplayInfoValue {
+        pub start_script: String,
+        pub engine_version: String,
+        pub game_checksum: String,
+        pub local_time: String,
+        pub start_time: i64,
+        pub game_seconds: i32,
+        pub same_engine: bool,
+        pub has_match: bool,
     }
     #[derive(Debug, Clone, PartialEq, Default)]
     pub struct ReadLuaTableValue {

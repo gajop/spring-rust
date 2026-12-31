@@ -226,6 +226,7 @@ CR_REG_METADATA(CGame, (
 
 	// FIXME: atomic type deduction
 	CR_IGNORED(loadDone),
+	CR_IGNORED(leaveReason),
 	CR_IGNORED(gameOver),
 	CR_IGNORED(nativeInterfaceSystem),
 	CR_IGNORED(nativeModuleSelection),
@@ -569,6 +570,10 @@ void CGame::BeginPreparing()
 {
 	if (gu->globalQuit)
 		return;
+	if (!leaveReason.empty()) {
+		CLuaMenuController::ReloadIntoMenu(leaveReason);
+		return;
+	}
 	loading::SetPhase(loading::Phase::Preparing);
 	preparingSince = spring_gettime();
 	preparingLogged = preparingSince;
@@ -691,6 +696,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 {
 	auto& globalQuit = gu->globalQuit;
 	bool rejectedModuleAdmission = false;
+	bool rejectedWasmModules = false;
 
 	// Register native event clients before save-game loading or GamePreload so
 	// native modules observe the same lifecycle boundary as Lua handles.
@@ -717,6 +723,7 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 			 !nativeInterfaceSystem->LoadWasmManifest("LuaUI/wasm/manifest.txt", SPRING_VFS_MOD, wasmError))) {
 			contentErrors.emplace_back(wasmError);
 			nativeInterfaceSystem->UnloadAllWasmModules();
+			rejectedWasmModules = true;
 			forcedQuit = true;
 		}
 		if (!forcedQuit && !nativeInterfaceSystem->FinalizeModuleAdmission(nativeModuleSelection)) {
@@ -808,6 +815,17 @@ void CGame::FinishLoad(std::vector<std::string> contentErrors, bool forcedQuit)
 	loading::SetWorldStep(WORLD_STEPS, WORLD_STEPS);
 	Watchdog::DeregisterThread(WDT_LOAD);
 	AddTimedJobs();
+
+	// The simulation is whole when its modules are refused, as it is for the destructor: a replay
+	// leaves for the menu it was chosen in (BeginPreparing, once the loading screen is gone).
+	if ((rejectedModuleAdmission || rejectedWasmModules) && gameSetup->hostDemo && luaMenuController != nullptr && luaMenuController->HasMenu()) {
+		leaveReason = rejectedWasmModules ? contentErrors.back() : "";
+		if (leaveReason.empty())
+			leaveReason = "its game modules could not be loaded";
+		LOG_L(L_ERROR, "[Game::%s] the replay cannot be played: %s", __func__, leaveReason.c_str());
+		loadDone = true;
+		return;
+	}
 
 	if (forcedQuit)
 		// Module admission follows simulation setup. Its rejection can use the
@@ -1471,11 +1489,14 @@ int CGame::KeyPressed(int keyCode, int scanCode, bool isRepeat)
 int CGame::KeyReleased(int keyCode, int scanCode)
 {
 	if (CLuaMenuController::GameBehindMenu()) {
+		CGameInputReceiver::ReleaseCameraKey(keyCode, scanCode);
 		luaMenuController->KeyReleasedInFrontOfGame(keyCode, scanCode);
 		return 0;
 	}
-	if (loadingScreen != nullptr)
+	if (loadingScreen != nullptr) {
+		CGameInputReceiver::ReleaseCameraKey(keyCode, scanCode);
 		return 0;
+	}
 	gameInputReceiver.KeyReleased(keyCode, scanCode);
 	return 0;
 }

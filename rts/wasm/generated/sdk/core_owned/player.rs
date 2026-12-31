@@ -64,6 +64,16 @@
         }
 
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetSpectatingFullViewQuery {
+            pub unused: u8,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct GetSpectatingFullViewResult {
+            pub full_view: bool,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct GetSpectatingStateQuery {
             pub unused: u8,
         }
@@ -172,6 +182,12 @@
         #[inline]
         pub fn get_player_traffic(p0: i32, p1: i32, p2: i32) -> i32 {
             __core_owned_get_player_traffic::call(p0, p1, p2)
+        }
+
+        #[inline]
+        pub fn get_spectating_full_view(unused: u8) -> Result<bool> {
+            let value = crate::generated::player::get_spectating_full_view(unused)?;
+            Ok(value)
         }
 
         #[inline]

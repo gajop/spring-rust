@@ -564,7 +564,7 @@
       "results": []
     }
   ],
-  "callout_count": 610,
+  "callout_count": 614,
   "callouts": [
     {
       "class": "fixed",
@@ -2035,6 +2035,12 @@
       "function": "IsValidFBO",
       "module": "gfx",
       "signature": "i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "KeepUploadsVBO",
+      "module": "gfx",
+      "signature": "i32,i32->i32"
     },
     {
       "class": "fixed",
@@ -4059,6 +4065,24 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "GetReplayInfo",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "GetReplayWinners",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "dynamic-output-caller-owned",
+      "function": "GetReplays",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "variable-input-borrowed",
       "function": "HasArchive",
       "module": "vfs",
@@ -4229,5 +4253,5 @@
   ],
   "canonical_callin_count": 26,
   "environment": "menu",
-  "surface_count": 660
+  "surface_count": 664
 }

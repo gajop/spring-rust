@@ -287,6 +287,39 @@ struct GameOutputWriteResult { const Error* error; bool success; };
 struct GameOutputCloseQuery { uint32_t handle; };
 struct GameOutputCloseResult { const Error* error; bool success; };
 
+// NEW (no Lua equivalent: Lua lists the folder and unpacks the files itself): the replays this
+// engine has recorded, as paths a start script's `DemoFile` takes ("demos/<name>"), newest first.
+// They are listed by name, which begins with the time; nothing is opened. An empty file (one still
+// being written) is left out.
+struct GetReplaysQuery { uint8_t _unused; };
+struct GetReplaysResult { const Error* error; const char** replays; uint32_t count; };
+
+// What one of them says of its match, from the start of its file. `startScript` is the script the
+// match was played with, `engineVersion` the engine that recorded it and `sameEngine` whether that is
+// this one; `gameChecksum` compares with GetArchiveChecksum's `completeChecksum` of the script's
+// GameType. `startTime` is in seconds since 1970, UTC, and `localTime` the same moment by this
+// machine's clock, "YYYY-MM-DD HH:MM:SS". `gameSeconds` is the match's length, 0 when
+// the recording was cut short; `hasMatch` is false when nothing was recorded after the set-up.
+// An error for a path GetReplays does not give, and for a damaged file or another format.
+struct GetReplayInfoQuery { const char* path; };
+struct GetReplayInfoResult {
+	const Error* error;
+	const char* startScript;
+	const char* engineVersion;
+	const char* gameChecksum;
+	const char* localTime;
+	int64_t startTime;
+	int32_t gameSeconds;
+	bool sameEngine;
+	bool hasMatch;
+};
+
+// The ally teams that won the match of one of them: none when it was drawn, left before its end or the
+// recording cut short. They stand after the match, so the whole file is unpacked: ask only when
+// they are to be shown. Errors as GetReplayInfo's.
+struct GetReplayWinnersQuery { const char* path; };
+struct GetReplayWinnersResult { const Error* error; int32_t* allyTeams; uint32_t count; };
+
 // API structure
 struct VFSApi {
 	void (*FileExists)(const FileExistsQuery* query, FileExistsResult* result);
@@ -357,6 +390,10 @@ struct VFSApi {
 	void (*ReadLuaTable)(const ReadLuaTableQuery* query, ReadLuaTableResult* result);
 	void (*GameDataWriteStart)(const GameDataWriteStartQuery* query, GameDataWriteStartResult* result);
 	void (*GameDataWriteDone)(const GameDataWriteDoneQuery* query, GameDataWriteDoneResult* result);
+	// NEW (no Lua equivalent) — see GetReplaysQuery above.
+	void (*GetReplays)(const GetReplaysQuery* query, GetReplaysResult* result);
+	void (*GetReplayInfo)(const GetReplayInfoQuery* query, GetReplayInfoResult* result);
+	void (*GetReplayWinners)(const GetReplayWinnersQuery* query, GetReplayWinnersResult* result);
 };
 
 extern const VFSApi VFS_API;

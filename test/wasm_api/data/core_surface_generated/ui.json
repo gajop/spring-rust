@@ -1697,7 +1697,7 @@
       ]
     }
   ],
-  "callout_count": 1256,
+  "callout_count": 1261,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -3558,6 +3558,12 @@
       "function": "GetPlayerTraffic",
       "module": "player",
       "signature": "i32,i32,i32->i32"
+    },
+    {
+      "class": "fixed",
+      "function": "GetSpectatingFullView",
+      "module": "player",
+      "signature": "i32->i64"
     },
     {
       "class": "fixed",
@@ -6147,6 +6153,12 @@
     },
     {
       "class": "fixed",
+      "function": "KeepUploadsVBO",
+      "module": "gfx",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "fixed",
       "function": "Light",
       "module": "gfx",
       "signature": "i32,i32,i32,i32->i32"
@@ -8600,6 +8612,24 @@
       "signature": "i32,i32->i32"
     },
     {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "GetReplayInfo",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "variable-io-borrowed-input-caller-owned-output",
+      "function": "GetReplayWinners",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
+      "class": "dynamic-output-caller-owned",
+      "function": "GetReplays",
+      "module": "vfs",
+      "signature": "i32,i32->i32"
+    },
+    {
       "class": "variable-input-borrowed",
       "function": "HasArchive",
       "module": "vfs",
@@ -9238,5 +9268,5 @@
   ],
   "canonical_callin_count": 93,
   "environment": "ui",
-  "surface_count": 1399
+  "surface_count": 1404
 }

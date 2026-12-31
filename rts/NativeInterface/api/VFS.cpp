@@ -6,11 +6,15 @@
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/ArchiveScanner.h"
 #include "System/FileSystem/DataDirLocater.h"
+#include "System/FileSystem/DataDirsAccess.h"
 #include "System/FileSystem/GameDataFiles.h"
 #include "System/FileSystem/RapidHandler.h"
 #include "System/FileSystem/FileSystem.h"
 #include "System/Info.h"
+#include "System/LoadSave/DemoFileExtension.h"
+#include "System/LoadSave/ReplayInfo.h"
 #include "Game/GameSetup.h"
+#include "Game/GameVersion.h"
 #include "Game/LoadScreen.h"
 #include "NativeInterface/ModuleCaller.h"
 #include "Menu/LuaMenuController.h"
@@ -37,6 +41,9 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
+#include <nowide/utf/convert.hpp>
+#include <functional>
 #include <fstream>
 #include <algorithm>
 #include <sys/stat.h>
@@ -512,6 +519,104 @@ static void NativeGetMaps(const GetMapsQuery* query, GetMapsResult* result) {
 	result->error = nullptr;
 	result->maps = mapNames.data();
 	result->count = static_cast<uint32_t>(mapNames.size());
+}
+
+/// Where CDemoRecorder writes what this client recorded.
+static constexpr const char* REPLAY_DIR = "demos/";
+
+static void NativeGetReplays(const GetReplaysQuery*, GetReplaysResult* result) {
+	static thread_local std::vector<std::string> paths;
+	static thread_local std::vector<const char*> pointers;
+	paths.clear();
+	pointers.clear();
+
+	for (const std::string& extension: GetDemoFileExtensions()) {
+		for (const std::string& file: dataDirsAccess.FindFiles(REPLAY_DIR, "*." + extension))
+			paths.push_back(REPLAY_DIR + FileSystem::GetFilename(file));
+	}
+	// The names begin with the time. A data directory may hold a file of another's name.
+	std::sort(paths.begin(), paths.end(), std::greater<>());
+	paths.erase(std::unique(paths.begin(), paths.end()), paths.end());
+
+	for (const std::string& path: paths) {
+		// Nothing in it: a recording still being written, or one of a match that crashed. A caller's
+		// strings are UTF-8.
+		if (FileSystem::GetFileSize(dataDirsAccess.LocateFile(path)) <= 0)
+			continue;
+		if (nowide::utf::convert_string<char>(path.data(), path.data() + path.size()) != path)
+			continue;
+		pointers.push_back(path.c_str());
+	}
+
+	result->error = nullptr;
+	result->replays = pointers.data();
+	result->count = static_cast<uint32_t>(pointers.size());
+}
+
+/// "YYYY-MM-DD HH:MM:SS" here at `seconds` since 1970; empty for a time that is none.
+static std::string LocalTimeText(int64_t seconds) {
+	const std::time_t time = static_cast<std::time_t>(seconds);
+	std::tm local = {};
+#ifdef _WIN32
+	const bool ok = localtime_s(&local, &time) == 0;
+#else
+	const bool ok = localtime_r(&time, &local) != nullptr;
+#endif
+	char text[64];
+	return std::string(text, ok ? std::strftime(text, sizeof(text), "%Y-%m-%d %H:%M:%S", &local) : 0);
+}
+
+/// The file on disk of a path GetReplays gives, and nothing for any other.
+static std::string ReplayFile(const char* given) {
+	const std::string path = (given != nullptr) ? given : "";
+	const std::string name = path.starts_with(REPLAY_DIR) ? path.substr(strlen(REPLAY_DIR)) : "";
+	if (name.empty() || name.find_first_of("/\\:") != std::string::npos || !IsDemoExtension(FileSystem::GetExtensionLowerCase(name)))
+		return "";
+	return dataDirsAccess.LocateFile(path);
+}
+
+static void NativeGetReplayInfo(const GetReplayInfoQuery* query, GetReplayInfoResult* result) {
+	static thread_local ReplayInfo info;
+	static thread_local std::string localTime;
+	*result = {};
+
+	const std::string file = ReplayFile(query->path);
+	if (file.empty()) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	if (!ReadReplayInfo(file, info)) {
+		result->error = &READ_ERROR;
+		return;
+	}
+
+	result->error = nullptr;
+	result->startScript = info.startScript.c_str();
+	result->engineVersion = info.engineVersion.c_str();
+	result->gameChecksum = info.gameChecksum.c_str();
+	localTime = LocalTimeText(info.startTime);
+	result->localTime = localTime.c_str();
+	result->startTime = info.startTime;
+	result->gameSeconds = info.gameSeconds;
+	result->sameEngine = (info.engineVersion == SpringVersion::GetSync());
+	result->hasMatch = info.hasMatch;
+}
+
+static void NativeGetReplayWinners(const GetReplayWinnersQuery* query, GetReplayWinnersResult* result) {
+	static thread_local std::vector<int32_t> allyTeams;
+	*result = {};
+
+	const std::string file = ReplayFile(query->path);
+	if (file.empty()) {
+		result->error = &INVALID_ARGUMENT_ERROR;
+		return;
+	}
+	if (!ReadReplayWinners(file, allyTeams)) {
+		result->error = &READ_ERROR;
+		return;
+	}
+	result->allyTeams = allyTeams.data();
+	result->count = static_cast<uint32_t>(allyTeams.size());
 }
 
 static void NativeScanAllDirs(const ScanAllDirsQuery* query, ScanAllDirsResult* result) {
@@ -1544,4 +1649,7 @@ const VFSApi VFS_API = {
 	.ReadLuaTable = NativeReadLuaTable,
 	.GameDataWriteStart = NativeGameDataWriteStart,
 	.GameDataWriteDone = NativeGameDataWriteDone,
+	.GetReplays = NativeGetReplays,
+	.GetReplayInfo = NativeGetReplayInfo,
+	.GetReplayWinners = NativeGetReplayWinners,
 };

@@ -15,6 +15,13 @@ if (USE_MIMALLOC)
 	set(MI_BUILD_SHARED OFF CACHE BOOL "Disable mimalloc shared library" FORCE)
 	set(MI_BUILD_STATIC ON CACHE BOOL "Enable mimalloc static library" FORCE)
 	set(MI_BUILD_OBJECT OFF CACHE BOOL "Disable unused mimalloc object library" FORCE)
+	# No transparent huge pages on Linux, for the whole process and its children (mimalloc asks the
+	# kernel with PR_SET_THP_DISABLE; its default is to ask for them). With the kernel's
+	# usual defrag=madvise the thread that first touches such memory waits while the kernel compacts
+	# memory: drawn frames of 60-200 ms on a fragmented machine. They also keep whole 2 MiB pages
+	# from going back to the system across match reloads. Set here, not in main(): mimalloc
+	# allocates before main() runs. MIMALLOC_ALLOW_THP=1 in the environment turns them on.
+	set(MI_ALLOW_THP OFF CACHE STRING "Disable transparent huge pages in mimalloc" FORCE)
 
 	# Integrate ASAN/Valgrind tracking with mimalloc
 	# mimalloc 3.7 selects tracking through MI_TRACK (the old booleans are deprecated).

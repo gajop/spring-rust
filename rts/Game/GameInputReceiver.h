@@ -15,6 +15,8 @@ public:
 
 	bool KeyPressed(int keyCode, int scanCode, bool isRepeat) override;
 	bool KeyReleased(int keyCode, int scanCode) override;
+	/// Ends the camera movement this key holds, whoever else takes its release.
+	static void ReleaseCameraKey(int keyCode, int scanCode);
 
 	bool MousePress(int x, int y, int button) override;
 	void MouseRelease(int x, int y, int button) override;

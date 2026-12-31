@@ -314,9 +314,183 @@ std::uint64_t RulesParamRevision(RulesParamObject kind, std::size_t id)
 }
 
 // Render-thread-only tables (never touched by Sim thread).
-// Use std::unique_ptr for LuaObjectMaterialData so pointers stay stable across rehashes.
-spring::unordered_map<std::int32_t, std::unique_ptr<LuaObjectMaterialData>> g_unitMaterials;
-spring::unordered_map<std::int32_t, std::unique_ptr<LuaObjectMaterialData>> g_featureMaterials;
+// Hot per-frame tables use dense ID-indexed vectors (O(1) array load, zero hashing) for
+// typical engine IDs (< kDenseLimit), falling back to an overflow map for out-of-range IDs.
+static constexpr std::int32_t kDenseLimit = 262144;
+
+template<typename T>
+struct DensePtrTable {
+	std::vector<std::unique_ptr<T>> dense;
+	spring::unordered_map<std::int32_t, std::unique_ptr<T>> overflow;
+
+	std::unique_ptr<T>& operator[](std::int32_t id) {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx >= dense.size())
+				dense.resize(idx + 1);
+			return dense[idx];
+		}
+		return overflow[id];
+	}
+	T* Find(std::int32_t id) const {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			return (idx < dense.size()) ? dense[idx].get() : nullptr;
+		}
+		if (overflow.empty())
+			return nullptr;
+		auto it = overflow.find(id);
+		return (it != overflow.end()) ? it->second.get() : nullptr;
+	}
+	void Erase(std::int32_t id) {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx < dense.size())
+				dense[idx].reset();
+		} else if (!overflow.empty()) {
+			overflow.erase(id);
+		}
+	}
+	void Clear() {
+		dense.clear();
+		dense.shrink_to_fit();
+		overflow.clear();
+	}
+};
+
+struct DensePieceLists {
+	using Lods = std::vector<std::vector<std::uint32_t>>;
+	std::vector<Lods> dense;
+	spring::unordered_map<std::int32_t, Lods> overflow;
+
+	Lods& GetOrCreate(std::int32_t id) {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx >= dense.size())
+				dense.resize(idx + 1);
+			return dense[idx];
+		}
+		return overflow[id];
+	}
+	const std::vector<std::uint32_t>* FindLod(std::int32_t id, std::uint32_t lodIdx) const {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx >= dense.size() || lodIdx >= dense[idx].size())
+				return nullptr;
+			const auto& pieces = dense[idx][lodIdx];
+			return pieces.empty() ? nullptr : &pieces;
+		}
+		if (overflow.empty())
+			return nullptr;
+		auto it = overflow.find(id);
+		if (it == overflow.end() || lodIdx >= it->second.size())
+			return nullptr;
+		const auto& pieces = it->second[lodIdx];
+		return pieces.empty() ? nullptr : &pieces;
+	}
+	void Erase(std::int32_t id) {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx < dense.size())
+				dense[idx].clear();
+		} else if (!overflow.empty()) {
+			overflow.erase(id);
+		}
+	}
+	void Clear() {
+		dense.clear();
+		dense.shrink_to_fit();
+		overflow.clear();
+	}
+};
+
+struct DenseBoolTable {
+	std::vector<std::uint8_t> dense; // 0 = unset, 1 = false, 2 = true
+	spring::unordered_map<std::int32_t, bool> overflow;
+
+	void Set(std::int32_t id, bool val) {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx >= dense.size())
+				dense.resize(idx + 1, 0);
+			dense[idx] = val ? 2 : 1;
+		} else {
+			overflow[id] = val;
+		}
+	}
+	bool Get(std::int32_t id, bool fallback) const {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx < dense.size() && dense[idx] != 0)
+				return dense[idx] == 2;
+			return fallback;
+		}
+		if (overflow.empty())
+			return fallback;
+		auto it = overflow.find(id);
+		return (it != overflow.end()) ? it->second : fallback;
+	}
+	void Erase(std::int32_t id) {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx < dense.size())
+				dense[idx] = 0;
+		} else if (!overflow.empty()) {
+			overflow.erase(id);
+		}
+	}
+	void Clear() {
+		dense.clear();
+		dense.shrink_to_fit();
+		overflow.clear();
+	}
+};
+
+struct DenseFloatTable {
+	struct Slot { float value = 0.0f; bool set = false; };
+	std::vector<Slot> dense;
+	spring::unordered_map<std::int32_t, float> overflow;
+
+	void Set(std::int32_t id, float val) {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx >= dense.size())
+				dense.resize(idx + 1);
+			dense[idx] = {val, true};
+		} else {
+			overflow[id] = val;
+		}
+	}
+	float Get(std::int32_t id, float fallback) const {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx < dense.size() && dense[idx].set)
+				return dense[idx].value;
+			return fallback;
+		}
+		if (overflow.empty())
+			return fallback;
+		auto it = overflow.find(id);
+		return (it != overflow.end()) ? it->second : fallback;
+	}
+	void Erase(std::int32_t id) {
+		if (id >= 0 && id < kDenseLimit) {
+			const auto idx = static_cast<std::size_t>(id);
+			if (idx < dense.size())
+				dense[idx].set = false;
+		} else if (!overflow.empty()) {
+			overflow.erase(id);
+		}
+	}
+	void Clear() {
+		dense.clear();
+		dense.shrink_to_fit();
+		overflow.clear();
+	}
+};
+
+DensePtrTable<LuaObjectMaterialData> g_unitMaterials;
+DensePtrTable<LuaObjectMaterialData> g_featureMaterials;
 spring::unordered_map<std::int32_t, bool> g_unitNoDraw;
 spring::unordered_map<std::int32_t, bool> g_unitDrawIcon;
 spring::unordered_map<std::int32_t, bool> g_unitNoSelect;
@@ -336,13 +510,13 @@ spring::unordered_map<std::int32_t, std::uint32_t> g_featureEngineDrawMask;
 spring::unordered_map<std::int32_t, bool> g_featureAlwaysUpdateMat;
 spring::unordered_map<int, CMatrix44f> g_featureTransforms;
 spring::unordered_map<int, CMatrix44f> g_dyingFeatureTransforms;
-spring::unordered_map<std::int32_t, bool> g_featureFade;
-spring::unordered_map<std::int32_t, float> g_featureMinPixels;
+DenseBoolTable g_featureFade;
+DenseFloatTable g_featureMinPixels;
 spring::unordered_map<std::int32_t, std::uint16_t> g_featurePaletteIndex;
 spring::unordered_map<std::int32_t, bool> g_projectileLuaDraw;
 // [objId] -> [lodIdx][pieceIdx] -> GL display list ID or LocalModelPiece::HIDE_LOD_GEOMETRY
-spring::unordered_map<std::int32_t, std::vector<std::vector<std::uint32_t>>> g_unitPieceLists;
-spring::unordered_map<std::int32_t, std::vector<std::vector<std::uint32_t>>> g_featurePieceLists;
+DensePieceLists g_unitPieceLists;
+DensePieceLists g_featurePieceLists;
 
 std::string_view InternParamKey(const std::string& key)
 {
@@ -2552,13 +2726,12 @@ LuaObjectMaterialData* GetOrCreateUnitMaterial(std::int32_t unitId)
 
 LuaObjectMaterialData* FindUnitMaterial(std::int32_t unitId)
 {
-	auto it = g_unitMaterials.find(unitId);
-	return (it != g_unitMaterials.end()) ? it->second.get() : nullptr;
+	return g_unitMaterials.Find(unitId);
 }
 
 void EraseUnitMaterial(std::int32_t unitId)
 {
-	g_unitMaterials.erase(unitId);
+	g_unitMaterials.Erase(unitId);
 }
 
 LuaObjectMaterialData* GetOrCreateFeatureMaterial(std::int32_t featureId)
@@ -2573,13 +2746,12 @@ LuaObjectMaterialData* GetOrCreateFeatureMaterial(std::int32_t featureId)
 
 LuaObjectMaterialData* FindFeatureMaterial(std::int32_t featureId)
 {
-	auto it = g_featureMaterials.find(featureId);
-	return (it != g_featureMaterials.end()) ? it->second.get() : nullptr;
+	return g_featureMaterials.Find(featureId);
 }
 
 void EraseFeatureMaterial(std::int32_t featureId)
 {
-	g_featureMaterials.erase(featureId);
+	g_featureMaterials.Erase(featureId);
 }
 
 void SetRenderUnitNoDraw(std::int32_t unitId, bool noDraw)
@@ -2590,6 +2762,8 @@ void SetRenderUnitNoDraw(std::int32_t unitId, bool noDraw)
 }
 bool GetRenderUnitNoDraw(std::int32_t unitId, bool fallback)
 {
+	if (g_unitNoDraw.empty())
+		return fallback;
 	auto it = g_unitNoDraw.find(unitId);
 	return (it != g_unitNoDraw.end()) ? it->second : fallback;
 }
@@ -2602,6 +2776,8 @@ void SetRenderFeatureNoDraw(std::int32_t featureId, bool noDraw)
 }
 bool GetRenderFeatureNoDraw(std::int32_t featureId, bool fallback)
 {
+	if (g_featureNoDraw.empty())
+		return fallback;
 	auto it = g_featureNoDraw.find(featureId);
 	return (it != g_featureNoDraw.end()) ? it->second : fallback;
 }
@@ -2614,6 +2790,8 @@ void SetRenderFeatureNoSelect(std::int32_t featureId, bool noSelect)
 }
 bool GetRenderFeatureNoSelect(std::int32_t featureId, bool fallback)
 {
+	if (g_featureNoSelect.empty())
+		return fallback;
 	auto it = g_featureNoSelect.find(featureId);
 	return (it != g_featureNoSelect.end()) ? it->second : fallback;
 }
@@ -2626,6 +2804,8 @@ void SetRenderFeatureLuaDraw(std::int32_t featureId, bool luaDraw)
 }
 bool GetRenderFeatureLuaDraw(std::int32_t featureId, bool fallback)
 {
+	if (g_featureLuaDraw.empty())
+		return fallback;
 	auto it = g_featureLuaDraw.find(featureId);
 	return (it != g_featureLuaDraw.end()) ? it->second : fallback;
 }
@@ -2638,6 +2818,8 @@ void SetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t mask)
 }
 std::uint32_t GetRenderFeatureEngineDrawMask(std::int32_t featureId, std::uint32_t fallback)
 {
+	if (g_featureEngineDrawMask.empty())
+		return fallback;
 	auto it = g_featureEngineDrawMask.find(featureId);
 	return (it != g_featureEngineDrawMask.end()) ? it->second : fallback;
 }
@@ -2650,6 +2832,8 @@ void SetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool alwaysUpdate)
 }
 bool GetRenderFeatureAlwaysUpdateMat(std::int32_t featureId, bool fallback)
 {
+	if (g_featureAlwaysUpdateMat.empty())
+		return fallback;
 	auto it = g_featureAlwaysUpdateMat.find(featureId);
 	return (it != g_featureAlwaysUpdateMat.end()) ? it->second : fallback;
 }
@@ -2662,6 +2846,8 @@ void SetRenderFeatureTransform(int featureId, const CMatrix44f& transform)
 CMatrix44f GetRenderFeatureTransform(int featureId, bool dying)
 {
 	const auto& transforms = dying ? g_dyingFeatureTransforms : g_featureTransforms;
+	if (transforms.empty())
+		return CMatrix44f{};
 	const auto it = transforms.find(featureId);
 	return it != transforms.end() ? it->second : CMatrix44f{};
 }
@@ -2670,24 +2856,22 @@ void SetRenderFeatureFade(std::int32_t featureId, bool allowFade)
 {
 	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
-	g_featureFade[featureId] = allowFade;
+	g_featureFade.Set(featureId, allowFade);
 }
 bool GetRenderFeatureFade(std::int32_t featureId, bool fallback)
 {
-	auto it = g_featureFade.find(featureId);
-	return (it != g_featureFade.end()) ? it->second : fallback;
+	return g_featureFade.Get(featureId, fallback);
 }
 
 void SetRenderFeatureMinPixels(std::int32_t featureId, float minPixels)
 {
 	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
-	g_featureMinPixels[featureId] = minPixels;
+	g_featureMinPixels.Set(featureId, minPixels);
 }
 float GetRenderFeatureMinPixels(std::int32_t featureId, float fallback)
 {
-	auto it = g_featureMinPixels.find(featureId);
-	return (it != g_featureMinPixels.end()) ? it->second : fallback;
+	return g_featureMinPixels.Get(featureId, fallback);
 }
 
 void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw)
@@ -2698,6 +2882,8 @@ void SetRenderProjectileLuaDraw(std::int32_t projId, bool luaDraw)
 }
 bool GetRenderProjectileLuaDraw(std::int32_t projId, bool fallback)
 {
+	if (g_projectileLuaDraw.empty())
+		return fallback;
 	auto it = g_projectileLuaDraw.find(projId);
 	return (it != g_projectileLuaDraw.end()) ? it->second : fallback;
 }
@@ -2711,7 +2897,7 @@ void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint
 		return;
 	if (renderSnapshot != nullptr && renderSnapshot->FindUnit(unitId) == nullptr)
 		return;
-	auto& lods = g_unitPieceLists[unitId];
+	auto& lods = g_unitPieceLists.GetOrCreate(unitId);
 	if (lods.size() <= lodIdx)
 		lods.resize(lodIdx + 1);
 	auto& pieces = lods[lodIdx];
@@ -2722,20 +2908,17 @@ void SetRenderUnitPieceList(std::int32_t unitId, std::uint32_t lodIdx, std::uint
 
 void ClearRenderUnitPieceLists(std::int32_t unitId)
 {
-	g_unitPieceLists.erase(unitId);
+	g_unitPieceLists.Erase(unitId);
 }
 
 void ClearRenderFeaturePieceLists(std::int32_t featureId)
 {
-	g_featurePieceLists.erase(featureId);
+	g_featurePieceLists.Erase(featureId);
 }
 
 const std::vector<std::uint32_t>* GetRenderUnitPieceLists(std::int32_t unitId, std::uint32_t lodIdx)
 {
-	auto it = g_unitPieceLists.find(unitId);
-	if (it == g_unitPieceLists.end() || lodIdx >= it->second.size())
-		return nullptr;
-	return &it->second[lodIdx];
+	return g_unitPieceLists.FindLod(unitId, lodIdx);
 }
 
 void SetRenderFeaturePieceList(std::int32_t featureId, std::uint32_t lodIdx, std::uint32_t pieceIdx, std::uint32_t glListId)
@@ -2744,7 +2927,7 @@ void SetRenderFeaturePieceList(std::int32_t featureId, std::uint32_t lodIdx, std
 		return;
 	if (renderSnapshot != nullptr && renderSnapshot->FindFeature(featureId) == nullptr)
 		return;
-	auto& lods = g_featurePieceLists[featureId];
+	auto& lods = g_featurePieceLists.GetOrCreate(featureId);
 	if (lods.size() <= lodIdx)
 		lods.resize(lodIdx + 1);
 	auto& pieces = lods[lodIdx];
@@ -2755,10 +2938,7 @@ void SetRenderFeaturePieceList(std::int32_t featureId, std::uint32_t lodIdx, std
 
 const std::vector<std::uint32_t>* GetRenderFeaturePieceLists(std::int32_t featureId, std::uint32_t lodIdx)
 {
-	auto it = g_featurePieceLists.find(featureId);
-	if (it == g_featurePieceLists.end() || lodIdx >= it->second.size())
-		return nullptr;
-	return &it->second[lodIdx];
+	return g_featurePieceLists.FindLod(featureId, lodIdx);
 }
 
 void SetRenderUnitDrawIcon(std::int32_t unitId, bool drawIcon)
@@ -2770,6 +2950,8 @@ void SetRenderUnitDrawIcon(std::int32_t unitId, bool drawIcon)
 
 bool GetRenderUnitDrawIcon(std::int32_t unitId, bool fallback)
 {
+	if (g_unitDrawIcon.empty())
+		return fallback;
 	auto it = g_unitDrawIcon.find(unitId);
 	return (it != g_unitDrawIcon.end()) ? it->second : fallback;
 }
@@ -2783,6 +2965,8 @@ void SetRenderUnitNoSelect(std::int32_t unitId, bool noSelect)
 
 bool GetRenderUnitNoSelect(std::int32_t unitId, bool fallback)
 {
+	if (g_unitNoSelect.empty())
+		return fallback;
 	auto it = g_unitNoSelect.find(unitId);
 	return (it != g_unitNoSelect.end()) ? it->second : fallback;
 }
@@ -2797,6 +2981,8 @@ void SetRenderUnitGroup(std::int32_t unitId, std::int32_t groupId)
 
 std::int32_t GetRenderUnitGroup(std::int32_t unitId)
 {
+	if (g_unitGroup.empty())
+		return -1;
 	auto it = g_unitGroup.find(unitId);
 	return (it != g_unitGroup.end()) ? it->second : -1;
 }
@@ -2809,6 +2995,8 @@ void SetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t mask)
 }
 std::uint32_t GetRenderUnitEngineDrawMask(std::int32_t unitId, std::uint32_t fallback)
 {
+	if (g_unitEngineDrawMask.empty())
+		return fallback;
 	auto it = g_unitEngineDrawMask.find(unitId);
 	return (it != g_unitEngineDrawMask.end()) ? it->second : fallback;
 }
@@ -2821,6 +3009,8 @@ void SetRenderUnitLuaDraw(std::int32_t unitId, bool luaDraw)
 }
 bool GetRenderUnitLuaDraw(std::int32_t unitId, bool fallback)
 {
+	if (g_unitLuaDraw.empty())
+		return fallback;
 	auto it = g_unitLuaDraw.find(unitId);
 	return (it != g_unitLuaDraw.end()) ? it->second : fallback;
 }
@@ -2833,6 +3023,8 @@ void SetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool alwaysUpdate)
 }
 bool GetRenderUnitAlwaysUpdateMat(std::int32_t unitId, bool fallback)
 {
+	if (g_unitAlwaysUpdateMat.empty())
+		return fallback;
 	auto it = g_unitAlwaysUpdateMat.find(unitId);
 	return (it != g_unitAlwaysUpdateMat.end()) ? it->second : fallback;
 }
@@ -2845,6 +3037,8 @@ void SetRenderUnitNoMinimap(std::int32_t unitId, bool noMinimap)
 }
 bool GetRenderUnitNoMinimap(std::int32_t unitId, bool fallback)
 {
+	if (g_unitNoMinimap.empty())
+		return fallback;
 	auto it = g_unitNoMinimap.find(unitId);
 	return (it != g_unitNoMinimap.end()) ? it->second : fallback;
 }
@@ -2857,6 +3051,8 @@ void SetRenderUnitNoGroup(std::int32_t unitId, bool noGroup)
 }
 bool GetRenderUnitNoGroup(std::int32_t unitId, bool fallback)
 {
+	if (g_unitNoGroup.empty())
+		return fallback;
 	auto it = g_unitNoGroup.find(unitId);
 	return (it != g_unitNoGroup.end()) ? it->second : fallback;
 }
@@ -2869,6 +3065,8 @@ void SetRenderUnitIcon(std::int32_t unitId, std::size_t iconIndex)
 }
 std::size_t GetRenderUnitIcon(std::int32_t unitId, std::size_t fallback)
 {
+	if (g_unitIcon.empty())
+		return fallback;
 	auto it = g_unitIcon.find(unitId);
 	return (it != g_unitIcon.end()) ? it->second : fallback;
 }
@@ -2880,6 +3078,8 @@ void SetRenderUnitDefIcon(const UnitDef& definition, const char* name)
 
 const std::string& GetRenderUnitDefIcon(const UnitDef& definition)
 {
+	if (g_unitDefIcons.empty())
+		return definition.iconName;
 	const auto it = g_unitDefIcons.find(definition.id);
 	return it != g_unitDefIcons.end() ? it->second : definition.iconName;
 }
@@ -2892,6 +3092,8 @@ void SetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t paletteIndex)
 }
 std::uint16_t GetRenderUnitPaletteIndex(std::int32_t unitId, std::uint16_t fallback)
 {
+	if (g_unitPaletteIndex.empty())
+		return fallback;
 	auto it = g_unitPaletteIndex.find(unitId);
 	return (it != g_unitPaletteIndex.end()) ? it->second : fallback;
 }
@@ -2904,6 +3106,8 @@ void SetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t paletteI
 }
 std::uint16_t GetRenderFeaturePaletteIndex(std::int32_t featureId, std::uint16_t fallback)
 {
+	if (g_featurePaletteIndex.empty())
+		return fallback;
 	auto it = g_featurePaletteIndex.find(featureId);
 	return (it != g_featurePaletteIndex.end()) ? it->second : fallback;
 }
@@ -2928,44 +3132,44 @@ void OnRenderUnitDestroyed(std::int32_t unitId)
 {
 	selectedUnitsHandler.RemoveUnitSnapshot(unitId);
 	RemoveRenderUnitFromGroup(unitId);
-	g_unitMaterials.erase(unitId);
-	g_unitNoDraw.erase(unitId);
-	g_unitDrawIcon.erase(unitId);
-	g_unitNoSelect.erase(unitId);
-	g_unitEngineDrawMask.erase(unitId);
-	g_unitLuaDraw.erase(unitId);
-	g_unitAlwaysUpdateMat.erase(unitId);
-	g_unitNoMinimap.erase(unitId);
-	g_unitNoGroup.erase(unitId);
-	g_unitIcon.erase(unitId);
-	g_unitPaletteIndex.erase(unitId);
-	g_unitPieceLists.erase(unitId);
+	g_unitMaterials.Erase(unitId);
+	if (!g_unitNoDraw.empty()) g_unitNoDraw.erase(unitId);
+	if (!g_unitDrawIcon.empty()) g_unitDrawIcon.erase(unitId);
+	if (!g_unitNoSelect.empty()) g_unitNoSelect.erase(unitId);
+	if (!g_unitEngineDrawMask.empty()) g_unitEngineDrawMask.erase(unitId);
+	if (!g_unitLuaDraw.empty()) g_unitLuaDraw.erase(unitId);
+	if (!g_unitAlwaysUpdateMat.empty()) g_unitAlwaysUpdateMat.erase(unitId);
+	if (!g_unitNoMinimap.empty()) g_unitNoMinimap.erase(unitId);
+	if (!g_unitNoGroup.empty()) g_unitNoGroup.erase(unitId);
+	if (!g_unitIcon.empty()) g_unitIcon.erase(unitId);
+	if (!g_unitPaletteIndex.empty()) g_unitPaletteIndex.erase(unitId);
+	g_unitPieceLists.Erase(unitId);
 }
 
 void OnRenderFeatureDestroyed(std::int32_t featureId)
 {
-	g_featureMaterials.erase(featureId);
-	g_featureNoDraw.erase(featureId);
-	g_featureNoSelect.erase(featureId);
-	g_featureLuaDraw.erase(featureId);
-	g_featureEngineDrawMask.erase(featureId);
-	g_featureAlwaysUpdateMat.erase(featureId);
-	g_featureTransforms.erase(featureId);
-	g_featureFade.erase(featureId);
-	g_featureMinPixels.erase(featureId);
-	g_featurePaletteIndex.erase(featureId);
-	g_featurePieceLists.erase(featureId);
+	g_featureMaterials.Erase(featureId);
+	if (!g_featureNoDraw.empty()) g_featureNoDraw.erase(featureId);
+	if (!g_featureNoSelect.empty()) g_featureNoSelect.erase(featureId);
+	if (!g_featureLuaDraw.empty()) g_featureLuaDraw.erase(featureId);
+	if (!g_featureEngineDrawMask.empty()) g_featureEngineDrawMask.erase(featureId);
+	if (!g_featureAlwaysUpdateMat.empty()) g_featureAlwaysUpdateMat.erase(featureId);
+	if (!g_featureTransforms.empty()) g_featureTransforms.erase(featureId);
+	g_featureFade.Erase(featureId);
+	g_featureMinPixels.Erase(featureId);
+	if (!g_featurePaletteIndex.empty()) g_featurePaletteIndex.erase(featureId);
+	g_featurePieceLists.Erase(featureId);
 }
 
 void OnRenderProjectileDestroyed(std::int32_t projId)
 {
-	g_projectileLuaDraw.erase(projId);
+	if (!g_projectileLuaDraw.empty()) g_projectileLuaDraw.erase(projId);
 }
 
 void ClearRenderTables()
 {
-	g_unitMaterials.clear();
-	g_featureMaterials.clear();
+	g_unitMaterials.Clear();
+	g_featureMaterials.Clear();
 	g_unitNoDraw.clear();
 	g_unitDrawIcon.clear();
 	g_unitNoSelect.clear();
@@ -2985,12 +3189,12 @@ void ClearRenderTables()
 	g_featureAlwaysUpdateMat.clear();
 	g_featureTransforms.clear();
 	g_dyingFeatureTransforms.clear();
-	g_featureFade.clear();
-	g_featureMinPixels.clear();
+	g_featureFade.Clear();
+	g_featureMinPixels.Clear();
 	g_featurePaletteIndex.clear();
 	g_projectileLuaDraw.clear();
-	g_unitPieceLists.clear();
-	g_featurePieceLists.clear();
+	g_unitPieceLists.Clear();
+	g_featurePieceLists.Clear();
 }
 
 

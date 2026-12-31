@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <type_traits>
+#include <utility>
 
 namespace RmlGui {
 
@@ -60,10 +61,11 @@ public:
 	void Cancel();
 	// Forgets the presses that reached nothing and who has the left button, when their releases
 	// will not be seen (the window lost focus, or the pointer passes to another owner).
-	void Forget()
+	// Returns the context the left button was pressed in, for the caller to let go of it.
+	Rml::Context* Forget()
 	{
 		nowhere_pressed = 0;
-		left_pressed_in = nullptr;
+		return std::exchange(left_pressed_in, nullptr);
 	}
 	// When the context is gone.
 	void Forget(const Rml::Context* context)
@@ -79,7 +81,7 @@ private:
 	// A bit for each button pressed on what cannot be reached.
 	unsigned nowhere_pressed = 0;
 	// The context the left button was pressed in, until it is let go.
-	const Rml::Context* left_pressed_in = nullptr;
+	Rml::Context* left_pressed_in = nullptr;
 };
 
 } // namespace RmlGui

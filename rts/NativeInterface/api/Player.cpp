@@ -93,6 +93,19 @@ static void NativeGetSpectatingState(const GetSpectatingStateQuery* query, GetSp
 	result->spectating = gu->spectating;
 }
 
+static void NativeGetSpectatingFullView(const GetSpectatingFullViewQuery* query, GetSpectatingFullViewResult* result)
+{
+	bufferPos = 0;
+
+	if (!PlayerSystemReady()) {
+		result->error = &PLAYER_NOT_AVAILABLE_ERROR;
+		return;
+	}
+
+	result->error = nullptr;
+	result->fullView = gu->spectating && gu->spectatingFullView;
+}
+
 // Player roster
 static void NativeGetPlayerRoster(const GetPlayerRosterQuery* query, GetPlayerRosterResult* result)
 {
@@ -237,4 +250,5 @@ const PlayerApi PLAYER_API = {
 	.GetPlayerRoster = NativeGetPlayerRoster,
 	.GetPlayerTraffic = NativeGetPlayerTraffic,
 	.GetPlayerStatistics = NativeGetPlayerStatistics,
+	.GetSpectatingFullView = NativeGetSpectatingFullView,
 };

@@ -154,6 +154,12 @@ void CCameraHandler::Init()
 	RECOIL_DETAILED_TRACY_ZONE;
 	cameraBounds = {}; // a new game starts with the normal whole-map view
 	worldDrawBounds::Clear();
+	// the cameras outlive a game: a key held as the last one ended (e.g. Ctrl of
+	// an exit shortcut) was released elsewhere and must not still tilt this one
+	for (CCamera& cam: cameras) {
+		for (int state = CCamera::MOVE_STATE_FWD; state <= CCamera::MOVE_STATE_RTT; state++)
+			cam.SetMovState(state, false);
+	}
 	{
 		InitControllers();
 

@@ -4253,6 +4253,11 @@ pub safe fn get_maps(p0: i32, p1: i32) -> i32;
 }
             #[link(wasm_import_module = "spring:vfs")]
 unsafe extern "C" {
+#[link_name = "get-replays"]
+pub safe fn get_replays(p0: i32, p1: i32) -> i32;
+}
+            #[link(wasm_import_module = "spring:vfs")]
+unsafe extern "C" {
 #[link_name = "list-dir"]
 pub safe fn list_dir(p0: i32, p1: i32, p2: i32) -> i32;
 }
@@ -4884,6 +4889,54 @@ required: 0,
 }
 
         #[inline]
+pub fn get_replays(p0: i32, output: &mut [u8])
+-> core::result::Result<usize, super::DynamicOutputError>
+{
+#[cfg(target_arch = "wasm32")]
+{
+let (output_pointer, output_capacity) =
+match crate::wasm_mut_slice_parts(output) {
+Ok(value) => value,
+Err(error) => return Err(super::DynamicOutputError {
+error,
+required: 0,
+}),
+};
+let mut descriptor = [
+output_pointer as u32,
+output_capacity as u32,
+0u32,
+];
+let descriptor_pointer = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(error) => return Err(super::DynamicOutputError {
+error,
+required: 0,
+}),
+};
+let status = raw::get_replays(p0, descriptor_pointer);
+let required = descriptor[2] as usize;
+if status == 0 {
+Ok(required)
+} else {
+Err(super::DynamicOutputError {
+error: crate::ApiError::new(status),
+required,
+})
+}
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+        let _ = (p0);
+let _ = output;
+Err(super::DynamicOutputError {
+error: unreachable!(),
+required: 0,
+})
+}
+}
+
+        #[inline]
 pub fn list_dir(p0: i32, blob0: &[u8], blob1: &[u8], blob2: &[u8], output: &mut [u8])
 -> core::result::Result<usize, super::DynamicOutputError>
 {
@@ -5117,5 +5170,5 @@ required: 0,
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_OUTPUT_CALLOUT_COUNT: usize = 90;
+pub const __GENERATED_DYNAMIC_OUTPUT_CALLOUT_COUNT: usize = 91;
 }

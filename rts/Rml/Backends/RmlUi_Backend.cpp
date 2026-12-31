@@ -264,6 +264,7 @@ private:
 };
 
 static void CancelPointerCapture();
+static void ForgetPresses();
 static void SetWindowSize(int x, int y);
 
 static bool CanProcessInput()
@@ -280,7 +281,7 @@ static bool CanProcessInput()
 	// A capture only has meaning while RmlUi is receiving the pointer. Do not
 	// retain one across /hideinterface and later redirect an unrelated move.
 	CancelPointerCapture();
-	state->pointer.Forget();
+	ForgetPresses();
 	return false;
 }
 
@@ -326,6 +327,16 @@ static void CancelPointerCapture()
 	state->pointer_capture_end_context = context;
 	state->pointer_capture_end = BackendState::PointerCaptureEnd::Cancelled;
 	// Over nothing, so the release cannot click.
+	ScopedContextOwner ownerScope(context);
+	RmlGui::PointerDispatch::LetGoOverNothing(context, RmlSDLRecoil::GetKeyModifierState());
+}
+
+// The releases of what is held will not be seen: a press or drag ends here, over nothing.
+static void ForgetPresses()
+{
+	Rml::Context* context = state->pointer.Forget();
+	if (context == nullptr)
+		return;
 	ScopedContextOwner ownerScope(context);
 	RmlGui::PointerDispatch::LetGoOverNothing(context, RmlSDLRecoil::GetKeyModifierState());
 }
@@ -562,7 +573,7 @@ static void SwitchMenuPhase(bool active, bool inputPasses)
 	if (inputPasses) {
 		state->inputReceiver.setActive(false);
 		// what is held now is released to nobody (CMouseHandler::DropPresses)
-		state->pointer.Forget();
+		ForgetPresses();
 	}
 	if (state->pointer_capture_context != nullptr &&
 		!IsContextActive(state->pointer_capture_context)) {
@@ -1297,7 +1308,7 @@ bool RmlGui::ProcessEvent(const SDL_Event& event)
 	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
 		CancelPointerCapture();
 		// their releases may come to another window
-		state->pointer.Forget();
+		ForgetPresses();
 	}
 	if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_SIZE_CHANGED) {
 		SetWindowSize(event.window.data1, event.window.data2);

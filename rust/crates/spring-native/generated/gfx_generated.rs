@@ -4508,4 +4508,18 @@ impl<'a> Gfx<'a> {
         }
     }
 
+    pub fn keep_uploads_vbo(&self, vbo_id: u32, keep: bool) -> Result<(), Error> {
+        unsafe {
+            let query = sys::GfxVBOKeepUploadsQuery {
+                vboID: vbo_id,
+                keep,
+            };
+            let mut result = MaybeUninit::<sys::GfxEmptyResult>::zeroed();
+            let func = self.api.KeepUploadsVBO.expect("KeepUploadsVBO function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, ())
+        }
+    }
+
 }

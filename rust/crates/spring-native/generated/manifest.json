@@ -65,8 +65,8 @@
     },
     {
       "name": "gfx_generated.rs",
-      "sha256": "439569b180a4838a1145cb8e4d047a82c12f4e8c3bb00db4fd747dbbf6cf1e7e",
-      "bytes": 182987
+      "sha256": "3474e016559ff4d7024db21a2da104150aa10ca1f50461ea0d87627c0e1ade4a",
+      "bytes": 183552
     },
     {
       "name": "ground_decals_generated.rs",
@@ -145,8 +145,8 @@
     },
     {
       "name": "player_generated.rs",
-      "sha256": "858df60d632ccf4f8ff72390be400b39ede06f59eb50abdf93217df86e4908d4",
-      "bytes": 4961
+      "sha256": "363968e0ffb7b68565634a3b6882cb0cad87368f2993578db571a7fee692b95f",
+      "bytes": 5562
     },
     {
       "name": "profiling_generated.rs",
@@ -285,8 +285,8 @@
     },
     {
       "name": "vfs_generated.rs",
-      "sha256": "e4109efd88acf7380a4d97c383977c4e4390b2f9044590a338e132f5a7edc022",
-      "bytes": 61438
+      "sha256": "41a0c021a83c46ea095ec28b4472b557d25b0d52e0c9f0c045b8ee20fafe5822",
+      "bytes": 65685
     },
     {
       "name": "weapon_defs_generated.rs",

@@ -8,9 +8,12 @@
 #include <cstdio> // utf8 safe on Linux
 #include <string>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <deque>
+#include <iterator>
+#include <span>
 #include <vector>
 #include <new>
 
@@ -728,54 +731,47 @@ static void HandleLateSignal(int signal)
 namespace CrashHandler
 {
 	/**
-	 * This is used to obtain the list of symbols using a ucontext_t structure.
-	 * So, it is used by both the HaltedStacktrace and the SuspendedStacktrace.
-	 * Since this method is pure implementation, it's
+	 * Walks the calling thread's stack, also from the signal handler of a thread that is asked for it
+	 * (ThreadControls::CaptureStack): no allocation, no log.
 	 */
-	int thread_unwind(ucontext_t* uc, void** iparray, StackTrace& stacktrace)
+	static int CollectFrames(void** frames, int maxFrames)
+	{
+		unw_context_t context;
+		unw_cursor_t cursor;
+		int numFrames = 0;
+
+		unw_getcontext(&context);
+
+		if (unw_init_local(&cursor, &context) != 0)
+			return 0;
+
+		while (numFrames < maxFrames && unw_step(&cursor) > 0) {
+			unw_word_t ip = 0;
+			unw_get_reg(&cursor, UNW_REG_IP, &ip);
+			frames[numFrames++] = reinterpret_cast<void*>(ip);
+		}
+
+		return numFrames;
+	}
+
+
+	/**
+	 * Walks the calling thread's stack, with the functions' names, for Stacktrace and HaltedStacktrace.
+	 */
+	int thread_unwind(void** iparray, StackTrace& stacktrace)
 	{
 		assert(iparray != nullptr);
 
+		unw_context_t context;
 		unw_cursor_t cursor;
-
-#if (defined(__arm__) || defined(__aarch64__) || defined(__APPLE__))
-		// ucontext_t and unw_context_t are not aliases here
-		unw_context_t thisctx;
-		unw_getcontext(&thisctx);
-#else
-		// Effective ucontext_t. If uc not supplied, use unw_getcontext
-		// locally. This is appropriate inside signal handlers.
-		ucontext_t thisctx;
-
-		if (uc == nullptr) {
-			unw_getcontext(&thisctx);
-			uc = &thisctx;
-		}
-#endif
-
+		unw_getcontext(&context);
 
 		char procbuffer[1024];
 
 		stacktrace.clear();
 		stacktrace.reserve(MAX_STACKTRACE_DEPTH);
-		/*
-		 * Note: documentation seems to indicate that uc_link contains a pointer to a "successor" context
-		 * that is to be resumed after the current one (as you might expect in a signal handler).
-		 * In practice however, the Linux OS seems to re-use the existing context of a thread, and so this approach
-		 * does not work. The uc_link is sometimes non-NULL however, but I do not know what the relation is to the
-		 * target context (uc).
-		 *
-		while (uc->uc_link) {
-			uc = uc->uc_link;
-			LOG_L(L_DEBUG, "Dereferencing uc_link");
-		}
-		*/
 
-#if (defined(__arm__) || defined(__aarch64__) || defined(__APPLE__))
-		const int err = unw_init_local(&cursor, &thisctx);
-#else
-		const int err = unw_init_local(&cursor, uc);
-#endif
+		const int err = unw_init_local(&cursor, &context);
 
 		if (err != 0) {
 			LOG_L(L_ERROR, "unw_init_local returned %d", err);
@@ -821,7 +817,7 @@ namespace CrashHandler
 		{
 			// process and analyse the raw stack trace
 			void* iparray[MAX_STACKTRACE_DEPTH];
-			const int numLines = thread_unwind(nullptr, iparray, stacktrace);
+			const int numLines = thread_unwind(iparray, stacktrace);
 
 			if (numLines > MAX_STACKTRACE_DEPTH)
 				LOG_L(L_ERROR, "thread_unwind returned more lines than we allotted space for!");
@@ -860,57 +856,70 @@ namespace CrashHandler
 	}
 
 
-	/**
-	 *
-     * This entry point is tailored for the Watchdog module.
-     * Since the thread to be traced may be running, it requires a ThreadControls object in order to suspend/resume the thread.
-     * @brief RemoteStacktrace
-     */
-    void SuspendedStacktrace(Threading::ThreadControls* ctls, const char* threadName)
-    {
-#if !(DEDICATED || UNIT_TEST)
-		Watchdog::ClearTimer();
-#endif
-		assert(ctls != nullptr);
-		assert(ctls->handle != 0);
-		assert(threadName[0] != 0);
+	void ThreadStacktraces(std::span<const TracedThread> threads)
+	{
+		std::vector<StackTrace> stacktraces(threads.size());
 
-		LOG_L(L_WARNING, "Suspended-thread Stacktrace (%s) for Spring %s:", threadName, (SpringVersion::GetFull()).c_str());
-		LOG_L(L_DEBUG, "[%s][1]", __func__);
+		// Translating takes seconds, minutes on a busy machine, and a thread may end meanwhile:
+		// first every stack.
+		for (size_t i = 0; i < threads.size(); ++i) {
+			using Capture = Threading::ThreadControls::Capture;
 
-		StackTrace stacktrace;
-
-		{
-			// process and analyse the raw stack trace
+			int numFrames = 0;
 			void* iparray[MAX_STACKTRACE_DEPTH];
 
-			ctls->Suspend();
-			const int numLines = thread_unwind(&ctls->ucontext, iparray, stacktrace);
-			ctls->Resume();
+			switch (threads[i].controls->CaptureStack(CollectFrames, iparray, MAX_STACKTRACE_DEPTH, numFrames)) {
+				case Capture::Done: {
+				} break;
+				case Capture::ThreadEnded: {
+					LOG_L(L_WARNING, "no stacktrace of thread %s: it has ended", threads[i].name);
+					continue;
+				} break;
+				case Capture::NoAnswer: {
+					LOG_L(L_WARNING, "no stacktrace of thread %s: it did not answer", threads[i].name);
+					continue;
+				} break;
+			}
 
-			LOG_L(L_DEBUG, "[%s][2]", __func__);
-
-			if (numLines > MAX_STACKTRACE_DEPTH)
-				LOG_L(L_ERROR, "thread_unwind returned more lines than we allotted space for!");
+			for (int j = 0; j < numFrames; ++j) {
+				StackFrame& frame = stacktraces[i].emplace_back();
+				frame.ip = iparray[j];
+				frame.level = j;
+			}
 
 			// get untranslated stacktrace symbols; give them meaningful names
-			ExtractSymbols(backtrace_symbols(iparray, numLines), stacktrace);
+			ExtractSymbols(backtrace_symbols(iparray, numFrames), stacktraces[i]);
+
+			if (stacktraces[i].empty())
+				LOG_L(L_WARNING, "no stacktrace of thread %s: its stack could not be read", threads[i].name);
 		}
 
-		if (stacktrace.empty()) {
-			LOG_L(L_WARNING, "  Unable to create suspended stacktrace");
+		// Translate symbols into code line numbers, all threads' at once: every run of addr2line
+		// reads the debug information again.
+		StackTrace allFrames;
+		for (StackTrace& stacktrace: stacktraces)
+			std::move(stacktrace.begin(), stacktrace.end(), std::back_inserter(allFrames));
+
+		if (allFrames.empty())
 			return;
+
+		TranslateStackTrace(allFrames, LOG_LEVEL_WARNING);
+
+		auto nextFrame = allFrames.begin();
+		for (size_t i = 0; i < threads.size(); ++i) {
+			StackTrace& stacktrace = stacktraces[i];
+
+			if (stacktrace.empty())
+				continue;
+
+			const auto end = nextFrame + stacktrace.size();
+			std::move(nextFrame, end, stacktrace.begin());
+			nextFrame = end;
+
+			LOG_L(L_WARNING, "Suspended-thread Stacktrace (%s) for Spring %s:", threads[i].name, (SpringVersion::GetFull()).c_str());
+			LogStacktrace(LOG_LEVEL_WARNING, stacktrace);
 		}
-
-		LOG_L(L_DEBUG, "[%s][3]", __func__);
-
-		// Translate symbols into code line numbers
-		TranslateStackTrace(stacktrace, LOG_LEVEL_WARNING);
-
-		LOG_L(L_DEBUG, "[%s][4]", __func__);
-
-		LogStacktrace(LOG_LEVEL_WARNING, stacktrace);
-    }
+	}
 
 
 	/**
@@ -933,7 +942,7 @@ namespace CrashHandler
 		{
 			// process and analyse the raw stack trace
 			void* iparray[MAX_STACKTRACE_DEPTH];
-			const int numLines = thread_unwind(nullptr, iparray, stacktrace);
+			const int numLines = thread_unwind(iparray, stacktrace);
 
 			LOG_L(L_DEBUG, "[%s][2]", __func__);
 
