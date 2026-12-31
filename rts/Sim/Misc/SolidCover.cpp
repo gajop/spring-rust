@@ -88,10 +88,15 @@ bool Holds(const CFeature* feature, const float3& pos)
 		&& mesh->Contains(feature->GetTransformMatrixRef(true).InvertAffine().Mul(pos));
 }
 
-// What only stops shots hides nothing.
+// What only stops shots hides nothing, nor does what no ray finds.
+bool Hides(const CFeature* feature)
+{
+	return feature->def->occludesLos && feature->HasCollidableStateBit(CSolidObject::CSTATE_BIT_QUADMAPRAYS);
+}
+
 bool Meets(const CFeature* feature, unsigned bit)
 {
-	return bit == 0 ? feature->def->occludesLos : feature->HasCollidableStateBit(bit);
+	return bit == 0 ? Hides(feature) : feature->HasCollidableStateBit(bit);
 }
 
 void KeepNearest(CSolidCover::Hit& nearest, CFeature* feature, const float3& from, const float3& to)
@@ -193,11 +198,11 @@ void CSolidCover::Refresh()
 void CSolidCover::RefreshOutlines()
 {
 	const auto hides = [](const CFeature* feature) {
-		return !feature->collisionVolume.IgnoreHits() && !feature->IsInVoid();
+		return Hides(feature) && !feature->collisionVolume.IgnoreHits() && !feature->IsInVoid();
 	};
 	const auto& marked = featureHandler.GetLosOccluders();
 	if (outlined == wanted) {
-		// Those two can change without a word.
+		// Those can change without a word.
 		size_t next = 0;
 		const bool same = std::all_of(marked.begin(), marked.end(), [&](const CFeature* feature) {
 			return !hides(feature) || (next < placed.size() && placed[next++].feature == feature->id);

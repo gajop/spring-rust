@@ -15,7 +15,7 @@ struct LocalModelPiece;
 
 // The features marked solidCover, arranged so that a sightline or shot meets only those near it.
 // They are solid: a shot that starts inside one has hit it. Those marked occludesLos as well hide
-// what is behind them.
+// what is behind them, unless rays pass them by (CSTATE_BIT_QUADMAPRAYS).
 //
 // Shots are checked as they are against units: on the step they are about to take. Where one then
 // goes another way, the step it took is checked in the next frame, before anything else. A feature
