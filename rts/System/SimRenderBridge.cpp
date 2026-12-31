@@ -1655,6 +1655,8 @@ bool LosMapSnap::InSight(const float3& p, int allyTeam) const
 	return (idx < map.size()) && (map[idx] != 0);
 }
 
+// On a coarse shade square's rim this follows the drawn veil: who sees it from where is not in the
+// snapshot, so unlike ILosType::Shows it can take in a spot just past an observer's reach.
 bool LosMapSnap::Shows(const float3& p, int allyTeam) const
 {
 	if (!InSight(p, allyTeam))

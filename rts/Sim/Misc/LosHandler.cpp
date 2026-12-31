@@ -52,6 +52,7 @@ CR_REG_METADATA(CLosHandler,(
 	CR_IGNORED(audit),
 	CR_MEMBER(airLosInUse),
 	CR_IGNORED(auditCover),
+	CR_IGNORED(drawnFor),
 	CR_IGNORED(los),
 	CR_IGNORED(airLos),
 	CR_IGNORED(radar),
