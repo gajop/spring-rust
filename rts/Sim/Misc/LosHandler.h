@@ -221,7 +221,9 @@ private:
 	void LeaveShade(SLosInstance* li);
 	void DropUnused();
 	void ListViewers();
-	void Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShade& shade) const;
+	void Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShade& shade);
+	struct ShadeRows { std::vector<int> covered, whole; }; // -1 for none
+	const ShadeRows& RowsFor(int radius);
 	void Cast(const SLosShade::Key& key, SLosShade& shade);
 	const std::vector<SightShadow>& PartOf(size_t solid, const SLosShade::Key& key, float distance, int radius);
 	void ForgetParts();
@@ -299,6 +301,7 @@ private:
 	using Parts = std::unordered_map<Part, std::vector<SightShadow>, PartHash>;
 	Parts parts, olderParts; // those asked for since the last time there were too many, and the rest
 	size_t partShadows = 0; // in `parts`
+	std::map<int, ShadeRows> shadeRows; // by radius, for this shadeStep
 	int shadeStep = 0; // a square of the shades is this many times doubled
 	int2 shadeSize;
 	SightLayers layers;

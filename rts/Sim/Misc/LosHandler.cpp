@@ -176,6 +176,7 @@ void ILosType::Kill()
 	shown.clear();
 	shownLayers.clear();
 	shadeStep = 0;
+	shadeRows.clear();
 	layers = {};
 	solidVersion = 0;
 
@@ -346,8 +347,8 @@ void ILosType::CountShade(const SLosShade::Key& key, const SLosShade& shade, int
 		shown[key.allyteam].Count(shade, shownLayers, amount);
 	const auto count = [amount](std::vector<uint16_t>& counts, const std::vector<SLosShade::Run>& runs) {
 		for (const auto& run: runs) {
-			for (unsigned i = 0; i < run.length; ++i)
-				counts[run.start + i] += amount;
+			uint16_t* const first = counts.data() + run.start;
+			std::transform(first, first + run.length, first, [amount](uint16_t count) { return uint16_t(count + amount); });
 		}
 	};
 	count(shadeCover[key.allyteam], shade.covered);
@@ -464,7 +465,32 @@ bool ILosType::CoversWhole(int radius, int2 away) const
 }
 
 
-void ILosType::Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShade& shade) const
+// How far to each side a shade reaches in each row, from the observer's own row on.
+const ILosType::ShadeRows& ILosType::RowsFor(int radius)
+{
+	const auto [at, isNew] = shadeRows.try_emplace(radius);
+	ShadeRows& rows = at->second;
+	if (!isNew)
+		return rows;
+	// The nearest that a square of the one can be to a square of the other.
+	const int inner = (1 << shadeStep) - 1;
+	const auto nearest = [&](int away) { return std::max((away << shadeStep) - inner, 0); };
+	const int reach = (radius >> shadeStep) + 2;
+	int covered = reach;
+	int whole = reach;
+	for (int z = 0; z <= reach; ++z) {
+		while (covered >= 0 && !CLosMap::CircleContains(radius, {nearest(covered), nearest(z)}))
+			--covered;
+		while (whole >= 0 && !CoversWhole(radius, {whole, z}))
+			--whole;
+		rows.covered.push_back(covered);
+		rows.whole.push_back(whole);
+	}
+	return rows;
+}
+
+
+void ILosType::Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShade& shade)
 {
 	shade.covered.clear();
 	shade.rim.clear();
@@ -473,34 +499,28 @@ void ILosType::Cover(const SLosInstance& li, const SLosShade::Key& key, SLosShad
 			shade.covered.push_back({size_t(run.start), run.length});
 		return;
 	}
-	// The nearest that a square of the one can be to a square of the other.
-	const int inner = (1 << shadeStep) - 1;
-	const auto nearest = [&](int away) { return std::max((std::abs(away) << shadeStep) - inner, 0); };
-	const int reach = (key.radius >> shadeStep) + 2;
+	const ShadeRows& rows = RowsFor(key.radius);
+	const int reach = int(rows.covered.size()) - 1;
 	for (int z = std::max(key.place.y - reach, 0); z <= std::min(key.place.y + reach, shadeSize.y - 1); ++z) {
-		const auto covers = [&](int x) { return CLosMap::CircleContains(key.radius, {nearest(x - key.place.x), nearest(z - key.place.y)}); };
-		int first = std::max(key.place.x - reach, 0);
-		int last = std::min(key.place.x + reach, shadeSize.x - 1);
-		while (first <= last && !covers(first))
-			++first;
-		while (last > first && !covers(last))
-			--last;
-		if (first > last)
+		const int covered = rows.covered[std::abs(z - key.place.y)];
+		const int whole = rows.whole[std::abs(z - key.place.y)];
+		const int first = std::max(key.place.x - covered, 0);
+		const int last = std::min(key.place.x + covered, shadeSize.x - 1);
+		if (covered < 0 || first > last)
 			continue;
 		const size_t row = size_t(z) * shadeSize.x;
 		shade.covered.push_back({row + first, unsigned(last - first + 1)});
 		if (shadeStep == 0)
 			continue;
-		const auto whole = [&](int x) { return CoversWhole(key.radius, int2(x, z) - key.place); };
-		int from = first;
-		int to = last;
-		while (from <= last && !whole(from))
-			++from;
-		while (to > from && !whole(to))
-			--to;
+		const int from = std::max(key.place.x - whole, first);
+		const int to = std::min(key.place.x + whole, last);
+		if (whole < 0 || from > to) {
+			shade.rim.push_back(shade.covered.back());
+			continue;
+		}
 		if (from > first)
 			shade.rim.push_back({row + first, unsigned(from - first)});
-		if (from <= last && to < last)
+		if (to < last)
 			shade.rim.push_back({row + to + 1, unsigned(last - to)});
 	}
 }
@@ -773,6 +793,7 @@ void ILosType::UpdateSolids()
 
 	ExpireDelayed();
 	ForgetParts();
+	shadeRows.clear();
 	shadeStep = step;
 	shadeSize = {((size.x - 1) >> step) + 1, ((size.y - 1) >> step) + 1};
 	shades.clear();

@@ -2,7 +2,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <map>
+#include <utility>
 #include <vector>
 
 #include "Sim/Misc/BoundsTree.h"
@@ -69,7 +71,9 @@ private:
 	template<typename Visit>
 	bool Find(const float3& from, const float3& to, const Visit& visit) const;
 
+	using Room = std::pair<float3, float3>;
 	std::vector<CFeature*> rocks;
+	std::vector<Room> rooms; // what the tree takes each to fill, with some slack
 	BoundsTree tree;
 	// What a plain volume looks like.
 	struct Shape {
@@ -83,6 +87,9 @@ private:
 		const CollisionMesh* mesh;
 		Shape shape;
 		CMatrix44f transform;
+		bool operator==(const Placed& o) const {
+			return feature == o.feature && mesh == o.mesh && shape == o.shape && std::equal(transform.m, transform.m + 16, o.transform.m);
+		}
 	};
 	std::vector<SightShade::Solid> solids;
 	std::vector<Placed> placed; // where each solid stood

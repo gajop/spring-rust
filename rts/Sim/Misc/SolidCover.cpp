@@ -33,6 +33,17 @@ bool WithinReach(const CFeature* feature, const float3& pos, float distance)
 	return pos.SqDistance2D(Middle(feature)) <= reach * reach;
 }
 
+// A box that holds every hit: the volume's sphere does, except for a piece tree, which can reach anywhere.
+std::pair<float3, float3> RoomFor(const CFeature* feature, float slack)
+{
+	const CollisionVolume& volume = feature->collisionVolume;
+	if (volume.DefaultToPieceTree())
+		return {float3(-EVERYWHERE, -EVERYWHERE, -EVERYWHERE), float3(EVERYWHERE, EVERYWHERE, EVERYWHERE)};
+	const float3 center = Middle(feature);
+	const float reach = volume.GetBoundingRadius() + slack;
+	return {center - float3(reach, reach, reach), center + float3(reach, reach, reach)};
+}
+
 // The mesh itself, where a feature has one: past the volume round it, which can only be larger.
 bool Crosses(const CFeature* feature, const float3& from, const float3& to, CSolidCover::Hit* hit = nullptr)
 {
@@ -159,6 +170,7 @@ std::vector<float3> SurfaceCorners(const float3& half, const float3& offset, int
 void CSolidCover::Clear()
 {
 	rocks.clear();
+	rooms.clear();
 	tree.Build({});
 	solids.clear();
 	placed.clear();
@@ -175,24 +187,26 @@ void CSolidCover::Refresh()
 		return;
 
 	RECOIL_DETAILED_TRACY_ZONE;
+	const auto& marked = featureHandler.GetSolidCover();
+	arranged = wanted;
+	// One that drifts stays in its room for many frames.
+	if (rocks == marked && std::equal(rocks.begin(), rocks.end(), rooms.begin(), rooms.end(), [](const CFeature* feature, const Room& room) {
+		const auto [low, high] = RoomFor(feature, 0.0f);
+		return low.x >= room.first.x && low.y >= room.first.y && low.z >= room.first.z
+			&& high.x <= room.second.x && high.y <= room.second.y && high.z <= room.second.z;
+	}))
+		return;
+
+	constexpr float SLACK = 32.0f;
 	std::vector<BoundsTree::Box> boxes;
-	rocks.clear();
-	for (CFeature* feature: featureHandler.GetSolidCover()) {
-		// The volume's sphere holds every hit, except in a piece tree, which can reach anywhere.
-		float3 low(-EVERYWHERE, -EVERYWHERE, -EVERYWHERE);
-		float3 high = -low;
-		const CollisionVolume& volume = feature->collisionVolume;
-		if (!volume.DefaultToPieceTree()) {
-			const float3 center = Middle(feature);
-			const float radius = volume.GetBoundingRadius();
-			low = center - float3(radius, radius, radius);
-			high = center + float3(radius, radius, radius);
-		}
-		boxes.push_back({low, high, unsigned(rocks.size())});
-		rocks.push_back(feature);
+	boxes.reserve(marked.size());
+	rooms.clear();
+	rocks = marked;
+	for (const CFeature* feature: rocks) {
+		const auto& [low, high] = rooms.emplace_back(RoomFor(feature, SLACK));
+		boxes.push_back({low, high, unsigned(boxes.size())});
 	}
 	tree.Build(std::move(boxes));
-	arranged = wanted;
 }
 
 void CSolidCover::RefreshOutlines()
@@ -200,30 +214,7 @@ void CSolidCover::RefreshOutlines()
 	const auto hides = [](const CFeature* feature) {
 		return Hides(feature) && !feature->collisionVolume.IgnoreHits() && !feature->IsInVoid();
 	};
-	const auto& marked = featureHandler.GetLosOccluders();
-	if (outlined == wanted) {
-		// Those can change without a word.
-		size_t next = 0;
-		const bool same = std::all_of(marked.begin(), marked.end(), [&](const CFeature* feature) {
-			return !hides(feature) || (next < placed.size() && placed[next++].feature == feature->id);
-		});
-		if (same && next == placed.size())
-			return;
-	}
-
-	RECOIL_DETAILED_TRACY_ZONE;
-	outlined = wanted;
-	std::vector<SightShade::Solid> before = std::move(solids);
-	const std::vector<Placed> former = std::move(placed);
-	std::vector<bool> stays(before.size(), false);
-	std::vector<BoundsTree::Box> changes;
-	solids.clear();
-	placed.clear();
-	size_t next = 0; // both lists keep their order, apart from what came or went
-	for (const CFeature* feature: marked) {
-		if (!hides(feature))
-			continue;
-
+	const auto placeOf = [](const CFeature* feature) {
 		const CollisionVolume& volume = feature->collisionVolume;
 		const CollisionMesh* mesh = volume.GetMesh();
 		Shape shape = {};
@@ -234,18 +225,51 @@ void CSolidCover::RefreshOutlines()
 			shape = {volume.GetHScales(), volume.GetOffsets() + feature->relMidPos, volume.GetVolumeType(), volume.GetPrimaryAxis()};
 			reach = shape.half.Length() + shape.offset.Length();
 		}
-		const Placed place = {feature->id, mesh, shape, Stepped(feature->GetTransformMatrixRef(true), reach)};
+		return Placed{feature->id, mesh, shape, Stepped(feature->GetTransformMatrixRef(true), reach)};
+	};
+	// Whether they hide can change without a word, and most of what does move hides nothing.
+	const auto& marked = featureHandler.GetLosOccluders();
+	const bool asked = (outlined != wanted);
+	size_t kept = 0;
+	const bool same = std::all_of(marked.begin(), marked.end(), [&](const CFeature* feature) {
+		if (!hides(feature))
+			return true;
+		if (kept == placed.size())
+			return false;
+		const Placed& old = placed[kept++];
+		return asked ? old == placeOf(feature) : old.feature == feature->id;
+	});
+	outlined = wanted;
+	if (same && kept == placed.size())
+		return;
 
-		const auto same = [&](const Placed& p) { return p.feature == feature->id; };
-		auto old = std::find_if(former.begin() + next, former.end(), same);
+	RECOIL_DETAILED_TRACY_ZONE;
+	std::vector<SightShade::Solid> before = std::move(solids);
+	const std::vector<Placed> former = std::move(placed);
+	std::vector<bool> stays(before.size(), false);
+	std::vector<BoundsTree::Box> changes;
+	solids.clear();
+	solids.reserve(marked.size());
+	placed.clear();
+	placed.reserve(marked.size());
+	size_t next = 0; // both lists keep their order, apart from what came or went
+	for (const CFeature* feature: marked) {
+		if (!hides(feature))
+			continue;
+
+		const Placed place = placeOf(feature);
+		const auto& [id, mesh, shape, transform] = place;
+
+		const auto itself = [&](const Placed& p) { return p.feature == feature->id; };
+		auto old = std::find_if(former.begin() + next, former.end(), itself);
 		if (old == former.end())
-			old = std::find_if(former.begin(), former.end(), same);
+			old = std::find_if(former.begin(), former.end(), itself);
 		const bool found = (old != former.end());
 		if (found)
 			next = old - former.begin() + 1;
 		const bool sameShape = found && old->mesh == mesh && old->shape == shape;
 		placed.push_back(place);
-		if (sameShape && std::equal(old->transform.m, old->transform.m + 16, place.transform.m)) {
+		if (found && *old == place) {
 			stays[old - former.begin()] = true;
 			solids.push_back(std::move(before[old - former.begin()]));
 			continue;
@@ -258,13 +282,13 @@ void CSolidCover::RefreshOutlines()
 				it = outlines.emplace(mesh, ShadeOutline::Fit(mesh->GetCorners())).first;
 			outline = &it->second;
 		} else {
-			auto it = plain.find(feature->id);
+			auto it = plain.find(id);
 			if (it == plain.end() || !sameShape)
-				it = plain.insert_or_assign(feature->id, ShadeOutline::Fit(SurfaceCorners(shape.half, shape.offset, shape.type, shape.axis))).first;
+				it = plain.insert_or_assign(id, ShadeOutline::Fit(SurfaceCorners(shape.half, shape.offset, shape.type, shape.axis))).first;
 			outline = &it->second;
 		}
 		SightShade::Solid& solid = solids.emplace_back();
-		solid.Place(place.transform, outline);
+		solid.Place(transform, outline);
 		solid.serial = ++serials;
 		changes.push_back({solid.low, solid.high, 0});
 	}
