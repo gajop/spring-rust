@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "Game/GameSetup.h"
+#include "Game/GlobalUnsynced.h"
 #include "Sim/Misc/SightShade.h"
 #include "Sim/Misc/SolidCover.h"
 #include "Sim/Features/Feature.h"
@@ -266,20 +267,23 @@ bool ILosType::Shows(const float3& point, int allyTeam) const
 		return false;
 	if (!Shaded() || !layers.Reaches(point.y))
 		return true;
-	const int2 square = PosToSquare(point);
-	const int2 at = ShadeSquare({std::clamp(square.x, 0, size.x - 1), std::clamp(square.y, 0, size.y - 1)});
+	const int2 at = PosToSquare(point);
 	const int layer = layers.Of(point.y);
 	for (const int2 by: {int2(0, 0), int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1)}) {
-		const int2 near = at + by;
-		if (near.x < 0 || near.y < 0 || near.x >= shadeSize.x || near.y >= shadeSize.y)
+		const int2 square = {std::clamp(at.x + by.x, 0, size.x - 1), std::clamp(at.y + by.y, 0, size.y - 1)};
+		if (losMaps[allyTeam].At(square) == 0)
 			continue;
-		const size_t index = size_t(near.y) * shadeSize.x + near.x;
+		const int2 shaded = ShadeSquare(square);
+		const size_t index = size_t(shaded.y) * shadeSize.x + shaded.x;
 		const int covering = shadeCover[allyTeam][index];
 		const int rim = shadeRim[allyTeam][index];
-		if (covering == 0)
-			continue;
-		const uint32_t cell = SightShadowMap::Cell(near.x, near.y, shadeSize.x);
-		if (shadowMaps[allyTeam].Hiding(cell, layer) < covering - rim || (rim > 0 && rimShadowMaps[allyTeam].Hiding(cell, layer) < rim))
+		const uint32_t cell = SightShadowMap::Cell(shaded.x, shaded.y, shadeSize.x);
+		// Only an instance from before there were solids covers it where none is counted.
+		if (covering == 0 || shadowMaps[allyTeam].Hiding(cell, layer) < covering - rim)
+			return true;
+		// Those on whose rim it is can be too far away.
+		const float3 middle((square.x + 0.5f) * mipDiv, point.y, (square.y + 0.5f) * mipDiv);
+		if (rim > 0 && rimShadowMaps[allyTeam].Hiding(cell, layer) < rim && SeenFromRim(middle, shaded, layer, allyTeam))
 			return true;
 	}
 	return false;
@@ -1472,6 +1476,7 @@ void CLosHandler::Init()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	globalLOS.fill(false);
+	drawnFor = gu->myAllyTeam;
 	solidCover.Clear();
 	audit = {};
 	airLosInUse = false;

@@ -1611,6 +1611,8 @@ bool CGame::Update()
 	RECOIL_DETAILED_TRACY_ZONE;
 	good_fpu_control_registers("CGame::Update");
 
+	if (losHandler != nullptr)
+		losHandler->drawnFor = gu->myAllyTeam; // from the next render snapshot on
 	jobDispatcher.Update();
 	if (CLuaMenuController::GameBehindMenu())
 		luaMenuController->UpdateInFrontOfGame();

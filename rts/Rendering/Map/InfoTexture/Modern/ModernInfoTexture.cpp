@@ -46,7 +46,6 @@ const uint16_t* CModernInfoTexture::SightCounts(const ILosType& live, const SimR
 	static std::map<const ILosType*, HiddenSquares> liveHidden;
 	static std::vector<uint16_t> seen;
 	const int ally = gu->myAllyTeam;
-	losHandler->drawnFor = ally; // from the next snapshot on
 	if (snap == nullptr)
 		live.Hidden(ally, liveHidden[&live]);
 	const uint16_t* counts = snap != nullptr ? snap->allyMaps[ally].data() : live.losMaps[ally].GetLosMap().data();

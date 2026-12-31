@@ -1662,19 +1662,15 @@ bool LosMapSnap::Shows(const float3& p, int allyTeam) const
 	if (hidden.allyTeam != allyTeam || hidden.squares.empty())
 		return true;
 	const int across = ((sizeX - 1) >> hidden.step) + 1;
-	const int down = ((sizeY - 1) >> hidden.step) + 1;
-	const int atX = std::clamp(static_cast<int>(p.x * invGridSize), 0, sizeX - 1) >> hidden.step;
-	const int atZ = std::clamp(static_cast<int>(p.z * invGridSize), 0, sizeY - 1) >> hidden.step;
-	for (const auto [byX, byZ]: {std::pair(0, 0), std::pair(-1, 0), std::pair(1, 0), std::pair(0, -1), std::pair(0, 1)}) {
-		const int x = atX + byX;
-		const int z = atZ + byZ;
-		if (x < 0 || z < 0 || x >= across || z >= down || hidden.squares[static_cast<std::size_t>(z) * across + x] != 0)
-			continue;
-		const float middle = 0.5f * (1 << hidden.step);
-		if ((byX == 0 && byZ == 0) || InSight(float3((x << hidden.step) + middle, 0.0f, (z << hidden.step) + middle) / invGridSize, allyTeam))
-			return true;
-	}
-	return false;
+	const auto clear = [&](int x, int z) {
+		x = std::clamp(x, 0, sizeX - 1);
+		z = std::clamp(z, 0, sizeY - 1);
+		return allyMaps[allyTeam][static_cast<std::size_t>(z) * sizeX + x] != 0
+			&& hidden.squares[static_cast<std::size_t>(z >> hidden.step) * across + (x >> hidden.step)] == 0;
+	};
+	const int x = static_cast<int>(p.x * invGridSize);
+	const int z = static_cast<int>(p.z * invGridSize);
+	return clear(x, z) || clear(x - 1, z) || clear(x + 1, z) || clear(x, z - 1) || clear(x, z + 1);
 }
 
 bool IsEnabled()
