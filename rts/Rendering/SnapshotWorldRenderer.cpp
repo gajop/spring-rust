@@ -66,6 +66,8 @@ CONFIG(bool, SnapshotOpt)
 	.defaultValue(true)
 	.description("Enable snapshot world renderer fast paths (skip GL4 unbinned uploads for custom-material models, identity piece transform fast path, cached depth-prepass uniform locations).");
 
+extern "C" bool GetNativeGfxShaderProgram(uint32_t id, uint32_t* glID);
+
 namespace SnapshotWorldRenderer {
 
 namespace {
@@ -115,6 +117,7 @@ struct FeatureDrawItem {
 	// Cached config values updated via ConfigHandler::NotifyOnChange.
 	bool g_cfgInit = false;
 	bool g_cfgDepthPrepass = false;
+	bool g_cfgDepthPrepassSplit = true;
 	bool g_cfgSnapshotOpt = true;
 	float g_cfgFeatureDrawDist = 6000.0f;
 	float g_cfgFeatureFadeDist = 4500.0f;
@@ -124,6 +127,7 @@ struct FeatureDrawItem {
 		int batchDataLoc = -1;
 		GLint solidLoc = -1;
 		GLint prepassLoc = -1;
+		GLint depthProgLoc = -1;
 	};
 	// Per-frame cache of GL uniform/attrib lookups per shader program ID (cleared every
 	// CaptureModelPasses and ClearCaches so shader reloads can never see stale entries).
@@ -133,6 +137,8 @@ struct FeatureDrawItem {
 			if (configHandler == nullptr) return;
 			if (key == "ModelDepthPrepass")
 				g_cfgDepthPrepass = configHandler->GetBool("ModelDepthPrepass");
+			else if (key == "ModelDepthPrepassSplit")
+				g_cfgDepthPrepassSplit = configHandler->GetBool("ModelDepthPrepassSplit");
 			else if (key == "SnapshotOpt")
 				g_cfgSnapshotOpt = configHandler->GetBool("SnapshotOpt");
 			else if (key == "FeatureDrawDistance")
@@ -146,10 +152,11 @@ struct FeatureDrawItem {
 		if (g_cfgInit || configHandler == nullptr)
 			return;
 		g_cfgDepthPrepass = configHandler->GetBool("ModelDepthPrepass");
+		g_cfgDepthPrepassSplit = configHandler->GetBool("ModelDepthPrepassSplit");
 		g_cfgSnapshotOpt = configHandler->GetBool("SnapshotOpt");
 		g_cfgFeatureDrawDist = std::max(0.0f, configHandler->GetFloat("FeatureDrawDistance"));
 		g_cfgFeatureFadeDist = std::max(0.0f, configHandler->GetFloat("FeatureFadeDistance"));
-		configHandler->NotifyOnChange(&g_renderCfgObserver, {"ModelDepthPrepass", "SnapshotOpt", "FeatureDrawDistance", "FeatureFadeDistance"});
+		configHandler->NotifyOnChange(&g_renderCfgObserver, {"ModelDepthPrepass", "ModelDepthPrepassSplit", "SnapshotOpt", "FeatureDrawDistance", "FeatureFadeDistance"});
 		g_cfgInit = true;
 	}
 
@@ -159,6 +166,7 @@ struct FeatureDrawItem {
 			info.acceptsCustom = ModelPieceBatch::AcceptsCustom(progId, info.batchModeLoc, info.batchDataLoc);
 			info.solidLoc = glGetUniformLocation(progId, "recoilDepthPrepassSolid");
 			info.prepassLoc = glGetUniformLocation(progId, "recoilDepthPrepass");
+			info.depthProgLoc = glGetUniformLocation(progId, "recoilDepthPrepassProgram");
 			return info;
 		}
 		auto [it, inserted] = g_shaderBatchCache.emplace(progId, ShaderBatchInfo{});
@@ -166,8 +174,48 @@ struct FeatureDrawItem {
 			it->second.acceptsCustom = ModelPieceBatch::AcceptsCustom(progId, it->second.batchModeLoc, it->second.batchDataLoc);
 			it->second.solidLoc = glGetUniformLocation(progId, "recoilDepthPrepassSolid");
 			it->second.prepassLoc = glGetUniformLocation(progId, "recoilDepthPrepass");
+			it->second.depthProgLoc = glGetUniformLocation(progId, "recoilDepthPrepassProgram");
 		}
 		return it->second;
+	}
+
+	GLuint ResolveDepthPrepassProgram(GLint handle) {
+		if (handle <= 0)
+			return 0;
+		uint32_t glID = 0;
+		if (GetNativeGfxShaderProgram(static_cast<uint32_t>(handle), &glID) && glID > 0 && glIsProgram(glID))
+			return static_cast<GLuint>(glID);
+		const GLuint raw = static_cast<GLuint>(handle);
+		return glIsProgram(raw) ? raw : 0;
+	}
+
+	void ApplyObjectUniformsToProgram(const LuaMaterial* mat, int objId, int objType, GLuint prog, const char* skipName = nullptr) {
+		const auto& objUniforms = mat->uniforms[false].objectUniforms[objType];
+		const auto it = objUniforms.find(objId);
+		if (it == objUniforms.end())
+			return;
+		for (const LuaMatUniform& u : it->second) {
+			if (u.loc == -3)
+				return;
+			if (skipName != nullptr && std::strcmp(u.name, skipName) == 0)
+				continue;
+			const GLint loc = glGetUniformLocation(prog, u.name);
+			if (loc < 0)
+				continue;
+			switch (u.type) {
+				case GL_INT:        { glUniform1iv(loc, u.size, u.data.i); } break;
+				case GL_INT_VEC2:   { glUniform2iv(loc, u.size, u.data.i); } break;
+				case GL_INT_VEC3:   { glUniform3iv(loc, u.size, u.data.i); } break;
+				case GL_INT_VEC4:   { glUniform4iv(loc, u.size, u.data.i); } break;
+				case GL_FLOAT:      { glUniform1fv(loc, u.size, u.data.f); } break;
+				case GL_FLOAT_VEC2: { glUniform2fv(loc, u.size, u.data.f); } break;
+				case GL_FLOAT_VEC3: { glUniform3fv(loc, u.size, u.data.f); } break;
+				case GL_FLOAT_VEC4: { glUniform4fv(loc, u.size, u.data.f); } break;
+				case GL_FLOAT_MAT3: { glUniformMatrix3fv(loc, u.size, false, u.data.f); } break;
+				case GL_FLOAT_MAT4: { glUniformMatrix4fv(loc, u.size, false, u.data.f); } break;
+				default:            break;
+			}
+		}
 	}
 
 	inline bool IsIdentityPieceTransform(const Transform& tr) {
@@ -774,9 +822,93 @@ void DrawShadowItems(const SimRenderBridge::RenderSnapshot& snap, const Items& i
 	submit();
 }
 
+// Same instanced batching path as DrawBatchedCustomItems, targeting a companion depth-only
+// prepass program so vertex transforms are bit-identical to the color pass (`GL_EQUAL`).
+template<typename Items>
+void DrawBatchedDepthProgramItems(
+	const SimRenderBridge::RenderSnapshot& snap,
+	const Items& items,
+	const LuaMatBin* bin,
+	GLuint depthProg,
+	const ShaderBatchInfo& colorBatch,
+	const ShaderBatchInfo& depthBatch)
+{
+	using Item = typename Items::value_type;
+	constexpr bool isUnit = std::is_same_v<Item, UnitDrawItem>;
+	constexpr int objType = isUnit ? LUAOBJ_UNIT : LUAOBJ_FEATURE;
+
+	auto& batch = ModelPieceBatch::GetInstance();
+	const CMatrix44f viewMatrix = GetMatrix(GL_MODELVIEW_MATRIX);
+	bool hasAnchor = false;
+	const std::array<LuaMatUniform, 32>* anchorUniforms = nullptr;
+	int unusedTeam = -1;
+	bool batchActive = false;
+	PlainObjectScope scope;
+
+	const auto flushBatch = [&] {
+		if (!batch.Empty()) {
+			if (!batchActive) {
+				glUniform1f(depthBatch.batchModeLoc, 1.0f);
+				batchActive = true;
+			}
+			batch.Submit(true, true);
+		}
+	};
+
+	for (const auto& item : items) {
+		const auto* object = [&] {
+			if constexpr (isUnit)
+				return item.unit;
+			else
+				return item.feature;
+		}();
+		const DrawTraits traits = GetDrawTraits(snap, *object, item.lodMat);
+		if (!traits.plain) {
+			flushBatch();
+			if (batchActive) {
+				glUniform1f(depthBatch.batchModeLoc, 0.0f);
+				batchActive = false;
+			}
+			hasAnchor = false;
+			anchorUniforms = nullptr;
+			ApplyObjectUniformsToProgram(bin, object->id, objType, depthProg);
+			if constexpr (isUnit)
+				DrawUnitSnapshotItem(snap, *object, item.lodMat, nullptr, traits, &scope, unusedTeam);
+			else
+				DrawFeatureSnapshotItem(snap, *object, item.lodMat, nullptr, traits, &scope, unusedTeam);
+			continue;
+		}
+		scope.Leave();
+		float4 instData{0.0f, 0.0f, 0.0f, 0.0f};
+		const auto* objUniforms = bin->GetInstanceBatchUniforms(object->id, objType, false, colorBatch.batchDataLoc, instData);
+		if (!hasAnchor || !bin->SameInstanceUniformArraysExcept(anchorUniforms, objUniforms, false, colorBatch.batchDataLoc)) {
+			flushBatch();
+			ApplyObjectUniformsToProgram(bin, object->id, objType, depthProg, "recoilInstanceData");
+			hasAnchor = true;
+			anchorUniforms = objUniforms;
+		}
+		const float alpha = [&] {
+			if constexpr (isUnit)
+				return object->cloaked ? IModelDrawerState::alphaValues.x : 1.0f;
+			else
+				return object->drawAlpha;
+		}();
+		const float4 teamColor = CModelDrawerHelper::GetTeamColor(object->team, alpha);
+		bool added = false;
+		ForPlainPieces(snap, *object, traits, viewMatrix, [&](const S3DModelPiece& piece, const CMatrix44f& matrix) {
+			added |= batch.AddCustom(piece, matrix, teamColor, instData);
+		});
+		if (added)
+			RenderProfile::AddModel(isUnit ? RenderProfile::ModelKind::Unit : RenderProfile::ModelKind::Feature, object->id, object->currentLod);
+	}
+	flushBatch();
+	if (batchActive)
+		glUniform1f(depthBatch.batchModeLoc, 0.0f);
+}
+
 template<typename BinMap>
 void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::vector<const LuaMatBin*>& bins,
-	const BinMap& binMap, const LuaMaterial*& prevMat)
+	const BinMap& binMap, const LuaMaterial*& prevMat, std::vector<const LuaMatBin*>& exactPrepassBins)
 {
 	using Item = typename BinMap::mapped_type::value_type;
 	constexpr bool unit = std::is_same_v<Item, UnitDrawItem>;
@@ -866,6 +998,43 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 				submit();
 				if (colorMayBatch)
 					glPolygonOffset(1.0f, 1.0f);
+				continue;
+			}
+		}
+
+		if (g_cfgDepthPrepassSplit && batchInfo.depthProgLoc >= 0) {
+			GLint depthHandle = 0;
+			glGetUniformiv(sh.openglID, batchInfo.depthProgLoc, &depthHandle);
+			const GLuint depthId = ResolveDepthPrepassProgram(depthHandle);
+			if (depthId != 0) {
+				if (usingSolid) {
+					glUseProgram(0);
+					glDisable(GL_CULL_FACE);
+					usingSolid = false;
+				}
+				glDisable(GL_POLYGON_OFFSET_FILL);
+				bin->Execute(*prevMat, false);
+				prevMat = bin;
+				glUseProgram(depthId);
+				const ShaderBatchInfo depthBatch = GetShaderBatchInfo(depthId);
+				const auto& items = binMap.find(bin)->second;
+				if (depthBatch.acceptsCustom && batchInfo.acceptsCustom) {
+					DrawBatchedDepthProgramItems(snap, items, bin, depthId, batchInfo, depthBatch);
+				} else {
+					int unusedTeam = -1;
+					PlainObjectScope scope;
+					for (const auto& item : items) {
+						const auto* object = getObject(item);
+						ApplyObjectUniformsToProgram(bin, object->id, unit ? LUAOBJ_UNIT : LUAOBJ_FEATURE, depthId);
+						if constexpr (unit)
+							DrawUnitSnapshotItem(snap, *object, item.lodMat, nullptr, GetDrawTraits(snap, *object, item.lodMat), &scope, unusedTeam);
+						else
+							DrawFeatureSnapshotItem(snap, *object, item.lodMat, nullptr, GetDrawTraits(snap, *object, item.lodMat), &scope, unusedTeam);
+					}
+				}
+				glUseProgram(sh.openglID);
+				glEnable(GL_POLYGON_OFFSET_FILL);
+				exactPrepassBins.push_back(bin);
 				continue;
 			}
 		}
@@ -1068,8 +1237,9 @@ void DrawBinnedUnits(
 	LuaObjectDrawer::SetMaterialDrawState(LUAOBJ_UNIT, matType);
 	LuaObjectDrawer::PushMaterialState(alphaPass && !shadowPass);
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
+	std::vector<const LuaMatBin*> exactPrepassBins;
 	if (matType == LUAMAT_OPAQUE && !deferredPass && !refract && g_cfgDepthPrepass)
-		DrawDepthPrepass(snap, orderedBins, binMap, prevMat);
+		DrawDepthPrepass(snap, orderedBins, binMap, prevMat, exactPrepassBins);
 	for (const LuaMatBin* bin : orderedBins) {
 		bin->Execute(*prevMat, deferredPass);
 		prevMat = bin;
@@ -1082,10 +1252,22 @@ void DrawBinnedUnits(
 			DrawShadowItems(snap, items, shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
 			continue;
 		}
+		const bool exactDepth = !exactPrepassBins.empty() &&
+			std::find(exactPrepassBins.begin(), exactPrepassBins.end(), bin) != exactPrepassBins.end();
+		GLint savedDepthFunc = GL_LEQUAL;
+		if (exactDepth) {
+			glGetIntegerv(GL_DEPTH_FUNC, &savedDepthFunc);
+			glDepthFunc(GL_EQUAL);
+			glDepthMask(GL_FALSE);
+		}
 		if (!shadowPass && !deferredPass && bin->shaders[0].IsCustomType()) {
 			const ShaderBatchInfo batchInfo = GetShaderBatchInfo(bin->shaders[0].openglID);
 			if (batchInfo.acceptsCustom) {
 				DrawBatchedCustomItems(snap, items, bin, batchInfo.batchModeLoc, batchInfo.batchDataLoc, alphaPass, deferredPass);
+				if (exactDepth) {
+					glDepthMask(GL_TRUE);
+					glDepthFunc(savedDepthFunc);
+				}
 				continue;
 			}
 		}
@@ -1093,6 +1275,10 @@ void DrawBinnedUnits(
 		PlainObjectScope scope;
 		for (const auto& item : items) {
 			DrawUnitSnapshotItem(snap, *item.unit, item.lodMat, bin, GetDrawTraits(snap, *item.unit, item.lodMat), &scope, binTeam, deferredPass);
+		}
+		if (exactDepth) {
+			glDepthMask(GL_TRUE);
+			glDepthFunc(savedDepthFunc);
 		}
 	}
 
@@ -1221,8 +1407,9 @@ void DrawBinnedFeatures(
 	LuaObjectDrawer::SetMaterialDrawState(LUAOBJ_FEATURE, matType);
 	LuaObjectDrawer::PushMaterialState(alphaPass && !shadowPass);
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
+	std::vector<const LuaMatBin*> exactPrepassBins;
 	if (matType == LUAMAT_OPAQUE && !deferredPass && !refract && g_cfgDepthPrepass)
-		DrawDepthPrepass(snap, orderedBins, binMap, prevMat);
+		DrawDepthPrepass(snap, orderedBins, binMap, prevMat, exactPrepassBins);
 	for (const LuaMatBin* bin : orderedBins) {
 		bin->Execute(*prevMat, deferredPass);
 		prevMat = bin;
@@ -1235,10 +1422,22 @@ void DrawBinnedFeatures(
 			DrawShadowItems(snap, items, shadowHandler.GetShadowGenProg(CShadowHandler::SHADOWGEN_PROGRAM_MODEL));
 			continue;
 		}
+		const bool exactDepth = !exactPrepassBins.empty() &&
+			std::find(exactPrepassBins.begin(), exactPrepassBins.end(), bin) != exactPrepassBins.end();
+		GLint savedDepthFunc = GL_LEQUAL;
+		if (exactDepth) {
+			glGetIntegerv(GL_DEPTH_FUNC, &savedDepthFunc);
+			glDepthFunc(GL_EQUAL);
+			glDepthMask(GL_FALSE);
+		}
 		if (!shadowPass && !deferredPass && bin->shaders[0].IsCustomType()) {
 			const ShaderBatchInfo batchInfo = GetShaderBatchInfo(bin->shaders[0].openglID);
 			if (batchInfo.acceptsCustom) {
 				DrawBatchedCustomItems(snap, items, bin, batchInfo.batchModeLoc, batchInfo.batchDataLoc, alphaPass, deferredPass);
+				if (exactDepth) {
+					glDepthMask(GL_TRUE);
+					glDepthFunc(savedDepthFunc);
+				}
 				continue;
 			}
 		}
@@ -1246,6 +1445,10 @@ void DrawBinnedFeatures(
 		PlainObjectScope scope;
 		for (const auto& item : items) {
 			DrawFeatureSnapshotItem(snap, *item.feature, item.lodMat, bin, GetDrawTraits(snap, *item.feature, item.lodMat), &scope, binTeam, deferredPass);
+		}
+		if (exactDepth) {
+			glDepthMask(GL_TRUE);
+			glDepthFunc(savedDepthFunc);
 		}
 	}
 
