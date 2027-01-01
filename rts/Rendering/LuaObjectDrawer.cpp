@@ -145,8 +145,7 @@ GLuint ResolveDepthPrepassProgram(GLint handle)
 	uint32_t glID = 0;
 	if (GetNativeGfxShaderProgram(static_cast<uint32_t>(handle), &glID) && glID > 0 && glIsProgram(glID))
 		return static_cast<GLuint>(glID);
-	const GLuint raw = static_cast<GLuint>(handle);
-	return glIsProgram(raw) ? raw : 0;
+	return 0;
 }
 
 void ApplyObjectUniformsToProgram(const LuaMaterial* mat, int objId, int objType, GLuint prog)

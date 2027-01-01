@@ -185,8 +185,7 @@ struct FeatureDrawItem {
 		uint32_t glID = 0;
 		if (GetNativeGfxShaderProgram(static_cast<uint32_t>(handle), &glID) && glID > 0 && glIsProgram(glID))
 			return static_cast<GLuint>(glID);
-		const GLuint raw = static_cast<GLuint>(handle);
-		return glIsProgram(raw) ? raw : 0;
+		return 0;
 	}
 
 	void ApplyObjectUniformsToProgram(const LuaMaterial* mat, int objId, int objType, GLuint prog, const char* skipName = nullptr) {
@@ -1007,35 +1006,38 @@ void DrawDepthPrepass(const SimRenderBridge::RenderSnapshot& snap, const std::ve
 			glGetUniformiv(sh.openglID, batchInfo.depthProgLoc, &depthHandle);
 			const GLuint depthId = ResolveDepthPrepassProgram(depthHandle);
 			if (depthId != 0) {
-				if (usingSolid) {
-					glUseProgram(0);
-					glDisable(GL_CULL_FACE);
-					usingSolid = false;
-				}
-				glDisable(GL_POLYGON_OFFSET_FILL);
-				bin->Execute(*prevMat, false);
-				prevMat = bin;
-				glUseProgram(depthId);
 				const ShaderBatchInfo depthBatch = GetShaderBatchInfo(depthId);
-				const auto& items = binMap.find(bin)->second;
-				if (depthBatch.acceptsCustom && batchInfo.acceptsCustom) {
-					DrawBatchedDepthProgramItems(snap, items, bin, depthId, batchInfo, depthBatch);
-				} else {
-					int unusedTeam = -1;
-					PlainObjectScope scope;
-					for (const auto& item : items) {
-						const auto* object = getObject(item);
-						ApplyObjectUniformsToProgram(bin, object->id, unit ? LUAOBJ_UNIT : LUAOBJ_FEATURE, depthId);
-						if constexpr (unit)
-							DrawUnitSnapshotItem(snap, *object, item.lodMat, nullptr, GetDrawTraits(snap, *object, item.lodMat), &scope, unusedTeam);
-						else
-							DrawFeatureSnapshotItem(snap, *object, item.lodMat, nullptr, GetDrawTraits(snap, *object, item.lodMat), &scope, unusedTeam);
+				// Require identical batching capability so depth and GL_EQUAL color share exact vertex math.
+				if (depthBatch.acceptsCustom == batchInfo.acceptsCustom) {
+					if (usingSolid) {
+						glUseProgram(0);
+						glDisable(GL_CULL_FACE);
+						usingSolid = false;
 					}
+					glDisable(GL_POLYGON_OFFSET_FILL);
+					bin->Execute(*prevMat, false);
+					prevMat = bin;
+					glUseProgram(depthId);
+					const auto& items = binMap.find(bin)->second;
+					if (depthBatch.acceptsCustom) {
+						DrawBatchedDepthProgramItems(snap, items, bin, depthId, batchInfo, depthBatch);
+					} else {
+						int unusedTeam = -1;
+						PlainObjectScope scope;
+						for (const auto& item : items) {
+							const auto* object = getObject(item);
+							ApplyObjectUniformsToProgram(bin, object->id, unit ? LUAOBJ_UNIT : LUAOBJ_FEATURE, depthId);
+							if constexpr (unit)
+								DrawUnitSnapshotItem(snap, *object, item.lodMat, nullptr, GetDrawTraits(snap, *object, item.lodMat), &scope, unusedTeam);
+							else
+								DrawFeatureSnapshotItem(snap, *object, item.lodMat, nullptr, GetDrawTraits(snap, *object, item.lodMat), &scope, unusedTeam);
+						}
+					}
+					glUseProgram(sh.openglID);
+					glEnable(GL_POLYGON_OFFSET_FILL);
+					exactPrepassBins.push_back(bin);
+					continue;
 				}
-				glUseProgram(sh.openglID);
-				glEnable(GL_POLYGON_OFFSET_FILL);
-				exactPrepassBins.push_back(bin);
-				continue;
 			}
 		}
 
