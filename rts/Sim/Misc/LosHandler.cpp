@@ -52,6 +52,7 @@ CR_REG_METADATA(CLosHandler,(
 	CR_IGNORED(audit),
 	CR_MEMBER(airLosInUse),
 	CR_IGNORED(auditCover),
+	CR_IGNORED(logMemory),
 	CR_IGNORED(drawnFor),
 	CR_IGNORED(los),
 	CR_IGNORED(airLos),
@@ -346,14 +347,18 @@ bool ILosType::CountsHold() const
 		for (SightShadowMap& map: *all)
 			map.Init(shadeSize.x, shadeSize.y);
 	}
-	std::vector<std::vector<uint16_t>> cover(shadeCover.size(), std::vector<uint16_t>(size_t(shadeSize.x) * shadeSize.y, 0));
-	auto rim = cover;
-	std::vector<Shown> drawn(shown.size(), Shown{std::vector<uint16_t>(shownLayers.size(), 0), std::vector<uint16_t>(shownLayers.size(), 0)});
-	const auto count = [](std::vector<uint16_t>& counts, const std::vector<SLosShade::Run>& runs) {
-		for (const auto& run: runs) {
-			for (unsigned i = 0; i < run.length; ++i)
-				++counts[run.start + i];
-		}
+	std::vector<SquareCounts> cover(shadeCover.size());
+	for (SquareCounts& counts: cover)
+		counts.Init(size_t(shadeSize.x) * shadeSize.y);
+	std::vector<SquareCounts> rim(shadeRim.size());
+	for (SquareCounts& counts: rim)
+		counts.Init(size_t(shadeSize.x) * shadeSize.y);
+	std::vector<Shown> drawn(shown.size());
+	for (Shown& map: drawn)
+		map.Init(shownLayers.size());
+	const auto count = [](SquareCounts& counts, const std::vector<SLosShade::Run>& runs) {
+		for (const auto& run: runs)
+			counts.Add(run.start, run.length, 1);
 	};
 	for (const auto& [key, shade]: shades) {
 		const auto used = users.find(&shade);
@@ -383,11 +388,9 @@ void ILosType::CountShade(const SLosShade::Key& key, const SLosShade& shade, int
 		for (const auto& run: shade.covered)
 			shownStamps[key.allyteam][run.start / shadeSize.x] = stamp;
 	}
-	const auto count = [amount](std::vector<uint16_t>& counts, const std::vector<SLosShade::Run>& runs) {
-		for (const auto& run: runs) {
-			uint16_t* const first = counts.data() + run.start;
-			std::transform(first, first + run.length, first, [amount](uint16_t count) { return uint16_t(count + amount); });
-		}
+	const auto count = [amount](SquareCounts& counts, const std::vector<SLosShade::Run>& runs) {
+		for (const auto& run: runs)
+			counts.Add(run.start, run.length, amount);
 	};
 	count(shadeCover[key.allyteam], shade.covered);
 	count(shadeRim[key.allyteam], shade.rim);
@@ -395,10 +398,10 @@ void ILosType::CountShade(const SLosShade::Key& key, const SLosShade& shade, int
 
 void ILosType::Shown::Count(const SLosShade& shade, const std::vector<uint8_t>& layers, int amount)
 {
-	const auto count = [&](std::vector<uint16_t>& counts, const std::vector<SightShadow>& shadows) {
+	const auto count = [&](SquareCounts& counts, const std::vector<SightShadow>& shadows) {
 		for (const SightShadow& shadow: shadows) {
 			if (const int layer = layers[shadow.cell]; layer >= shadow.first && layer < shadow.past)
-				counts[shadow.cell] += amount;
+				counts.Add(shadow.cell, amount);
 		}
 	};
 	count(hiding, shade.shadows);
@@ -422,10 +425,8 @@ void ILosType::CutShown()
 		}
 	}
 	shown.resize(losMaps.size());
-	for (Shown& map: shown) {
-		map.hiding.assign(cells, 0);
-		map.rimHiding.assign(cells, 0);
-	}
+	for (Shown& map: shown)
+		map.Init(cells);
 	shownStamps.assign(losMaps.size(), std::vector<uint64_t>(shadeSize.y, ++lastStamp));
 }
 
@@ -439,11 +440,12 @@ void ILosType::Hidden(int allyTeam, HiddenSquares& known) const
 	const auto& rim = shadeRim[allyTeam];
 	const auto& stamps = shownStamps[allyTeam];
 	const Shown& map = shown[allyTeam];
-	const uint64_t since = (known.allyTeam == allyTeam && known.squares.size() == cover.size()) ? known.stamp : 0;
+	const size_t squares = size_t(shadeSize.x) * shadeSize.y;
+	const uint64_t since = (known.allyTeam == allyTeam && known.squares.size() == squares) ? known.stamp : 0;
 	known.allyTeam = allyTeam;
 	known.step = shadeStep;
 	known.stamp = lastStamp;
-	known.squares.resize(cover.size());
+	known.squares.resize(squares);
 	for (int z = 0; z < shadeSize.y; ++z) {
 		if (stamps[z] <= since)
 			continue;
@@ -622,6 +624,36 @@ const std::vector<SightShadow>& ILosType::PartOf(size_t index, const SLosShade::
 	}
 	partShadows += shadows.size() + 16; // some for the entry itself
 	return parts.emplace(part, std::move(shadows)).first->second;
+}
+
+ILosType::Memory ILosType::MemoryUsed() const
+{
+	const auto bytes = [](const auto& list) { return list.capacity() * sizeof(list[0]); };
+	Memory used;
+	for (const CLosMap& map: losMaps)
+		used.sight += bytes(map.GetLosMap());
+	for (const SLosInstance& li: instances)
+		used.sight += sizeof(li) + bytes(li.squares);
+	for (const auto* grids: {&shadeCover, &shadeRim}) {
+		for (const auto& grid: *grids)
+			used.grids += grid.Bytes();
+	}
+	for (const Shown& map: shown)
+		used.grids += map.hiding.Bytes() + map.rimHiding.Bytes();
+	for (const auto& stamps: shownStamps)
+		used.grids += bytes(stamps);
+	used.grids += bytes(shownLayers) + beside.capacity() / 8;
+	for (const auto* maps: {&shadowMaps, &rimShadowMaps}) {
+		for (const SightShadowMap& map: *maps)
+			used.shadows += map.Bytes();
+	}
+	for (const auto& [_, shade]: shades)
+		used.observers += sizeof(shade) + bytes(shade.covered) + bytes(shade.rim) + bytes(shade.shadows) + bytes(shade.rimShadows);
+	for (const Parts* kept: {&parts, &olderParts}) {
+		for (const auto& [_, shadows]: *kept)
+			used.parts += sizeof(Part) + bytes(shadows);
+	}
+	return used;
 }
 
 void ILosType::ForgetParts()
@@ -849,8 +881,11 @@ void ILosType::UpdateSolids()
 	shadeStep = step;
 	shadeSize = {((size.x - 1) >> step) + 1, ((size.y - 1) >> step) + 1};
 	shades.clear();
-	shadeCover.assign(losMaps.size(), std::vector<uint16_t>(size_t(shadeSize.x) * shadeSize.y, 0));
-	shadeRim = shadeCover;
+	for (auto* grids: {&shadeCover, &shadeRim}) {
+		grids->resize(losMaps.size());
+		for (SquareCounts& counts: *grids)
+			counts.Init(size_t(shadeSize.x) * shadeSize.y);
+	}
 	shadowMaps.clear();
 	rimShadowMaps.clear();
 	shadowMaps.resize(losMaps.size());
@@ -1482,10 +1517,13 @@ void CLosHandler::Init()
 	audit = {};
 	airLosInUse = false;
 	auditCover = false;
+	logMemory = false;
 	if (gameSetup != nullptr) {
 		const auto& options = CGameSetup::GetModOptions();
 		const auto option = options.find("loscoveraudit");
 		auditCover = (option != options.end() && option->second == "1");
+		const auto memory = options.find("loscovermemory");
+		logMemory = (memory != options.end() && memory->second == "1");
 	}
 
 	baseRadarErrorSize = defBaseRadarErrorSize;
@@ -1647,6 +1685,23 @@ void CLosHandler::Update()
 	if (auditCover && audit.queries != 0) {
 		LOG("[cover-audit] queries=%u lost=%u extra=%u air=%u", audit.queries, audit.lost, audit.extra, audit.air);
 		audit = {};
+	}
+	if (logMemory && gs->frameNum % GAME_SPEED == 0) {
+		ILosType::Memory all;
+		for (const ILosType* lt: losTypes) {
+			const ILosType::Memory one = lt->MemoryUsed();
+			all.sight += one.sight;
+			all.grids += one.grids;
+			all.shadows += one.shadows;
+			all.observers += one.observers;
+			all.parts += one.parts;
+		}
+		size_t fanBytes = 0;
+		for (const auto& [_, fan]: fans)
+			fanBytes += fan->Bytes();
+		LOG("[cover-memory] units=%u solids=%u sides=%u sight=%.2f grids=%.2f shadows=%.2f observers=%.2f parts=%.2f fans=%.2f MB",
+			unsigned(activeUnits.size()), unsigned(solidCover.Solids().size()), unsigned(los.losMaps.size()),
+			all.sight * 1e-6, all.grids * 1e-6, all.shadows * 1e-6, all.observers * 1e-6, all.parts * 1e-6, fanBytes * 1e-6);
 	}
 }
 

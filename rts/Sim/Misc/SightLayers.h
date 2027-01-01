@@ -65,6 +65,36 @@ struct HiddenSquares {
 	uint64_t stamp = 0; // of the counts it was made from
 };
 
+/// A count for each square of a map. Takes memory only for the blocks that hold any.
+class SquareCounts {
+public:
+	void Init(size_t squares) { blocks.clear(); blocks.resize((squares + SIZE - 1) / SIZE); }
+	int operator[](size_t square) const {
+		const auto& block = blocks[square / SIZE];
+		return block == nullptr ? 0 : block->counts[square % SIZE];
+	}
+	/// `amount` more for each of `length` squares; never to less than none.
+	void Add(size_t start, size_t length, int amount);
+	void Add(size_t square, int amount) {
+		auto& block = blocks[square / SIZE];
+		if (block == nullptr)
+			block = std::make_unique<Block>();
+		block->counts[square % SIZE] += amount;
+		if ((block->sum += amount) == 0)
+			block.reset();
+	}
+	size_t Bytes() const;
+	bool operator==(const SquareCounts& other) const;
+
+private:
+	static constexpr size_t SIZE = 256;
+	struct Block {
+		std::array<uint16_t, SIZE> counts = {};
+		int64_t sum = 0;
+	};
+	std::vector<std::unique_ptr<Block>> blocks;
+};
+
 /// How many observers have each layer of each square hidden. Takes memory only round shadows.
 class SightShadowMap {
 public:
@@ -89,6 +119,7 @@ public:
 	int Hiding(uint32_t cell, int layer) const;
 	/// Blocks of squares that hold a shadow.
 	size_t Used() const { return used; }
+	size_t Bytes() const { return (used + spare.size()) * sizeof(Tile) + (tiles.capacity() + spare.capacity()) * sizeof(tiles[0]); }
 	bool operator==(const SightShadowMap& other) const;
 
 private:

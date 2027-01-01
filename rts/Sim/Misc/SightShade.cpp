@@ -79,6 +79,37 @@ float SightLayers::Snap(float y) const
 // SightShadowMap
 //////////////////////////////////////////////////////////////////////
 
+void SquareCounts::Add(size_t start, size_t length, int amount)
+{
+	while (length > 0) {
+		auto& block = blocks[start / SIZE];
+		const size_t first = start % SIZE;
+		const size_t here = std::min(length, SIZE - first);
+		if (block == nullptr)
+			block = std::make_unique<Block>();
+		for (size_t i = first; i < first + here; ++i)
+			block->counts[i] += amount;
+		block->sum += int64_t(amount) * int64_t(here);
+		if (block->sum == 0)
+			block.reset();
+		start += here;
+		length -= here;
+	}
+}
+
+size_t SquareCounts::Bytes() const
+{
+	const auto held = std::count_if(blocks.begin(), blocks.end(), [](const auto& block) { return block != nullptr; });
+	return blocks.capacity() * sizeof(blocks[0]) + size_t(held) * sizeof(Block);
+}
+
+bool SquareCounts::operator==(const SquareCounts& other) const
+{
+	return std::equal(blocks.begin(), blocks.end(), other.blocks.begin(), other.blocks.end(), [](const auto& a, const auto& b) {
+		return (a == nullptr) == (b == nullptr) && (a == nullptr || a->counts == b->counts);
+	});
+}
+
 void SightShadowMap::Init(int sizeX, int sizeZ)
 {
 	tiles.clear();

@@ -154,6 +154,15 @@ public:
 	bool InstanceCovers(const SLosInstance& instance, const float3& pos) const;
 	/// For the audit: whether the counts are what they would be if all were counted afresh.
 	bool CountsHold() const;
+	/// Bytes: what the map itself takes with its observers, and what solid cover adds to it.
+	struct Memory {
+		size_t sight = 0; // the map and its observers, solid cover or not; as much as it can become
+		size_t grids = 0; // where anybody looks, and some two bytes for each square of the map
+		size_t shadows = 0; // where there is a shadow
+		size_t observers = 0; // the shadows of each
+		size_t parts = 0; // kept for the next observer; never more than PARTS_MOST twice
+	};
+	Memory MemoryUsed() const;
 	/// For drawing: the squares of an ally-team's map on which solid cover hides all that is as high as
 	/// ModInfo's losCoverHeight. None if that is unset. Only rows that changed since `known` was
 	/// last brought up to date are looked at.
@@ -275,13 +284,14 @@ private:
 	// For each square of the shades and layer, how many of the shades that cover it have it hidden.
 	// Seen is what fewer of them than cover the square have hidden. Empty without solid cover.
 	std::vector<SightShadowMap> shadowMaps;
-	std::vector<std::vector<uint16_t>> shadeCover; // how many cover each square, by ally-team
+	std::vector<SquareCounts> shadeCover; // how many cover each square, by ally-team
 	// The same for the rims alone, of which only the instances can tell who covers what.
 	std::vector<SightShadowMap> rimShadowMaps;
-	std::vector<std::vector<uint16_t>> shadeRim;
+	std::vector<SquareCounts> shadeRim;
 	// The two shadow maps in the one layer that is drawn, by cell. Empty if none is.
 	struct Shown {
-		std::vector<uint16_t> hiding, rimHiding;
+		SquareCounts hiding, rimHiding;
+		void Init(size_t cells) { hiding.Init(cells); rimHiding.Init(cells); }
 		bool operator==(const Shown& o) const = default;
 		void Count(const SLosShade& shade, const std::vector<uint8_t>& layers, int amount);
 	};
@@ -475,6 +485,7 @@ private:
 	};
 	mutable Audit audit;
 	bool auditCover = false;
+	bool logMemory = false; // once a second
 
 	static constexpr float defBaseRadarErrorSize = 96.0f;
 	static constexpr float defBaseRadarErrorMult =  2.0f;

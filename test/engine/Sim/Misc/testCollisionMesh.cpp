@@ -705,6 +705,36 @@ TEST_CASE("A beam thinner than the detail stays between two blocks that use its 
 	CHECK_FALSE(outline.Holds(float3(6216.0f, 5.0f, 5900.0f)));
 }
 
+TEST_CASE("Counts of squares take memory only where there are any")
+{
+	constexpr size_t SQUARES = size_t(2048) * 2048;
+	SquareCounts counts, none;
+	counts.Init(SQUARES);
+	none.Init(SQUARES);
+	const size_t empty = counts.Bytes();
+	CHECK(empty < SQUARES / 16);
+	CHECK(counts[SQUARES - 1] == 0);
+
+	// Over three blocks, from within the first to within the last.
+	counts.Add(200, 400, 2);
+	counts.Add(300, -1);
+	counts.Add(SQUARES - 1, 1);
+	CHECK(counts[199] == 0);
+	CHECK(counts[200] == 2);
+	CHECK(counts[300] == 1);
+	CHECK(counts[599] == 2);
+	CHECK(counts[600] == 0);
+	CHECK(counts[SQUARES - 1] == 1);
+	CHECK(counts.Bytes() > empty);
+	CHECK_FALSE(counts == none);
+
+	counts.Add(300, 1);
+	counts.Add(200, 400, -2);
+	counts.Add(SQUARES - 1, -1);
+	CHECK(counts.Bytes() == empty);
+	CHECK(counts == none);
+}
+
 TEST_CASE("An observer within a solid")
 {
 	const float3 low(3000.0f, -900.0f, 3000.0f);

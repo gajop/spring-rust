@@ -73,6 +73,7 @@ public:
 	class Fan {
 	public:
 		explicit Fan(int radius);
+		size_t Bytes() const { return directions.capacity() * sizeof(directions[0]) + all.capacity() * sizeof(all[0]) + starts.capacity() * sizeof(starts[0]); }
 		struct Step { int x, z; float distance; };
 
 		int Way(float x, float z) const { return std::min(int(Turn(x, z)), ways - 1); }
