@@ -3,6 +3,7 @@
 #include "SolidCover.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "Sim/Features/Feature.h"
 #include "Sim/Features/FeatureDef.h"
@@ -394,6 +395,22 @@ CSolidCover::Hit CSolidCover::FirstHit(const float3& from, const float3& to, uns
 		return false;
 	});
 	return (still && !nearest.inside) ? Hit() : nearest;
+}
+
+float3 CSolidCover::Face(const float3& from, const float3& to, unsigned bit) const
+{
+	Hit nearest;
+	Find(from, to, [&](CFeature* feature) {
+		Hit back;
+		// A plain volume says so of a line that starts in it.
+		if (Meets(feature, bit) && (Holds(feature, to) || (Crosses(feature, to, from, &back) && back.inside)))
+			KeepNearest(nearest, feature, from, to);
+		return false;
+	});
+	if (nearest.feature == nullptr || nearest.inside)
+		return to;
+	constexpr float SHORT = 1.0f;
+	return from + (to - from) * (std::max(0.0f, std::sqrt(nearest.distance) - SHORT) / from.distance(to));
 }
 
 bool CSolidCover::Beside(const float3& pos) const

@@ -53,6 +53,9 @@ public:
 	/// The first one a shot meets. One that stands still meets what it is in.
 	Hit FirstHit(const float3& from, const float3& to, unsigned bit) const;
 
+	/// Where a shot at `to` meets the one that `to` is in, just short of it; `to` itself if it is in none.
+	float3 Face(const float3& from, const float3& to, unsigned bit) const;
+
 	/// Whether one comes within `distance` of `pos`, seen from above.
 	bool Near(const float3& pos, float distance) const;
 

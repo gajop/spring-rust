@@ -110,7 +110,7 @@ bool CStarburstLauncher::MeetsCover(const float3& srcPos, const float3& tgtPos) 
 bool CStarburstLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (Covered(srcPos, tgtPos))
+	if (Covered(srcPos, tgtPos, trg))
 		return false;
 	return (!TraceRay::TestCone(srcPos, LaunchDir(), 100.0f, 0.0f, owner->allyteam, avoidFlags, owner));
 }

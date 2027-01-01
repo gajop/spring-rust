@@ -1256,6 +1256,13 @@ float3 CWeapon::StraightAhead(const float3& srcPos, const float3& tgtPos) const
 	return srcPos + owner->frontdir * srcPos.distance(tgtPos);
 }
 
+bool CWeapon::Covered(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const
+{
+	if (!ChecksCover())
+		return false;
+	return MeetsCover(srcPos, trg.type == Target_Pos ? solidCover.Face(srcPos, tgtPos, CoverBit()) : tgtPos);
+}
+
 bool CWeapon::MeetsCover(const float3& srcPos, const float3& tgtPos) const
 {
 	return solidCover.Blocks(srcPos, tgtPos, CoverBit());
@@ -1268,7 +1275,7 @@ bool CWeapon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	// Match the pre-fire muzzle check before considering the ground-hit AoE exception.
 	if ((avoidFlags & Collision::NOGROUND) == 0 && srcPos.y < CGround::GetHeightReal(srcPos))
 		return false;
-	if (Covered(srcPos, tgtPos))
+	if (Covered(srcPos, tgtPos, trg))
 		return false;
 
 	float3 tgtDir = tgtPos - srcPos;

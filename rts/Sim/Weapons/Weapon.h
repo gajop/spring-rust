@@ -138,8 +138,9 @@ public:
 	float MoveErrorExperience() const;
 	float AccuracyExperience() const { return (accuracyError * ExperienceErrorScale()); }
 	bool ChecksCover() const;
-	/// Whether solid cover stops a shot from here to there on the way it would fly.
-	bool Covered(const float3& srcPos, const float3& tgtPos) const { return ChecksCover() && MeetsCover(srcPos, tgtPos); }
+	/// Whether solid cover stops a shot from here to there on the way it would fly. What a shot at
+	/// the ground is aimed at the inside of is its target, not in its way.
+	bool Covered(const float3& srcPos, const float3& tgtPos, const SWeaponTarget& trg) const;
 	/// The bit solid cover needs to stop its shots.
 	virtual unsigned CoverBit() const;
 	/// Where a gun that is fixed to an aircraft shoots: ahead, not quite at the target.

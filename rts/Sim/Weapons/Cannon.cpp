@@ -78,7 +78,7 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	if (launchDir.SqLength() == 0.0f)
 		return false;
 	if (targetVec.SqLength2D() == 0.0f)
-		return !Covered(srcPos, tgtPos);
+		return !Covered(srcPos, tgtPos, trg);
 
 	const float xzTargetDist = targetVec.LengthNormalize();
 
@@ -105,7 +105,7 @@ bool CCannon::HaveFreeLineOfFire(const float3& srcPos, const float3& tgtPos, con
 	if (groundDist > 0.0f)
 		return false;
 
-	if (Covered(srcPos, tgtPos))
+	if (Covered(srcPos, tgtPos, trg))
 		return false;
 
 	// TODO: add a forcedUserTarget mode (enabled with meta key e.g.) and skip this test accordingly

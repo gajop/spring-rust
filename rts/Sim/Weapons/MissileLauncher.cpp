@@ -152,7 +152,7 @@ bool CMissileLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tg
 	const float xzTargetDist = targetVec.LengthNormalize();
 
 	if (xzTargetDist == 0.0f)
-		return !Covered(srcPos, tgtPos);
+		return !Covered(srcPos, tgtPos, trg);
 
 	// trajectoryHeight missiles follow a pursuit curve
 	// https://en.wikipedia.org/wiki/Pursuit_curve
@@ -269,7 +269,7 @@ bool CMissileLauncher::HaveFreeLineOfFire(const float3& srcPos, const float3& tg
 		}
 	}
 
-	if (Covered(srcPos, tgtPos))
+	if (Covered(srcPos, tgtPos, trg))
 		return false;
 
 	// check for object collision
