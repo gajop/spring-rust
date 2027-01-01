@@ -127,9 +127,55 @@ CONFIG(bool, ModelDepthPrepass)
 	.defaultValue(false)
 	.description("Draw the opaque models' depth before shading them, through programs with a recoilDepthPrepass uniform (or a minimal Z-only shader when the program has an active recoilDepthPrepassSolid uniform, useCamera=true, and no material preList/postList): a model close up then shades each pixel once. Read every frame.");
 
+CONFIG(bool, ModelDepthPrepassSplit)
+	.defaultValue(true)
+	.description("When ModelDepthPrepass is on and a custom material shader sets an active int uniform recoilDepthPrepassProgram to a valid depth-only program, run that program with exact depth (no polygon offset) in the prepass and shade the color pass with GL_EQUAL and depth writes off so hardware Early-Z can reject occluded and masked samples.");
+
+extern "C" bool GetNativeGfxShaderProgram(uint32_t id, uint32_t* glID);
+
 namespace {
 GLuint solidDepthPrepassProg = 0;
 bool solidDepthPrepassTried = false;
+std::vector<const LuaMatBin*> exactDepthPrepassBins;
+
+GLuint ResolveDepthPrepassProgram(GLint handle)
+{
+	if (handle <= 0)
+		return 0;
+	uint32_t glID = 0;
+	if (GetNativeGfxShaderProgram(static_cast<uint32_t>(handle), &glID) && glID > 0 && glIsProgram(glID))
+		return static_cast<GLuint>(glID);
+	const GLuint raw = static_cast<GLuint>(handle);
+	return glIsProgram(raw) ? raw : 0;
+}
+
+void ApplyObjectUniformsToProgram(const LuaMaterial* mat, int objId, int objType, GLuint prog)
+{
+	const auto& objUniforms = mat->uniforms[false].objectUniforms[objType];
+	const auto it = objUniforms.find(objId);
+	if (it == objUniforms.end())
+		return;
+	for (const LuaMatUniform& u : it->second) {
+		if (u.loc == -3)
+			return;
+		const GLint loc = glGetUniformLocation(prog, u.name);
+		if (loc < 0)
+			continue;
+		switch (u.type) {
+			case GL_INT:        { glUniform1iv(loc, u.size, u.data.i); } break;
+			case GL_INT_VEC2:   { glUniform2iv(loc, u.size, u.data.i); } break;
+			case GL_INT_VEC3:   { glUniform3iv(loc, u.size, u.data.i); } break;
+			case GL_INT_VEC4:   { glUniform4iv(loc, u.size, u.data.i); } break;
+			case GL_FLOAT:      { glUniform1fv(loc, u.size, u.data.f); } break;
+			case GL_FLOAT_VEC2: { glUniform2fv(loc, u.size, u.data.f); } break;
+			case GL_FLOAT_VEC3: { glUniform3fv(loc, u.size, u.data.f); } break;
+			case GL_FLOAT_VEC4: { glUniform4fv(loc, u.size, u.data.f); } break;
+			case GL_FLOAT_MAT3: { glUniformMatrix3fv(loc, u.size, false, u.data.f); } break;
+			case GL_FLOAT_MAT4: { glUniformMatrix4fv(loc, u.size, false, u.data.f); } break;
+			default:            break;
+		}
+	}
+}
 
 GLuint GetSolidDepthPrepassProgram()
 {
@@ -457,6 +503,7 @@ void LuaObjectDrawer::DrawMaterialBins(LuaObjType objType, LuaMatType matType, b
 	PushMaterialState(inAlphaBin);
 
 	const LuaMaterial* prevMat = &LuaMaterial::defMat;
+	exactDepthPrepassBins.clear();
 
 	if (matType == LUAMAT_OPAQUE && !deferredPass && configHandler->GetBool("ModelDepthPrepass") &&
 		std::ranges::any_of(bins, occupied)) {
@@ -469,9 +516,22 @@ void LuaObjectDrawer::DrawMaterialBins(LuaObjType objType, LuaMatType matType, b
 		if (!occupied(bin) && !bin->HasDrawCall())
 			continue;
 		assert(matType == bin->type);
+		const bool exactDepth = !exactDepthPrepassBins.empty() &&
+			std::find(exactDepthPrepassBins.begin(), exactDepthPrepassBins.end(), bin) != exactDepthPrepassBins.end();
+		GLint savedDepthFunc = GL_LEQUAL;
+		if (exactDepth) {
+			glGetIntegerv(GL_DEPTH_FUNC, &savedDepthFunc);
+			glDepthFunc(GL_EQUAL);
+			glDepthMask(GL_FALSE);
+		}
 		DrawMaterialBin(bin, prevMat, objType, matType, deferredPass, inAlphaBin);
+		if (exactDepth) {
+			glDepthMask(GL_TRUE);
+			glDepthFunc(savedDepthFunc);
+		}
 		prevMat = bin;
 	}
+	exactDepthPrepassBins.clear();
 
 	LuaMaterial::defMat.Execute(*prevMat, deferredPass);
 	luaMatHandler.ClearBins(objType, matType);
@@ -540,6 +600,46 @@ const LuaMaterial* LuaObjectDrawer::DrawDepthPrepass(const std::vector<LuaMatBin
 					}
 				}
 				continue;
+			}
+		}
+
+		// Optional split depth-prepass program: runs with exact depth (no polygon offset)
+		// so the subsequent color pass can bind an Early-Z shader without discard/gl_SampleMask
+		// and test against GL_EQUAL.
+		if (configHandler->GetBool("ModelDepthPrepassSplit")) {
+			const GLint depthProgLoc = glGetUniformLocation(shader.openglID, "recoilDepthPrepassProgram");
+			if (depthProgLoc >= 0) {
+				GLint depthHandle = 0;
+				glGetUniformiv(shader.openglID, depthProgLoc, &depthHandle);
+				const GLuint depthId = ResolveDepthPrepassProgram(depthHandle);
+				if (depthId != 0) {
+					if (usingSolid) {
+						glUseProgram(0);
+						glDisable(GL_CULL_FACE);
+						usingSolid = false;
+					}
+					glDisable(GL_POLYGON_OFFSET_FILL);
+					bin->Execute(*prevMat, false);
+					prevMat = bin;
+					glUseProgram(depthId);
+					for (const CSolidObject* obj: bin->GetObjects(objType)) {
+						const LuaObjectLODMaterial* lodMat = GetMaterialData(obj, objType)->GetLuaLODMaterial(matType);
+						ApplyObjectUniformsToProgram(bin, obj->id, objType, depthId);
+						const unsigned int preList  = lodMat->preDisplayList;
+						const unsigned int postList = lodMat->postDisplayList;
+						if (objType == LUAOBJ_UNIT) {
+							const auto udFunc = unitDrawFuncs[true];
+							CALL_FUNC_VA(unitDrawer, udFunc, static_cast<const CUnit*>(obj), preList, postList, true, false);
+						} else if (objType == LUAOBJ_FEATURE) {
+							const auto fdFunc = featureDrawFuncs[true];
+							CALL_FUNC_VA(featureDrawer, fdFunc, static_cast<const CFeature*>(obj), preList, postList, true, false);
+						}
+					}
+					glUseProgram(shader.openglID);
+					glEnable(GL_POLYGON_OFFSET_FILL);
+					exactDepthPrepassBins.push_back(bin);
+					continue;
+				}
 			}
 		}
 
