@@ -188,19 +188,6 @@ struct Film {
 		std::lock_guard lock(soundMutex);
 		if (context != alcGetCurrentContext()) return;
 		alSourcef(source, AL_GAIN, Channels::UserInterface->GetVolume());
-		if (!transition && playing) {
-			ALint state = 0;
-			alGetSourcei(source, AL_SOURCE_STATE, &state);
-			if (state == AL_PLAYING) {
-				ALfloat at = 0;
-				alGetSourcef(source, AL_SEC_OFFSET, &at);
-				heard = true;
-				const double seconds = Time();
-				maxDrift = std::max(maxDrift, std::abs(seconds - at));
-				if (std::abs(seconds - at) > 0.05 && seconds < frames.size()/fps)
-					alSourcef(source, AL_SEC_OFFSET, seconds);
-			}
-		}
 		if (transition) {
 			if (playing) alSourcePlay(source);
 			else alSourcePause(source);
@@ -208,19 +195,46 @@ struct Film {
 #endif
 	}
 
+	// Audio devices and the renderer run at slightly different rates. Between mixer blocks
+	// OpenAL may report the same position twice. Keep wall time for silent films and tails.
+	double Position() {
+#if !defined(HEADLESS) && !defined(NO_SOUND)
+		if (source && started && playing) {
+			std::lock_guard lock(soundMutex);
+			if (context == alcGetCurrentContext()) {
+				ALint state = 0;
+				alGetSourcei(source, AL_SOURCE_STATE, &state);
+				if (state == AL_PLAYING) {
+					ALfloat at = 0;
+					alGetSourcef(source, AL_SEC_OFFSET, &at);
+					heard = true;
+					elapsed = at;
+					start = Clock::now();
+					return elapsed;
+				}
+			}
+		}
+#endif
+		return Time();
+	}
+
 	bool Present(const char* name, const Error*& error) {
-		const size_t due = Time() * fps;
-		if (due >= frames.size()) return false;
+		const double position = Position();
+		const size_t due = position * fps;
+		if (due >= frames.size() && next == frames.size()) return false;
 		Image pixels(nullptr, stbi_image_free);
 		{
 			std::lock_guard lock(mutex);
 			if (failed) return false;
-			while (next <= due) {
+			// A late draw can catch up on the next refresh. Discard only a sustained backlog
+			// (for example when returning from a minimised window).
+			while (next <= due && next < frames.size()) {
 				auto& queue = ready[next % ready.size()];
 				if (queue.empty()) break;
 				pixels = std::move(queue.front());
 				queue.pop_front();
 				++next;
+				if (due < next + 4) break;
 			}
 		}
 		if (pixels) {
@@ -240,13 +254,15 @@ struct Film {
 			started = true;
 			start = Clock::now();
 		}
+		if (heard && next)
+			maxDrift = std::max(maxDrift, std::abs(position - (next - 1) / fps));
 		Sound(begin);
 		return true;
 	}
 
 	~Film() {
 		if (started)
-			LOG("[Video] presented=%zu total=%zu skipped=%zu audio=%d max-clock-difference=%.3fs", presented, frames.size(), next - presented, int(heard), maxDrift);
+			LOG("[Video] presented=%zu total=%zu skipped=%zu audio=%d max-frame-age=%.3fs", presented, frames.size(), next - presented, int(heard), maxDrift);
 		{
 			std::lock_guard lock(mutex);
 			cancelled = true;
@@ -292,8 +308,8 @@ void Control(const VideoControlQuery* query, VideoControlResult* result) {
 	const auto it = films.find(RmlGui::GetCurrentContextOwner());
 	if (it == films.end() || query->slot != 0) return;
 	auto& film = *it->second;
-	const double seconds = film.Time();
-	if (query->action == 3 || seconds * film.fps >= film.frames.size()) {
+	const double seconds = film.Position();
+	if (query->action == 3 || (seconds * film.fps >= film.frames.size() && film.next == film.frames.size())) {
 		films.erase(it);
 		return;
 	}
