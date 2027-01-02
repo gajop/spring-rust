@@ -126,7 +126,7 @@ struct FadeToSoundStreamQuery {
 };
 struct FadeToSoundStreamResult { const Error* error; bool success; };
 
-// One film per client module. AVI with MJPEG video and optional 48 kHz stereo signed 16-bit PCM.
+// One film per client module. WebM with 4:2:0 AV1 video and optional mono or stereo Opus.
 // Open paused from the game or menu archive. Zero means failure, else width << 16 | height.
 struct OpenVideoQuery { const char* path; };
 struct OpenVideoResult { const Error* error; int32_t dimensions; };

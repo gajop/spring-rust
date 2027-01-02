@@ -52,6 +52,7 @@ include_directories(${ENGINE_SRC_ROOT_DIR}/lib/cereal/include)
 
 create_headless_target_from(Game)
 target_link_libraries(GameHeadless PRIVATE
+	webm_player
 	Tracy::TracyClient
 	headlessStubs
 	RmlUi::Core

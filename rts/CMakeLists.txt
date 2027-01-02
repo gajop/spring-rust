@@ -160,4 +160,5 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/lib/fastgltf/include)
 file(GLOB_RECURSE engineHeaders "*.h" "*.hpp" "*.inl")
 
 
+add_subdirectory(lib/webm)
 add_subdirectory(builds)

@@ -12,6 +12,7 @@ target_sources(Game PRIVATE ${sources_engine_Game})
 add_dependencies(Game generateVersionFiles)
 target_include_directories(Game PRIVATE "${CMAKE_BINARY_DIR}/src-generated/engine")
 target_link_libraries(Game PRIVATE
+	webm_player
 	 Tracy::TracyClient
 	 SDL2::SDL2
 	 RmlUi::RmlUi

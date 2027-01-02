@@ -2,8 +2,8 @@
 
 //! One local video at a time. Open an archive path, play, draw each frame, and stop on
 //! completion, skip or shutdown. The player takes no input and never pauses simulation.
-//! Encode a single RIFF AVI with MJPEG first, optionally followed by stereo PCM:
-//! `ffmpeg -i input.mov -map 0:v:0 -map 0:a:0? -c:v mjpeg -q:v 5 -pix_fmt yuvj420p -c:a pcm_s16le -ar 48000 -ac 2 film.avi`.
+//! Use a WebM file with SDR 4:2:0 AV1 video and optional mono or stereo Opus.
+//! `ffmpeg -i input.mov -map 0:v:0 -map 0:a:0? -c:v libsvtav1 -crf 28 -pix_fmt yuv420p10le -c:a libopus -ac 2 film.webm`.
 
 use crate::{Result, Spring, capabilities::Render, gfx::GfxTextureParams};
 

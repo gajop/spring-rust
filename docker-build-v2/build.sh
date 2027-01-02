@@ -272,6 +272,9 @@ if [[ "$(id -u)" != "$(stat -c %u /build/src)" ]]; then
 fi
 
 cd /build/src/docker-build-v2/scripts
+if [[ "$ENGINE_PLATFORM" == amd64-* && ! -x /build/out/nasm/usr/bin/nasm ]] && ! command -v nasm >/dev/null; then
+  cmake -DOUT=/build/out -P nasm.cmake
+fi
 LINKER_FLAGS=()
 if [[ -n "$LINKER" ]]; then
   [[ "$LINKER" == mold ]] && export PATH="/opt/mold/bin:$PATH"
