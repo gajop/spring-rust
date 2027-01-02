@@ -1803,7 +1803,7 @@
       ]
     }
   ],
-  "callout_count": 1258,
+  "callout_count": 1261,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -4476,6 +4476,12 @@
       "signature": "i32->i64"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "OpenVideo",
+      "module": "sound",
+      "signature": "i32->i64"
+    },
+    {
       "class": "fixed",
       "function": "PauseSoundStream",
       "module": "sound",
@@ -4532,6 +4538,18 @@
     {
       "class": "fixed",
       "function": "StopSoundStream",
+      "module": "sound",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "VideoControl",
+      "module": "sound",
+      "signature": "i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "VideoFrame",
       "module": "sound",
       "signature": "i32->i64"
     },
@@ -9356,5 +9374,5 @@
   ],
   "canonical_callin_count": 102,
   "environment": "gaia-unsynced",
-  "surface_count": 1410
+  "surface_count": 1413
 }

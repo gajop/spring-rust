@@ -1336,8 +1336,9 @@ pub mod sound {
         Int3, Int32Array, Int32Result, LoadSoundDefQuery, LoadSoundDefResult,
         MapRenderingParams, NativeCommand, NativeExplosionParams, NativeProjectileParams,
         NextFloatQuery, NextFloatResult, NextIntQuery, NextIntResult, NextIntUpToQuery,
-        NextIntUpToResult, NumberOrBool, PauseSoundStreamQuery, PauseSoundStreamResult,
-        PlaySoundFileQuery, PlaySoundFileResult, PlaySoundLoopQuery, PlaySoundLoopResult,
+        NextIntUpToResult, NumberOrBool, OpenVideoQuery, OpenVideoResult,
+        PauseSoundStreamQuery, PauseSoundStreamResult, PlaySoundFileQuery,
+        PlaySoundFileResult, PlaySoundLoopQuery, PlaySoundLoopResult,
         PlaySoundStreamQuery, PlaySoundStreamResult, PreloadSoundItemQuery,
         PreloadSoundItemResult, ProjectileTargetRef, ResourcePack, RgbColor,
         SetSeedQuery, SetSeedResult, SetSoundEffectParamsQuery,
@@ -1345,7 +1346,9 @@ pub mod sound {
         SetSoundStreamVolumeQuery, SetSoundStreamVolumeResult, SoundEffectParams,
         StopSoundLoopQuery, StopSoundLoopResult, StopSoundStreamQuery,
         StopSoundStreamResult, StringArray, StringResult, SunLightingParams, UInt32Array,
-        UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams,
+        UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef,
+        VideoControlQuery, VideoControlResult, VideoFrameQuery, VideoFrameResult,
+        WaterParams,
     };
 }
 pub mod messages {

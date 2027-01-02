@@ -940,6 +940,11 @@ pub mod borrowed {
             }
             #[link(wasm_import_module = "spring:sound")]
             unsafe extern "C" {
+                #[link_name = "open-video"]
+                pub safe fn open_video(arg0: i32) -> i64;
+            }
+            #[link(wasm_import_module = "spring:sound")]
+            unsafe extern "C" {
                 #[link_name = "play-sound-file"]
                 pub safe fn play_sound_file(arg0: f32, arg1: i32, arg2: i32) -> i64;
             }
@@ -957,6 +962,11 @@ pub mod borrowed {
             unsafe extern "C" {
                 #[link_name = "preload-sound-item"]
                 pub safe fn preload_sound_item(arg0: i32) -> i64;
+            }
+            #[link(wasm_import_module = "spring:sound")]
+            unsafe extern "C" {
+                #[link_name = "video-frame"]
+                pub safe fn video_frame(arg0: i32) -> i64;
             }
         }
 
@@ -1000,6 +1010,28 @@ pub mod borrowed {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let _ = (sound_name);
+                Err(unreachable!())
+            }
+        }
+
+        #[inline]
+        pub fn open_video(path: &core::ffi::CStr) -> Result<i32> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut descriptor = [0u8; 8];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(path.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let packed = raw::open_video(descriptor_ptr) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 { return Err(ApiError::new(status)); }
+            Ok((packed as u32) as i32)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (path);
                 Err(unreachable!())
             }
         }
@@ -1096,6 +1128,28 @@ pub mod borrowed {
             #[cfg(not(target_arch = "wasm32"))]
             {
                 let _ = (sound_name);
+                Err(unreachable!())
+            }
+        }
+
+        #[inline]
+        pub fn video_frame(texture: &core::ffi::CStr) -> Result<bool> {
+            #[cfg(target_arch = "wasm32")]
+            {
+            let mut descriptor = [0u8; 8];
+            let mut cursor = 0usize;
+            let (core_ptr, core_len) = crate::wasm_slice_parts(texture.to_bytes())?;
+            if !super::__core_borrowed_wire::put_pair(&mut descriptor, &mut cursor, core_ptr as u32, core_len as u32) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            if !super::__core_borrowed_wire::finish(&mut descriptor, &mut cursor, 4usize) { return Err(ApiError::new(ErrorCode::Internal as i32)); }
+            let descriptor_ptr = crate::wasm_output_ptr(&mut descriptor)?;
+            let packed = raw::video_frame(descriptor_ptr) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 { return Err(ApiError::new(status)); }
+            Ok((packed as u32) != 0)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            {
+                let _ = (texture);
                 Err(unreachable!())
             }
         }
@@ -6803,5 +6857,5 @@ pub mod borrowed {
     }
 
 #[doc(hidden)]
-    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 234;
+    pub const __GENERATED_BORROWED_CALLOUT_COUNT: usize = 236;
 }

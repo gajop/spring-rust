@@ -126,6 +126,20 @@ struct FadeToSoundStreamQuery {
 };
 struct FadeToSoundStreamResult { const Error* error; bool success; };
 
+// One film per client module. AVI with MJPEG video and optional 48 kHz stereo signed 16-bit PCM.
+// Open paused from the game or menu archive. Zero means failure, else width << 16 | height.
+struct OpenVideoQuery { const char* path; };
+struct OpenVideoResult { const Error* error; int32_t dimensions; };
+
+// 0 reads time, 1 plays, 2 pauses, 3 stops and closes. Seconds, or -1 when closed. Slot 0 is the only player.
+struct VideoControlQuery { int32_t action; int32_t slot; };
+struct VideoControlResult { const Error* error; float seconds; };
+
+// Call while drawing with a matching RGBA8 texture. False at end or on decode failure.
+// Draw with BindTexture and TexRect (top row at v=0). The caller owns the texture.
+struct VideoFrameQuery { const char* texture; };
+struct VideoFrameResult { const Error* error; bool active; };
+
 // API structure
 struct SoundApi {
 	void (*PlaySoundFile)(const PlaySoundFileQuery* query, PlaySoundFileResult* result);
@@ -144,6 +158,9 @@ struct SoundApi {
 	void (*SetSoundLoop)(const SetSoundLoopQuery* query, SetSoundLoopResult* result);
 	void (*StopSoundLoop)(const StopSoundLoopQuery* query, StopSoundLoopResult* result);
 	void (*FadeToSoundStream)(const FadeToSoundStreamQuery* query, FadeToSoundStreamResult* result);
+	void (*OpenVideo)(const OpenVideoQuery* query, OpenVideoResult* result);
+	void (*VideoControl)(const VideoControlQuery* query, VideoControlResult* result);
+	void (*VideoFrame)(const VideoFrameQuery* query, VideoFrameResult* result);
 };
 
 extern const SoundApi SOUND_API;

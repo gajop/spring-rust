@@ -1,4 +1,5 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
+#include "NativeInterface/Video.h"
 
 #include "RmlUi.h"
 
@@ -3841,6 +3842,7 @@ void IsolateReplacementContexts(void* owner)
 
 void ClearOwnerContexts(void* owner, ContextRemover removeContext)
 {
+	NativeVideo::Release(owner);
 	replacementContextPrefixes.erase(owner);
 	for (auto it = nativeContexts.begin(); it != nativeContexts.end(); ) {
 		Rml::Context* context = it->first;

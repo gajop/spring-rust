@@ -136,7 +136,7 @@ bool CanImportOnRenderThread(std::string_view module, std::string_view name)
 			name == "stop-sound-stream" || name == "pause-sound-stream" || name == "set-sound-stream-volume" ||
 			name == "get-sound-stream-time" || name == "get-sound-stream-play-time" || name == "get-sound-effect-params" || name == "set-sound-effect-params" ||
 			name == "play-sound-loop" || name == "set-sound-loop" || name == "stop-sound-loop" ||
-			name == "fade-to-sound-stream";
+			name == "fade-to-sound-stream" || name == "open-video" || name == "video-control" || name == "video-frame";
 	if (module == "spring:unsynced-ctrl")
 		return name == "set-auto-show-metal" || name == "load-cmd-colors-config" || name == "set-unit-def-icon" ||
 			name == "set-feature-fade" || name == "set-feature-min-pixels" || name == "set-projectile-lua-draw" || name == "set-unit-no-draw" ||

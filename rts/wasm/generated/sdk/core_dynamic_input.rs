@@ -1617,6 +1617,11 @@ pub safe fn load_sound_def(p0: i32) -> i64;
 }
             #[link(wasm_import_module = "spring:sound")]
 unsafe extern "C" {
+#[link_name = "open-video"]
+pub safe fn open_video(p0: i32) -> i64;
+}
+            #[link(wasm_import_module = "spring:sound")]
+unsafe extern "C" {
 #[link_name = "play-sound-file"]
 pub safe fn play_sound_file(p0: f32, p1: i32, p2: i32) -> i64;
 }
@@ -1639,6 +1644,11 @@ pub safe fn preload_sound_item(p0: i32) -> i64;
 unsafe extern "C" {
 #[link_name = "set-sound-effect-params"]
 pub safe fn set_sound_effect_params(p0: i32) -> i64;
+}
+            #[link(wasm_import_module = "spring:sound")]
+unsafe extern "C" {
+#[link_name = "video-frame"]
+pub safe fn video_frame(p0: i32) -> i64;
 }
         }
 
@@ -1684,6 +1694,31 @@ Ok(value) => value,
 Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
 };
 crate::unpack_bool(raw::load_sound_def(descriptor_ptr))
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (blob0);
+Err(unreachable!())
+}
+}
+
+        #[inline]
+pub fn open_video(blob0: &[u8]) -> crate::Result<i32> {
+#[cfg(target_arch = "wasm32")]
+{
+let mut descriptor = [0u32; 2];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+let descriptor_ptr = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+crate::unpack_i32(raw::open_video(descriptor_ptr))
 }
 #[cfg(not(target_arch = "wasm32"))]
 {
@@ -1837,6 +1872,31 @@ Ok(value) => value,
 Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
 };
 crate::unpack_bool(raw::set_sound_effect_params(descriptor_ptr))
+}
+#[cfg(not(target_arch = "wasm32"))]
+{
+let _ = (blob0);
+Err(unreachable!())
+}
+}
+
+        #[inline]
+pub fn video_frame(blob0: &[u8]) -> crate::Result<bool> {
+#[cfg(target_arch = "wasm32")]
+{
+let mut descriptor = [0u32; 2];
+            let (blob0_ptr, blob0_len) =
+match crate::wasm_slice_parts(blob0) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+descriptor[0] = blob0_ptr as u32;
+descriptor[1] = blob0_len as u32;
+let descriptor_ptr = match crate::wasm_output_ptr(&mut descriptor) {
+Ok(value) => value,
+Err(_) => return Err(crate::ApiError::new(crate::ErrorCode::OutOfBounds as i32)),
+};
+crate::unpack_bool(raw::video_frame(descriptor_ptr))
 }
 #[cfg(not(target_arch = "wasm32"))]
 {
@@ -10280,5 +10340,5 @@ Err(unreachable!())
     }
 
 #[doc(hidden)]
-pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 301;
+pub const __GENERATED_DYNAMIC_INPUT_CALLOUT_COUNT: usize = 303;
 }

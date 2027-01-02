@@ -9592,6 +9592,11 @@ pub mod sound {
             #[link_name = "stop-sound-stream"]
             pub safe fn core_stop_sound_stream(p0: i32) -> i64;
         }
+        #[link(wasm_import_module = "spring:sound")]
+        unsafe extern "C" {
+            #[link_name = "video-control"]
+            pub safe fn core_video_control(p0: i32, p1: i32) -> i64;
+        }
     }
 
     #[inline]
@@ -9772,6 +9777,24 @@ pub mod sound {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let _ = (unused,);
+            Err(unreachable!())
+        }
+    }
+
+    #[inline]
+    pub fn video_control(action: i32, slot: i32) -> Result<f32> {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let packed = raw::core_video_control(action, slot) as u64;
+            let status = (packed >> 32) as i32;
+            if status != 0 {
+                return Err(ApiError::new(status));
+            }
+            Ok(f32::from_bits(packed as u32))
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (action, slot);
             Err(unreachable!())
         }
     }

@@ -2,7 +2,7 @@
 
 - source: `rts/wasm/generated/model.json`
 - coverage: `rts/wasm/generated/core-executable-coverage.json`
-- callouts: 1499
+- callouts: 1502
 
 ## Modules
 
@@ -35,7 +35,7 @@
 | `debug_input` | 7 |
 | `display` | 29 |
 | `selection` | 16 |
-| `sound` | 16 |
+| `sound` | 19 |
 | `messages` | 21 |
 | `config` | 9 |
 | `tracing` | 7 |
@@ -689,6 +689,7 @@
 | `GetSoundStreamPlayTime` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `GetSoundStreamTime` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `LoadSoundDef` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
+| `OpenVideo` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 | `PauseSoundStream` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `PlaySoundFile` | f32,i32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
 | `PlaySoundLoop` | f32,i32,f32,f32,i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed-mixed-fixed |
@@ -699,6 +700,8 @@
 | `SetSoundStreamVolume` | f32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `StopSoundLoop` | i32,f32->i64 |  | x |  | x | x | unsynced-only | fixed |
 | `StopSoundStream` | i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `VideoControl` | i32,i32->i64 |  | x |  | x | x | unsynced-only | fixed |
+| `VideoFrame` | i32->i64 |  | x |  | x | x | unsynced-only | variable-input-borrowed |
 
 ## `messages`
 

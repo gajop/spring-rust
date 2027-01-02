@@ -1,6 +1,7 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
 #include "Sound.h"
+#include "NativeInterface/Video.h"
 
 #include <algorithm>
 #include <vector>
@@ -291,4 +292,7 @@ const SoundApi SOUND_API = {
 	.SetSoundLoop = NativeSetSoundLoop,
 	.StopSoundLoop = NativeStopSoundLoop,
 	.FadeToSoundStream = NativeFadeToSoundStream,
+	.OpenVideo = NativeVideo::Open,
+	.VideoControl = NativeVideo::Control,
+	.VideoFrame = NativeVideo::Frame,
 };

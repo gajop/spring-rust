@@ -1697,7 +1697,7 @@
       ]
     }
   ],
-  "callout_count": 1261,
+  "callout_count": 1264,
   "callouts": [
     {
       "class": "handwritten-reviewed",
@@ -4370,6 +4370,12 @@
       "signature": "i32->i64"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "OpenVideo",
+      "module": "sound",
+      "signature": "i32->i64"
+    },
+    {
       "class": "fixed",
       "function": "PauseSoundStream",
       "module": "sound",
@@ -4426,6 +4432,18 @@
     {
       "class": "fixed",
       "function": "StopSoundStream",
+      "module": "sound",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "VideoControl",
+      "module": "sound",
+      "signature": "i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "VideoFrame",
       "module": "sound",
       "signature": "i32->i64"
     },
@@ -9268,5 +9286,5 @@
   ],
   "canonical_callin_count": 93,
   "environment": "ui",
-  "surface_count": 1404
+  "surface_count": 1407
 }

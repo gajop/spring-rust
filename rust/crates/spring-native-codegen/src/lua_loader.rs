@@ -271,7 +271,12 @@ impl LuaLoaderMatrix {
 
         // A stream may outlast the menu, the loading or the match that started it, so all of them can
         // start one. Lua's PlaySoundStream, which menu and intro have, cannot do that.
-        if module == "sound" && function == "FadeToSoundStream" {
+        if module == "sound"
+            && matches!(
+                function,
+                "FadeToSoundStream" | "OpenVideo" | "VideoControl" | "VideoFrame"
+            )
+        {
             result.extend([Environment::Menu, Environment::Intro]);
         }
 

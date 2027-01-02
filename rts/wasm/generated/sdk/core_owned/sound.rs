@@ -66,6 +66,16 @@
             pub success: bool,
         }
 
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct OpenVideoQuery {
+            pub path: String,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct OpenVideoResult {
+            pub dimensions: i32,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Default)]
         pub struct PauseSoundStreamQuery {
             pub unused: u8,
@@ -182,6 +192,27 @@
             pub success: bool,
         }
 
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct VideoControlQuery {
+            pub action: i32,
+            pub slot: i32,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct VideoControlResult {
+            pub seconds: f32,
+        }
+
+        #[derive(Debug, Clone, PartialEq, Default)]
+        pub struct VideoFrameQuery {
+            pub texture: String,
+        }
+
+        #[derive(Debug, Clone, Copy, PartialEq, Default)]
+        pub struct VideoFrameResult {
+            pub active: bool,
+        }
+
         pub use super::types::{AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef, Error, Float2, Float2Result, Float3, Float3Array, Float3Result, Float4, Float4Result, FloatArray, FloatResult, GiveOrderArrayToUnitArrayQuery, GiveOrderArrayToUnitArrayResult, GiveOrderArrayToUnitQuery, GiveOrderArrayToUnitResult, GiveOrderToUnitArrayQuery, GiveOrderToUnitArrayResult, GiveOrderToUnitQuery, GiveOrderToUnitResult, Int2, Int3, Int32Array, Int32Result, MapRenderingParams, NativeCommand, NativeExplosionParams, NativeProjectileParams, NextFloatQuery, NextFloatResult, NextIntQuery, NextIntResult, NextIntUpToQuery, NextIntUpToResult, NumberOrBool, ProjectileTargetRef, ResourcePack, RgbColor, SetSeedQuery, SetSeedResult, SoundEffectParams, StringArray, StringResult, SunLightingParams, UInt32Array, UInt32Result, UnitCostOverrides, UnitHealthValue, UnitTargetRef, WaterParams};
 
         #[inline]
@@ -246,6 +277,16 @@
                 None => super::CStrBuf::Heap(super::str_to_cstr_heap(sound_name)?),
             };
             crate::generated::borrowed::sound::load_sound_def(__core_string_0_buf.as_cstr())
+        }
+
+        #[inline]
+        pub fn open_video(path: &str) -> Result<i32> {
+            let mut __core_string_0_scratch = [0u8; 256];
+            let __core_string_0_buf = match super::write_cstr(path, &mut __core_string_0_scratch) {
+                Some(s) => super::CStrBuf::Stack(s),
+                None => super::CStrBuf::Heap(super::str_to_cstr_heap(path)?),
+            };
+            crate::generated::borrowed::sound::open_video(__core_string_0_buf.as_cstr())
         }
 
         #[inline]
@@ -318,6 +359,22 @@
         pub fn stop_sound_stream(unused: u8) -> Result<bool> {
             let value = crate::generated::sound::stop_sound_stream(unused)?;
             Ok(value)
+        }
+
+        #[inline]
+        pub fn video_control(action: i32, slot: i32) -> Result<f32> {
+            let value = crate::generated::sound::video_control(action, slot)?;
+            Ok(value)
+        }
+
+        #[inline]
+        pub fn video_frame(texture: &str) -> Result<bool> {
+            let mut __core_string_0_scratch = [0u8; 256];
+            let __core_string_0_buf = match super::write_cstr(texture, &mut __core_string_0_scratch) {
+                Some(s) => super::CStrBuf::Stack(s),
+                None => super::CStrBuf::Heap(super::str_to_cstr_heap(texture)?),
+            };
+            crate::generated::borrowed::sound::video_frame(__core_string_0_buf.as_cstr())
         }
 
     }

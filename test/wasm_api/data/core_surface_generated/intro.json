@@ -272,7 +272,7 @@
       "results": []
     }
   ],
-  "callout_count": 443,
+  "callout_count": 446,
   "callouts": [
     {
       "class": "fixed",
@@ -767,6 +767,12 @@
       "signature": "i32->i64"
     },
     {
+      "class": "variable-input-borrowed",
+      "function": "OpenVideo",
+      "module": "sound",
+      "signature": "i32->i64"
+    },
+    {
       "class": "fixed",
       "function": "PauseSoundStream",
       "module": "sound",
@@ -799,6 +805,18 @@
     {
       "class": "fixed",
       "function": "StopSoundStream",
+      "module": "sound",
+      "signature": "i32->i64"
+    },
+    {
+      "class": "fixed",
+      "function": "VideoControl",
+      "module": "sound",
+      "signature": "i32,i32->i64"
+    },
+    {
+      "class": "variable-input-borrowed",
+      "function": "VideoFrame",
       "module": "sound",
       "signature": "i32->i64"
     },
@@ -2935,5 +2953,5 @@
   ],
   "canonical_callin_count": 6,
   "environment": "intro",
-  "surface_count": 468
+  "surface_count": 471
 }

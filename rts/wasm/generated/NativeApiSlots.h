@@ -574,6 +574,7 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&SoundApi::GetSoundStreamPlayTime>("spring:sound", "get-sound-stream-play-time", table0);
 		visitor.template Function<&SoundApi::GetSoundStreamTime>("spring:sound", "get-sound-stream-time", table0);
 		visitor.template Function<&SoundApi::LoadSoundDef>("spring:sound", "load-sound-def", table0);
+		visitor.template Function<&SoundApi::OpenVideo>("spring:sound", "open-video", table0);
 		visitor.template Function<&SoundApi::PauseSoundStream>("spring:sound", "pause-sound-stream", table0);
 		visitor.template Function<&SoundApi::PlaySoundFile>("spring:sound", "play-sound-file", table0);
 		visitor.template Function<&SoundApi::PlaySoundLoop>("spring:sound", "play-sound-loop", table0);
@@ -584,6 +585,8 @@ template<typename Visitor> void VisitNativeApi(NativeInterface& api, Visitor& vi
 		visitor.template Function<&SoundApi::SetSoundStreamVolume>("spring:sound", "set-sound-stream-volume", table0);
 		visitor.template Function<&SoundApi::StopSoundLoop>("spring:sound", "stop-sound-loop", table0);
 		visitor.template Function<&SoundApi::StopSoundStream>("spring:sound", "stop-sound-stream", table0);
+		visitor.template Function<&SoundApi::VideoControl>("spring:sound", "video-control", table0);
+		visitor.template Function<&SoundApi::VideoFrame>("spring:sound", "video-frame", table0);
 	}
 	{
 		auto* table0 = visitor.Own(api.messages);

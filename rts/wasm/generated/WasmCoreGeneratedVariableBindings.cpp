@@ -1650,6 +1650,59 @@ wasm_trap_t* CoreVariable_sound_load_sound_def(void* environment, wasmtime_calle
     return nullptr;
 }
 
+wasm_trap_t* CoreVariable_sound_open_video(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->soundApi == nullptr ||
+        state->native->soundApi->OpenVideo == nullptr)
+        return Trap("OpenVideo generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 1)
+        return Trap("OpenVideo generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("OpenVideo");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 8u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    OpenVideoQuery query{};
+    std::uint32_t pathPointer = 0;
+    std::uint32_t pathCount = 0;
+    if (!reader.U32(pathPointer) || !reader.U32(pathCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::span<const std::uint8_t> pathBytes;
+    if (!state->memory.View(pathPointer, pathCount, pathBytes)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    std::string pathStorage(reinterpret_cast<const char*>(pathBytes.data()), pathBytes.size());
+    query.path = pathStorage.c_str();
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    OpenVideoResult result{};
+    state->native->soundApi->OpenVideo(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.dimensions), errorCode));
+    return nullptr;
+}
+
 wasm_trap_t* CoreVariable_sound_play_sound_file(void* environment, wasmtime_caller_t* caller,
     wasmtime_val_raw_t* slots, std::size_t slotCount)
 {
@@ -1879,6 +1932,59 @@ wasm_trap_t* CoreVariable_sound_preload_sound_item(void* environment, wasmtime_c
     state->native->soundApi->PreloadSoundItem(&query, &result);
     const std::int32_t errorCode = NativeErrorCode(result.error);
     slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.success ? 1u : 0u), errorCode));
+    return nullptr;
+}
+
+wasm_trap_t* CoreVariable_sound_video_frame(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->soundApi == nullptr ||
+        state->native->soundApi->VideoFrame == nullptr)
+        return Trap("VideoFrame generated Core binding is unavailable");
+    if (slots == nullptr || slotCount != 1)
+        return Trap("VideoFrame generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("VideoFrame");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 2u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    std::string memoryError;
+    if (!EnsureMemory(state, caller, memoryError))
+        return Trap(memoryError);
+    const std::uint32_t descriptor = static_cast<std::uint32_t>(slots[0].i32);
+    std::span<const std::uint8_t> descriptorWire;
+    if (!state->memory.View(descriptor, 8u, descriptorWire)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    WireReader reader(descriptorWire);
+
+    VideoFrameQuery query{};
+    std::uint32_t texturePointer = 0;
+    std::uint32_t textureCount = 0;
+    if (!reader.U32(texturePointer) || !reader.U32(textureCount)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    std::span<const std::uint8_t> textureBytes;
+    if (!state->memory.View(texturePointer, textureCount, textureBytes)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::OutOfBounds)));
+        return nullptr;
+    }
+    std::string textureStorage(reinterpret_cast<const char*>(textureBytes.data()), textureBytes.size());
+    query.texture = textureStorage.c_str();
+    if (!reader.Finish(4u)) {
+        slots[0].i64 = static_cast<std::int64_t>(PackU32(0, static_cast<std::int32_t>(Status::InvalidArgument)));
+        return nullptr;
+    }
+    VideoFrameResult result{};
+    state->native->soundApi->VideoFrame(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(static_cast<std::uint32_t>(result.active ? 1u : 0u), errorCode));
     return nullptr;
 }
 
@@ -14647,6 +14753,6 @@ bool RegisterGeneratedVariableImports(wasmtime_linker_t* linker, HostState* stat
     return true;
 }
 
-static_assert(229 >= 0, "generated variable Core callback count");
+static_assert(231 >= 0, "generated variable Core callback count");
 
 } // namespace recoil::wasm::core::generated

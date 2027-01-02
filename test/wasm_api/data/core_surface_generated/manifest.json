@@ -8752,7 +8752,7 @@
           ]
         }
       ],
-      "callout_count": 1258,
+      "callout_count": 1261,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -11425,6 +11425,12 @@
           "signature": "i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "OpenVideo",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "PauseSoundStream",
           "module": "sound",
@@ -11481,6 +11487,18 @@
         {
           "class": "fixed",
           "function": "StopSoundStream",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "VideoControl",
+          "module": "sound",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "VideoFrame",
           "module": "sound",
           "signature": "i32->i64"
         },
@@ -16305,7 +16323,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "rules-unsynced",
-      "surface_count": 1410
+      "surface_count": 1413
     },
     {
       "alias_callin_count": 53,
@@ -25045,7 +25063,7 @@
           ]
         }
       ],
-      "callout_count": 1258,
+      "callout_count": 1261,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -27718,6 +27736,12 @@
           "signature": "i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "OpenVideo",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "PauseSoundStream",
           "module": "sound",
@@ -27774,6 +27798,18 @@
         {
           "class": "fixed",
           "function": "StopSoundStream",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "VideoControl",
+          "module": "sound",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "VideoFrame",
           "module": "sound",
           "signature": "i32->i64"
         },
@@ -32598,7 +32634,7 @@
       ],
       "canonical_callin_count": 102,
       "environment": "gaia-unsynced",
-      "surface_count": 1410
+      "surface_count": 1413
     },
     {
       "alias_callin_count": 50,
@@ -34299,7 +34335,7 @@
           ]
         }
       ],
-      "callout_count": 1261,
+      "callout_count": 1264,
       "callouts": [
         {
           "class": "handwritten-reviewed",
@@ -36972,6 +37008,12 @@
           "signature": "i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "OpenVideo",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "PauseSoundStream",
           "module": "sound",
@@ -37028,6 +37070,18 @@
         {
           "class": "fixed",
           "function": "StopSoundStream",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "VideoControl",
+          "module": "sound",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "VideoFrame",
           "module": "sound",
           "signature": "i32->i64"
         },
@@ -41870,7 +41924,7 @@
       ],
       "canonical_callin_count": 93,
       "environment": "ui",
-      "surface_count": 1404
+      "surface_count": 1407
     },
     {
       "alias_callin_count": 24,
@@ -42438,7 +42492,7 @@
           "results": []
         }
       ],
-      "callout_count": 614,
+      "callout_count": 617,
       "callouts": [
         {
           "class": "fixed",
@@ -42825,6 +42879,12 @@
           "signature": "i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "OpenVideo",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "PauseSoundStream",
           "module": "sound",
@@ -42857,6 +42917,18 @@
         {
           "class": "fixed",
           "function": "StopSoundStream",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "VideoControl",
+          "module": "sound",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "VideoFrame",
           "module": "sound",
           "signature": "i32->i64"
         },
@@ -46127,7 +46199,7 @@
       ],
       "canonical_callin_count": 26,
       "environment": "menu",
-      "surface_count": 664
+      "surface_count": 667
     },
     {
       "alias_callin_count": 19,
@@ -46403,7 +46475,7 @@
           "results": []
         }
       ],
-      "callout_count": 443,
+      "callout_count": 446,
       "callouts": [
         {
           "class": "fixed",
@@ -46898,6 +46970,12 @@
           "signature": "i32->i64"
         },
         {
+          "class": "variable-input-borrowed",
+          "function": "OpenVideo",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
           "class": "fixed",
           "function": "PauseSoundStream",
           "module": "sound",
@@ -46930,6 +47008,18 @@
         {
           "class": "fixed",
           "function": "StopSoundStream",
+          "module": "sound",
+          "signature": "i32->i64"
+        },
+        {
+          "class": "fixed",
+          "function": "VideoControl",
+          "module": "sound",
+          "signature": "i32,i32->i64"
+        },
+        {
+          "class": "variable-input-borrowed",
+          "function": "VideoFrame",
           "module": "sound",
           "signature": "i32->i64"
         },
@@ -49066,12 +49156,12 @@
       ],
       "canonical_callin_count": 6,
       "environment": "intro",
-      "surface_count": 468
+      "surface_count": 471
     }
   ],
   "purpose": "instantiate-only complete Core ABI signature/link coverage",
   "unique_executable_callin_spellings": 189,
   "unique_executable_callins": 136,
-  "unique_executable_callouts": 1499,
+  "unique_executable_callouts": 1502,
   "version": 2
 }

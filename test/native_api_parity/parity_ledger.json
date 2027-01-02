@@ -10623,6 +10623,69 @@
       "required_returns_mapped": false,
       "runs": []
     },
+    "sound.OpenVideo": {
+      "level": "exempt",
+      "reason": "Lua has no video player.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "sound.VideoControl": {
+      "level": "exempt",
+      "reason": "Lua has no video player.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
+    "sound.VideoFrame": {
+      "level": "exempt",
+      "reason": "Lua has no video player.",
+      "required_environments": [
+        "rules-unsynced",
+        "gaia-unsynced",
+        "ui",
+        "menu",
+        "intro"
+      ],
+      "tests": [],
+      "fields": {},
+      "compared_environments": [],
+      "killed_mutants": [],
+      "required_mutants": [
+        "zero",
+        "noop"
+      ],
+      "required_returns_mapped": false,
+      "runs": []
+    },
     "sound.StopSoundLoop": {
       "level": "exempt",
       "reason": "No Lua equivalent: acts on a loop number, which only PlaySoundLoop gives.",

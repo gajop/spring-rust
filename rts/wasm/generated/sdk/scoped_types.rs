@@ -11034,6 +11034,14 @@ pub mod sound {
     pub struct LoadSoundDefResult {
         pub success: bool,
     }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct OpenVideoQuery {
+        pub path: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct OpenVideoResult {
+        pub dimensions: i32,
+    }
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct PauseSoundStreamQuery {
         pub unused: u8,
@@ -11129,6 +11137,23 @@ pub mod sound {
     #[derive(Debug, Clone, Copy, PartialEq, Default)]
     pub struct StopSoundStreamResult {
         pub success: bool,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct VideoControlQuery {
+        pub action: i32,
+        pub slot: i32,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct VideoControlResult {
+        pub seconds: f32,
+    }
+    #[derive(Debug, Clone, PartialEq, Default)]
+    pub struct VideoFrameQuery {
+        pub texture: String,
+    }
+    #[derive(Debug, Clone, Copy, PartialEq, Default)]
+    pub struct VideoFrameResult {
+        pub active: bool,
     }
     pub use super::shared::{
         AtmosphereParams, BoolResult, CollisionVolumeData, CommonErrorCode, DefRef,

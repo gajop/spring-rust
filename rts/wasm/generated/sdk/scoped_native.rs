@@ -14903,6 +14903,29 @@ pub(crate) mod sound {
         }
         Ok((result.success) as _)
     }
+    pub(crate) fn open_video(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        path: &str,
+    ) -> Result<i32> {
+        let storage_path = std::ffi::CString::new(path)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_path = storage_path.as_ptr() as _;
+        let query = sys::OpenVideoQuery {
+            path: native_path,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table.OpenVideo.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::OpenVideoResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.dimensions) as _)
+    }
     pub(crate) fn pause_sound_stream(
         _engine: &crate::Backend<'_>,
         api: Option<&sys::SoundApi>,
@@ -15194,6 +15217,57 @@ pub(crate) mod sound {
             check_error(result.error)?;
         }
         Ok((result.success) as _)
+    }
+    pub(crate) fn video_control(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        action: i32,
+        slot: i32,
+    ) -> Result<f32> {
+        let native_action = (action) as _;
+        let native_slot = (slot) as _;
+        let query = sys::VideoControlQuery {
+            action: native_action,
+            slot: native_slot,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .VideoControl
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::VideoControlResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.seconds) as _)
+    }
+    pub(crate) fn video_frame(
+        _engine: &crate::Backend<'_>,
+        api: Option<&sys::SoundApi>,
+        texture: &str,
+    ) -> Result<bool> {
+        let storage_texture = std::ffi::CString::new(texture)
+            .map_err(|_| ApiError::new(ErrorCode::InvalidArgument as i32))?;
+        let native_texture = storage_texture.as_ptr() as _;
+        let query = sys::VideoFrameQuery {
+            texture: native_texture,
+        };
+        let table = api.ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let call = table
+            .VideoFrame
+            .ok_or(ApiError::new(ErrorCode::NotAvailable as i32))?;
+        let mut result = core::mem::MaybeUninit::<sys::VideoFrameResult>::zeroed();
+        unsafe {
+            call(&query, result.as_mut_ptr());
+        }
+        let result = unsafe { result.assume_init() };
+        unsafe {
+            check_error(result.error)?;
+        }
+        Ok((result.active) as _)
     }
     fn to_float3(value: &Float3, _inputs: &mut Inputs) -> Result<sys::Float3> {
         let native_x = value.x as _;

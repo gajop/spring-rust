@@ -66,6 +66,7 @@ make_global_var(sources_engine_Game
 		"${CMAKE_CURRENT_SOURCE_DIR}/../NativeInterface/api/RmlUi.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/../NativeInterface/api/Selection.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/../NativeInterface/api/Sound.cpp"
+		"${CMAKE_CURRENT_SOURCE_DIR}/../NativeInterface/Video.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/../NativeInterface/api/SyncedCtrl.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/../NativeInterface/api/Teams.cpp"
 		"${CMAKE_CURRENT_SOURCE_DIR}/../NativeInterface/api/Terrain.cpp"

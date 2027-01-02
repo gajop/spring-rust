@@ -20313,6 +20313,26 @@
     },
     {
       "module": "sound",
+      "function": "OpenVideo",
+      "import_module": "spring:sound",
+      "import_name": "open-video",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
       "function": "PauseSoundStream",
       "import_module": "spring:sound",
       "import_name": "pause-sound-stream",
@@ -20512,6 +20532,47 @@
       "visibility_sensitive": false,
       "source_status": "automatic",
       "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
+      "function": "VideoControl",
+      "import_module": "spring:sound",
+      "import_name": "video-control",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "direct",
+      "result_strategy": "packed32",
+      "direct_params": [
+        "i32",
+        "i32"
+      ],
+      "direct_results": [
+        "i64"
+      ],
+      "signature": "i32,i32->i64",
+      "notes": []
+    },
+    {
+      "module": "sound",
+      "function": "VideoFrame",
+      "import_module": "spring:sound",
+      "import_name": "video-frame",
+      "environment_mask": 122,
+      "mutating": false,
+      "visibility_sensitive": false,
+      "source_status": "automatic",
+      "input_strategy": "variable-input-buffer",
       "result_strategy": "packed32",
       "direct_params": [
         "i32"
@@ -33381,7 +33442,7 @@
       "notes": []
     }
   ],
-  "automatic_count": 1266,
+  "automatic_count": 1269,
   "manual_count": 216,
   "unsupported_count": 17
 }

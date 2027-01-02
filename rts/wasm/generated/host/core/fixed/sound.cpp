@@ -282,6 +282,35 @@ wasm_trap_t* Core_sound_stop_sound_stream(void* environment, wasmtime_caller_t* 
     return nullptr;
 }
 
+wasm_trap_t* Core_sound_video_control(void* environment, wasmtime_caller_t* caller,
+    wasmtime_val_raw_t* slots, std::size_t slotCount)
+{
+    auto* state = static_cast<HostState*>(environment);
+    if (state == nullptr || state->native == nullptr || state->native->soundApi == nullptr ||
+        state->native->soundApi->VideoControl == nullptr)
+        return Trap("VideoControl generated Core binding is unavailable");
+    if (2 != 0 && (slots == nullptr || slotCount != 2))
+        return Trap("VideoControl generated Core ABI signature mismatch");
+    if (2 == 0 && slotCount != 0)
+        return Trap("VideoControl generated Core ABI signature mismatch");
+
+    std::string budgetError;
+    static const unsigned hostId = spring::frame_stage::HostId("VideoControl");
+    spring::frame_stage::nextHost = hostId;
+    ImportGuard guard(state, 3u, budgetError);
+    if (!guard.Ok())
+        return Trap(budgetError);
+
+    VideoControlQuery query{};
+    query.action = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.action)>>>(slots[0].i32);
+    query.slot = static_cast<std::remove_cv_t<std::remove_reference_t<decltype(query.slot)>>>(slots[1].i32);
+    VideoControlResult result{};
+    state->native->soundApi->VideoControl(&query, &result);
+    const std::int32_t errorCode = NativeErrorCode(result.error);
+    slots[0].i64 = static_cast<std::int64_t>(PackU32(std::bit_cast<std::uint32_t>(result.seconds), errorCode));
+    return nullptr;
+}
+
 
 } // namespace
 
@@ -347,10 +376,17 @@ bool RegisterGeneratedImports_sound(wasmtime_linker_t* linker, HostState* state,
                 MakeFuncType(params, 1, results, 1), Core_sound_stop_sound_stream, state, error))
             return false;
     }
+    {
+        const wasm_valkind_t params[] = {WASM_I32, WASM_I32};
+        const wasm_valkind_t results[] = {WASM_I64};
+        if (!DefineGenerated(linker, "spring:sound", "video-control",
+                MakeFuncType(params, 2, results, 1), Core_sound_video_control, state, error))
+            return false;
+    }
 
     return true;
 }
 
-static_assert(8 >= 0, "generated Core Wasm callback count");
+static_assert(9 >= 0, "generated Core Wasm callback count");
 
 } // namespace recoil::wasm::core::generated

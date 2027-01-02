@@ -279,4 +279,52 @@ impl<'a> Sound<'a> {
         }
     }
 
+    pub fn open_video(&self, path: &str) -> Result<i32, Error> {
+        unsafe {
+            let path_cstr = std::ffi::CString::new(path).map_err(|_| Error::invalid_argument("path"))?;
+            let query = sys::OpenVideoQuery {
+                path: path_cstr.as_ptr(),
+            };
+            let mut result = MaybeUninit::<sys::OpenVideoResult>::zeroed();
+            let func = self.api.OpenVideo.expect("OpenVideo function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.dimensions
+            })
+        }
+    }
+
+    pub fn video_control(&self, action: i32, slot: i32) -> Result<f32, Error> {
+        unsafe {
+            let query = sys::VideoControlQuery {
+                action,
+                slot,
+            };
+            let mut result = MaybeUninit::<sys::VideoControlResult>::zeroed();
+            let func = self.api.VideoControl.expect("VideoControl function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.seconds
+            })
+        }
+    }
+
+    pub fn video_frame(&self, texture: &str) -> Result<bool, Error> {
+        unsafe {
+            let texture_cstr = std::ffi::CString::new(texture).map_err(|_| Error::invalid_argument("texture"))?;
+            let query = sys::VideoFrameQuery {
+                texture: texture_cstr.as_ptr(),
+            };
+            let mut result = MaybeUninit::<sys::VideoFrameResult>::zeroed();
+            let func = self.api.VideoFrame.expect("VideoFrame function pointer must be initialized");
+            func(&query, result.as_mut_ptr());
+            let result = result.assume_init();
+            Error::result_or(result.error, {
+                result.active
+            })
+        }
+    }
+
 }
