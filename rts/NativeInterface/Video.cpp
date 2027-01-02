@@ -2,6 +2,7 @@
 
 #include "Video.h"
 #include "System/Log/ILog.h"
+#include "System/SimRenderBridge.h"
 #include "api/Gfx.h"
 #include "Rml/Backends/RmlUi_Backend.h"
 #include "System/FileSystem/FileHandler.h"
@@ -73,7 +74,7 @@ struct Film {
 		return bool(movie);
 	}
 
-	void Decode() {
+	void Decode() try {
 		int16_t* pcm = nullptr;
 		samples = movie_audio(movie.get(), &pcm);
 		audio.reset(pcm);
@@ -93,6 +94,10 @@ struct Film {
 			}
 			ready.push_back(std::move(frame));
 		}
+	}
+	catch (const std::bad_alloc&) {
+		std::lock_guard lock(mutex);
+		failed = true;
 	}
 
 	void PrepareSound() {
@@ -119,8 +124,13 @@ struct Film {
 		if (context != alcGetCurrentContext()) return;
 		alSourcef(source, AL_GAIN, Channels::UserInterface->GetVolume());
 		if (transition) {
-			if (playing) alSourcePlay(source);
-			else alSourcePause(source);
+			// Playing an exhausted source would rewind the clock during a silent tail.
+			ALint state = 0;
+			alGetSourcei(source, AL_SOURCE_STATE, &state);
+			if (playing && (state == AL_INITIAL || state == AL_PAUSED))
+				alSourcePlay(source);
+			if (!playing && state == AL_PLAYING)
+				alSourcePause(source);
 		}
 #endif
 	}
@@ -219,6 +229,7 @@ void Release(void* owner) { films.erase(owner); }
 
 void Open(const OpenVideoQuery* query, OpenVideoResult* result) {
 	*result = {};
+	if (SimRenderBridge::IsSimThread()) return;
 	auto* owner = RmlGui::GetCurrentContextOwner();
 	if (!owner || !query->path || !*query->path) return;
 	Release(owner);
@@ -231,6 +242,7 @@ void Open(const OpenVideoQuery* query, OpenVideoResult* result) {
 
 void Control(const VideoControlQuery* query, VideoControlResult* result) {
 	*result = {nullptr, -1.f};
+	if (SimRenderBridge::IsSimThread()) return;
 	const auto it = films.find(RmlGui::GetCurrentContextOwner());
 	if (it == films.end() || query->slot != 0) return;
 	auto& film = *it->second;
@@ -250,6 +262,7 @@ void Control(const VideoControlQuery* query, VideoControlResult* result) {
 
 void Frame(const VideoFrameQuery* query, VideoFrameResult* result) {
 	*result = {};
+	if (SimRenderBridge::IsSimThread()) return;
 	const auto it = films.find(RmlGui::GetCurrentContextOwner());
 	if (it == films.end()) return;
 	result->active = query->texture && it->second->Present(query->texture, result->error);

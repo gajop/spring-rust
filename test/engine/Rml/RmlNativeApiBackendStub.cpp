@@ -5,11 +5,15 @@
 // the inert backend edge required to link the complete native API table here.
 
 #include "Rml/Backends/RmlUi_Backend.h"
+#include "NativeInterface/Video.h"
 
 #include <RmlUi/Core/Core.h>
 
 #include <unordered_map>
 #include <unordered_set>
+
+// These tests have no video player attached to the RmlUi context.
+void NativeVideo::Release(void*) {}
 
 namespace {
 	struct ContextOwner {
